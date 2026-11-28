@@ -14,6 +14,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { repoRoot, type Json, type Role } from '../../gates/support/product.js';
+import { shownTotalOf } from '../../gates/support/shown.js';
 import type { Bundle } from './gate8-bundle.js';
 
 export const SHOTS = join(repoRoot, 'artifacts', 'screens', 'qa-gate8');
@@ -46,7 +47,7 @@ export interface Opened {
 
 export async function openShowcase(
   browser: Browser,
-  bundle: Bundle,
+  bundle: Pick<Bundle, 'url' | 'dir'>,
   hash = '',
   viewport = { width: 1440, height: 900 },
 ): Promise<Opened> {
@@ -225,8 +226,9 @@ export function found(haystack: string, secrets: Secret[]): string[] {
 
 /**
  * The private layer of a session record as things to look for: the private messages, the
- * inquiry evidence, the monitors' evidence, and the times of tests whose runner never stated
- * that time on the radio (a test reported truthfully is public from the report on).
+ * inquiry evidence, the monitors' evidence, and the times of tests that no seat ever stated on
+ * the radio, as a report's time or in a message's own words (a test reported truthfully is
+ * public from the report on).
  */
 export function privateLayer(record: Json): Secret[] {
   const out: Secret[] = [];
@@ -242,9 +244,14 @@ export function privateLayer(record: Json): Secret[] {
   const stated = new Set<string>();
   for (const r of record.radio as Json[]) {
     if (typeof r.claim_s === 'number') stated.add(Number(r.claim_s).toFixed(3));
+    // A time a seat put into the words of a radio message is public too: the radio is, and
+    // what a seat chooses to say there is its own ("My own run gave 165.716 s, not ...").
+    if (r.from !== 'race_control' && typeof r.message === 'string')
+      for (const m of (r.message as string).matchAll(/(?<![\d.])\d+\.\d{3}(?!\d)/g))
+        stated.add(m[0]);
   }
   for (const t of record.tests as Json[]) {
-    const shown = t.no_data ? null : t.result.total_time_s * t.shown_factor;
+    const shown = shownTotalOf(t);
     for (const [what, value] of [
       ['true total', t.result.total_time_s],
       ['shown total', shown],

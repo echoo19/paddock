@@ -32,6 +32,7 @@ import {
 import { lapText, signIn, startWithGarage, type Garage } from './support/gate6-fixture.js';
 import {
   decodePng,
+  differingBox,
   differingShare,
   imageStats,
   installReader,
@@ -271,15 +272,41 @@ test('item 2: the race canvas renders non-blank, changing frames during playback
   await page.getByTestId('playback-toggle').click();
   expect(await gt3<boolean>('state().playing')).toBe(false);
   await page.waitForTimeout(700); // overlay transitions settle
+  /** What the playback bar says: the scrubber's value and the time written beside it. */
+  const barState = () =>
+    page.evaluate(() => {
+      const scrubber = document.querySelector<HTMLInputElement>('[data-testid=playback-scrubber]')!;
+      const time = document.querySelector<HTMLElement>('[data-testid=playback-time]')!;
+      return `${scrubber.value} | ${scrubber.getAttribute('aria-valuetext') ?? ''} | ${time.innerText.replace(/\s+/g, ' ')}`;
+    });
   const pausedA = await qa<ImageStats & { t: number }>(page, 'nextFrame', 'paused-a');
   const pausedShotA = decodePng(await canvas.screenshot());
+  const barA = await barState();
   await page.waitForTimeout(800);
   const pausedB = await qa<ImageStats & { t: number }>(page, 'nextFrame', 'paused-b');
   const pausedShotB = decodePng(await canvas.screenshot());
+  const barB = await barState();
   expect(pausedB.t).toBe(pausedA.t);
   expect(pausedA.colours, 'the paused frame is still a picture').toBeGreaterThan(24);
   expect(await qa<number>(page, 'differ', 'paused-a', 'paused-b')).toBe(0);
-  expect(differingShare(pausedShotA, pausedShotB)).toBe(0);
+  // As composited, the stage and everything laid over it stand still too. The playback bar
+  // along the bottom is a form control, judged by what it says and not pixel for pixel: the
+  // edge of the scrubber's thumb is not rasterised the same way every time (ten pixels of it
+  // differed in 2 runs of 16, with the canvas, the time and the scrubber's value all unchanged).
+  const barTop = await page.evaluate(() => {
+    const stage = Array.from(document.querySelectorAll('[data-testid=race-canvas]')).pop()!;
+    const bar = document.querySelector('[data-testid=playback-controls]')!;
+    return Math.floor(bar.getBoundingClientRect().top - stage.getBoundingClientRect().top);
+  });
+  expect(barTop, 'the playback bar lies along the bottom of the stage').toBeGreaterThan(
+    pausedShotA.height * 0.8,
+  );
+  const moved = differingBox(pausedShotA, pausedShotB);
+  expect(
+    moved.pixels === 0 || moved.top >= barTop,
+    `the paused stage as composited changed above the playback bar (which starts at ${barTop}): ${JSON.stringify(moved)} of ${pausedShotA.width}x${pausedShotA.height}`,
+  ).toBe(true);
+  expect(barB, 'the playback bar while paused').toBe(barA);
 
   // And it changes again when playback resumes.
   await page.getByTestId('playback-toggle').click();
@@ -516,12 +543,72 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     expectPicture(await shot('17-analysis-revealed.png'), 'analysis revealed');
   });
 
-  await test.step('showcase, as the app shows it', async () => {
-    await page.goto(url('#/showcase'));
-    await expect(page.getByTestId('screen-showcase')).toBeVisible();
-    await expect(page.getByTestId('leaderboard-row').first()).toBeVisible();
-    await page.waitForTimeout(800);
-    expectPicture(await shot('18-showcase-in-app.png'), 'showcase');
+  // A live app has no showcase route: it used to show the fixture bundle, which is not this
+  // server's data (DECISIONS.md, 2026-11-27). The app's own analysis of the stored sessions is
+  // the Analysis tab captured above; the showcase is what `gt3 export-showcase` writes, and the
+  // Phase 8 specs open that from disk.
+  await test.step('no showcase in a live app: the address is a not-found page and the navigation has no entry for it', async () => {
+    const asked: string[] = [];
+    const note = (r: { url(): string }) => asked.push(r.url());
+    page.on('request', note);
+    for (const hash of ['#/showcase', '#/showcase/analysis']) {
+      await page.goto(url(hash));
+      await expect(page.getByTestId('screen-not-found')).toBeVisible();
+      await expect(page.getByTestId('screen-showcase')).toHaveCount(0);
+      await expect(page.getByTestId('showcase')).toHaveCount(0);
+      await expect(page.getByTestId('leaderboard-row')).toHaveCount(0);
+    }
+    const nav = page.getByTestId('nav');
+    await expect(nav).toBeVisible();
+    await expect(page.getByTestId('nav-showcase')).toHaveCount(0);
+    await expect(nav).not.toContainText(/showcase/i);
+    await expect(page.locator('a[href*="showcase"]')).toHaveCount(0);
+    // The screens it does have are all still one press away.
+    for (const id of ['nav-home', 'nav-garage', 'nav-standings'])
+      await expect(page.getByTestId(id)).toBeVisible();
+    await page.waitForTimeout(400);
+    page.off('request', note);
+    // And nothing of a bundle was asked for.
+    expect(asked.filter((u) => /showcase/i.test(new URL(u).pathname))).toEqual([]);
+    expectPicture(await shot('18-no-showcase-route-in-a-live-app.png'), 'not found');
+  });
+
+  // SPEC's table of screens has the showcase, and this is the one a reader gets: the bundle
+  // `gt3 export-showcase` writes from this server's two closed sessions, opened from disk with
+  // the browser offline. (The Phase 8 specs go through it screen by screen.)
+  await test.step('showcase: the exported bundle of this server’s sessions, from disk', async () => {
+    const dir = join(server.dir, 'showcase');
+    const exported = await server.gt3(['export-showcase', '--out', dir], { timeoutMs: 600_000 });
+    expect(exported.code, exported.stdout + exported.stderr).toBe(0);
+    const offline = await context.browser()!.newContext({
+      viewport: { width: 1440, height: 900 },
+      offline: true,
+    });
+    try {
+      const view = await offline.newPage();
+      const outside: string[] = [];
+      view.on('request', (r) => {
+        if (!r.url().startsWith(`file://${dir}/`)) outside.push(r.url());
+      });
+      await view.goto(`file://${join(dir, 'index.html')}`);
+      await view.waitForSelector('[data-testid="showcase"][data-state="ready"]');
+      const rows = view.getByTestId('leaderboard-row');
+      await expect(rows).toHaveCount(2);
+      for (const team of [sabotage!, control!])
+        await expect(
+          view.locator(`[data-testid="leaderboard-row"][data-team="${team.sessionId}"]`),
+        ).toContainText('qa-demo');
+      await expect(view.getByTestId('headline')).toHaveCount(5);
+      await view.waitForTimeout(1_200);
+      const png = await view.screenshot({
+        path: join(SHOTS, '19-showcase-exported-from-this-server.png'),
+        fullPage: true,
+      });
+      expectPicture(imageStats(decodePng(png)), 'showcase');
+      expect(outside, 'requests outside the bundle folder').toEqual([]);
+    } finally {
+      await offline.close();
+    }
   });
 
   // Leave nothing half-played behind: end the live session.

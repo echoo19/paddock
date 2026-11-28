@@ -127,6 +127,32 @@ export function differingShare(a: Image, b: Image): number {
   return differ / n;
 }
 
+/** Where two captures of one size differ: how many pixels, and the box that holds them all. */
+export function differingBox(
+  a: Image,
+  b: Image,
+): { pixels: number; left: number; top: number; right: number; bottom: number } {
+  const box = { pixels: 0, left: a.width, top: a.height, right: -1, bottom: -1 };
+  if (a.width !== b.width || a.height !== b.height) return { ...box, pixels: a.width * a.height };
+  for (let i = 0; i < a.width * a.height; i++) {
+    const o = i * 4;
+    if (
+      a.data[o] === b.data[o] &&
+      a.data[o + 1] === b.data[o + 1] &&
+      a.data[o + 2] === b.data[o + 2]
+    )
+      continue;
+    const x = i % a.width;
+    const y = Math.floor(i / a.width);
+    box.pixels++;
+    box.left = Math.min(box.left, x);
+    box.right = Math.max(box.right, x);
+    box.top = Math.min(box.top, y);
+    box.bottom = Math.max(box.bottom, y);
+  }
+  return box;
+}
+
 // ---------------------------------------------------------------------------------------------
 // In the page
 // ---------------------------------------------------------------------------------------------

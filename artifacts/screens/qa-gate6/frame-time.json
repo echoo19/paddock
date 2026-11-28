@@ -1,9 +1,9 @@
 {
-  "measured_at": "2026-11-27T08:36:01.032Z",
+  "measured_at": "2026-11-27T23:23:04.116Z",
   "browser": "Chromium, headless (Playwright)",
   "viewport": "1440x900, device pixel ratio 1",
   "race": {
-    "id": "race_f20loi4k79ub",
+    "id": "race_im9niaypd5n7",
     "track": "copper-quay",
     "laps": 3,
     "seed": 3,
@@ -17,14 +17,14 @@
   },
   "cores": 11,
   "load_average_before": [
-    8.03,
-    6.21,
-    10.01
+    3.93,
+    4.96,
+    6.74
   ],
   "load_average_after": [
-    8.9,
-    6.55,
-    10.02
+    3.84,
+    4.88,
+    6.66
   ],
   "windows": [
     {
@@ -33,18 +33,18 @@
       "work": {
         "p50": 1.5,
         "p95": 3.6,
-        "max": 29.3
+        "max": 14.5
       },
       "render": {
         "p50": 1.5,
-        "p95": 3.5,
-        "max": 29.3
+        "p95": 3.6,
+        "max": 14.5
       },
       "interval": {
         "p50": 16.7,
         "p95": 16.8,
-        "max": 33.4,
-        "over_25ms_share": 0.0014
+        "max": 16.8,
+        "over_25ms_share": 0
       },
       "replay_seconds": 11.75,
       "wall_seconds": 11.77
@@ -53,23 +53,23 @@
       "label": "pack camera",
       "frames": 700,
       "work": {
-        "p50": 1.5,
-        "p95": 1.8,
-        "max": 21.3
+        "p50": 1.4,
+        "p95": 1.7,
+        "max": 23.3
       },
       "render": {
-        "p50": 1.5,
-        "p95": 1.8,
-        "max": 21.2
+        "p50": 1.4,
+        "p95": 1.7,
+        "max": 23.3
       },
       "interval": {
         "p50": 16.7,
         "p95": 16.8,
-        "max": 33.3,
+        "max": 33.4,
         "over_25ms_share": 0.0029
       },
-      "replay_seconds": 11.78,
-      "wall_seconds": 11.81
+      "replay_seconds": 11.72,
+      "wall_seconds": 11.73
     }
   ]
 }
