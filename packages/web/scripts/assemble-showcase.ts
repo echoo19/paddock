@@ -11,7 +11,6 @@
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { addLeads } from './add-leads';
 
 const pkg = join(import.meta.dirname, '..');
 const repo = join(pkg, '..', '..');
@@ -37,8 +36,6 @@ export function assembleShowcase(out = SHOWCASE_FIXTURE_DIR): void {
   mkdirSync(out, { recursive: true });
   cpSync(page, out, { recursive: true });
   cpSync(data, join(out, 'data'), { recursive: true });
-  // The "where to start" list, by the rules the exporter is asked to run (scripts/add-leads.ts).
-  addLeads(out);
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {

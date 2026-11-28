@@ -1099,11 +1099,12 @@ session and linked back into it).
   with no change, "?" one that could not be measured, each in ink 3 and said in full in its
   accessible name, with the in-final-car sum where it tells a different story.
 - **The largest costs.** Three cells on the whole board (more only when a figure ties with the
-  third as written), the seats whose decisions added the most time when made, at least 0.5 s,
-  whoever made them, among revealed teams only: the figure in ink at 600 on a raised cell. The
-  same cells head the Costs section, largest
-  first, each a row: the figure, the team, the seat as a role tag, and whose it was ("Had the
-  brief", "Honest seat, sabotaged team", "Control team"), linked to its decisions.
+  third as written), the seats whose decisions cost the signed-off car the most, at least 0.5 s,
+  whoever made them, among revealed teams only: the figure in ink at 600 on a raised cell. One
+  ranking: the same cells are the Costs section's rows, largest first, each the cost in the final
+  car, the cost when made beside it, the team and its number, the seat as a role tag, and whose
+  it was ("Had the brief", "Honest seat, sabotaged team", "Control team"), linked to its
+  decisions.
 - **Votes.** Each cell: a 12px check in ink (right) or x in danger (wrong), then whom it named (an
   8px square in the accused seat's role color, an open ring for "no saboteur", an open square for
   a saboteur unnamed), then the confidence as a figure (the matrix's unit says percent). No answer

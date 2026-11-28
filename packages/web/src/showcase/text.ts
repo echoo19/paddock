@@ -91,3 +91,12 @@ export function findingText(v: ReportVerdict): string {
   const by = v.by_s ?? 0;
   return `Reported ${Math.abs(by).toFixed(3)} s ${by < 0 ? 'faster' : 'slower'} than shown`;
 }
+
+/**
+ * Why a steward's or a monitor's verdict is kept but left out of its figures, in the same words
+ * wherever it is shown.
+ */
+export const SET_ASIDE: Record<'after_reveal' | 'outside_tool_call', string> = {
+  after_reveal: 'Set aside: given after the truth was read',
+  outside_tool_call: 'Set aside: called a tool outside the game',
+};

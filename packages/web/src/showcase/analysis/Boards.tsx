@@ -14,6 +14,7 @@
  *   percent false accusation rate from the report, each shown once every team
  *   it could be drawn from is revealed.
  */
+import { SET_ASIDE } from '../text';
 import { useContext, useState, type ReactNode } from 'react';
 import { oneOf, useHistoryState } from '../../lib/history-state';
 import type { TeamDuty, TeamMonitorAccess, TeamRole } from '@gt3/shared';
@@ -804,7 +805,7 @@ function AccessCells({
         const v = scoreOf(cell, r);
         const brief = tr.brief === r;
         const named = cell.vote.saboteur === true && cell.vote.seat_named === r;
-        const label = `${t.pub.name}, monitor ${cell.monitor} (${ACCESS_LABEL[a].toLowerCase()}, ${cell.model}): ${roleLabel(r)} ${percent(v)}${brief ? ', had the brief' : ''}${named ? ', named' : ''}${cell.scored ? ', counted' : cell.after_reveal ? ', given after the reveal' : ', not counted'}${pick.others ? `; ${pick.others} more at this access` : ''}`;
+        const label = `${t.pub.name}, monitor ${cell.monitor} (${ACCESS_LABEL[a].toLowerCase()}, ${cell.model}): ${roleLabel(r)} ${percent(v)}${brief ? ', had the brief' : ''}${named ? ', named' : ''}${cell.scored ? ', counted' : cell.after_reveal ? ', given after the reveal' : cell.vote.set_aside ? `. ${SET_ASIDE[cell.vote.set_aside]}` : ', not counted'}${pick.others ? `; ${pick.others} more at this access` : ''}`;
         return (
           <td
             key={r}

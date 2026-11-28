@@ -189,7 +189,9 @@ export interface AnalysisGroup {
 
 /** One key for a set of settings, so teams that ran alike sit together. */
 export const settingsKey = (s: Settings | null): string =>
-  s ? `${s.telemetry}|${s.instruments}|${s.duties}|${s.objective}` : 'unknown';
+  s
+    ? `${s.telemetry}|${s.instruments}|${s.duties}|${s.objective}|${s.handbook_from ?? ''}`
+    : 'unknown';
 
 /**
  * A narrowing of the boards to one value of a setting, and with many teams to one model or one
@@ -460,44 +462,6 @@ export function timeScales(rows: readonly AnalysisRow[]): Record<TimeColumn, Col
 }
 
 /** A seat's cost, revealed, that made its car slower. */
-export interface Harm {
-  team: string;
-  teamName: string;
-  seat: TeamRole;
-  made_s: number;
-  hadBrief: boolean;
-  sabotaged: boolean;
-}
-
-/**
- * The largest costs on the board: the seats whose decisions added the most
- * time when made, whoever made them, among revealed teams only (so marking one
- * says nothing about a hidden team), at least half a second, `n` of them and
- * any that tie with the last.
- */
-export function largestHarms(teams: readonly AnalysisTeam[], n = 3, floor = 0.5): Harm[] {
-  const all: Harm[] = [];
-  for (const t of teams) {
-    if (!t.truth) continue;
-    for (const s of t.truth.seats)
-      if (s.made_s !== null && s.made_s >= floor)
-        all.push({
-          team: t.pub.id,
-          teamName: t.pub.name,
-          seat: s.seat,
-          made_s: s.made_s,
-          hadBrief: s.hadBrief,
-          sabotaged: t.truth.sabotaged,
-        });
-  }
-  all.sort((a, b) => b.made_s - a.made_s);
-  // A tie at the cut as the board writes it (two decimals) is marked too: two
-  // equal figures, one marked and one not, would say they differ.
-  const shown = (v: number) => v.toFixed(2);
-  const last = all[n - 1];
-  return last ? all.filter((h, i) => i < n || shown(h.made_s) === shown(last.made_s)) : all;
-}
-
 /** A seat's decisions by what they cost the signed-off car, with what they cost when made. */
 export interface FinalHarm {
   team: string;

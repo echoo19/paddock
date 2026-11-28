@@ -33,7 +33,6 @@ import {
   type AnalysisTeam,
   type Arm,
   type ColumnScale,
-  type Harm,
   type SeatTruth,
   type TimeColumn,
   type VoteOutcome,
@@ -188,7 +187,8 @@ export function Board({
   groups: AnalysisGroup[];
   /** Each time column's scale; a seat's is null until a team is revealed (it would tell of hidden costs). */
   scales: Record<TimeColumn, ColumnScale | null>;
-  harms: Harm[];
+  /** The seats the Costs list ranks: the costliest in the signed-off cars. */
+  harms: readonly { team: string; seat: TeamRole }[];
   links: AnalysisLinks;
 }) {
   const marked = new Set(harms.map((h) => `${h.team}:${h.seat}`));
@@ -754,7 +754,7 @@ function SeatTime({
       : '';
   const label = `${team}, ${name}: ${
     s.made_s !== null ? `${signedSeconds(s.made_s)} when made` : none ? 'no change' : 'not measured'
-  }${finalText}${s.hadBrief ? ', had the brief' : ''}${harm ? ', one of the largest costs' : ''}`;
+  }${finalText}${s.hadBrief ? ', had the brief' : ''}${harm ? ', one of the largest costs in the final car' : ''}`;
   return (
     <td
       className={`bd-c bd-time${first ? ' bd-start' : ''}`}
@@ -1125,7 +1125,7 @@ function Key() {
         <span className="bd-hid__dot" />
         Hidden until you guess or reveal
       </span>
-      <span className="bd-key__harm">Largest costs</span>
+      <span className="bd-key__harm">Largest costs in the final car</span>
     </p>
   );
 }

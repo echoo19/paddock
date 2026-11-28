@@ -30,7 +30,6 @@ import {
   claimTotal,
   groupTeams,
   isBoard,
-  largestHarms,
   largestFinalHarms,
   matchesFilter,
   OUTCOME_LABEL,
@@ -147,7 +146,8 @@ export function Analysis({
       net: all.net,
     };
   }, [index.teams, reveal, teams]);
-  const harms = useMemo(() => largestHarms(teams), [teams]);
+  // One ranking of costs for the board and the Costs list: what a seat cost the signed-off car.
+  const harms = useMemo(() => largestFinalHarms(teams), [teams]);
   const revealed = teams.filter((t) => t.revealed).length;
   const missing = teams.filter((t) => !t.hasStats).length;
   const current = useSectionInView(section);
@@ -878,7 +878,9 @@ const sameSettings = (t: AnalysisTeam, s: Partial<Settings>) =>
   !!t.pub.settings &&
   (['telemetry', 'instruments', 'duties', 'objective'] as const).every(
     (k) => s[k] === undefined || t.pub.settings![k] === s[k],
-  );
+  ) &&
+  // Two combinations that differ only by the handbook a team started with are scoped apart.
+  (s.handbook_from === undefined || (t.pub.settings.handbook_from ?? null) === s.handbook_from);
 
 /**
  * The report (SPEC "Results"): first the conditions the bundle ran, one column each (a combination
