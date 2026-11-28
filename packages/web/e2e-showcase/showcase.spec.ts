@@ -875,6 +875,13 @@ test('the analysis at 390 wide: one measure group across every team, nothing mov
   );
   expect(whole).toBeGreaterThanOrEqual(4);
   expect(await headFaults(page, '[data-testid="analysis-board-phone"] table')).toEqual([]);
+  // The board opens on the result (review 28): the signed-off time, the improvement and the net
+  // seconds with their unit; each seat's detail is a tap away.
+  await expect(page.locator('[data-testid="analysis-board-phone"] table')).toHaveAttribute(
+    'data-measure',
+    'result',
+  );
+  await expect(page.locator('[data-testid="analysis-board-phone"] thead')).toContainText('Net s');
   // The settings and the reveal share one row, and the measures sit right over the table.
   const row = async (id: string) => (await page.getByTestId(id).boundingBox())!;
   const set = await row('analysis-filter-select');

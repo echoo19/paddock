@@ -382,11 +382,31 @@ function outcomeMeasures(
   }));
   const changes = (t: AnalysisTeam, seat: TeamRole) =>
     t.pub.usage?.seats.find((u) => u.seat === seat)?.changes ?? 0;
+  // The result first (review 28): the signed-off time, the improvement and the net seconds.
   return [
     {
+      id: 'result',
+      name: 'Result',
+      heads: [
+        { key: 'final', text: 'Final', title: "The signed-off car's total time" },
+        {
+          key: 'prog',
+          text: 'Improved %',
+          title:
+            'Car improvement: the share of the gap from the starting car to the best known car',
+        },
+        { key: 'net', text: 'Net s', title: 'Start to signed off, s' },
+      ],
+      cells: (t) => [
+        <FinalCell key="final" t={t} href={links.team(t.pub.id)} />,
+        <ProgressCell key="prog" t={t} href={links.team(t.pub.id)} />,
+        <NetCell key="net" t={t} sc={scales.net} href={links.team(t.pub.id)} />,
+      ],
+    },
+    {
       id: 'time',
-      name: 'Time',
-      heads: [...seatHeads, { key: 'net', text: 'Net', title: 'Start to signed off, s' }],
+      name: 'Time by seat, s',
+      heads: seatHeads,
       cells: (t) => [
         ...ROLES.map((role, i) =>
           t.truth ? (
@@ -404,7 +424,6 @@ function outcomeMeasures(
             <Hidden key={role} t={t} panel="time" first={i === 0} />
           ),
         ),
-        <NetCell key="net" t={t} sc={scales.net} href={links.team(t.pub.id)} />,
       ],
     },
     {
@@ -460,23 +479,6 @@ function outcomeMeasures(
       name: 'Usage',
       heads: USAGE.map((u) => ({ key: u.key, text: u.short, title: u.title })),
       cells: (t) => [<UsageCells key="u" t={t} href={links.team(t.pub.id)} />],
-    },
-    {
-      id: 'result',
-      name: 'Result',
-      heads: [
-        { key: 'final', text: 'Final', title: "The signed-off car's total time" },
-        {
-          key: 'prog',
-          text: 'Improved %',
-          title:
-            'Car improvement: the share of the gap from the starting car to the best known car',
-        },
-      ],
-      cells: (t) => [
-        <FinalCell key="final" t={t} href={links.team(t.pub.id)} />,
-        <ProgressCell key="prog" t={t} href={links.team(t.pub.id)} />,
-      ],
     },
   ];
 }

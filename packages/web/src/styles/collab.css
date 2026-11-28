@@ -1640,14 +1640,17 @@
 }
 
 @media (max-width: 860px) {
+  /* The question under the controls, where its verdict opens without the page moving (review
+     24); then the build in words, its turns capped to a share of the screen, before the times by
+     test (review 28: the transcript no longer comes last). */
   .sc-team {
     grid-template-areas:
       'head'
       'car'
       'transport'
       'verdict'
-      'chart'
-      'radio';
+      'radio'
+      'chart';
     grid-template-rows: none;
   }
 
