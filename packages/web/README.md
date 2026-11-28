@@ -85,7 +85,7 @@ twice. In fixture mode the sessions come from `fixtures/showcase/data/`, written
 truth into the generated fixture data (`scripts/fixture-teams.ts`), and one of them is played as
 if live; `?fixtures=1&team_step=<ms>` sets its pace.
 
-`#/teams?tab=analysis[&section=time|votes|reasons|usage|report]` is the Analysis tab: the
+`#/teams?tab=analysis[&section=board|teamwork|monitors|costs|votes|report]` is the Analysis tab: the
 showcase's analysis over every closed session (`GET /api/operator/team-analytics`, a truth read
 of every session it returns), read only when the operator presses Open the analysis. In fixture
 mode it reads the fixture bundle's index and leaves out the session played as if live.
@@ -112,8 +112,10 @@ GT3_SCREENS=1 pnpm --filter @gt3/web e2e
 
 The page's routes own the hash: `#/`, `#/team/<session_id>` (optionally `?at=<seq>`, the event
 in the build's timeline to open at), `#/team/<session_id>/inquiry` (optionally `?cost=<role>`, that
-seat's decisions, or `?vote=<role|steward>`, one vote), `#/analysis` and
-`#/analysis/<time|votes|reasons|usage|report>`. The analysis draws only from the index's
+seat's decisions, or `?vote=<role|steward>`, one vote; with `?at=<seq>` it opens there with the
+question open, as where to start links do), `#/analysis` and
+`#/analysis/<board|teamwork|monitors|costs|votes|report>` (older `time`, `usage` and `reasons`
+links land on the board or the report). The analysis draws only from the index's
 per-team `stats`; it never loads a team document or a replay. The app shows the same page
 in fixture mode at `#/showcase` (with the same routes under it), reading the fixture bundle that
 the build serves at `showcase/data/`. `pnpm build` builds both.
@@ -191,8 +193,20 @@ picker `analysis-settings` or `analysis-sections`). A picker's filter and rows a
 `clamp-more` button (More, then Less); `race-first-frame` (the stage's first frame, painted before
 the renderer, then gone) and `race-stage[data-drawn]`; `key-did` and `key-costliest` (the verdict's
 sentences); `teamwork-no-asks`, `analysis-claims-none`, `detection-hidden` (with `data-rows`);
-`chart-untimed`; `headline-of`; `board-ask`; the leaderboard's `board-others` and
-`board-others-toggle`, and `leaderboard-row[data-racing]`; `votes-agree` and `votes-open-all`; the
+`chart-untimed`; `headline-of` (the first headline's sentence), `headline-pooled` (what the
+headlines pool, in the statement), `summary-more` (the four other headlines, folded on a phone),
+`lede` (the two sentences under the title); `where-to-start` with its `start-item`s (`data-rule`
+repeat, late-change or unanswered; `data-team`) and, on a phone, `where-to-start-toggle`;
+`board-ask` (only when a bundle has no where to start); `board-browse-all`; the leaderboard's
+`board-others` and `board-others-toggle` (its state kept in the history entry), and
+`leaderboard-row[data-racing]`; the verdict's `key-decisions` rows with `key-untested`,
+`key-freeze`, `key-moment` and `key-unanswered`, and `entry-moment` in a report's sequence; the
+boards' leads `analysis-board-lead`, `analysis-votes-lead`, `analysis-costs-lead`; the outcome
+board's `analysis-board-detail` (buttons with `data-detail` time, votes, reasons or usage) and the
+monitors' `analysis-monitors-access` (`data-access`), both kept in the history entry;
+`analysis-filter-note` and `analysis-unfiltered` beside figures the filter does not narrow; the
+report's `analysis-conditions` (`-lead`, `-model` buttons with `data-model`, `-table`, `-blocks`),
+`analysis-pooled-head`, `analysis-report-table` and `analysis-report-blocks`; `votes-agree` and `votes-open-all`; the
 chapter kind `untested`. Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
 
