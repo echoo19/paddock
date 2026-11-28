@@ -33,6 +33,7 @@ import {
   type CommandItem,
 } from '../src/interact/actions';
 import { menuRows, SEARCH_ONLY } from '../src/interact/CommandMenu';
+import { focusWhenThere } from '../src/interact/focus';
 import { InteractionRoot } from '../src/interact/Interact';
 import { matches, Picker, pickerRows, type PickItem } from '../src/interact/Picker';
 import { place } from '../src/interact/Popover';
@@ -512,6 +513,82 @@ describe('the command menu', () => {
       vi.advanceTimersByTime(50);
     });
     expect(ran).toEqual(['halcyon']);
+  });
+
+  // A command that opens a panel and seeks (a message by its number) asks for a row that only
+  // exists a render later. The menu gives the focus back first; the row must still win.
+  // `present`: the row is on the page from the start but cannot take the focus until the
+  // command's render (the radio list is hidden while another panel shows).
+  function Late({ after, present }: { after: number; present: boolean }) {
+    const [shown, setShown] = useState(false);
+    useCommandItems('late', [
+      {
+        id: 'message:5',
+        label: '5 Engineer',
+        group: 'Messages',
+        run: () => {
+          setTimeout(() => setShown(true), after);
+          focusWhenThere(() => document.querySelector<HTMLElement>('[data-number="5"]'));
+        },
+      },
+    ]);
+    return (
+      <>
+        <button type="button" data-testid="opener">
+          Opener
+        </button>
+        {shown || present ? (
+          <ol>
+            <li data-number="5" tabIndex={shown ? -1 : undefined}>
+              Message 5
+            </li>
+          </ol>
+        ) : null}
+      </>
+    );
+  }
+  async function runFive(after: number, present = false) {
+    vi.useFakeTimers();
+    render(
+      <InteractionRoot>
+        <Late after={after} present={present} />
+      </InteractionRoot>,
+    );
+    const opener = screen.getByTestId('opener');
+    opener.focus();
+    fireEvent.keyDown(opener, { key: 'k', ctrlKey: true });
+    const input = screen.getByTestId('command-input');
+    fireEvent.change(input, { target: { value: '#5' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    // The menu closes and gives the focus back before the command runs.
+    expect(document.activeElement).toBe(opener);
+    await act(() => vi.advanceTimersByTimeAsync(20));
+    return opener;
+  }
+
+  it('a message jumped to from the menu takes the focus even when its row renders frames later', async () => {
+    const opener = await runFive(120);
+    // The command has run, its row is not there yet, and the focus is where the menu left it.
+    expect(document.querySelector('[data-number="5"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(document.activeElement).toBe(document.querySelector('[data-number="5"]'));
+  });
+
+  it('waits for a row already on the page until it can take the focus', async () => {
+    const opener = await runFive(120, true);
+    expect(document.querySelector('[data-number="5"]')).not.toBeNull();
+    expect(document.activeElement).toBe(opener);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(document.activeElement).toBe(document.querySelector('[data-number="5"]'));
+  });
+
+  it('a reader who moves on before the row renders keeps their place', async () => {
+    const opener = await runFive(120);
+    fireEvent.keyDown(opener, { key: 'Tab' });
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(document.querySelector('[data-number="5"]')).not.toBeNull();
+    expect(document.activeElement).toBe(opener);
   });
 });
 

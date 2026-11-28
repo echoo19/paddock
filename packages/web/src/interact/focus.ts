@@ -118,6 +118,49 @@ export function guardFocus(): () => void {
   };
 }
 
+/**
+ * Give the focus to what `find` names as soon as it can take it: now, or on
+ * the change that brings it or shows it. A command that opens a panel and seeks
+ * to a moment (a message by its number) asks for a row that only exists, or is
+ * only out of a hidden panel, a render later; a guess at the next frame loses
+ * to that render, and the focus stays where the layer gave it back. The reader moving on (a key or a press) or `ms` passing
+ * ends the wait. Returns the stop.
+ */
+export function focusWhenThere(
+  find: () => HTMLElement | null,
+  { ms = 4000, scroll = true }: { ms?: number; scroll?: boolean } = {},
+): () => void {
+  const land = () => {
+    const el = find();
+    if (!el || !el.isConnected) return false;
+    // A row can be on the page before it can take the focus (in a panel still hidden).
+    el.focus({ preventScroll: true });
+    if (document.activeElement !== el) return false;
+    if (scroll) el.scrollIntoView?.({ block: 'nearest' });
+    return true;
+  };
+  if (land() || typeof MutationObserver === 'undefined') return () => undefined;
+  const mo = new MutationObserver(() => {
+    if (land()) stop();
+  });
+  const stop = () => {
+    mo.disconnect();
+    clearTimeout(timer);
+    document.removeEventListener('keydown', stop, true);
+    document.removeEventListener('pointerdown', stop, true);
+  };
+  const timer = setTimeout(stop, ms);
+  mo.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-number', 'tabindex', 'hidden', 'inert'],
+  });
+  document.addEventListener('keydown', stop, true);
+  document.addEventListener('pointerdown', stop, true);
+  return stop;
+}
+
 export function ancestors(el: Element): Element[] {
   const out: Element[] = [];
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) out.push(p);
