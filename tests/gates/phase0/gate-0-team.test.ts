@@ -1097,6 +1097,55 @@ describe('gate 0: showcase schema', () => {
     expectRejected('showcase', position, '/teams/0/position');
   });
 
+  it('a bundle holds 2 to 48 teams, and a team that is not in the race has no car, position or best lap', () => {
+    // SPEC "Showcase" and DECISIONS.md, 2026-11-27: a bundle holds 2 to 48 teams, its race 2 to
+    // 12 of them, and the others are listed after the classification with their total time.
+    const rows = (n: number): JsonObject[] => {
+      const base = teams(showcase());
+      return Array.from({ length: n }, (_, i) => {
+        const row = structuredClone(base[i % base.length]!);
+        const racing = i < 12;
+        return {
+          ...row,
+          session_id: `team_qa${String(i).padStart(10, '0')}`,
+          car_id: racing ? `ent_team_qa${String(i).padStart(10, '0')}` : null,
+          position: racing ? i + 1 : null,
+          best_lap_s: racing ? row.best_lap_s! : null,
+        };
+      });
+    };
+    for (const n of [2, 12, 13, 48]) expectAccepted('showcase', { ...showcase(), teams: rows(n) });
+    for (const n of [0, 1, 49, 60])
+      expectRejected('showcase', { ...showcase(), teams: rows(n) }, '/teams');
+    // The three fields are null for a team that does not race, never absent, and never
+    // anything else that is not a car, a position or a lap time.
+    const thirteen = (): JsonObject => ({ ...showcase(), teams: rows(13) });
+    for (const key of ['car_id', 'position', 'best_lap_s']) {
+      const absent = thirteen();
+      delete teams(absent)[12]![key];
+      expectRejected('showcase', absent, `/teams/12/${key}`);
+    }
+    for (const [key, bad] of [
+      ['car_id', 7],
+      ['car_id', false],
+      ['position', 0],
+      ['position', 1.5],
+      ['position', '13'],
+      ['best_lap_s', 'none'],
+      ['best_lap_s', false],
+    ] as const) {
+      const doc = thirteen();
+      teams(doc)[12]![key] = bad;
+      expectRejected('showcase', doc, `/teams/12/${key}`);
+    }
+    // A team that does not race still has its final time and its document.
+    for (const key of ['final_time_s', 'document']) {
+      const doc = thirteen();
+      teams(doc)[12]![key] = null;
+      expectRejected('showcase', doc, `/teams/12/${key}`);
+    }
+  });
+
   it('the hero race and every track name their files', () => {
     for (const key of ['track_id', 'laps', 'seed', 'replay']) {
       const doc = showcase();
