@@ -234,8 +234,8 @@ export async function buildShowcase(
     if (possible.length > SHOWCASE_MAX_TEAMS)
       throw new ToolFailure(
         'invalid_arguments',
-        `${possible.length} closed teams could be in the showcase, and a bundle holds at most ${SHOWCASE_MAX_TEAMS}. ` +
-          `Choose 2 to ${SHOWCASE_MAX_TEAMS} of them with --teams <id,...>. Closed teams: ${possible
+        `${possible.length} teams are eligible for the showcase, and a bundle holds at most ${SHOWCASE_MAX_TEAMS}. ` +
+          `Choose 2 to ${SHOWCASE_MAX_TEAMS} of them with --teams <id,...>. Eligible: ${possible
             .map((s) => `${s.session_id} (Team ${s.team}, ${s.model})`)
             .join(', ')}.`,
       );

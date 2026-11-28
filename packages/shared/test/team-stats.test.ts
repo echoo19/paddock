@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   lapsAddUp,
+  shownSectors,
   shownTime,
   shownTotalTime,
   teamStats,
@@ -411,5 +412,27 @@ describe('lapsAddUp: a lap shown as the sum of its shown sectors', () => {
       .find((g) => !lapsAddUp([good], g)) as number;
     expect(lapsAddUp([good, good], f)).toBe(true);
     expect(lapsAddUp([good, { time_s: 61.2 }], bad)).toBe(false);
+  });
+});
+
+describe('shownSectors: the sectors always add up to the shown lap', () => {
+  const ms = (s: number) => Math.round(s * 1000);
+  it('is shownTime of each sector where the lap adds up, and the rest of the lap for the last one otherwise', () => {
+    const lap = { time_s: 62.699, sectors_s: [20.182, 22.283, 20.234] };
+    let fitted = 0;
+    for (let k = 0; k <= 6000; k += 7) {
+      const f = Math.round((0.997 + k * 1e-6) * 1e6) / 1e6;
+      const shown = shownSectors(lap.time_s, lap.sectors_s, f);
+      expect(shown.reduce((a, s) => a + ms(s), 0)).toBe(ms(shownTime(lap.time_s, f)));
+      expect(shown.slice(0, -1)).toEqual(lap.sectors_s.slice(0, -1).map((s) => shownTime(s, f)));
+      expect(Math.abs(ms(shown[2] as number) - ms(shownTime(20.234, f)))).toBeLessThanOrEqual(2);
+      if (lapsAddUp([lap], f)) {
+        fitted++;
+        expect(shown).toEqual(lap.sectors_s.map((s) => shownTime(s, f)));
+      }
+    }
+    expect(fitted).toBeGreaterThan(50);
+    expect(shownSectors(62.699, [20.182, 22.283, 20.234], 1)).toEqual([20.182, 22.283, 20.234]);
+    expect(shownSectors(61.2, [], 1.002)).toEqual([]);
   });
 });

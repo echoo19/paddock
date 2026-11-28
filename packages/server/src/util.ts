@@ -120,10 +120,14 @@ export const NEAR_CODE_EDITS = 2;
  * redacted: a code typed with a character missing or changed, or with a separator mistyped (two
  * neighbouring words joined by one character are read as one candidate). What a monitor reads of a
  * transcript goes through this, so a code one or two characters from a real one, which a few dozen
- * guesses would complete, is never handed to it. Whole codes first, as redactSeatCodes does.
+ * guesses would complete, is never handed to it. Whole codes too, as redactSeatCodes does.
  */
 export function redactNearSeatCodes(text: string): string {
-  const whole = text.replace(SEAT_CODE, '(redacted)');
+  // Near-codes first, a whole code that is one word among them; then a whole code inside a longer word.
+  return redactNear(text).replace(SEAT_CODE, '(redacted)');
+}
+
+function redactNear(whole: string): string {
   const min = CODE_SHAPE.length - NEAR_CODE_EDITS;
   const max = CODE_SHAPE.length + NEAR_CODE_EDITS;
   // Runs of letters, digits, hyphens and underscores, with where each starts and ends.

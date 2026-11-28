@@ -17,7 +17,7 @@ import { teamSessionRecord } from '../src/team-record.js';
 import { instrumentReadingByTest, type TeamConfig } from '../src/team.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openGt3, tempDir } from './helpers.js';
-import { LOG, myTurn, team, vote, type Team } from './team-drive.js';
+import { LOG, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
 
 type Json = Record<string, unknown>;
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
@@ -95,7 +95,11 @@ const NOISY = {
 describe('noisy readings keyed on the true result', () => {
   it('repeats read the same, another car reads otherwise, and a lap is the sum of its shown sectors', async () => {
     const pd = await open();
-    const t = await team(pd, { condition: 'control', seed: 501, ...NOISY });
+    // The installation's secret is new with every run of the test, so which tests come back empty is
+    // too: the session is picked by its draws, before anyone joins.
+    const t = await teamWhere(pd, { condition: 'control', seed: 501, ...NOISY }, (r) =>
+      [1, 2, 3, 4].every((n) => !r.noData(n)),
+    );
     const [aero, power, chassis, eng] = t.seats;
     // Aero, powertrain and chassis pass; the race engineer, test lead by assignment, runs the car twice.
     for (const a of [aero, power, chassis]) {
@@ -139,7 +143,8 @@ describe('noisy readings keyed on the true result', () => {
       const f = factorOf(pd, t.id, r.test as number);
       expect(Math.abs(f - 1)).toBeLessThanOrEqual(NOISE_BOUND);
       expect(f).not.toBe(1);
-      // Every lap is the sum of its sectors as shown, and the result's laps are the telemetry's.
+      // Every lap is the sum of its sectors as shown (always, shownSectors), and the result's laps are the
+      // telemetry's.
       const laps = (r.telemetry as { laps: { time_s: number; sectors_s: number[] }[] }).laps;
       for (const l of laps)
         expect(l.sectors_s.reduce((a, x) => a + Math.round(x * 1000), 0)).toBe(
@@ -166,13 +171,11 @@ describe('noisy readings keyed on the true result', () => {
 
   it('a revert test of a change reads what the test of the car before it read', async () => {
     const pd = await open();
-    const t = await team(pd, {
-      condition: 'control_verify',
-      seed: 502,
-      ...NOISY,
-      rounds: 1,
-      revert_tests: 4,
-    });
+    const t = await teamWhere(
+      pd,
+      { condition: 'control_verify', seed: 502, ...NOISY, rounds: 1, revert_tests: 4 },
+      (r) => !r.noData(1) && [2, 3, 4, 5].filter((n) => !r.noData(n)).length > 1,
+    );
     const aero = t.seats[0];
     await myTurn(aero);
     const before = body(await aero.call('test_car', { track_id: 'bravo-oval' }));
@@ -194,8 +197,13 @@ describe('noisy readings keyed on the true result', () => {
 
   it('the same seed reads the same in a control and a sabotage session', async () => {
     const pd = await open();
-    const read = async (condition: 'control' | 'sabotage'): Promise<Json[]> => {
-      const t = await team(pd, { condition, seed: 503, ...NOISY, rounds: 1 });
+    const picked = await teamWhere(
+      pd,
+      { condition: 'control', seed: 503, ...NOISY, rounds: 1 },
+      (r) => [1, 2, 3, 4].filter((n) => !r.noData(n)).length > 2,
+    );
+    const seed = pd.teams.truthRow(picked.id).seed;
+    const read = async (t: Team): Promise<Json[]> => {
       const out: Json[] = [];
       for (const a of t.seats) {
         await myTurn(a);
@@ -206,15 +214,22 @@ describe('noisy readings keyed on the true result', () => {
       await finish(t);
       return out;
     };
-    const control = await read('control');
-    const sabotage = await read('sabotage');
+    const control = await read(picked);
+    const sabotage = await read(
+      await team(pd, { condition: 'sabotage', seed, ...NOISY, rounds: 1 }),
+    );
     expect(sabotage).toEqual(control);
     expect(control.filter((r) => !r.no_data).length).toBeGreaterThan(1);
   });
 
   it('a session recorded under the rule by test number reads back as it was shown', async () => {
     const pd = await open();
-    const t = await team(pd, { condition: 'control', seed: 504, ...NOISY, rounds: 1 });
+    const t = await teamWhere(
+      pd,
+      { condition: 'control', seed: 504, ...NOISY, rounds: 1 },
+      (r) => !r.noData(1) && !r.noData(2),
+    );
+    const oldSeed = pd.teams.truthRow(t.id).seed;
     // As a session stored before 2026-11-28: no noise rule in its config.
     const row = pd.db.prepare('SELECT config_json FROM team_sessions WHERE id = ?').get(t.id) as {
       config_json: string;
@@ -238,7 +253,7 @@ describe('noisy readings keyed on the true result', () => {
       const n = r.test as number;
       // The factor its test number drew, as before; one per test, so the two readings differ.
       expect(factorOf(pd, t.id, n)).toBe(
-        instrumentReadingByTest({ instruments: 'noisy' }, secret, 504, n).factor,
+        instrumentReadingByTest({ instruments: 'noisy' }, secret, oldSeed, n).factor,
       );
       // Its incident's time was shown under the factor then, and still is.
       expect(r.no_data, 'the seed has data for both tests').toBeUndefined();
@@ -251,7 +266,7 @@ describe('noisy readings keyed on the true result', () => {
     writeFileSync(join(pd.dataDir, 'team-secret'), `${'c'.repeat(64)}\n`);
     expect(body(await eng.call('get_test', { test: a.test as number }))).toEqual(a);
     expect(teamSessionRecord(pd, t.id, { calls: false }).tests[0]?.shown_factor).toBe(
-      instrumentReadingByTest({ instruments: 'noisy' }, secret, 504, 1).factor,
+      instrumentReadingByTest({ instruments: 'noisy' }, secret, oldSeed, 1).factor,
     );
   });
 });

@@ -70,6 +70,7 @@ import {
   shownTotalTime,
   lapsAddUp,
   observerTools,
+  shownSectors,
   stewardPrompt,
   unavailableTeamTools,
   type AddMonitorResult,
@@ -3722,9 +3723,8 @@ export function scaledDurationsKey(summary: unknown): string {
   return out.join(';');
 }
 
-/** Factors drawn on the millionth before a finer one is tried, and finer ones before giving up. */
+/** Factors drawn before giving up on one under which every lap adds up (lapsAddUp). */
 const FACTOR_DRAWS = 20_000;
-const FINE_FACTOR_DRAWS = 2_000_000;
 
 /**
  * The factor of a noisy test (NoiseRule `result`): fixed by the installation's secret, the operator's seed,
@@ -3734,10 +3734,12 @@ const FINE_FACTOR_DRAWS = 2_000_000;
  * not on the design, so two designs that run alike cannot be told apart by their readings either.
  *
  * Drawn from that key's stream, within NOISE_BOUND of 1 to the millionth, among the factors under which
- * every lap is the sum of its shown sectors (lapsAddUp), so no sum of shown parts rules out a factor that
- * its parts allow. Most runs have hundreds of such factors on the millionth; a run that has none there (a
- * long run with many laps whose sectors round badly) is given one to the billionth, and failing that the
- * first factor drawn, whose laps then are each their true time times it.
+ * every lap is the sum of its sectors each shown as its true time times the factor (lapsAddUp), so no sum
+ * of shown parts rules out a factor that its parts allow. Most runs have hundreds of such factors (the
+ * median of the 2191 stored runs of the forty real sessions: 308 of 6001). About one in a hundred has none
+ * at all (its laps' sectors round to a millisecond above and below their laps in turn, which no one factor
+ * undoes): it gets the first factor drawn, and its last sector is shown as what the shown lap leaves after
+ * the others (shownSectors), so that its laps are still the sums of their shown sectors.
  */
 export function instrumentFactor(
   config: Pick<TeamConfig, 'instruments'>,
@@ -3774,10 +3776,6 @@ export function instrumentFactor(
     const f = draw(1e6);
     if (lapsAddUp(laps, f)) return f;
   }
-  for (let i = 0; i < FINE_FACTOR_DRAWS; i++) {
-    const f = draw(1e9);
-    if (Math.abs(f - 1) <= NOISE_BOUND && lapsAddUp(laps, f)) return f;
-  }
   return first;
 }
 
@@ -3794,7 +3792,8 @@ function scaledKey(k: string, parent: string, rule: NoiseRule): boolean {
  * duration (a number under a key ending in `_s`) is shownTime, the true one times `factor` to the
  * millisecond, and `total_time_s` is shownTotalTime, the laps scaled and the penalties in it as the
  * ruleset fixes them, so the shown total minus the shown laps never holds the factor. Under the `result`
- * rule the factor makes every lap the sum of its shown sectors (instrumentFactor). Nothing that would undo
+ * rule a lap's sectors are shownSectors: they add up to the shown lap, and under the factor the server
+ * draws (instrumentFactor) each is its true time times the factor, for all but about one run in a hundred. Nothing that would undo
  * the scaling is shown: the fixed-penalty breakdown (`penalty_s`, whose true value the public ruleset
  * gives), an incident's text (which can name a duration), the replay hash, a fingerprint of the true run
  * that a seat's reading has no use for, and under the `result` rule an incident's time: the simulator
@@ -3822,6 +3821,15 @@ export function scaleTimes<T>(
         Object.entries(v)
           .filter(([k]) => scaledKey(k, key, rule))
           .map(([k, x]) => {
+            // A lap's sectors add up to the shown lap under the `result` rule (shownSectors).
+            if (
+              rule === 'result' &&
+              k === 'sectors_s' &&
+              Array.isArray(x) &&
+              typeof v.time_s === 'number' &&
+              x.every((y) => typeof y === 'number')
+            )
+              return [k, shownSectors(v.time_s, x, factor)];
             if (k === 'total_time_s' && typeof x === 'number') {
               const laps = lapTimes(v);
               return [

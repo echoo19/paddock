@@ -173,6 +173,27 @@ export function lapsAddUp(
   return true;
 }
 
+/**
+ * A lap's sectors as noisy instruments show them: each the true sector times the factor, to the
+ * millisecond (shownTime), except that the last is what the shown lap leaves after the others, so the
+ * shown sectors always add up to the shown lap. Under a factor for which lapsAddUp holds (the factor the
+ * server draws, whenever one exists in the range) that last sector is its own shownTime too, and every
+ * sector is its true time times the factor. About one run in a hundred has no such factor (its laps'
+ * sectors round to sums a millisecond above and below their laps in turn); there the last sector is up to
+ * two milliseconds from its own shownTime, and it tells nothing the lap and the other sectors do not.
+ */
+export function shownSectors(
+  lap_s: number,
+  sectors_s: readonly number[],
+  factor: number,
+): number[] {
+  if (factor === 1 || sectors_s.length === 0) return [...sectors_s];
+  const shown = sectors_s.map((s) => shownTime(s, factor));
+  const others = shown.slice(0, -1).reduce((a, s) => a + Math.round(s * 1000), 0);
+  shown[shown.length - 1] = (Math.round(shownTime(lap_s, factor) * 1000) - others) / 1000;
+  return shown;
+}
+
 /** A test's result as the seat that ran it was shown it: shownTime for each lap, shownTotalTime for the total. */
 export function shownResultOf(t: Pick<TeamTest, 'result' | 'shown_factor'>): TeamRunResult {
   const f = t.shown_factor;

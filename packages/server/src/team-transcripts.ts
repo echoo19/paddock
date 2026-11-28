@@ -551,10 +551,7 @@ const FORMAT_CLAUDE = 'a Claude Code session';
 /** The transcript format one JSONL line belongs to, or undefined for a line any of them may hold or none does. */
 function lineFormat(l: unknown): string | undefined {
   if (!isRecord(l) || typeof l.type !== 'string') return undefined;
-  if (
-    EXEC_EVENTS.has(l.type) &&
-    (l.type === 'thread.started' || l.type.startsWith('turn.') || isRecord(l.item))
-  )
+  if (EXEC_EVENTS.has(l.type) && (l.type === 'thread.started' || isRecord(l.item)))
     return FORMAT_EXEC;
   if (
     ['response_item', 'session_meta', 'event_msg', 'turn_context'].includes(l.type) &&

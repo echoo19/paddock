@@ -1263,7 +1263,7 @@ async function play(p: Gt3, plan: Plan, ids: string[]): Promise<string> {
   // and the ids are fixed).
   let created = make(plan.seed < 0 ? 103 : plan.seed);
   for (let s = 104; plan.seed < 0; s++) {
-    const r = (n: number) => p.teams.reading(created.session_id, n).no_data;
+    const r = (n: number) => p.teams.noData(created.session_id, n);
     if (!r(1) && r(2) && !r(3)) {
       plan.seed = s - 1;
       break;
