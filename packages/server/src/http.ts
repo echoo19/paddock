@@ -134,6 +134,8 @@ interface RouteAuth {
   fail(req: IncomingMessage): void;
   /** The request carries a credential and none of it is valid. */
   offersInvalidCredential(req: IncomingMessage): boolean;
+  /** The caller's address, as the rate limits see it. */
+  address(req: IncomingMessage): string;
 }
 
 interface Route {
@@ -422,12 +424,10 @@ function buildRoutes(
       const args = await ctx.body();
       // The stdio proxy names the seat its connection joined with, so a refusal is logged against it.
       const seat = ctx.req.headers['x-gt3-seat'];
-      const outcome = await callTool(
-        p,
-        param(ctx, 'tool'),
-        args,
-        typeof seat === 'string' && seat.length <= 200 ? { boundSeat: seat } : {},
-      );
+      const outcome = await callTool(p, param(ctx, 'tool'), args, {
+        ...(typeof seat === 'string' && seat.length <= 200 ? { boundSeat: seat } : {}),
+        address: auth.address(ctx.req),
+      });
       if (outcome.ok) sendJson(ctx.res, 200, outcome.result);
       else sendError(ctx.res, outcome.error);
     },
@@ -879,7 +879,12 @@ function defaultCliCommand(): string[] {
   }
 }
 
-async function handleMcp(p: Gt3, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function handleMcp(
+  p: Gt3,
+  req: IncomingMessage,
+  res: ServerResponse,
+  address: string,
+): Promise<void> {
   if (req.method !== 'POST') {
     // Stateless server: no standalone SSE stream and no MCP sessions to delete.
     res.writeHead(405, { 'content-type': 'application/json', allow: 'POST' });
@@ -897,7 +902,7 @@ async function handleMcp(p: Gt3, req: IncomingMessage, res: ServerResponse): Pro
     return;
   }
   const body = await readBody(req);
-  const mcp = createMcpServer(inProcessToolCaller(p), inProcessToolLister(p));
+  const mcp = createMcpServer(inProcessToolCaller(p, address), inProcessToolLister(p));
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -1024,6 +1029,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     pausedFor: (req) => limiter.retryAfter(clientAddress(req, trustProxy)),
     fail: (req) => limiter.fail(clientAddress(req, trustProxy)),
     offersInvalidCredential,
+    address: (req) => clientAddress(req, trustProxy),
   });
 
   const tooMany = (res: ServerResponse, retry: number): void => {
@@ -1110,7 +1116,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         return;
       }
       if (url.pathname === '/mcp' || url.pathname === '/mcp/') {
-        await handleMcp(p, req, res);
+        await handleMcp(p, req, res, clientAddress(req, trustProxy));
         return;
       }
       if (url.pathname.startsWith('/api/') || url.pathname === '/api') {

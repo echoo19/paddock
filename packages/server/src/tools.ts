@@ -109,6 +109,8 @@ export async function callTool(
   opts: {
     /** The seat code a stateful connection joined with: a refused call that sent a wrong code is still its. */
     boundSeat?: string;
+    /** The caller's address, when the call came over the network. */
+    address?: string;
   } = {},
 ): Promise<ToolOutcome> {
   const at = new Date().toISOString();
@@ -137,6 +139,11 @@ export async function callTool(
         // A joined connection that sent a code that is no seat's: the refusal is still its seat's.
         if (!sent && bound && error.code === 'unknown_session')
           await p.teams.logRefused(bound, name, args, error);
+        // A wrong code sent to join_team is counted by the caller's address and by the session it was
+        // nearly a code of (or the session of the connection that sent it), for the audit. The answer is
+        // the same as for any wrong code.
+        if (!sent && name === 'join_team' && error.code === 'unknown_session')
+          p.teams.countWrongCode(seatCode, opts.address ?? 'this machine', bound);
         return { ok: false, error };
       }
     }
