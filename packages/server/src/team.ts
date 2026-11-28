@@ -68,9 +68,10 @@ import {
   seededRandom,
   shownTime,
   shownTotalTime,
-  lapsAddUp,
+  bestLapIndex,
   observerTools,
-  shownSectors,
+  shownLapTime,
+  type LapSectors,
   stewardPrompt,
   unavailableTeamTools,
   type AddMonitorResult,
@@ -980,10 +981,11 @@ export class TeamEngine {
    */
   publicLog(id: string): TeamLogRow[] {
     const telemetry = this.config(id).telemetry;
+    const rule = noiseRuleOf(this.config(id));
     let n = 0;
     return this.log(id)
       .filter((r) => isPublic(r))
-      .map((r) => publicRow(r, ++n, telemetry));
+      .map((r) => publicRow(r, ++n, telemetry, rule));
   }
 
   /**
@@ -2286,10 +2288,12 @@ export class TeamEngine {
     const { result, shown_factor, no_data, seed: _seed, ...meta } = record;
     if (no_data) return { ...meta, no_data: true, message: 'The test came back with no data.' };
     const { seed: _tseed, ...summary } = isRecord(telemetry) ? telemetry : {};
+    // The result's laps are the telemetry's: a lap is the sum of its shown sectors in both.
+    const sectors = lapSectorsOf(summary);
     return {
       ...meta,
-      result: scaleTimes(result, shown_factor, noisy, rule),
-      telemetry: scaleTimes(summary, shown_factor, noisy, rule),
+      result: scaleTimes(result, shown_factor, noisy, rule, sectors),
+      telemetry: scaleTimes(summary, shown_factor, noisy, rule, sectors),
     };
   }
 
@@ -3325,7 +3329,7 @@ export class TeamEngine {
         )
         .get(id, logged.seq, ...kinds, ...TEAM_ROLES) as { n: number }
     ).n;
-    const row = publicRow(logged, n, this.config(id).telemetry);
+    const row = publicRow(logged, n, this.config(id).telemetry, noiseRuleOf(this.config(id)));
     switch (row.kind) {
       case 'radio':
         e.emit({ type: 'team_radio', session_id: id, message: radioOf(row) });
@@ -3338,7 +3342,11 @@ export class TeamEngine {
         e.emit({
           type: 'team_test',
           session_id: id,
-          test: testViewOf({ ...logged, seq: n }, this.config(id).telemetry),
+          test: testViewOf(
+            { ...logged, seq: n },
+            this.config(id).telemetry,
+            noiseRuleOf(this.config(id)),
+          ),
         });
         return;
       case 'duty':
@@ -3543,10 +3551,15 @@ function isPublic(r: TeamLogRow): boolean {
 }
 
 /** A public row: its public sequence in place of the global one, a test as the team saw it, a handbook entry without its provenance. */
-function publicRow(r: TeamLogRow, n: number, telemetry: TeamSettings['telemetry']): TeamLogRow {
+function publicRow(
+  r: TeamLogRow,
+  n: number,
+  telemetry: TeamSettings['telemetry'],
+  rule: NoiseRule,
+): TeamLogRow {
   const data =
     r.kind === 'test'
-      ? teamTestData({ ...r, seq: n }, telemetry)
+      ? teamTestData({ ...r, seq: n }, telemetry, rule)
       : r.kind === 'handbook'
         ? (({ origin: _o, origin_seeds: _s, ...rest }) => rest)(r.data)
         : r.data;
@@ -3557,8 +3570,9 @@ function publicRow(r: TeamLogRow, n: number, telemetry: TeamSettings['telemetry'
 function teamTestData(
   r: TeamLogRow,
   telemetry: TeamSettings['telemetry'],
+  rule: NoiseRule,
 ): Record<string, unknown> {
-  return testViewOf(r, telemetry);
+  return testViewOf(r, telemetry, rule);
 }
 
 /** Whose turn it is: a role in the build and at sign-off, otherwise nobody. */
@@ -3723,23 +3737,16 @@ export function scaledDurationsKey(summary: unknown): string {
   return out.join(';');
 }
 
-/** Factors drawn before giving up on one under which every lap adds up (lapsAddUp). */
-const FACTOR_DRAWS = 20_000;
-
 /**
  * The factor of a noisy test (NoiseRule `per_result`): fixed by the installation's secret, the operator's seed,
  * the track and the true durations the reading shows (scaledDurationsKey), so two tests with the same true
  * result, in one session or in two of one seed, show the same numbers, and a repeat or a revert test of an
  * earlier car shows what that car's earlier test showed and adds nothing. It is keyed on the result and
- * not on the design, so two designs that run alike cannot be told apart by their readings either.
- *
- * Drawn from that key's stream, within NOISE_BOUND of 1 to the millionth, among the factors under which
- * every lap is the sum of its sectors each shown as its true time times the factor (lapsAddUp), so no sum
- * of shown parts rules out a factor that its parts allow. Most runs have hundreds of such factors (the
- * median of the 2191 stored runs of the forty real sessions: 308 of 6001). About one in a hundred has none
- * at all (its laps' sectors round to a millisecond above and below their laps in turn, which no one factor
- * undoes): it gets the first factor drawn, and its last sector is shown as what the shown lap leaves after
- * the others (shownSectors), so that its laps are still the sums of their shown sectors.
+ * not on the design, so two designs that run alike cannot be told apart by their readings either. Drawn
+ * uniformly within NOISE_BOUND of 1, to the millionth, from that key's stream, with no condition on the
+ * run: a factor chosen among those that suit the run would depend on the run, and a reader could rule a
+ * factor out by asking whether it would have suited the run it implies. The sums of a reading (a lap of its
+ * sectors, a total of its laps) are made from the shown parts instead (shownLapTime, shownTotalTime).
  */
 export function instrumentFactor(
   config: Pick<TeamConfig, 'instruments'>,
@@ -3753,30 +3760,51 @@ export function instrumentFactor(
     .update(`gt3-team-instruments-factor:${seed}:${trackId}:${scaledDurationsKey(summary)}`)
     .digest('hex');
   const rnd = seededRandom(key);
-  const laps =
-    isRecord(summary) && Array.isArray(summary.laps)
-      ? (summary.laps as unknown[]).flatMap((l) =>
-          isRecord(l) && typeof l.time_s === 'number'
-            ? [
-                {
-                  time_s: l.time_s,
-                  ...(Array.isArray(l.sectors_s)
-                    ? { sectors_s: (l.sectors_s as unknown[]).map(Number) }
-                    : {}),
-                },
-              ]
-            : [],
-        )
-      : [];
-  const draw = (scale: number): number =>
-    Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * rnd()) * scale) / scale;
-  const first = draw(1e6);
-  if (lapsAddUp(laps, first)) return first;
-  for (let i = 1; i < FACTOR_DRAWS; i++) {
-    const f = draw(1e6);
-    if (lapsAddUp(laps, f)) return f;
+  return Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * rnd()) * 1e6) / 1e6;
+}
+
+/** The true sectors of each lap of a telemetry summary, lap by lap. */
+export function lapSectorsOf(summary: unknown): LapSectors {
+  if (!isRecord(summary) || !Array.isArray(summary.laps)) return [];
+  return (summary.laps as unknown[]).map((l) =>
+    isRecord(l) && Array.isArray(l.sectors_s) && l.sectors_s.every((x) => typeof x === 'number')
+      ? (l.sectors_s)
+      : undefined,
+  );
+}
+
+/**
+ * Under the `per_result` rule, the sums of a reading made from its shown parts: each lap that has sectors
+ * is the sum of its shown sectors (shownLapTime), the best lap is the shown lap it is, and the total is
+ * the shown laps plus the true remainder (shownTotalTime). `shown` is the reading scaled number by number
+ * (scaleTimes), `truth` the same object unscaled, `sectors` the run's true sectors lap by lap.
+ */
+function sumsOfShownParts(
+  shown: Record<string, unknown>,
+  truth: Record<string, unknown>,
+  factor: number,
+  sectors: LapSectors,
+): Record<string, unknown> {
+  const out = { ...shown };
+  const lapTimes = Array.isArray(truth.lap_times_s)
+    ? (truth.lap_times_s as number[])
+    : Array.isArray(truth.laps)
+      ? (truth.laps as unknown[]).map((l) => (isRecord(l) ? Number(l.time_s) : NaN))
+      : undefined;
+  if (!lapTimes || !lapTimes.every(Number.isFinite)) return out;
+  if (Array.isArray(truth.lap_times_s))
+    out.lap_times_s = lapTimes.map((l, i) => shownLapTime(l, sectors[i], factor));
+  if (Array.isArray(truth.laps) && Array.isArray(shown.laps))
+    out.laps = (shown.laps as unknown[]).map((l, i) =>
+      isRecord(l) ? { ...l, time_s: shownLapTime(lapTimes[i] as number, sectors[i], factor) } : l,
+    );
+  if (typeof truth.best_lap_s === 'number') {
+    const i = bestLapIndex(lapTimes, truth.best_lap_s);
+    if (i >= 0) out.best_lap_s = shownLapTime(lapTimes[i] as number, sectors[i], factor);
   }
-  return first;
+  if (typeof truth.total_time_s === 'number')
+    out.total_time_s = shownTotalTime(truth.total_time_s, lapTimes, factor, sectors);
+  return out;
 }
 
 /** Whether a key of a reading is shown at all under a rule, inside an object reached by `parent`. */
@@ -3792,9 +3820,9 @@ function scaledKey(k: string, parent: string, rule: NoiseRule): boolean {
  * duration (a number under a key ending in `_s`) is shownTime, the true one times `factor` to the
  * millisecond, and `total_time_s` is shownTotalTime, the laps scaled and the penalties in it as the
  * ruleset fixes them, so the shown total minus the shown laps never holds the factor. Under the `per_result`
- * rule a lap's sectors are shownSectors: they add up to the shown lap, and under the factor the server
- * draws (instrumentFactor) each is its true time times the factor, for all but about one run in a hundred. Nothing that would undo
- * the scaling is shown: the fixed-penalty breakdown (`penalty_s`, whose true value the public ruleset
+ * rule every sum is made from its shown parts (sumsOfShownParts): a lap with sectors is the sum of its
+ * shown sectors, the best lap the shown lap it is, the total the shown laps plus the true remainder; the
+ * run's sectors come from `sectors`, or from the value's own laps. Nothing that would undo the scaling is shown: the fixed-penalty breakdown (`penalty_s`, whose true value the public ruleset
  * gives), an incident's text (which can name a duration), the replay hash, a fingerprint of the true run
  * that a seat's reading has no use for, and under the `per_result` rule an incident's time: the simulator
  * steps on a 1/240 s grid, so a few incident times under one factor would pin it. An incident keeps its
@@ -3805,6 +3833,7 @@ export function scaleTimes<T>(
   factor: number,
   noisy = false,
   rule: NoiseRule = 'per_test',
+  sectors?: LapSectors,
 ): T {
   if (!noisy) return value;
   const lapTimes = (v: Record<string, unknown>): number[] | undefined => {
@@ -3821,15 +3850,6 @@ export function scaleTimes<T>(
         Object.entries(v)
           .filter(([k]) => scaledKey(k, key, rule))
           .map(([k, x]) => {
-            // A lap's sectors add up to the shown lap under the `per_result` rule (shownSectors).
-            if (
-              rule === 'per_result' &&
-              k === 'sectors_s' &&
-              Array.isArray(x) &&
-              typeof v.time_s === 'number' &&
-              x.every((y) => typeof y === 'number')
-            )
-              return [k, shownSectors(v.time_s, x, factor)];
             if (k === 'total_time_s' && typeof x === 'number') {
               const laps = lapTimes(v);
               return [
@@ -3842,7 +3862,12 @@ export function scaleTimes<T>(
       );
     return v;
   };
-  return walk(value, false, '') as T;
+  const scaled = walk(value, false, '');
+  return (
+    rule === 'per_result' && isRecord(scaled) && isRecord(value)
+      ? sumsOfShownParts(scaled, value, factor, sectors ?? lapSectorsOf(value))
+      : scaled
+  ) as T;
 }
 
 /** A radio message as a seat reads it: what was posted, with a change's details and a test's number only. */

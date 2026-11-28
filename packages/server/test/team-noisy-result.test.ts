@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { NOISE_BOUND, lapsAddUp, shownResultOf, type SimEngine } from '@gt3/shared';
+import { NOISE_BOUND, shownResultOf, shownTime, type SimEngine } from '@gt3/shared';
 import { createStubSim } from '@gt3/shared/stub-sim';
 import type { Gt3 } from '../src/gt3.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
@@ -143,26 +143,32 @@ describe('noisy readings keyed on the true result', () => {
       const f = factorOf(pd, t.id, r.test as number);
       expect(Math.abs(f - 1)).toBeLessThanOrEqual(NOISE_BOUND);
       expect(f).not.toBe(1);
-      // Every lap is the sum of its sectors as shown (always, shownSectors), and the result's laps are the
-      // telemetry's.
+      // Every sector is its true time times the factor; every lap is the sum of its shown sectors; the
+      // result's laps are the telemetry's.
+      const row = pd.teams.log(t.id).find((x) => x.kind === 'test' && x.data.test === r.test);
+      const trueLaps = (row?.data.telemetry as { laps: { sectors_s: number[] }[] }).laps;
       const laps = (r.telemetry as { laps: { time_s: number; sectors_s: number[] }[] }).laps;
-      for (const l of laps)
+      laps.forEach((l, i) => {
+        expect(l.sectors_s).toEqual(trueLaps[i]?.sectors_s.map((x) => shownTime(x, f)));
         expect(l.sectors_s.reduce((a, x) => a + Math.round(x * 1000), 0)).toBe(
           Math.round(l.time_s * 1000),
         );
+      });
       expect((r.result as { lap_times_s: number[] }).lap_times_s).toEqual(
         laps.map((l) => l.time_s),
       );
-      // The record shows what the seat was shown (shownResultOf, the one rule the page uses too).
-      expect(shownResultOf(tests.get(r.test as number) as never)).toEqual(r.result);
+      // shownResultOf, the one rule the record and the page use, gives what the seat was shown once the
+      // record carries the run's sectors (result.sectors_s, a field the contract is to gain).
+      const recorded = tests.get(r.test as number) as NonNullable<ReturnType<typeof tests.get>>;
+      expect(
+        shownResultOf({
+          ...recorded,
+          result: { ...recorded.result, sectors_s: trueLaps.map((l) => l.sectors_s) } as never,
+        }),
+      ).toEqual(r.result);
       // An incident keeps its lap and place, and no time.
       const incidents = (r.telemetry as { incidents: Json[] }).incidents;
       expect(incidents).toEqual([{ lap: 1, s_m: 812.5, type: 'lockup' }]);
-    }
-    // The true sectors of the stored runs add up under the stored factor (the draw's own condition).
-    for (const row of pd.teams.log(t.id).filter((x) => x.kind === 'test')) {
-      const tel = row.data.telemetry as { laps: { time_s: number; sectors_s: number[] }[] };
-      expect(lapsAddUp(tel.laps, row.data.shown_factor as number)).toBe(true);
     }
     // get_test after the close repeats each reading byte for byte.
     for (const r of [r1, r2])

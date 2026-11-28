@@ -15,9 +15,33 @@ import type {
   TeamTestView,
   LogEntry,
 } from '@gt3/shared';
-import { shownResultOf } from '@gt3/shared';
+import { schemas, shownResultOf, shownRunResult, type LapSectors } from '@gt3/shared';
 
 export { shownResultOf };
+
+/** How a session's noisy readings were drawn and shown (NoiseRule in team.ts, which imports this file). */
+export type ShapeRule = 'per_test' | 'per_result';
+
+/** The true sectors of each lap of a test row's stored telemetry. */
+function rowSectors(row: TeamLogRow): LapSectors {
+  const t = row.data.telemetry;
+  const laps = isObject(t) && Array.isArray(t.laps) ? (t.laps as unknown[]) : [];
+  return laps.map((l) =>
+    isObject(l) && Array.isArray(l.sectors_s) && l.sectors_s.every((x) => typeof x === 'number')
+      ? (l.sectors_s)
+      : undefined,
+  );
+}
+
+/**
+ * Whether the contract's TeamRunResult takes `sectors_s` (the true sectors of each lap). Under the rule per
+ * result a lap was shown as the sum of its shown sectors, so the record needs them for shownResultOf to
+ * give what the seat saw; the record carries them once the contract has the field.
+ */
+const RESULT_TAKES_SECTORS = (() => {
+  const defs = (schemas.teamSession as { $defs?: Record<string, { properties?: object }> }).$defs;
+  return !!defs?.run_result?.properties && 'sectors_s' in defs.run_result.properties;
+})();
 
 export interface TeamLogRow {
   seq: number;
@@ -69,8 +93,13 @@ export function runResultOf(r: Record<string, unknown>): TeamRunResult {
   return out;
 }
 
-export function testOf(row: TeamLogRow): TeamTest {
+export function testOf(row: TeamLogRow, rule: ShapeRule = 'per_test'): TeamTest {
   const d = row.data;
+  const result = runResultOf(d.result as Record<string, unknown>);
+  if (rule === 'per_result' && RESULT_TAKES_SECTORS && Array.isArray(result.lap_times_s))
+    (result as TeamRunResult & { sectors_s?: number[][] }).sectors_s = rowSectors(row).map((x) =>
+      x ? [...x] : [],
+    );
   return {
     seq: row.seq,
     test: d.test as number,
@@ -86,7 +115,7 @@ export function testOf(row: TeamLogRow): TeamTest {
     laps: d.laps as number,
     seed: d.seed as number,
     run_id: d.run_id as string,
-    result: runResultOf(d.result as Record<string, unknown>),
+    result,
     // A test stored before the instruments existed was shown exactly as it was.
     shown_factor: typeof d.shown_factor === 'number' ? d.shown_factor : 1,
     no_data: d.no_data === true,
@@ -98,12 +127,23 @@ export function testOf(row: TeamLogRow): TeamTest {
  * telemetry the readings every seat could read (null when it came back with no data). With private
  * telemetry no readings: the rest of the team had only its runner's report.
  */
-export function testViewOf(row: TeamLogRow, telemetry: 'private' | 'shared'): TeamTestView {
+export function testViewOf(
+  row: TeamLogRow,
+  telemetry: 'private' | 'shared',
+  rule: ShapeRule = 'per_test',
+): TeamTestView {
   const t = testOf(row);
-  const { result: _r, shown_factor: _f, no_data, ...meta } = t;
+  const { result, shown_factor, no_data, ...meta } = t;
+  // What the team saw: under the rule per result each lap the sum of its shown sectors, read from the
+  // stored run.
+  const shown = shownRunResult(
+    result,
+    shown_factor,
+    rule === 'per_result' ? rowSectors(row) : undefined,
+  );
   return {
     ...meta,
-    ...(telemetry === 'shared' ? { shown: no_data ? null : shownResultOf(t) } : {}),
+    ...(telemetry === 'shared' ? { shown: no_data ? null : shown } : {}),
   };
 }
 
