@@ -4243,7 +4243,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
         result: { $ref: '#/$defs/run_result' },
         shown_factor: {
           description:
-            'The factor behind what the seat saw. 1 with exact instruments. With noisy instruments every time on track in `result` (laps, sectors, the theoretical lap) was shown multiplied by it and rounded to the millisecond, and a total was shown as its laps so scaled plus its penalties unscaled, since a penalty is a fixed duration from the ruleset and a scaled one would give the factor away. `result` is always the true result.',
+            'The factor behind what the seat saw. 1 with exact instruments. With noisy instruments every time on track in `result` (laps, sectors, the theoretical lap) was shown multiplied by it and rounded to the millisecond. A total was shown as the sum of its laps as shown plus the rest of the true total unscaled (its penalties, which are fixed durations from the ruleset: a scaled penalty would give the factor away), so the shown total minus the shown laps is exactly the true remainder and the total says nothing about the factor that the laps do not. `result` is always the true result.',
           type: 'number',
           minimum: 0.997,
           maximum: 1.003,
