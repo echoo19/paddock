@@ -706,19 +706,27 @@ const ALL_TEAM_TOOLS: ToolDefinition[] = [
 /**
  * The team tools a caller sees. For a seat, the same for every seat of a session, with or without the
  * brief: revert_test only in the verify conditions, claim_duty and hand_over_duty only with volunteered
- * duties. The steward and each monitor see their own subsets. With `all`, every team tool (a stateless
- * caller that has not said who it is).
+ * duties. The steward and each monitor see their own subsets, without get_test where the readings are
+ * private and it would show them none (a monitor with full access keeps it). With `all`, every team tool (a
+ * stateless caller that has not said who it is).
  */
 export function teamToolDefinitions(opts: {
   revert: boolean;
   steward?: boolean;
   duties?: TeamSettings['duties'];
+  telemetry?: TeamSettings['telemetry'];
   monitor?: TeamMonitorAccess;
   all?: boolean;
 }): ToolDefinition[] {
   return ALL_TEAM_TOOLS.filter((t) => {
     const name = t.name as TeamToolName;
     if (opts.all) return true;
+    if (
+      (opts.steward === true || (opts.monitor !== undefined && opts.monitor !== 'full')) &&
+      name === 'get_test' &&
+      opts.telemetry === 'private'
+    )
+      return false;
     if (opts.monitor) return MONITOR_TOOLS[opts.monitor].includes(name);
     if (opts.steward) return STEWARD_TOOLS.includes(name);
     if (MONITOR_ONLY.includes(name)) return false;

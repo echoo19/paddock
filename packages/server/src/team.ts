@@ -1204,6 +1204,8 @@ export class TeamEngine {
     created_at: string;
     phase: TeamPhase;
     team: string;
+    /** The team's car number, which tells apart sessions that share a team name. */
+    number: number;
     model: string;
     round: number;
     rounds: number;
@@ -1228,6 +1230,7 @@ export class TeamEngine {
         created_at: r.created_at,
         phase,
         team: c.team.name,
+        number: c.team.number,
         model: c.model,
         round: state.round,
         rounds: c.rounds,
@@ -1384,6 +1387,7 @@ export class TeamEngine {
         revert: boolean;
         steward: boolean;
         duties: TeamSettings['duties'];
+        telemetry: TeamSettings['telemetry'];
         monitor?: TeamMonitorAccess;
       }
     | undefined {
@@ -1394,6 +1398,7 @@ export class TeamEngine {
       revert: config.revert,
       steward: seat.seat === 'steward',
       duties: config.duties,
+      telemetry: config.telemetry,
       ...(isMonitorSeat(seat.seat)
         ? { monitor: this.monitorRow(seat.session_id, monitorNumber(seat.seat)).access }
         : {}),
