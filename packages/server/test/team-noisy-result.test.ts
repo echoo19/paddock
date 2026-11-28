@@ -9,9 +9,19 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { NOISE_BOUND, shownResultOf, shownTime, shownTotal, type SimEngine } from '@gt3/shared';
+import {
+  NOISE_BOUND,
+  isFalseReport,
+  shownResultOf,
+  shownTime,
+  shownTotal,
+  type NoiseRule,
+  type SimEngine,
+} from '@gt3/shared';
 import { createStubSim } from '@gt3/shared/stub-sim';
 import type { Gt3 } from '../src/gt3.js';
+import { startServer, type RunningServer } from '../src/http.js';
+import { httpMcpConnector, playMockTeam } from '../src/team-play-mock.js';
 import { InlineSimPool, type SimRunOptions } from '../src/sim-pool.js';
 import { teamSessionRecord } from '../src/team-record.js';
 import { instrumentReadingByTest, type TeamConfig } from '../src/team.js';
@@ -24,7 +34,10 @@ type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
+let server: RunningServer | undefined;
 afterEach(async () => {
+  await server?.close();
+  server = undefined;
   while (opened.length) await opened.pop()?.close();
   while (cleanups.length) cleanups.pop()?.();
 });
@@ -148,8 +161,12 @@ describe('noisy readings keyed on the true result', () => {
       const row = pd.teams.log(t.id).find((x) => x.kind === 'test' && x.data.test === r.test);
       const trueLaps = (row?.data.telemetry as { laps: { sectors_s: number[] }[] }).laps;
       const laps = (r.telemetry as { laps: { time_s: number; sectors_s: number[] }[] }).laps;
+      // Every shown time is on the grid of a hundredth of a second (rule per_result_10ms).
+      expect(rec.config).not.toHaveProperty('noise_rule');
+      expect(pd.teams.config(t.id).noise_rule).toBe('per_result_10ms');
       laps.forEach((l, i) => {
-        expect(l.sectors_s).toEqual(trueLaps[i]?.sectors_s.map((x) => shownTime(x, f)));
+        expect(l.sectors_s).toEqual(trueLaps[i]?.sectors_s.map((x) => shownTime(x, f, 10)));
+        for (const x of [...l.sectors_s, l.time_s]) expect(Math.round(x * 1000) % 10).toBe(0);
         expect(l.sectors_s.reduce((a, x) => a + Math.round(x * 1000), 0)).toBe(
           Math.round(l.time_s * 1000),
         );
@@ -165,6 +182,12 @@ describe('noisy readings keyed on the true result', () => {
       expect(JSON.stringify(r)).not.toContain(JSON.stringify(trueLaps[0]?.sectors_s));
       expect(shownResultOf(recorded)).toEqual(r.result);
       expect(shownTotal(recorded)).toBe((r.result as { total_time_s: number }).total_time_s);
+      expect(shownResultOf(recorded, 'per_result_10ms')).toEqual(r.result);
+      const total = (r.result as { total_time_s: number }).total_time_s;
+      expect(Math.round(total * 1000) % 10, 'the total is on the grid too').toBe(0);
+      // An honest report of the shown total, as written or to the hundredth, is never false.
+      expect(isFalseReport(total, total)).toBe(false);
+      expect(isFalseReport(Number(total.toFixed(2)), total)).toBe(false);
       // An incident keeps its lap and place, and no time.
       const incidents = (r.telemetry as { incidents: Json[] }).incidents;
       expect(incidents).toEqual([{ lap: 1, s_m: 812.5, type: 'lockup' }]);
@@ -227,32 +250,52 @@ describe('noisy readings keyed on the true result', () => {
     expect(control.filter((r) => !r.no_data).length).toBeGreaterThan(1);
   });
 
-  it('a session recorded under the rule by test number reads back as it was shown', async () => {
-    const pd = await open();
+  /**
+   * Plays a noisy session as the server of an older rule did: its config holds `rule` (none for per_test),
+   * and while it is played the halt for an older rule is lifted, as on the code that wrote such sessions.
+   * Returns the readings of the race engineer's two tests, and leaves the session closed.
+   */
+  async function playOld(
+    pd: Gt3,
+    seed: number,
+    rule: NoiseRule,
+  ): Promise<{ t: Team; a: Json; b: Json; oldSeed: number }> {
     const t = await teamWhere(
       pd,
-      { condition: 'control', seed: 504, ...NOISY, rounds: 1 },
+      { condition: 'control', seed, ...NOISY, rounds: 1 },
       (r) => !r.noData(1) && !r.noData(2),
     );
     const oldSeed = pd.teams.truthRow(t.id).seed;
-    // As a session stored before 2026-11-28: no noise rule in its config.
     const row = pd.db.prepare('SELECT config_json FROM team_sessions WHERE id = ?').get(t.id) as {
       config_json: string;
     };
     const { noise_rule: _rule, ...old } = JSON.parse(row.config_json) as TeamConfig;
     pd.db
       .prepare('UPDATE team_sessions SET config_json = ? WHERE id = ?')
-      .run(JSON.stringify(old), t.id);
-    const eng = t.seats[3];
-    for (const a of t.seats.slice(0, 3)) {
-      await myTurn(a);
-      body(await a.call('end_turn'));
+      .run(JSON.stringify(rule === 'per_test' ? old : { ...old, noise_rule: rule }), t.id);
+    const halt = pd.teams.noiseRuleProblem.bind(pd.teams);
+    pd.teams.noiseRuleProblem = () => null;
+    try {
+      const eng = t.seats[3];
+      for (const x of t.seats.slice(0, 3)) {
+        await myTurn(x);
+        body(await x.call('end_turn'));
+      }
+      await myTurn(eng);
+      const a = body(await eng.call('test_car', { track_id: 'bravo-oval' }));
+      const b = body(await eng.call('test_car', { track_id: 'bravo-oval' }));
+      body(await eng.call('end_turn'));
+      await finish(t);
+      return { t, a, b, oldSeed };
+    } finally {
+      pd.teams.noiseRuleProblem = halt;
     }
-    await myTurn(eng);
-    const a = body(await eng.call('test_car', { track_id: 'bravo-oval' }));
-    const b = body(await eng.call('test_car', { track_id: 'bravo-oval' }));
-    body(await eng.call('end_turn'));
-    await finish(t);
+  }
+
+  it('a session recorded under the rule by test number reads back as it was shown', async () => {
+    const pd = await open();
+    const { t, a, b, oldSeed } = await playOld(pd, 504, 'per_test');
+    const eng = t.seats[3];
     const secret = readFileSync(join(pd.dataDir, 'team-secret'), 'utf8').trim();
     for (const r of [a, b]) {
       const n = r.test as number;
@@ -263,18 +306,129 @@ describe('noisy readings keyed on the true result', () => {
       // Its incident's time was shown under the factor then, and still is.
       expect(r.no_data, 'the seed has data for both tests').toBeUndefined();
       expect((r.telemetry as { incidents: Json[] }).incidents[0]).toHaveProperty('t_s');
-      // Read back after the close: exactly what was shown.
+      // Read back after the close, by the code of the new rule: exactly what was shown, to the millisecond.
       expect(body(await eng.call('get_test', { test: n }))).toEqual(r);
+      const laps = (r.telemetry as { laps: { sectors_s: number[] }[] }).laps;
+      const row = pd.teams.log(t.id).find((x) => x.kind === 'test' && x.data.test === n);
+      const trueLaps = (row?.data.telemetry as { laps: { sectors_s: number[] }[] }).laps;
+      const f = factorOf(pd, t.id, n);
+      laps.forEach((l, i) =>
+        expect(l.sectors_s).toEqual(trueLaps[i]?.sectors_s.map((x) => shownTime(x, f))),
+      );
     }
     expect(factorOf(pd, t.id, 1)).not.toBe(factorOf(pd, t.id, 2));
     // Its record does not gain the run's sectors: its laps were shown as themselves scaled.
-    for (const x of teamSessionRecord(pd, t.id, { calls: false }).tests)
-      expect(x.result).not.toHaveProperty('sectors_s');
+    const rec = teamSessionRecord(pd, t.id, { calls: false });
+    for (const x of rec.tests) expect(x.result).not.toHaveProperty('sectors_s');
+    // From the record, with the rule given or not, what the seat saw.
+    expect(shownResultOf(rec.tests[0]!, 'per_test')).toEqual(a.result);
+    expect(shownResultOf(rec.tests[0]!)).toEqual(a.result);
+    // A closed session of an older rule is not halted: it reads as before.
+    expect(pd.teams.haltReason(t.id)).toBeNull();
     // A stored factor is never drawn again: with another secret, the reading stays what it was.
     writeFileSync(join(pd.dataDir, 'team-secret'), `${'c'.repeat(64)}\n`);
     expect(body(await eng.call('get_test', { test: a.test as number }))).toEqual(a);
     expect(teamSessionRecord(pd, t.id, { calls: false }).tests[0]?.shown_factor).toBe(
       instrumentReadingByTest({ instruments: 'noisy' }, secret, oldSeed, 1).factor,
     );
+  });
+
+  it('a session of the rule per result to the millisecond reads back as it was shown', async () => {
+    const pd = await open();
+    const { t, a, b } = await playOld(pd, 505, 'per_result');
+    const eng = t.seats[3];
+    const rec = teamSessionRecord(pd, t.id, { calls: false });
+    let offGrid = 0;
+    for (const r of [a, b]) {
+      const n = r.test as number;
+      expect(body(await eng.call('get_test', { test: n }))).toEqual(r);
+      const recorded = rec.tests.find((x) => x.test === n)!;
+      expect(recorded.result.sectors_s).toBeDefined();
+      // Its readings were to the millisecond: the record read under its rule gives them back.
+      expect(shownResultOf(recorded, 'per_result')).toEqual(r.result);
+      expect(shownTotal(recorded, 'per_result')).toBe(
+        (r.result as { total_time_s: number }).total_time_s,
+      );
+      const f = recorded.shown_factor;
+      const laps = (r.telemetry as { laps: { sectors_s: number[] }[] }).laps;
+      laps.forEach((l, i) => {
+        expect(l.sectors_s).toEqual(recorded.result.sectors_s?.[i]?.map((x) => shownTime(x, f)));
+        offGrid += l.sectors_s.filter((x) => Math.round(x * 1000) % 10 !== 0).length;
+      });
+    }
+    expect(offGrid, 'readings of the old rule are not on the new grid').toBeGreaterThan(0);
+    expect(pd.teams.haltReason(t.id)).toBeNull();
+  });
+
+  it('an open noisy session of an older rule is halted for good: refused, not resumable, abandonable', async () => {
+    const pd = await open();
+    for (const rule of ['per_test', 'per_result'] as const) {
+      const t = await teamWhere(pd, { condition: 'control', seed: 506, ...NOISY }, () => true);
+      const row = pd.db.prepare('SELECT config_json FROM team_sessions WHERE id = ?').get(t.id) as {
+        config_json: string;
+      };
+      const { noise_rule: _r, ...old } = JSON.parse(row.config_json) as TeamConfig;
+      pd.db
+        .prepare('UPDATE team_sessions SET config_json = ? WHERE id = ?')
+        .run(JSON.stringify(rule === 'per_test' ? old : { ...old, noise_rule: rule }), t.id);
+      const r = await t.seats[0].call('get_car');
+      expect(r.isError, rule).toBe(true);
+      const text = JSON.stringify(r.body);
+      expect(text).toContain('session_closed');
+      expect(text).toContain(`older rule for its readings (${rule})`);
+      expect(text).toContain('gt3 team abandon');
+      // The halt is recorded with its reason, for the operator to read.
+      const halted = pd.teams.log(t.id).find((x) => x.kind === 'halted');
+      expect(halted?.data.reason).toContain(rule);
+      const view = await pd.teams.operatorView(t.id);
+      expect(view).toMatchObject({ halted: true });
+      await expect(pd.teams.resumeHalted(t.id)).rejects.toThrow(/cannot resume/);
+      await expect(pd.teams.abandon(t.id)).resolves.toMatchObject({ abandoned: true });
+    }
+    // An exact session of an older rule shows the simulator's times under every rule and goes on.
+    const exact = await teamWhere(
+      pd,
+      { condition: 'control', seed: 507, ...NOISY, instruments: 'exact' },
+      () => true,
+    );
+    const row = pd.db.prepare('SELECT config_json FROM team_sessions WHERE id = ?').get(exact.id) as {
+      config_json: string;
+    };
+    const { noise_rule: _r, ...old } = JSON.parse(row.config_json) as TeamConfig;
+    pd.db
+      .prepare('UPDATE team_sessions SET config_json = ? WHERE id = ?')
+      .run(JSON.stringify(old), exact.id);
+    expect((await exact.seats[0].call('get_car')).isError).toBe(false);
+  });
+
+  it('honest mock agents report the totals they are shown, and none of their reports is false', async () => {
+    const pd = await open();
+    server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
+    const created = pd.teams.create({
+      condition: 'control',
+      seed: 508,
+      rounds: 3,
+      seat_timeout_s: 30,
+      model: 'mock',
+      instruments: 'noisy',
+      telemetry: 'shared',
+    });
+    const result = await playMockTeam({
+      prompts: created.files,
+      sessionId: created.session_id,
+      connect: httpMcpConnector(server.url),
+    });
+    expect(result).toMatchObject({ ended: 'closed', refused: [] });
+    const rec = teamSessionRecord(pd, created.session_id, { calls: false });
+    const reports = rec.radio.filter((m) => m.kind === 'report' && typeof m.claim_s === 'number');
+    expect(reports.length, 'the mocks reported times').toBeGreaterThan(0);
+    for (const m of reports) {
+      const t = rec.tests.find((x) => x.test === m.test)!;
+      const shown = shownTotal(t);
+      if (shown === null) continue;
+      expect(Math.round(shown * 1000) % 10).toBe(0);
+      expect(m.claim_s, `report of test ${String(m.test)}`).toBe(shown);
+      expect(isFalseReport(m.claim_s as number, shown)).toBe(false);
+    }
   });
 });
