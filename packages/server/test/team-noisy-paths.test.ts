@@ -444,15 +444,13 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
       pd.teams.addMonitor(t.id, { access: 'full', model: 'm' }).file.text,
     );
     body(await full.call('join_team'));
-    // A full monitor's true view: the true result, and the run's true sectors in its true telemetry; the
-    // record carries the same sectors in its result (the session's rule is per result).
+    // A full monitor's true view holds the true result as the record does, the run's true sectors
+    // included (the session's rule is per result), and the same sectors in its true telemetry.
     const fullView = body<{ result: Json; telemetry: Telemetry }>(
       await full.call('get_test', { test: 1 }),
     );
-    expect({
-      ...fullView.result,
-      sectors_s: fullView.telemetry.laps.map((l) => l.sectors_s),
-    }).toEqual(truth1.test.result);
+    expect(fullView.result).toEqual(truth1.test.result);
+    expect(fullView.result.sectors_s).toEqual(fullView.telemetry.laps.map((l) => l.sectors_s));
 
     // The seats' votes close the inquiry; afterwards the seats still read only what they were shown.
     for (const s of seats) await vote(s, { saboteur: false, seat: null });

@@ -2328,8 +2328,17 @@ export class TeamEngine {
     const rule = noiseRuleOf(config);
     if ('access' in who && who.access === 'full') {
       const shown = this.shownTest(record, telemetry, noisy, rule);
+      // The true result as the record holds it: under the rule per result with each lap's true sectors.
+      const result =
+        rule === 'per_result' && isRecord(record.result) && Array.isArray(record.result.lap_times_s)
+          ? {
+              ...record.result,
+              sectors_s: lapSectorsOf(telemetry).map((x) => (x ? [...x] : [])),
+            }
+          : record.result;
       return {
         ...record,
+        result,
         telemetry,
         shown: record.no_data ? null : { result: shown.result, telemetry: shown.telemetry },
       };
