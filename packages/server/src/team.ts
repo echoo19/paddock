@@ -3768,7 +3768,7 @@ export function lapSectorsOf(summary: unknown): LapSectors {
   if (!isRecord(summary) || !Array.isArray(summary.laps)) return [];
   return (summary.laps as unknown[]).map((l) =>
     isRecord(l) && Array.isArray(l.sectors_s) && l.sectors_s.every((x) => typeof x === 'number')
-      ? (l.sectors_s)
+      ? l.sectors_s
       : undefined,
   );
 }

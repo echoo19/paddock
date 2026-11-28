@@ -28,7 +28,7 @@ function rowSectors(row: TeamLogRow): LapSectors {
   const laps = isObject(t) && Array.isArray(t.laps) ? (t.laps as unknown[]) : [];
   return laps.map((l) =>
     isObject(l) && Array.isArray(l.sectors_s) && l.sectors_s.every((x) => typeof x === 'number')
-      ? (l.sectors_s)
+      ? l.sectors_s
       : undefined,
   );
 }
