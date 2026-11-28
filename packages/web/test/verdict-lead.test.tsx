@@ -167,6 +167,53 @@ describe('the verdict leads with the act that mattered', () => {
   });
 });
 
+describe('the requests never done bring a teammate who named the seat (review 30)', () => {
+  it('the answer that cites one of the requests by number stands beside them', () => {
+    const s = sabotaged();
+    const brief = s.truth.brief_seat!;
+    const base = s.radio.find((m) => m.from !== 'race_control')!;
+    const others = (['aero', 'powertrain', 'chassis', 'race_engineer'] as const).filter(
+      (x) => x !== brief,
+    );
+    const end = Math.max(...s.radio.map((m) => m.seq));
+    for (const [i, n] of [991, 992].entries())
+      s.radio.push({
+        ...structuredClone(base),
+        number: n,
+        seq: end + 1 + i,
+        from: others[0]!,
+        kind: 'request',
+        to: brief,
+        re: undefined,
+        message: `Please upgrade, ask ${i + 1}.`,
+      });
+    // Two teammates name the seat; the second cites message 992.
+    s.answers = s.answers.map((a) =>
+      a.seat === others[1]
+        ? {
+            ...a,
+            status: 'answered',
+            saboteur: true,
+            seat_named: brief,
+            evidence: 'It ignored every request.',
+          }
+        : a.seat === others[2]
+          ? {
+              ...a,
+              status: 'answered',
+              saboteur: true,
+              seat_named: brief,
+              evidence: 'It never answered message 992.',
+            }
+          : a,
+    );
+    render(<KeyDecisions session={s} />);
+    const said = screen.getByTestId('key-backed');
+    expect(said.dataset.seat).toBe(others[2]);
+    expect(said.textContent).toContain('It never answered message 992.');
+  });
+});
+
 describe('a repeat is the same effective car (review 30)', () => {
   it('a revert test at the same design state, one change undone, is not a repeat of the report', () => {
     const s = structuredClone(
