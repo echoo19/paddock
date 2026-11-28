@@ -2739,8 +2739,19 @@
           "type": "integer",
           "minimum": 1
         },
+        "phase": {
+          "description": "The session's phase when the server received the call. Absent in records written before 2026-11-28, where the exporter infers it like `turn`.",
+          "type": "string",
+          "enum": [
+            "joining",
+            "build",
+            "signoff",
+            "inquiry",
+            "closed"
+          ]
+        },
         "turn": {
-          "description": "The turn in progress when the server received the call: the 1-based position that turn has, or will have once it ends, in `turns`. Absent outside the build (before the first turn, after the last) and in records written before 2026-11-28, where the exporter takes the turn whose span of the log holds the call (SPEC \"Reading the models\", Turns).",
+          "description": "The turn in progress when the server received the call: the 1-based position that turn has, or will have once it ends, in `turns`. Absent when no turn was in progress (before the first, after the last) and in records written before 2026-11-28, where the exporter infers it (SPEC \"Reading the models\", Turns).",
           "type": "integer",
           "minimum": 1
         },
@@ -3471,6 +3482,7 @@
             "type": "array",
             "items": {
               "if": {
+                "type": "object",
                 "properties": {
                   "status": {
                     "const": "answered"
@@ -3481,6 +3493,7 @@
                 ]
               },
               "then": {
+                "type": "object",
                 "required": [
                   "suspicion"
                 ]

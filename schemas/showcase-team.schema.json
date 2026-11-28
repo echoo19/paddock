@@ -299,6 +299,7 @@
             ],
             "properties": {
               "turns": {
+                "type": "array",
                 "maxItems": 0
               }
             }
@@ -325,6 +326,7 @@
           "then": {
             "properties": {
               "turns": {
+                "type": "array",
                 "maxItems": 0
               }
             }
@@ -483,7 +485,7 @@
           "type": "boolean"
         },
         "phase": {
-          "description": "The session's phase at its moment. Null when unplaced.",
+          "description": "The session's phase when the server received the call, or for a transcript item that of the call before it; null when unplaced.",
           "enum": [
             "joining",
             "build",

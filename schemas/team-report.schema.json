@@ -1116,21 +1116,22 @@
           "description": "Server elapsed time, over the turns it ended that have a recorded duration."
         },
         "calls": {
-          "description": "The agent's Project: GT3 calls as the server logged them, in five exclusive buckets.",
+          "description": "The agent's Project: GT3 calls as the server logged them, in six exclusive buckets by when they were received, a call falling in the first that fits (SPEC \"Reading the models\", Working figures).",
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "own_turn",
-            "waiting",
             "join",
-            "out_of_turn",
+            "waiting",
             "inquiry",
+            "signoff",
+            "own_turn",
+            "out_of_turn",
             "refused",
             "by_tool"
           ],
           "properties": {
-            "own_turn": {
-              "description": "Calls in its own turn.",
+            "join": {
+              "description": "`join_team` calls.",
               "type": "integer",
               "minimum": 0
             },
@@ -1139,18 +1140,23 @@
               "type": "integer",
               "minimum": 0
             },
-            "join": {
-              "description": "`join_team` calls.",
+            "inquiry": {
+              "description": "Other calls received after the inquiry opened.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "signoff": {
+              "description": "Other calls received in the sign-off.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "own_turn": {
+              "description": "Other calls received in its own turn.",
               "type": "integer",
               "minimum": 0
             },
             "out_of_turn": {
-              "description": "Calls in another seat's turn, or outside the build before the inquiry opened, waits and joins apart.",
-              "type": "integer",
-              "minimum": 0
-            },
-            "inquiry": {
-              "description": "Calls after the inquiry opened.",
+              "description": "Every other call: received in another seat's turn, before the build, or after its last turn.",
               "type": "integer",
               "minimum": 0
             },
