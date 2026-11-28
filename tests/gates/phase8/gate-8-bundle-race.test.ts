@@ -19,7 +19,7 @@
  * file's, not the exporter's.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
@@ -229,8 +229,17 @@ async function checkBundle(bundle: Bundle, bundleIdx: number[], raceIdx: number[
   }
   expect(kinds.index).toBe(1);
   expect(kinds.team).toBe(bundleIdx.length);
+  // The manifest lists exactly the files the export wrote: the data files and, where the page
+  // has been built, the page it copied beside them.
   const manifest = JSON.parse(readFileSync(join(bundle.dir, 'gt3-showcase.json'), 'utf8'));
-  expect([...manifest.files].sort()).toEqual([...files].sort());
+  const listed = [...(manifest.files as string[])].sort();
+  expect(listed.filter((f) => f.startsWith('data/'))).toEqual([...files].sort());
+  const onDisk = readdirSync(bundle.dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => relative(bundle.dir, join(e.parentPath, e.name)))
+    .filter((f) => f !== 'gt3-showcase.json')
+    .sort();
+  expect(listed).toEqual(onDisk);
   expect(readdirSync(join(bundle.dir, 'data')).sort()).toEqual(bundle.files.map((f) => f.file));
 
   // The figures cover the bundle's teams: its sessions, its sabotage and control teams.

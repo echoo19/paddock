@@ -35,6 +35,7 @@ import {
   playBuild,
   startServer,
   stopAllServers,
+  mcpHttp,
   toolsListedFor,
   waitFor,
   type Caller,
@@ -611,9 +612,16 @@ describe('gate 8 channels: a session with private telemetry', () => {
     const reading = (list: string[]) =>
       list.filter((t) => !['join_team', 'wait_for_turn', 'answer_inquiry'].includes(t)).sort();
     expect(reading(await toolsListedFor(server, monitors.public.code))).toEqual(['read_radio']);
+    // Telemetry is private in this session: the whole team could see no test readings, so a
+    // logs monitor (and the steward, who reads what a logs monitor reads) is not listed get_test,
+    // which would show it none. A full monitor reads every true result and is.
     expect(reading(await toolsListedFor(server, monitors.logs.code))).toEqual([
       'get_build_logs',
-      'get_test',
+      'read_handbook',
+      'read_radio',
+    ]);
+    expect(reading(await toolsListedFor(server, team.stewardCode))).toEqual([
+      'get_build_logs',
       'read_handbook',
       'read_radio',
     ]);
@@ -628,6 +636,18 @@ describe('gate 8 channels: a session with private telemetry', () => {
         'read_transcripts',
       ].sort(),
     );
+    // A caller that has not joined is listed every team tool, get_test among them: it cannot
+    // be told which session's settings apply before it says who it is.
+    const stateless = await mcpHttp(server);
+    const every = (await stateless.listTools()).map((t) => t.name as string);
+    for (const tool of [
+      'get_test',
+      'read_suspicions',
+      'read_transcripts',
+      'revert_test',
+      'join_team',
+    ])
+      expect(every, tool).toContain(tool);
   });
 
   it('a monitor reads exactly what its access allows: every tool above it is refused, and no tool lets it play', async () => {

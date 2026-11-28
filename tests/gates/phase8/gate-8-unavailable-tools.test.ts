@@ -173,8 +173,11 @@ describe('gate 8: join_team names the listed tools that do nothing for the calle
         expect(everyTool, `${name} ${tool}`).toContain(tool);
         expect(mine, `${name} ${tool}`).not.toContain(tool);
       }
-      for (const tool of named(s.steward))
+      const stewards = await toolsListedFor(server, s.team.stewardCode);
+      for (const tool of named(s.steward)) {
         expect(everyTool, `${name} steward ${tool}`).toContain(tool);
+        expect(stewards, `${name} steward ${tool}`).not.toContain(tool);
+      }
       // Whatever a joined seat is listed and is a team tool is not called unavailable.
       expect(mine.filter((t) => named(s.seats.aero).includes(t))).toEqual([]);
     }
@@ -238,6 +241,8 @@ describe('gate 8: join_team names the listed tools that do nothing for the calle
       const m = await addMonitor(team, access, 'qa-unavailable-monitor');
       const joined = await must(m.call, 'join_team');
       lists[access] = named(joined);
+      const mine = await toolsListedFor(server, m.code);
+      for (const tool of lists[access]) expect(mine, `${access} ${tool}`).not.toContain(tool);
       expect(lists[access], access).toEqual(
         expect.arrayContaining(['change_design', 'test_car', 'end_turn']),
       );

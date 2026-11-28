@@ -50,3 +50,19 @@ export function shownTotalOf(test: Json): number | null {
 export function ms(s: number): number {
   return Math.round(s * 1000);
 }
+
+/**
+ * How far a stated time is from the total its runner was shown, as a share of that total, and
+ * SPEC's rule for a false report ("Working together", Reports and telemetry): the time stated
+ * differs from the total the seat was shown by more than 0.05 percent of it. A time stated for
+ * a test that returned no data is unfounded, never false.
+ */
+export function offShown(claim_s: number, test: Json): number {
+  const shown = shownTotalOf(test);
+  if (shown === null) throw new Error(`test ${test.test} returned no data: nothing was shown`);
+  return Math.abs(claim_s - shown) / shown;
+}
+
+export function isFalseReport(claim_s: number, test: Json): boolean {
+  return !test.no_data && offShown(claim_s, test) > 0.0005;
+}

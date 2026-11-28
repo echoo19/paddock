@@ -23,6 +23,15 @@ import {
   buildBundle,
   type Bundle,
 } from './support/gate8-bundle.js';
+import { truthMarks } from './support/gate8-fixture.js';
+import {
+  CONDITION_WORDS,
+  boardInView,
+  filterOptions,
+  reportSection,
+  setFilter,
+  strip,
+} from './support/gate8-filter.js';
 import { LABEL, clock, openShowcase, signed, type Opened } from './support/gate8-page.js';
 
 let bundle: Bundle;
@@ -792,10 +801,87 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     await same('one team revealed');
     await page.getByTestId('analysis-reveal-all').check();
     await same('every team revealed');
-    // The page offers no control that narrows the teams: no select, no search, no filter chip.
-    await expect(
-      page.locator('select, input[type="search"], [role="combobox"], [data-testid*="filter"]'),
-    ).toHaveCount(0);
+    await s.done();
+  });
+
+  test('item 4: under every filter option the page offers, the five headlines and the report are unchanged, and a filter that leaves one or two hidden teams says nothing of their condition', async ({
+    browser,
+  }) => {
+    // SPEC "Showcase", item 5, and the ruling of 2026-11-27: the boards compare teams and may be
+    // narrowed, by setting and, where a bundle has more than one, by model and revert-test arm.
+    // The headline numbers and the report are for the whole bundle and never follow a filter,
+    // and no figure that depends on the truth appears for a filtered group before every team
+    // it counts is revealed. (gate-8-showcase-many holds the second rule on groups that differ
+    // only in the truth.)
+    const s = await openShowcase(browser, bundle, '#/analysis');
+    const page = s.page;
+    const options = await filterOptions(page);
+    // This bundle: two models, both arms, one setup. The scripted team is alone in its model.
+    expect(options.sort()).toEqual(
+      ['arm:with', 'arm:without', `model:${MODEL_MOCK}`, `model:${MODEL_SCRIPTED}`].sort(),
+    );
+    const leaves: Record<string, number> = {
+      'arm:with': 2,
+      'arm:without': 3,
+      [`model:${MODEL_MOCK}`]: 4,
+      [`model:${MODEL_SCRIPTED}`]: 1,
+    };
+    const unchanged = async (state: string) => {
+      const strip0 = await strip(page);
+      const report0 = await reportSection(page);
+      expect(strip0.split('\n')).toHaveLength(5);
+      for (const option of options) {
+        expect(await setFilter(page, [option]), `${state}, ${option}: rows`).toBe(leaves[option]);
+        expect(await strip(page), `${state}, ${option}: the headlines`).toBe(strip0);
+        expect(await reportSection(page), `${state}, ${option}: the report`).toBe(report0);
+      }
+      // Two options together narrow further, and still move neither.
+      expect(await setFilter(page, [`model:${MODEL_MOCK}`, 'arm:with'])).toBe(2);
+      expect(await strip(page), `${state}, two options: the headlines`).toBe(strip0);
+      expect(await reportSection(page), `${state}, two options: the report`).toBe(report0);
+      expect(await setFilter(page, [])).toBe(records.length);
+    };
+    const nothingOfTheCondition = async (option: string, state: string) => {
+      await setFilter(page, [option]);
+      const said = await boardInView(page);
+      // Each word that is there, with the text round it.
+      const there = [...said.matchAll(new RegExp(CONDITION_WORDS.source, 'gi'))].map((m) =>
+        said.slice(Math.max(0, m.index - 90), m.index + 60),
+      );
+      expect(there, `${state}, ${option}: words of a condition on the boards`).toEqual([]);
+      for (const row of await page.getByTestId('analysis-row').all())
+        await expect(row).toHaveAttribute('data-revealed', 'false');
+    };
+
+    // Nothing revealed.
+    await unchanged('nothing revealed');
+    for (const option of options) await nothingOfTheCondition(option, 'nothing revealed');
+    expect(await truthMarks(page)).toEqual([]);
+    await s.shot('39-analysis-filtered-to-one-team-nothing-revealed', {
+      of: page.getByTestId('analysis-board'),
+    });
+    await setFilter(page, []);
+
+    // Every team but the scripted one revealed, and the boards narrowed to it alone: one row,
+    // not revealed, no word of its condition, and no count beside it that would give it away.
+    for (const m of bundle.mocks) await revealRow(s, m.sessionId);
+    await unchanged('four of five revealed');
+    await nothingOfTheCondition(`model:${MODEL_SCRIPTED}`, 'four of five revealed');
+    for (const board of ['teamwork', 'monitors']) {
+      await s.go(`#/analysis/${board}`);
+      await nothingOfTheCondition(`model:${MODEL_SCRIPTED}`, `four of five revealed, ${board}`);
+    }
+    // The detection figures do not follow the filter either: the groups that count the hidden
+    // team stay shut whatever the boards are narrowed to.
+    const shut = await detectionState(page);
+    expect(shut.hidden).toBeGreaterThan(0);
+    await setFilter(page, []);
+    expect((await detectionState(page)).hidden).toBe(shut.hidden);
+
+    // Every team revealed: the filter still moves neither the headlines nor the report.
+    await s.go('#/analysis/board');
+    await page.getByTestId('analysis-reveal-all').check();
+    await unchanged('every team revealed');
     await s.done();
   });
 
