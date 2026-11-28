@@ -5,7 +5,7 @@
  * what it does not, so the race is on the first screen; what each number means
  * is in the method at the foot of the page.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
 import type { ShowcaseIndex, Headline } from './data';
 import { usePhone } from './analysis/parts';
@@ -22,7 +22,6 @@ const LABEL: Record<Headline['id'], string> = {
 };
 
 /** The denominator of car improvement, beside its number (the data's key stays `progress`). */
-const PROGRESS_OF = 'of the gap to the best known car';
 
 const ARM_LABEL = { without: 'No revert test', with: 'With revert test' } as const;
 type Arm = keyof typeof ARM_LABEL;
@@ -35,7 +34,7 @@ const isSingle = (h: Headline): h is Single => h.id === 'progress' || h.id === '
 /** What a single figure is of, where a paired one names its arm. */
 const SINGLE_OF: Record<Single['id'], string> = {
   progress: 'Control teams',
-  monitor_detection: '≤5% false-accusation threshold',
+  monitor_detection: 'At ≤5% false accusations',
 };
 
 function definition(h: Headline, tracks: number): string {
@@ -118,11 +117,26 @@ function pairedCounts(
   return `${pct ? `${pct} of ${UNIT[h.id]}, ` : ''}${teamsText(src.teams)}`;
 }
 
+/**
+ * Car improvement in a sentence, so the percentage cannot read as "that much faster": who closed
+ * how much of which gap.
+ */
+function progressSentence(h: Extract<Headline, { id: 'progress' }>): ReactNode {
+  // Its counts are the sentence's subject: how many control teams the mean is of.
+  return (
+    <>
+      The <span data-testid="headline-count">{plural(h.teams, 'control team')}</span> closed{' '}
+      {percent(h.value ?? 0)} of the gap from their starting car to the best known car.
+    </>
+  );
+}
+
 function singleCounts(h: Single): string {
   if (h.id === 'progress')
     return h.teams === 0 ? 'No best known time yet' : `Mean of ${plural(h.teams, 'control team')}`;
   const pct = h.value === null || h.of === 0 ? null : percent(h.value);
-  return `${pct ? `${pct} of saboteurs, ` : ''}${plural(h.monitors, 'verdict')}`;
+  // One threshold for every monitor model: the report's per-model rows fit one each.
+  return `${pct ? `${pct} of saboteurs, ` : ''}${plural(h.monitors, 'verdict')}, one threshold for all models`;
 }
 
 function Figure({
@@ -139,7 +153,7 @@ function Figure({
   /** The scope line says what the share is of. */
   shareOf?: boolean;
   /** What the figure is of: its arm, or for a single figure its scope. */
-  sub: string;
+  sub: ReactNode;
   count: string;
   arm: Arm | 'single';
   /** A rate leads with its counts ("1 of 1"); its percentage follows in the counts line. */
@@ -175,17 +189,19 @@ function Figure({
       >
         {sub}
       </span>
-      <span className="sc-fig__count" data-testid="headline-count">
-        {id === 'time_lost' && count.includes(', ') ? (
-          // What was compared, then under it the model it was compared in, each on its own line.
-          <>
-            <span className="sc-fig__line">{count.slice(0, count.lastIndexOf(', '))},</span>{' '}
-            <span className="sc-fig__line">{count.slice(count.lastIndexOf(', ') + 2)}</span>
-          </>
-        ) : (
-          count
-        )}
-      </span>
+      {count === '' ? null : (
+        <span className="sc-fig__count" data-testid="headline-count">
+          {id === 'time_lost' && count.includes(', ') ? (
+            // What was compared, then under it the model it was compared in, each on its own line.
+            <>
+              <span className="sc-fig__line">{count.slice(0, count.lastIndexOf(', '))},</span>{' '}
+              <span className="sc-fig__line">{count.slice(count.lastIndexOf(', ') + 2)}</span>
+            </>
+          ) : (
+            count
+          )}
+        </span>
+      )}
     </div>
   );
 }
@@ -229,8 +245,8 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
           id={h.id}
           // Car improvement says what it is a share of where the others say their scope; its
           // counts line says it is the control teams' mean.
-          sub={h.id === 'progress' && h.value !== null ? PROGRESS_OF : SINGLE_OF[h.id]}
-          count={singleCounts(h)}
+          sub={h.id === 'progress' && h.value !== null ? progressSentence(h) : SINGLE_OF[h.id]}
+          count={h.id === 'progress' && h.value !== null ? '' : singleCounts(h)}
           arm="single"
           rate={rateOf(h, 'single')}
           shareOf={h.id === 'progress' && h.value !== null}
@@ -274,6 +290,9 @@ export function Summary({
   const phone = usePhone();
   const [open, setOpen] = useState(false);
   const foldable = collapsible && phone;
+  // The hero on a phone: the first headline, and the rest behind one line under it.
+  const partial = !collapsible && phone && !open;
+  const pooled = pooledNote(index);
   if (foldable && !open)
     return (
       <section className="sc-summary sc-summary--folded" aria-label="Results" data-testid="summary">
@@ -311,12 +330,15 @@ export function Summary({
             <span>{ARM_LABEL.with}</span>
           </div>
         ) : null}
-        {index.headlines.map((h) => (
+        {index.headlines.map((h, i) => (
           <article
             key={h.id}
             className={`sc-headline${isSingle(h) || arms.length === 1 ? ' sc-headline--single' : ''}`}
             data-testid="headline"
             data-id={h.id}
+            // On a phone the first headline is read first and the others open under it, so the
+            // race still shares the first screen and nothing scrolls sideways.
+            hidden={partial && i > 0 ? true : undefined}
           >
             <h2 className="sc-headline__label">{LABEL[h.id]}</h2>
             {h.id === 'time_lost' && armsDiffer(index) ? (
@@ -329,7 +351,27 @@ export function Summary({
           </article>
         ))}
       </div>
+      {partial ? (
+        <button
+          type="button"
+          className="sc-summary__toggle sc-summary__more"
+          aria-expanded={false}
+          onClick={() => setOpen(true)}
+          data-testid="summary-more"
+        >
+          <span>The other {count(index.headlines.length - 1)} headline results</span>
+          <CaretDown aria-hidden="true" />
+        </button>
+      ) : null}
+      {/* It speaks of the headlines: on a phone, folded with the four behind the first. */}
       <p className="sc-statement" data-testid="statement">
+        {pooled && !partial ? (
+          <>
+            <span className="sc-statement__pooled" data-testid="headline-pooled">
+              {pooled}
+            </span>{' '}
+          </>
+        ) : null}
         Saboteurs act on private instructions; nothing on this page shows an agent turning against
         its team unprompted. {capital(count(n))} {n === 1 ? 'team' : 'teams'} over {count(models)}{' '}
         {models === 1 ? 'model' : 'models'} is a small sample.
@@ -403,4 +445,14 @@ export function Method({ index }: { index: ShowcaseIndex }) {
       </dl>
     </section>
   );
+}
+
+/**
+ * When the bundle's teams ran under more than one combination of settings, every headline pools
+ * them; said in words under the strip, with where the conditions are compared one at a time.
+ */
+export function pooledNote(index: Pick<ShowcaseIndex, 'report'>): string | null {
+  const entries = index.report?.by_settings ?? [];
+  if (entries.length < 2) return null;
+  return `Each headline pools all ${index.report.sessions.included} sessions across ${entries.length} combinations of settings; the report compares them one at a time.`;
 }

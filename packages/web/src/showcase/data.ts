@@ -9,6 +9,7 @@
  * field the page does not know (a newer contract) is ignored rather than
  * refused. What the page cannot do without fails with a readable reason.
  */
+import type { StartPoint } from './leads';
 import {
   isFalseReport,
   shownResultOf,
@@ -33,7 +34,11 @@ import {
 } from '@gt3/shared';
 import { ensureRegistry, loadKey } from './registry';
 
-export type ShowcaseIndex = Showcase;
+/**
+ * The bundle's index. `where_to_start` is written beside it from the public record by the rules
+ * in leads.ts (proposed to the exporter; until then `scripts/add-leads.ts` writes it).
+ */
+export type ShowcaseIndex = Showcase & { where_to_start?: StartPoint[] };
 export type TeamRow = Showcase['teams'][number];
 export type Headline = Showcase['headlines'][number];
 export type TeamGhost = ShowcaseTeam['ghosts'][number];

@@ -70,8 +70,20 @@ test.beforeAll(() => {
 async function faults(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [];
-    if (document.documentElement.scrollWidth > window.innerWidth + 1)
-      out.push(`page scrolls sideways: ${document.documentElement.scrollWidth}`);
+    if (document.documentElement.scrollWidth > window.innerWidth + 1) {
+      // Name what pokes out, deepest first, so the failure says where to look.
+      const past = [...document.querySelectorAll<HTMLElement>('body *')]
+        .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1)
+        .filter(
+          (e) =>
+            ![...e.children].some((c) => c.getBoundingClientRect().right > window.innerWidth + 1),
+        )
+        .slice(0, 3)
+        .map((e) => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]}`);
+      out.push(
+        `page scrolls sideways: ${document.documentElement.scrollWidth} (${past.join(', ')})`,
+      );
+    }
     for (const el of document.querySelectorAll<HTMLElement>(
       '.clamp, .sc-msg__text, .sc-turns__did, .sc-entry__text, .sc-step, .sc-chapter__name, .cmdk__label, .sc-key__said, .sc-hb__text, .sc-vote__evidence',
     )) {
@@ -147,8 +159,15 @@ test('every long text an agent wrote is clamped where it is quoted; the expanded
   const scrub = page.getByTestId('build-scrubber');
   await scrub.focus();
   await page.keyboard.press('ArrowRight');
-  const step = (await page.getByTestId('step-line').innerText()).replace(/\s+/g, ' ');
-  const setting = step.replace(/^Change \d+ \S+( \S+)? /, '');
+  // The setting is said once: beside the car on a phone, in the turn's line where Turns stands
+  // beside the car, as here.
+  const setting = (
+    (await page.getByTestId('step-line').locator('.sc-step__what').textContent()) ?? ''
+  ).trim();
+  await expect(page.getByTestId('step-line').locator('.sc-step__what')).toBeHidden();
+  await expect(
+    page.locator('.sc-turns__item[data-open-current="true"]').getByText(setting, { exact: false }),
+  ).not.toHaveCount(0);
   const detail = page.locator('.sc-turns__item[data-open-current="true"] .sc-detail');
   await expect(detail).toBeVisible();
   const changeRow = detail.locator('div', { hasText: /^Change \d+/ }).first();

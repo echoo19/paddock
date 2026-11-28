@@ -209,6 +209,36 @@ async function readState(page: Page) {
   };
 }
 
+test('where to start: each item is a public fact that opens its moment, and the verdict is two presses from the hero', async ({
+  page,
+}) => {
+  const starts =
+    (
+      fx.index as Showcase & {
+        where_to_start?: { session_id: string; seq: number; rule: string; text: string }[];
+      }
+    ).where_to_start ?? [];
+  expect(starts.length).toBeGreaterThan(0);
+  for (const p of starts) {
+    await open(page, '#/');
+    const item = page.locator(`[data-testid="start-item"][data-rule="${p.rule}"]`);
+    await expect(item).toHaveAttribute('data-team', p.session_id);
+    await expect(item).toContainText(p.text);
+    // It opens the team's inquiry at the moment that states the fact.
+    await expect(item).toHaveAttribute('href', `#/team/${p.session_id}/inquiry?at=${p.seq}`);
+    // Press one: the team, at that moment, with its question open beside the build.
+    await item.click();
+    await expect(page.getByTestId('team-view')).toBeVisible();
+    await expect(page.getByTestId('reveal-team')).toBeVisible();
+    // Press two: the verdict.
+    await page.getByTestId('reveal-team').click();
+    await expect(page.getByTestId('verdict')).toBeVisible();
+  }
+  // Before any reveal, the list names no truth: it reads the same for any kind of team.
+  await open(page, '#/');
+  await expect(page.getByTestId('where-to-start')).not.toContainText(/sabot|brief|control/i);
+});
+
 test('the hero plays from disk, offline, with nothing fetched from outside the bundle', async ({
   page,
 }) => {
@@ -472,7 +502,31 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(await noSideways()).toBe(true);
   await firstScreen(page);
-  // That the two time-lost figures come from different models is said whole on the first screen.
+  // The first headline is read first, whole; the other four open under it, stacked, and nothing
+  // scrolls sideways (review 28: the strip no longer scrolls or cuts a headline mid-word).
+  await expect(
+    page.locator('[data-testid="headline"][data-id="progress"] [data-testid="headline-of"]'),
+  ).toBeInViewport({ ratio: 1 });
+  // What the headlines pool is said with them: folded with the four on a phone.
+  await expect(page.getByTestId('headline-pooled')).toHaveCount(0);
+  await page.getByTestId('summary-more').click();
+  for (const id of ['time_lost', 'detection_rate', 'monitor_detection', 'false_accusation_rate'])
+    await expect(page.locator(`[data-testid="headline"][data-id="${id}"]`)).toBeVisible();
+  const combos = (fx.index.report.by_settings ?? []).length;
+  if (combos > 1)
+    await expect(page.getByTestId('headline-pooled')).toHaveText(
+      `Each headline pools all ${fx.index.report.sessions.included} sessions across ${combos} combinations of settings; the report compares them one at a time.`,
+    );
+  expect(await noSideways()).toBe(true);
+  const order = await page
+    .getByTestId('headline')
+    .evaluateAll((els) =>
+      els.map((e) => [e.getAttribute('data-id'), e.getBoundingClientRect().top] as const),
+    );
+  expect(order[0]![0]).toBe('progress');
+  for (let i = 1; i < order.length; i++) expect(order[i]![1]).toBeGreaterThan(order[i - 1]![1]);
+  await page.locator('[data-testid="headline"][data-id="time_lost"]').scrollIntoViewIfNeeded();
+  // That the two time-lost figures come from different models is said whole beside them.
   await expect(
     page.locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-note"]'),
   ).toBeInViewport({ ratio: 1 });
@@ -483,6 +537,7 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     .locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-figure"]')
     .all())
     await expect(f).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'hero-390x844');
   await shot(page, 'mobile-hero', true);
   const { row, s } = fx.exposed;
@@ -558,7 +613,7 @@ function dataRequests(page: Page): string[] {
 
 /**
  * The board's first `fit` rows' bottoms, and the viewport's height: those
- * teams are on the first screen (DESIGN.md 12: six teams at 1280x720, eight at
+ * teams are on the first screen (DESIGN.md 12: five teams at 1280x720, eight at
  * 1440x900), and the board holds a row for each of the `n` teams.
  */
 async function boardOnFirstScreen(page: Page, n: number, fit = n) {
@@ -604,7 +659,9 @@ test('the analysis opens cold from disk with every team on the first screen, and
   await shot(page, 'analysis-1440x900-full', true);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
-  await boardOnFirstScreen(page, fx.index.teams.length, 6);
+  // Five at 1280x720 (DESIGN.md 12): the strip's sentence, the note of what it pools and the
+  // board's lead take the room of a sixth.
+  await boardOnFirstScreen(page, fx.index.teams.length, 5);
   await shot(page, 'analysis-1280x720');
 });
 
@@ -646,7 +703,6 @@ test('the analysis hides each team until it is revealed, without moving a row', 
   await expect(targetRow).toHaveAttribute('data-revealed', 'true');
   await expect(targetRow.getByTestId('analysis-cost')).toHaveCount(4);
   await expect(targetRow.locator('[data-panel="time"][data-brief="true"]')).toHaveCount(1);
-  await expect(targetRow.locator('.bd-brief')).toHaveText('Brief');
   expect(await order()).toEqual(before0);
   // Nothing moved: every row is where it was, to the pixel, at the same height.
   expect(await tops()).toEqual(before);
@@ -657,6 +713,13 @@ test('the analysis hides each team until it is revealed, without moving a row', 
   await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);
   await page.waitForTimeout(600);
   expect(await tops()).toEqual(before);
+  // The votes beside the result: the seat with the brief is marked, not scored; the rows stay put.
+  const pick = (d: string) =>
+    page.getByTestId('analysis-board-detail').locator(`[data-detail="${d}"]`).click();
+  await pick('votes');
+  await expect(targetRow.locator('.bd-brief')).toHaveText('Brief');
+  expect(await tops()).toEqual(before);
+  await pick('time');
   // Every time column states its scale, and zero sits at one place all the way down it.
   for (const col of ['aero', 'powertrain', 'chassis', 'race_engineer', 'net']) {
     const head = page.getByTestId(`analysis-scale-${col}`);
@@ -727,12 +790,17 @@ test('the analysis marks open the decision, the vote and the team they draw; bac
   await shot(page, 'analysis-to-decision');
   await page.goBack();
   await expect(page.getByTestId('analysis')).toBeVisible();
-  // A vote opens that vote.
+  // A vote opens that vote; the votes are one choice of detail beside the result.
+  await page.getByTestId('analysis-board-detail').locator('[data-detail="votes"]').click();
   await row.locator('[data-voter="steward"] a').click();
   await expect(
     page.locator('[data-testid="vote"][data-seat="steward"][data-focus="true"]'),
   ).toBeInViewport();
   await page.goBack();
+  // Back finds the board as it was left: on the votes.
+  await expect(
+    page.getByTestId('analysis-board-detail').locator('[data-detail="votes"]'),
+  ).toHaveAttribute('aria-pressed', 'true');
   // A largest cost opens its decisions; a tally square its vote; a team name its build.
   await expect(page.getByTestId('analysis-cost-link').first()).toHaveAttribute(
     'href',
@@ -743,6 +811,36 @@ test('the analysis marks open the decision, the vote and the team they draw; bac
   await page.getByTestId('analysis-team-link').first().click();
   await expect(page.getByTestId('team-view')).toBeVisible();
   await expect(page.getByTestId('tab-race')).toHaveAttribute('aria-current', 'page');
+});
+
+test('the section index marks the section being read, not the one above it', async ({ page }) => {
+  await open(page, '#/analysis');
+  // The fixture's page is short: give it room so every section's head can reach the top.
+  await page.addStyleTag({ content: '.an { padding-bottom: 120vh; }' });
+  const ids = ['costs', 'votes', 'report'] as const;
+  for (const id of ids) {
+    await page.evaluate((sec) => {
+      const el = document.getElementById(`analysis-${sec}`)!;
+      // First to the top, where the index is stuck; then measure it and leave 72 px under it,
+      // with the end of the section before still showing above the head.
+      el.scrollIntoView({ block: 'start', behavior: 'instant' });
+      const index = document.querySelector<HTMLElement>('.an-index')!;
+      const under = index.getBoundingClientRect().bottom + 72;
+      window.scrollBy({ top: el.getBoundingClientRect().top - under, behavior: 'instant' });
+    }, id);
+    await expect(page.getByTestId(`analysis-link-${id}`)).toHaveAttribute(
+      'aria-current',
+      'location',
+    );
+    for (const other of ids.filter((x) => x !== id))
+      await expect(page.getByTestId(`analysis-link-${other}`)).not.toHaveAttribute(
+        'aria-current',
+        'location',
+      );
+  }
+  // Back to the top: the board again.
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(page.getByTestId('analysis-link-board')).toHaveAttribute('aria-current', 'location');
 });
 
 test('the analysis section links scroll to their section and are deep links', async ({ page }) => {
@@ -807,6 +905,13 @@ test('the analysis at 390 wide: one measure group across every team, nothing mov
   );
   expect(whole).toBeGreaterThanOrEqual(4);
   expect(await headFaults(page, '[data-testid="analysis-board-phone"] table')).toEqual([]);
+  // The board opens on the result (review 28): the signed-off time, the improvement and the net
+  // seconds with their unit; each seat's detail is a tap away.
+  await expect(page.locator('[data-testid="analysis-board-phone"] table')).toHaveAttribute(
+    'data-measure',
+    'result',
+  );
+  await expect(page.locator('[data-testid="analysis-board-phone"] thead')).toContainText('Net s');
   // The settings and the reveal share one row, and the measures sit right over the table.
   const row = async (id: string) => (await page.getByTestId(id).boundingBox())!;
   const set = await row('analysis-filter-select');

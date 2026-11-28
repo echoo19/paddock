@@ -125,6 +125,31 @@ test('a team not in the race shows its total and opens its team view like any ot
   );
 });
 
+test('back from a team opened from the other teams returns to the list open, at that row', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, '#/');
+  await page.getByTestId('board-others-toggle').click();
+  const others = index.teams.filter((t) => t.car_id === null);
+  const far = others[others.length - 3]!;
+  const row = page.locator(`[data-testid="leaderboard-row"][data-team="${far.session_id}"]`);
+  await row.scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => window.scrollY);
+  expect(y).toBeGreaterThan(0);
+  await row.click();
+  await expect(page.getByTestId('team-view')).toHaveAttribute('aria-label', `${far.name}'s build`);
+  await page.goBack();
+  await expect(page.getByTestId('board-others-toggle')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('leaderboard-row')).toHaveCount(48);
+  await expect(row).toBeInViewport();
+  // A new visit to the race, by its tab, opens with the list folded, as on a first visit.
+  await row.click();
+  await expect(page.getByTestId('team-view')).toBeVisible();
+  await page.getByTestId('tab-race').click();
+  await expect(page.getByTestId('board-others-toggle')).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('with 48 teams the main paths paint within a frame or two, and the race and the boards keep their frame time', async ({
   page,
 }) => {
@@ -165,6 +190,10 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
   }
 
   // The hero race renders within its frame budget with the 48-row leaderboard open beside it.
+  // Back by the tab is a new visit to the race: the fold is closed again, so open it.
+  const fold = page.getByTestId('board-others-toggle');
+  if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
+  await expect(page.getByTestId('leaderboard-row')).toHaveCount(48);
   await page.waitForFunction(() => window.__gt3?.ready === true, null, { timeout: 30_000 });
   const race = await page.evaluate(async () => {
     const p = window.__gt3!;

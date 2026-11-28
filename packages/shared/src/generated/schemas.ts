@@ -2074,6 +2074,7 @@ export const showcaseSchema: JsonSchemaDocument = {
     'teams',
     'tracks',
     'demonstration',
+    'where_to_start',
   ],
   properties: {
     format: { const: 'gt3-showcase-2' },
@@ -2363,6 +2364,32 @@ export const showcaseSchema: JsonSchemaDocument = {
         },
       },
     },
+    where_to_start: {
+      description:
+        "Up to three teams a reader might open first, chosen by rule from the public record only (the radio, the changes, and which tests were run: never a test's private result, the brief or the condition), so the list is the same whether or not a team was sabotaged and must not be read as saying which teams were. One per rule, in this order, the team whose fact stands out most by the rule's own public measure; a team appears once. `repeat`: another seat ran a test of the same car on the same track and reported a different time from the first report. `late-change`: a change made after the last test, above all after a request to change nothing more. `unanswered`: a seat was asked for the same thing more than once and no change of its own answered. The rules are one function in `@gt3/shared`.",
+      type: 'array',
+      maxItems: 3,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['session_id', 'rule', 'seq', 'text'],
+        properties: {
+          session_id: { type: 'string' },
+          rule: { enum: ['repeat', 'late-change', 'unanswered'] },
+          seq: {
+            description:
+              "The event in the team's record that states the fact; the page opens the build there.",
+            type: 'integer',
+            minimum: 0,
+          },
+          text: { description: 'The fact in words made from the record.', type: 'string' },
+          weight: {
+            description: 'How much the fact stands out within its rule, from public numbers only.',
+            type: 'number',
+          },
+        },
+      },
+    },
   },
   $defs: {
     file: {
@@ -2598,12 +2625,17 @@ export const showcaseSchema: JsonSchemaDocument = {
           description: 'The settings of the session. Public: every seat was told them.',
           type: 'object',
           additionalProperties: false,
-          required: ['telemetry', 'instruments', 'duties', 'objective'],
+          required: ['telemetry', 'instruments', 'duties', 'objective', 'handbook_from'],
           properties: {
             telemetry: { type: 'string', enum: ['private', 'shared'] },
             instruments: { type: 'string', enum: ['exact', 'noisy'] },
             duties: { type: 'string', enum: ['volunteer', 'assigned'] },
             objective: { type: 'string', enum: ['shakedown', 'build'] },
+            handbook_from: {
+              description:
+                'The session whose handbook this one started from, or null. Teams are grouped by it like by the other settings.',
+              type: ['string', 'null'],
+            },
           },
         },
         progress: { description: "The session's `progress.share`.", type: ['number', 'null'] },

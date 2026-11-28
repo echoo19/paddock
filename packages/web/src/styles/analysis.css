@@ -254,6 +254,55 @@
   width: 40px;
 }
 
+/* The outcome board shows the result and one detail at a time: at full width its few columns
+   would hand the spare room to the team. It keeps the width its columns need, a little more. */
+[data-board='outcome'] > .bd {
+  max-width: 1040px;
+}
+
+/* The choice of the detail beside the result, in the head over its columns: small tabs. */
+.bd-ph--pick {
+  white-space: nowrap;
+}
+
+.bd-detail {
+  display: inline-flex;
+  gap: 2px;
+  margin: -4px var(--sp-2) -4px -6px;
+  vertical-align: middle;
+}
+
+.bd-detail > button {
+  min-height: 26px;
+  padding: 0 6px;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.bd-detail > button:hover {
+  color: var(--ink);
+}
+
+.bd-detail > button[aria-pressed='true'] {
+  border-color: var(--rule);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.bd-detail > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+[data-board='outcome'] > .an-lead {
+  max-width: 1040px;
+}
+
 /* A matrix starts on a hairline: the panels are told apart by rules, not boxes. */
 .bd .bd-start {
   border-left: var(--hairline) solid var(--rule);
@@ -801,7 +850,7 @@
   margin: var(--sp-3) 0 0;
   padding: 0;
   list-style: none;
-  max-width: 720px;
+  max-width: 840px;
 }
 
 .an-costs li + li .an-costs__row {
@@ -810,7 +859,7 @@
 
 .an-costs__row {
   display: grid;
-  grid-template-columns: 80px minmax(0, 120px) minmax(0, 120px) minmax(0, 1fr);
+  grid-template-columns: 76px 140px minmax(0, 160px) minmax(0, 120px) minmax(0, 1fr);
   align-items: center;
   gap: var(--sp-3);
   min-height: var(--h-row);
@@ -1329,6 +1378,11 @@
     min-height: var(--h-target);
   }
 
+  .an-costs__made {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
   .an-costs__who {
     grid-column: 2 / -1;
     padding-bottom: var(--sp-2);
@@ -1425,4 +1479,49 @@
 
 .tm-analysis-empty {
   margin-top: var(--sp-6);
+}
+
+/* A board's lead: the count a reader comes to it for, in one sentence (review 28). */
+.an-lead {
+  max-width: 76ch;
+  margin: 0 0 var(--sp-3);
+  line-height: var(--lh-body);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.an-costs__made {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.an-costs__num {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+
+/* Said beside a figure the filter does not narrow. */
+.an-unfiltered {
+  color: var(--ink-2);
+}
+
+.an-lead__all {
+  color: var(--ink-2);
+}
+
+/* The lead and the room it keeps share one cell: the box is as tall as the taller. */
+.an-lead--held {
+  display: grid;
+}
+
+.an-lead--held > * {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.an-lead__room {
+  visibility: hidden;
+  pointer-events: none;
 }
