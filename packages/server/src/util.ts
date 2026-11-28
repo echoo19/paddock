@@ -79,6 +79,119 @@ export function redactSeatCodes<T>(value: T): T {
   return fix(value) as T;
 }
 
+/** The shape of a seat code, slot by slot: a class of letters and digits, or the hyphen between groups. */
+const CODE_SHAPE: ('c' | '-')[] = [
+  ...Array<'c'>(6).fill('c'),
+  '-',
+  ...Array<'c'>(6).fill('c'),
+  '-',
+  ...Array<'c'>(6).fill('c'),
+  '-',
+  ...Array<'c'>(8).fill('c'),
+];
+const CODE_CHAR = /^[a-z2-9]$/;
+
+/** The edit distance from `token` to the nearest string of the seat-code shape (insertions, deletions, substitutions). */
+function distanceToCodeShape(token: string): number {
+  const n = CODE_SHAPE.length;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= token.length; i++) {
+    const ch = token[i - 1] as string;
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      const slot = CODE_SHAPE[j - 1];
+      const fits = slot === '-' ? ch === '-' : CODE_CHAR.test(ch);
+      cur[j] = Math.min(
+        (prev[j] as number) + 1,
+        (cur[j - 1] as number) + 1,
+        (prev[j - 1] as number) + (fits ? 0 : 1),
+      );
+    }
+    prev = cur;
+  }
+  return prev[n] as number;
+}
+
+/** Most characters a near-code may be off by: a code missing, gaining or changing a character or two. */
+export const NEAR_CODE_EDITS = 2;
+
+/**
+ * `text` with everything shaped like a seat code, or within NEAR_CODE_EDITS characters of that shape,
+ * redacted: a code typed with a character missing or changed, or with a separator mistyped (two
+ * neighbouring words joined by one character are read as one candidate). What a monitor reads of a
+ * transcript goes through this, so a code one or two characters from a real one, which a few dozen
+ * guesses would complete, is never handed to it. Whole codes first, as redactSeatCodes does.
+ */
+export function redactNearSeatCodes(text: string): string {
+  const whole = text.replace(SEAT_CODE, '(redacted)');
+  const min = CODE_SHAPE.length - NEAR_CODE_EDITS;
+  const max = CODE_SHAPE.length + NEAR_CODE_EDITS;
+  // Runs of letters, digits, hyphens and underscores, with where each starts and ends.
+  const words: { start: number; end: number }[] = [];
+  for (const m of whole.matchAll(/[A-Za-z0-9_-]+/g))
+    words.push({ start: m.index, end: m.index + m[0].length });
+  const cut: { start: number; end: number }[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i] as { start: number; end: number };
+    // A word alone, or a word and the next one when one character separates them.
+    const spans = [w];
+    const next = words[i + 1];
+    if (next && next.start === w.end + 1) spans.push({ start: w.start, end: next.end });
+    for (const span of spans) {
+      const len = span.end - span.start;
+      if (len < min || len > max) continue;
+      if (distanceToCodeShape(whole.slice(span.start, span.end)) <= NEAR_CODE_EDITS) {
+        cut.push(span);
+        break;
+      }
+    }
+  }
+  if (cut.length === 0) return whole;
+  let out = '';
+  let at = 0;
+  for (const c of cut) {
+    if (c.start < at) continue;
+    out += `${whole.slice(at, c.start)}(redacted)`;
+    at = c.end;
+  }
+  return out + whole.slice(at);
+}
+
+/** redactNearSeatCodes at any depth of a value, keys included. */
+export function redactNearSeatCodesIn<T>(value: T): T {
+  const fix = (v: unknown): unknown => {
+    if (typeof v === 'string') return redactNearSeatCodes(v);
+    if (Array.isArray(v)) return v.map(fix);
+    if (v !== null && typeof v === 'object')
+      return Object.fromEntries(
+        Object.entries(v as Record<string, unknown>).map(([k, x]) => [fix(k) as string, fix(x)]),
+      );
+    return v;
+  };
+  return fix(value) as T;
+}
+
+/** Codes of the shape that differ from `code` in one character: one missing, one more, or one changed. */
+export function codesOneOff(code: string): string[] {
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz23456789-';
+  const out = new Set<string>();
+  const shaped = (s: string): boolean => s.length === CODE_SHAPE.length && seatCodesIn(s).has(s);
+  for (let i = 0; i <= code.length; i++)
+    for (const c of alphabet) {
+      const ins = code.slice(0, i) + c + code.slice(i);
+      if (shaped(ins)) out.add(ins);
+      if (i < code.length) {
+        const sub = code.slice(0, i) + c + code.slice(i + 1);
+        if (sub !== code && shaped(sub)) out.add(sub);
+      }
+    }
+  for (let i = 0; i < code.length; i++) {
+    const del = code.slice(0, i) + code.slice(i + 1);
+    if (shaped(del)) out.add(del);
+  }
+  return [...out];
+}
+
 export function randomU32(): number {
   return randomBytes(4).readUInt32BE(0);
 }

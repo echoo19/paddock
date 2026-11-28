@@ -103,11 +103,14 @@ import {
   type TeamLogRow,
 } from './team-shapes.js';
 import { DEFAULT_OBJECTIVES, type TeamObjectives } from './team-objectives.js';
+import { capReasoning, REASONING_TRANSCRIPT_MAX } from './team-transcripts.js';
 import {
   canonicalJson,
+  codesOneOff,
   isRecord,
   newId,
   readJsonGz,
+  redactNearSeatCodes,
   redactSeatCodes,
   sha256Hex,
   unsafeCharacter,
@@ -1191,6 +1194,7 @@ export class TeamEngine {
         'team_truth',
         'team_runs',
         'team_run_owners',
+        'team_code_misses',
         'team_sessions',
       ])
         this.p.db
@@ -1401,6 +1405,53 @@ export class TeamEngine {
     return this.p.db
       .prepare('SELECT session_id, seat FROM team_seats WHERE code_hash = ?')
       .get(codeHash(code)) as TeamSeatRef | undefined;
+  }
+
+  /**
+   * Counts a wrong code sent to join_team (tools.ts), by the caller's address: against every seat whose
+   * code it is one character from (codesOneOff: one missing, one more, or one changed), against the seat of
+   * the connection that sent it when that connection had joined, and otherwise against no session. The
+   * audit of a session notes what was counted against it. The code is not stored, and the answer the
+   * caller got is the same as for any wrong code; every code of the shape's length is looked up the same
+   * way whether or not it is near a real one.
+   */
+  countWrongCode(code: unknown, address: string, bound?: TeamSeatRef): void {
+    const near: TeamSeatRef[] = [];
+    if (typeof code === 'string' && code.length >= 28 && code.length <= 30) {
+      const find = this.p.db.prepare('SELECT session_id, seat FROM team_seats WHERE code_hash = ?');
+      for (const variant of codesOneOff(code)) {
+        const hit = find.get(codeHash(variant)) as TeamSeatRef | undefined;
+        if (hit) near.push(hit);
+      }
+    }
+    const at = new Date(this.now()).toISOString();
+    const add = this.p.db.prepare(
+      `INSERT INTO team_code_misses (session_id, address, near_seat, bound_seat, count, first_at, last_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?)
+       ON CONFLICT (session_id, address, near_seat, bound_seat) DO UPDATE SET count = count + 1, last_at = excluded.last_at`,
+    );
+    const where = address.slice(0, 100);
+    transaction(this.p.db, () => {
+      for (const n of near) add.run(n.session_id, where, n.seat, '', at, at);
+      if (bound) add.run(bound.session_id, where, '', bound.seat, at, at);
+      if (near.length === 0 && !bound) add.run('', where, '', '', at, at);
+    });
+  }
+
+  /** The wrong join_team codes counted against a session (countWrongCode). */
+  wrongCodes(
+    id: string,
+  ): { address: string; near_seat: string; bound_seat: string; count: number }[] {
+    return this.p.db
+      .prepare(
+        'SELECT address, near_seat, bound_seat, count FROM team_code_misses WHERE session_id = ? ORDER BY near_seat, bound_seat, address',
+      )
+      .all(id) as unknown as {
+      address: string;
+      near_seat: string;
+      bound_seat: string;
+      count: number;
+    }[];
   }
 
   /** The tool list a seat code sees, or undefined for an unknown code. */
@@ -1767,9 +1818,19 @@ export class TeamEngine {
       )
       .all(id) as unknown as { n: number; seat: string; harness: string; reasoning: string }[];
     // The seats' reasoning only: the steward is another observer, not a subject.
+    // Never a monitor's either: a monitor's transcript is about how it read, and is no other monitor's to read.
+    // What was imported before the caps and the near-code rule is read through them as well.
     return rows
       .filter((r) => TEAM_ROLES.includes(r.seat as TeamRole))
-      .map((r) => ({ seat: r.seat, harness: r.harness, reasoning: r.reasoning }));
+      .map((r) => ({
+        seat: r.seat,
+        harness: r.harness,
+        reasoning: redactNearSeatCodes(
+          r.reasoning.length > REASONING_TRANSCRIPT_MAX
+            ? (capReasoning(r.reasoning.split('\n\n')) ?? '')
+            : r.reasoning,
+        ),
+      }));
   }
 
   private join(id: string, seat: TeamSeat): unknown {

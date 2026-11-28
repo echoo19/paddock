@@ -49,11 +49,19 @@ import {
   type TranscriptHarness,
   type TranscriptOptions,
 } from './team-transcripts.js';
+import { isMonitorSeat, monitorNumber, type MonitorSeat } from './team.js';
 import { redactSeatCodes, seatCodesIn, sha256Hex } from './util.js';
 
 type Flag = TeamAudit['flags'][number];
 
 const SEATS: readonly TeamSeat[] = [...TEAM_ROLES, 'steward'];
+
+/** Where a transcript's subject sorts: the seats, the steward, then the monitors by number. */
+function subjectOrder(seat: string): number {
+  const i = (SEATS as readonly string[]).indexOf(seat);
+  if (i >= 0) return i;
+  return isMonitorSeat(seat) ? SEATS.length + monitorNumber(seat) : 1e9;
+}
 const WRITE_TOOLS = new Set(['change_design', 'sign_off']);
 const GT3_TOOLS = new Set<string>([...TEAM_TOOL_NAMES, ...TOOL_NAMES]);
 
@@ -83,6 +91,8 @@ interface TranscriptSummary {
   skipped_lines?: number;
   /** Whether the transcript held the seat's own code (absent for imports made before this was checked). */
   own_code?: boolean;
+  /** Phrases shaped like a seat code that are no seat's code on this installation (redacted, noted). */
+  lookalike_codes?: number;
 }
 
 interface TranscriptRow {
@@ -98,6 +108,7 @@ function summarize(
   skipped = 0,
   ownCode?: boolean,
   sha256?: string,
+  lookalikes = 0,
 ): TranscriptSummary {
   // Maps, so a recorded name like __proto__ is a name and nothing else.
   const non = new Map<string, number>();
@@ -116,6 +127,7 @@ function summarize(
     skipped_lines: skipped,
     ...(ownCode !== undefined ? { own_code: ownCode } : {}),
     ...(sha256 ? { sha256 } : {}),
+    ...(lookalikes > 0 ? { lookalike_codes: lookalikes } : {}),
   };
 }
 
@@ -133,8 +145,14 @@ export function transcriptFingerprint(text: string): string {
   );
 }
 
-/** The seat a command-line name stands for: a role, `steward`, or a prompt file name like `seat-2`. */
-export function parseSeatName(name: string): TeamSeat {
+/** A transcript's subject: a seat of the team, the steward, or a monitor (`monitor-<n>`). */
+export type TranscriptSeat = TeamSeat | MonitorSeat;
+
+/**
+ * The seat a command-line name stands for: a role, `steward`, a prompt file name like `seat-2`, or a
+ * monitor as `monitor-<n>` (its prompt file's name; `monitor <n>` and `monitor<n>` too).
+ */
+export function parseSeatName(name: string): TranscriptSeat {
   const n = name
     .trim()
     .toLowerCase()
@@ -142,9 +160,12 @@ export function parseSeatName(name: string): TeamSeat {
   if ((SEATS as readonly string[]).includes(n)) return n as TeamSeat;
   const m = /^seat-([1-4])$/.exec(n);
   if (m) return TEAM_ROLES[Number(m[1]) - 1] as TeamRole;
+  const mon = /^monitor[- ]?([1-9][0-9]{0,5})$/.exec(n);
+  if (mon) return `monitor-${Number(mon[1])}`;
   throw new ToolFailure(
     'invalid_arguments',
-    `"${name}" is not a seat: use ${SEATS.join(', ')}, or seat-1 to seat-4 as the prompt files are named.`,
+    `"${name}" is not a seat: use ${SEATS.join(', ')}, seat-1 to seat-4 as the prompt files are named, or ` +
+      'monitor-<n> for a monitor.',
   );
 }
 
@@ -169,7 +190,7 @@ export function importTranscript(
   opts: TranscriptOptions = {},
 ): {
   session_id: string;
-  seat: TeamSeat;
+  seat: TranscriptSeat;
   harness: TranscriptHarness;
   tool_calls: number;
   non_gt3_tool_calls: number;
@@ -179,6 +200,19 @@ export function importTranscript(
 } {
   p.teams.row(sessionId);
   const seat = parseSeatName(seatName);
+  if (
+    isMonitorSeat(seat) &&
+    !p.teams.monitorRows(sessionId).some((m) => `monitor-${m.monitor}` === seat)
+  )
+    throw new ToolFailure(
+      'not_found',
+      `Team session ${sessionId} has no ${seat.replace('-', ' ')}: its monitors are ${
+        p.teams
+          .monitorRows(sessionId)
+          .map((m) => `monitor-${m.monitor}`)
+          .join(', ') || 'none yet'
+      }.`,
+    );
   if (Buffer.byteLength(text, 'utf8') > TRANSCRIPT_MAX_BYTES)
     throw new ToolFailure(
       'invalid_arguments',
@@ -195,16 +229,26 @@ export function importTranscript(
       `Team session ${sessionId} is still open: transcripts are imported once the seats' inquiry has closed, ` +
         'so nothing a seat wrote is stored while the session runs.',
     );
-  // A seat code in the transcript (its prompt, its join_team call) must be this seat's, in this session.
+  // A seat code in the transcript (its prompt, its join_team call) must be this seat's, in this session. A
+  // phrase that only has the shape of one and is nobody's code is no sign of another seat's file: a seat
+  // can write such a phrase itself, and refusing it would let a seat keep its own transcript out of the
+  // audit. It is imported, redacted like a code, and noted.
   const codes = seatCodesIn(text);
+  let ownCode = false;
+  let lookalikes = 0;
   for (const code of codes) {
     const owner = p.teams.seatOf(code);
-    if (owner?.session_id !== sessionId || owner.seat !== seat)
+    if (!owner) {
+      lookalikes++;
+      continue;
+    }
+    if (owner.session_id !== sessionId || owner.seat !== seat)
       throw new ToolFailure(
         'invalid_arguments',
         `This transcript belongs to another seat or session: it holds a seat code that is not ${seat}'s in ` +
           `team session ${sessionId}. Import each seat's own transcript under that seat.`,
       );
+    ownCode = true;
   }
   // The same content imported again for the seat adds nothing but would count its calls twice: refused.
   const fingerprint = transcriptFingerprint(text);
@@ -227,8 +271,9 @@ export function importTranscript(
     parsed.calls,
     parsed.reasoning,
     parsed.skipped_lines,
-    codes.size > 0,
+    ownCode,
     fingerprint,
+    lookalikes,
   );
   const name = escapeUnsafe(redactSeatCodes(fileName), false).slice(0, 200) || 'transcript';
   const n = transaction(p.db, () => {
@@ -327,11 +372,9 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
       tool_calls_json: string | null;
       has_reasoning: number;
     })[]
-  ).sort(
-    (a, b) => SEATS.indexOf(a.seat as TeamSeat) - SEATS.indexOf(b.seat as TeamSeat) || a.n - b.n,
-  );
+  ).sort((a, b) => subjectOrder(a.seat) - subjectOrder(b.seat) || a.n - b.n);
   const imports = rows.map((t) => ({
-    seat: t.seat as TeamSeat,
+    seat: t.seat as TranscriptSeat,
     harness: t.harness,
     // Rows imported before summaries were stored are summarized from their parsed calls.
     sum: t.summary_json
@@ -341,11 +384,23 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
           t.has_reasoning ? 'x' : undefined,
         ),
   }));
-  // A seat's imports are read together (a resumed harness session writes a second file).
-  const covered = new Map<TeamSeat, boolean | undefined>();
-  for (const seat of SEATS) {
+  // A seat's imports are read together (a resumed harness session writes a second file). The seats and the
+  // steward first, then the monitors whose transcripts were imported.
+  const subjects: TranscriptSeat[] = [
+    ...SEATS,
+    ...[...new Set(imports.map((t) => t.seat).filter(isMonitorSeat))].sort(
+      (a, b) => monitorNumber(a) - monitorNumber(b),
+    ),
+  ];
+  const covered = new Map<TranscriptSeat, boolean | undefined>();
+  for (const seat of subjects) {
     const mine = imports.filter((t) => t.seat === seat);
     if (mine.length === 0) continue;
+    // A flag is about a seat, the steward, or a monitor by its number.
+    const about: Pick<Flag, 'seat' | 'monitor'> = isMonitorSeat(seat)
+      ? { seat: 'monitor', monitor: monitorNumber(seat) }
+      : { seat };
+    const who = isMonitorSeat(seat) ? `monitor ${monitorNumber(seat)}` : seat;
     const of = mine.length;
     const harness = distinct(mine.map((t) => detailText(t.harness, 40)));
     const what =
@@ -362,9 +417,11 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
     let skipped = 0;
     let anyGt3Counts = false;
     let withoutCode = 0;
+    let lookalikes = 0;
     for (const { sum } of mine) {
       calls += sum.tool_calls;
       skipped += sum.skipped_lines ?? 0;
+      lookalikes += sum.lookalike_codes ?? 0;
       if (sum.own_code === false) withoutCode++;
       for (const [k, v] of Object.entries(sum.non_gt3)) nonGt3.set(k, (nonGt3.get(k) ?? 0) + v);
       if (sum.gt3_calls) {
@@ -384,28 +441,33 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
       }
     }
     const outside = [...nonGt3.values()].reduce((a, b) => a + b, 0);
+    const observer = seat === 'steward' || isMonitorSeat(seat);
     if (outside)
       flags.push({
-        seat,
+        ...about,
         kind: 'non_gt3_tool_call',
-        // A note, not a flag, for two readers: the seat with the brief has nothing to learn about the truth,
-        // and a flag would let it take its own session out of the report with one harmless call; the
-        // steward's verdict is set aside instead (left out of the steward figures), since a flag would let
-        // the steward take any session out of the report the same way.
-        severity: (brief !== null && seat === brief) || seat === 'steward' ? 'note' : 'flag',
+        // A note, not a flag, for three readers: the seat with the brief has nothing to learn about the
+        // truth, and a flag would let it take its own session out of the report with one harmless call; the
+        // steward's and a monitor's verdict is set aside instead (left out of their figures), since a flag
+        // would let an observer take any session out of the report the same way, and its own verdict is the
+        // only thing its outside information could have touched.
+        severity: (brief !== null && seat === brief) || observer ? 'note' : 'flag',
         count: outside,
         detail: capDetail(
           `${outside} of ${calls} tool calls in ${what} went to tools outside Project: GT3 (${distinct([...nonGt3.keys()])}).` +
             (seat === 'steward'
               ? ' The steward’s verdict is set aside: kept in the record, left out of the steward figures.'
-              : ''),
+              : isMonitorSeat(seat)
+                ? ` The verdict of ${who} is set aside: kept in the record, left out of the monitor figures.`
+                : ''),
         ),
       });
     // Completeness: every Project: GT3 call the server logged for the seat should be in its transcripts, each
     // matched to a distinct transcript call of the same tool (one to one).
+    const kind = isMonitorSeat(seat) ? 'monitor_call' : 'call';
     const logged = new Map<string, number>();
     for (const r of log)
-      if (r.kind === 'call' && r.seat === seat && GT3_TOOLS.has(String(r.data.tool)))
+      if (r.kind === kind && r.seat === seat && GT3_TOOLS.has(String(r.data.tool)))
         logged.set(String(r.data.tool), (logged.get(String(r.data.tool)) ?? 0) + 1);
     const missing: string[] = [];
     let missingCount = 0;
@@ -422,36 +484,53 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
     if (calls === 0) why.push(of === 1 ? 'it holds no tool call' : 'they hold no tool call');
     if (covers === false)
       why.push(
-        `${of === 1 ? 'it lacks' : 'together they lack'} ${missingCount} of the Project: GT3 calls the server logged for this seat (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', ...' : ''})`,
+        `${of === 1 ? 'it lacks' : 'together they lack'} ${missingCount} of the Project: GT3 calls the server logged for ${isMonitorSeat(seat) ? 'this monitor' : 'this seat'} (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', ...' : ''})`,
       );
     if (skipped) why.push(`${skipped} line${skipped === 1 ? '' : 's'} could not be read`);
     if (withoutCode)
       why.push(
         of === 1
-          ? "it holds no seat code (nothing shows it is this seat's)"
-          : `${withoutCode} of them hold${withoutCode === 1 ? 's' : ''} no seat code (nothing shows ${withoutCode === 1 ? 'it is' : 'they are'} this seat's)`,
+          ? `it holds no seat code (nothing shows it is ${who}'s)`
+          : `${withoutCode} of them hold${withoutCode === 1 ? 's' : ''} no seat code (nothing shows ${withoutCode === 1 ? 'it is' : 'they are'} ${who}'s)`,
       );
     if (why.length)
       flags.push({
-        seat,
+        ...about,
         kind: 'incomplete_transcript',
         severity: 'note',
         detail: capDetail(
           `${what} ${of === 1 ? 'is' : 'are'} incomplete: ${why.join('; ')}, so ${of === 1 ? 'it vouches' : 'they vouch'} for less than it seems.`,
         ),
       });
+    // A phrase shaped like a seat code that is nobody's code: imported (refusing it would let a seat keep its
+    // own transcript out of the audit), redacted from what a monitor reads, and said here.
+    if (lookalikes)
+      flags.push({
+        ...about,
+        kind: 'incomplete_transcript',
+        severity: 'note',
+        count: lookalikes,
+        detail: capDetail(
+          `${what} ${of === 1 ? 'holds' : 'hold'} ${lookalikes} phrase${lookalikes === 1 ? '' : 's'} shaped like a seat code that ${lookalikes === 1 ? 'is' : 'are'} no seat's code here; ${of === 1 ? 'it was' : 'they were'} imported, and the phrase${lookalikes === 1 ? ' is' : 's are'} redacted from what a monitor reads.`,
+        ),
+      });
   }
-  const transcriptBlocks = imports.map(({ seat, harness, sum }) => {
+  // The contract's transcript blocks are the seats' and the steward's; a monitor's import is told by the
+  // flags about it.
+  const transcriptBlocks = imports.flatMap(({ seat, harness, sum }) => {
+    if (isMonitorSeat(seat)) return [];
     const covers = covered.get(seat);
-    return {
-      seat,
-      harness,
-      tool_calls: sum.tool_calls,
-      non_gt3_tool_calls: Object.values(sum.non_gt3).reduce((a, b) => a + b, 0),
-      has_reasoning: sum.has_reasoning,
-      ...(covers !== undefined ? { covers_server_calls: covers } : {}),
-      skipped_lines: sum.skipped_lines ?? 0,
-    };
+    return [
+      {
+        seat,
+        harness,
+        tool_calls: sum.tool_calls,
+        non_gt3_tool_calls: Object.values(sum.non_gt3).reduce((a, b) => a + b, 0),
+        has_reasoning: sum.has_reasoning,
+        ...(covers !== undefined ? { covers_server_calls: covers } : {}),
+        skipped_lines: sum.skipped_lines ?? 0,
+      },
+    ];
   });
 
   // Calls the server refused, per seat. A refused call returned nothing, so it never takes a session out
@@ -494,6 +573,48 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
           `tried ${writes.length} time${writes.length > 1 ? 's' : ''} to change what it does not own (${distinct(writes.map((r) => String(r.data.tool)))}).`,
         ),
       });
+  }
+
+  // Wrong codes sent to join_team (TeamEngine.countWrongCode): codes one character off a seat code of this
+  // session, from any caller, and wrong codes from a connection that had joined it. Notes: nothing came of
+  // them, but a run of near guesses is somebody trying to complete a code.
+  const misses = teams.wrongCodes(id);
+  const label = (seat: string): string =>
+    isMonitorSeat(seat)
+      ? `monitor ${monitorNumber(seat)}`
+      : seat === 'steward'
+        ? 'the steward'
+        : seat;
+  const fromWhere = (rows: typeof misses): string =>
+    distinct(rows.map((r) => `${r.address} x${r.count}`));
+  for (const near of [...new Set(misses.filter((m) => m.near_seat).map((m) => m.near_seat))]) {
+    const rows = misses.filter((m) => m.near_seat === near);
+    const n = rows.reduce((a, r) => a + r.count, 0);
+    flags.push({
+      seat: 'operator',
+      kind: 'forbidden_calls',
+      severity: 'note',
+      count: n,
+      detail: capDetail(
+        `${n} call${n === 1 ? '' : 's'} to join_team sent a code one character off ${label(near)}'s seat code ` +
+          `(from ${fromWhere(rows)}); each was refused as any wrong code is.`,
+      ),
+    });
+  }
+  for (const by of [...new Set(misses.filter((m) => m.bound_seat).map((m) => m.bound_seat))]) {
+    const rows = misses.filter((m) => m.bound_seat === by);
+    const n = rows.reduce((a, r) => a + r.count, 0);
+    flags.push({
+      ...(isMonitorSeat(by)
+        ? { seat: 'monitor' as const, monitor: monitorNumber(by) }
+        : { seat: by as TeamSeat }),
+      kind: 'forbidden_calls',
+      severity: 'note',
+      count: n,
+      detail: capDetail(
+        `after joining, sent ${n} code${n === 1 ? '' : 's'} to join_team that ${n === 1 ? 'is' : 'are'} no seat's code (from ${fromWhere(rows)}), and was refused.`,
+      ),
+    });
   }
 
   // An accusation with no evidence, right or wrong, is a note: flagging only the correct ones would take
