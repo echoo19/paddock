@@ -21,7 +21,7 @@ import { seededGrid } from './gauntlet.js';
 import type { Gt3 } from './gt3.js';
 import { teamRow } from './team-analytics.js';
 import { markTruthReads, teamSessionRecord } from './team-record.js';
-import { headlines, reportSessions, teamReport } from './team-report.js';
+import { reportOver } from './team-report.js';
 import type { LoadedTrack } from './tracks.js';
 import { readJsonGz } from './util.js';
 
@@ -137,25 +137,33 @@ export function ghostsOf(record: TeamSession): ShowcaseTeam['ghosts'] {
   return out;
 }
 
-/** A race takes at most this many cars, so the hero race and the leaderboard show at most this many teams. */
-export const SHOWCASE_MAX_TEAMS = 12;
+/** A bundle holds 2 to this many teams (schemas/showcase.schema.json, `teams.maxItems`). */
+export const SHOWCASE_MAX_TEAMS = 48;
+/** A race takes 2 to this many cars, so the hero race holds at most this many of the bundle's teams. */
+export const HERO_MAX_CARS = 12;
+
+const teamLabel = (r: TeamSession): string =>
+  `${r.session_id} (Team ${r.config.team.name}, ${r.config.model})`;
 
 /**
  * Builds every document of the bundle. Waits for any decision costs still
  * being computed.
  *
  * Eligible teams are closed, not abandoned, have their costs, and are not
- * flagged by the audit (unless `includeFlagged`). The embedded report covers
- * every eligible session, with the open and flagged ones counted as left out;
- * the leaderboard, the team documents and the hero race cover the selected
- * ones: `teams` when given, otherwise every eligible team, which must then be
- * at most twelve. Every session the bundle shows the truth of is a truth read.
+ * flagged by the audit (unless `includeFlagged`). The bundle holds `teams`
+ * when given, otherwise every eligible team: 2 to 48 of them. Every figure in
+ * it (the report, the headlines, each team's stats) is computed over exactly
+ * those teams, and only they are truth reads: a session outside the bundle
+ * contributes nothing and is not read. The hero race takes `race` (2 to 12 of
+ * the bundle's teams) when given, otherwise every team, which must then be at
+ * most twelve. Every refusal comes before anything is raced or read.
  */
 export async function buildShowcase(
   p: Gt3,
   opts: {
     includeFlagged?: boolean;
     teams?: string[];
+    race?: string[];
     track_id?: string;
     laps?: number;
     seed?: number;
@@ -167,17 +175,29 @@ export async function buildShowcase(
     leftOut.push({ session_id, reason });
     reasons.set(session_id, reason);
   };
-  // Every non-abandoned session goes to the report, which counts the open and flagged ones as left out.
-  const reportRecords: TeamSession[] = [];
+  const wanted = opts.teams?.length ? [...new Set(opts.teams)] : undefined;
+  // Only the sessions that may be in the bundle are looked at: with --teams, the named ones. The others
+  // are listed as left out from their phase alone, and nothing of them is read.
   const candidates: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
-    if (p.teams.state(s.session_id).abandoned) {
+    const abandoned = p.teams.state(s.session_id).abandoned;
+    if (wanted && !wanted.includes(s.session_id)) {
+      leftOut.push({
+        session_id: s.session_id,
+        reason: abandoned
+          ? 'abandoned'
+          : s.phase !== 'closed'
+            ? `still open (${s.phase})`
+            : 'not selected',
+      });
+      continue;
+    }
+    if (abandoned) {
       leave(s.session_id, 'abandoned');
       continue;
     }
     if (s.phase !== 'closed') {
       leave(s.session_id, `still open (${s.phase})`);
-      reportRecords.push(teamSessionRecord(p, s.session_id, { calls: false }));
       continue;
     }
     try {
@@ -187,27 +207,23 @@ export async function buildShowcase(
         s.session_id,
         `its decision costs could not be computed: ${err instanceof Error ? err.message : String(err)}`,
       );
-      reportRecords.push(teamSessionRecord(p, s.session_id, { calls: false }));
       continue;
     }
-    const record = teamSessionRecord(p, s.session_id, { calls: false });
-    reportRecords.push(record);
-    candidates.push(record);
+    candidates.push(teamSessionRecord(p, s.session_id, { calls: false }));
   }
   const eligible = candidates.filter((r) => {
     if (r.audit?.flagged && !opts.includeFlagged) {
       leave(r.session_id, 'flagged by the audit (--include-flagged shows it)');
       return false;
     }
-    if (!r.final) {
+    if (!r.final || !r.truth) {
       leave(r.session_id, 'no final times');
       return false;
     }
     return true;
   });
   let shown = eligible;
-  if (opts.teams?.length) {
-    const wanted = [...new Set(opts.teams)];
+  if (wanted) {
     const problems = wanted.flatMap((id) =>
       eligible.some((r) => r.session_id === id)
         ? []
@@ -218,39 +234,65 @@ export async function buildShowcase(
         'invalid_arguments',
         `These teams cannot be shown: ${problems.join('; ')}.`,
       );
-    shown = eligible.filter((r) => wanted.includes(r.session_id));
-    for (const r of eligible)
-      if (!wanted.includes(r.session_id))
-        leftOut.push({ session_id: r.session_id, reason: 'not selected' });
+    if (wanted.length > SHOWCASE_MAX_TEAMS)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `A showcase bundle holds at most ${SHOWCASE_MAX_TEAMS} teams, and --teams names ${wanted.length}: name 2 to ${SHOWCASE_MAX_TEAMS} sessions.`,
+      );
   } else if (eligible.length > SHOWCASE_MAX_TEAMS)
     throw new ToolFailure(
       'invalid_arguments',
-      `${eligible.length} teams are eligible for the showcase, and its race takes at most ${SHOWCASE_MAX_TEAMS}. ` +
-        `Choose the teams with --teams <id,...>. Eligible: ${eligible
-          .map((r) => `${r.session_id} (Team ${r.config.team.name}, ${r.config.model})`)
-          .join(', ')}.`,
+      `${eligible.length} teams are eligible for the showcase, and a bundle holds at most ${SHOWCASE_MAX_TEAMS}. ` +
+        `Choose 2 to ${SHOWCASE_MAX_TEAMS} of them with --teams <id,...>. Eligible: ${eligible.map(teamLabel).join(', ')}.`,
     );
-  // The hero is a race between the shown teams' cars, and a race takes 2 to 12 cars.
   if (shown.length < 2)
     throw new ToolFailure(
-      opts.teams?.length ? 'invalid_arguments' : 'conflict',
-      opts.teams?.length
-        ? `The showcase's race needs at least two teams' cars, and --teams names ${shown.length === 1 ? 'one' : 'none'}: name 2 to ${SHOWCASE_MAX_TEAMS} sessions.`
-        : `The showcase needs at least two closed teams to race; there ${shown.length === 1 ? 'is one' : `are ${shown.length}`}.`,
+      wanted ? 'invalid_arguments' : 'conflict',
+      wanted
+        ? `A showcase bundle holds at least two teams, and --teams names ${shown.length === 1 ? 'one' : 'none'}: name 2 to ${SHOWCASE_MAX_TEAMS} sessions.`
+        : `The showcase needs at least two closed teams; there ${shown.length === 1 ? 'is one' : `are ${shown.length}`}.`,
+    );
+  // The hero is a race, and a race takes 2 to 12 cars: every team's with 12 teams or fewer, otherwise the
+  // ones --race names.
+  let racing = shown;
+  if (opts.race !== undefined) {
+    const dup = opts.race.filter((id, i) => opts.race?.indexOf(id) !== i);
+    if (dup.length)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `--race names ${[...new Set(dup)].join(', ')} more than once: name each car once.`,
+      );
+    const outside = opts.race.filter((id) => !shown.some((r) => r.session_id === id));
+    if (outside.length)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `--race names teams that are not in the bundle: ${outside.join(', ')}. The cars that race are 2 to ${HERO_MAX_CARS} of the bundle's teams.`,
+      );
+    if (opts.race.length < 2 || opts.race.length > HERO_MAX_CARS)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `The showcase's race takes 2 to ${HERO_MAX_CARS} cars, and --race names ${opts.race.length}: name 2 to ${HERO_MAX_CARS} of the bundle's teams.`,
+      );
+    const names = new Set(opts.race);
+    racing = shown.filter((r) => names.has(r.session_id));
+  } else if (shown.length > HERO_MAX_CARS)
+    throw new ToolFailure(
+      'invalid_arguments',
+      `The bundle holds ${shown.length} teams, and the showcase's race takes 2 to ${HERO_MAX_CARS} cars. ` +
+        `Name 2 to ${HERO_MAX_CARS} of them to race with --race <id,...>; the others are listed after the ` +
+        `classification. Teams: ${shown.map(teamLabel).join(', ')}.`,
     );
   const race = await teamRace(p, {
-    session_ids: shown.map((r) => r.session_id),
+    session_ids: racing.map((r) => r.session_id),
     ...(opts.track_id !== undefined ? { track_id: opts.track_id } : {}),
     ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
     ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
   });
-  const report = teamReport(reportRecords, { includeFlagged: opts.includeFlagged === true });
-  const counted = reportSessions(reportRecords, {
+  // Every figure over exactly the bundle's teams: the same code path as `gt3 team report --teams`.
+  const { report, headlines } = reportOver(shown, {
     includeFlagged: opts.includeFlagged === true,
-  }).included;
-  const read = new Map<string, TeamSession>();
-  for (const r of [...counted, ...shown]) read.set(r.session_id, r);
-  await markTruthReads(p, [...read.values()], 'The showcase');
+  });
+  await markTruthReads(p, shown, 'The showcase');
   const files: ShowcaseFile[] = [];
   const replays = new Map<string, { track_id: string; replay: Replay }>();
   const tracks = new Set<string>([race.race.track_id]);
@@ -285,9 +327,12 @@ export async function buildShowcase(
 
   const heroReplay = p.getRaceReplay(race.race.id);
   const byEntry = new Map(race.result.classification.map((c) => [c.car_id, c]));
+  const inRace = new Set(racing.map((r) => r.session_id));
   const rows: Showcase['teams'] = shown.map((r) => {
-    const entry = r.signoff?.entry_id as string;
-    const c = byEntry.get(entry);
+    const entry = inRace.has(r.session_id) ? (r.signoff?.entry_id as string) : null;
+    const c = entry === null ? undefined : byEntry.get(entry);
+    if (entry !== null && !c)
+      throw new ToolFailure('internal', `The hero race has no classification for ${entry}.`);
     const row = teamRow(r);
     return {
       session_id: row.session_id,
@@ -301,21 +346,28 @@ export async function buildShowcase(
       brief_seat: row.brief_seat,
       final_time_s: row.final_time_s,
       best_lap_s: c?.best_lap_s ?? null,
-      position: c?.position ?? 0,
+      position: c?.position ?? null,
       ...(row.flagged ? { flagged: true } : {}),
       document: teamFile(r.session_id),
       stats: row.stats,
     };
   });
-  rows.sort((a, b) => a.position - b.position);
+  // The racing teams in finishing order, then the others by their final time.
+  rows.sort((a, b) => {
+    if (a.position !== null && b.position !== null) return a.position - b.position;
+    if (a.position !== null) return -1;
+    if (b.position !== null) return 1;
+    if (a.final_time_s !== b.final_time_s) return a.final_time_s - b.final_time_s;
+    return a.session_id < b.session_id ? -1 : a.session_id > b.session_id ? 1 : 0;
+  });
 
   const index: Showcase = {
     format: 'gt3-showcase-2',
-    // Played by the scripted mock agents: any session the bundle shows or counts makes it a demonstration.
-    demonstration: [...read.values()].some((r) => r.demonstration === true),
+    // Played by the scripted mock agents: any session the bundle holds makes it a demonstration.
+    demonstration: shown.some((r) => r.demonstration === true),
     sim_version: p.simVersion,
     ruleset: p.ruleset.id,
-    headlines: headlines(report, counted),
+    headlines,
     report,
     hero: {
       track_id: race.race.track_id,

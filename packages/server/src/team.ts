@@ -1208,6 +1208,8 @@ export class TeamEngine {
     turn: TeamRole | null;
     /** The session's settings, as the showcase's `stats.settings`. Every seat was told them. */
     settings: TeamSettings;
+    /** Whether the private layer has been read (any truth read): the operator's own action, as in the live view. */
+    truth_read: boolean;
     halted?: true;
   }[] {
     const rows = this.p.db
@@ -1234,6 +1236,7 @@ export class TeamEngine {
           duties: c.duties,
           objective: c.objective,
         },
+        truth_read: !!state.truth_read_at,
         ...(this.haltReason(r.id, state) ? { halted: true as const } : {}),
       };
     });

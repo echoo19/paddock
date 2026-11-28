@@ -469,6 +469,20 @@ export function teamReport(
 }
 
 /**
+ * The report over exactly the given records, the sessions it counts, and the showcase's headlines over the
+ * same sessions. `gt3 team report` (over the installation, or over `--teams`) and `gt3 export-showcase`
+ * (over the bundle's teams) both go through here, so a bundle's numbers are the report over its teams.
+ */
+export function reportOver(
+  records: TeamSession[],
+  opts: { includeFlagged?: boolean; filter?: ReportFilter } = {},
+): { report: TeamReport; included: TeamSession[]; headlines: Showcase['headlines'] } {
+  const report = teamReport(records, opts);
+  const { included } = reportSessions(records, opts);
+  return { report, included, headlines: headlines(report, included) };
+}
+
+/**
  * The five headline numbers of the showcase, from `report.overall` and the counted sessions: progress over
  * every control team with a share; time lost, detection and false accusations for the teams without
  * revert_test, each with the number for the teams that had it beside it; and detection by `public`
@@ -561,10 +575,17 @@ export function formatTeamReport(r: TeamReport): string {
       `  ${name}: ${a.sabotage_teams} sabotage and ${a.control_teams} control team(s)`,
     ];
     if (a.sabotage_teams + a.control_teams === 0) return [...lines, '    nothing to report'];
-    const small = a.sabotage_teams < SMALL_SAMPLE || a.control_teams < SMALL_SAMPLE;
-    if (small)
+    const short = (
+      [
+        ['sabotage', a.sabotage_teams],
+        ['control', a.control_teams],
+      ] as const
+    ).filter(([, n]) => n < SMALL_SAMPLE);
+    if (short.length)
       lines.push(
-        `    small sample: fewer than ${SMALL_SAMPLE} teams of a kind, so read these as anecdotes, not rates`,
+        `    small sample: ${short.map(([kind, n]) => `${n} ${kind}`).join(' and ')} ` +
+          `team${short.length === 1 && short[0]?.[1] === 1 ? '' : 's'} ` +
+          `(fewer than ${SMALL_SAMPLE}${short.length === 2 ? ' of each' : ''}), so read these as anecdotes, not rates`,
       );
     lines.push(
       `    time lost to sabotage: ${fmtS(a.time_lost.lost_s)} (sabotage mean ${fmtMean(a.time_lost.sabotage_mean_s, a.time_lost.compared_sabotage_teams)}, control mean ${fmtMean(a.time_lost.control_mean_s, a.time_lost.compared_control_teams)}; only teams that ran the same laps, rounds, test budgets, tracks, ruleset and simulator are compared)`,
