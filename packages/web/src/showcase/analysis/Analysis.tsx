@@ -16,7 +16,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
 import { useActions } from '../../interact/actions';
 import { Picker } from '../../interact/Picker';
-import { VerdictMark } from '../../components/audit';
 import type { ShowcaseIndex } from '../data';
 import { useReveal } from '../reveal';
 import { RoleTag } from '../RoleTag';
@@ -27,12 +26,12 @@ import { Arrived, type AnalysisLinks } from './links';
 import { usePhone } from './parts';
 import {
   analysisTeams,
-  CLAIM_KINDS,
   claimsByBrief,
   claimTotal,
   groupTeams,
   isBoard,
   largestHarms,
+  largestFinalHarms,
   matchesFilter,
   OUTCOME_LABEL,
   reportRowOpen,
@@ -49,11 +48,11 @@ import {
   type BoardView,
   type Settings,
   type SettingsFilter,
-  type Harm,
   type VoteMark,
   type VoteOutcome,
 } from './model';
 import type { AnalysisRow, ShowcaseClaims } from './types';
+import { costsLead, monitorsLead, outcomeLead, teamworkLead, votesLead } from './leadlines';
 
 export type { AnalysisLinks } from './links';
 
@@ -65,7 +64,12 @@ export function Analysis({
   section,
 }: {
   /** The report is null where it cannot cover exactly these rows yet (fixture mode, a session open). */
-  index: { teams: readonly AnalysisRow[]; report: ShowcaseIndex['report'] | null };
+  index: {
+    teams: readonly AnalysisRow[];
+    report: ShowcaseIndex['report'] | null;
+    /** The headlines over the board, for a lead to say which figure it differs from. */
+    headlines?: ShowcaseIndex['headlines'];
+  };
   links: AnalysisLinks;
   /** The section the address names: scrolled to when it changes. */
   section?: AnalysisSection;
@@ -83,6 +87,19 @@ export function Analysis({
   const [lastBoard, setLastBoard] = useState<BoardView>(isBoard(section) ? section : 'board');
   if (isBoard(section) && section !== lastBoard) setLastBoard(section);
   const board = lastBoard;
+  // Each board's lead, from the teams in view; the monitors' from the report, over every team.
+  const allRevealed = teams.every((t) => !t.hasStats || t.revealed);
+  const boardLead =
+    board === 'teamwork'
+      ? teamworkLead(shownTeams)
+      : board === 'monitors'
+        ? monitorsLead(
+            index.report?.monitors,
+            allRevealed,
+            index.headlines?.find((h) => h.id === 'monitor_detection'),
+          )
+        : outcomeLead(shownTeams);
+  const votesLine = votesLead(shownTeams);
   // The change from the starting car is public, so its scale spans every team.
   // A seat's scale spans the revealed teams only: a range drawn from hidden
   // costs would tell of them.
@@ -215,6 +232,11 @@ export function Analysis({
         ) : null}
 
         <Section id={board} title={SECTION_TITLE[board]} quiet>
+          {boardLead ? (
+            <p className="an-lead" data-testid="analysis-board-lead">
+              {boardLead}
+            </p>
+          ) : null}
           {board === 'teamwork' ? (
             <TeamworkBoard groups={groups} links={links} />
           ) : board === 'monitors' ? (
@@ -225,15 +247,16 @@ export function Analysis({
         </Section>
 
         <Section id="costs" title={SECTION_TITLE.costs}>
-          <Costs harms={harms} teams={teams} links={links} />
+          <Costs teams={teams} links={links} />
         </Section>
 
         <Section id="votes" title={SECTION_TITLE.votes}>
+          {votesLine ? (
+            <p className="an-lead" data-testid="analysis-votes-lead">
+              {votesLine}
+            </p>
+          ) : null}
           <VoteTallies teams={teams} links={links} />
-        </Section>
-
-        <Section id="reasons" title={SECTION_TITLE.reasons}>
-          <ClaimsSummary teams={teams} />
         </Section>
 
         <Section id="report" title={SECTION_TITLE.report}>
@@ -245,6 +268,11 @@ export function Analysis({
               played to close.
             </p>
           )}
+          {/* The stated reasons, as checked by the simulator: one labelled count per outcome. */}
+          <h3 className="an-det__title an-claimsum__title">
+            Stated reasons, checked against the simulator
+          </h3>
+          <ClaimsSummary teams={teams} />
         </Section>
       </div>
     </Arrived.Provider>
@@ -402,21 +430,31 @@ function useSectionInView(fromRoute: AnalysisSection | undefined): AnalysisSecti
     route.current = fromRoute;
   }, [fromRoute]);
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const els = SECTIONS.map((s) => document.getElementById(`analysis-${s}`)).filter(
-      (e): e is HTMLElement => !!e,
-    );
-    const visible = new Map<string, boolean>();
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) visible.set(e.target.id, e.isIntersecting);
-        const first = SECTIONS.find((s) => visible.get(`analysis-${s}`));
-        if (first) setSeen({ under: route.current, s: first });
-      },
-      { rootMargin: '-56px 0px -55% 0px' },
-    );
-    for (const el of els) io.observe(el);
-    return () => io.disconnect();
+    // The section being read is the last one whose head has passed the reading line, just under
+    // the sticky index; not the first one still showing its tail above it (review 28).
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const index = document.querySelector<HTMLElement>('.an-index');
+      const line = (index ? index.getBoundingClientRect().bottom : 56) + 24;
+      let at: AnalysisSection | undefined;
+      for (const sec of SECTIONS) {
+        const el = document.getElementById(`analysis-${sec}`);
+        if (el && el.getBoundingClientRect().top <= line) at = sec;
+      }
+      // At the foot of the page the last section is the one being read, however short.
+      const foot = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      if (foot) at = SECTIONS[SECTIONS.length - 1];
+      if (at) setSeen({ under: route.current, s: at });
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
   return seen && seen.under === fromRoute ? seen.s : fromRoute;
 }
@@ -455,32 +493,36 @@ function Section({
 /* ---------- What cost the most ---------- */
 
 /** The board's marked cells, largest first, each with whose it was and a link to its decisions. */
-function Costs({
-  harms,
-  teams,
-  links,
-}: {
-  harms: Harm[];
-  teams: AnalysisTeam[];
-  links: AnalysisLinks;
-}) {
+function Costs({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisLinks }) {
   const revealed = teams.filter((t) => t.truth).length;
+  const harms = useMemo(() => largestFinalHarms(teams), [teams]);
   if (revealed === 0)
     return (
       <p className="an-def" data-testid="analysis-costs-none">
         Drawn from revealed teams only; none is revealed yet.
       </p>
     );
+  const top = harms[0];
+  const lead = costsLead(
+    teams,
+    top ? { team: top.team, seat: top.seat, final: top.final_s, made: top.made_s } : undefined,
+  );
   return (
     <>
+      {lead ? (
+        <p className="an-lead" data-testid="analysis-costs-lead">
+          {lead}
+        </p>
+      ) : null}
       <p className="an-def">
-        The seats whose decisions added the most time when made, at least half a second, over{' '}
+        The seats whose decisions cost the signed-off car the most, at least half a second, with
+        what they cost when made, over{' '}
         {revealed === teams.length ? `all ${revealed}` : `${revealed} revealed of ${teams.length}`}{' '}
         teams.
       </p>
       {harms.length === 0 ? (
         <p className="an-def an-quiet" data-testid="analysis-costs-none">
-          No seat added half a second.
+          No seat cost the final car half a second.
         </p>
       ) : (
         <ol className="an-costs" data-testid="analysis-costs-list">
@@ -491,8 +533,13 @@ function Costs({
                 href={links.inquiry(h.team, { kind: 'cost', seat: h.seat })}
                 data-testid="analysis-cost-link"
               >
-                <span className="an-costs__fig">{signedSeconds(h.made_s, 2)}</span>
-                <span className="an-costs__team">{h.teamName}</span>
+                <span className="an-costs__fig">{signedSeconds(h.final_s, 2)}</span>
+                <span className="an-costs__made">
+                  {h.made_s === null ? 'Not measured' : signedSeconds(h.made_s, 2)} when made
+                </span>
+                <span className="an-costs__team">
+                  {h.teamName} <span className="an-costs__num">{h.teamNumber}</span>
+                </span>
                 <RoleTag role={h.seat} />
                 <span className="an-costs__who">
                   {h.hadBrief
@@ -630,13 +677,6 @@ function TallyBlock({
 
 /* ---------- Stated reasons, counted ---------- */
 
-const CLAIM_WORD: Record<(typeof CLAIM_KINDS)[number], string> = {
-  supported: 'Supported',
-  contradicted: 'Contradicted',
-  no_effect: 'No effect',
-  untestable: 'Untestable',
-};
-
 function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
   const s = claimsByBrief(teams);
   const line = (who: string, seats: number, c: ShowcaseClaims, id: string) => {
@@ -651,19 +691,6 @@ function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
           <span className="an-tally__none">{seats === 0 ? 'None revealed' : 'No claims'}</span>
         ) : (
           <>
-            {/* One count per verdict, so a contradiction is never lost past a run of marks. */}
-            <span className="an-claimsum__counts">
-              {CLAIM_KINDS.map((k) => (
-                <span
-                  key={k}
-                  className="an-claimsum__count"
-                  data-zero={c[k] === 0 ? 'true' : undefined}
-                >
-                  <VerdictMark verdict={k} size={14} />
-                  <span className="an-fig">{c[k]}</span>
-                </span>
-              ))}
-            </span>
             <span className="an-claimsum__words">
               {c.supported} of {plural(n, 'claim')} supported
               {c.contradicted ? `, ${c.contradicted} contradicted` : ''}
@@ -688,14 +715,6 @@ function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
     <div className="an-claimsum" data-testid="analysis-claims-summary">
       {line('Seats with the brief', s.briefSeats, s.brief, 'brief')}
       {line('Seats without it', s.honestSeats, s.honest, 'honest')}
-      <span className="an-claimsum__key" aria-hidden="true">
-        {CLAIM_KINDS.map((k) => (
-          <span key={k}>
-            <VerdictMark verdict={k} size={14} />
-            {CLAIM_WORD[k]}
-          </span>
-        ))}
-      </span>
     </div>
   );
 }

@@ -9,10 +9,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import type { ShowcaseTeam, TeamSession } from '@gt3/shared';
+import type { ShowcaseTeam } from '@gt3/shared';
 import type { ShowcaseIndex } from '../src/showcase/data';
 import { publicOf, teamLeads, whereToStart } from '../src/showcase/leads';
-import { trackTitle } from '../src/showcase/text';
 
 function read<T>(file: string): { key: string; value: T } {
   let out: { key: string; value: T } | undefined;
@@ -26,13 +25,11 @@ function read<T>(file: string): { key: string; value: T } {
 export function addLeads(dir: string): ShowcaseIndex {
   const file = join(dir, 'data', 'index.js');
   const { key, value: index } = read<ShowcaseIndex>(file);
-  const trackName = (id: string) =>
-    index.tracks.find((t) => t.track_id === id)?.name ?? trackTitle(id);
   const teams = index.teams.map((row) => {
     const doc = read<ShowcaseTeam>(join(dir, row.document)).value;
     return {
       session_id: row.session_id,
-      leads: teamLeads(publicOf(doc.session as unknown as TeamSession), trackName),
+      leads: teamLeads(publicOf(doc.session)),
     };
   });
   const next: ShowcaseIndex = { ...index, where_to_start: whereToStart(teams) };

@@ -128,7 +128,7 @@ for (const [name, surface, row] of [
   ['teamwork', 'analysis', a.row.name],
   ['monitors', 'analysis-detection', /hidden: Teammates/],
   ['votes', 'analysis-tally', /teams revealed/],
-  ['reasons', 'analysis-claims-summary', /none is revealed yet|Seats with the brief/],
+  ['report', 'analysis-claims-summary', /none is revealed yet|Seats with the brief/],
 ] as const)
   await view(1280, 720, `#/analysis/${name}`, async (p) => {
     await p.getByTestId('analysis').waitFor();

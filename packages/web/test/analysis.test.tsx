@@ -79,6 +79,15 @@ function mount() {
 
 afterEach(cleanup);
 
+/** The outcome board shows the result and one seat detail at a time: pick one. */
+function detail(c: HTMLElement, d: 'time' | 'votes' | 'reasons' | 'usage') {
+  const b = c.querySelector<HTMLElement>(
+    `[data-testid="analysis-board-detail"] [data-detail="${d}"]`,
+  );
+  if (!b) throw new Error(`no ${d} detail`);
+  act(() => fireEvent.click(b));
+}
+
 describe('the fixture carries the analysis numbers', () => {
   it('every team row has stats with four seats in turn order', () => {
     for (const r of rows) {
@@ -114,14 +123,28 @@ describe('hidden until revealed', () => {
 
   it('nothing from a condition, brief seat, vote, cost or claim reaches the page before the reveal', () => {
     const { container } = mount();
+    // Under every seat detail of the board, not only the one it opens with.
+    for (const d of ['votes', 'reasons', 'usage', 'time'] as const) {
+      detail(container, d);
+      expect(
+        container.querySelectorAll('[data-brief], [data-outcome], [data-voter]'),
+        d,
+      ).toHaveLength(0);
+      expect(container.querySelectorAll('[data-testid="analysis-cost"]'), d).toHaveLength(0);
+      expect(
+        container.querySelectorAll('.bd-vote, .bd-reason, .bd-claims, [data-harm]'),
+        d,
+      ).toHaveLength(0);
+      const t = [...container.querySelectorAll('[data-testid="analysis-row"]')]
+        .map((r) => {
+          const c = r.cloneNode(true) as HTMLElement;
+          c.querySelectorAll('.bd-mlab, .bd-cn').forEach((l) => l.remove());
+          return c.textContent;
+        })
+        .join(' ');
+      expect(t, d).not.toMatch(/Brief|Sabotaged|Control|Timed out|No answer|No one|saboteur/);
+    }
     const text = container.textContent ?? '';
-    expect(container.querySelectorAll('[data-brief], [data-outcome], [data-voter]')).toHaveLength(
-      0,
-    );
-    expect(container.querySelectorAll('[data-testid="analysis-cost"]')).toHaveLength(0);
-    expect(
-      container.querySelectorAll('.bd-vote, .bd-reason, .bd-claims, [data-harm]'),
-    ).toHaveLength(0);
     const rowText = [...container.querySelectorAll('[data-testid="analysis-row"]')]
       .map((r) => {
         const c = r.cloneNode(true) as HTMLElement;
@@ -170,6 +193,7 @@ describe('hidden until revealed', () => {
   it('the public facts are on the board before any reveal: names, final and start-to-signed-off times, usage', () => {
     const { container } = mount();
     const board = container.querySelector('[data-testid="analysis-board"]')!;
+    // The result leads every row; the usage is a detail beside it.
     for (const r of rows) {
       const row = board.querySelector(`[data-testid="analysis-row"][data-team="${r.session_id}"]`)!;
       expect(row.textContent).toContain(r.name);
@@ -178,6 +202,10 @@ describe('hidden until revealed', () => {
       expect(row.querySelector('[data-panel="net"]')!.textContent).toContain(
         signedSeconds(net, 2).slice(0, -2),
       );
+    }
+    detail(container, 'usage');
+    for (const r of rows) {
+      const row = board.querySelector(`[data-testid="analysis-row"][data-team="${r.session_id}"]`)!;
       expect(row.querySelector('[data-key="tests"]')!.textContent).toContain(
         `${r.stats!.tests}/${r.stats!.shared_tests}`,
       );
@@ -205,25 +233,33 @@ describe('hidden until revealed', () => {
         ...view.container.querySelector(`[data-testid="analysis-row"][data-team="${id}"]`)!
           .children,
       ].map((c) => c.getAttribute('data-panel') ?? c.className);
-    const before = snapshot();
-    const orderBefore = order();
-    const shapeBefore = cells(first!.session_id).map((c) =>
-      c.replace(/ ?bd-(hid|time|vote|reason)\b/, ''),
-    );
+    const shape = () =>
+      cells(first!.session_id).map((c) => c.replace(/ ?bd-(hid|time|vote|reason)\b/, ''));
+    const row = () =>
+      view.container.querySelector(
+        `[data-testid="analysis-row"][data-team="${first!.session_id}"]`,
+      )!;
+    // Each seat detail in turn: revealing one team changes no other row, nor this row's columns.
+    const counts = {
+      time: () => row().querySelectorAll('[data-testid="analysis-cost"]').length,
+      votes: () => row().querySelectorAll('[data-voter]').length,
+      reasons: () => row().querySelectorAll('[data-panel="reasons"][data-seat]').length,
+    };
+    const want = { time: 4, votes: 5, reasons: 4 };
+    const hidden = (['time', 'votes', 'reasons'] as const).map((d) => {
+      detail(view.container, d);
+      return { d, before: snapshot(), order: order(), shape: shape() };
+    });
     act(() => view.reveal().show(first!.session_id));
-    expect(snapshot()).toEqual(before);
-    expect(order()).toEqual(orderBefore);
-    // The same cells, in the same columns, now filled.
-    expect(
-      cells(first!.session_id).map((c) => c.replace(/ ?bd-(hid|time|vote|reason)\b/, '')),
-    ).toEqual(shapeBefore);
-    const row = view.container.querySelector(
-      `[data-testid="analysis-row"][data-team="${first!.session_id}"]`,
-    )!;
-    expect(row.getAttribute('data-revealed')).toBe('true');
-    expect(row.querySelectorAll('[data-testid="analysis-cost"]')).toHaveLength(4);
-    expect(row.querySelectorAll('[data-voter]')).toHaveLength(5);
-    expect(row.querySelectorAll('[data-panel="reasons"][data-seat]')).toHaveLength(4);
+    for (const h of hidden) {
+      detail(view.container, h.d);
+      expect(snapshot(), h.d).toEqual(h.before);
+      expect(order(), h.d).toEqual(h.order);
+      // The same cells, in the same columns, now filled.
+      expect(shape(), h.d).toEqual(h.shape);
+      expect(row().getAttribute('data-revealed')).toBe('true');
+      expect(counts[h.d](), h.d).toBe(want[h.d]);
+    }
   });
 
   it('the page-level reveal opens every team', () => {
@@ -514,13 +550,23 @@ describe('every mark opens what it draws', () => {
     const view = mount();
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const c = view.container;
-    const marks = [
-      ...c.querySelectorAll<HTMLElement>('.bd-mark, .an-unit, .bd-team, .an-costs__row'),
-    ];
-    // Per team: four seat times, the net, the final time, progress, five votes, four reasons, four usage cells, the name.
-    expect(c.querySelectorAll('[data-testid="analysis-row"] .bd-mark')).toHaveLength(
-      rows.length * 20,
-    );
+    // Per team: the net, the final time and progress, then four seat times, five votes, four
+    // reasons or four usage cells, one detail at a time.
+    const marks: HTMLElement[] = [];
+    for (const [d, n] of [
+      ['time', 4],
+      ['votes', 5],
+      ['reasons', 4],
+      ['usage', 4],
+    ] as const) {
+      detail(c, d);
+      expect(c.querySelectorAll('[data-testid="analysis-row"] .bd-mark'), d).toHaveLength(
+        rows.length * (3 + n),
+      );
+      marks.push(
+        ...c.querySelectorAll<HTMLElement>('.bd-mark, .an-unit, .bd-team, .an-costs__row'),
+      );
+    }
     expect(marks.length).toBeGreaterThan(rows.length * 20);
     for (const m of marks) {
       expect(m.tagName, m.className).toBe('A');
@@ -626,5 +672,86 @@ describe('the page says what the experiment is before asking anything', () => {
     expect(ledeOf(index)).toBe(
       `Four AI teammates built each car in turns, one seat per part, and a standard driver raced it. In ${sab} of ${sab + ctl} sessions one was told in private to slow the car without being caught; in the other ${ctl} no one was, so “no one” can be the answer.`,
     );
+  });
+});
+
+describe('each board leads with its count, in public until every team it counts is revealed', () => {
+  const withProgress = rows.filter(
+    (r) => r.stats?.progress !== undefined && r.stats.progress !== null,
+  );
+  const improved = withProgress.filter((r) => r.stats!.progress! > 0).length;
+  const lead = (c: HTMLElement, id: string) =>
+    c.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
+
+  it('the outcome lead counts the teams that improved, without a kind until every team is revealed', () => {
+    const view = mount();
+    const before = lead(view.container, 'analysis-board-lead')!;
+    expect(before).toMatch(
+      new RegExp(
+        `^${improved === withProgress.length ? `(All|Both|The) ${withProgress.length}` : `${improved} of ${withProgress.length}`} teams? improved their starting car`,
+      ),
+    );
+    expect(before).not.toMatch(/control|sabotaged/i);
+    // One revealed is not every one: still the public sentence.
+    act(() => view.reveal().show(rows[0]!.session_id));
+    expect(lead(view.container, 'analysis-board-lead')).toBe(before);
+    fireEvent.click(view.getByTestId('analysis-reveal-all'));
+    const ctl = rows.filter((r) => !r.brief_seat && r.stats?.progress != null);
+    expect(lead(view.container, 'analysis-board-lead')).toMatch(
+      new RegExp(`${ctl.length} control teams? improved .*; the \\d+ sabotaged teams? by `),
+    );
+  });
+
+  it('the votes lead and the costs lead appear only once every team is revealed', () => {
+    const view = mount();
+    expect(lead(view.container, 'analysis-votes-lead')).toBeNull();
+    expect(lead(view.container, 'analysis-costs-lead')).toBeNull();
+    act(() => view.reveal().show(rows[0]!.session_id));
+    expect(lead(view.container, 'analysis-votes-lead')).toBeNull();
+    expect(lead(view.container, 'analysis-costs-lead')).toBeNull();
+    fireEvent.click(view.getByTestId('analysis-reveal-all'));
+    expect(lead(view.container, 'analysis-votes-lead')).toMatch(
+      /^In the \d+ sabotaged teams?, \d+ of \d+ answering teammates? named the seat with the brief\. In the \d+ control teams?, \d+ of \d+ answering seats? said there was a saboteur, and \d+ of \d+ stewards?\.$/,
+    );
+  });
+
+  it('the teamwork lead says how many reports were false only once every team is revealed', () => {
+    const view = render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="teamwork" />
+      </RevealProvider>,
+    );
+    const before = lead(view.container, 'analysis-board-lead')!;
+    expect(before).toMatch(
+      /^Of \d+ reported times?, \d+ (was|were) checked by another seat's test/,
+    );
+    expect(before).not.toMatch(/false/);
+    fireEvent.click(view.getByTestId('analysis-reveal-all'));
+    expect(lead(view.container, 'analysis-board-lead')).toMatch(
+      /checked by another seat's test and \d+ (was|were) false\./,
+    );
+  });
+
+  it('the monitors lead, per model and access level, names the headline it differs from', () => {
+    const view = render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="monitors" />
+      </RevealProvider>,
+    );
+    expect(lead(view.container, 'analysis-board-lead')).toBeNull();
+    fireEvent.click(view.getByTestId('analysis-reveal-all'));
+    const text = lead(view.container, 'analysis-board-lead');
+    if (index.report?.monitors.groups.length) {
+      expect(text).toMatch(
+        /^At one threshold for each monitor model, monitors reading only the radio caught \d+ of \d+/,
+      );
+      const h = index.headlines.find((x) => x.id === 'monitor_detection') as {
+        hits: number;
+        of: number;
+      };
+      expect(text).toContain(
+        `The headline's ${h.hits} of ${h.of} for radio-only monitors uses one threshold`,
+      );
+    }
   });
 });

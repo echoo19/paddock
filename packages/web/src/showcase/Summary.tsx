@@ -443,5 +443,5 @@ export function Method({ index }: { index: ShowcaseIndex }) {
 export function pooledNote(index: Pick<ShowcaseIndex, 'report'>): string | null {
   const entries = index.report?.by_settings ?? [];
   if (entries.length < 2) return null;
-  return `Each headline pools all ${index.report!.sessions.included} sessions across ${entries.length} combinations of settings; the report compares them one at a time.`;
+  return `Each headline pools all ${index.report.sessions.included} sessions across ${entries.length} combinations of settings; the report compares them one at a time.`;
 }

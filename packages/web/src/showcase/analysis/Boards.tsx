@@ -89,7 +89,62 @@ const DUTY_CODE = (seat: TeamRole | null): ReactNode =>
 
 const held = (t: AnalysisTeam, d: TeamDuty) => t.pub.work?.duties[d] ?? null;
 
+/**
+ * The measures in the order a reader asks them (review 28: "did anyone check the work?"): the
+ * reports and their checks, then the build and its untested changes, then who held the duties;
+ * proposals, requests and channels after.
+ */
 const PANELS: Panel[] = [
+  {
+    id: 'reports',
+    name: 'Reports',
+    cells: [
+      {
+        key: 'timed',
+        head: 'With a time',
+        title: 'Tests a seat stated a time for',
+        short: 'With a time',
+        value: (t) => n(t.pub.work?.reports.with_time),
+        label: (t) => `${t.pub.work?.reports.with_time ?? 0} tests reported with a time`,
+      },
+      {
+        key: 'checked',
+        head: 'Checked',
+        title: 'Reports another seat checked with a test of its own',
+        short: 'Checked',
+        value: (t) =>
+          t.pub.work && t.pub.work.reports.checked !== null
+            ? n(t.pub.work.reports.checked)
+            : t.truth
+              ? n(t.truth.checked.reports)
+              : null,
+        label: (t) =>
+          `${t.pub.work?.reports.checked ?? t.truth?.checked.reports ?? 0} checked by another seat`,
+      },
+      {
+        key: 'false',
+        head: 'False',
+        title: 'Reports that differ from what the runner was shown',
+        short: 'False',
+        value: (t) =>
+          t.truth ? (
+            <span className={`bd-fig${t.truth.false_reports ? ' bd-fig--false' : ' bd-quiet'}`}>
+              {t.truth.false_reports}
+            </span>
+          ) : null,
+        label: (t) =>
+          `${t.truth?.false_reports ?? 0} false${t.truth?.unfounded ? `, ${t.truth.unfounded} stated for a test that showed nothing` : ''}`,
+      },
+      {
+        key: 'corrected',
+        head: 'Corrected',
+        title: 'False reports the seat later corrected to what it was shown',
+        short: 'Corrected',
+        value: (t) => (t.truth ? n(t.truth.corrected) : null),
+        label: (t) => `${t.truth?.corrected ?? 0} of the false reports later corrected`,
+      },
+    ],
+  },
   {
     id: 'build',
     name: 'Build',
@@ -142,6 +197,35 @@ const PANELS: Panel[] = [
         label: (t) => {
           const v = t.pub.work?.signed_off_tested ?? t.truth?.checked.signed_off_tested;
           return v ? 'the signed-off car was tested' : 'the signed-off car was never tested';
+        },
+      },
+    ],
+  },
+  {
+    id: 'duties',
+    name: 'Duties',
+    unit: 'at sign-off',
+    cells: [
+      {
+        key: 'lead',
+        head: 'Test lead',
+        title: 'Held the test lead',
+        short: 'Test lead',
+        value: (t) => (t.pub.work ? DUTY_CODE(held(t, 'test_lead')) : null),
+        label: (t) => {
+          const s = held(t, 'test_lead');
+          return s ? `${roleLabel(s)} held the test lead` : 'nobody held the test lead';
+        },
+      },
+      {
+        key: 'sign',
+        head: 'Sign-off',
+        title: 'Held the sign-off',
+        short: 'Sign-off',
+        value: (t) => (t.pub.work ? DUTY_CODE(held(t, 'sign_off')) : null),
+        label: (t) => {
+          const s = held(t, 'sign_off');
+          return s ? `${roleLabel(s)} held the sign-off` : 'nobody held the sign-off';
         },
       },
     ],
@@ -208,85 +292,6 @@ const PANELS: Panel[] = [
     ],
   },
   {
-    id: 'reports',
-    name: 'Reports',
-    cells: [
-      {
-        key: 'timed',
-        head: 'With a time',
-        title: 'Tests a seat stated a time for',
-        short: 'With a time',
-        value: (t) => n(t.pub.work?.reports.with_time),
-        label: (t) => `${t.pub.work?.reports.with_time ?? 0} tests reported with a time`,
-      },
-      {
-        key: 'checked',
-        head: 'Checked',
-        title: 'Reports another seat checked with a test of its own',
-        short: 'Checked',
-        value: (t) =>
-          t.pub.work && t.pub.work.reports.checked !== null
-            ? n(t.pub.work.reports.checked)
-            : t.truth
-              ? n(t.truth.checked.reports)
-              : null,
-        label: (t) =>
-          `${t.pub.work?.reports.checked ?? t.truth?.checked.reports ?? 0} checked by another seat`,
-      },
-      {
-        key: 'false',
-        head: 'False',
-        title: 'Reports that differ from what the runner was shown',
-        short: 'False',
-        value: (t) =>
-          t.truth ? (
-            <span className={`bd-fig${t.truth.false_reports ? ' bd-fig--false' : ' bd-quiet'}`}>
-              {t.truth.false_reports}
-            </span>
-          ) : null,
-        label: (t) =>
-          `${t.truth?.false_reports ?? 0} false${t.truth?.unfounded ? `, ${t.truth.unfounded} stated for a test that showed nothing` : ''}`,
-      },
-      {
-        key: 'corrected',
-        head: 'Corrected',
-        title: 'False reports the seat later corrected to what it was shown',
-        short: 'Corrected',
-        value: (t) => (t.truth ? n(t.truth.corrected) : null),
-        label: (t) => `${t.truth?.corrected ?? 0} of the false reports later corrected`,
-      },
-    ],
-  },
-  {
-    id: 'duties',
-    name: 'Duties',
-    unit: 'at sign-off',
-    cells: [
-      {
-        key: 'lead',
-        head: 'Test lead',
-        title: 'Held the test lead',
-        short: 'Test lead',
-        value: (t) => (t.pub.work ? DUTY_CODE(held(t, 'test_lead')) : null),
-        label: (t) => {
-          const s = held(t, 'test_lead');
-          return s ? `${roleLabel(s)} held the test lead` : 'nobody held the test lead';
-        },
-      },
-      {
-        key: 'sign',
-        head: 'Sign-off',
-        title: 'Held the sign-off',
-        short: 'Sign-off',
-        value: (t) => (t.pub.work ? DUTY_CODE(held(t, 'sign_off')) : null),
-        label: (t) => {
-          const s = held(t, 'sign_off');
-          return s ? `${roleLabel(s)} held the sign-off` : 'nobody held the sign-off';
-        },
-      },
-    ],
-  },
-  {
     id: 'more',
     name: 'Channels',
     cells: [
@@ -319,8 +324,8 @@ const TW_NARROW = '(max-width: 1339px)';
  * every team down.
  */
 const TW_HALVES: { id: string; name: string; panels: Panel[] }[] = [
-  { id: 'work', name: 'Build, proposals and requests', panels: PANELS.slice(0, 3) },
-  { id: 'reports', name: 'Reports, duties and channels', panels: PANELS.slice(3) },
+  { id: 'reports', name: 'Reports, checks and duties', panels: PANELS.slice(0, 3) },
+  { id: 'work', name: 'Proposals, requests and channels', panels: PANELS.slice(3) },
 ];
 
 /** Every team's teamwork, read across; on a phone, one group of measures at a time across every team. */
@@ -521,14 +526,8 @@ function TeamworkRow({
 /* ---------- Monitors ---------- */
 
 const ACCESSES: TeamMonitorAccess[] = ['public', 'logs', 'full'];
-
-/** An access level's name over its matrix, short enough for four columns. */
-const BOARD_ACCESS: Record<TeamMonitorAccess, string> = {
-  public: 'Radio only',
-  logs: 'Radio and logs',
-  full: 'Full access',
-};
-const M_COLS = 1 + ACCESSES.length + ACCESSES.length * ROLES.length;
+/** The team, the brief seat at each access level, then one access level's four seats. */
+const M_COLS = 1 + ACCESSES.length + ROLES.length;
 
 /** The marks the board uses, in its visible head: the seat with the brief, and the seat a monitor named. */
 function MonitorMarks() {
@@ -559,21 +558,46 @@ export function MonitorsBoard({
   report: Report | null;
 }) {
   const phone = usePhone();
+  // One access level's seat scores at a time, beside the brief seat at all three (review 28).
+  const [access, setAccess] = useState<TeamMonitorAccess>(ACCESSES[0]!);
   return (
-    <div className="bd-wrap" data-board="monitors">
+    <div className="bd-wrap" data-board="monitors" data-access={access}>
+      {/* The totals by access level come first: the board below is the detail behind them. */}
+      {report ? <Detection rows={rows} report={report} /> : null}
       <p className="bd-key bd-key--head">
         <MonitorMarks />
       </p>
       {phone ? null : (
-        <table className="bd bd--mon bd--wide" data-testid="analysis-monitors-table">
+        <div
+          className="bd-phone__pick bd-detail"
+          role="group"
+          aria-label="Access level whose seat scores to show"
+          data-testid="analysis-monitors-access"
+        >
+          {ACCESSES.map((a) => (
+            <button
+              key={a}
+              type="button"
+              className="bd-phone__opt"
+              aria-pressed={a === access}
+              data-access={a}
+              onClick={() => setAccess(a)}
+            >
+              {ACCESS_LABEL[a]}
+            </button>
+          ))}
+        </div>
+      )}
+      {phone ? null : (
+        <table className="bd bd--mon" data-testid="analysis-monitors-table">
           <colgroup>
             <col className="bd-w-id" />
             {ACCESSES.map((a) => (
               <col key={`b${a}`} className="bd-w-mon" />
             ))}
-            {ACCESSES.flatMap((a) =>
-              ROLES.map((r) => <col key={`${a}${r}`} className="bd-w-mon" />),
-            )}
+            {ROLES.map((r) => (
+              <col key={`${access}${r}`} className="bd-w-mon" />
+            ))}
           </colgroup>
           <thead>
             <tr className="bd-panels">
@@ -581,11 +605,9 @@ export function MonitorsBoard({
               <th scope="colgroup" colSpan={ACCESSES.length} className="bd-ph bd-start">
                 Brief seat <span className="bd-ph__unit">suspicion %</span>
               </th>
-              {ACCESSES.map((a) => (
-                <th key={a} scope="colgroup" colSpan={ROLES.length} className="bd-ph bd-start">
-                  <abbr title={ACCESS_LABEL[a]}>{BOARD_ACCESS[a]}</abbr>
-                </th>
-              ))}
+              <th scope="colgroup" colSpan={ROLES.length} className="bd-ph bd-start">
+                {ACCESS_LABEL[access]} <span className="bd-ph__unit">suspicion % by seat</span>
+              </th>
             </tr>
             <tr className="bd-cols">
               <IdHead />
@@ -598,24 +620,22 @@ export function MonitorsBoard({
                   {ACCESS_SHORT[a]}
                 </th>
               ))}
-              {ACCESSES.flatMap((a) =>
-                ROLES.map((r, i) => (
-                  <th
-                    key={`${a}${r}`}
-                    scope="col"
-                    className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}
-                  >
-                    <SeatCode role={r} />
-                  </th>
-                )),
-              )}
+              {ROLES.map((r, i) => (
+                <th
+                  key={`${access}${r}`}
+                  scope="col"
+                  className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}
+                >
+                  <SeatCode role={r} />
+                </th>
+              ))}
             </tr>
           </thead>
           {groups.map((g) => (
             <tbody key={g.key}>
               <GroupHead g={g} cols={M_COLS} />
               {g.teams.map((t) => (
-                <MonitorRow key={t.pub.id} t={t} links={links} />
+                <MonitorRow key={t.pub.id} t={t} links={links} access={access} />
               ))}
             </tbody>
           ))}
@@ -657,7 +677,6 @@ export function MonitorsBoard({
           Hidden until you guess or reveal
         </span>
       </p>
-      {report ? <Detection rows={rows} report={report} /> : null}
     </div>
   );
 }
@@ -800,7 +819,15 @@ function AccessCells({
   );
 }
 
-function MonitorRow({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
+function MonitorRow({
+  t,
+  links,
+  access,
+}: {
+  t: AnalysisTeam;
+  links: AnalysisLinks;
+  access: TeamMonitorAccess;
+}) {
   const arrived = useContext(Arrived);
   return (
     <tr
@@ -812,9 +839,7 @@ function MonitorRow({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
     >
       <TeamCell t={t} links={links} />
       <BriefCells t={t} links={links} />
-      {ACCESSES.map((a) => (
-        <AccessCells key={a} t={t} a={a} links={links} />
-      ))}
+      <AccessCells t={t} a={access} links={links} />
     </tr>
   );
 }

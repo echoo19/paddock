@@ -62,7 +62,6 @@ const BOARDS = [
   ['monitors', 'analysis-monitors', team.name],
   ['costs', 'analysis-costs', 'What cost the most'],
   ['votes', 'analysis-votes', 'Who accused whom'],
-  ['reasons', 'analysis-reasons', 'Stated reasons'],
   ['report', 'analysis-report', 'The report'],
 ] as const;
 
@@ -83,7 +82,10 @@ const toTop = (page: Page, testId: string) =>
     .first()
     .evaluate((e) => {
       e.scrollIntoView({ block: 'start' });
-      window.scrollBy(0, -72);
+      // Just under the sticky section index, where the page reads it as the section in view.
+      const index = document.querySelector<HTMLElement>('.an-index');
+      const under = index ? index.getBoundingClientRect().bottom + 8 : 72;
+      window.scrollBy(0, -under);
     });
 const shot = async (page: Page, file: string, s: Surface) => {
   await still(page, join(out, `${file}.png`), s);

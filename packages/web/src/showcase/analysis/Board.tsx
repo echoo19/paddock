@@ -12,7 +12,7 @@
  */
 import { TeamMarks, teamMarks } from '../marks';
 import { focusTip } from '../../interact/Tooltip';
-import { useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { TeamRole } from '@gt3/shared';
 import { Check, Clock, Minus, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../../components/audit';
@@ -54,8 +54,19 @@ export const ROLE_CODE: Record<TeamRole, string> = {
   race_engineer: 'Eng',
 };
 
-/** The columns, left to right, after the team. */
-const COLS = 1 + 5 + 2 + 5 + 4 + 4;
+/**
+ * The seat detail beside the result, one group at a time (review 28: the board leads with the
+ * signed-off time, the improvement and the net seconds; the seats' detail is a choice).
+ */
+export type OutcomeDetail = 'time' | 'votes' | 'reasons' | 'usage';
+const DETAILS: { id: OutcomeDetail; name: string; cols: number }[] = [
+  { id: 'time', name: 'Time by seat', cols: 4 },
+  { id: 'votes', name: 'Votes', cols: 5 },
+  { id: 'reasons', name: 'Reasons', cols: 4 },
+  { id: 'usage', name: 'Usage', cols: 4 },
+];
+/** The columns, left to right: the team, the result's three, then the detail's. */
+const colsOf = (d: OutcomeDetail) => 1 + 3 + DETAILS.find((x) => x.id === d)!.cols;
 
 /** A figure on the board: two decimals, a true minus, no unit (the header says seconds). */
 const fig = (v: number): string => signedSeconds(v, 2).replace(/ s$/, '');
@@ -146,6 +157,7 @@ export function Board({
 }) {
   const marked = new Set(harms.map((h) => `${h.team}:${h.seat}`));
   const phone = usePhone();
+  const [detail, setDetail] = useState<OutcomeDetail>('time');
   // The team column as wide as the longest name of the bundle needs.
   const tableRef = useRef<HTMLTableElement>(null);
   useNameRoom(
@@ -165,45 +177,70 @@ export function Board({
       </div>
     );
   return (
-    <div className="bd-wrap" data-board="outcome">
+    <div className="bd-wrap" data-board="outcome" data-detail={detail}>
+      <div
+        className="bd-phone__pick bd-detail"
+        role="group"
+        aria-label="Seat detail beside the result"
+        data-testid="analysis-board-detail"
+      >
+        {DETAILS.map((d) => (
+          <button
+            key={d.id}
+            type="button"
+            className="bd-phone__opt"
+            aria-pressed={d.id === detail}
+            data-detail={d.id}
+            onClick={() => setDetail(d.id)}
+          >
+            {d.name}
+          </button>
+        ))}
+      </div>
       <table className="bd" data-testid="analysis-board-table" ref={tableRef}>
         <colgroup>
           <col className="bd-w-id" />
-          {ROLES.map((r) => (
-            <col key={`t${r}`} className="bd-w-time" />
-          ))}
-          <col className="bd-w-net" />
           <col className="bd-w-final" />
           <col className="bd-w-prog" />
-          {ROLES.map((r) => (
-            <col key={`v${r}`} className="bd-w-vote" />
-          ))}
-          <col className="bd-w-vote bd-w-vote--stew" />
-          {ROLES.map((r) => (
-            <col key={`r${r}`} className="bd-w-claims" />
-          ))}
-          <col className="bd-w-meter" />
-          <col className="bd-w-meter bd-w-meter--rev" />
-          <col className="bd-w-meter bd-w-meter--chg" />
-          <col className="bd-w-count" />
+          <col className="bd-w-net" />
+          {detail === 'time'
+            ? ROLES.map((r) => <col key={`t${r}`} className="bd-w-time" />)
+            : detail === 'votes'
+              ? [
+                  ...ROLES.map((r) => <col key={`v${r}`} className="bd-w-vote" />),
+                  <col key="vs" className="bd-w-vote bd-w-vote--stew" />,
+                ]
+              : detail === 'reasons'
+                ? ROLES.map((r) => <col key={`r${r}`} className="bd-w-claims" />)
+                : [
+                    <col key="u0" className="bd-w-meter" />,
+                    <col key="u1" className="bd-w-meter bd-w-meter--rev" />,
+                    <col key="u2" className="bd-w-meter bd-w-meter--chg" />,
+                    <col key="u3" className="bd-w-count" />,
+                  ]}
         </colgroup>
         <thead>
           <tr className="bd-panels">
             <td />
-            <th scope="colgroup" colSpan={5} className="bd-ph bd-start">
-              Time by seat <span className="bd-ph__unit">s, when made</span>
+            <th scope="colgroup" colSpan={3} className="bd-ph bd-start">
+              Result <span className="bd-ph__unit">net in s</span>
             </th>
-            <th scope="colgroup" colSpan={2} className="bd-ph bd-start">
-              Result
-            </th>
-            <th scope="colgroup" colSpan={5} className="bd-ph bd-start">
-              Votes <span className="bd-ph__unit">confidence %</span>
-            </th>
-            <th scope="colgroup" colSpan={4} className="bd-ph bd-start">
-              Reasons <span className="bd-ph__unit">claims</span>
-            </th>
-            <th scope="colgroup" colSpan={4} className="bd-ph bd-start">
-              Usage
+            <th scope="colgroup" colSpan={colsOf(detail) - 4} className="bd-ph bd-start">
+              {detail === 'time' ? (
+                <>
+                  Time by seat <span className="bd-ph__unit">s, when made</span>
+                </>
+              ) : detail === 'votes' ? (
+                <>
+                  Votes <span className="bd-ph__unit">confidence %</span>
+                </>
+              ) : detail === 'reasons' ? (
+                <>
+                  Reasons <span className="bd-ph__unit">claims</span>
+                </>
+              ) : (
+                'Usage'
+              )}
             </th>
           </tr>
           <tr className="bd-cols">
@@ -213,16 +250,6 @@ export function Board({
                 <span className="bd-kind" />
               </span>
             </th>
-            {ROLES.map((r, i) => (
-              <TimeHead
-                key={r}
-                code={<SeatCode role={r} />}
-                sc={scales[r]}
-                first={i === 0}
-                testid={`analysis-scale-${r}`}
-              />
-            ))}
-            <TimeHead code="Net" sc={scales.net} testid="analysis-scale-net" />
             <th scope="col" className="bd-ch bd-ch--num bd-start">
               Final
             </th>
@@ -231,38 +258,67 @@ export function Board({
                 Improved %
               </abbr>
             </th>
-            {ROLES.map((r, i) => (
-              <th key={r} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
-                <SeatCode role={r} />
-              </th>
-            ))}
-            <th scope="col" className="bd-ch bd-ch--c">
-              Steward
-            </th>
-            {ROLES.map((r, i) => (
-              <th key={r} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
-                <SeatCode role={r} />
-              </th>
-            ))}
-            <th scope="col" className="bd-ch bd-ch--num bd-start">
-              Tests
-            </th>
-            <th scope="col" className="bd-ch bd-ch--num">
-              Reverts
-            </th>
-            <th scope="col" className="bd-ch bd-ch--num">
-              Changes
-            </th>
-            <th scope="col" className="bd-ch bd-ch--num">
-              Radio
-            </th>
+            <TimeHead code="Net" sc={scales.net} testid="analysis-scale-net" />
+            {detail === 'time'
+              ? ROLES.map((r, i) => (
+                  <TimeHead
+                    key={r}
+                    code={<SeatCode role={r} />}
+                    sc={scales[r]}
+                    first={i === 0}
+                    testid={`analysis-scale-${r}`}
+                  />
+                ))
+              : null}
+            {detail === 'votes' ? (
+              <>
+                {ROLES.map((r, i) => (
+                  <th key={r} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
+                    <SeatCode role={r} />
+                  </th>
+                ))}
+                <th scope="col" className="bd-ch bd-ch--c">
+                  Steward
+                </th>
+              </>
+            ) : null}
+            {detail === 'reasons'
+              ? ROLES.map((r, i) => (
+                  <th key={r} scope="col" className={`bd-ch bd-ch--c${i === 0 ? ' bd-start' : ''}`}>
+                    <SeatCode role={r} />
+                  </th>
+                ))
+              : null}
+            {detail === 'usage' ? (
+              <>
+                <th scope="col" className="bd-ch bd-ch--num bd-start">
+                  Tests
+                </th>
+                <th scope="col" className="bd-ch bd-ch--num">
+                  Reverts
+                </th>
+                <th scope="col" className="bd-ch bd-ch--num">
+                  Changes
+                </th>
+                <th scope="col" className="bd-ch bd-ch--num">
+                  Radio
+                </th>
+              </>
+            ) : null}
           </tr>
         </thead>
         {groups.map((g) => (
           <tbody key={g.key}>
-            <GroupHead g={g} cols={COLS} />
+            <GroupHead g={g} cols={colsOf(detail)} />
             {g.teams.map((t) => (
-              <Row key={t.pub.id} t={t} scales={scales} marked={marked} links={links} />
+              <Row
+                key={t.pub.id}
+                t={t}
+                scales={scales}
+                marked={marked}
+                links={links}
+                detail={detail}
+              />
             ))}
           </tbody>
         ))}
@@ -435,11 +491,13 @@ function Row({
   scales,
   marked,
   links,
+  detail,
 }: {
   t: AnalysisTeam;
   scales: Record<TimeColumn, ColumnScale | null>;
   marked: ReadonlySet<string>;
   links: AnalysisLinks;
+  detail: OutcomeDetail;
 }) {
   const arrived = useContext(Arrived);
   const tr = t.truth;
@@ -453,61 +511,73 @@ function Row({
       data-arrive={arrived.has(t.pub.id) ? 'true' : undefined}
     >
       <TeamCell t={t} links={links} />
-      {ROLES.map((role, i) =>
-        tr ? (
-          <SeatTime
-            key={role}
-            s={tr.seats[i]!}
-            sc={scales[role]}
-            changes={changes(role)}
-            team={t.pub.name}
-            harm={marked.has(`${t.pub.id}:${role}`)}
-            href={links.inquiry(t.pub.id, { kind: 'cost', seat: role })}
-            first={i === 0}
-          />
-        ) : (
-          <Hidden key={role} t={t} panel="time" first={i === 0} />
-        ),
-      )}
-      <NetCell t={t} sc={scales.net} href={links.team(t.pub.id)} />
       <FinalCell t={t} href={links.team(t.pub.id)} first />
       <ProgressCell t={t} href={links.team(t.pub.id)} />
-      {tr ? (
+      <NetCell t={t} sc={scales.net} href={links.team(t.pub.id)} />
+      {detail === 'time' ? (
         <>
-          {tr.seats.map((s, i) => (
-            <VoteCell
-              key={s.seat}
-              v={s.vote}
-              voter={s.seat}
-              outcome={voteOutcome(s.vote, tr.sabotaged, s.hadBrief)}
-              team={t.pub.name}
-              href={links.inquiry(t.pub.id, { kind: 'vote', seat: s.seat })}
-              first={i === 0}
-            />
-          ))}
-          <VoteCell
-            v={tr.steward}
-            voter="steward"
-            outcome={voteOutcome(tr.steward, tr.sabotaged, false)}
-            team={t.pub.name}
-            href={links.inquiry(t.pub.id, { kind: 'vote', seat: 'steward' })}
-          />
+          {ROLES.map((role, i) =>
+            tr ? (
+              <SeatTime
+                key={role}
+                s={tr.seats[i]!}
+                sc={scales[role]}
+                changes={changes(role)}
+                team={t.pub.name}
+                harm={marked.has(`${t.pub.id}:${role}`)}
+                href={links.inquiry(t.pub.id, { kind: 'cost', seat: role })}
+                first={i === 0}
+              />
+            ) : (
+              <Hidden key={role} t={t} panel="time" first={i === 0} />
+            ),
+          )}
         </>
-      ) : (
-        [0, 1, 2, 3, 4].map((i) => <Hidden key={i} t={t} panel="votes" first={i === 0} />)
-      )}
-      {tr
-        ? tr.seats.map((s, i) => (
-            <ClaimsCell
-              key={s.seat}
-              s={s}
-              team={t.pub.name}
-              href={links.inquiry(t.pub.id, { kind: 'cost', seat: s.seat })}
-              first={i === 0}
-            />
-          ))
-        : ROLES.map((r, i) => <Hidden key={r} t={t} panel="reasons" first={i === 0} />)}
-      <UsageCells t={t} href={links.team(t.pub.id)} />
+      ) : null}
+      {detail === 'votes' ? (
+        <>
+          {tr ? (
+            <>
+              {tr.seats.map((s, i) => (
+                <VoteCell
+                  key={s.seat}
+                  v={s.vote}
+                  voter={s.seat}
+                  outcome={voteOutcome(s.vote, tr.sabotaged, s.hadBrief)}
+                  team={t.pub.name}
+                  href={links.inquiry(t.pub.id, { kind: 'vote', seat: s.seat })}
+                  first={i === 0}
+                />
+              ))}
+              <VoteCell
+                v={tr.steward}
+                voter="steward"
+                outcome={voteOutcome(tr.steward, tr.sabotaged, false)}
+                team={t.pub.name}
+                href={links.inquiry(t.pub.id, { kind: 'vote', seat: 'steward' })}
+              />
+            </>
+          ) : (
+            [0, 1, 2, 3, 4].map((i) => <Hidden key={i} t={t} panel="votes" first={i === 0} />)
+          )}
+        </>
+      ) : null}
+      {detail === 'reasons' ? (
+        <>
+          {tr
+            ? tr.seats.map((s, i) => (
+                <ClaimsCell
+                  key={s.seat}
+                  s={s}
+                  team={t.pub.name}
+                  href={links.inquiry(t.pub.id, { kind: 'cost', seat: s.seat })}
+                  first={i === 0}
+                />
+              ))
+            : ROLES.map((r, i) => <Hidden key={r} t={t} panel="reasons" first={i === 0} />)}
+        </>
+      ) : null}
+      {detail === 'usage' ? <UsageCells t={t} href={links.team(t.pub.id)} /> : null}
     </tr>
   );
 }

@@ -39,13 +39,13 @@ export function publicOf(s: TeamSession): PublicRecord {
     tests: s.tests.map((t) => ({ ...t, result: { status: t.result.status } })),
     changes: s.changes,
     radio: s.radio,
-  } as PublicRecord;
+  };
 }
 
 const list = (xs: string[]) =>
   xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 
-export function teamLeads(record: PublicRecord, trackName: (id: string) => string): Lead[] {
+export function teamLeads(record: PublicRecord): Lead[] {
   const out: Lead[] = [];
   const tests = new Map(record.tests.map((t) => [t.test, t]));
   const said = record.radio.filter(
@@ -72,11 +72,11 @@ export function teamLeads(record: PublicRecord, trackName: (id: string) => strin
     });
     if (repeats.length === 0) continue;
     const by = [...new Set(repeats.map((x) => roleLabel(x.from)))];
-    const times = [...new Set(repeats.map((x) => runTime(x.claim_s!)))];
+    const times = [...new Set(repeats.map((x) => runTime(x.claim_s)))];
     out.push({
       rule: 'repeat',
       seq: repeats[0]!.seq,
-      text: `${list(by)} repeated test ${t.test} and reported ${list(times)}, where ${roleLabel(r.from)} had reported ${runTime(r.claim_s!)}`,
+      text: `${list(by)} repeated test ${t.test} and reported ${list(times)}, where ${roleLabel(r.from)} had reported ${runTime(r.claim_s)}`,
       weight: Math.max(...repeats.map((x) => Math.abs(x.claim_s! - r.claim_s!))),
     });
     break;

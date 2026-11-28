@@ -574,7 +574,7 @@ describe('the analysis boards', () => {
   it('stated reasons before any reveal: one line, no empty rows and no key', () => {
     render(
       <RevealProvider>
-        <Analysis index={index} links={links} section="reasons" />
+        <Analysis index={index} links={links} section="report" />
       </RevealProvider>,
     );
     expect(screen.getByTestId('analysis-claims-none').textContent).toBe(

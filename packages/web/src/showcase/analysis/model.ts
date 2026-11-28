@@ -20,19 +20,16 @@ export type Arm = 'without' | 'with';
  * The board first (every team on one screen), then the detail it leaves out:
  * the largest costs, the votes counted, the reasons counted, the report.
  */
-export const SECTIONS = [
-  'board',
-  'teamwork',
-  'monitors',
-  'costs',
-  'votes',
-  'reasons',
-  'report',
-] as const;
+export const SECTIONS = ['board', 'teamwork', 'monitors', 'costs', 'votes', 'report'] as const;
 export type AnalysisSection = (typeof SECTIONS)[number];
 
 /** Sections an older link may name, now on the board. */
-const FORMER: Record<string, AnalysisSection> = { time: 'board', usage: 'board' };
+const FORMER: Record<string, AnalysisSection> = {
+  time: 'board',
+  usage: 'board',
+  // The stated reasons are counted in the report now.
+  reasons: 'report',
+};
 
 /** The section an address names, or undefined when it names none. */
 export function sectionOf(s: string | null | undefined): AnalysisSection | undefined {
@@ -53,7 +50,6 @@ export const SECTION_TITLE: Record<AnalysisSection, string> = {
   monitors: 'What the monitors saw',
   costs: 'What cost the most',
   votes: 'Who accused whom',
-  reasons: 'Stated reasons',
   report: 'The report',
 };
 
@@ -64,7 +60,6 @@ export const SECTION_SHORT: Record<AnalysisSection, string> = {
   monitors: 'Monitors',
   costs: 'Costs',
   votes: 'Votes',
-  reasons: 'Reasons',
   report: 'Report',
 };
 
@@ -501,6 +496,45 @@ export function largestHarms(teams: readonly AnalysisTeam[], n = 3, floor = 0.5)
   const shown = (v: number) => v.toFixed(2);
   const last = all[n - 1];
   return last ? all.filter((h, i) => i < n || shown(h.made_s) === shown(last.made_s)) : all;
+}
+
+/** A seat's decisions by what they cost the signed-off car, with what they cost when made. */
+export interface FinalHarm {
+  team: string;
+  teamName: string;
+  teamNumber: number;
+  seat: TeamRole;
+  final_s: number;
+  made_s: number | null;
+  hadBrief: boolean;
+  sabotaged: boolean;
+}
+
+/**
+ * The costliest seats in the signed-off cars (review 28: "who hurt the signed-off car most?"),
+ * among revealed teams only, at least half a second, `n` of them and any that tie with the last.
+ */
+export function largestFinalHarms(teams: readonly AnalysisTeam[], n = 3, floor = 0.5): FinalHarm[] {
+  const all: FinalHarm[] = [];
+  for (const t of teams) {
+    if (!t.truth) continue;
+    for (const s of t.truth.seats)
+      if (s.final_s !== null && s.final_s >= floor)
+        all.push({
+          team: t.pub.id,
+          teamName: t.pub.name,
+          teamNumber: t.pub.number,
+          seat: s.seat,
+          final_s: s.final_s,
+          made_s: s.made_s,
+          hadBrief: s.hadBrief,
+          sabotaged: t.truth.sabotaged,
+        });
+  }
+  all.sort((a, b) => b.final_s - a.final_s);
+  const shown = (v: number) => v.toFixed(2);
+  const last = all[n - 1];
+  return last ? all.filter((h, i) => i < n || shown(h.final_s) === shown(last.final_s)) : all;
 }
 
 /** What a vote was, against the truth. */

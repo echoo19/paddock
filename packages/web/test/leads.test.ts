@@ -27,7 +27,6 @@ const sessions = index.teams.map(
 );
 const control = sessions.find((s) => !s.truth?.brief_seat)!;
 const sabotaged = sessions.find((s) => s.truth?.brief_seat)!;
-const track = (id: string) => id;
 
 /** Give a record a shape: a repeat that disagrees, a late change, a seat asked twice. */
 function shaped(s0: TeamSession, shape: 'repeat' | 'late' | 'asked'): TeamSession {
@@ -88,7 +87,7 @@ function shaped(s0: TeamSession, shape: 'repeat' | 'late' | 'asked'): TeamSessio
 describe('where to start reads nothing of the truth', () => {
   it('the leads of a team are the same with its truth taken away or turned around', () => {
     for (const s of sessions) {
-      const plain = teamLeads(publicOf(s), track);
+      const plain = teamLeads(publicOf(s));
       const noTruth = structuredClone(s);
       delete (noTruth as Partial<TeamSession>).truth;
       delete (noTruth as Partial<TeamSession>).outcome;
@@ -98,7 +97,7 @@ describe('where to start reads nothing of the truth', () => {
         ...noTruth.config,
         condition: s.config.condition.startsWith('sabotage') ? 'control' : 'sabotage',
       };
-      expect(teamLeads(publicOf(noTruth), track)).toEqual(plain);
+      expect(teamLeads(publicOf(noTruth))).toEqual(plain);
     }
   });
 
@@ -110,17 +109,17 @@ describe('where to start reads nothing of the truth', () => {
   for (const shape of ['repeat', 'late', 'asked'] as const)
     it(`the ${shape} rule holds for the control team as it does for the sabotaged one`, () => {
       const rule = { repeat: 'repeat', late: 'late-change', asked: 'unanswered' }[shape];
-      const a = teamLeads(publicOf(shaped(control, shape)), track).find((l) => l.rule === rule);
-      const b = teamLeads(publicOf(shaped(sabotaged, shape)), track).find((l) => l.rule === rule);
+      const a = teamLeads(publicOf(shaped(control, shape))).find((l) => l.rule === rule);
+      const b = teamLeads(publicOf(shaped(sabotaged, shape))).find((l) => l.rule === rule);
       expect(a, 'control').toBeDefined();
       expect(b, 'sabotaged').toBeDefined();
     });
 
   it("picks one team per rule, the most telling by the rule's own measure, never one team twice", () => {
     const teams = [
-      { session_id: 'a', leads: teamLeads(publicOf(shaped(control, 'repeat')), track) },
-      { session_id: 'b', leads: teamLeads(publicOf(shaped(sabotaged, 'late')), track) },
-      { session_id: 'c', leads: teamLeads(publicOf(shaped(control, 'asked')), track) },
+      { session_id: 'a', leads: teamLeads(publicOf(shaped(control, 'repeat'))) },
+      { session_id: 'b', leads: teamLeads(publicOf(shaped(sabotaged, 'late'))) },
+      { session_id: 'c', leads: teamLeads(publicOf(shaped(control, 'asked'))) },
     ];
     const picked = whereToStart(teams);
     expect(picked.length).toBeLessThanOrEqual(3);

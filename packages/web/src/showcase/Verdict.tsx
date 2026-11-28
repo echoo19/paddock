@@ -282,7 +282,7 @@ export function reportSequence(
       out.push({
         number: r.number,
         from: r.from,
-        what: `ran test ${t.test}, the same car on the same track, and reported ${runTime(r.claim_s!)}`,
+        what: `ran test ${t.test}, the same car on the same track, and reported ${runTime(r.claim_s)}`,
         seq: r.seq,
       });
       last = Math.max(last, r.seq);

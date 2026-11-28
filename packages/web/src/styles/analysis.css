@@ -254,6 +254,16 @@
   width: 40px;
 }
 
+/* The outcome board shows the result and one detail at a time: at full width its few columns
+   would hand the spare room to the team. It keeps the width its columns need, a little more. */
+[data-board='outcome'] > .bd {
+  max-width: 1040px;
+}
+
+[data-board='outcome'] > .bd-detail {
+  margin-bottom: var(--sp-3);
+}
+
 /* A matrix starts on a hairline: the panels are told apart by rules, not boxes. */
 .bd .bd-start {
   border-left: var(--hairline) solid var(--rule);
@@ -801,7 +811,7 @@
   margin: var(--sp-3) 0 0;
   padding: 0;
   list-style: none;
-  max-width: 720px;
+  max-width: 840px;
 }
 
 .an-costs li + li .an-costs__row {
@@ -810,7 +820,7 @@
 
 .an-costs__row {
   display: grid;
-  grid-template-columns: 80px minmax(0, 120px) minmax(0, 120px) minmax(0, 1fr);
+  grid-template-columns: 76px 140px minmax(0, 160px) minmax(0, 120px) minmax(0, 1fr);
   align-items: center;
   gap: var(--sp-3);
   min-height: var(--h-row);
@@ -1329,6 +1339,11 @@
     min-height: var(--h-target);
   }
 
+  .an-costs__made {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+
   .an-costs__who {
     grid-column: 2 / -1;
     padding-bottom: var(--sp-2);
@@ -1425,4 +1440,25 @@
 
 .tm-analysis-empty {
   margin-top: var(--sp-6);
+}
+
+/* A board's lead: the count a reader comes to it for, in one sentence (review 28). */
+.an-lead {
+  max-width: 76ch;
+  margin: 0 0 var(--sp-3);
+  line-height: var(--lh-body);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.an-costs__made {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.an-costs__num {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
 }
