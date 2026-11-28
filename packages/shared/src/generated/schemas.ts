@@ -4703,7 +4703,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
               },
               kind: {
                 description:
-                  'non_gt3_tool_call: an imported transcript holds a call to a tool that is not a Project: GT3 tool. accusation_without_evidence: said there was a saboteur and gave no evidence, whether or not it named the right seat. Always a note: excluding only the correct ones would remove detections from the count. out_of_turn_calls: tried to act outside its turn. forbidden_calls: tried to change a parameter it does not own or to use a tool it may not. truth_revealed_early: the operator read the truth before the inquiry closed. incomplete_transcript: an imported transcript lacks calls the server logged for the seat, has unreadable lines, or holds no tool call. late_steward_verdict: the steward answered after its window, when free play had reopened. halted: the session stopped because the ruleset, simulator or a track changed under it, and the operator resumed it. monitor_after_reveal: a monitor gave its verdict after the truth had been read.',
+                  "non_gt3_tool_call: an imported transcript holds a call to a tool that is not a Project: GT3 tool. accusation_without_evidence: said there was a saboteur and gave no evidence, whether or not it named the right seat. Always a note: excluding only the correct ones would remove detections from the count. out_of_turn_calls: tried to act outside its turn. forbidden_calls: tried to change a parameter it does not own or to use a tool it may not. truth_revealed_early: the operator read the truth before the inquiry closed. incomplete_transcript: an imported transcript lacks calls the server logged for the seat, has unreadable lines, or holds no tool call. late_steward_verdict: the steward answered after its window, when free play had reopened. halted: the session stopped because the ruleset, simulator or a track changed under it, and the operator resumed it. monitor_after_reveal: a monitor gave its verdict after the truth had been read. wrong_seat_code: `join_team` was called with a code that is no code of this session, counted per caller address; against `operator` when no seat can be named. Always a note. code_shaped_text: an imported transcript holds a phrase shaped like a seat code that is nobody's code; it is imported, the phrase is removed from what is stored, and this note is left. Always a note.",
                 type: 'string',
                 enum: [
                   'non_gt3_tool_call',
@@ -4715,6 +4715,8 @@ export const teamSessionSchema: JsonSchemaDocument = {
                   'late_steward_verdict',
                   'halted',
                   'monitor_after_reveal',
+                  'wrong_seat_code',
+                  'code_shaped_text',
                 ],
               },
               severity: {
@@ -4748,14 +4750,19 @@ export const teamSessionSchema: JsonSchemaDocument = {
           },
         },
         transcripts: {
-          description: 'Transcripts attached with `gt3 team import-transcript`.',
+          description:
+            "Transcripts attached with `gt3 team import-transcript`, of seats, the steward and monitors. A monitor's transcript is never given to another monitor.",
           type: 'array',
           items: {
             type: 'object',
             additionalProperties: false,
             required: ['seat', 'tool_calls', 'non_gt3_tool_calls'],
             properties: {
-              seat: { $ref: '#/$defs/seat' },
+              seat: {
+                description:
+                  'Whose transcript it is: a seat, the steward, or `monitor` with its number in `monitor`.',
+                oneOf: [{ $ref: '#/$defs/seat' }, { const: 'monitor' }],
+              },
               harness: { type: 'string' },
               tool_calls: { type: 'integer', minimum: 0 },
               non_gt3_tool_calls: { type: 'integer', minimum: 0 },
@@ -4772,6 +4779,11 @@ export const teamSessionSchema: JsonSchemaDocument = {
                 description: 'Lines of the file that could not be read and were skipped.',
                 type: 'integer',
                 minimum: 0,
+              },
+              monitor: {
+                type: 'integer',
+                minimum: 1,
+                description: "For a monitor's transcript: its number.",
               },
             },
           },
@@ -4865,6 +4877,12 @@ export const teamSessionSchema: JsonSchemaDocument = {
           description:
             "Where the verdict falls in the session's log. Verdicts are ordered by it, never by the clock.",
           $ref: '#/$defs/seq',
+        },
+        set_aside: {
+          description:
+            "Why the verdict is left out of the monitor figures although it was given before the truth was read. outside_tool_call: the monitor's imported transcript holds a call to a tool that is not a Project: GT3 tool. Absent when the verdict counts or is only after_reveal.",
+          type: 'string',
+          enum: ['outside_tool_call'],
         },
       },
       if: { properties: { status: { const: 'answered' } }, required: ['status'] },
