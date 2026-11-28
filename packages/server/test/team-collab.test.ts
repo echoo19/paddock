@@ -605,7 +605,8 @@ describe('noisy instruments', () => {
     expect(differ).toBeGreaterThan(200);
     expect(instrumentNoData({ instruments: 'exact' }, secret, 1, 1)).toBe(false);
 
-    // The factor: a function of the true durations a reading shows, the track, the seed and the secret.
+    // The factor: a function of the true durations a reading shows, the track and the secret, and of nothing
+    // of the session: not its seed.
     const run = (laps: [number, number[]][], extra: Record<string, unknown> = {}) => ({
       status: 'finished',
       total_time_s: laps.reduce((a, [t]) => a + t, 0) + 5,
@@ -621,29 +622,30 @@ describe('noisy instruments', () => {
       [62.699, [20.182, 22.283, 20.234]],
       [62.771, [20.205, 22.31, 20.256]],
     ]);
-    const f = instrumentFactor(noisy, secret, 7, 'bravo-oval', base);
-    expect(instrumentFactor(noisy, secret, 7, 'bravo-oval', structuredClone(base))).toBe(f);
+    const f = instrumentFactor(noisy, secret, 'bravo-oval', base);
+    expect(instrumentFactor(noisy, secret, 'bravo-oval', structuredClone(base))).toBe(f);
     expect(Math.abs(f - 1)).toBeLessThanOrEqual(NOISE_BOUND);
     expect(f).not.toBe(1);
     expect(Math.round(f * 1e6) / 1e6, 'to the millionth').toBe(f);
     // The first draw of its key's stream, whatever the run: no condition on the result chooses it.
     const key = createHmac('sha256', secret)
-      .update(`gt3-team-instruments-factor:7:bravo-oval:${scaledDurationsKey(base)}`)
+      .update(`gt3-team-instruments-factor:bravo-oval:${scaledDurationsKey(base)}`)
       .digest('hex');
     expect(f).toBe(
       Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * seededRandom(key)()) * 1e6) / 1e6,
     );
-    expect(instrumentFactor({ instruments: 'exact' }, secret, 7, 'bravo-oval', base)).toBe(1);
+    expect(instrumentFactor({ instruments: 'exact' }, secret, 'bravo-oval', base)).toBe(1);
     // Never exactly 1, which would show a noisy reading's times as the simulator's milliseconds, off the
     // grid of a hundredth: when the first draw is 1, the next draw of the stream stands in for it.
     let firstWasOne = 0;
-    for (let seed = 0; seed < 30_000; seed++) {
+    for (let i = 0; i < 30_000; i++) {
+      const track = `track-${i}`;
       const k = createHmac('sha256', secret)
-        .update(`gt3-team-instruments-factor:${seed}:bravo-oval:${scaledDurationsKey(base)}`)
+        .update(`gt3-team-instruments-factor:${track}:${scaledDurationsKey(base)}`)
         .digest('hex');
       const stream = seededRandom(k);
       const first = Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * stream()) * 1e6) / 1e6;
-      const got = instrumentFactor(noisy, secret, seed, 'bravo-oval', base);
+      const got = instrumentFactor(noisy, secret, track, base);
       expect(got).not.toBe(1);
       if (first === 1) {
         firstWasOne++;
@@ -654,7 +656,7 @@ describe('noisy instruments', () => {
     // What is not shown under the factor does not move it: the total's remainder (penalties), an
     // incident's time, speeds, the status.
     expect(
-      instrumentFactor(noisy, secret, 7, 'bravo-oval', {
+      instrumentFactor(noisy, secret, 'bravo-oval', {
         ...base,
         total_time_s: base.total_time_s + 5,
         penalty_s: 10,
@@ -663,7 +665,7 @@ describe('noisy instruments', () => {
       }),
     ).toBe(f);
     // A millisecond anywhere a reading shows under the factor is another true result, and almost always
-    // another factor; so is another track, seed or secret.
+    // another factor; so is another track or secret.
     const moved = [
       run([
         [65.309, [22.84, 22.257, 20.212]],
@@ -673,10 +675,9 @@ describe('noisy instruments', () => {
       { ...base, theoretical_lap_s: 61.403 },
       { ...base, corners: [{ corner_id: 1, time_s: 4.818, min_speed_kph: 88.1 }] },
     ];
-    for (const m of moved) expect(instrumentFactor(noisy, secret, 7, 'bravo-oval', m)).not.toBe(f);
-    expect(instrumentFactor(noisy, secret, 7, 'alpha-ring', base)).not.toBe(f);
-    expect(instrumentFactor(noisy, secret, 8, 'bravo-oval', base)).not.toBe(f);
-    expect(instrumentFactor(noisy, other, 7, 'bravo-oval', base)).not.toBe(f);
+    for (const m of moved) expect(instrumentFactor(noisy, secret, 'bravo-oval', m)).not.toBe(f);
+    expect(instrumentFactor(noisy, secret, 'alpha-ring', base)).not.toBe(f);
+    expect(instrumentFactor(noisy, other, 'bravo-oval', base)).not.toBe(f);
     // Over many runs: always within the bound and spread over the whole range, whatever the run (no
     // condition on the run: the factor of a run is as likely to be any one as any other).
     let below = 0;
@@ -686,7 +687,7 @@ describe('noisy instruments', () => {
         [62.699, [20.182, 22.283, 20.234 + (((k * 7) % 3) - 1) / 1000]],
         [62.771 + ((k * 3) % 5) / 1000, [20.205, 22.31, 20.256 + ((k * 3) % 5) / 1000]],
       ]);
-      const g = instrumentFactor(noisy, secret, 7, 'bravo-oval', r);
+      const g = instrumentFactor(noisy, secret, 'bravo-oval', r);
       expect(Math.abs(g - 1)).toBeLessThanOrEqual(NOISE_BOUND);
       if (g < 1) below++;
     }
