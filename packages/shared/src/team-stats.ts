@@ -720,13 +720,15 @@ type ShowcaseRow = Showcase['teams'][number];
 /**
  * One row of `GET /api/operator/team-analytics`: the showcase index row
  * without the hero race's fields (`best_lap_s`, `position`, `document`), and
- * with `car_id`, the signed-off car's entry id, present once there is one.
+ * with `car_id`, the signed-off car's entry id, present once there is one. The
+ * route never sends it null; the type takes null too so that a showcase row (whose
+ * `car_id` is null when the team is not in the hero race) is a row of the same view.
  */
 export type TeamAnalyticsRow = Omit<
   ShowcaseRow,
   'car_id' | 'best_lap_s' | 'position' | 'document'
 > & {
-  car_id?: string;
+  car_id?: string | null;
 };
 
 /** `GET /api/operator/team-analytics`: every closed, not abandoned session's row, and the report. */
