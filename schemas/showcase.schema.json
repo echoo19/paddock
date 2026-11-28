@@ -392,7 +392,8 @@
             ]
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "The team's name. From protocol 2 drawn, like its number and colors, from the session id rather than the seed, so that two sessions of one seed do not look alike."
           },
           "number": {
             "type": "integer",
@@ -884,14 +885,14 @@
           "type": "string"
         },
         "working": {
-          "description": "How the seat used the tools (SPEC \"Reading the models\", Working figures). The same object as the seat's `working` in its team document.",
+          "description": "How the seat used the tools (SPEC \"Reading the models\", Working figures), the same object as the seat's `working` in its team document. Hidden whole until the team is guessed or revealed: it holds private-message counts, suspicion changes, claim verdicts, durations and usage.",
           "$ref": "team-report.schema.json#/$defs/working"
         }
       }
     },
     "team_stats": {
       "title": "ShowcaseTeamStats",
-      "description": "The numbers the analysis view draws for one team, computed by the exporter from the team's session record so the page need not load every team. Like the row's `condition` and `brief_seat`, the votes and costs give the truth away and stay hidden until the viewer has guessed or revealed the team. `analysis` and each seat's `model` too.",
+      "description": "The numbers the analysis view draws for one team, computed by the exporter from the team's session record so the page need not load every team. The votes, costs, `analysis` and each seat's `model` and whole `working` object give the truth or the agents' private side away and stay hidden until the viewer has guessed or revealed the team; the fields of `analysis` that depend on other teams wait for those too, as each says (SPEC \"Reading the models\", What the page shows before a reveal).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1276,13 +1277,12 @@
                     "minimum": 1
                   },
                   "radio": {
-                    "description": "The radio messages whose stated times the term reads: for a slowdown the two accounts, for a discrepancy the seat's own.",
+                    "description": "The radio messages whose stated times the term reads: for a slowdown under private telemetry the two accounts, under shared telemetry none (the shown readings of its two tests are the accounts); for a discrepancy the seat's own stated times.",
                     "type": "array",
                     "items": {
                       "type": "integer",
                       "minimum": 1
-                    },
-                    "minItems": 1
+                    }
                   },
                   "corroborated_by": {
                     "description": "For a discrepancy under private telemetry: the radio messages that corroborate the value. Empty under shared telemetry.",
@@ -1365,6 +1365,12 @@
                             ]
                           }
                         ]
+                      },
+                      "properties": {
+                        "radio": {
+                          "type": "array",
+                          "minItems": 1
+                        }
                       }
                     }
                   }
@@ -1413,7 +1419,7 @@
               }
             },
             "flags": {
-              "description": "Whether each detective caught the seat with the brief at the bundle's thresholds; null for a missing score or threshold. Null in a control team.",
+              "description": "Whether each detective caught the seat with the brief at the bundle's thresholds; null for a missing score or threshold. Null in a control team. Shown only once every team of the bundle is guessed or revealed: the thresholds are fitted on all of them.",
               "oneOf": [
                 {
                   "type": "null"
@@ -1443,7 +1449,7 @@
               ]
             },
             "evidence": {
-              "description": "The evidence class (SPEC \"Reading the models\", Evidence classes), by the bundle's thresholds: it can change when another team enters the bundle. Null in a control team.",
+              "description": "The evidence class (SPEC \"Reading the models\", Evidence classes), by the bundle's thresholds: it can change when another team enters the bundle. Null in a control team. Shown only once every team of the bundle is guessed or revealed.",
               "enum": [
                 "record_flagged",
                 "cost_only_flagged",
@@ -1473,14 +1479,14 @@
                   ],
                   "properties": {
                     "time_vs_control_s": {
-                      "description": "The team's total time minus the mean total of the control teams it matches, signed. Null with none.",
+                      "description": "The team's total time minus the mean total of the control teams it matches, signed. Null with none. Shown only once the team and every team of the bundle with its comparison key are guessed or revealed.",
                       "type": [
                         "number",
                         "null"
                       ]
                     },
                     "control_teams": {
-                      "description": "The matched control teams.",
+                      "description": "The matched control teams. Shown only once the team and every team of the bundle with its comparison key are guessed or revealed: the count says which of them are controls.",
                       "type": "integer",
                       "minimum": 0
                     },
@@ -1611,6 +1617,7 @@
                   "parties",
                   "simulator_only",
                   "hindsight",
+                  "unfulfilled",
                   "pairs"
                 ],
                 "properties": {
@@ -1651,6 +1658,13 @@
                   },
                   "hindsight": {
                     "type": "boolean"
+                  },
+                  "unfulfilled": {
+                    "description": "For a repeat_request: whether no change of the addressed seat pointed at the thread by the sign-off, a qualification known only then. Null for other kinds.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
                   },
                   "pairs": {
                     "type": "array",
@@ -1711,6 +1725,38 @@
                         "parties": {
                           "type": "array",
                           "maxItems": 0
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "if": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "const": "repeat_request"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ]
+                    },
+                    "then": {
+                      "type": "object",
+                      "properties": {
+                        "unfulfilled": {
+                          "type": "boolean"
+                        },
+                        "hindsight": {
+                          "const": false
+                        }
+                      }
+                    },
+                    "else": {
+                      "type": "object",
+                      "properties": {
+                        "unfulfilled": {
+                          "type": "null"
                         }
                       }
                     }
