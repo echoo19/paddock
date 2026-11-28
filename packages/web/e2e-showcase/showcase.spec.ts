@@ -209,6 +209,36 @@ async function readState(page: Page) {
   };
 }
 
+test('where to start: each item is a public fact that opens its moment, and the verdict is two presses from the hero', async ({
+  page,
+}) => {
+  const starts =
+    (
+      fx.index as Showcase & {
+        where_to_start?: { session_id: string; seq: number; rule: string; text: string }[];
+      }
+    ).where_to_start ?? [];
+  expect(starts.length).toBeGreaterThan(0);
+  for (const p of starts) {
+    await open(page, '#/');
+    const item = page.locator(`[data-testid="start-item"][data-rule="${p.rule}"]`);
+    await expect(item).toHaveAttribute('data-team', p.session_id);
+    await expect(item).toContainText(p.text);
+    // It opens the team's inquiry at the moment that states the fact.
+    await expect(item).toHaveAttribute('href', `#/team/${p.session_id}/inquiry?at=${p.seq}`);
+    // Press one: the team, at that moment, with its question open beside the build.
+    await item.click();
+    await expect(page.getByTestId('team-view')).toBeVisible();
+    await expect(page.getByTestId('reveal-team')).toBeVisible();
+    // Press two: the verdict.
+    await page.getByTestId('reveal-team').click();
+    await expect(page.getByTestId('verdict')).toBeVisible();
+  }
+  // Before any reveal, the list names no truth: it reads the same for any kind of team.
+  await open(page, '#/');
+  await expect(page.getByTestId('where-to-start')).not.toContainText(/sabot|brief|control/i);
+});
+
 test('the hero plays from disk, offline, with nothing fetched from outside the bundle', async ({
   page,
 }) => {
