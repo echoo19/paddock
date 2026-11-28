@@ -496,6 +496,7 @@ function Team({
             ctx={ctx}
             trackName={trackName}
             inquiryHref={nav.href({ view: 'team', team: row.session_id, inquiry: true })}
+            momentHref={(seq) => momentHref(seq)}
           />
         )}
         {...(route?.at !== undefined ? { at: route.at } : {})}

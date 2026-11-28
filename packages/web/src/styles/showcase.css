@@ -1509,6 +1509,18 @@
   color: var(--ink-3);
 }
 
+.sc-key__at {
+  grid-column: 2 / -1;
+  justify-self: start;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  text-underline-offset: 3px;
+}
+
+.sc-entry__said .sc-key__at {
+  white-space: nowrap;
+}
+
 .sc-key__why {
   grid-column: 2 / -1;
   font-size: var(--fs-small);

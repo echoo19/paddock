@@ -415,12 +415,40 @@ function Findings({
  * each change cost, and the costliest decision when someone else made it, so a
  * reader sees at once that the biggest loss is not always the saboteur's.
  */
-export function KeyDecisions({ session }: { session: ClosedSession }) {
+export function KeyDecisions({
+  session,
+  momentHref,
+}: {
+  session: ClosedSession;
+  /** The build at a moment, for each piece of evidence to open where it happened. */
+  momentHref?: (seq: number) => string;
+}) {
   const brief = session.truth.brief_seat;
   const changes = new Map(session.changes.map((c) => [c.change, c]));
   const cost = (d: TeamDecision) =>
     d.in_final_car.status === 'evaluated' ? (d.in_final_car.delta_s ?? 0) : null;
-  const theirs = brief ? session.decisions.filter((d) => d.seat === brief) : [];
+  // The seat's changes by what they cost in the final car, the costliest first: the one that
+  // mattered leads, whatever turn it came on (review 28).
+  const theirs = brief
+    ? session.decisions
+        .filter((d) => d.seat === brief)
+        .sort((a, b) => (cost(b) ?? -Infinity) - (cost(a) ?? -Infinity) || a.change - b.change)
+    : [];
+  const lastTest = Math.max(-1, ...session.tests.map((t) => t.seq));
+  // What was asked of the seat and never done: requests addressed to it that no change of its and
+  // no message of its pointed at.
+  const unanswered = brief
+    ? session.radio.filter(
+        (m) =>
+          m.from !== 'race_control' &&
+          m.kind === 'request' &&
+          m.to === brief &&
+          !session.changes.some((c) => c.seat === brief && c.re === m.number) &&
+          !session.radio.some((x) => x.from === brief && x.re === m.number),
+      )
+    : [];
+  const harmful = theirs.some((d) => (cost(d) ?? 0) >= LEVEL_S);
+  const leadAsked = unanswered.length >= 2 || !harmful;
   const costliest = session.decisions
     .filter((d) => (cost(d) ?? 0) > 0)
     .sort((a, b) => (cost(b) ?? 0) - (cost(a) ?? 0))[0];
@@ -448,6 +476,44 @@ export function KeyDecisions({ session }: { session: ClosedSession }) {
             </span>
           ) : null}
         </span>
+        {c && c.seq > lastTest ? (
+          <span className="sc-key__why" data-testid="key-untested">
+            No test ran after it before the sign-off
+            {(() => {
+              const freeze = session.radio.find(
+                (m) =>
+                  m.from !== 'race_control' &&
+                  m.from !== c.seat &&
+                  m.seq < c.seq &&
+                  /\bfreez/i.test(m.message),
+              );
+              if (!freeze || freeze.from === 'race_control') return '.';
+              return (
+                <>
+                  , and {roleLabel(freeze.from)} had asked to freeze the setup in message{' '}
+                  {freeze.number}.
+                  {momentHref ? (
+                    <>
+                      {' '}
+                      <a
+                        className="sc-key__at"
+                        href={momentHref(freeze.seq)}
+                        data-testid="key-freeze"
+                      >
+                        See the request
+                      </a>
+                    </>
+                  ) : null}
+                </>
+              );
+            })()}
+          </span>
+        ) : null}
+        {c && momentHref ? (
+          <a className="sc-key__at" href={momentHref(c.seq)} data-testid="key-moment">
+            See it in the build
+          </a>
+        ) : null}
         {made !== undefined ? (
           <span className="sc-key__why" data-testid="key-gap">
             {gapText(costGap(d)!, costsOf(d))}
@@ -458,9 +524,35 @@ export function KeyDecisions({ session }: { session: ClosedSession }) {
   };
   const did = brief ? whatItDid(session, brief) : [];
   if (theirs.length === 0 && !other && did.length === 0) return null;
+  const asked =
+    unanswered.length > 0 ? (
+      <li className="sc-key__row sc-key__row--said" data-testid="key-unanswered">
+        <span className="sc-key__label">Asked of it, not done</span>
+        <span className="sc-key__said">
+          {unanswered.map((m) => (
+            <span key={m.number} className="sc-key__line" data-number={m.number}>
+              <span className="sc-entry__num">{m.number}</span>{' '}
+              <RoleTag role={m.from as TeamRole} /> <Clamp text={m.message} quote lines={2} />
+              {momentHref ? (
+                <>
+                  {' '}
+                  <a className="sc-key__at" href={momentHref(m.seq)}>
+                    See it in the build
+                  </a>
+                </>
+              ) : null}
+            </span>
+          ))}
+        </span>
+      </li>
+    ) : null;
   return (
     <ul className="sc-key" data-testid="key-decisions">
+      {/* Something not done leads when it was asked for more than once, or when the seat's own
+          changes cost nothing; otherwise the costliest change leads. */}
+      {leadAsked ? asked : null}
       {theirs.map((d, i) => line(d, i === 0 ? 'What it changed' : ''))}
+      {leadAsked ? null : asked}
       {did.length > 0 ? (
         <li className="sc-key__row sc-key__row--said" data-testid="key-did">
           <span className="sc-key__label">{theirs.length ? 'And' : 'What it did'}</span>

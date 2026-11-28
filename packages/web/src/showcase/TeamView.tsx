@@ -254,7 +254,9 @@ export function TeamView({
    * transport, so the current turn keeps the space; it opens at the sign-off,
    * or when asked for, and the verdict takes its place there.
    */
-  const [asked, setAsked] = useState(false);
+  // A link to a moment (from where to start, or shared) is a reader investigating: the question
+  // is open beside the build from the start, so one press answers it.
+  const [asked, setAsked] = useState(at !== undefined);
   const guessOpen = priv !== null || asked || frame.signedOff;
   // The guess asked for from the keyboard or the menu: its first answer takes the focus.
   const [guessFocus, setGuessFocus] = useState(0);

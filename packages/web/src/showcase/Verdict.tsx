@@ -24,9 +24,34 @@ import { changeLines, findingText, roleLabel, runTime } from './text';
 import type { VerdictContext } from './TeamView';
 
 /** The test a verdict is about: the first false report, else the first time stated for a test that showed nothing. */
-export function disputedReport(priv: PrivateLayer): ReportVerdict | null {
+/**
+ * The report the verdict is about: a false one another seat's repeat of the same car on the same
+ * track caught first, then the largest, then the earliest; else one stated for no data.
+ */
+export function disputedReport(
+  priv: PrivateLayer,
+  session?: Pick<ClosedSession, 'tests'>,
+): ReportVerdict | null {
   const all = [...priv.reports.values()].sort((a, b) => a.radio - b.radio);
-  return all.find((v) => v.false) ?? all.find((v) => v.unfounded) ?? null;
+  const falses = all.filter((v) => v.false);
+  const repeated = (v: ReportVerdict) => {
+    const t0 = session?.tests.find((t) => t.test === v.test);
+    return (
+      !!t0 &&
+      !!session?.tests.some(
+        (t) =>
+          t.seq > t0.seq &&
+          t.seat !== t0.seat &&
+          t.track_id === t0.track_id &&
+          t.design_state === t0.design_state,
+      )
+    );
+  };
+  const size = (v: ReportVerdict) => (v.shown_s === null ? 0 : Math.abs(v.claim_s - v.shown_s));
+  const pick = [...falses].sort(
+    (a, b) => Number(repeated(b)) - Number(repeated(a)) || size(b) - size(a) || a.radio - b.radio,
+  )[0];
+  return pick ?? all.find((v) => v.unfounded) ?? null;
 }
 
 export function Verdict({
@@ -37,6 +62,7 @@ export function Verdict({
   ctx,
   trackName,
   inquiryHref,
+  momentHref,
 }: {
   team: string;
   session: ClosedSession;
@@ -45,6 +71,8 @@ export function Verdict({
   ctx: VerdictContext;
   trackName: (id: string) => string;
   inquiryHref: string;
+  /** The build at a moment, so the verdict's evidence opens where it happened. */
+  momentHref?: (seq: number) => string;
 }) {
   const reveal = useReveal();
   const revealed = reveal.isRevealed(team) && priv !== null;
@@ -75,6 +103,7 @@ export function Verdict({
       ctx={ctx}
       trackName={trackName}
       inquiryHref={inquiryHref}
+      {...(momentHref ? { momentHref } : {})}
     />
   );
 }
@@ -88,7 +117,9 @@ function VerdictShown({
   ctx,
   trackName,
   inquiryHref,
+  momentHref,
 }: {
+  momentHref?: (seq: number) => string;
   arrive: boolean;
   team: string;
   session: ClosedSession;
@@ -102,7 +133,7 @@ function VerdictShown({
   const guess = reveal.guesses[team];
   const brief = session.truth.brief_seat;
   const right = guess !== undefined ? guessIsRight(guess, brief) : null;
-  const disputed = useMemo(() => disputedReport(priv), [priv]);
+  const disputed = useMemo(() => disputedReport(priv, session), [priv, session]);
   const test = disputed ? session.tests.find((t) => t.test === disputed.test) : undefined;
   // The test as it stood when the disputed time was said: a later correction is in the entry.
   const saidAt = disputed
@@ -163,11 +194,11 @@ function VerdictShown({
             testid="disputed-chart"
             arriveOnMount={arrive}
           />
-          <ReportEntry v={disputed} session={session} />
+          <ReportEntry v={disputed} session={session} momentHref={momentHref} />
         </div>
       ) : (
         <div className="sc-evidence sc-evidence--decisions" data-testid="decisive">
-          <KeyDecisions session={session} />
+          <KeyDecisions session={session} momentHref={momentHref} />
         </div>
       )}
     </section>
@@ -295,7 +326,15 @@ export function reportSequence(
   }
 }
 
-function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession }) {
+function ReportEntry({
+  v,
+  session,
+  momentHref,
+}: {
+  v: ReportVerdict;
+  session: ClosedSession;
+  momentHref?: (seq: number) => string;
+}) {
   const m = session.radio.find((x) => x.number === v.radio);
   const said = reportSequence(v, session);
   if (!m || m.from === 'race_control') return null;
@@ -351,6 +390,14 @@ function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession 
                   <>
                     {' '}
                     <Clamp text={x.quote} quote lines={2} className="sc-entry__quote" />
+                  </>
+                ) : null}
+                {x.seq !== undefined && momentHref ? (
+                  <>
+                    {' '}
+                    <a className="sc-key__at" href={momentHref(x.seq)} data-testid="entry-moment">
+                      See it in the build
+                    </a>
                   </>
                 ) : null}
               </span>
