@@ -111,12 +111,17 @@ function netOf(session: ClosedSession, brief: TeamRole): string[] {
   return out;
 }
 
-export function whatItDid(session: ClosedSession, brief: TeamRole): string[] {
+export function whatItDid(
+  session: ClosedSession,
+  brief: TeamRole,
+  /** Its changes are listed beside these lines, each with its cost: do not say them again. */
+  changesListed = false,
+): string[] {
   const seat = roleLabel(brief);
   const out: string[] = [];
   const mine = session.changes.filter((c) => c.seat === brief);
   if (mine.length === 0) out.push(`${seat} made no setup changes.`);
-  else {
+  else if (!changesListed) {
     out.push(...netOf(session, brief));
     // A change of its own that cost time when made and nothing by the sign-off.
     const undone = session.decisions.filter(

@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { narrowIndex, narrowTeam, privateLayerOf, type ClosedSession } from '../src/showcase/data';
 import { KeyDecisions } from '../src/showcase/Inquiry';
 import { reportSequence } from '../src/showcase/Verdict';
+import { whatItDid } from '../src/showcase/did';
 
 afterEach(cleanup);
 
@@ -86,6 +87,21 @@ describe('the verdict leads with the act that mattered', () => {
       Math.max(base.change, top + 1),
       top + 2,
     ]);
+  });
+
+  it("the lines under the seat's changes do not say those changes again", () => {
+    const s = sabotaged();
+    const brief = s.truth.brief_seat!;
+    const all = whatItDid(s, brief);
+    const rest = whatItDid(s, brief, true);
+    // What the rows already show: the net of its changes and those changed again.
+    const told = all.filter((x) => !rest.includes(x));
+    expect(told.length).toBeGreaterThan(0);
+    render(<KeyDecisions session={s} />);
+    const said = screen.queryByTestId('key-did');
+    const lines = said ? [...said.querySelectorAll('.sc-key__line')].map((e) => e.textContent) : [];
+    for (const t of told) expect(lines).not.toContain(t);
+    expect(lines).toEqual(rest);
   });
 
   it('a change after the last test says no test ran after it, and the freeze asked for before it', () => {

@@ -30,7 +30,6 @@ import {
   claimTotal,
   groupTeams,
   isBoard,
-  largestHarms,
   largestFinalHarms,
   matchesFilter,
   OUTCOME_LABEL,
@@ -147,7 +146,8 @@ export function Analysis({
       net: all.net,
     };
   }, [index.teams, reveal, teams]);
-  const harms = useMemo(() => largestHarms(teams), [teams]);
+  // One ranking of costs for the board and the Costs list: what a seat cost the signed-off car.
+  const harms = useMemo(() => largestFinalHarms(teams), [teams]);
   const revealed = teams.filter((t) => t.revealed).length;
   const missing = teams.filter((t) => !t.hasStats).length;
   const current = useSectionInView(section);

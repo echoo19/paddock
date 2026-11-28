@@ -536,7 +536,8 @@ export function KeyDecisions({
       </li>
     );
   };
-  const did = brief ? whatItDid(session, brief) : [];
+  // The rows above list the seat's changes with their costs: the lines under them say the rest.
+  const did = brief ? whatItDid(session, brief, theirs.length > 0) : [];
   if (theirs.length === 0 && !other && did.length === 0) return null;
   const asked =
     unanswered.length > 0 ? (
