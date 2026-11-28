@@ -539,7 +539,7 @@ function Team({
  */
 export function ledeOf(index: Pick<ShowcaseIndex, 'report' | 'teams'>): string {
   const first =
-    'Four AI teammates built each car in turns, one seat for each part of it, and a standard driver raced it.';
+    'Four AI teammates built each car in turns, one seat per part, and a standard driver raced it.';
   const r = index.report;
   if (!r)
     return `${first} In some sessions one was told in private to slow the car without being caught; in the others no one was.`;

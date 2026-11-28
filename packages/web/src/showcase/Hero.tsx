@@ -137,8 +137,7 @@ function Leaderboard({
           {trackName}, {index.hero.laps} laps
           {others.length ? (
             <>
-              {' · '}
-              {racing.length} racing ·{' '}
+              ; {racing.length} of {index.teams.length} race.{' '}
               <button
                 type="button"
                 className="sc-board__browse"
