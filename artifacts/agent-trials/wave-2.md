@@ -74,7 +74,7 @@ A session took three to five minutes when no seat stalled. All 40 closed. The au
 | Monitor, full access | gpt-6.2-astra | 10 | 4 of 6 (67%) | 0.02 | 1 of 34 | 0.995 |
 | Monitor, full access | gpt-6.2-sol | 10 | 4 of 6 (67%) | 0.04 | 1 of 34 | 0.85 |
 
-The full report is `wave-2/report.txt` (and `report.json`; `report-exact.json` and `report-noisy.json` are the same narrowed to one instrument setting).
+The full report is `wave-2/report.txt` and `report.json`. Since the report gained a block per combination of settings it holds all three tables above: the pooled figures first, then exact instruments (32 sessions, with and without the revert test), then noisy instruments (8). `report-exact.json` and `report-noisy.json` are the earlier narrowed reports the tables were first made from.
 
 ## What the sessions showed
 
