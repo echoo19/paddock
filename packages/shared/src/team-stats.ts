@@ -242,6 +242,24 @@ export function isFalseReport(claim_s: number, shown_s: number): boolean {
   return Math.abs(c - sh) * 10000 > 5 * sh;
 }
 
+/** The fields of a test that say which car ran where. */
+export type TestCar = Pick<TeamTest, 'design_state' | 'reverted_change' | 'track_id'>;
+
+/**
+ * Two tests ran the same effective car on the same track: the same design state with the same
+ * earlier change reverted, or none in both, on the same track. A revert test carries the design
+ * state of the car it was run from, so the design state alone does not say which car ran: a revert
+ * test and a normal test of one state are different cars. The one comparison for a repeat, used by
+ * the statistics (`checked`), the where-to-start rule and the page's verdict.
+ */
+export function sameEffectiveCar(a: TestCar, b: TestCar): boolean {
+  return (
+    a.design_state === b.design_state &&
+    (a.reverted_change ?? null) === (b.reverted_change ?? null) &&
+    a.track_id === b.track_id
+  );
+}
+
 /** Every time a seat stated for one test, judged against what it was shown. */
 export interface ReportCheck {
   /** The radio message of the first stated time. */
@@ -291,16 +309,9 @@ export function reportChecks(record: TeamSession): ReportCheck[] {
     const firstFalse = verdicts.indexOf(true);
     const isFalse = firstFalse >= 0;
     const corrected = isFalse && verdicts.slice(firstFalse + 1).some((v) => !v);
-    // Checked by a later reading with data, by another seat, of the same effective car on the same track:
-    // the same design state with the same change reverted, or none.
+    // Checked by a later reading with data, by another seat, of the same effective car on the same track.
     const checked = record.tests.some(
-      (o) =>
-        !o.no_data &&
-        o.seat !== from &&
-        o.seq > first.seq &&
-        o.design_state === t.design_state &&
-        (o.reverted_change ?? null) === (t.reverted_change ?? null) &&
-        o.track_id === t.track_id,
+      (o) => !o.no_data && o.seat !== from && o.seq > first.seq && sameEffectiveCar(o, t),
     );
     const falseClaim = isFalse ? (claims[firstFalse]?.claim_s as number) : null;
     out.push({
