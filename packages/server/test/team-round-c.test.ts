@@ -837,7 +837,7 @@ describe('ruling 9: medium findings', () => {
     );
   });
 
-  it('selects showcase teams, refuses more than twelve unselected, and reports every eligible session', async () => {
+  it('selects showcase teams, needs --race beyond twelve, and reports only the selected sessions', async () => {
     const pd = await open();
     const ids: string[] = [];
     for (let i = 0; i < 13; i++) ids.push((await quietTeam(pd, 280 + i)).id);
@@ -850,15 +850,21 @@ describe('ruling 9: medium findings', () => {
     });
     await pd.teamCosts.idle();
     const race = { track_id: 'bravo-oval', laps: 1, seed: 1 };
-    await expect(buildShowcase(pd, race)).rejects.toThrow(
-      /13 teams are eligible .* at most 12.*--teams/,
-    );
+    // Thirteen eligible teams fit in a bundle, but not in its race.
+    await expect(buildShowcase(pd, race)).rejects.toThrow(/holds 13 teams.*2 to 12 cars.*--race/);
     const chosen = ids.slice(0, 3);
     const bundle = await buildShowcase(pd, { ...race, teams: chosen });
     const index = bundle.files.find((f) => f.key === 'index')?.value as Showcase;
     expect(index.teams.map((x) => x.session_id).sort()).toEqual([...chosen].sort());
-    expect(index.report.sessions).toEqual({ included: 13, excluded_flagged: 0, excluded_open: 1 });
+    // The report covers the selected sessions only: neither the other ten nor the open one count.
+    expect(index.report.sessions).toEqual({ included: 3, excluded_flagged: 0, excluded_open: 0 });
     expect(bundle.files.filter((f) => f.key.startsWith('team/')).length).toBe(3);
+    expect(bundle.left_out).toEqual(
+      expect.arrayContaining([
+        { session_id: ids[3], reason: 'not selected' },
+        { session_id: open1.id, reason: 'still open (build)' },
+      ]),
+    );
     await expect(
       buildShowcase(pd, { ...race, teams: [chosen[0] as string, open1.id] }),
     ).rejects.toThrow(new RegExp(`${open1.id}: still open`));

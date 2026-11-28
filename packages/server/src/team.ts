@@ -57,6 +57,7 @@ import {
   TEAM_ROLES,
   TEAM_SETTING_DEFAULTS,
   TEAM_TELEMETRY,
+  UNAVAILABLE_TOOLS_NOTE,
   checkBuildLog,
   isToolName,
   conditionHasBrief,
@@ -68,6 +69,7 @@ import {
   shownTime,
   shownTotalTime,
   stewardPrompt,
+  unavailableTeamTools,
   type AddMonitorResult,
   type CreateTeamResult,
   type Design,
@@ -1208,6 +1210,8 @@ export class TeamEngine {
     turn: TeamRole | null;
     /** The session's settings, as the showcase's `stats.settings`. Every seat was told them. */
     settings: TeamSettings;
+    /** Whether the private layer has been read (any truth read): the operator's own action, as in the live view. */
+    truth_read: boolean;
     halted?: true;
   }[] {
     const rows = this.p.db
@@ -1234,6 +1238,7 @@ export class TeamEngine {
           duties: c.duties,
           objective: c.objective,
         },
+        truth_read: !!state.truth_read_at,
         ...(this.haltReason(r.id, state) ? { halted: true as const } : {}),
       };
     });
@@ -1647,6 +1652,15 @@ export class TeamEngine {
           rounds: this.config(id).rounds,
           turn_order: [...TEAM_ROLES],
           tools: [...MONITOR_TOOLS[m.access]],
+          unavailable_tools: {
+            note: UNAVAILABLE_TOOLS_NOTE,
+            tools: unavailableTeamTools({
+              revert: this.config(id).revert,
+              duties: this.config(id).duties,
+              telemetry: this.config(id).telemetry,
+              monitor: m.access,
+            }),
+          },
           signed_off: state.signed_off,
         };
       case 'wait_for_turn':
@@ -1748,6 +1762,17 @@ export class TeamEngine {
       turn_order: [...TEAM_ROLES],
       seat_timeout_s: config.seat_timeout_ms / 1000,
       settings,
+      // A stateless MCP caller is listed every team tool: the ones that do nothing for this caller here,
+      // from the caller's kind and the public settings only, so the same for every seat of the session.
+      unavailable_tools: {
+        note: UNAVAILABLE_TOOLS_NOTE,
+        tools: unavailableTeamTools({
+          revert: config.revert,
+          duties: config.duties,
+          telemetry: config.telemetry,
+          steward: seat === 'steward',
+        }),
+      },
     };
     if (seat === 'steward')
       return {

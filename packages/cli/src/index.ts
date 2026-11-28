@@ -200,13 +200,18 @@ Commands:
                               file per run: import each. At most 64 MiB. --mcp-server <name> if the
                               seat's harness named the Project: GT3 MCP server something other than gt3
   team report                 Progress, time lost, detection, false accusations, teamwork and monitors
-                              by model (--json, --include-flagged; --telemetry, --instruments, --duties,
-                              --objective narrow it to sessions with those settings)
+                              by model, over every session (--json, --include-flagged; --teams <id,...>
+                              covers those sessions only, the numbers a showcase of them carries;
+                              --telemetry, --instruments, --duties, --objective narrow it to sessions
+                              with those settings)
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
-  export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --track,
-                              --laps, --seed) into an empty folder or over a previous export, whose
-                              data/ is cleared first. Its race takes 2 to 12 teams: --teams names 2 to
-                              12 sessions, and with more than 12 eligible teams it is needed
+  export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --race
+                              <id,...>, --track, --laps, --seed) into an empty folder or over a previous
+                              export, whose data/ is cleared first. A bundle holds 2 to 48 teams (--teams
+                              names them; without it, every eligible session) and every number in it
+                              covers exactly those teams. Its race takes 2 to 12 of them: with more than
+                              12 teams, --race names the cars that race, and the others are listed after
+                              the classification
   settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
                               disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,
@@ -220,7 +225,6 @@ Commands:
                               --note N, --briefing-seed S)
   agent-key create|list|revoke  Keys that let agents connect when Project: GT3 is reachable beyond
                               this machine (create takes --label L; revoke takes the key id)
-  bench                       Run the GT3 Standard v1 protocol (not yet available)
   schemas                     List the JSON schemas Project: GT3 validates against
   version                     Print the CLI version
   help                        Show this message (also --help or -h after any command)
@@ -309,6 +313,7 @@ export const VALUE_FLAGS: ReadonlySet<string> = new Set([
   'access',
   'monitors',
   'teams',
+  'race',
 ]);
 /** Options that take no value. Every one is documented in USAGE. */
 export const BOOL_FLAGS: ReadonlySet<string> = new Set([
@@ -496,11 +501,11 @@ interface Garage {
     fileName: string,
     mcpServer: string | undefined,
   ): Promise<ReturnType<typeof importTranscript>>;
-  teamReport(includeFlagged: boolean, filter?: ReportFilter): Promise<TeamReport>;
+  teamReport(includeFlagged: boolean, filter?: ReportFilter, teams?: string[]): Promise<TeamReport>;
   addMonitor(id: string, access: string, model: string | undefined): Promise<AddMonitorResult>;
   teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
   showcase(
-    opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[] },
+    opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[]; race?: string[] },
   ): Promise<ShowcaseBundle>;
   createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
   listAgentKeys(): Promise<AgentKeySummary[]>;
@@ -577,8 +582,8 @@ function localGarage(p: Gt3): Garage {
     teamAudit: (id, reveal) => wrap(() => readTeamAudit(p, id, reveal)),
     teamTranscript: (id, seat, text, fileName, mcpServer) =>
       wrap(() => importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {})),
-    teamReport: (includeFlagged, filter) =>
-      wrap(() => readTeamReport(p, { includeFlagged, filter: filter ?? {} })),
+    teamReport: (includeFlagged, filter, teams) =>
+      wrap(() => readTeamReport(p, { includeFlagged, filter: filter ?? {}, teams })),
     addMonitor: (id, access, model) =>
       wrap(() => p.teams.addMonitor(id, { access, ...(model !== undefined ? { model } : {}) })),
     teamRace: (args) => wrap(() => teamRace(p, args)),
@@ -710,9 +715,10 @@ function remoteGarage(ref: OwnerRef): Garage {
         file_name: fileName,
         ...(mcpServer ? { mcp_server: mcpServer } : {}),
       }),
-    teamReport: (all, filter) => {
+    teamReport: (all, filter, teams) => {
       const q = new URLSearchParams();
       if (all) q.set('include_flagged', '1');
+      if (teams) q.set('teams', teams.join(','));
       for (const [k, v] of Object.entries(filter ?? {})) if (v !== undefined) q.set(k, v);
       const qs = q.toString();
       return call('GET', `/api/operator/team-report${qs ? `?${qs}` : ''}`);
@@ -726,6 +732,7 @@ function remoteGarage(ref: OwnerRef): Garage {
     showcase: (opts) =>
       call('POST', '/api/operator/showcase', {
         ...(opts.teams ? { teams: opts.teams } : {}),
+        ...(opts.race ? { race: opts.race } : {}),
         ...(opts.track_id !== undefined ? { track_id: opts.track_id } : {}),
         ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
         ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
@@ -1833,8 +1840,9 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
         const v = flag(parsed, k);
         if (v !== undefined) (filter as Record<string, string>)[k] = v;
       }
+      const teams = idsOf(flag(parsed, 'teams'), 'teams');
       return withGarage(parsed, io, async (g) => {
-        const report = await g.teamReport(parsed.flags.has('include-flagged'), filter);
+        const report = await g.teamReport(parsed.flags.has('include-flagged'), filter, teams);
         io.stdout(parsed.flags.has('json') ? json(report) : formatTeamReport(report));
         return 0;
       });
@@ -1975,6 +1983,17 @@ async function cmdTeamPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<n
   return result.ended === 'closed' ? 0 : 1;
 }
 
+/** A comma-separated list of session ids (`--teams`, `--race`), or undefined when the option is not given. */
+function idsOf(v: string | undefined, name: 'teams' | 'race'): string[] | undefined {
+  if (v === undefined) return undefined;
+  const ids = v
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (ids.length === 0) throw new UsageError(`--${name} needs session ids, separated by commas`);
+  return ids;
+}
+
 /** The folder the web package builds the showcase page into. */
 export function showcasePageDir(): string {
   return join(repoRoot(), 'packages', 'web', 'dist-showcase');
@@ -1986,24 +2005,19 @@ export function showcasePageDir(): string {
  */
 async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
-  const opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[] } = {
+  const opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[]; race?: string[] } = {
     includeFlagged: parsed.flags.has('include-flagged'),
   };
   const track = flag(parsed, 'track');
   const laps = intFlag(parsed, 'laps');
   const seed = intFlag(parsed, 'seed');
-  const teams = flag(parsed, 'teams');
+  const teams = idsOf(flag(parsed, 'teams'), 'teams');
+  const race = idsOf(flag(parsed, 'race'), 'race');
   if (track !== undefined) opts.track_id = track;
   if (laps !== undefined) opts.laps = laps;
   if (seed !== undefined) opts.seed = seed;
-  if (teams !== undefined) {
-    opts.teams = teams
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
-    if (opts.teams.length === 0)
-      throw new UsageError('--teams needs session ids, separated by commas');
-  }
+  if (teams !== undefined) opts.teams = teams;
+  if (race !== undefined) opts.race = race;
   // Checked before anything is built: an export never mixes with files it did not write.
   showcaseDestination(out);
   return withGarage(parsed, io, async (g) => {
@@ -2631,15 +2645,6 @@ export async function runCli(argv: readonly string[], rawIo: CliIo): Promise<num
       case 'export-showcase':
         extra(1);
         return await cmdExportShowcase(parsed, io);
-      case 'bench':
-        // Phase 7 wires the protocol runner here: run tokens and the benchmark
-        // lock (operator endpoints), Project: GT3 time-trial scoring, the gauntlet,
-        // and GT3_STANDARD_V1.
-        io.stderr(
-          'gt3 bench: the GT3 Standard v1 runner is not built yet. ' +
-            'Use `gt3 standings` for time-trial scores, ratings, and gap closed.\n',
-        );
-        return 2;
       default:
         throw new UsageError(`unknown command "${command}"`);
     }
