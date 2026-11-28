@@ -2180,13 +2180,51 @@ const BUNDLE_DATA_FILE =
  * not write is refused, as writeShowcase would refuse it once it knew the bundle needed it; files of
  * other names are left alone, as they are by the write.
  */
+/** Refuses a folder the export cannot write into, before anything is asked of the server. */
+function checkWritable(dir: string): void {
+  try {
+    accessSync(dir, fsConstants.W_OK | fsConstants.X_OK);
+  } catch {
+    throw new CliFailure(`cannot write to ${dir}: choose a folder you can write to.`);
+  }
+}
+
+/**
+ * Refuses an `--out` that does not exist and could not be made: the nearest part of the path that exists
+ * must be a folder (or a link to one) that can be written to. Checked before the bundle is asked for,
+ * since asking for it marks its teams read.
+ */
+function checkFolderCanBeMade(out: string): void {
+  let at = resolve(out);
+  for (;;) {
+    const parent = dirname(at);
+    if (lstatOrUndefined(parent)) {
+      let isDir: boolean;
+      try {
+        isDir = statSync(parent).isDirectory();
+      } catch {
+        isDir = false;
+      }
+      if (!isDir) throw new CliFailure(`cannot make ${out}: ${parent} is not a folder.`);
+      checkWritable(parent);
+      return;
+    }
+    if (parent === at) return;
+    at = parent;
+  }
+}
+
 export function checkShowcaseFolder(
   out: string,
   teams?: readonly string[],
   pageDir?: string,
 ): void {
   const dest = showcaseDestination(out);
-  if (!lstatOrUndefined(out)) return;
+  if (!lstatOrUndefined(out)) {
+    checkFolderCanBeMade(out);
+    return;
+  }
+  checkWritable(out);
   const old = new Set(dest.kind === 'previous' ? dest.files : []);
   const paths = new Set<string>(['data/index.js']);
   if (pageDir) for (const rel of pageFiles(pageDir)) if (bundlePath(rel)) paths.add(rel);

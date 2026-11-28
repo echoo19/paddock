@@ -15,12 +15,19 @@ import type {
   TeamTestView,
   LogEntry,
 } from '@gt3/shared';
-import { shownResultOf, shownRunResult, type LapSectors } from '@gt3/shared';
+import {
+  noiseGridMs,
+  shownResultOf,
+  shownRunResult,
+  sumsShownParts,
+  type LapSectors,
+  type NoiseRule,
+} from '@gt3/shared';
 
 export { shownResultOf };
 
 /** How a session's noisy readings were drawn and shown (NoiseRule in team.ts, which imports this file). */
-export type ShapeRule = 'per_test' | 'per_result';
+export type ShapeRule = NoiseRule;
 
 /** The true sectors of each lap of a test row's stored telemetry. */
 function rowSectors(row: TeamLogRow): LapSectors {
@@ -89,7 +96,7 @@ export function testOf(row: TeamLogRow, rule: ShapeRule = 'per_test'): TeamTest 
   // Under the rule per result a lap was shown as the sum of its shown sectors: the record carries each
   // lap's true sectors so that shownResultOf gives what the seat saw. Never for a session of the rule per
   // test, whose laps were shown as themselves scaled.
-  if (rule === 'per_result' && Array.isArray(result.lap_times_s))
+  if (sumsShownParts(rule) && Array.isArray(result.lap_times_s))
     result.sectors_s = rowSectors(row).map((x) => (x ? [...x] : []));
   return {
     seq: row.seq,
@@ -130,7 +137,8 @@ export function testViewOf(
   const shown = shownRunResult(
     result,
     shown_factor,
-    rule === 'per_result' ? rowSectors(row) : undefined,
+    sumsShownParts(rule) ? rowSectors(row) : undefined,
+    noiseGridMs(rule),
   );
   return {
     ...meta,
