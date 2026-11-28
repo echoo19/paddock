@@ -229,9 +229,12 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
         expect(onMsGrid(v), `test ${test.test}: ${v} is shown to the millisecond`).toBe(true);
       // Speeds are not times and are shown as they were.
       expect(got.top_speed_kph).toBe(truth.top_speed_kph);
-      // The whole total times the factor is what a penalised reading must not be: where the
-      // two rules are more than a rounding apart, the reading follows the one above.
-      if (Math.abs((f - 1) * beyondLaps(truth)) > 0.0012) {
+      // The whole total times the factor is what a penalised reading must not be. The shown
+      // total is within half a millisecond a lap of the laps scaled plus the remainder, so it
+      // is more than a rounding (0.6 ms) from the whole total scaled wherever the factor moves
+      // the remainder by more than that room and the rounding together.
+      const laps = (truth.lap_times_s as number[]).length;
+      if (Math.abs((f - 1) * beyondLaps(truth)) > laps * 0.0005 + 0.0006 + 1e-9) {
         expect(
           Math.abs(got.total_time_s - truth.total_time_s * f),
           `test ${test.test}: the penalty was scaled with the laps`,
