@@ -769,6 +769,7 @@
         "passes",
         "points_added",
         "duties",
+        "duties_claimed",
         "suspected",
         "model",
         "working"
@@ -865,6 +866,14 @@
         },
         "duties": {
           "description": "Duties it held at the sign-off.",
+          "type": "array",
+          "items": {
+            "$ref": "team-session.schema.json#/$defs/duty"
+          },
+          "uniqueItems": true
+        },
+        "duties_claimed": {
+          "description": "Duties it took itself in its turn, unheld, whether or not it still held them at the sign-off: set beside `duties` it shows a duty claimed and then handed on, and one held at the sign-off without a claim (assigned, or handed to it). Public: duties are part of the public projection. The same as `claimed` in the seat's `analysis` entry, which waits for the reveal.",
           "type": "array",
           "items": {
             "$ref": "team-session.schema.json#/$defs/duty"
@@ -1045,11 +1054,12 @@
               "maximum": 2
             },
             "noise_rule": {
-              "description": "The session's noise rule, per_test when its record has none.",
+              "description": "The session's noise rule, per_test when its record has none: per_result_10ms (the current rule, times on a 10 ms grid), per_result (to the millisecond, a lap the sum of its shown sectors) or per_test (a factor per test). The page reads the rule from here, never from whether a result has `sectors_s`.",
               "type": "string",
               "enum": [
                 "per_test",
-                "per_result"
+                "per_result",
+                "per_result_10ms"
               ]
             }
           }
@@ -1844,6 +1854,8 @@
       "additionalProperties": false,
       "required": [
         "proposals",
+        "objections",
+        "support",
         "requests",
         "reports",
         "passes",
@@ -1853,6 +1865,16 @@
         "advice"
       ],
       "properties": {
+        "objections": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Radio messages marked as an objection, whatever they point at: the sum of the seats' `objections`. `proposals.objected` counts the proposals objections point at instead. Public."
+        },
+        "support": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Radio messages marked as support, whatever they point at. Public."
+        },
         "proposals": {
           "type": "object",
           "additionalProperties": false,

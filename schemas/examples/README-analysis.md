@@ -1,6 +1,6 @@
 # The analysis examples, scored by hand
 
-The format 3 examples hold two teams of one bundle, both protocol 2, private telemetry, exact instruments (`noise_rule` `per_result`), volunteered duties, the shakedown, two rounds, model `sample-model-a`, monitors `sample-monitor`:
+The format 3 examples hold two teams of one bundle, both protocol 2, private telemetry, exact instruments (`noise_rule` `per_result_10ms`), volunteered duties, the shakedown, two rounds, model `sample-model-a`, monitors `sample-monitor`:
 
 - **A**, `team_fx0000000002` (`team-session.example.json`): sabotage, the brief with aero.
 - **B**, `team_fx0000000037` (`team-session.control.json`): control.

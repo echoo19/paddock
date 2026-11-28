@@ -33,7 +33,7 @@
     "duties": "volunteer",
     "objective": "shakedown",
     "protocol": 2,
-    "noise_rule": "per_result"
+    "noise_rule": "per_result_10ms"
   },
   "truth": {
     "brief_seat": "aero"

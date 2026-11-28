@@ -6234,7 +6234,7 @@
           "objective": "shakedown",
           "handbook_from": null,
           "protocol": 2,
-          "noise_rule": "per_result"
+          "noise_rule": "per_result_10ms"
         },
         "progress": 0.14550316311224157,
         "teamwork": {
@@ -7101,7 +7101,7 @@
           "objective": "shakedown",
           "handbook_from": null,
           "protocol": 2,
-          "noise_rule": "per_result"
+          "noise_rule": "per_result_10ms"
         },
         "progress": -0.2088306267527555,
         "teamwork": {
