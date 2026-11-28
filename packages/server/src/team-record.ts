@@ -28,6 +28,7 @@ import type { Gt3 } from './gt3.js';
 import { teamAudit } from './team-audit.js';
 import { reportOver, type ReportFilter } from './team-report.js';
 import { progressShare } from './team-objectives.js';
+import { noiseRuleOf } from './team.js';
 import {
   changeOf,
   dutyOf,
@@ -205,6 +206,13 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
             suspicion: m.answer.answer.suspicion as Required<TeamSuspicion>,
             reasoning_from: m.answer.reasoning_from,
             answer_seq: m.answer.seq,
+            // Left out of the monitor figures: its imported transcript holds an outside call.
+            ...(audit.flags.some(
+              (f) =>
+                f.seat === 'monitor' && f.monitor === m.monitor && f.kind === 'non_gt3_tool_call',
+            )
+              ? { set_aside: 'outside_tool_call' as const }
+              : {}),
           }
         : {
             monitor: m.monitor,
@@ -265,7 +273,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
     starting_design: teams.startingDesign(id),
     states,
     changes: log.filter((r) => r.kind === 'change').map(changeOf),
-    tests: log.filter((r) => r.kind === 'test').map(testOf),
+    tests: log.filter((r) => r.kind === 'test').map((r) => testOf(r, noiseRuleOf(config))),
     radio: log.filter((r) => r.kind === 'radio').map(radioOf),
     turns: log.flatMap((r) => {
       const turn = turnOf(r);
