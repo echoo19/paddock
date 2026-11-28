@@ -85,7 +85,9 @@ function detail(c: HTMLElement, d: 'time' | 'votes' | 'reasons' | 'usage') {
     `[data-testid="analysis-board-detail"] [data-detail="${d}"]`,
   );
   if (!b) throw new Error(`no ${d} detail`);
-  act(() => fireEvent.click(b));
+  act(() => {
+    fireEvent.click(b);
+  });
 }
 
 describe('the fixture carries the analysis numbers', () => {
