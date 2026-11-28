@@ -1544,3 +1544,15 @@
 .an-link:hover {
   text-decoration-color: currentColor;
 }
+
+/* The column kept for a seat's detail while the result stands alone: its tabs over it. */
+.bd-w-rest {
+  width: 360px;
+}
+
+/* Where the detail's tabs leave no room for its unit, the unit is in the tab's name. */
+@media (max-width: 1339px) {
+  .bd-ph--pick .bd-ph__unit {
+    display: none;
+  }
+}

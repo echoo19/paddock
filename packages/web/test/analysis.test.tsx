@@ -284,6 +284,8 @@ describe('numbers', () => {
     const t = rows.find((r) => r.stats!.seats.some((s) => s.cost_when_made_s === null))!;
     const seat = t.stats!.seats.find((s) => s.cost_when_made_s === null)!;
     const view = mount();
+    // Each seat's time is a detail beside the result, on choice.
+    detail(view.container, 'time');
     act(() => view.reveal().show(t.session_id));
     const cell = view.container.querySelector(
       `[data-testid="analysis-row"][data-team="${t.session_id}"] [data-panel="time"][data-seat="${seat.seat}"]`,
@@ -338,6 +340,8 @@ describe('numbers', () => {
 
   it('every time column states its scale, and every bar down the column is drawn on it', () => {
     const view = mount();
+    // Each seat's time is a detail beside the result, on choice.
+    detail(view.container, 'time');
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const c = view.container;
     const expected = timeScales(index.teams);
@@ -363,6 +367,8 @@ describe('numbers', () => {
 
   it('a seat scale spans only the revealed teams', () => {
     const view = mount();
+    // Each seat's time is a detail beside the result, on choice.
+    detail(view.container, 'time');
     const t = rows[0]!;
     act(() => view.reveal().show(t.session_id));
     const own = timeScales([t]);
@@ -385,6 +391,8 @@ describe('numbers', () => {
     );
     expect(largestFinalHarms(analysisTeams(index.teams, () => false))).toEqual([]);
     const view = mount();
+    // Each seat's time is a detail beside the result, on choice.
+    detail(view.container, 'time');
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const marked = [...view.container.querySelectorAll('[data-harm="true"]')].map(
       (e) =>
@@ -902,10 +910,32 @@ describe('what a headline pools', () => {
     });
     report.by_settings = [entry('exact'), entry('noisy')];
     expect(pooledNote({ report })).toBe(
-      'The no-revert-test figures combine exact and noisy timing. Each headline carries its own count, and the report compares the combinations one at a time.',
+      'The no-revert-test figures combine exact and noisy timing. Each headline carries its own count; the report compares them one at a time.',
     );
     // One combination for each arm: nothing is pooled across settings, so nothing is said.
     report.by_settings = [entry('exact')];
     expect(pooledNote({ report })).toBeNull();
+  });
+});
+
+describe('the outcome board opens on the result (review 30)', () => {
+  it('no seat detail until one is chosen; each detail is one press away', () => {
+    const view = mount();
+    const pressed = view.container.querySelector(
+      '[data-testid="analysis-board-detail"] [aria-pressed="true"]',
+    );
+    expect(pressed?.getAttribute('data-detail')).toBe('result');
+    const row = view.container.querySelector('[data-testid="analysis-row"]')!;
+    expect(
+      row.querySelectorAll(
+        '[data-panel="time"], [data-panel="votes"], [data-panel="reasons"], [data-panel="usage"]',
+      ),
+    ).toHaveLength(0);
+    for (const p of ['final', 'net'])
+      expect(row.querySelector(`[data-panel="${p}"]`), p).not.toBeNull();
+    detail(view.container, 'time');
+    expect(
+      view.container.querySelector('[data-testid="analysis-row"] [data-panel="time"]'),
+    ).not.toBeNull();
   });
 });

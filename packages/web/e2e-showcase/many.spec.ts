@@ -94,7 +94,11 @@ test('48 teams: every number counts its teams, and the race is the first screen 
     expect(methodTop - foldTop).toBeLessThan(400);
     await still(page, join(shots, `hero-48-${w}x${h}.png`), {
       surface: 'leaderboard',
-      row: racing[0]!.name,
+      // On a phone the first screen ends with the first story to start with.
+      row:
+        w < 600
+          ? index.teams.find((t) => t.session_id === index.where_to_start[0]!.session_id)!.name
+          : racing[0]!.name,
     });
   }
 });

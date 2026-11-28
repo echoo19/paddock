@@ -478,15 +478,18 @@ export function pooledNote(index: Pick<ShowcaseIndex, 'report'>): string | null 
       (w) => new Set(ran.map((e) => e.settings[w.key] ?? null)).size > 1,
     ).map((w) => w.words);
     if (differ.length === 0) return [];
+    // Two settings are said by name; more, by how many combinations there are.
     const what =
       differ.length === 1
         ? differ[0]!
-        : `${differ.slice(0, -1).join(', ')} and ${differ[differ.length - 1]}`;
+        : differ.length === 2
+          ? `${differ[0]} and ${differ[1]}`
+          : `${ran.length} combinations of settings`;
     return [
       `the ${arm === 'without_tool' ? 'no-revert-test' : 'revert-test'} figures combine ${what}`,
     ];
   });
   if (parts.length === 0) return null;
   const said = parts.join('; ');
-  return `${said.charAt(0).toUpperCase()}${said.slice(1)}. Each headline carries its own count, and the report compares the combinations one at a time.`;
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}. Each headline carries its own count; the report compares them one at a time.`;
 }
