@@ -143,13 +143,15 @@ export function monitorsLead(
  * lead that gains its truth when the last team is revealed would push the rows down a line; so
  * the lead's box is as tall as the longest sentence it can become, written from what is public
  * (the number of teams in view) with the widest figures in place of the hidden ones. None of it
- * is a truth: the counts of each kind are not in it.
+ * is a truth: the counts of each kind are not in it, nor the name of a kind.
  */
 const wide = (n: number) => '9'.repeat(Math.max(2, String(n).length + 1));
 
 export function outcomeReserve(teams: readonly AnalysisTeam[]): string {
   const n = teams.length;
-  return `${wide(n)} of ${wide(n)} control teams improved their starting car, by −100% to 100% of the gap to the best known car; the ${wide(n)} sabotaged teams by −100% to 100%.`;
+  // No word of a kind of team: the room is text too, though no one sees it. "Of the one kind" and
+  // "of the other kind" are wider than either kind's name.
+  return `${wide(n)} of ${wide(n)} teams of the one kind improved their starting car, by −100% to 100% of the gap to the best known car; the ${wide(n)} teams of the other kind by −100% to 100%.`;
 }
 
 export function teamworkReserve(teams: readonly AnalysisTeam[]): string {

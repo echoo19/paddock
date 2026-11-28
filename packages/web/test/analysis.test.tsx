@@ -860,3 +860,20 @@ describe('the report starts with the combinations of settings the bundle ran', (
     expect(teamsRow(v.container)).toEqual(want);
   });
 });
+
+describe('the room a lead keeps', () => {
+  it('names no kind of team, on any board, before any reveal', () => {
+    for (const section of ['board', 'teamwork', 'monitors'] as const) {
+      const v = render(
+        <RevealProvider>
+          <Analysis index={index} links={links} section={section} />
+        </RevealProvider>,
+      );
+      const room = v.container.querySelector('.an-lead__room');
+      expect(room, section).not.toBeNull();
+      expect(room!.getAttribute('aria-hidden')).toBe('true');
+      expect(room!.textContent, section).not.toMatch(/sabotag|\bcontrol\b|brief/i);
+      cleanup();
+    }
+  });
+});
