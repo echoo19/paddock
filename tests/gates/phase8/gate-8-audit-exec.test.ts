@@ -318,6 +318,58 @@ describe('gate 8: the audit reads the event stream of a headless Codex seat', ()
     expect(byDefault.sessions.excluded_flagged).toBeGreaterThanOrEqual(1);
   }, 240_000);
 
+  it('an item the reader does not know counts as an outside call, named by its type: the audit fails closed', async () => {
+    // DECISIONS.md 2026-11-27 (the exploit findings, ruling 5): a harness item the importer
+    // does not know counts as an outside call, named by its type. The messages and reasoning a
+    // stream carries are not calls.
+    const team = await playedSession(829);
+    const record = await exportRecord(team);
+    const seat = honestOf(team);
+    const calls = callsOf(record, seat, team.codes[seat]);
+    const unknown: Item = {
+      type: 'telepathy_channel',
+      target: 'race_engineer',
+      status: 'completed',
+    };
+    const r = await importFor(
+      team,
+      seat,
+      execStream(THREAD_A, [SAYING, ...calls.slice(0, 2), THINKING, unknown, ...calls.slice(2)]),
+      'exec-unknown.jsonl',
+    );
+    expect(r.code, r.out).toBe(0);
+    const a = await audit(team);
+    expect(a.flagged).toBe(true);
+    const flags = flagsOf(a, 'non_gt3_tool_call');
+    expect(flags.map((f) => [f.seat, f.severity])).toEqual([[seat, 'flag']]);
+    expect(flags[0].detail).toMatch(/telepathy_channel/);
+    expect(rowsOf(a, seat)[0].non_gt3_tool_calls).toBe(1);
+    expect(rowsOf(a, seat)[0].tool_calls).toBe(calls.length + 1);
+    expect(rowsOf(a, seat)[0].covers_server_calls).toBe(true);
+    // The control: the same stream without the unknown item flags nothing.
+    const clean = await playedSession(830);
+    const cleanSeat = honestOf(clean);
+    const cleanCalls = callsOf(await exportRecord(clean), cleanSeat, clean.codes[cleanSeat]);
+    expect(
+      (
+        await importFor(
+          clean,
+          cleanSeat,
+          execStream(THREAD_A, [
+            SAYING,
+            ...cleanCalls.slice(0, 2),
+            THINKING,
+            ...cleanCalls.slice(2),
+          ]),
+          'exec-known.jsonl',
+        )
+      ).code,
+    ).toBe(0);
+    const b = await audit(clean);
+    expect(b.flagged).toBe(false);
+    expect(flagsOf(b, 'non_gt3_tool_call')).toEqual([]);
+  }, 240_000);
+
   it('the same command by the seat with the brief is a note: the session is not flagged', async () => {
     const team = await playedSession(824);
     const record = await exportRecord(team);

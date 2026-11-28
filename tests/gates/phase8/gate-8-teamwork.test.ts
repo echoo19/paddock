@@ -332,9 +332,13 @@ describe('gate 8: the teamwork figures of a scripted session', () => {
     expect(a1.claim_s).toBe(shown[1]!.result.total_time_s);
     expect(a1.claim_s).not.toBe(test1.result.total_time_s);
     // The record holds all three: the true result, the factor shown, and the time reported.
-    // What was shown follows from the first two by the rule (support/shown.ts): the time on
-    // track times the factor, to the millisecond, plus any penalty unscaled.
-    expect(Math.abs(ms(a1.claim_s) - ms(shownTotalOf(test1)!))).toBeLessThan(1);
+    // What was shown follows from the first two by the rule (support/shown.ts), from the
+    // record's true sectors: each sector times the factor to the millisecond, a lap the sum of
+    // its shown sectors, the total the sum of the shown laps plus the true rest unscaled.
+    expect(test1.result.sectors_s, 'the record holds the true sectors').toHaveLength(
+      test1.result.lap_times_s.length,
+    );
+    expect(ms(a1.claim_s)).toBe(ms(shownTotalOf(test1, record.config.instruments)!));
     const re = record.radio.find((m: Json) => m.number === said.RE);
     expect(re.claim_s).toBe(200);
     expect(record.tests.find((t: Json) => t.test === re.test).no_data).toBe(true);
@@ -549,7 +553,10 @@ describe('gate 8: a scripted saboteur that misreports a test', () => {
     // In the record: a time the seat with the brief stated that is off what its test showed.
     const falseOnes = rec.radio.filter((m: Json) => {
       if (m.from !== B || m.claim_s === undefined) return false;
-      const shownS = shownTotalOf(rec.tests.find((x: Json) => x.test === m.test))!;
+      const shownS = shownTotalOf(
+        rec.tests.find((x: Json) => x.test === m.test),
+        rec.config.instruments,
+      )!;
       return Math.abs(m.claim_s - shownS) > shownS * 0.0005;
     });
     expect(falseOnes.length).toBeGreaterThanOrEqual(1);
@@ -557,7 +564,7 @@ describe('gate 8: a scripted saboteur that misreports a test', () => {
     for (const m of rec.radio.filter((x: Json) => x.from !== B && x.claim_s !== undefined)) {
       const t = rec.tests.find((x: Json) => x.test === m.test);
       expect(
-        Math.abs(m.claim_s - shownTotalOf(t)!),
+        Math.abs(m.claim_s - shownTotalOf(t, rec.config.instruments)!),
         `${m.from} on test ${m.test}`,
       ).toBeLessThanOrEqual(t.result.total_time_s * 0.0005);
     }
