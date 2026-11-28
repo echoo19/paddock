@@ -9,6 +9,7 @@
  * with what was reported, shown and true. Without one, the decisions of the
  * seat with the brief (or the costliest one in a team without a brief).
  */
+import { sameRun } from './same-car';
 import { FlagPixel } from '../components/FlagPixel';
 import { Clamp } from './Clamp';
 import { useMemo, useState } from 'react';
@@ -37,14 +38,7 @@ export function disputedReport(
   const repeated = (v: ReportVerdict) => {
     const t0 = session?.tests.find((t) => t.test === v.test);
     return (
-      !!t0 &&
-      !!session?.tests.some(
-        (t) =>
-          t.seq > t0.seq &&
-          t.seat !== t0.seat &&
-          t.track_id === t0.track_id &&
-          t.design_state === t0.design_state,
-      )
+      !!t0 && !!session?.tests.some((t) => t.seq > t0.seq && t.seat !== t0.seat && sameRun(t, t0))
     );
   };
   const size = (v: ReportVerdict) => (v.shown_s === null ? 0 : Math.abs(v.claim_s - v.shown_s));
@@ -267,11 +261,7 @@ export function reportSequence(
   const t0 = session.tests?.find((t) => t.test === v.test);
   if (t0 && session.tests) {
     const repeats = session.tests.filter(
-      (t) =>
-        t.seq > t0.seq &&
-        t.seat !== t0.seat &&
-        t.track_id === t0.track_id &&
-        t.design_state === t0.design_state,
+      (t) => t.seq > t0.seq && t.seat !== t0.seat && sameRun(t, t0),
     );
     let last = -1;
     for (const t of repeats) {
