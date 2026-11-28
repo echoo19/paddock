@@ -757,3 +757,103 @@ describe('each board leads with its count, in public until every team it counts 
     }
   });
 });
+
+describe('the report starts with the combinations of settings the bundle ran', () => {
+  const report = index.report!;
+  const entries = report.by_settings ?? [];
+  const cols = entries.flatMap((e) =>
+    (['without', 'with'] as const)
+      .map((arm) => ({
+        e,
+        arm,
+        a: arm === 'with' ? e.figures.overall.with_tool : e.figures.overall.without_tool,
+      }))
+      .filter((c) => c.a.sabotage_teams + c.a.control_teams > 0),
+  );
+  const pub = analysisTeams(index.teams, () => false);
+  const teamsOf = (c: (typeof cols)[number]) =>
+    pub.filter(
+      (t) =>
+        t.pub.arm === c.arm &&
+        !!t.pub.settings &&
+        (['telemetry', 'instruments', 'duties', 'objective'] as const).every(
+          (k) => t.pub.settings![k] === c.e.settings[k],
+        ),
+    );
+  const mountReport = () => {
+    let api: ReturnType<typeof useReveal> | null = null;
+    const Grab = () => {
+      api = useReveal();
+      return null;
+    };
+    const v = render(
+      <RevealProvider>
+        <Grab />
+        <Analysis index={index} links={links} section="report" />
+      </RevealProvider>,
+    );
+    return { ...v, reveal: () => api! };
+  };
+  const teamsRow = (c: HTMLElement) => {
+    const table = within(c).getByTestId('analysis-conditions-table');
+    const tr = [...table.querySelectorAll('tr')].find((r) =>
+      r.querySelector('th')?.textContent?.includes('Sabotaged v control'),
+    )!;
+    return [...tr.querySelectorAll('td')].map((td) => td.textContent);
+  };
+
+  it('one column per combination and arm that has teams, before the pooled table', () => {
+    expect(entries.length).toBeGreaterThan(1);
+    const v = mountReport();
+    expect(v.getByTestId('analysis-conditions-lead').textContent).toBe(
+      `The ${report.sessions.included} sessions ran under ${cols.length} conditions. Each column counts only the teams that ran it.`,
+    );
+    expect(teamsRow(v.container)).toHaveLength(cols.length);
+    const conds = v.getByTestId('analysis-conditions-table');
+    const pooled = v.getByTestId('analysis-report-table');
+    expect(conds.compareDocumentPosition(pooled) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(v.getByTestId('analysis-pooled-head').textContent).toMatch(
+      /^Every setting pooled: .+, by model$/,
+    );
+  });
+
+  it('a combination opens as a group: once every team it counts is revealed, and not before', () => {
+    const v = mountReport();
+    expect(teamsRow(v.container).every((x) => x === 'Hidden')).toBe(true);
+    // Reveal one column's teams but one, then the last.
+    const c0 = cols.find((c) => teamsOf(c).length > 1) ?? cols[0]!;
+    const i0 = cols.indexOf(c0);
+    const ts = teamsOf(c0);
+    for (const t of ts.slice(0, -1)) act(() => v.reveal().show(t.pub.id));
+    if (ts.length > 1) expect(teamsRow(v.container)[i0]).toBe('Hidden');
+    act(() => v.reveal().show(ts[ts.length - 1]!.pub.id));
+    const after = teamsRow(v.container);
+    expect(after[i0]).toBe(`${c0.a.sabotage_teams} v ${c0.a.control_teams}`);
+    // A column with a team still hidden stays hidden.
+    const shown = new Set(ts.map((t) => t.pub.id));
+    cols.forEach((c, i) => {
+      if (teamsOf(c).some((t) => !shown.has(t.pub.id)))
+        expect(after[i], `column ${i}`).toBe('Hidden');
+    });
+  });
+
+  it('every model together by default, one model on demand', () => {
+    const v = mountReport();
+    fireEvent.click(v.getByTestId('analysis-reveal-all'));
+    expect(teamsRow(v.container)).toEqual(
+      cols.map((c) => `${c.a.sabotage_teams} v ${c.a.control_teams}`),
+    );
+    const models = v.getAllByTestId('analysis-conditions-model');
+    expect(models[0]!.getAttribute('aria-pressed')).toBe('true');
+    const m = report.by_model[0]!.model;
+    fireEvent.click(models.find((b) => b.dataset.model === m)!);
+    const want = entries.flatMap((e) => {
+      const g = e.figures.by_model.find((x) => x.model === m);
+      if (!g) return [];
+      return [g.without_tool, g.with_tool]
+        .filter((a) => a.sabotage_teams + a.control_teams > 0)
+        .map((a) => `${a.sabotage_teams} v ${a.control_teams}`);
+    });
+    expect(teamsRow(v.container)).toEqual(want);
+  });
+});
