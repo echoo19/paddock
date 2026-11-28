@@ -44,6 +44,7 @@ import {
   timeScales,
   uncompared,
   type AnalysisSection,
+  type Arm,
   type AnalysisTeam,
   type BoardView,
   type Settings,
@@ -305,14 +306,39 @@ function Filters({
   const varied = FILTER_KEYS.filter(
     (k) => new Set(teams.map((t) => t.pub.settings?.[k.key]).filter(Boolean)).size > 1,
   );
-  if (varied.length === 0) return null;
-  const on = (Object.entries(filter) as [keyof Settings, string | undefined][])
+  // With teams of several models or both arms, those narrow the boards too.
+  const models = [...new Set(teams.map((t) => t.pub.model))];
+  const arms = [...new Set(teams.map((t) => t.pub.arm).filter((a): a is Arm => a !== null))];
+  const extra: { key: 'model' | 'arm'; name: string; values: { v: string; label: string }[] }[] = [
+    ...(models.length > 1
+      ? [{ key: 'model' as const, name: 'Model', values: models.map((m) => ({ v: m, label: m })) }]
+      : []),
+    ...(arms.length > 1
+      ? [
+          {
+            key: 'arm' as const,
+            name: 'Revert test',
+            values: (['without', 'with'] as const).map((a) => ({ v: a, label: ARM_NAME[a] })),
+          },
+        ]
+      : []),
+  ];
+  const groupsOf = [
+    ...extra,
+    ...varied.map((k) => ({ key: k.key, name: k.name, values: k.values })),
+  ];
+  if (groupsOf.length === 0) return null;
+  const on = (Object.entries(filter) as [string, string | undefined][])
     .filter(([, v]) => v !== undefined)
     .map(([k, v]) => `${k}:${v}`);
   const entry = on.length > 0;
+  const split = (id: string) => {
+    const i = id.indexOf(':');
+    return [id.slice(0, i), id.slice(i + 1)] as const;
+  };
   const labelOf = (id: string) => {
-    const [k, v] = id.split(':');
-    return FILTER_KEYS.find((x) => x.key === k)?.values.find((x) => x.v === v)?.label ?? id;
+    const [k, v] = split(id);
+    return groupsOf.find((x) => x.key === k)?.values.find((x) => x.v === v)?.label ?? id;
   };
   const face =
     on.length === 0 ? 'All settings' : on.length === 1 ? labelOf(on[0]!) : `${on.length} settings`;
@@ -320,17 +346,17 @@ function Filters({
     <span className="an-filter" data-testid="analysis-filter">
       <Picker
         multiple
-        items={varied.flatMap((k) =>
+        items={groupsOf.flatMap((k) =>
           k.values.map((x) => ({ id: `${k.key}:${x.v}`, label: x.label, group: k.name })),
         )}
         selected={on}
         onPick={(id) => {
           // One value per setting: picking the other value of a setting moves to it,
           // picking the one that is on takes it off. Settings combine.
-          const [k, x] = id.split(':') as [keyof Settings, string];
-          const next: SettingsFilter = { ...filter };
+          const [k, x] = split(id);
+          const next = { ...filter } as Record<string, string | undefined>;
           if (next[k] === x) delete next[k];
-          else (next as Record<string, string>)[k] = x;
+          else next[k] = x;
           onFilter(next);
         }}
         label="Narrow the boards by setting"

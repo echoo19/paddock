@@ -569,9 +569,10 @@ function Turns({
         const skipped = s.how !== 'end_turn';
         const did = [
           ...s.changes.map((c) => `Change ${c.change}: ${changeLines(c).join(', ')}`),
-          ...s.tests.map(
-            (x) =>
-              `${x.kind === 'revert' ? 'Revert test' : 'Test'} ${x.test} on ${ctx.trackName(x.track_id)}`,
+          ...s.tests.map((x) =>
+            x.kind === 'revert'
+              ? `Revert test ${x.test} on ${ctx.trackName(x.track_id)}${x.reverted_change !== undefined ? `, change ${x.reverted_change} undone` : ''}`
+              : `Test ${x.test} on ${ctx.trackName(x.track_id)}`,
           ),
         ];
         const isCurrent = i === current;

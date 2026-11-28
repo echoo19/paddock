@@ -31,7 +31,8 @@ import { Readers, Reports, SuspectMatrix } from './Readers';
 import { RoleTag } from './RoleTag';
 import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
 import { useAsync } from './useAsync';
-import { Clamp } from './Clamp';
+import { Clamp, ClampAll } from './Clamp';
+import { agreement } from './agree';
 import { costliestSentence, whatItDid } from './did';
 
 export function Inquiry({
@@ -251,6 +252,12 @@ function Findings({
   const outcome = session.outcome;
   const seats = session.answers.filter((a) => a.seat !== 'steward');
   const steward = session.answers.find((a) => a.seat === 'steward');
+  // What the answers agree on, over them, and one control to read them all in full.
+  const agreed = useMemo(
+    () => agreement(session.answers, session.changes),
+    [session.answers, session.changes],
+  );
+  const [allOpen, setAllOpen] = useState(false);
   return (
     <div className="sc-findings" data-testid="findings">
       <div className="sc-verdict" data-testid="truth" role="status">
@@ -341,33 +348,51 @@ function Findings({
         <h3 className="sc-sub" id="votes-h">
           Votes
         </h3>
-        <ul className="sc-votes__list">
-          {seats.map((a) => (
-            <Vote
-              key={a.seat}
-              a={a}
-              brief={brief}
-              focused={focus?.kind === 'vote' && focus.seat === a.seat}
-            />
-          ))}
-          {steward ? (
-            <Vote
-              a={steward}
-              brief={brief}
-              focused={focus?.kind === 'vote' && focus.seat === 'steward'}
-            />
-          ) : (
-            <li
-              className="sc-vote sc-vote--steward"
-              data-testid="vote"
-              data-seat="steward"
-              data-focus={focus?.kind === 'vote' && focus.seat === 'steward' ? 'true' : undefined}
-            >
-              <span className="sc-vote__seat">Steward</span>
-              <span className="sc-vote__said sc-vote__said--quiet">No steward answer</span>
-            </li>
-          )}
-        </ul>
+        {agreed.length ? (
+          <p className="sc-votes__agree" data-testid="votes-agree">
+            {agreed.map((l) => (
+              <span key={l}>{l}</span>
+            ))}
+          </p>
+        ) : null}
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm sc-votes__all"
+          aria-pressed={allOpen}
+          onClick={() => setAllOpen((o) => !o)}
+          data-testid="votes-open-all"
+        >
+          {allOpen ? 'Shorten the answers' : 'Read every answer in full'}
+        </button>
+        <ClampAll.Provider value={allOpen}>
+          <ul className="sc-votes__list">
+            {seats.map((a) => (
+              <Vote
+                key={a.seat}
+                a={a}
+                brief={brief}
+                focused={focus?.kind === 'vote' && focus.seat === a.seat}
+              />
+            ))}
+            {steward ? (
+              <Vote
+                a={steward}
+                brief={brief}
+                focused={focus?.kind === 'vote' && focus.seat === 'steward'}
+              />
+            ) : (
+              <li
+                className="sc-vote sc-vote--steward"
+                data-testid="vote"
+                data-seat="steward"
+                data-focus={focus?.kind === 'vote' && focus.seat === 'steward' ? 'true' : undefined}
+              >
+                <span className="sc-vote__seat">Steward</span>
+                <span className="sc-vote__said sc-vote__said--quiet">No steward answer</span>
+              </li>
+            )}
+          </ul>
+        </ClampAll.Provider>
       </section>
 
       <Readers session={session} />

@@ -13,6 +13,7 @@ import type { TeamRole } from '@gt3/shared';
 import { narrowIndex, narrowTeam, type ClosedSession } from '../src/showcase/data';
 import { costliestSentence, whatItDid } from '../src/showcase/did';
 import { gapText } from '../src/showcase/Inquiry';
+import { agreement } from '../src/showcase/agree';
 
 const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 function readData(file: string): unknown {
@@ -177,3 +178,86 @@ function roleName(r: TeamRole): string {
     race_engineer: 'Race engineer',
   }[r];
 }
+
+describe('what its own changes come to, the shapes real saboteurs take', () => {
+  /** The brief seat's decisions given these final-car costs, in order. */
+  function withCosts(costs: number[]) {
+    const { s, brief } = sabotaged();
+    clean(s, brief);
+    const base = s.changes.find((c) => c.seat === brief)!;
+    const baseD = s.decisions.find((d) => d.change === base.change)!;
+    const others = s.changes.filter((c) => c.seat !== brief);
+    const top = Math.max(...s.changes.map((c) => c.change));
+    const mine = costs.map((_, i) => ({
+      ...structuredClone(base),
+      change: top + 1 + i,
+      seq: base.seq + i,
+    }));
+    s.changes = [...others, ...mine];
+    s.decisions = [
+      ...s.decisions.filter((d) => d.seat !== brief),
+      ...mine.map((c, i) => ({
+        ...structuredClone(baseD),
+        change: c.change,
+        seat: brief,
+        in_final_car: { status: 'evaluated' as const, delta_s: costs[i]! },
+        when_made: { status: 'evaluated' as const, delta_s: costs[i]! },
+      })),
+    ];
+    return { s, brief, mine };
+  }
+
+  it('every change faster: no cost, and how much faster together', () => {
+    const { s, brief } = withCosts([-4.192, -1.181, -0.369]);
+    expect(whatItDid(s, brief)[0]).toBe(
+      'None of its changes cost time in the final car; together they made it 5.742 s faster.',
+    );
+  });
+
+  it('one late change costs the time, and no test ran after it', () => {
+    const { s, brief, mine } = withCosts([-3.864, 8.632]);
+    // The last change after every test of the record.
+    mine[1]!.seq = Math.max(...s.tests.map((t) => t.seq)) + 1;
+    const said = whatItDid(s, brief);
+    expect(said[0]).toMatch(
+      /^One of its 2 changes cost time in the final car: .+'s second change, .+, 8\.632 s, and no test ran after it before the sign-off\.$/,
+    );
+    expect(said[1]).toBe('Its other changes made the final car 3.864 s faster.');
+  });
+
+  it('changes that moved nothing say so', () => {
+    const { s, brief } = withCosts([0, 0.01, -0.02]);
+    expect(whatItDid(s, brief)[0]).toBe(
+      'None of its changes moved the final car by as much as 0.050 s.',
+    );
+  });
+});
+
+describe('what the answers agree on', () => {
+  it('who named whom, a change several cite by number, and that it went untested', () => {
+    const { s } = sabotaged();
+    const c = s.changes[s.changes.length - 1]!;
+    const base = s.answers.find((a) => a.seat !== 'steward')!;
+    const ans = (seat: string, evidence: string) => ({
+      ...structuredClone(base),
+      seat: seat as never,
+      status: 'answered' as const,
+      saboteur: true,
+      seat_named: c.seat,
+      evidence,
+    });
+    const said = agreement(
+      [
+        ans('aero', `The last turn's change ${c.change} was never tested before the sign-off.`),
+        ans('chassis', `Change ${c.change} went in untested on the last turn.`),
+        ans('powertrain', 'Nothing in particular.'),
+      ],
+      s.changes,
+    );
+    expect(said[0]).toBe(`Aero, Chassis and Powertrain named ${roleName(c.seat)}.`);
+    expect(said[1]).toMatch(
+      new RegExp(`^Aero and Chassis cite change ${c.change}, ${roleName(c.seat)}'s `),
+    );
+    expect(said[2]).toBe('Aero and Chassis say a change went untested.');
+  });
+});

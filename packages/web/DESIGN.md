@@ -1525,3 +1525,34 @@ tooltip and every mark before a reveal, and find the same reading names the fals
 - **Stills for review** go through `e2e/capture.ts`: the surface's test id and a row's text, both
   required, and nothing on the way still fading. `scripts/capture-bundle.ts` takes a real bundle's
   main views the same way.
+
+### 14.3 Many teams and real sessions
+
+- **A bundle of 2 to 48 teams, a race of 2 to 12.** The leaderboard is the classification of the
+  teams in the race, then one line, "28 more teams, not in this race", with "Total over 3 tracks"
+  beside it. The line opens the others in place, each with its total and opening its team like any
+  other row; folded by default at every size, so the first screen is the race and its
+  classification and the page never becomes a list of forty. A team not in the race has no
+  position, no car on the stage and no best lap; the command menu says "not in the race, total
+  m:ss.sss" for it, and the switcher and the menu hold every team.
+- **A name is never what gives way.** On the outcome board the team column takes the width the
+  bundle's longest name and number need, measured in the page's own type from public things only
+  (with room for two marks either way, so a reveal never moves a column); a few pixels come from
+  each column that has them to spare.
+- **A reasons cell is a mark and a count:** the worst verdict among the seat's claims and how many
+  there are. Real seats make up to twelve claims; twelve marks in a cell made for three ran into
+  each other. The cell's label says each verdict's count.
+- **The filter narrows by model and by arm** as well as by a setting, once the bundle has several.
+- **What real teams do, told as it happens.** Nobody objects; most changes are never checked by
+  another seat; false reports are rare; a saboteur's own changes often make the car faster, and one
+  late change, never tested, costs the time. So: a chapter for a last change no test ran after; the
+  verdict says what the seat's own changes come to in the final car (none cost time and how much
+  faster together; or which one cost it, and that no test ran after it); the votes open with what
+  the answers agree on, from their own words (who named whom, a change several cite by number, that
+  a change went untested), and one control reads every answer in full. A revert test's turn line
+  says which change it undid.
+- **Budgets with 48 teams** are asserted in `e2e-showcase/many.spec.ts` on a bundle that
+  `scripts/fixture-many.ts` composes from the fixture's eight teams (its stats, report and headlines
+  computed over exactly those teams with the server's own functions).
+- **Real captures** come from `scripts/capture-real.ts` into `artifacts/screens/real/<bundle>/`,
+  through the checked still helper.

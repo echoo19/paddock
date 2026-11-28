@@ -436,7 +436,8 @@
 
 .bd-team {
   display: inline-flex;
-  flex: 1 1 auto;
+  /* The name is the row's identity: it never gives way. The table makes the room. */
+  flex: none;
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
@@ -459,8 +460,6 @@
 }
 
 .bd-team__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -685,6 +684,16 @@
 }
 
 .bd-claims .verdict {
+  display: inline-flex;
+}
+
+.bd-claimsum {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.bd-claimsum .verdict {
   display: inline-flex;
 }
 

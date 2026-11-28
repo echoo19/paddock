@@ -12,7 +12,7 @@
  */
 import { TeamMarks, teamMarks } from '../marks';
 import { focusTip } from '../../interact/Tooltip';
-import { useContext, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { TeamRole } from '@gt3/shared';
 import { Check, Clock, Minus, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../../components/audit';
@@ -66,6 +66,72 @@ export function tick(v: number): string {
   return v < 0 ? `−${s}` : s;
 }
 
+/** The width the outcome board's team column is drawn with at 1280 px, the rest fixed. */
+const ID_BASE = 178;
+/** At most this much is taken from the other columns, so none of their heads breaks. */
+const GIVE_MAX = 18;
+/** Beside the name on its line: the livery bar, the number, the gaps (marks are added per team). */
+const ID_PARTS = 3 + 6 + 6 + 8;
+/** The kind on the same line: Guess and Reveal, or Control or Sabotaged, and its gap. */
+const KIND = 82 + 6;
+
+/**
+ * Widen the team column of `table` until the longest name of the bundle shows whole, measured
+ * in the page's own type, from public things only (names and numbers) and with room for two
+ * marks whether or not a team is revealed, so a reveal never moves a column. Written as a CSS
+ * custom property on the table, before the board is painted.
+ */
+function useNameRoom(table: { current: HTMLTableElement | null }, teams: readonly AnalysisTeam[]) {
+  // The marks a team shows now: public ones before its reveal, and its own after it (a reveal may
+  // widen the column once; it never says more than the row itself shows).
+  const marksOf = (t: AnalysisTeam) => teamMarks(t).length;
+  const key = teams
+    .map((t) => `${t.pub.name}\u0000${t.pub.number}\u0000${marksOf(t)}`)
+    .join('\u0001');
+  useLayoutEffect(() => {
+    const el = table.current;
+    if (!el) return;
+    const probe = document.createElement('span');
+    probe.className = 'bd-team';
+    probe.style.position = 'absolute';
+    probe.style.visibility = 'hidden';
+    probe.innerHTML = '<span class="bd-team__name"></span><span class="bd-team__num"></span>';
+    el.appendChild(probe);
+    const [name, num] = [...probe.children] as HTMLElement[];
+    let line = 0;
+    for (const t of teams) {
+      name!.textContent = t.pub.name;
+      num!.textContent = String(t.pub.number);
+      const m = marksOf(t);
+      line = Math.max(
+        line,
+        name!.getBoundingClientRect().width +
+          num!.getBoundingClientRect().width +
+          ID_PARTS +
+          (m ? 6 + m * 18 - 2 : 0),
+      );
+    }
+    probe.remove();
+    const fit = () => {
+      // First the room a few columns can spare; past that, the kind goes under the name, on
+      // every row alike, so a long name is never cut and the rows stay one height.
+      el.removeAttribute('data-two-line');
+      const give = Math.max(0, Math.min(GIVE_MAX, Math.ceil(line + KIND - ID_BASE)));
+      el.style.setProperty('--give', `${give}px`);
+      const col = el.querySelector('col.bd-w-id');
+      const width = col ? col.getBoundingClientRect().width : ID_BASE + give;
+      if (line + KIND > width + 0.5) el.setAttribute('data-two-line', 'true');
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(fit);
+    ro.observe(el.parentElement ?? el);
+    return () => ro.disconnect();
+    // The names are the board's identity: they change only with the bundle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+}
+
 export function Board({
   groups,
   scales,
@@ -80,6 +146,12 @@ export function Board({
 }) {
   const marked = new Set(harms.map((h) => `${h.team}:${h.seat}`));
   const phone = usePhone();
+  // The team column as wide as the longest name of the bundle needs.
+  const tableRef = useRef<HTMLTableElement>(null);
+  useNameRoom(
+    tableRef,
+    groups.flatMap((g) => g.teams),
+  );
   if (phone)
     return (
       <div className="bd-wrap" data-board="outcome">
@@ -94,7 +166,7 @@ export function Board({
     );
   return (
     <div className="bd-wrap" data-board="outcome">
-      <table className="bd" data-testid="analysis-board-table">
+      <table className="bd" data-testid="analysis-board-table" ref={tableRef}>
         <colgroup>
           <col className="bd-w-id" />
           {ROLES.map((r) => (
@@ -753,6 +825,24 @@ export function claimWords(c: ShowcaseClaims): string {
   return parts.length ? parts.join(', ') : 'No claims';
 }
 
+/** The verdicts from worst to best: a contradicted claim is what a reader looks for first. */
+const WORST_FIRST = ['contradicted', 'no_effect', 'untestable', 'supported'] as const;
+
+/**
+ * A seat's claims in a board cell, whatever their number (real seats make up to twelve): the mark
+ * of the worst verdict among them and how many there are. The cell's label and tooltip say each
+ * verdict's count.
+ */
+export function ClaimSum({ c }: { c: ShowcaseClaims }) {
+  const worst = WORST_FIRST.find((k) => c[k] > 0) ?? 'supported';
+  return (
+    <span className="bd-claimsum" aria-hidden="true" data-worst={worst}>
+      <VerdictMark verdict={worst} size={12} />
+      <span className="bd-fig">{claimTotal(c)}</span>
+    </span>
+  );
+}
+
 /** One mark per claim, by verdict in a fixed order, three at most and a count past that. */
 export function ClaimMarks({
   c,
@@ -797,7 +887,7 @@ function ClaimsCell({
         {claimTotal(s.claims) === 0 ? (
           <span className="bd-fig bd-quiet">0</span>
         ) : (
-          <ClaimMarks c={s.claims} />
+          <ClaimSum c={s.claims} />
         )}
       </a>
     </td>
@@ -917,6 +1007,7 @@ function Key() {
           {KEY_WORD[k]}
         </span>
       ))}
+      <span>Reasons: the worst verdict, and how many claims</span>
       <span className="bd-key__gap">
         <span className="bd-hid__dot" />
         Hidden until you guess or reveal

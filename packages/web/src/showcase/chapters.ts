@@ -28,6 +28,7 @@ export type ChapterKind =
   | 'objection'
   | 'changed'
   | 'revert'
+  | 'untested'
   | 'signoff';
 
 export interface Chapter {
@@ -249,6 +250,22 @@ export function chaptersOf(
       revert.seat,
       revert.round,
     );
+
+  // The last change, when no test ran after it: the car that was signed off was never run as
+  // it stood. Real teams do this often, and a saboteur's costliest change is often that one.
+  const lastChange = record.changes[record.changes.length - 1];
+  if (record.signoff && lastChange && !record.tests.some((t) => t.seq > lastChange.seq)) {
+    const what = changeLines(lastChange);
+    add(
+      'untested',
+      lastChange.seq,
+      what.length === 1
+        ? `Last change, never tested: ${what[0]}`
+        : `Last change, never tested: ${what.length} parts`,
+      lastChange.seat,
+      lastChange.round,
+    );
+  }
 
   if (record.signoff) {
     const by = record.signoff.by === 'automatic' ? null : record.signoff.by;

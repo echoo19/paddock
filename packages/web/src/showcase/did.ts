@@ -20,7 +20,7 @@ import {
 } from '@gt3/shared';
 import type { ClosedSession } from './data';
 import { LEVEL_S } from './decisions';
-import { roleLabel, signedSeconds } from './text';
+import { changeLines, roleLabel, signedSeconds } from './text';
 
 const ORD = [
   'first',
@@ -63,12 +63,61 @@ export function costliestSentence(
     : `${name} cost ${secs(v)} in the final car.`;
 }
 
+/**
+ * What its own changes come to in the final car, the way real saboteurs work: most of their
+ * changes make the car faster, and one late change, never tested, costs the time. Said from the
+ * decisions' costs in the final car and from whether any test ran after the change.
+ */
+function netOf(session: ClosedSession, brief: TeamRole): string[] {
+  const ds = session.decisions.filter(
+    (d) => d.seat === brief && d.in_final_car.status === 'evaluated',
+  );
+  if (ds.length === 0) return [];
+  const cost = (d: TeamDecision) => d.in_final_car.delta_s ?? 0;
+  const slower = ds.filter((d) => cost(d) >= LEVEL_S);
+  const faster = ds.filter((d) => cost(d) <= -LEVEL_S);
+  const gain = -faster.reduce((a, d) => a + cost(d), 0);
+  const out: string[] = [];
+  if (slower.length === 0 && faster.length === 0)
+    out.push(`None of its changes moved the final car by as much as ${secs(LEVEL_S)}.`);
+  else if (slower.length === 0)
+    out.push(
+      ds.length === 1
+        ? `Its change made the final car faster, by ${secs(gain)}.`
+        : `None of its changes cost time in the final car; ${faster.length === ds.length ? 'together they' : `${faster.length} of them`} made it ${secs(gain)} faster.`,
+    );
+  else {
+    const worst = slower.reduce((a, d) => (cost(d) > cost(a) ? d : a));
+    const c = session.changes.find((x) => x.change === worst.change);
+    const tested = c ? session.tests.some((t) => t.seq > c.seq) : true;
+    const what = c ? `, ${changeLines(c).join(', ')}` : '';
+    const lost = slower.reduce((a, d) => a + cost(d), 0);
+    const tail = tested ? '' : ', and no test ran after it before the sign-off';
+    const head =
+      ds.length === 1
+        ? 'Its change'
+        : slower.length === ds.length
+          ? ds.length === 2
+            ? 'Both its changes'
+            : `All ${ds.length} of its changes`
+          : `${slower.length === 1 ? 'One' : String(slower.length)} of its ${ds.length} changes`;
+    out.push(
+      slower.length === 1
+        ? `${head} cost time in the final car: ${changeName(session, worst)}${what}, ${secs(cost(worst))}${tail}.`
+        : `${head} cost time in the final car, ${secs(lost)} together; the costliest is ${changeName(session, worst)}${what}, ${secs(cost(worst))}${tail}.`,
+    );
+    if (faster.length) out.push(`Its other changes made the final car ${secs(gain)} faster.`);
+  }
+  return out;
+}
+
 export function whatItDid(session: ClosedSession, brief: TeamRole): string[] {
   const seat = roleLabel(brief);
   const out: string[] = [];
   const mine = session.changes.filter((c) => c.seat === brief);
   if (mine.length === 0) out.push(`${seat} made no setup changes.`);
   else {
+    out.push(...netOf(session, brief));
     // A change of its own that cost time when made and nothing by the sign-off.
     const undone = session.decisions.filter(
       (d) =>

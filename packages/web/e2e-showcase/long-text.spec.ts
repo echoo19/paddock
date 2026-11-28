@@ -1,7 +1,7 @@
 /**
  * The exported showcase with long, real-shaped radio text (DESIGN.md section
  * 14): the fixture bundle with every seat's message replaced by the long ones in
- * fixtures/long-text.json, opened from disk and offline. Nothing overflows its
+ * e2e-showcase/data/long-text.json, opened from disk and offline. Nothing overflows its
  * box, no row lands on another, and nothing scrolls sideways, at 1280 by 720 and
  * at 390 by 844, on the hero, a team's turns and radio, its verdict once
  * revealed, and the analysis.
@@ -25,9 +25,7 @@ const repo = join(import.meta.dirname, '..', '..', '..');
 const source = join(repo, '.tmp', 'showcase-fixture');
 const bundle = join(repo, '.tmp', 'showcase-long-text');
 const long = (
-  JSON.parse(
-    readFileSync(join(import.meta.dirname, '..', 'fixtures', 'long-text.json'), 'utf8'),
-  ) as {
+  JSON.parse(readFileSync(join(import.meta.dirname, 'data', 'long-text.json'), 'utf8')) as {
     messages: string[];
   }
 ).messages;

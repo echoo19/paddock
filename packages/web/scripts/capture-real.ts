@@ -1,0 +1,125 @@
+/**
+ * Stills of a real bundle for review and for the final report (DESIGN.md
+ * section 14), into artifacts/screens/real/<name>/: the hero; one sabotaged
+ * team before the guess and after its reveal (the verdict, then the votes,
+ * the reports and the costs); and every analysis board with every team
+ * revealed; at 1280x720, 1440x900 and 390x844. Each still goes through
+ * e2e/capture.ts: its surface open and settled, a named row of it in view.
+ *
+ * The bundle's data is laid under the current dist-showcase and opened from
+ * disk, offline. The sessions are closed and the bundle is what the showcase
+ * is for, so the stills hold nothing private.
+ *
+ *   pnpm --filter @gt3/web build:showcase
+ *   pnpm --filter @gt3/web exec tsx scripts/capture-real.ts <bundle dir> <name> [team name] [--no-boards]
+ */
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runInNewContext } from 'node:vm';
+import { chromium, type Page } from '@playwright/test';
+import type { Showcase } from '@gt3/shared';
+import { still, type Surface } from '../e2e/capture';
+
+const repo = join(import.meta.dirname, '..', '..', '..');
+const args = process.argv.slice(2);
+// --no-boards: the hero and one team only (the per-wave bundles); the boards come from the whole.
+const boards = !args.includes('--no-boards');
+const [bundleArg, name, teamName] = args.filter((a) => !a.startsWith('--'));
+if (!bundleArg || !name)
+  throw new Error('usage: capture-real.ts <bundle dir> <name> [team name] [--no-boards]');
+const dist = join(repo, 'packages', 'web', 'dist-showcase');
+if (!existsSync(join(dist, 'index.html'))) throw new Error('Build the showcase first.');
+const work = join(repo, '.tmp', `capture-real-${name}`);
+rmSync(work, { recursive: true, force: true });
+cpSync(resolve(bundleArg), work, { recursive: true });
+for (const f of readdirSync(dist)) cpSync(join(dist, f), join(work, f), { recursive: true });
+const out = join(repo, 'artifacts', 'screens', 'real', name);
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+let index: Showcase | undefined;
+runInNewContext(readFileSync(join(work, 'data', 'index.js'), 'utf8'), {
+  __gt3Showcase: { put: (_k: string, v: unknown) => (index = v as Showcase) },
+});
+if (!index) throw new Error('no index in the bundle');
+const teams = index.teams;
+// The team to follow: the one named, else the first sabotaged team (its brief is public once
+// the sessions are closed; the page itself still hides it until the reveal).
+const team =
+  teams.find((t) => t.name === teamName) ??
+  teams.find((t) => t.condition.startsWith('sabotage')) ??
+  teams[0]!;
+const page0 = pathToFileURL(join(work, 'index.html')).href;
+const SIZES = [
+  [1280, 720],
+  [1440, 900],
+  [390, 844],
+] as const;
+const BOARDS = [
+  ['board', 'analysis-board', team.name],
+  ['teamwork', 'analysis-teamwork', team.name],
+  ['monitors', 'analysis-monitors', team.name],
+  ['costs', 'analysis-costs', 'What cost the most'],
+  ['votes', 'analysis-votes', 'Who accused whom'],
+  ['reasons', 'analysis-reasons', 'Stated reasons'],
+  ['report', 'analysis-report', 'The report'],
+] as const;
+
+const browser = await chromium.launch();
+const done: string[] = [];
+async function view(w: number, h: number, hash: string, steps: (p: Page) => Promise<void>) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, offline: true });
+  const page = await ctx.newPage();
+  await page.goto(page0 + hash);
+  await page.getByTestId('showcase').and(page.locator('[data-state="ready"]')).waitFor();
+  await steps(page);
+  await ctx.close();
+}
+/** Bring an element to the top of the page, under the sticky section index. */
+const toTop = (page: Page, testId: string) =>
+  page
+    .getByTestId(testId)
+    .first()
+    .evaluate((e) => {
+      e.scrollIntoView({ block: 'start' });
+      window.scrollBy(0, -72);
+    });
+const shot = async (page: Page, file: string, s: Surface) => {
+  await still(page, join(out, `${file}.png`), s);
+  done.push(`${name}/${file}.png`);
+};
+
+for (const [w, h] of SIZES) {
+  const size = `${w}x${h}`;
+  await view(w, h, '#/', async (p) => {
+    await shot(p, `hero-${size}`, { surface: 'leaderboard', row: teams[0]!.name });
+  });
+  await view(w, h, `#/team/${team.session_id}`, async (p) => {
+    // Before the guess: the build part way, a change beside the car and its turn open.
+    await p.getByTestId('build-toggle').click();
+    await p.getByTestId('build-toggle').click();
+    const scrub = p.getByTestId('build-scrubber');
+    await scrub.focus();
+    for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowRight');
+    await p.evaluate(() => window.scrollTo(0, 0));
+    await shot(p, `team-before-${size}`, { surface: 'team-view', row: team.model });
+    // After its reveal: the verdict, then the inquiry below it.
+    await p.getByTestId('guess-now').click();
+    await p.getByTestId('reveal-team').click();
+    await toTop(p, 'verdict');
+    await shot(p, `team-after-${size}`, { surface: 'verdict', row: /had the brief|No one had/ });
+    await toTop(p, 'votes');
+    await shot(p, `team-votes-${size}`, { surface: 'votes', row: 'Votes' });
+    await toTop(p, 'cost-row');
+    await shot(p, `team-costs-${size}`, { surface: 'cost-row', row: /./ });
+  });
+  for (const [board, surface, row] of boards ? BOARDS : [])
+    await view(w, h, `#/analysis/${board}`, async (p) => {
+      await p.getByTestId('analysis-reveal-all').check();
+      await toTop(p, surface);
+      await shot(p, `${board}-revealed-${size}`, { surface, row });
+    });
+}
+await browser.close();
+console.log(done.join('\n'));

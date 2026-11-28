@@ -1,9 +1,9 @@
 /**
  * Which team sessions' private layer this page has read (the operator opened
  * an inquiry, revealed early, or opened the analysis), so the session list can
- * mark them (DESIGN.md section 14). The server's list does not say it yet (see
- * the report's proposed change); the live view's `truth_read` does, and is
- * folded in where the page read it.
+ * mark them (DESIGN.md section 14). The server's list says `truth_read` for
+ * every session; this store adds what this page read itself, and whether it
+ * was an early reveal.
  */
 import { useSyncExternalStore } from 'react';
 

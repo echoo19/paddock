@@ -76,6 +76,8 @@ const LOCAL_VARS = new Set([
   '--safe',
   '--panel-gap',
   '--lines',
+  // The outcome board's team column: the room its longest name needs (Board.tsx).
+  '--give',
 ]);
 
 const px = (v: string) => Number(v.replace('px', ''));

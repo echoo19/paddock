@@ -176,12 +176,44 @@ test("a race loaded ahead keeps the reader's place: paused and moved at once, it
   expect(await stage?.evaluate((el) => el.isConnected)).toBe(true);
 });
 
+test('two sessions of one name show their numbers in the session list, and no two rows read alike', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('?fixtures=1#/teams');
+  const rows = page.locator('[data-testid=team-row]');
+  await expect(rows.first()).toBeVisible();
+  const seen = await rows.evaluateAll((els) =>
+    els.map((el) => {
+      const team = el.querySelector('.tm-row__team')!;
+      return {
+        name: (team.firstChild?.textContent ?? '').trim(),
+        number: team.querySelector('.tm-row__num')?.textContent ?? null,
+        when: el.querySelector('.tm-row__when')?.textContent ?? '',
+      };
+    }),
+  );
+  const byName = new Map<string, typeof seen>();
+  for (const r of seen) byName.set(r.name, [...(byName.get(r.name) ?? []), r]);
+  const shared = [...byName.entries()].filter(([, rs]) => rs.length > 1);
+  expect(shared.length).toBeGreaterThan(0);
+  for (const [name, rs] of shared)
+    expect(
+      rs.every((r) => r.number !== null),
+      `${name}: every row has its number`,
+    ).toBe(true);
+  // Name, number and creation time together tell every row apart.
+  expect(new Set(seen.map((r) => `${r.name}|${r.number}|${r.when}`)).size).toBe(seen.length);
+});
+
 test('the command menu finds a session on the Teams screen by its name', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('?fixtures=1#/teams');
   const first = page.locator('[data-testid=team-row][data-phase=closed]').first();
   const id = await first.getAttribute('data-team');
-  const name = (await first.locator('.tm-row__team').innerText()).trim();
+  const name = await first
+    .locator('.tm-row__team')
+    .evaluate((el) => (el.firstChild?.textContent ?? '').trim());
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type(name);
   await expect(
@@ -255,7 +287,10 @@ test('the session list marks a session whose private layer this page read, and t
   ).toHaveCount(1);
   await shot(page, 'teams-list-marks-1280x720', {
     surface: 'team-list',
-    row: (await page.locator('[data-testid=team-row] .tm-row__team').first().innerText()).trim(),
+    row: await page
+      .locator('[data-testid=team-row] .tm-row__team')
+      .first()
+      .evaluate((el) => (el.firstChild?.textContent ?? '').trim()),
   });
 });
 

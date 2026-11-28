@@ -107,7 +107,9 @@ export class FixtureTeams {
       format: 'gt3-team-analytics-1',
       teams: index.teams
         .filter((t) => t.session_id !== open)
-        .map(({ best_lap_s: _b, position: _p, document: _d, ...row }) => row),
+        .map(({ best_lap_s: _b, position: _p, document: _d, car_id, ...row }) =>
+          car_id ? { ...row, car_id } : row,
+        ),
       report: open ? null : index.report,
       left_out: [],
     };

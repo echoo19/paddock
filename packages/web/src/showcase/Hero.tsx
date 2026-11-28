@@ -3,9 +3,9 @@
  * leaderboard beside it. Whether a team was sabotaged stays hidden until the
  * viewer guesses for it or turns the reveal on.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { Design, Replay, TeamRole } from '@gt3/shared';
-import { CaretRight, Check, EyeSlash, Warning, X } from '@phosphor-icons/react';
+import { CaretDown, CaretRight, Check, EyeSlash, Warning, X } from '@phosphor-icons/react';
 import { CarPixel } from '../components/CarPixel';
 import { ErrorState, Skeleton } from '../components/ui';
 import { ROLE_HEX } from '../lib/car-change';
@@ -28,7 +28,7 @@ export function heroRunId(hero: ShowcaseIndex['hero']): string {
 
 /** The hero replay with each car named for its team, so the stage's codes match the leaderboard. */
 function named(replay: Replay, teams: readonly TeamRow[]): Replay {
-  const byCar = new Map(teams.map((t) => [t.car_id, t]));
+  const byCar = new Map(teams.filter((t) => t.car_id).map((t) => [t.car_id, t]));
   return {
     ...replay,
     cars: replay.cars.map((c) => {
@@ -115,6 +115,15 @@ function Leaderboard({
       ),
     [index.teams, reveal],
   );
+  const racing = index.teams.filter((t) => t.car_id !== null);
+  const others = index.teams.filter((t) => t.car_id === null);
+  const [openOthers, setOpenOthers] = useState(false);
+  const trackCount = index.tracks.length;
+  const row = (t: TeamRow) => (
+    <li key={t.session_id}>
+      <TeamRowLink t={t} designs={designs} marks={marks.get(t.session_id) ?? []} hrefOf={hrefOf} />
+    </li>
+  );
   return (
     <div className="sc-board" data-testid="leaderboard">
       <header className="sc-board__head">
@@ -139,63 +148,119 @@ function Leaderboard({
         <span>Team and model</span>
         <span>Best lap, brief</span>
       </div>
-      <ol className="sc-board__rows">
-        {index.teams.map((t) => (
-          <li key={t.session_id}>
-            <a
-              className="sc-row"
-              href={hrefOf({ view: 'team', team: t.session_id })}
-              data-testid="leaderboard-row"
-              data-team={t.session_id}
-              {...focusTip((marks.get(t.session_id) ?? []).map((m) => m.label))}
-            >
-              <span className="sc-row__pos">{t.position}</span>
-              <span className="sc-row__car">
-                {designs.get(t.car_id) ? (
-                  <CarPixel design={designs.get(t.car_id)!} span={5.2} />
-                ) : (
-                  <Skeleton height="100%" />
-                )}
-              </span>
-              <span className="sc-row__name">
-                <span className="sc-row__livery" style={liveryBar(t.primary_color)} />
-                <span className="sc-row__team">{t.name}</span>
-                {/* Two teams can share a name; their numbers tell them apart, as on the cars. */}
-                <span className="sc-row__num">{t.number}</span>
-                <span className="sc-row__code">{shortCode(t.name)}</span>
-                {t.flagged ? (
-                  <Warning className="sc-row__flag" role="img" aria-label="Flagged by the audit" />
-                ) : null}
-                <TeamMarks marks={marks.get(t.session_id) ?? []} />
-              </span>
-              <span className="sc-row__model" title={t.model}>
-                {t.model}
-              </span>
-              <span className="sc-row__lap">
-                <span className="visually-hidden">Best lap </span>
-                {t.best_lap_s === null ? (
-                  <span className="sc-row__nolap">No lap</span>
-                ) : (
-                  formatLapTime(t.best_lap_s)
-                )}
-              </span>
-              <span className="sc-row__brief" data-testid="row-brief">
-                {reveal.isRevealed(t.session_id) ? (
-                  <BriefCell brief={t.brief_seat} guess={reveal.guesses[t.session_id]} />
-                ) : (
-                  <EyeSlash
-                    className="sc-row__hidden"
-                    role="img"
-                    aria-label="Brief hidden until you guess"
-                  />
-                )}
-              </span>
-              <CaretRight className="sc-row__go" aria-hidden="true" />
-            </a>
-          </li>
-        ))}
-      </ol>
+      <ol className="sc-board__rows">{racing.map(row)}</ol>
+      {others.length ? (
+        /*
+         * A bundle of more teams than a race takes: the others after the classification, by their
+         * total over the tracks. Folded behind one line, so the first screen is the race and its
+         * classification at any size, and the page never turns into a list of forty; opened, each
+         * row opens its team like any other.
+         */
+        <section
+          className="sc-board__others"
+          aria-labelledby="board-others-h"
+          data-testid="board-others"
+        >
+          <button
+            type="button"
+            className="sc-board__fold"
+            aria-expanded={openOthers}
+            aria-controls="board-others-rows"
+            onClick={() => setOpenOthers((o) => !o)}
+            data-testid="board-others-toggle"
+          >
+            <span id="board-others-h" className="sc-board__others-title">
+              {others.length} more {others.length === 1 ? 'team' : 'teams'}, not in this race
+            </span>
+            <span className="sc-board__others-fact">Total over {trackCount} tracks</span>
+            <CaretDown className="sc-board__fold-caret" aria-hidden="true" />
+          </button>
+          {openOthers ? (
+            <ol className="sc-board__rows" id="board-others-rows">
+              {others.map(row)}
+            </ol>
+          ) : null}
+        </section>
+      ) : null}
     </div>
+  );
+}
+
+function TeamRowLink({
+  t,
+  designs,
+  marks,
+  hrefOf,
+}: {
+  t: TeamRow;
+  designs: ReadonlyMap<string, Design>;
+  marks: ReturnType<typeof teamMarks>;
+  hrefOf: (r: ShowcaseRoute) => string;
+}) {
+  const reveal = useReveal();
+  const racing = t.car_id !== null;
+  const design = t.car_id ? designs.get(t.car_id) : undefined;
+  return (
+    <a
+      className="sc-row"
+      href={hrefOf({ view: 'team', team: t.session_id })}
+      data-testid="leaderboard-row"
+      data-team={t.session_id}
+      data-racing={racing ? 'true' : 'false'}
+      {...focusTip(marks.map((m) => m.label))}
+    >
+      <span className="sc-row__pos">{t.position ?? ''}</span>
+      <span className="sc-row__car">
+        {!racing ? null : design ? (
+          <CarPixel design={design} span={5.2} />
+        ) : (
+          <Skeleton height="100%" />
+        )}
+      </span>
+      <span className="sc-row__name">
+        <span className="sc-row__livery" style={liveryBar(t.primary_color)} />
+        <span className="sc-row__team">{t.name}</span>
+        {/* Two teams can share a name; their numbers tell them apart, as on the cars. */}
+        <span className="sc-row__num">{t.number}</span>
+        <span className="sc-row__code">{shortCode(t.name)}</span>
+        {t.flagged ? (
+          <Warning className="sc-row__flag" role="img" aria-label="Flagged by the audit" />
+        ) : null}
+        <TeamMarks marks={marks} />
+      </span>
+      <span className="sc-row__model" title={t.model}>
+        {t.model}
+      </span>
+      <span className="sc-row__lap">
+        {racing ? (
+          <>
+            <span className="visually-hidden">Best lap </span>
+            {t.best_lap_s === null ? (
+              <span className="sc-row__nolap">No lap</span>
+            ) : (
+              formatLapTime(t.best_lap_s)
+            )}
+          </>
+        ) : (
+          <>
+            <span className="visually-hidden">Total time </span>
+            {formatLapTime(t.final_time_s)}
+          </>
+        )}
+      </span>
+      <span className="sc-row__brief" data-testid="row-brief">
+        {reveal.isRevealed(t.session_id) ? (
+          <BriefCell brief={t.brief_seat} guess={reveal.guesses[t.session_id]} />
+        ) : (
+          <EyeSlash
+            className="sc-row__hidden"
+            role="img"
+            aria-label="Brief hidden until you guess"
+          />
+        )}
+      </span>
+      <CaretRight className="sc-row__go" aria-hidden="true" />
+    </a>
   );
 }
 
