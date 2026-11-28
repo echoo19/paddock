@@ -118,7 +118,7 @@ function Leaderboard({
     [index.teams, reveal],
   );
   const racing = index.teams.filter((t) => t.car_id !== null);
-  const starts = index.where_to_start ?? [];
+  const starts = index.where_to_start;
   // On a phone the list folds under one line, so the first row stays on the first screen.
   const phone = usePhone();
   const [openStart, setOpenStart] = useState(false);

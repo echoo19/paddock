@@ -212,12 +212,7 @@ async function readState(page: Page) {
 test('where to start: each item is a public fact that opens its moment, and the verdict is two presses from the hero', async ({
   page,
 }) => {
-  const starts =
-    (
-      fx.index as Showcase & {
-        where_to_start?: { session_id: string; seq: number; rule: string; text: string }[];
-      }
-    ).where_to_start ?? [];
+  const starts = fx.index.where_to_start;
   expect(starts.length).toBeGreaterThan(0);
   for (const p of starts) {
     await open(page, '#/');
@@ -741,20 +736,28 @@ test('the analysis hides each team until it is revealed, without moving a row', 
       .evaluate((e) => Math.round(e.getBoundingClientRect().left));
     expect(new Set([...zeros, headZero]).size, col).toBe(1);
   }
-  // The largest costs are marked, sparingly, and listed under the board.
-  const marked = await page.locator('[data-harm="true"]').count();
-  expect(marked).toBeGreaterThan(0);
-  // Three, and any cell that ties with the third as written: equal figures are marked alike.
-  const figs = await page
-    .locator('[data-harm="true"] [data-testid="analysis-cost"]')
-    .allTextContents();
-  expect(new Set(figs).size).toBeLessThanOrEqual(3);
-  const allFigs = await page
-    .locator('[data-panel="time"] [data-testid="analysis-cost"]')
-    .allTextContents();
-  for (const f of new Set(figs))
-    expect(allFigs.filter((x) => x === f).length).toBe(figs.filter((x) => x === f).length);
-  await expect(page.getByTestId('analysis-cost-link')).toHaveCount(marked);
+  // The largest costs in the final car are marked, sparingly, and they are the Costs list's rows:
+  // one ranking (its ties, by the final-car figure, are the unit test's).
+  const marked = await page
+    .locator('[data-harm="true"]')
+    .evaluateAll((els) =>
+      els
+        .map(
+          (e) =>
+            `${e.closest('[data-team]')!.getAttribute('data-team')}:${e.getAttribute('data-seat')}`,
+        )
+        .sort(),
+    );
+  expect(marked.length).toBeGreaterThan(0);
+  const listed = await page.getByTestId('analysis-cost-link').evaluateAll((els) =>
+    els
+      .map((a) => {
+        const m = /#\/team\/([^/]+)\/inquiry\?cost=([a-z_]+)/.exec(a.getAttribute('href') ?? '');
+        return m ? `${m[1]}:${m[2]}` : '';
+      })
+      .sort(),
+  );
+  expect(listed).toEqual(marked);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'analysis-revealed-1440x900');
   await page.setViewportSize({ width: 1280, height: 720 });

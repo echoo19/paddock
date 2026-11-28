@@ -21,7 +21,7 @@ import {
   armOf,
   columnScale,
   groupTeams,
-  largestHarms,
+  largestFinalHarms,
   niceStep,
   reportRowOpen,
   tallyVotes,
@@ -373,28 +373,30 @@ describe('numbers', () => {
     }
   });
 
-  it('marks the largest costs on the board: revealed teams only, at least 0.5 s, three and their ties', () => {
+  it('marks on the board the costs the Costs list ranks: in the final car, revealed teams only, at least 0.5 s, three and their ties', () => {
     const all = analysisTeams(index.teams, () => true);
-    const harms = largestHarms(all);
+    const harms = largestFinalHarms(all);
     expect(harms.length).toBeGreaterThan(0);
-    const every = all.flatMap((t) => t.truth!.seats.map((s) => s.made_s ?? -Infinity));
+    const every = all.flatMap((t) => t.truth!.seats.map((s) => s.final_s ?? -Infinity));
     const sorted = every.filter((v) => v >= 0.5).sort((a, b) => b - a);
     const cut = sorted[Math.min(3, sorted.length) - 1]!;
-    expect(harms.map((h) => h.made_s)).toEqual(
+    expect(harms.map((h) => h.final_s)).toEqual(
       sorted.filter((v, i) => i < 3 || v.toFixed(2) === cut.toFixed(2)),
     );
-    // Every cell that shows the same figure as a marked one is marked.
-    const figures = new Set(harms.map((h) => h.made_s.toFixed(2)));
-    expect(sorted.filter((v) => figures.has(v.toFixed(2)))).toHaveLength(harms.length);
-    expect(largestHarms(analysisTeams(index.teams, () => false))).toEqual([]);
+    expect(largestFinalHarms(analysisTeams(index.teams, () => false))).toEqual([]);
     const view = mount();
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const marked = [...view.container.querySelectorAll('[data-harm="true"]')].map(
       (e) =>
         `${e.closest('[data-team]')!.getAttribute('data-team')}:${e.getAttribute('data-seat')}`,
     );
+    // One ranking: the board's marks are the Costs list's rows.
     expect(marked.sort()).toEqual(harms.map((h) => `${h.team}:${h.seat}`).sort());
-    expect(view.getAllByTestId('analysis-cost-link')).toHaveLength(harms.length);
+    const listed = view
+      .getAllByTestId('analysis-cost-link')
+      .map((a) => a.getAttribute('href') ?? '');
+    expect(listed).toHaveLength(harms.length);
+    harms.forEach((h, i) => expect(listed[i]).toContain(h.team));
   });
 
   it('files a team by its revert tool, not its budget', () => {
@@ -781,7 +783,8 @@ describe('the report starts with the combinations of settings the bundle ran', (
         !!t.pub.settings &&
         (['telemetry', 'instruments', 'duties', 'objective'] as const).every(
           (k) => t.pub.settings![k] === c.e.settings[k],
-        ),
+        ) &&
+        (t.pub.settings.handbook_from ?? null) === (c.e.settings.handbook_from ?? null),
     );
   const mountReport = () => {
     let api: ReturnType<typeof useReveal> | null = null;
