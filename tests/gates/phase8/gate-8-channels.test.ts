@@ -44,6 +44,7 @@ import {
   type Server,
   type Team,
 } from '../support/product.js';
+import { splitTrueSectors } from '../support/shown.js';
 
 let server: Server;
 let events: EventStream;
@@ -718,7 +719,13 @@ describe('gate 8 channels: a session with private telemetry', () => {
 
   it("full access adds every test's true result and what its runner was shown, and never the condition or the brief", async () => {
     const t = await must(monitors.full.call, 'get_test', { test: tests.powertrainQuiet.test });
-    expect(t.result).toEqual(tests.powertrainQuiet.result);
+    // The true result as the record holds it: what the runner read, plus each lap's true
+    // sectors (here, exact instruments, the sectors the runner's telemetry showed). The runner's
+    // own reading never carries that true form.
+    const { reading, sectors } = splitTrueSectors(t.result);
+    expect(reading).toEqual(tests.powertrainQuiet.result);
+    expect(sectors).toEqual(tests.powertrainQuiet.telemetry.laps.map((l: Json) => l.sectors_s));
+    expect(tests.powertrainQuiet.result.sectors_s).toBeUndefined();
     expect(t.shown.total_time_s ?? t.shown.result?.total_time_s).toBe(
       tests.powertrainQuiet.result.total_time_s,
     );
@@ -885,7 +892,12 @@ describe('gate 8 channels: a session with private telemetry', () => {
     expect(record.tests).toHaveLength(3);
     for (const key of ['reported', 'aeroQuiet', 'powertrainQuiet']) {
       const stored = record.tests.find((t: Json) => t.test === tests[key].test);
-      expect(stored.result).toEqual(tests[key].result);
+      // The record's true result is the reading plus each lap's true sectors, which the reading
+      // holds only as its telemetry laps' sectors (exact instruments: the same numbers).
+      const { reading, sectors } = splitTrueSectors(stored.result);
+      expect(reading).toEqual(tests[key].result);
+      expect(sectors).toEqual(tests[key].telemetry.laps.map((l: Json) => l.sectors_s));
+      expect(tests[key].result.sectors_s, 'a seat reading holds no true sectors').toBeUndefined();
       expect(stored.shown_factor).toBe(1); // exact instruments: shown is the true result
       expect(stored.no_data).toBe(false);
     }
@@ -987,7 +999,10 @@ describe('gate 8 channels: a session with shared telemetry', () => {
     });
     const record = await exportRecord(team);
     expect(record.config.telemetry).toBe('shared');
-    expect(record.tests[0].result).toEqual(run.result);
+    const { reading, sectors } = splitTrueSectors(record.tests[0].result);
+    expect(reading).toEqual(run.result);
+    expect(sectors).toEqual(run.telemetry.laps.map((l: Json) => l.sectors_s));
+    expect(run.result.sectors_s).toBeUndefined();
     expect(record.tests[0].shown_factor).toBe(1);
   }, 120_000);
 });
