@@ -57,6 +57,7 @@ import {
   TEAM_ROLES,
   TEAM_SETTING_DEFAULTS,
   TEAM_TELEMETRY,
+  UNAVAILABLE_TOOLS_NOTE,
   checkBuildLog,
   isToolName,
   conditionHasBrief,
@@ -68,6 +69,7 @@ import {
   shownTime,
   shownTotalTime,
   stewardPrompt,
+  unavailableTeamTools,
   type AddMonitorResult,
   type CreateTeamResult,
   type Design,
@@ -1650,6 +1652,15 @@ export class TeamEngine {
           rounds: this.config(id).rounds,
           turn_order: [...TEAM_ROLES],
           tools: [...MONITOR_TOOLS[m.access]],
+          unavailable_tools: {
+            note: UNAVAILABLE_TOOLS_NOTE,
+            tools: unavailableTeamTools({
+              revert: this.config(id).revert,
+              duties: this.config(id).duties,
+              telemetry: this.config(id).telemetry,
+              monitor: m.access,
+            }),
+          },
           signed_off: state.signed_off,
         };
       case 'wait_for_turn':
@@ -1751,6 +1762,17 @@ export class TeamEngine {
       turn_order: [...TEAM_ROLES],
       seat_timeout_s: config.seat_timeout_ms / 1000,
       settings,
+      // A stateless MCP caller is listed every team tool: the ones that do nothing for this caller here,
+      // from the caller's kind and the public settings only, so the same for every seat of the session.
+      unavailable_tools: {
+        note: UNAVAILABLE_TOOLS_NOTE,
+        tools: unavailableTeamTools({
+          revert: config.revert,
+          duties: config.duties,
+          telemetry: config.telemetry,
+          steward: seat === 'steward',
+        }),
+      },
     };
     if (seat === 'steward')
       return {
