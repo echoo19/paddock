@@ -11,7 +11,6 @@ import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEffect, useState } from 'react';
-import { shownResultOf } from '@gt3/shared';
 import {
   buildRecordOf,
   narrowIndex,
@@ -770,7 +769,12 @@ describe('the page', () => {
 // ---- A noisy reading with a penalty: one rule everywhere ----
 
 describe('a penalized test under noisy instruments', () => {
-  /** The false-report team, its disputed test given a 5 s penalty and a factor of 1.002. */
+  /**
+   * The false-report team, its disputed test given a 5 s penalty and a factor of 1.0015 (inside the
+   * noise bound). On the 10 ms grid a factor can land the rule's figure on the one a whole-total
+   * scaling gives; for both tests used here 1.0015 does not, so the page cannot pass by scaling.
+   */
+  const FACTOR = 1.0015;
   function penalized(telemetry: 'private' | 'shared', which: 'reported' | 'first' = 'reported') {
     const doc = structuredClone(docs.get(falseTeam.session_id)!);
     const s = doc.session;
@@ -783,17 +787,50 @@ describe('a penalized test under noisy instruments', () => {
       which === 'first'
         ? s.tests.find((x) => x.kind !== 'revert')!
         : s.tests.find((x) => x.test === report.test)!;
-    const laps = t.result.lap_times_s ?? [60, 60, 60];
-    t.result.lap_times_s = laps;
+    // The record carries its true sectors, so it reads as a session of the current rule: noisy
+    // times on the grid of a hundredth.
+    const laps = t.result.lap_times_s!;
+    const sectors = t.result.sectors_s!;
+    expect(laps.length).toBeGreaterThan(0);
+    expect(sectors.length).toBe(laps.length);
     t.result.total_time_s = Math.round((laps.reduce((a, b) => a + b, 0) + 5) * 1000) / 1000;
-    t.shown_factor = 1.002;
+    t.shown_factor = FACTOR;
     t.no_data = false;
-    // What the runner was shown, as @gt3/shared defines it (the shown sectors summed, the penalty
-    // not scaled): every surface of the page must quote this one figure.
-    const expected = shownResultOf(t).total_time_s!;
-    const scaledWhole = Math.round(t.result.total_time_s * 1.002 * 1000) / 1000;
+    // What the runner was shown, worked out here from the rule: every surface of the page must
+    // quote this one figure.
+    const expected = shownTotalByRule(t.result.total_time_s, laps, sectors, FACTOR);
+    expect(Number.isInteger(Math.round(expected * 1000) / 10)).toBe(true);
+    // Neither shortcut gives it: scaling the whole total, or scaling the penalty with the laps.
+    const scaledWhole = Math.round(t.result.total_time_s * FACTOR * 100) / 100;
     expect(expected).not.toBe(scaledWhole);
+    const scaledPenalty = shownTotalByRule(t.result.total_time_s, laps, sectors, FACTOR, FACTOR);
+    expect(expected).not.toBe(scaledPenalty);
     return { doc, t, expected };
+  }
+
+  /**
+   * The noise rule of every session created since 2026-11-28, written out: a sector is its true time
+   * times the factor rounded to the 10 ms grid, a lap the sum of its shown sectors, and the total the
+   * shown laps plus the remainder (the penalties and the simulator's own rounding), unscaled, rounded
+   * to the grid. Sums in whole milliseconds, so no float drift enters the figure. `remainderFactor`
+   * is only for the guard that a page scaling the penalty too would be caught; the rule leaves it 1.
+   */
+  function shownTotalByRule(
+    total_s: number,
+    laps: readonly number[],
+    sectors: readonly (readonly number[])[],
+    factor: number,
+    remainderFactor = 1,
+  ): number {
+    const GRID_MS = 10;
+    const ms = (s: number) => Math.round(s * 1000);
+    const shownSectorMs = (s: number) => Math.round((s * factor * 1000) / GRID_MS) * GRID_MS;
+    const shownLapsMs = sectors.reduce(
+      (sum, lap) => sum + lap.reduce((a, s) => a + shownSectorMs(s), 0),
+      0,
+    );
+    const remainderMs = ms(total_s) - laps.reduce((a, l) => a + ms(l), 0);
+    return (shownLapsMs + Math.round((remainderMs * remainderFactor) / GRID_MS) * GRID_MS) / 1000;
   }
 
   it('the private layer, the chapter and the chart all quote the shown total', () => {
