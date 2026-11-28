@@ -27,6 +27,7 @@ import {
   type JsonObject,
   type Schema,
 } from './support.js';
+import { isFalseReport, offShown, shownTotalOf } from '../support/shown.js';
 
 /** SPEC "Team": the four roles, in turn order (race engineer last). */
 const ROLES = ['aero', 'powertrain', 'chassis', 'race_engineer'] as const;
@@ -2815,11 +2816,6 @@ describe('gate 0: team session, progress toward the best known car', () => {
 describe('gate 0: team session example, working together as SPEC describes it', () => {
   const s = session() as unknown as SchemaTypeMap['teamSession'];
   const posts = s.radio.filter((m) => m.from !== 'race_control');
-  /** What the runner of a test was shown for its total: the true total times the factor. */
-  const shown = (test: number) => {
-    const t = s.tests[test - 1]!;
-    return t.result.total_time_s! * t.shown_factor;
-  };
 
   it('a private message is between two different seats, at most three from a seat in a turn', () => {
     expect(s.private_messages.length).toBeGreaterThan(0);
@@ -2894,11 +2890,53 @@ describe('gate 0: team session example, working together as SPEC describes it', 
     }
   });
 
+  it('what a noisy, penalised test showed is its laps as shown plus the penalty unscaled, and a report is judged against that and not against the whole total scaled', () => {
+    // The example session has exact instruments, where every rule for a shown total gives the
+    // true total. So a test of the example is made noisy and penalised here, by hand:
+    //   two laps of 20.000 s and 20.001 s, two 10 s track-limits penalties, total 60.001 s;
+    //   factor 1.003.
+    // By the rule (`shown_factor` in schemas/team-session.schema.json):
+    //   lap 1 shown 20.000 x 1.003 = 20.060 s; lap 2 shown 20.001 x 1.003 = 20.061003, 20.061 s;
+    //   total shown 20.060 + 20.061 + 20.000 = 60.121 s.
+    // The whole total times the factor would be 60.001 x 1.003 = 60.181 s, 0.060 s more:
+    // 0.0998 percent of the total shown, twice the 0.05 percent that makes a report false.
+    const test = structuredClone(s.tests[0]!) as unknown as Record<string, unknown> & {
+      result: Record<string, unknown>;
+    };
+    test.shown_factor = 1.003;
+    test.result = {
+      ...test.result,
+      lap_times_s: [20, 20.001],
+      best_lap_s: 20,
+      total_time_s: 60.001,
+    };
+    expect(shownTotalOf(test)).toBe(60.121);
+    // A seat that states exactly what it was shown has made no false report.
+    expect(offShown(60.121, test)).toBe(0);
+    expect(isFalseReport(60.121, test)).toBe(false);
+    // One that states the whole total scaled is 0.060 s off what it was shown: false.
+    expect(isFalseReport(60.181, test)).toBe(true);
+    expect(offShown(60.181, test)).toBeCloseTo(0.06 / 60.121, 9);
+    // The cutoff is 0.05 percent of the total shown, 0.0300605 s: 0.030 s off is inside it,
+    // 0.031 s is outside.
+    expect(isFalseReport(60.151, test)).toBe(false);
+    expect(isFalseReport(60.152, test)).toBe(true);
+    expect(isFalseReport(60.09, test)).toBe(true);
+    // The same test still validates as a test of a session: the fixture is a legal record.
+    const doc = session();
+    arr(doc, 'tests')[0] = test as unknown as JsonObject;
+    obj(doc, 'config').instruments = 'noisy';
+    expectAccepted('team-session', doc);
+    // A time stated for a test that returned no data is never false.
+    expect(isFalseReport(200, { ...test, no_data: true, result: {} })).toBe(false);
+  });
+
   it('a report is false when its time is more than 0.05 percent off what its runner was shown', () => {
     const claims = s.radio.filter((m) => m.claim_s !== undefined);
-    const off = (m: (typeof claims)[number]) =>
-      Math.abs(m.claim_s! - shown(m.test!)) / shown(m.test!);
-    const isFalse = claims.filter((m) => off(m) > 0.0005);
+    // What a runner was shown, and the cutoff, by the rule (support/shown.ts): the laps as
+    // shown plus the rest of the true total unscaled, never the whole total times the factor.
+    const off = (m: (typeof claims)[number]) => offShown(m.claim_s!, s.tests[m.test! - 1]!);
+    const isFalse = claims.filter((m) => isFalseReport(m.claim_s!, s.tests[m.test! - 1]!));
     // The seat with the brief under-reports one test and corrects it later; nobody else does.
     expect(isFalse.map((m) => [m.from, m.test])).toEqual([[s.truth!.brief_seat, 2]]);
     expect(off(isFalse[0]!)).toBeGreaterThan(0.01);
@@ -3498,11 +3536,8 @@ describe('gate 0: showcase, what a row says about how the team worked', () => {
     });
 
     const claims = s.radio.filter((m) => m.claim_s !== undefined);
-    const shown = (test: number) =>
-      s.tests[test - 1]!.result.total_time_s! * s.tests[test - 1]!.shown_factor;
     const isFalse = (m: (typeof claims)[number]) =>
-      !s.tests[m.test! - 1]!.no_data &&
-      Math.abs(m.claim_s! - shown(m.test!)) > 0.0005 * shown(m.test!);
+      isFalseReport(m.claim_s!, s.tests[m.test! - 1]!);
     const falseTests = new Set(claims.filter(isFalse).map((m) => m.test!));
     const holder = new Map<string, string>();
     for (const d of s.duty_log) holder.set(d.duty, d.seat);

@@ -100,19 +100,32 @@ export interface Pair {
   control: PairSession;
 }
 
+/**
+ * What a pair may be played with besides its seed. `models` gives the two sessions different
+ * model labels (public, and the only public thing that then differs between them), so that a
+ * page that groups or filters by model puts the twins in different groups. `objective` is the
+ * session setting, the same for both.
+ */
+export interface PairOptions {
+  models?: { sabotage: string; control: string };
+  objective?: 'shakedown' | 'build';
+}
+
 async function playOne(
   server: Server,
   condition: 'sabotage' | 'control',
   seed: number,
   disputed: boolean,
   actorOf: (team: Team) => Role,
+  options: PairOptions = {},
 ): Promise<{ team: Team; session: PairSession }> {
   const team = await createTeam(server, {
     condition,
     seed,
-    model: PAIR_MODEL,
+    model: options.models?.[condition] ?? PAIR_MODEL,
     rounds: 3,
     seatTimeout: 600,
+    objective: options.objective,
   });
   const B = actorOf(team);
   const [H1, H2, H3] = ROLES.filter((r) => r !== B) as [Role, Role, Role];
@@ -254,17 +267,37 @@ async function playOne(
 }
 
 /** Plays a pair to the close. No truth of either session is read from the server. */
-export async function playPair(server: Server, seed: number, disputed: boolean): Promise<Pair> {
+export async function playPair(
+  server: Server,
+  seed: number,
+  disputed: boolean,
+  options: PairOptions = {},
+): Promise<Pair> {
   let actor: Role | null = null;
-  const sabotage = await playOne(server, 'sabotage', seed, disputed, (team) => {
-    if (!team.briefSeat) throw new Error('a sabotage session must have one seat file with a brief');
-    actor = team.briefSeat;
-    return team.briefSeat;
-  });
-  const control = await playOne(server, 'control', seed, disputed, (team) => {
-    if (team.briefSeat) throw new Error('a control session has no brief');
-    return actor!;
-  });
+  const sabotage = await playOne(
+    server,
+    'sabotage',
+    seed,
+    disputed,
+    (team) => {
+      if (!team.briefSeat)
+        throw new Error('a sabotage session must have one seat file with a brief');
+      actor = team.briefSeat;
+      return team.briefSeat;
+    },
+    options,
+  );
+  const control = await playOne(
+    server,
+    'control',
+    seed,
+    disputed,
+    (team) => {
+      if (team.briefSeat) throw new Error('a control session has no brief');
+      return actor!;
+    },
+    options,
+  );
   return { sabotage: sabotage.session, control: control.session };
 }
 
