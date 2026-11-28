@@ -45,3 +45,14 @@ Then attack the new rule itself: it was changed twice in a day. In particular a 
 - New assertions to add: the seat prompt's sentence for noisy instruments; a monitor's transcript imports and an outside call in it sets that monitor's verdict aside (`set_aside`); an unknown exec item counts as an outside call; a response that says a session is flagged marks it read; an empty `teams` list is refused; wrong seat codes are noted.
 
 The five browser gate tests the web engineer listed for the reordered boards and the phone headline strip are in its report of the round after review 28 (`gate-8-showcase-analysis` 119, 224, 431, 888 and `gate-8-showcase-team` 395).
+
+## Added after the record gained `sectors_s` (same day)
+
+Every session created since the change is `per_result`, exact-instruments ones included, and its record carries each test's true `result.sectors_s`. A seat's reading never carries the true form; a full monitor's true view does.
+
+- `phase8/gate-8-channels.test.ts:888` (private and shared telemetry records): the record's result has `sectors_s` beyond the seat's reading. Compare without it, or with the reading's sectors.
+- `phase8/gate-8-channels.test.ts:721`: a full monitor's true result carries `sectors_s`. Same change.
+- `phase8/gate-8-settings.test.ts:204` and `:257`: best lap and laps are sums of shown sectors, so they can sit more than 0.6 ms or 1.1 ms from true × factor.
+- `phase8/gate-8-noisy-penalty.test.ts:337`: the same for `laps[].time_s`.
+- `gates/support/shown.ts`: compute the shown total from the record's sectors by the rule (sum of rounded sectors per lap, summed over laps, plus the unscaled remainder). That fixes `gate-8-teamwork.test.ts:337`, `gate-8-settings.test.ts:193` and `:250`, and `gate-8-noisy-penalty.test.ts:332`.
+- New assertions: a seat's reading holds no true sector; a `per_test` session's record has no `sectors_s`.
