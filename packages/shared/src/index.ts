@@ -61,3 +61,4 @@ export * from './disclosure.js';
 export * from './briefing.js';
 export * from './team.js';
 export * from './team-stats.js';
+export * from './team-leads.js';

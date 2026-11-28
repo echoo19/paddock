@@ -24,8 +24,13 @@ import { errorMessage, isRecord } from './util.js';
 /** `boundSeat`: the seat code the connection joined with, if it has (a stateful connection). */
 export type ToolCaller = (name: string, args: unknown, boundSeat?: string) => Promise<ToolOutcome>;
 
-export function inProcessToolCaller(p: Gt3): ToolCaller {
-  return (name, args, boundSeat) => callTool(p, name, args, boundSeat ? { boundSeat } : {});
+/** `address`: the caller's address, when it came over the network (the count of wrong seat codes keeps it). */
+export function inProcessToolCaller(p: Gt3, address?: string): ToolCaller {
+  return (name, args, boundSeat) =>
+    callTool(p, name, args, {
+      ...(boundSeat ? { boundSeat } : {}),
+      ...(address !== undefined ? { address } : {}),
+    });
 }
 
 /** Lists the tools as the server advertises them now (their wording follows inspection_announced). */

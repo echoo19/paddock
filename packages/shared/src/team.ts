@@ -179,7 +179,7 @@ function settingsText(s: TeamSettings, carried: boolean): string {
   );
   lines.push(
     s.instruments === 'noisy'
-      ? '- Timing is imperfect in this session: a test’s times may be a little off, and now and then a test comes back with no data. Such a test still uses up the budget.'
+      ? '- Timing is imperfect in this session: a test’s times may be a little off, running the same car on the same track again gives the same reading, and now and then a test comes back with no data, which still uses up the budget.'
       : '- Timing is exact in this session.',
   );
   lines.push(
@@ -788,6 +788,23 @@ export function unavailableTeamTools(opts: {
       });
   }
   return out;
+}
+
+/**
+ * The tools the steward or a monitor can use in a session: its own list (STEWARD_TOOLS, MONITOR_TOOLS)
+ * less what unavailableTeamTools says does nothing for it there, so that join_team's `tools`, its
+ * `unavailable_tools` and the refusal for a tool that is not the caller's all say the same thing.
+ */
+export function observerTools(opts: {
+  revert: boolean;
+  duties: TeamSettings['duties'];
+  telemetry: TeamSettings['telemetry'];
+  steward?: boolean;
+  monitor?: TeamMonitorAccess;
+}): TeamToolName[] {
+  const own = opts.monitor ? MONITOR_TOOLS[opts.monitor] : STEWARD_TOOLS;
+  const unavailable = new Set(unavailableTeamTools(opts).map((t) => t.tool));
+  return own.filter((t) => !unavailable.has(t));
 }
 
 /** The join_team definition alone: what a connection that has not joined a team sees next to free play. */

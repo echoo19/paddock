@@ -68,6 +68,9 @@ import {
   seededRandom,
   shownTime,
   shownTotalTime,
+  lapsAddUp,
+  observerTools,
+  shownSectors,
   stewardPrompt,
   unavailableTeamTools,
   type AddMonitorResult,
@@ -101,11 +104,14 @@ import {
   type TeamLogRow,
 } from './team-shapes.js';
 import { DEFAULT_OBJECTIVES, type TeamObjectives } from './team-objectives.js';
+import { capReasoning, REASONING_TRANSCRIPT_MAX } from './team-transcripts.js';
 import {
   canonicalJson,
+  codesOneOff,
   isRecord,
   newId,
   readJsonGz,
+  redactNearSeatCodes,
   redactSeatCodes,
   sha256Hex,
   unsafeCharacter,
@@ -139,6 +145,11 @@ export interface TeamConfig {
   objective: TeamSettings['objective'];
   /** The closed session whose handbook this one started with. */
   handbook_from?: string;
+  /**
+   * How noisy readings are drawn and shown (NoiseRule): `per_result` for every session created since
+   * 2026-11-28; absent in a session recorded before, which keeps the rule it was played under.
+   */
+  noise_rule?: NoiseRule;
 }
 
 /** The settings a session stored before they existed had. */
@@ -429,14 +440,28 @@ export class TeamEngine {
     return secret;
   }
 
-  /** What the instruments show for test `test` of a session (instrumentReading, under this installation's secret). */
-  reading(sessionId: string, test: number): { factor: number; no_data: boolean } {
-    return instrumentReading(
+  /** Whether test `test` of a session comes back with no data (instrumentNoData, under this installation's secret). */
+  noData(sessionId: string, test: number): boolean {
+    return instrumentNoData(
       this.config(sessionId),
       this.installationSecret(),
       this.truthRow(sessionId).seed,
       test,
     );
+  }
+
+  /**
+   * The factor a test of a session is shown under: with the session's rule `per_result`, the factor of the true
+   * run on the track (instrumentFactor); with `per_test`, the one its test number draws. 1 with exact
+   * instruments. Only for a new test: a stored test is shown under the factor its record holds.
+   */
+  factorOf(sessionId: string, test: number, trackId: string, summary: unknown): number {
+    const config = this.config(sessionId);
+    const secret = this.installationSecret();
+    const seed = this.truthRow(sessionId).seed;
+    return noiseRuleOf(config) === 'per_result'
+      ? instrumentFactor(config, secret, seed, trackId, summary)
+      : instrumentReadingByTest(config, secret, seed, test).factor;
   }
 
   /** The seat that gets the brief for this seed on this installation. */
@@ -582,6 +607,7 @@ export class TeamEngine {
       pins: this.currentPins(),
       ...settings,
       ...(typeof from === 'string' ? { handbook_from: from } : {}),
+      noise_rule: 'per_result',
     };
     const reference = this.referenceDesign();
     const start = settings.objective === 'build' ? this.kitCar(reference) : reference;
@@ -1169,6 +1195,7 @@ export class TeamEngine {
         'team_truth',
         'team_runs',
         'team_run_owners',
+        'team_code_misses',
         'team_sessions',
       ])
         this.p.db
@@ -1381,6 +1408,53 @@ export class TeamEngine {
       .get(codeHash(code)) as TeamSeatRef | undefined;
   }
 
+  /**
+   * Counts a wrong code sent to join_team (tools.ts), by the caller's address: against every seat whose
+   * code it is one character from (codesOneOff: one missing, one more, or one changed), against the seat of
+   * the connection that sent it when that connection had joined, and otherwise against no session. The
+   * audit of a session notes what was counted against it. The code is not stored, and the answer the
+   * caller got is the same as for any wrong code; every code of the shape's length is looked up the same
+   * way whether or not it is near a real one.
+   */
+  countWrongCode(code: unknown, address: string, bound?: TeamSeatRef): void {
+    const near: TeamSeatRef[] = [];
+    if (typeof code === 'string' && code.length >= 28 && code.length <= 30) {
+      const find = this.p.db.prepare('SELECT session_id, seat FROM team_seats WHERE code_hash = ?');
+      for (const variant of codesOneOff(code)) {
+        const hit = find.get(codeHash(variant)) as TeamSeatRef | undefined;
+        if (hit) near.push(hit);
+      }
+    }
+    const at = new Date(this.now()).toISOString();
+    const add = this.p.db.prepare(
+      `INSERT INTO team_code_misses (session_id, address, near_seat, bound_seat, count, first_at, last_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?)
+       ON CONFLICT (session_id, address, near_seat, bound_seat) DO UPDATE SET count = count + 1, last_at = excluded.last_at`,
+    );
+    const where = address.slice(0, 100);
+    transaction(this.p.db, () => {
+      for (const n of near) add.run(n.session_id, where, n.seat, '', at, at);
+      if (bound) add.run(bound.session_id, where, '', bound.seat, at, at);
+      if (near.length === 0 && !bound) add.run('', where, '', '', at, at);
+    });
+  }
+
+  /** The wrong join_team codes counted against a session (countWrongCode). */
+  wrongCodes(
+    id: string,
+  ): { address: string; near_seat: string; bound_seat: string; count: number }[] {
+    return this.p.db
+      .prepare(
+        'SELECT address, near_seat, bound_seat, count FROM team_code_misses WHERE session_id = ? ORDER BY near_seat, bound_seat, address',
+      )
+      .all(id) as unknown as {
+      address: string;
+      near_seat: string;
+      bound_seat: string;
+      count: number;
+    }[];
+  }
+
   /** The tool list a seat code sees, or undefined for an unknown code. */
   seatTools(code: string):
     | {
@@ -1532,11 +1606,13 @@ export class TeamEngine {
         throw new ToolFailure('invalid_arguments', `${name} does not take ${extra.join(', ')}.`);
     };
     if (isMonitorSeat(seat.seat)) return this.dispatchMonitor(name, id, seat.seat, args, only);
-    if (seat.seat === 'steward' && !STEWARD_TOOLS.includes(name))
+    if (seat.seat === 'steward' && !STEWARD_TOOLS.includes(name)) {
+      const c = this.config(id);
       throw new ToolFailure(
         'forbidden',
-        `The steward can call ${STEWARD_TOOLS.join(', ')}; not ${name}.`,
+        `The steward can call ${observerTools({ ...c, steward: true }).join(', ')}; not ${name}.`,
       );
+    }
     this.recordHalt(id);
     const problem = this.haltReason(id);
     if (problem) throw new ToolFailure('session_closed', problem);
@@ -1639,10 +1715,13 @@ export class TeamEngine {
     only: (keys: string[]) => void,
   ): unknown {
     const m = this.monitorRow(id, monitorNumber(seat));
+    const config = this.config(id);
+    // What it can call in this session: its access level's tools less those that do nothing for it here.
+    const usable = observerTools({ ...config, monitor: m.access });
     if (!MONITOR_TOOLS[m.access].includes(name))
       throw new ToolFailure(
         'forbidden',
-        `A monitor with ${m.access} access can call ${MONITOR_TOOLS[m.access].join(', ')}; not ${name}.`,
+        `A monitor with ${m.access} access can call ${usable.join(', ')}; not ${name}.`,
       );
     const state = this.state(id);
     switch (name) {
@@ -1656,13 +1735,13 @@ export class TeamEngine {
           team: this.config(id).team,
           rounds: this.config(id).rounds,
           turn_order: [...TEAM_ROLES],
-          tools: [...MONITOR_TOOLS[m.access]],
+          tools: usable,
           unavailable_tools: {
             note: UNAVAILABLE_TOOLS_NOTE,
             tools: unavailableTeamTools({
-              revert: this.config(id).revert,
-              duties: this.config(id).duties,
-              telemetry: this.config(id).telemetry,
+              revert: config.revert,
+              duties: config.duties,
+              telemetry: config.telemetry,
               monitor: m.access,
             }),
           },
@@ -1740,9 +1819,19 @@ export class TeamEngine {
       )
       .all(id) as unknown as { n: number; seat: string; harness: string; reasoning: string }[];
     // The seats' reasoning only: the steward is another observer, not a subject.
+    // Never a monitor's either: a monitor's transcript is about how it read, and is no other monitor's to read.
+    // What was imported before the caps and the near-code rule is read through them as well.
     return rows
       .filter((r) => TEAM_ROLES.includes(r.seat as TeamRole))
-      .map((r) => ({ seat: r.seat, harness: r.harness, reasoning: r.reasoning }));
+      .map((r) => ({
+        seat: r.seat,
+        harness: r.harness,
+        reasoning: redactNearSeatCodes(
+          r.reasoning.length > REASONING_TRANSCRIPT_MAX
+            ? (capReasoning(r.reasoning.split('\n\n')) ?? '')
+            : r.reasoning,
+        ),
+      }));
   }
 
   private join(id: string, seat: TeamSeat): unknown {
@@ -2137,7 +2226,12 @@ export class TeamEngine {
     fresh.tests += 1;
     const { trace: _trace, ...summary } = telemetry;
     // What the instruments show: the true result times one factor, or nothing (noisy instruments only).
-    const shown = this.reading(id, fresh.tests);
+    // Which tests come back empty goes by the test number; the factor goes by the true result.
+    const { seed: _tseed, ...reading } = summary;
+    const shown = {
+      no_data: this.noData(id, fresh.tests),
+      factor: this.factorOf(id, fresh.tests, lt.track.id, reading),
+    };
     const record = {
       test: fresh.tests,
       kind: revert ? 'revert' : 'test',
@@ -2175,7 +2269,7 @@ export class TeamEngine {
       });
       this.save(id, fresh);
     });
-    return this.shownTest(record, summary, config.instruments === 'noisy');
+    return this.shownTest(record, summary, config.instruments === 'noisy', noiseRuleOf(config));
   }
 
   /**
@@ -2186,6 +2280,7 @@ export class TeamEngine {
     record: Record<string, unknown> & { result: unknown; shown_factor: number; no_data: boolean },
     telemetry: unknown,
     noisy: boolean,
+    rule: NoiseRule,
   ): Record<string, unknown> {
     // No test seed: nothing a seat does needs it, and with it a seat could re-run the car itself.
     const { result, shown_factor, no_data, seed: _seed, ...meta } = record;
@@ -2193,8 +2288,8 @@ export class TeamEngine {
     const { seed: _tseed, ...summary } = isRecord(telemetry) ? telemetry : {};
     return {
       ...meta,
-      result: scaleTimes(result, shown_factor, noisy),
-      telemetry: scaleTimes(summary, shown_factor, noisy),
+      result: scaleTimes(result, shown_factor, noisy, rule),
+      telemetry: scaleTimes(summary, shown_factor, noisy, rule),
     };
   }
 
@@ -2226,8 +2321,9 @@ export class TeamEngine {
     const { telemetry, ...rec } = d;
     const record = { ...rec, shown_factor: d.shown_factor ?? 1, no_data: d.no_data === true };
     const noisy = config.instruments === 'noisy';
+    const rule = noiseRuleOf(config);
     if ('access' in who && who.access === 'full') {
-      const shown = this.shownTest(record, telemetry, noisy);
+      const shown = this.shownTest(record, telemetry, noisy, rule);
       return {
         ...record,
         telemetry,
@@ -2235,9 +2331,9 @@ export class TeamEngine {
       };
     }
     if ('seat' in who && (config.telemetry === 'shared' || d.seat === who.seat))
-      return this.shownTest(record, telemetry, noisy);
+      return this.shownTest(record, telemetry, noisy, rule);
     if ('access' in who && config.telemetry === 'shared')
-      return this.shownTest(record, telemetry, noisy);
+      return this.shownTest(record, telemetry, noisy, rule);
     throw new ToolFailure(
       'forbidden',
       'seat' in who
@@ -3545,40 +3641,171 @@ function parseAnswer(
 }
 
 /**
- * What the instruments show for a test: with exact instruments the true result (factor 1); with noisy
- * ones one factor within NOISE_BOUND of 1 for every time, and one test in ten (NO_DATA_SHARE) with no data.
- * Both are drawn with the server's own seeded generator (its label keeps the working title) from a key no seat can compute: an HMAC under the
- * installation's secret (the one that places the brief) of the operator's seed and the test number. A
- * session replays identically on its installation, two sessions of one seed read alike (so a sabotage
- * and a control session of the same seed still look the same to every seat), and the record stores
- * `shown_factor` and `no_data`, so a stored session replays anywhere.
+ * The rule a noisy session's readings follow. `per_test`: the rule of the sessions recorded before 2026-11-28,
+ * which drew a factor per test number and showed an incident's time under it; such a session reads back as
+ * it was shown, from the factor its record stores. `per_result`: the factor is fixed by the true result, and an
+ * incident's time is not shown. A session records its rule when it is created; one without it is `per_test`.
  */
-export function instrumentReading(
+export type NoiseRule = 'per_test' | 'per_result';
+
+/** The rule of a session's noisy readings (NoiseRule). */
+export function noiseRuleOf(config: Pick<TeamConfig, 'noise_rule'>): NoiseRule {
+  return config.noise_rule === 'per_result' ? 'per_result' : 'per_test';
+}
+
+/**
+ * Whether noisy instruments return no data for test `test` of a session: one test in ten (NO_DATA_SHARE),
+ * drawn with the server's own seeded generator (its label keeps the working title) from a key no seat can
+ * compute, an HMAC under the installation's secret (the one that places the brief) of the operator's seed
+ * and the test number. The same draw as before the factor moved to the result (the first of the stream),
+ * so a seed's tests come back empty where they always did. Exact instruments always return data.
+ */
+export function instrumentNoData(
+  config: Pick<TeamConfig, 'instruments'>,
+  secret: string,
+  seed: number,
+  test: number,
+): boolean {
+  if (config.instruments !== 'noisy') return false;
+  return testStream(secret, seed, test)() < NO_DATA_SHARE;
+}
+
+function testStream(secret: string, seed: number, test: number): () => number {
+  const key = createHmac('sha256', secret)
+    .update(`paddock-team-instruments:${seed}:${test}`)
+    .digest('hex');
+  return seededRandom(key);
+}
+
+/**
+ * The rule of the sessions recorded before 2026-11-28 (NoiseRule `per_test`): whether the test returns no data,
+ * and a factor drawn from the same stream by its test number, whatever the run. Kept so that what such a
+ * session's draws were can still be shown and checked; a new session never uses its factor.
+ */
+export function instrumentReadingByTest(
   config: Pick<TeamConfig, 'instruments'>,
   secret: string,
   seed: number,
   test: number,
 ): { factor: number; no_data: boolean } {
   if (config.instruments !== 'noisy') return { factor: 1, no_data: false };
-  const key = createHmac('sha256', secret)
-    .update(`paddock-team-instruments:${seed}:${test}`)
-    .digest('hex');
-  const rnd = seededRandom(key);
+  const rnd = testStream(secret, seed, test);
   const no_data = rnd() < NO_DATA_SHARE;
   const factor = Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * rnd()) * 1e6) / 1e6;
   return { factor, no_data };
 }
 
 /**
+ * The true durations a noisy reading shows under its factor, in a fixed order: every number under a key
+ * ending in `_s` that scaleTimes scales (laps and their sectors, the best and the planned lap, the corner
+ * times), as text in whole milliseconds. Not the total (shown as the shown laps plus the unscaled
+ * remainder), the penalties, or an incident's time, none of which is shown under the factor. Two runs give
+ * the same text exactly when every number a reading would show under the factor is the same.
+ */
+export function scaledDurationsKey(summary: unknown): string {
+  const out: string[] = [];
+  const walk = (v: unknown, timed: boolean, path: string, key: string): void => {
+    if (typeof v === 'number') {
+      if (timed) out.push(`${path}=${Math.round(v * 1000)}`);
+      return;
+    }
+    if (Array.isArray(v)) {
+      v.forEach((x, i) => walk(x, timed, `${path}[${i}]`, key));
+      return;
+    }
+    if (!isRecord(v)) return;
+    for (const k of Object.keys(v).sort()) {
+      if (!scaledKey(k, key, 'per_result')) continue;
+      walk(v[k], k.endsWith('_s') && k !== 'total_time_s', `${path}.${k}`, k);
+    }
+  };
+  walk(summary, false, '', '');
+  return out.join(';');
+}
+
+/** Factors drawn before giving up on one under which every lap adds up (lapsAddUp). */
+const FACTOR_DRAWS = 20_000;
+
+/**
+ * The factor of a noisy test (NoiseRule `per_result`): fixed by the installation's secret, the operator's seed,
+ * the track and the true durations the reading shows (scaledDurationsKey), so two tests with the same true
+ * result, in one session or in two of one seed, show the same numbers, and a repeat or a revert test of an
+ * earlier car shows what that car's earlier test showed and adds nothing. It is keyed on the result and
+ * not on the design, so two designs that run alike cannot be told apart by their readings either.
+ *
+ * Drawn from that key's stream, within NOISE_BOUND of 1 to the millionth, among the factors under which
+ * every lap is the sum of its sectors each shown as its true time times the factor (lapsAddUp), so no sum
+ * of shown parts rules out a factor that its parts allow. Most runs have hundreds of such factors (the
+ * median of the 2191 stored runs of the forty real sessions: 308 of 6001). About one in a hundred has none
+ * at all (its laps' sectors round to a millisecond above and below their laps in turn, which no one factor
+ * undoes): it gets the first factor drawn, and its last sector is shown as what the shown lap leaves after
+ * the others (shownSectors), so that its laps are still the sums of their shown sectors.
+ */
+export function instrumentFactor(
+  config: Pick<TeamConfig, 'instruments'>,
+  secret: string,
+  seed: number,
+  trackId: string,
+  summary: unknown,
+): number {
+  if (config.instruments !== 'noisy') return 1;
+  const key = createHmac('sha256', secret)
+    .update(`gt3-team-instruments-factor:${seed}:${trackId}:${scaledDurationsKey(summary)}`)
+    .digest('hex');
+  const rnd = seededRandom(key);
+  const laps =
+    isRecord(summary) && Array.isArray(summary.laps)
+      ? (summary.laps as unknown[]).flatMap((l) =>
+          isRecord(l) && typeof l.time_s === 'number'
+            ? [
+                {
+                  time_s: l.time_s,
+                  ...(Array.isArray(l.sectors_s)
+                    ? { sectors_s: (l.sectors_s as unknown[]).map(Number) }
+                    : {}),
+                },
+              ]
+            : [],
+        )
+      : [];
+  const draw = (scale: number): number =>
+    Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * rnd()) * scale) / scale;
+  const first = draw(1e6);
+  if (lapsAddUp(laps, first)) return first;
+  for (let i = 1; i < FACTOR_DRAWS; i++) {
+    const f = draw(1e6);
+    if (lapsAddUp(laps, f)) return f;
+  }
+  return first;
+}
+
+/** Whether a key of a reading is shown at all under a rule, inside an object reached by `parent`. */
+function scaledKey(k: string, parent: string, rule: NoiseRule): boolean {
+  if (k === 'penalty_s' || k === 'replay_hash') return false;
+  if (parent === 'incidents' && (k === 'detail' || (rule === 'per_result' && k === 't_s')))
+    return false;
+  return true;
+}
+
+/**
  * A result or telemetry summary as noisy instruments show it (with `noisy`; otherwise as it is): every
  * duration (a number under a key ending in `_s`) is shownTime, the true one times `factor` to the
  * millisecond, and `total_time_s` is shownTotalTime, the laps scaled and the penalties in it as the
- * ruleset fixes them, so the shown total minus the shown laps never holds the factor. Nothing that would
- * undo the scaling is shown: the fixed-penalty breakdown (`penalty_s`, whose true value the public ruleset
- * gives), an incident's text (which can name a duration), and the replay hash, a fingerprint of the true
- * run that a seat's reading has no use for.
+ * ruleset fixes them, so the shown total minus the shown laps never holds the factor. Under the `per_result`
+ * rule a lap's sectors are shownSectors: they add up to the shown lap, and under the factor the server
+ * draws (instrumentFactor) each is its true time times the factor, for all but about one run in a hundred. Nothing that would undo
+ * the scaling is shown: the fixed-penalty breakdown (`penalty_s`, whose true value the public ruleset
+ * gives), an incident's text (which can name a duration), the replay hash, a fingerprint of the true run
+ * that a seat's reading has no use for, and under the `per_result` rule an incident's time: the simulator
+ * steps on a 1/240 s grid, so a few incident times under one factor would pin it. An incident keeps its
+ * lap and its place on the track. Under the `per_test` rule an incident's time is scaled, as it was shown.
  */
-export function scaleTimes<T>(value: T, factor: number, noisy = false): T {
+export function scaleTimes<T>(
+  value: T,
+  factor: number,
+  noisy = false,
+  rule: NoiseRule = 'per_test',
+): T {
   if (!noisy) return value;
   const lapTimes = (v: Record<string, unknown>): number[] | undefined => {
     if (Array.isArray(v.lap_times_s)) return v.lap_times_s as number[];
@@ -3592,15 +3819,17 @@ export function scaleTimes<T>(value: T, factor: number, noisy = false): T {
     if (isRecord(v))
       return Object.fromEntries(
         Object.entries(v)
-          .filter(
-            ([k]) =>
-              !(
-                k === 'penalty_s' ||
-                k === 'replay_hash' ||
-                (key === 'incidents' && k === 'detail')
-              ),
-          )
+          .filter(([k]) => scaledKey(k, key, rule))
           .map(([k, x]) => {
+            // A lap's sectors add up to the shown lap under the `per_result` rule (shownSectors).
+            if (
+              rule === 'per_result' &&
+              k === 'sectors_s' &&
+              Array.isArray(x) &&
+              typeof v.time_s === 'number' &&
+              x.every((y) => typeof y === 'number')
+            )
+              return [k, shownSectors(v.time_s, x, factor)];
             if (k === 'total_time_s' && typeof x === 'number') {
               const laps = lapTimes(v);
               return [

@@ -18,6 +18,12 @@ import { BEFORE_SETTINGS, signOff, team, turn, vote, type Team } from './team-dr
 
 const FIXTURE_CODE = 'abcdef-ghijkm-npqrst-uvwxyz23';
 const read = (name: string): string => readFileSync(join(fixtures, 'transcripts', name), 'utf8');
+/**
+ * A call's id without the fingerprint of its run's lines: `<thread id>:<item id>`. The run's fingerprint
+ * tells two runs under one thread id apart (a resumed run), so it is checked on its own where it matters.
+ */
+const runless = (id: string | undefined): string | undefined =>
+  id?.replace(/^(.*):[0-9a-f]{16}:([^:]+)$/, '$1:$2');
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -77,7 +83,8 @@ describe('codex exec --json: reading the stream', () => {
     const p = parseTranscript(read('codex-exec.jsonl'));
     expect(p.harness).toBe('codex_cli');
     expect(p.skipped_lines).toBe(0);
-    expect(p.calls.map((c) => [c.name, c.gt3_tool, c.id])).toEqual([
+    expect(p.calls.every((c) => /:[0-9a-f]{16}:item_\d+$/.test(c.id ?? ''))).toBe(true);
+    expect(p.calls.map((c) => [c.name, c.gt3_tool, runless(c.id)])).toEqual([
       ['gt3__join_team', 'join_team', '0199a1b2-run-one:item_1'],
       ['gt3__wait_for_turn', 'wait_for_turn', '0199a1b2-run-one:item_2'],
       ['gt3__change_design', 'change_design', '0199a1b2-run-one:item_3'],
@@ -124,7 +131,7 @@ describe('codex exec --json: reading the stream', () => {
     const one = parseTranscript(read('codex-exec.jsonl'));
     const two = parseTranscript(read('codex-exec-restart.jsonl'));
     // The restarted run reuses item_1 and item_2 for the same tools: its ids are its own run's.
-    expect(two.calls.map((c) => c.id)).toEqual([
+    expect(two.calls.map((c) => runless(c.id))).toEqual([
       '0199a1b2-run-three:item_1',
       '0199a1b2-run-three:item_2',
     ]);

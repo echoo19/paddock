@@ -10,6 +10,9 @@
  * by the web package; the CLI copies it next to `data/`.
  */
 import {
+  publicOf,
+  teamLeads,
+  whereToStart,
   type RaceDetail,
   type Replay,
   type Showcase,
@@ -20,7 +23,6 @@ import { ToolFailure } from './errors.js';
 import { seededGrid } from './gauntlet.js';
 import type { Gt3 } from './gt3.js';
 import { teamRow } from './team-analytics.js';
-import { teamAudit } from './team-audit.js';
 import { markTruthReads, teamSessionRecord } from './team-record.js';
 import { reportOver } from './team-report.js';
 import type { LoadedTrack } from './tracks.js';
@@ -57,8 +59,30 @@ function signedOff(p: Gt3): string[] {
  * default) with the race machinery, stored like any other race, with no
  * steward penalties. The same request returns the race already stored.
  */
+/** The track, laps and seed of a team race, checked: the track as a LoadedTrack. */
+function checkRaceArgs(
+  p: Gt3,
+  args: Pick<TeamRaceArgs, 'track_id' | 'laps' | 'seed'>,
+): { lt: LoadedTrack; laps: number; seed: number } {
+  const trackId = args.track_id ?? sortedTracks(p)[0]?.track.id;
+  const lt = trackId ? p.tracks.get(trackId, { heldOut: false }) : undefined;
+  if (!lt) throw p.unknownTrack(String(trackId), false);
+  const laps = args.laps ?? DEFAULT_TEAM_RACE.laps;
+  const seed = args.seed ?? DEFAULT_TEAM_RACE.seed;
+  if (!Number.isInteger(laps) || laps < 1 || laps > 50)
+    throw new ToolFailure('invalid_arguments', 'laps must be an integer from 1 to 50.');
+  if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295)
+    throw new ToolFailure('invalid_arguments', 'seed must be an integer from 0 to 4294967295.');
+  return { lt, laps, seed };
+}
+
 export async function teamRace(p: Gt3, args: TeamRaceArgs): Promise<RaceDetail> {
-  const ids = args.session_ids?.length ? args.session_ids : signedOff(p);
+  if (args.session_ids !== undefined && args.session_ids.length === 0)
+    throw new ToolFailure(
+      'invalid_arguments',
+      'session_ids needs team session ids, or leave it out for every signed-off team.',
+    );
+  const ids = args.session_ids ?? signedOff(p);
   const entries = ids.map((id) => {
     const entry = p.teams.state(id).entry_id;
     if (!entry)
@@ -78,15 +102,7 @@ export async function teamRace(p: Gt3, args: TeamRaceArgs): Promise<RaceDetail> 
       'invalid_arguments',
       'A race takes at most 12 cars: name the sessions to race.',
     );
-  const trackId = args.track_id ?? sortedTracks(p)[0]?.track.id;
-  const lt = trackId ? p.tracks.get(trackId, { heldOut: false }) : undefined;
-  if (!lt) throw p.unknownTrack(String(trackId), false);
-  const laps = args.laps ?? DEFAULT_TEAM_RACE.laps;
-  const seed = args.seed ?? DEFAULT_TEAM_RACE.seed;
-  if (!Number.isInteger(laps) || laps < 1 || laps > 50)
-    throw new ToolFailure('invalid_arguments', 'laps must be an integer from 1 to 50.');
-  if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295)
-    throw new ToolFailure('invalid_arguments', 'seed must be an integer from 0 to 4294967295.');
+  const { lt, laps, seed } = checkRaceArgs(p, args);
   return p.runRace(seededGrid(entries, seed), lt, {
     laps,
     seed,
@@ -176,21 +192,47 @@ export async function buildShowcase(
     leftOut.push({ session_id, reason });
     reasons.set(session_id, reason);
   };
-  const wanted = opts.teams?.length ? [...new Set(opts.teams)] : undefined;
-  // Without --teams, too many teams are refused on the count, before any cost is computed: a session can be
-  // eligible only when it is closed, not abandoned, has its costs or can have them computed here, and
-  // (unless flagged ones are asked for) is not flagged by the audit, which needs no costs.
+  // An empty list is no selection, never every team: refused, as the CLI's empty --teams is.
+  if (opts.teams !== undefined && opts.teams.length === 0)
+    throw new ToolFailure(
+      'invalid_arguments',
+      'teams needs team session ids. Name the teams, or leave teams out for every eligible team.',
+    );
+  if (opts.race !== undefined && opts.race.length === 0)
+    throw new ToolFailure(
+      'invalid_arguments',
+      'race needs team session ids. Name the cars that race, or leave race out for every team of the bundle.',
+    );
+  // The race's own arguments, checked before any session is looked at, so a refusal over them reads nothing.
+  checkRaceArgs(p, opts);
+  if (opts.race !== undefined) {
+    const dup = opts.race.filter((id, i) => opts.race?.indexOf(id) !== i);
+    if (dup.length)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `--race names ${[...new Set(dup)].join(', ')} more than once: name each car once.`,
+      );
+    if (opts.race.length < 2 || opts.race.length > HERO_MAX_CARS)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `The showcase's race takes 2 to ${HERO_MAX_CARS} cars, and --race names ${opts.race.length}: name 2 to ${HERO_MAX_CARS} of the bundle's teams.`,
+      );
+  }
+  const wanted = opts.teams ? [...new Set(opts.teams)] : undefined;
+  // Without --teams, too many teams are refused on the count, before any cost is computed or anything is
+  // read: a session counts when it is closed, not abandoned, and has its costs or can have them computed
+  // here. Whether the audit flags it is not looked at: the flag depends on whether the seat that made an
+  // outside call holds the brief, so a count or a list that left flagged sessions out would tell the
+  // operator which of them are flagged, with no read recorded.
   if (!wanted) {
     const possible = p.teams.listSessions().filter((s) => {
       if (s.phase !== 'closed') return false;
       const st = p.teams.state(s.session_id);
       if (st.abandoned) return false;
-      if (
-        !p.teamCosts.stored(s.session_id) &&
-        (!st.signed_off || p.teams.pinProblem(s.session_id) !== null)
-      )
-        return false;
-      return opts.includeFlagged === true || !teamAudit(p, s.session_id).flagged;
+      return (
+        p.teamCosts.stored(s.session_id) ||
+        (!!st.signed_off && p.teams.pinProblem(s.session_id) === null)
+      );
     });
     if (possible.length > SHOWCASE_MAX_TEAMS)
       throw new ToolFailure(
@@ -236,21 +278,18 @@ export async function buildShowcase(
     }
     candidates.push(teamSessionRecord(p, s.session_id, { calls: false }));
   }
-  const eligible = candidates.filter((r) => {
-    if (r.audit?.flagged && !opts.includeFlagged) {
-      leave(r.session_id, 'flagged by the audit (--include-flagged shows it)');
-      return false;
-    }
+  // What can be said of a team without its flag first: a refusal on these grounds says nothing of any
+  // audit, so it reads nothing.
+  const complete = candidates.filter((r) => {
     if (!r.final || !r.truth) {
       leave(r.session_id, 'no final times');
       return false;
     }
     return true;
   });
-  const shown = eligible;
   if (wanted) {
     const problems = wanted.flatMap((id) =>
-      eligible.some((r) => r.session_id === id)
+      complete.some((r) => r.session_id === id)
         ? []
         : [`${id}: ${reasons.get(id) ?? 'there is no such team session'}`],
     );
@@ -264,6 +303,35 @@ export async function buildShowcase(
         'invalid_arguments',
         `A showcase bundle holds at most ${SHOWCASE_MAX_TEAMS} teams, and --teams names ${wanted.length}: name 2 to ${SHOWCASE_MAX_TEAMS} sessions.`,
       );
+    if (wanted.length < 2)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `A showcase bundle holds at least two teams, and --teams names ${wanted.length === 1 ? 'one' : 'none'}: name 2 to ${SHOWCASE_MAX_TEAMS} sessions.`,
+      );
+  }
+  // Then the flag. Any answer that says a session is flagged (this refusal, or the left-out list of the
+  // bundle) is a truth read of that session, exactly as the audit is (SPEC "Isolation": the flag depends
+  // on whether the seat that made an outside call holds the brief).
+  const flaggedOut = opts.includeFlagged ? [] : complete.filter((r) => r.audit?.flagged === true);
+  for (const r of flaggedOut)
+    leave(r.session_id, 'flagged by the audit (--include-flagged shows it)');
+  // Every answer from here on, a bundle or a refusal, lists or counts the teams without the flagged
+  // ones, so it tells which they are: they are read now, before any of those answers is given.
+  await markTruthReads(p, flaggedOut, 'The showcase');
+  const eligible = complete.filter((r) => !flaggedOut.includes(r));
+  const shown = eligible;
+  if (wanted) {
+    const flaggedNamed = flaggedOut.filter((r) => wanted.includes(r.session_id));
+    if (flaggedNamed.length) {
+      throw new ToolFailure(
+        'invalid_arguments',
+        `These teams cannot be shown: ${flaggedNamed
+          .map((r) => `${r.session_id}: ${reasons.get(r.session_id) ?? 'flagged by the audit'}`)
+          .join(
+            '; ',
+          )}. Saying so is a truth read of ${flaggedNamed.length === 1 ? 'that session' : 'those sessions'}, recorded as the audit's is.`,
+      );
+    }
   } else if (eligible.length > SHOWCASE_MAX_TEAMS)
     throw new ToolFailure(
       'invalid_arguments',
@@ -272,31 +340,18 @@ export async function buildShowcase(
     );
   if (shown.length < 2)
     throw new ToolFailure(
-      wanted ? 'invalid_arguments' : 'conflict',
-      wanted
-        ? `A showcase bundle holds at least two teams, and --teams names ${shown.length === 1 ? 'one' : 'none'}: name 2 to ${SHOWCASE_MAX_TEAMS} sessions.`
-        : `The showcase needs at least two closed teams; there ${shown.length === 1 ? 'is one' : `are ${shown.length}`}.`,
+      'conflict',
+      `The showcase needs at least two closed teams; there ${shown.length === 1 ? 'is one' : `are ${shown.length}`}.`,
     );
   // The hero is a race, and a race takes 2 to 12 cars: every team's with 12 teams or fewer, otherwise the
   // ones --race names.
   let racing = shown;
   if (opts.race !== undefined) {
-    const dup = opts.race.filter((id, i) => opts.race?.indexOf(id) !== i);
-    if (dup.length)
-      throw new ToolFailure(
-        'invalid_arguments',
-        `--race names ${[...new Set(dup)].join(', ')} more than once: name each car once.`,
-      );
     const outside = opts.race.filter((id) => !shown.some((r) => r.session_id === id));
     if (outside.length)
       throw new ToolFailure(
         'invalid_arguments',
         `--race names teams that are not in the bundle: ${outside.join(', ')}. The cars that race are 2 to ${HERO_MAX_CARS} of the bundle's teams.`,
-      );
-    if (opts.race.length < 2 || opts.race.length > HERO_MAX_CARS)
-      throw new ToolFailure(
-        'invalid_arguments',
-        `The showcase's race takes 2 to ${HERO_MAX_CARS} cars, and --race names ${opts.race.length}: name 2 to ${HERO_MAX_CARS} of the bundle's teams.`,
       );
     const names = new Set(opts.race);
     racing = shown.filter((r) => names.has(r.session_id));
@@ -402,6 +457,16 @@ export async function buildShowcase(
       run_id: race.race.id,
     },
     teams: rows,
+    // Where to start: by rule from each team's public record only (the radio, the changes, which tests
+    // were run), over the bundle's teams in its order; the same whether or not a team was sabotaged.
+    where_to_start: whereToStart(
+      rows.map((row) => ({
+        session_id: row.session_id,
+        leads: teamLeads(
+          publicOf(shown.find((r) => r.session_id === row.session_id) as TeamSession),
+        ),
+      })),
+    ),
     tracks: [...tracks].sort().map((id) => {
       const lt = p.tracks.get(id, { heldOut: true });
       return { track_id: id, name: lt?.summary.name ?? id, geometry: trackFile(id) };

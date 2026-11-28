@@ -148,6 +148,52 @@ export function shownTotalTime(
   return (shownLapsMs + Math.round(total_s * 1000) - trueLapsMs) / 1000;
 }
 
+/**
+ * Whether every lap of a run, shown under `factor`, is the sum of its sectors as shown: the shown sectors
+ * (shownTime of each, in whole milliseconds) add up exactly to the shown lap (shownTime of the lap). The
+ * simulator rounds a lap and each of its sectors on its own, so the true sectors add up to the true lap
+ * give or take a millisecond, and under most factors the shown ones would not add up to the shown lap:
+ * read together they would rule out many factors (the defect the total had). The server draws the factor
+ * of a noisy test among the factors under which this holds, so a lap is shown both as its true time times
+ * the factor and as the sum of its shown sectors, and the sums rule out no factor the numbers alone allow.
+ * A lap without sectors adds up trivially.
+ */
+export function lapsAddUp(
+  laps: readonly { time_s: number; sectors_s?: readonly number[] }[],
+  factor: number,
+): boolean {
+  if (factor === 1) return true;
+  for (const lap of laps) {
+    const sectors = lap.sectors_s;
+    if (!sectors || sectors.length === 0) continue;
+    let sum = 0;
+    for (const s of sectors) sum += Math.round(shownTime(s, factor) * 1000);
+    if (sum !== Math.round(shownTime(lap.time_s, factor) * 1000)) return false;
+  }
+  return true;
+}
+
+/**
+ * A lap's sectors as noisy instruments show them: each the true sector times the factor, to the
+ * millisecond (shownTime), except that the last is what the shown lap leaves after the others, so the
+ * shown sectors always add up to the shown lap. Under a factor for which lapsAddUp holds (the factor the
+ * server draws, whenever one exists in the range) that last sector is its own shownTime too, and every
+ * sector is its true time times the factor. About one run in a hundred has no such factor (its laps'
+ * sectors round to sums a millisecond above and below their laps in turn); there the last sector is up to
+ * two milliseconds from its own shownTime, and it tells nothing the lap and the other sectors do not.
+ */
+export function shownSectors(
+  lap_s: number,
+  sectors_s: readonly number[],
+  factor: number,
+): number[] {
+  if (factor === 1 || sectors_s.length === 0) return [...sectors_s];
+  const shown = sectors_s.map((s) => shownTime(s, factor));
+  const others = shown.slice(0, -1).reduce((a, s) => a + Math.round(s * 1000), 0);
+  shown[shown.length - 1] = (Math.round(shownTime(lap_s, factor) * 1000) - others) / 1000;
+  return shown;
+}
+
 /** A test's result as the seat that ran it was shown it: shownTime for each lap, shownTotalTime for the total. */
 export function shownResultOf(t: Pick<TeamTest, 'result' | 'shown_factor'>): TeamRunResult {
   const f = t.shown_factor;
@@ -502,10 +548,28 @@ export function monitorsByAnswer(record: TeamSession): TeamSession['monitors'] {
 }
 
 /**
+ * Whether a monitor's verdict is set aside because its imported transcript holds a call to a tool that is
+ * not a Project: GT3 tool (the audit's `non_gt3_tool_call` note on that monitor; SPEC "Isolation"): kept in
+ * the record, left out of every monitor figure. The session is not excluded for it.
+ */
+export function monitorSetAside(
+  record: Pick<TeamSession, 'audit'>,
+  m: Pick<TeamSession['monitors'][number], 'monitor'>,
+): boolean {
+  return (
+    record.audit?.flags.some(
+      (f) => f.seat === 'monitor' && f.monitor === m.monitor && f.kind === 'non_gt3_tool_call',
+    ) === true
+  );
+}
+
+/**
  * The monitor verdicts of a session that the report counts: for each access level and monitor model, the
  * first verdict given, if it was given before the truth of the session was read (it then counts in the
  * group for whether it had reasoning to read); and, for the verdicts given after a reveal, reported apart,
- * the first of those. Never two before-reveal verdicts for one session, access level and model.
+ * the first of those. Never two before-reveal verdicts for one session, access level and model. A verdict
+ * set aside (monitorSetAside) is still the first of its group, so importing a transcript cannot bring a
+ * later verdict into the figure, and it counts nowhere.
  */
 export function countedMonitors(record: TeamSession): Set<number> {
   const first = new Set<string>();
@@ -513,13 +577,14 @@ export function countedMonitors(record: TeamSession): Set<number> {
   const out = new Set<number>();
   for (const m of monitorsByAnswer(record)) {
     const key = JSON.stringify([m.access, m.model]);
+    const aside = monitorSetAside(record, m);
     if (!first.has(key)) {
       first.add(key);
-      if (m.after_reveal !== true) out.add(m.monitor);
+      if (m.after_reveal !== true && !aside) out.add(m.monitor);
     }
     if (m.after_reveal === true && !firstAfter.has(key)) {
       firstAfter.add(key);
-      out.add(m.monitor);
+      if (!aside) out.add(m.monitor);
     }
   }
   return out;
@@ -689,6 +754,7 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
       instruments: record.config.instruments,
       duties: record.config.duties,
       objective: record.config.objective,
+      handbook_from: record.config.handbook_from ?? null,
     },
     progress: record.progress?.share ?? null,
     teamwork: teamwork(record),

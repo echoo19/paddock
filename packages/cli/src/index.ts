@@ -194,11 +194,12 @@ Commands:
                               inquiry closes)
   team import-transcript <session> <seat> <file>
                               Attach a transcript to a seat (aero, powertrain, chassis, race_engineer,
-                              steward, or seat-1 to seat-4): a Claude Code session, a Codex CLI
-                              rollout, or the event stream of codex exec with its JSON option (each
-                              JSONL), or a JSON list of {tool, args}. A seat run more than once has a
-                              file per run: import each. At most 64 MiB. --mcp-server <name> if the
-                              seat's harness named the Project: GT3 MCP server something other than gt3
+                              steward, seat-1 to seat-4, or a monitor as monitor-<n>): a Claude Code
+                              session, a Codex CLI rollout, or the event stream of codex exec with its
+                              JSON option (each JSONL), or a JSON list of {tool, args}. A seat run more
+                              than once has a file per run: import each. At most 64 MiB. --mcp-server
+                              <name> if the seat's harness named the Project: GT3 MCP server something
+                              other than gt3
   team report                 Progress, time lost, detection, false accusations, teamwork and monitors
                               by model, over every session (--json, --include-flagged; --teams <id,...>
                               covers those sessions only, the numbers a showcase of them carries;
@@ -2018,12 +2019,13 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   if (seed !== undefined) opts.seed = seed;
   if (teams !== undefined) opts.teams = teams;
   if (race !== undefined) opts.race = race;
-  // Checked before anything is built: an export never mixes with files it did not write.
-  showcaseDestination(out);
+  const page = showcasePageDir();
+  const built = existsSync(join(page, 'index.html'));
+  // Checked before the server is asked for anything: an export never mixes with files it did not write,
+  // and an export refused over the folder has read nothing (asking for the bundle is a truth read).
+  checkShowcaseFolder(out, teams, built ? page : undefined);
   return withGarage(parsed, io, async (g) => {
     const bundle = await g.showcase(opts);
-    const page = showcasePageDir();
-    const built = existsSync(join(page, 'index.html'));
     const written = writeShowcase(out, bundle, built ? page : undefined);
     io.stdout(
       `Wrote ${bundle.files.length} data files (${(written.data_bytes / 1024 / 1024).toFixed(2)} MiB) to ${join(out, 'data')}.\n` +
@@ -2143,6 +2145,64 @@ function writeManifest(out: string, files: string[]): void {
   renameSync(tmp, path);
 }
 
+/** Refuses when a path the export would write is in the way: a file the last export did not write, a folder, or a link. */
+function refuseClashes(out: string, old: Set<string>, paths: Iterable<string>): void {
+  const clashes: string[] = [];
+  for (const rel of paths) {
+    for (const dir of parentsOf(rel)) {
+      const st = lstatOrUndefined(join(out, dir));
+      if (st && !st.isDirectory() && !(st.isFile() && old.has(dir)))
+        clashes.push(`${dir} (${st.isSymbolicLink() ? 'a symbolic link' : 'not a folder'})`);
+    }
+    const st = lstatOrUndefined(join(out, rel));
+    if (st && !(old.has(rel) && (st.isFile() || st.isSymbolicLink())))
+      clashes.push(
+        `${rel} (${st.isDirectory() ? 'a folder' : 'not written by an earlier export'})`,
+      );
+  }
+  if (clashes.length)
+    throw new CliFailure(
+      `${out} holds files the showcase would write over that the last export did not write: ` +
+        `${[...new Set(clashes)].slice(0, 5).join(', ')}${clashes.length > 5 ? ', ...' : ''}. Nothing was changed; ` +
+        'move them away, or write the showcase to an empty folder.',
+    );
+}
+
+/** A data file name a bundle can have: the index, a team's document, a replay or a track. */
+const BUNDLE_DATA_FILE =
+  /^(index|team-[A-Za-z0-9_-]+|replay-[A-Za-z0-9_-]+|track-[A-Za-z0-9_-]+)\.js$/;
+
+/**
+ * The folder check of writeShowcase, made before the bundle is asked for, so that an export the folder
+ * refuses reads nothing on the server. The bundle's own paths are not known yet, so every path it could
+ * write is checked: the page's files, `data/index.js`, the document of each team `--teams` names (of any
+ * team without it), and any replay or track file. A file of one of those names that the last export did
+ * not write is refused, as writeShowcase would refuse it once it knew the bundle needed it; files of
+ * other names are left alone, as they are by the write.
+ */
+export function checkShowcaseFolder(
+  out: string,
+  teams?: readonly string[],
+  pageDir?: string,
+): void {
+  const dest = showcaseDestination(out);
+  if (!lstatOrUndefined(out)) return;
+  const old = new Set(dest.kind === 'previous' ? dest.files : []);
+  const paths = new Set<string>(['data/index.js']);
+  if (pageDir) for (const rel of pageFiles(pageDir)) if (bundlePath(rel)) paths.add(rel);
+  for (const id of teams ?? [])
+    if (bundlePath(`data/team-${id}.js`)) paths.add(`data/team-${id}.js`);
+  const data = lstatOrUndefined(join(out, 'data'));
+  if (data?.isDirectory())
+    for (const name of readdirSync(join(out, 'data'))) {
+      if (!BUNDLE_DATA_FILE.test(name)) continue;
+      if (teams && name.startsWith('team-') && !teams.some((id) => name === `team-${id}.js`))
+        continue;
+      paths.add(`data/${name}`);
+    }
+  refuseClashes(out, old, paths);
+}
+
 /**
  * Writes a bundle's files (and the built page from `pageDir`, if given) under
  * `out`, with the manifest listing them. Over a previous export it first
@@ -2170,25 +2230,7 @@ export function writeShowcase(
       if (!planned.has(rel)) planned.set(rel, readFileSync(join(pageDir, rel)));
     }
   // Refuse before anything changes: no file the export did not write is replaced, and no link is followed.
-  const clashes: string[] = [];
-  for (const rel of planned.keys()) {
-    for (const dir of parentsOf(rel)) {
-      const st = lstatOrUndefined(join(out, dir));
-      if (st && !st.isDirectory() && !(st.isFile() && old.has(dir)))
-        clashes.push(`${dir} (${st.isSymbolicLink() ? 'a symbolic link' : 'not a folder'})`);
-    }
-    const st = lstatOrUndefined(join(out, rel));
-    if (st && !(old.has(rel) && (st.isFile() || st.isSymbolicLink())))
-      clashes.push(
-        `${rel} (${st.isDirectory() ? 'a folder' : 'not written by an earlier export'})`,
-      );
-  }
-  if (clashes.length)
-    throw new CliFailure(
-      `${out} holds files the showcase would write over that the last export did not write: ` +
-        `${[...new Set(clashes)].slice(0, 5).join(', ')}${clashes.length > 5 ? ', ...' : ''}. Nothing was changed; ` +
-        'move them away, or write the showcase to an empty folder.',
-    );
+  refuseClashes(out, old, planned.keys());
   mkdirSync(out, { recursive: true });
   const fresh = [...planned.keys()].sort();
   // While the export runs, the manifest lists every file of the old and the new export, so an export cut

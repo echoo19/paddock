@@ -40,7 +40,8 @@ export function teamRow(record: TeamSession): TeamAnalyticsRow {
 /**
  * Every closed, not abandoned session's row, and the report over them. Flagged
  * sessions are left out unless `includeFlagged`, as in the report. A truth
- * read for every session it returns; it never includes an open session.
+ * read for every session it returns and every session it names or counts as
+ * flagged; it never includes an open session.
  */
 export async function teamAnalytics(
   p: Gt3,
@@ -87,11 +88,17 @@ export async function teamAnalytics(
     filter: opts.filter ?? {},
   });
   const read = new Map<string, TeamSession>();
-  for (const r of reportSessions(records, {
+  const counted = reportSessions(records, {
     includeFlagged: opts.includeFlagged === true,
     filter: opts.filter ?? {},
-  }).included)
-    read.set(r.session_id, r);
+  });
+  // What it includes, and what its report counts and its left-out list names as flagged: the flag
+  // depends on whether the seat that made an outside call holds the brief.
+  for (const r of [...counted.included, ...counted.flaggedOut]) read.set(r.session_id, r);
+  for (const id of leftOut.filter((l) => l.reason.startsWith('flagged')).map((l) => l.session_id)) {
+    const r = records.find((x) => x.session_id === id);
+    if (r) read.set(r.session_id, r);
+  }
   for (const row of rows) {
     const r = records.find((x) => x.session_id === row.session_id);
     if (r) read.set(r.session_id, r);

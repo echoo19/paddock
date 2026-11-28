@@ -262,7 +262,7 @@ describe('ruling 4: the noisy projection', () => {
         instruments: 'noisy',
         telemetry: 'shared',
       },
-      (r) => !r(1).no_data && r(1).factor !== 1,
+      async (r) => !r.noData(1) && (await r.factor('bravo-oval')) !== 1,
     );
     await myTurn(t.seats[0]);
     const shown = body<{ result: Record<string, unknown>; telemetry: Record<string, unknown> }>(

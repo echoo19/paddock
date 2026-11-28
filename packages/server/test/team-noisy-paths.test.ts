@@ -102,7 +102,8 @@ function noisyTeam(pd: Gt3, telemetry: 'private' | 'shared'): Promise<Team> {
       instruments: 'noisy',
       telemetry,
     },
-    (r) => !r(1).no_data && Math.abs(r(1).factor - 1) >= 0.001 && r(2).no_data,
+    async (r) =>
+      !r.noData(1) && r.noData(2) && Math.abs((await r.factor('bravo-oval')) - 1) >= 0.001,
   );
 }
 
@@ -214,8 +215,23 @@ function attack(shown: { result: Json; telemetry: Json }, truth: ReturnType<type
   expect(Math.abs(gap - trueGap), `total minus laps ${gap}`).toBeLessThanOrEqual(slack);
   expect(Math.abs(trueGap * f - trueGap)).toBeGreaterThan(slack); // what it was: the factor, plain to see
   // 2. The millisecond grid. It finds the factor from the old projection (to the microsecond) ...
+  // An incident's time is not shown with noisy instruments: on the simulator's 1/240 s grid, a few of
+  // them under one factor would pin it. The incident keeps its lap and its place on the track.
+  const incidents = shown.telemetry.incidents as Json[];
+  expect(incidents.length).toBeGreaterThan(0);
+  for (const i of incidents) {
+    expect(i).not.toHaveProperty('t_s');
+    expect(i).toHaveProperty('lap');
+    expect(i).toHaveProperty('s_m');
+  }
   const trueValues = Object.entries(durations({ r: truth.test.result, t: truth.telemetry }))
-    .filter(([p, v]) => !p.endsWith('.total_time_s') && !p.endsWith('.penalty_s') && v > 0)
+    .filter(
+      ([p, v]) =>
+        !p.endsWith('.total_time_s') &&
+        !p.endsWith('.penalty_s') &&
+        !/\.incidents\[\d+\]\.t_s$/.test(p) &&
+        v > 0,
+    )
     .map(([, v]) => v);
   expect(trueValues.length).toBeGreaterThan(8);
   const oldShown = trueValues.map((v) => Math.round(v * f * 1e6) / 1e6);

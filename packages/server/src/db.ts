@@ -339,6 +339,19 @@ CREATE TABLE IF NOT EXISTS team_transcripts (
   summary_json TEXT,
   PRIMARY KEY (session_id, n)
 );
+-- Wrong codes sent to join_team, counted by caller address: against the session a code was one character
+-- off a seat code of (near_seat names that seat), or the session of the connection that sent it (bound_seat),
+-- or no session (''). The codes themselves are never stored.
+CREATE TABLE IF NOT EXISTS team_code_misses (
+  session_id TEXT NOT NULL,
+  address TEXT NOT NULL,
+  near_seat TEXT NOT NULL,
+  bound_seat TEXT NOT NULL,
+  count INTEGER NOT NULL,
+  first_at TEXT NOT NULL,
+  last_at TEXT NOT NULL,
+  PRIMARY KEY (session_id, address, near_seat, bound_seat)
+);
 -- Sessions played, wholly or in part, by the scripted mock agents (gt3 team play-mock): a showcase
 -- that includes one is a demonstration. Never removed.
 CREATE TABLE IF NOT EXISTS team_demonstrations (

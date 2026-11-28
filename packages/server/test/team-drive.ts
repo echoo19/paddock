@@ -25,20 +25,41 @@ export async function team(pd: Gt3, args: CreateTeamArgs): Promise<Team> {
   return joined(pd, pd.teams.create(args));
 }
 
+/** How a session's noisy instruments will read: which tests come back empty, and the starting car's factor on a track. */
+export interface Readings {
+  noData: (test: number) => boolean;
+  /** The factor a test of the starting car on `trackId` is shown under (it goes by the true run). */
+  factor: (trackId: string) => Promise<number>;
+}
+
 /**
  * A team whose instruments read the way `want` asks (noisy readings are drawn from the installation's
  * secret, so no seed predicts them without it): sessions are made from `args.seed` on, and each
- * that does not read so is discarded before anyone joins.
+ * that does not read so is discarded before anyone joins. The factor of a test goes by its true run, so
+ * `factor` runs the starting car on the track (a stored run that the session's own first test reuses).
  */
 export async function teamWhere(
   pd: Gt3,
   args: CreateTeamArgs,
-  want: (reading: (test: number) => { factor: number; no_data: boolean }) => boolean,
+  want: (r: Readings) => boolean | Promise<boolean>,
 ): Promise<Team> {
   for (let s = args.seed; s < args.seed + 5000; s++) {
     const created = pd.teams.create({ ...args, seed: s });
-    if (want((n) => pd.teams.reading(created.session_id, n))) return joined(pd, created);
-    pd.teams.discard(created.session_id);
+    const id = created.session_id;
+    const readings: Readings = {
+      noData: (n) => pd.teams.noData(id, n),
+      factor: async (trackId) => {
+        const lt = pd.tracks.publicTracks().find((t) => t.track.id === trackId);
+        if (!lt) throw new Error(`no track ${trackId}`);
+        const run = await pd.teams.runTrial(id, 'test', pd.teams.startingDesign(id), lt, {
+          priority: 'interactive',
+        });
+        const { trace: _t, seed: _s, ...summary } = run.telemetry;
+        return pd.teams.factorOf(id, 1, trackId, summary);
+      },
+    };
+    if (await want(readings)) return joined(pd, created);
+    pd.teams.discard(id);
   }
   throw new Error('no session read as wanted');
 }
