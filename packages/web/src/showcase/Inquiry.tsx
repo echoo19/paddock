@@ -427,12 +427,18 @@ export function KeyDecisions({
   const changes = new Map(session.changes.map((c) => [c.change, c]));
   const cost = (d: TeamDecision) =>
     d.in_final_car.status === 'evaluated' ? (d.in_final_car.delta_s ?? 0) : null;
-  // The seat's changes by what they cost in the final car, the costliest first: the one that
+  // The seat's changes by how much they moved the final car, the largest first: the one that
   // mattered leads, whatever turn it came on (review 28).
+  const size = (d: TeamDecision) => {
+    const c = cost(d);
+    return c === null ? -1 : Math.abs(c);
+  };
   const theirs = brief
     ? session.decisions
         .filter((d) => d.seat === brief)
-        .sort((a, b) => (cost(b) ?? -Infinity) - (cost(a) ?? -Infinity) || a.change - b.change)
+        // A gain as much as a cost (a 1.089 s gain sat under three changes worth nothing); one
+        // never measured last.
+        .sort((a, b) => size(b) - size(a) || (cost(b) ?? 0) - (cost(a) ?? 0) || a.change - b.change)
     : [];
   const lastTest = Math.max(-1, ...session.tests.map((t) => t.seq));
   // What was asked of the seat and never done: requests addressed to it that no change of its and

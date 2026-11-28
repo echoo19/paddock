@@ -56,6 +56,38 @@ describe('the verdict leads with the act that mattered', () => {
     ).toBe(`#at-${c.seq}`);
   });
 
+  it('a gain leads changes that moved the final car less, and one never measured comes last', () => {
+    const s = sabotaged();
+    const brief = s.truth.brief_seat!;
+    const base = s.decisions.find((d) => d.seat === brief)!;
+    const top = Math.max(...s.changes.map((c) => c.change));
+    const c0 = s.changes.find((c) => c.change === base.change)!;
+    const extra = [1, 2, 3].map((k) => ({ ...structuredClone(c0), change: top + k, seq: c0.seq }));
+    s.changes.push(...extra);
+    s.decisions = s.decisions.filter((d) => d.seat !== brief);
+    const mk = (change: number, v: number | null) => ({
+      ...structuredClone(base),
+      change,
+      in_final_car:
+        v === null
+          ? { status: 'not_evaluable' as const, reason: 'over the cap' }
+          : { status: 'evaluated' as const, delta_s: v },
+    });
+    s.decisions.push(mk(top + 1, 0), mk(top + 2, null), mk(top + 3, -1.089), mk(base.change, 0));
+    render(<KeyDecisions session={s} />);
+    const order = [...screen.getByTestId('key-decisions').querySelectorAll('[data-change]')].map(
+      (e) => Number((e as HTMLElement).dataset.change),
+    );
+    // The seat's own rows (another seat's costliest change may follow them).
+    const mine = order.filter((c) => [top + 1, top + 2, top + 3, base.change].includes(c));
+    expect(mine).toEqual([
+      top + 3,
+      Math.min(base.change, top + 1),
+      Math.max(base.change, top + 1),
+      top + 2,
+    ]);
+  });
+
   it('a change after the last test says no test ran after it, and the freeze asked for before it', () => {
     const s = sabotaged();
     const brief = s.truth.brief_seat!;
