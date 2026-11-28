@@ -303,6 +303,9 @@ export const MAX_JSON_DEPTH = 32;
 /** Largest argument or result a stored call keeps in full, in bytes of JSON. */
 export const STORED_CALL_PART_MAX = 2048;
 
+/** Largest result a team call logs in full since 2026-11-28, in bytes of JSON (arguments stay at 2 KiB). */
+export const STORED_RESULT_MAX = 8192;
+
 /**
  * A call's arguments or result as the call log stores them: in full up to
  * 2 KiB of JSON; beyond that only its size, a hash and its top-level keys, so

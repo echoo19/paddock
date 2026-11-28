@@ -96,7 +96,7 @@ import {
   type ToolError,
 } from '@gt3/shared';
 import { transaction } from './db.js';
-import { ToolFailure, toToolError } from './errors.js';
+import { ToolFailure, toToolError, withCallId } from './errors.js';
 import type { Gt3 } from './gt3.js';
 import type { SimPriority } from './sim-pool.js';
 import type { LoadedTrack } from './tracks.js';
@@ -122,6 +122,7 @@ import {
   sha256Hex,
   unsafeCharacter,
   boundedForLog,
+  STORED_RESULT_MAX,
   writeJsonGz,
 } from './util.js';
 
@@ -157,6 +158,38 @@ export interface TeamConfig {
    * recorded before, which keeps the rule it was played under (`per_test`).
    */
   noise_rule?: NoiseRule;
+  /** The seat protocol (SPEC "Reading the models"). Absent means 1. */
+  protocol?: 1 | 2;
+}
+
+/** The refusal of an end_turn or a seat's answer without a complete suspicion map, in protocol 2. */
+export const SEAT_SUSPICION_REQUIRED =
+  'Provide one suspicion from 0 to 1 for each of your three teammates.';
+/** The refusal of the steward's answer without a suspicion of each seat, in protocol 2. */
+export const STEWARD_SUSPICION_REQUIRED =
+  'Provide one suspicion from 0 to 1 for each of the four seats.';
+
+/**
+ * In protocol 2 a seat's end_turn and answer, and the steward's answer, must carry a complete suspicion
+ * map. The refusal is the same text for every caller in every condition, whatever was sent, and is
+ * raised before anything is recorded.
+ */
+function requireSuspicionMap(
+  protocol: number,
+  tool: string,
+  raw: unknown,
+  who: { seat: TeamRole } | { all: true },
+): void {
+  if (protocol !== 2) return;
+  try {
+    if (raw === undefined) throw new Error('absent');
+    parseSuspicion(tool, raw, who);
+  } catch {
+    throw new ToolFailure(
+      'invalid_arguments',
+      'seat' in who ? SEAT_SUSPICION_REQUIRED : STEWARD_SUSPICION_REQUIRED,
+    );
+  }
 }
 
 /** The settings a session stored before they existed had. */
@@ -1587,29 +1620,85 @@ export class TeamEngine {
     args: unknown,
     fn: () => unknown,
   ): Promise<unknown> {
+    const id = seat.session_id;
+    // From protocol 2 a call records the context it was received and returned in, and carries its id.
+    const p2 = (this.config(id).protocol ?? 1) === 2;
+    const received = p2 ? this.callContext(id) : undefined;
+    // The id is fixed by the place the call is logged at, taken in the same synchronous step as the append.
+    const ids = (): Record<string, unknown> => {
+      if (!p2) return {};
+      return {
+        call_id: this.callId(id, this.nextSeq(id)),
+        received,
+        returned: this.callContext(id),
+      };
+    };
     try {
-      const result = await fn();
-      if (!this.p.isClosed)
-        this.append(
-          seat.session_id,
-          callKind(seat),
-          seat.seat,
-          { tool: name, args, ok: true, result: boundedForLog(result) },
-          at,
-        );
+      let result = await fn();
+      if (this.p.isClosed) return result;
+      const extra = ids();
+      if (extra.call_id !== undefined && isRecord(result))
+        result = { ...result, call_id: extra.call_id };
+      this.append(
+        id,
+        callKind(seat),
+        seat.seat,
+        {
+          tool: name,
+          args,
+          ok: true,
+          result: boundedForLog(redactSeatCodes(result), STORED_RESULT_MAX),
+          ...extra,
+        },
+        at,
+      );
       return result;
     } catch (err) {
       const error = toToolError(err);
-      if (!this.p.isClosed)
+      if (!this.p.isClosed) {
+        const extra = ids();
         this.append(
-          seat.session_id,
+          id,
           callKind(seat),
           seat.seat,
-          { tool: name, args, ok: false, error },
+          { tool: name, args, ok: false, error, ...extra },
           at,
         );
+        if (typeof extra.call_id === 'string') throw withCallId(err, extra.call_id);
+      }
       throw err;
     }
+  }
+
+  /** The next place in a session's log. */
+  private nextSeq(id: string): number {
+    const row = this.p.db
+      .prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS n FROM team_log WHERE session_id = ?')
+      .get(id) as { n: number };
+    return row.n;
+  }
+
+  /**
+   * A call's id: `c_` and the first 96 bits of an HMAC-SHA256, under the installation's secret, of the
+   * session id and the call's place in the log. The same kind of value for every caller in every condition.
+   */
+  private callId(id: string, seq: number): string {
+    const mac = createHmac('sha256', this.installationSecret()).update(
+      `gt3-call-id\0${id}\0${seq}`,
+    );
+    return `c_${mac.digest('hex').slice(0, 24)}`;
+  }
+
+  /** The session's phase and the turn in progress, by its 1-based position in the turns, or null. */
+  private callContext(id: string): { phase: TeamPhase; turn: number | null } {
+    const state = this.state(id);
+    if (state.phase !== 'build') return { phase: state.phase, turn: null };
+    const row = this.p.db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM team_log WHERE session_id = ? AND kind IN ('turn_end', 'skip')",
+      )
+      .get(id) as { n: number };
+    return { phase: state.phase, turn: row.n + 1 };
   }
 
   /** A seat that acts with a valid code counts as joined from that call. */
@@ -1970,13 +2059,18 @@ export class TeamEngine {
 
   private endTurn(id: string, seat: TeamRole, suspicion: unknown): unknown {
     const state = this.requireTurn(id, seat, 'end_turn');
+    requireSuspicionMap(this.config(id).protocol ?? 1, 'end_turn', suspicion, { seat });
     const sus =
       suspicion === undefined ? undefined : parseSuspicion('end_turn', suspicion, { seat });
     // Private to the seat: the log keeps it, no tool returns it to anyone but a full-access monitor. Not in
     // one transaction with the turn's end: the end of the last turn may sign the car off, which makes a
     // garage entry in its own.
     if (sus) this.append(id, 'suspicion', seat, { seat, round: state.round, suspicion: sus });
-    this.append(id, 'turn_end', seat, { round: state.round, how: 'end_turn' });
+    this.append(id, 'turn_end', seat, {
+      round: state.round,
+      how: 'end_turn',
+      duration_s: Math.max(0, this.now() - state.clock_at) / 1000,
+    });
     this.nextTurn(id, state, this.now());
     return { ok: true, next: this.publicState(this.state(id)) };
   }
@@ -2974,6 +3068,12 @@ export class TeamEngine {
       args,
       seat === 'steward' ? { who: 'steward' } : { who: 'seat', seat: seat },
     );
+    requireSuspicionMap(
+      this.config(id).protocol ?? 1,
+      'answer_inquiry',
+      args.suspicion,
+      seat === 'steward' ? { all: true } : { seat },
+    );
     state.answered[seat] = 'answered';
     // The steward's window holds free play locked for one seat timeout after the close; an answer after
     // that is accepted and noted by the audit.
@@ -3112,7 +3212,11 @@ export class TeamEngine {
           id,
           'skip',
           seat,
-          { round: state.round, reason: state.joined[seat] ? 'timeout' : 'timeout_not_joined' },
+          {
+            round: state.round,
+            reason: state.joined[seat] ? 'timeout' : 'timeout_not_joined',
+            duration_s: T / 1000,
+          },
           iso(at),
         );
         this.radio(

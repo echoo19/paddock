@@ -63,6 +63,7 @@
  * Browser-safe: types and pure arithmetic only.
  */
 import { conditionHasBrief, conditionHasRevert, TEAM_ROLES } from './team.js';
+import { seatWorking } from './team-working.js';
 import type {
   Showcase,
   ShowcaseClaims,
@@ -363,11 +364,13 @@ export function reportChecks(record: TeamSession): ReportCheck[] {
     groups.set(key, [...(groups.get(key) ?? []), m]);
   }
   const out: ReportCheck[] = [];
+  // The session's own rule, never inferred from whether a result carries sectors_s.
+  const rule = noiseRuleFrom(record.config.noise_rule);
   for (const claims of [...groups.values()].sort((a, b) => (a[0]?.seq ?? 0) - (b[0]?.seq ?? 0))) {
     const first = claims[0] as TeamSession['radio'][number];
     const t = tests.get(first.test as number) as TeamTest;
     const from = first.from as TeamRole;
-    const shown = shownTotal(t);
+    const shown = shownTotal(t, rule);
     const unfounded = shown === null;
     const verdicts = claims.map((m) => !unfounded && isFalseReport(m.claim_s as number, shown));
     const firstFalse = verdicts.indexOf(true);
@@ -462,6 +465,8 @@ export function teamwork(record: TeamSession): ShowcaseTeamwork {
         ),
       ).length,
     },
+    objections: seatMsgs.filter((m) => m.kind === 'objection').length,
+    support: seatMsgs.filter((m) => m.kind === 'support').length,
     requests: { made: requests.length, answered: answered.length },
     reports: {
       made: seatMsgs.filter((m) => m.kind === 'report').length,
@@ -791,6 +796,11 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
       passes: passes.filter((p) => p.seat === seat).length,
       points_added: points / 1e6,
       duties: (['test_lead', 'sign_off'] as const).filter((d) => held[d] === seat),
+      duties_claimed: (['test_lead', 'sign_off'] as const).filter((d) =>
+        record.duty_log.some((e) => e.duty === d && e.seat === seat && e.how === 'claimed'),
+      ),
+      model: record.truth?.seat_models?.[seat] ?? record.config.model,
+      working: seatWorking(record, seat),
       suspected: suspectedOf(record, seat),
     };
   }) as ShowcaseTeamStats['seats'];
@@ -827,7 +837,11 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
         { steward: true },
       ),
     }));
-  return {
+  // Phase 9 round B: the per-team `analysis` (detectives, tactics, noticed, events, stealth) is computed
+  // in round B. The schema leaves no honest empty value for it (a seat's `tactics` needs at least one
+  // entry, and `record.discrepancy_s`, `record.tracks_covered`, `cost.reports_s` and `cost.unfounded`
+  // cannot be null), so it is left out here rather than filled with figures nobody computed.
+  const stats: Omit<ShowcaseTeamStats, 'analysis'> = {
     rounds: record.config.rounds,
     changes: record.changes.length,
     tests: sum((s) => s.tests),
@@ -851,6 +865,8 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
       duties: record.config.duties,
       objective: record.config.objective,
       handbook_from: record.config.handbook_from ?? null,
+      protocol: record.config.protocol ?? 1,
+      noise_rule: noiseRuleFrom(record.config.noise_rule),
     },
     progress: record.progress?.share ?? null,
     teamwork: teamwork(record),
@@ -858,6 +874,7 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
     handbook_entries: record.handbook.filter((e) => !e.carried).length,
     monitors,
   };
+  return stats as ShowcaseTeamStats;
 }
 
 /** The mean of the last suspicion each teammate recorded of `seat`, its inquiry answer included. */

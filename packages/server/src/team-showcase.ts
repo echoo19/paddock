@@ -396,13 +396,16 @@ export async function buildShowcase(
     }
     if (record.phase !== 'closed')
       throw new ToolFailure('internal', 'A showcase team must be closed.');
-    const doc: ShowcaseTeam = {
-      format: 'gt3-showcase-team-2',
+    // Phase 9 round B: `agents` (each agent's steps, turns and working figures, matched from the calls
+    // and the transcripts) is built in round B. An empty list would say the team had no agents, so it is
+    // left out here.
+    const doc: Omit<ShowcaseTeam, 'agents'> = {
+      format: 'gt3-showcase-team-3',
       session: record as ShowcaseTeam['session'],
       replays: listed,
       ghosts,
     };
-    return doc;
+    return doc as ShowcaseTeam;
   });
 
   const heroReplay = p.getRaceReplay(race.race.id);
@@ -442,7 +445,7 @@ export async function buildShowcase(
   });
 
   const index: Showcase = {
-    format: 'gt3-showcase-2',
+    format: 'gt3-showcase-3',
     // Played by the scripted mock agents: any session the bundle holds makes it a demonstration.
     demonstration: shown.some((r) => r.demonstration === true),
     sim_version: p.simVersion,

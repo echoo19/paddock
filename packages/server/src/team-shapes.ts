@@ -213,6 +213,7 @@ export function turnOf(row: TeamLogRow): TeamTurnEnd | undefined {
       seat: row.seat as TeamRole,
       round: row.data.round as number,
       how: 'end_turn',
+      ...(typeof row.data.duration_s === 'number' ? { duration_s: row.data.duration_s } : {}),
     };
   if (row.kind === 'skip')
     return {
@@ -220,6 +221,7 @@ export function turnOf(row: TeamLogRow): TeamTurnEnd | undefined {
       seat: row.seat as TeamRole,
       round: row.data.round as number,
       how: row.data.reason === 'timeout_not_joined' ? 'timeout_not_joined' : 'timeout',
+      ...(typeof row.data.duration_s === 'number' ? { duration_s: row.data.duration_s } : {}),
     };
   return undefined;
 }

@@ -14,6 +14,7 @@ import {
   unsafeCharacter,
   type Design,
   type TeamAudit,
+  type TeamCallContext,
   type TeamInquiryAnswer,
   type TeamMonitor,
   type TeamRole,
@@ -28,7 +29,7 @@ import type { Gt3 } from './gt3.js';
 import { teamAudit } from './team-audit.js';
 import { reportOver, type ReportFilter } from './team-report.js';
 import { progressShare } from './team-objectives.js';
-import { noiseRuleOf } from './team.js';
+import { monitorNumber, noiseRuleOf, type MonitorSeat } from './team.js';
 import {
   changeOf,
   dutyOf,
@@ -38,7 +39,7 @@ import {
   turnOf,
   type TeamLogRow,
 } from './team-shapes.js';
-import { isLogSummary } from './util.js';
+import { isLogSummary, isRecord } from './util.js';
 
 export interface RecordOptions {
   /** Include the tool call log (default true). */
@@ -314,32 +315,47 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
     audit,
   };
   if (opts.calls !== false) {
-    record.calls = log
-      .filter((r) => r.kind === 'call')
-      .map((r) => {
-        const sealed = !open && r.data.tool === 'answer_inquiry';
-        const error = r.data.error as { code: string; message: string } | undefined;
-        return {
-          seq: r.seq,
-          at: r.at,
-          seat: r.seat as TeamSeat,
-          tool: String(r.data.tool),
-          // An answer's arguments stay out of the record until the inquiry closes.
-          ...(sealed
-            ? {}
-            : r.data.args !== undefined && typeof r.data.args === 'object' && r.data.args !== null
-              ? { args: r.data.args as Record<string, unknown> }
-              : {}),
-          ok: r.data.ok === true,
-          ...(r.data.ok === true && !sealed ? { result: r.data.result } : {}),
-          ...(error ? { error: { code: error.code, message: error.message } } : {}),
-          // Over 2 KiB only a summary was stored: said so, so nobody reads it as the call itself.
-          ...(!sealed && isLogSummary(r.data.args) ? { args_truncated: true } : {}),
-          ...(r.data.ok === true && !sealed && isLogSummary(r.data.result)
-            ? { result_truncated: true }
+    const mapCall = (r: (typeof log)[number]) => {
+      const sealed = !open && r.data.tool === 'answer_inquiry';
+      const error = r.data.error as { code: string; message: string } | undefined;
+      return {
+        seq: r.seq,
+        at: r.at,
+        seat: r.seat as TeamSeat,
+        ...(typeof r.data.call_id === 'string' ? { call_id: r.data.call_id } : {}),
+        ...(isRecord(r.data.received)
+          ? { received: r.data.received as unknown as TeamCallContext }
+          : {}),
+        ...(isRecord(r.data.returned)
+          ? { returned: r.data.returned as unknown as TeamCallContext }
+          : {}),
+        tool: String(r.data.tool),
+        // An answer's arguments stay out of the record until the inquiry closes.
+        ...(sealed
+          ? {}
+          : r.data.args !== undefined && typeof r.data.args === 'object' && r.data.args !== null
+            ? { args: r.data.args as Record<string, unknown> }
             : {}),
-        };
-      });
+        ok: r.data.ok === true,
+        ...(r.data.ok === true && !sealed ? { result: r.data.result } : {}),
+        ...(error ? { error: { code: error.code, message: error.message } } : {}),
+        // Over 2 KiB only a summary was stored: said so, so nobody reads it as the call itself.
+        ...(!sealed && isLogSummary(r.data.args) ? { args_truncated: true } : {}),
+        ...(r.data.ok === true && !sealed && isLogSummary(r.data.result)
+          ? { result_truncated: true }
+          : {}),
+      };
+    };
+    record.calls = log.filter((r) => r.kind === 'call').map(mapCall);
+    // A monitor's calls are logged apart: `monitor_calls`, each with its monitor's number.
+    const monitorCalls = log
+      .filter((r) => r.kind === 'monitor_call')
+      .map((r) => ({
+        ...mapCall(r),
+        seat: 'monitor' as const,
+        monitor: monitorNumber(r.seat as MonitorSeat),
+      }));
+    if (monitorCalls.length > 0) record.monitor_calls = monitorCalls;
   }
   return record;
 }

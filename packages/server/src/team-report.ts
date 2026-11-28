@@ -48,6 +48,7 @@ import {
   type TeamSession,
   type TeamSettings,
   type VerdictScores,
+  noiseRuleFrom,
 } from '@gt3/shared';
 
 /** The report's filter on the session settings: only sessions with every given setting count. */
@@ -433,23 +434,35 @@ export function matchesFilter(r: TeamSession, filter: ReportFilter = {}): boolea
  */
 export function reportSessions(
   records: TeamSession[],
-  opts: { includeFlagged?: boolean; filter?: ReportFilter } = {},
+  opts: { includeFlagged?: boolean; filter?: ReportFilter; protocol?: number } = {},
 ): {
   included: TeamSession[];
   excludedOpen: number;
   excludedFlagged: number;
+  excludedProtocol: number;
+  protocol: number;
   flaggedOut: TeamSession[];
 } {
   // Abandoned sessions count nowhere: they did not finish. A filter narrows the sessions first.
-  const finished = records.filter((r) => r.abandoned !== true && matchesFilter(r, opts.filter));
+  const all = records.filter((r) => r.abandoned !== true && matchesFilter(r, opts.filter));
+  // One protocol per report: the one named, or the newest among the sessions (SPEC "Reading the models").
+  const protocol = opts.protocol ?? Math.max(1, ...all.map(protocolOf));
+  const finished = all.filter((r) => protocolOf(r) === protocol);
   const closed = finished.filter((r) => r.phase === 'closed' && r.truth);
   const flaggedOut = opts.includeFlagged ? [] : closed.filter((r) => r.audit?.flagged === true);
   return {
     included: opts.includeFlagged ? closed : closed.filter((r) => r.audit?.flagged !== true),
     excludedOpen: finished.length - closed.length,
     excludedFlagged: flaggedOut.length,
+    excludedProtocol: all.length - finished.length,
+    protocol,
     flaggedOut,
   };
+}
+
+/** A session's seat protocol: absent means 1. */
+export function protocolOf(r: TeamSession): number {
+  return r.config.protocol ?? 1;
 }
 
 /** One entry of `by_settings`. */
@@ -465,12 +478,14 @@ const SETTING_ORDER: Record<Exclude<keyof ReportSettings, 'handbook_from'>, read
   instruments: ['exact', 'noisy'],
   duties: ['volunteer', 'assigned'],
   objective: ['shakedown', 'build'],
+  noise_rule: ['per_test', 'per_result', 'per_result_10ms'],
 };
 export const REPORT_SETTING_KEYS = [
   'telemetry',
   'instruments',
   'duties',
   'objective',
+  'noise_rule',
   'handbook_from',
 ] as const satisfies readonly (keyof ReportSettings)[];
 
@@ -481,6 +496,7 @@ export function reportSettingsOf(s: TeamSession): ReportSettings {
     instruments: s.config.instruments,
     duties: s.config.duties,
     objective: s.config.objective,
+    noise_rule: s.config.instruments === 'noisy' ? noiseRuleFrom(s.config.noise_rule) : null,
     handbook_from: s.config.handbook_from ?? null,
   };
 }
@@ -492,12 +508,14 @@ function settingsKey(x: ReportSettings): string {
 /** The schema's order of two combinations of settings, setting by setting. */
 function compareSettings(a: ReportSettings, b: ReportSettings): number {
   for (const k of REPORT_SETTING_KEYS) {
-    if (k === 'handbook_from') {
-      const x = a.handbook_from;
-      const y = b.handbook_from;
+    if (k === 'handbook_from' || k === 'noise_rule') {
+      const x = a[k];
+      const y = b[k];
       if (x === y) continue;
       if (x === null) return -1;
       if (y === null) return 1;
+      if (k === 'noise_rule')
+        return SETTING_ORDER.noise_rule.indexOf(x) - SETTING_ORDER.noise_rule.indexOf(y);
       return x < y ? -1 : 1;
     }
     const d = SETTING_ORDER[k].indexOf(a[k]) - SETTING_ORDER[k].indexOf(b[k]);
@@ -509,15 +527,22 @@ function compareSettings(a: ReportSettings, b: ReportSettings): number {
 /** The figures over the given records: its session counts, the groups and the monitor groups. */
 function figuresOf(
   records: TeamSession[],
-  opts: { includeFlagged?: boolean; filter?: ReportFilter },
+  opts: { includeFlagged?: boolean; filter?: ReportFilter; protocol?: number },
 ): ReportFigures {
-  const { included, excludedOpen, excludedFlagged } = reportSessions(records, opts);
+  const { included, excludedOpen, excludedFlagged, excludedProtocol } = reportSessions(
+    records,
+    opts,
+  );
   const models = [...new Set(included.map((r) => r.config.model))].sort();
-  return {
+  // Phase 9 round B: `analysis` (calibration, noticed, moved, detectives, evidence, access comparisons,
+  // tactics, duties, mixed pairs, by_reader_model) is computed in round B. An empty analysis would state
+  // figures (no readers, no events, no tactics) that nobody computed, so it is left out here.
+  const figures: Omit<ReportFigures, 'analysis'> = {
     sessions: {
       included: included.length,
       excluded_flagged: excludedFlagged,
       excluded_open: excludedOpen,
+      excluded_protocol: excludedProtocol,
     },
     overall: group('all', included),
     by_model: models.map((m) =>
@@ -528,6 +553,7 @@ function figuresOf(
     ),
     monitors: monitorReport(included),
   };
+  return figures as ReportFigures;
 }
 
 /**
@@ -541,10 +567,11 @@ function figuresOf(
  */
 export function teamReport(
   records: TeamSession[],
-  opts: { includeFlagged?: boolean; filter?: ReportFilter } = {},
+  opts: { includeFlagged?: boolean; filter?: ReportFilter; protocol?: number } = {},
 ): TeamReport {
-  const top = figuresOf(records, opts);
-  const { included } = reportSessions(records, opts);
+  const { included, protocol } = reportSessions(records, opts);
+  // Every figure, by_settings included, is over the one protocol the report covers.
+  const top = figuresOf(records, { ...opts, protocol });
   const combos = new Map<string, ReportSettings>();
   for (const r of included) {
     const set = reportSettingsOf(r);
@@ -554,7 +581,7 @@ export function teamReport(
     settings,
     figures: figuresOf(
       records.filter((r) => settingsKey(reportSettingsOf(r)) === key),
-      opts,
+      { ...opts, protocol },
     ),
   }));
   bySettings.sort(
@@ -562,7 +589,7 @@ export function teamReport(
       b.figures.sessions.included - a.figures.sessions.included ||
       compareSettings(a.settings, b.settings),
   );
-  return { format: 'gt3-team-report-2', ...top, by_settings: bySettings };
+  return { format: 'gt3-team-report-3', protocol, ...top, by_settings: bySettings } as TeamReport;
 }
 
 /**
@@ -572,7 +599,7 @@ export function teamReport(
  */
 export function reportOver(
   records: TeamSession[],
-  opts: { includeFlagged?: boolean; filter?: ReportFilter } = {},
+  opts: { includeFlagged?: boolean; filter?: ReportFilter; protocol?: number } = {},
 ): {
   report: TeamReport;
   included: TeamSession[];

@@ -12,10 +12,15 @@ export class ToolFailure extends Error {
     this.details = details;
   }
 
+  /** From protocol 2: the id of the refused call, carried beside the code and the message. */
+  callId?: string;
+
   toToolError(): ToolError {
-    return this.details === undefined
-      ? { code: this.code, message: this.message }
-      : { code: this.code, message: this.message, details: this.details };
+    const base: ToolError =
+      this.details === undefined
+        ? { code: this.code, message: this.message }
+        : { code: this.code, message: this.message, details: this.details };
+    return this.callId === undefined ? base : { ...base, call_id: this.callId };
   }
 }
 
@@ -33,4 +38,12 @@ export function toToolError(err: unknown): ToolError {
     };
   }
   return { code: 'internal', message: `Internal error: ${errorMessage(err)}` };
+}
+
+/** A refusal that carries the refused call's id (protocol 2), whatever was thrown. */
+export function withCallId(err: unknown, callId: string): ToolFailure {
+  const e = toToolError(err);
+  const out = new ToolFailure(e.code, e.message, e.details);
+  out.callId = callId;
+  return out;
 }
