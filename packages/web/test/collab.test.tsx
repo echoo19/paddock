@@ -551,6 +551,26 @@ describe('the analysis boards', () => {
     ).not.toBeNull();
   });
 
+  it('the filter narrows the boards to one model and to one arm, as well as to a setting', () => {
+    render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="board" />
+      </RevealProvider>,
+    );
+    fireEvent.click(screen.getByTestId('analysis-filter-select'));
+    const opts = screen.getAllByTestId('analysis-settings-option');
+    const model = index.teams[0]!.model;
+    const pick = opts.find((o) => o.textContent?.includes(model))!;
+    expect(pick).toBeTruthy();
+    fireEvent.click(pick);
+    const rows = screen.getAllByTestId('analysis-row');
+    const want = index.teams.filter((t) => t.model === model).length;
+    expect(rows).toHaveLength(want);
+    expect(want).toBeLessThan(index.teams.length);
+    const arm = opts.find((o) => o.textContent === 'With revert test');
+    expect(arm).toBeTruthy();
+  });
+
   it('stated reasons before any reveal: one line, no empty rows and no key', () => {
     render(
       <RevealProvider>

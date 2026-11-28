@@ -196,13 +196,22 @@ export interface AnalysisGroup {
 export const settingsKey = (s: Settings | null): string =>
   s ? `${s.telemetry}|${s.instruments}|${s.duties}|${s.objective}` : 'unknown';
 
-/** A narrowing of the boards to one value of a setting; the headline numbers are never narrowed. */
-export type SettingsFilter = Partial<Settings>;
+/**
+ * A narrowing of the boards to one value of a setting, and with many teams to one model or one
+ * arm (with or without the revert test); the headline numbers are never narrowed.
+ */
+export type SettingsFilter = Partial<Settings> & { model?: string; arm?: Arm };
+
+const SETTING_KEYS = ['telemetry', 'instruments', 'duties', 'objective'] as const;
 
 export function matchesFilter(t: AnalysisTeam, f: SettingsFilter): boolean {
+  if (f.model !== undefined && t.pub.model !== f.model) return false;
+  if (f.arm !== undefined && t.pub.arm !== f.arm) return false;
+  const keys = SETTING_KEYS.filter((k) => f[k] !== undefined);
+  if (keys.length === 0) return true;
   const s = t.pub.settings;
-  if (!s) return Object.keys(f).length === 0;
-  return (Object.keys(f) as (keyof Settings)[]).every((k) => f[k] === undefined || s[k] === f[k]);
+  if (!s) return false;
+  return keys.every((k) => s[k] === f[k]);
 }
 
 const statsOf = (row: AnalysisRow): ShowcaseTeamStats | undefined => row.stats;
