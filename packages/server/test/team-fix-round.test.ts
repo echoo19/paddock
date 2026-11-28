@@ -26,7 +26,7 @@ import { importTranscript, teamAudit } from '../src/team-audit.js';
 import { exportTeamSession, teamSessionRecord } from '../src/team-record.js';
 import { httpMcpConnector, playMockTeam } from '../src/team-play-mock.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
-import { openGt3, tempDir } from './helpers.js';
+import { openGt3, tempDir, whereNumber } from './helpers.js';
 import { agent, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
@@ -105,7 +105,7 @@ describe('ruling 1: the ordinary operator view stays public after the close', ()
     const view = JSON.stringify(await (await fetch(base, { headers: operator(pd) })).json());
     expect(view).not.toContain('Quietly');
     expect(view).not.toMatch(/"kind":"(private|suspicion|call|answer)"/);
-    expect(view).not.toContain(String(tested.result.total_time_s));
+    expect(whereNumber(JSON.parse(view), tested.result.total_time_s)).toEqual([]);
     const openLog = JSON.stringify(
       await (await fetch(`${base}/log`, { headers: operator(pd) })).json(),
     );
