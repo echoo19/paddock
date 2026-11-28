@@ -763,6 +763,36 @@ test('the analysis marks open the decision, the vote and the team they draw; bac
   await expect(page.getByTestId('tab-race')).toHaveAttribute('aria-current', 'page');
 });
 
+test('the section index marks the section being read, not the one above it', async ({ page }) => {
+  await open(page, '#/analysis');
+  // The fixture's page is short: give it room so every section's head can reach the top.
+  await page.addStyleTag({ content: '.an { padding-bottom: 120vh; }' });
+  const ids = ['costs', 'votes', 'report'] as const;
+  for (const id of ids) {
+    await page.evaluate((sec) => {
+      const el = document.getElementById(`analysis-${sec}`)!;
+      // First to the top, where the index is stuck; then measure it and leave 72 px under it,
+      // with the end of the section before still showing above the head.
+      el.scrollIntoView({ block: 'start', behavior: 'instant' });
+      const index = document.querySelector<HTMLElement>('.an-index')!;
+      const under = index.getBoundingClientRect().bottom + 72;
+      window.scrollBy({ top: el.getBoundingClientRect().top - under, behavior: 'instant' });
+    }, id);
+    await expect(page.getByTestId(`analysis-link-${id}`)).toHaveAttribute(
+      'aria-current',
+      'location',
+    );
+    for (const other of ids.filter((x) => x !== id))
+      await expect(page.getByTestId(`analysis-link-${other}`)).not.toHaveAttribute(
+        'aria-current',
+        'location',
+      );
+  }
+  // Back to the top: the board again.
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(page.getByTestId('analysis-link-board')).toHaveAttribute('aria-current', 'location');
+});
+
 test('the analysis section links scroll to their section and are deep links', async ({ page }) => {
   await open(page, '#/analysis/report');
   await expect(page.getByTestId('analysis-report')).toBeInViewport();

@@ -454,12 +454,20 @@ function useSectionInView(fromRoute: AnalysisSection | undefined): AnalysisSecti
     const read = () => {
       frame = 0;
       const index = document.querySelector<HTMLElement>('.an-index');
-      const line = (index ? index.getBoundingClientRect().bottom : 56) + 24;
+      // A head within 96 px under the index is the section in front of the reader, however much
+      // of the one before still shows above it; not so far down that a short section is passed.
+      const top = index ? index.getBoundingClientRect().bottom : 56;
+      const line = top + 96;
       let at: AnalysisSection | undefined;
+      let first: AnalysisSection | undefined;
       for (const sec of SECTIONS) {
         const el = document.getElementById(`analysis-${sec}`);
-        if (el && el.getBoundingClientRect().top <= line) at = sec;
+        if (!el) continue;
+        first ??= sec;
+        if (el.getBoundingClientRect().top <= line) at = sec;
       }
+      // Above the first head (the summary over the board): the first section.
+      at ??= first;
       // At the foot of the page the last section is the one being read, however short.
       const foot = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
       if (foot) at = SECTIONS[SECTIONS.length - 1];
