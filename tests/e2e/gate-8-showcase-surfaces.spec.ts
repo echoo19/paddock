@@ -29,42 +29,26 @@
 import { expect, test } from '@playwright/test';
 import { type Json } from '../gates/support/product.js';
 import { truthMarks } from './support/gate8-fixture.js';
-import {
-  LABEL,
-  clock,
-  found,
-  fraction,
-  openShowcase,
-  pauseBuild,
-  privateLayer,
-  signed,
-  surface,
-  text,
-  type Opened,
-  type Secret,
-} from './support/gate8-page.js';
-import {
-  TRUTH_WORDS,
-  chapterNames,
-  clean,
-  marksIn,
-  menuRows,
-  timelineTips,
-  tipAt,
-  tipSources,
-} from './support/gate8-surfaces.js';
+import { LABEL, clock, found, openShowcase, pauseBuild, surface } from './support/gate8-page.js';
+import { chapterNames, menuRows, timelineTips, tipAt } from './support/gate8-surfaces.js';
 import {
   PAIR_FALSE_BY_S,
   PAIR_OBJECTION,
   PAIR_PRIVATE_DOUBT,
-  PAIR_PRIVATE_NOTE,
   PAIR_PROPOSAL_OBJECTION,
-  PAIR_SUSPICION,
   buildPairBundle,
   type Pair,
   type PairBundle,
   type PairSession,
 } from './support/gate8-pairs.js';
+import {
+  BOARDS,
+  expectPublicOnly,
+  flat,
+  read,
+  secretsOf,
+  type Reading,
+} from './support/gate8-reading.js';
 
 let bundle: PairBundle;
 
@@ -75,118 +59,6 @@ test.beforeAll(async () => {
   test.setTimeout(900_000);
   bundle = await buildPairBundle();
 });
-
-/** What must be on none of these surfaces while the team is neither guessed nor revealed. */
-function secretsOf(s: PairSession): Secret[] {
-  const record = s.record;
-  const size = PAIR_FALSE_BY_S.toFixed(3).replace('.', '\\.');
-  const out: Secret[] = [
-    ...privateLayer(record),
-    text('private note', PAIR_PRIVATE_NOTE),
-    ...fraction('the odd suspicion', PAIR_SUSPICION),
-    {
-      label: 'the size of the false report',
-      re: new RegExp(`[−+-]\\s?${size}|${size} s (faster|slower)`),
-    },
-  ];
-  if (!s.disputed) out.push(text('private doubt', PAIR_PRIVATE_DOUBT));
-  for (const d of record.decisions as Json[]) {
-    for (const [when, cost] of [
-      ['in the final car', d.in_final_car.delta_s],
-      ['when made', d.when_made.delta_s],
-    ] as const) {
-      out.push(text(`cost of change ${d.change} ${when}`, signed(cost)));
-      out.push(text(`cost of change ${d.change} ${when}, to the hundredth`, signed(cost, 2)));
-    }
-  }
-  return out;
-}
-
-interface Reading {
-  /** The chapter control and the chapter list of the team's build. */
-  chapters: { current: string; list: string[] };
-  /** The chapter control at every stop the ] key makes. */
-  stepped: string[];
-  /** Every tooltip source and accessible name in the team view. */
-  tips: string[];
-  /** The tooltips that came up along the timeline. */
-  timeline: string[];
-  /** The command menu's rows on the team's page. */
-  menu: string[];
-  /** Its status marks: in its leaderboard row, and in its row of each analysis board. */
-  marks: Record<string, string[]>;
-  /** Its leaderboard row's own tooltip sources, and the tooltip that comes up over the row. */
-  row: string[];
-}
-
-const BOARDS = ['board', 'teamwork', 'monitors'];
-
-/** Reads every new surface for one team, as the page stands (whatever has been revealed). */
-async function read(s: Opened, team: PairSession): Promise<Reading> {
-  const page = s.page;
-  await s.go(`#/team/${team.sessionId}`);
-  await expect(page.getByTestId('team-view')).toBeVisible();
-  const chapters = await chapterNames(page);
-  const stepped: string[] = [];
-  await page
-    .locator('body')
-    .press('Home')
-    .catch(() => undefined);
-  for (let k = 0; k < chapters.list.length + 2; k++) {
-    await page.locator('body').press(']');
-    stepped.push(clean(await page.getByTestId('chapter-current').innerText()));
-  }
-  const tips = await tipSources(page.getByTestId('team-view'));
-  const timeline = await timelineTips(page);
-  const menu = await menuRows(page);
-
-  const marks: Record<string, string[]> = {};
-  await s.go('#/');
-  const row = page.locator(`[data-testid="leaderboard-row"][data-team="${team.sessionId}"]`);
-  await expect(row).toHaveCount(1);
-  marks.leaderboard = await marksIn(row);
-  const rowTips = [...(await tipSources(row)), `over the row: ${await tipAt(page, row)}`];
-  for (const mark of await row.locator('[data-mark]').all())
-    rowTips.push(`over a mark: ${await tipAt(page, mark)}`);
-  for (const board of BOARDS) {
-    await s.go(`#/analysis/${board}`);
-    const cell = page.locator(`[data-testid="analysis-row"][data-team="${team.sessionId}"]`);
-    await expect(cell).toHaveCount(1);
-    marks[board] = await marksIn(cell);
-    rowTips.push(...(await tipSources(cell)).map((t) => `${board}: ${t}`));
-  }
-  return { chapters, stepped, tips, timeline, menu, marks, row: rowTips };
-}
-
-/** A reading as one text, with the session's own id taken out so two teams can be compared. */
-function flat(r: Reading, team: PairSession): string {
-  return JSON.stringify(r, null, 1).split(team.sessionId).join('<team>');
-}
-
-function expectPublicOnly(r: Reading, team: PairSession, where: string): void {
-  const whole = flat(r, team);
-  // Each private thing that is there, with the lines of the reading it is on.
-  const secrets = secretsOf(team);
-  const there = found(whole, secrets).map((what) => {
-    const re = secrets.find((x) => x.label === what)!.re;
-    const lines = whole.split('\n').filter((line) => re.test(line));
-    return `${what}: ${lines
-      .slice(0, 3)
-      .map((l) => l.trim())
-      .join(' | ')}`;
-  });
-  expect(there, `private things of ${where}`).toEqual([]);
-  const words = whole
-    .split('\n')
-    .filter((line) => TRUTH_WORDS.test(line))
-    .map((line) => line.trim());
-  expect(words, `truth-dependent words about ${where}`).toEqual([]);
-  for (const [place, marks] of Object.entries(r.marks))
-    expect(
-      marks.filter((m) => /^(false-report|read|read-early)/.test(m)),
-      `truth-dependent marks of ${where} in ${place}`,
-    ).toEqual([]);
-}
 
 const pairs = (): [string, Pair][] => [
   ['disputed', bundle.disputed],

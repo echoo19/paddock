@@ -1,0 +1,30 @@
+{
+  "measured_at": "2026-11-28T02:46:44.767Z",
+  "viewport": "1440x900, headless Chromium",
+  "teams": 48,
+  "cars_in_the_race": 12,
+  "leaderboard_rows_open": 48,
+  "frames": 700,
+  "bar_ms": 16,
+  "work": {
+    "p50": 0.8,
+    "p95": 1.2,
+    "max": 12.3
+  },
+  "render": {
+    "p50": 0.8,
+    "p95": 1.1,
+    "max": 12.3
+  },
+  "cores": 11,
+  "load_average_before": [
+    4.75,
+    6.87,
+    9.19
+  ],
+  "load_average_after": [
+    4.69,
+    6.79,
+    9.14
+  ]
+}

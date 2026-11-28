@@ -1507,11 +1507,15 @@ test('checklist 7: timing tower with positions, gaps, model and harness badges, 
   await expect(row.getByTestId('tower-penalty')).toContainText(`+${penalty.time_s}`);
   await expect(row).toHaveAttribute('data-penalty', String(penalty.time_s));
   await expect(row.getByTestId('tower-penalty')).toHaveAttribute('aria-label', /track.limits/i);
-  // The official result carries the same penalty for the same car.
+  // The official result carries that car's penalties: every one the replay gives it. (The race
+  // is a different one every run, and a car that leaves the road once may do it again.)
   const classified = (penalised!.result.classification as Json[]).find(
     (c) => c.car_id === pr.cars[penalty.car]!.car_id,
   );
-  expect(classified.penalty_s).toBe(penalty.time_s);
+  const allOfThatCar = pr.events.filter((e) => e.type === 'penalty' && e.car === penalty.car);
+  expect(allOfThatCar.length).toBeGreaterThanOrEqual(1);
+  const total = allOfThatCar.reduce<number>((a, e) => a + Number(e.time_s), 0);
+  expect(classified.penalty_s).toBe(total);
   console.log(
     'checklist 7: track-limits penalty',
     JSON.stringify({

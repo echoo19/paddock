@@ -352,7 +352,7 @@ const topLevelKeys = {
     optional: ['generated_at'],
   },
   teamReport: {
-    required: ['format', 'sessions', 'overall', 'by_model', 'monitors'],
+    required: ['format', 'sessions', 'overall', 'by_model', 'monitors', 'by_settings'],
     optional: [],
   },
   teamSession: {
