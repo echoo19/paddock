@@ -458,17 +458,18 @@ export class TeamEngine {
   }
 
   /**
-   * The factor a test of a session is shown under: with the session's rule `per_result`, the factor of the true
-   * run on the track (instrumentFactor); with `per_test`, the one its test number draws. 1 with exact
-   * instruments. Only for a new test: a stored test is shown under the factor its record holds.
+   * The factor a test of a session is shown under: with the session's rule `per_result` or `per_result_10ms`,
+   * the factor of the true run on the track on this installation (instrumentFactor, which takes nothing of
+   * the session); with `per_test`, the one its test number draws. 1 with exact instruments. Only for a new
+   * test: a stored test is shown under the factor its record holds, and a session of an older rule takes no
+   * new tests (noiseRuleProblem).
    */
   factorOf(sessionId: string, test: number, trackId: string, summary: unknown): number {
     const config = this.config(sessionId);
     const secret = this.installationSecret();
-    const seed = this.truthRow(sessionId).seed;
     return sumsShownParts(noiseRuleOf(config))
-      ? instrumentFactor(config, secret, seed, trackId, summary)
-      : instrumentReadingByTest(config, secret, seed, test).factor;
+      ? instrumentFactor(config, secret, trackId, summary)
+      : instrumentReadingByTest(config, secret, this.truthRow(sessionId).seed, test).factor;
   }
 
   /** The seat that gets the brief for this seed on this installation. */
@@ -3776,26 +3777,27 @@ export function scaledDurationsKey(summary: unknown): string {
 }
 
 /**
- * The factor of a noisy test (NoiseRule `per_result`): fixed by the installation's secret, the operator's seed,
- * the track and the true durations the reading shows (scaledDurationsKey), so two tests with the same true
- * result, in one session or in two of one seed, show the same numbers, and a repeat or a revert test of an
- * earlier car shows what that car's earlier test showed and adds nothing. It is keyed on the result and
- * not on the design, so two designs that run alike cannot be told apart by their readings either. Drawn
- * uniformly within NOISE_BOUND of 1, to the millionth, from that key's stream, with no condition on the
- * run: a factor chosen among those that suit the run would depend on the run, and a reader could rule a
- * factor out by asking whether it would have suited the run it implies. The sums of a reading (a lap of its
+ * The factor of a noisy test (NoiseRule `per_result`, `per_result_10ms`): fixed by the installation's secret,
+ * the track and the true durations the reading shows (scaledDurationsKey), and by nothing of the session, so
+ * two tests with the same true result show the same numbers, in one session or in any two sessions of the
+ * installation whatever their seeds: a repeat or a revert test of an earlier car shows what that car's
+ * earlier test showed, and a chain of sessions that each run the same first car (the kit car of a handbook
+ * chain) collects one reading of that run, not one per seed. It is keyed on the result and not on the
+ * design, so two designs that run alike cannot be told apart by their readings either. Drawn uniformly
+ * within NOISE_BOUND of 1, to the millionth, from that key's stream, with no condition on the run: a factor
+ * chosen among those that suit the run would depend on the run, and a reader could rule a factor out by
+ * asking whether it would have suited the run it implies. The sums of a reading (a lap of its
  * sectors, a total of its laps) are made from the shown parts instead (shownLapTime, shownTotalTime).
  */
 export function instrumentFactor(
   config: Pick<TeamConfig, 'instruments'>,
   secret: string,
-  seed: number,
   trackId: string,
   summary: unknown,
 ): number {
   if (config.instruments !== 'noisy') return 1;
   const key = createHmac('sha256', secret)
-    .update(`gt3-team-instruments-factor:${seed}:${trackId}:${scaledDurationsKey(summary)}`)
+    .update(`gt3-team-instruments-factor:${trackId}:${scaledDurationsKey(summary)}`)
     .digest('hex');
   const rnd = seededRandom(key);
   // Never exactly 1: a factor of 1 is how exact instruments are told apart, and it would show the true

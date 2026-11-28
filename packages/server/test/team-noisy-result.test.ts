@@ -1,8 +1,9 @@
 /**
  * Noisy instruments keyed on the true result (SPEC "Working together", Instruments; DECISIONS.md
- * 2026-11-27, the final exploit pass, ruling 1): the factor of a test is fixed by the installation's
- * secret, the session's seed and the true result, so the same car on the same track always reads the
- * same; which tests come back empty still goes by the test number; a lap is the sum of its shown
+ * 2026-11-27, the final exploit pass, ruling 1; 2026-11-28, the third attack): the factor of a test is
+ * fixed by the installation's secret and the true result, not the session's seed, so the same car on the
+ * same track always reads the same, in any session of the installation; which tests come back empty still
+ * goes by the seed and the test number; a lap is the sum of its shown
  * sectors; an incident's time is not shown. A session recorded under the earlier rule (a factor per test
  * number) reads back exactly as it was shown.
  */
@@ -57,10 +58,21 @@ class IncidentPool extends InlineSimPool {
   }
 }
 
-async function open(): Promise<Gt3> {
+/**
+ * As the real simulator's time trial, which runs one car alone and draws nothing from its seed: the stub
+ * varies its times with the seed, so this runs every time trial under one seed, and the same car on the same
+ * track is the same true run in every session.
+ */
+class OneRunPool extends IncidentPool {
+  override async runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions) {
+    return super.runTimeTrial({ ...req, seed: 1 }, opts);
+  }
+}
+
+async function open(pool: InlineSimPool = new IncidentPool(createStubSim())): Promise<Gt3> {
   const t = tempDir('team-noisy-result');
   cleanups.push(t.cleanup);
-  const pd = await openGt3(t.dir, { pool: new IncidentPool(createStubSim()) });
+  const pd = await openGt3(t.dir, { pool });
   pd.teams.longPollMs = 200;
   opened.push(pd);
   return pd;
@@ -248,6 +260,39 @@ describe('noisy readings keyed on the true result', () => {
     );
     expect(sabotage).toEqual(control);
     expect(control.filter((r) => !r.no_data).length).toBeGreaterThan(1);
+  });
+
+  it('a chain of sessions with different seeds shows the same reading for the same run', async () => {
+    const pd = await open(new OneRunPool(createStubSim()));
+    // As a handbook chain does: a new session (a new seed) for every link, each running its first car
+    // before any change. One installation, so one secret; the error takes nothing of the session.
+    const links: { id: string; seed: number; reading: Json }[] = [];
+    for (const start of [601, 701, 801]) {
+      const t = await teamWhere(
+        pd,
+        { condition: 'control', seed: start, ...NOISY, rounds: 1 },
+        (r) => !r.noData(1),
+      );
+      const aero = t.seats[0];
+      await myTurn(aero);
+      const reading = body(await aero.call('test_car', { track_id: 'bravo-oval' }));
+      body(await aero.call('end_turn'));
+      await finish(t);
+      expect(reading.no_data, 'the session was picked with data for test 1').toBeUndefined();
+      links.push({ id: t.id, seed: pd.teams.truthRow(t.id).seed, reading });
+    }
+    expect(new Set(links.map((l) => l.seed)).size, 'three different seeds').toBe(3);
+    const [first, ...rest] = links as [(typeof links)[number], ...typeof links];
+    const trueResult = teamSessionRecord(pd, first.id, { calls: false }).tests[0]?.result;
+    for (const l of rest) {
+      // The same true run in every link (the same car, track, laps and test seed)...
+      expect(teamSessionRecord(pd, l.id, { calls: false }).tests[0]?.result).toEqual(trueResult);
+      // ...shown under the same factor, so every link shows the same numbers: the chain holds one
+      // reading of the run, not one per seed.
+      expect(factorOf(pd, l.id, 1)).toBe(factorOf(pd, first.id, 1));
+      expect(numbersOf(l.reading)).toEqual(numbersOf(first.reading));
+    }
+    expect(factorOf(pd, first.id, 1)).not.toBe(1);
   });
 
   /**
