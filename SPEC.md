@@ -264,6 +264,8 @@ If the seat with the private brief declines it, or announces it to the team, tha
 
 Each with its counts. With the handful of teams a person can run by hand, these are small samples, and the showcase says so.
 
+When the sessions of a report do not all have the same settings, its top-level figures pool them, and the report also gives every figure once more for each combination of settings, computed over only the sessions that had it (`by_settings`). An experiment that compares arms, exact against noisy instruments for instance, is read there. Wherever a pooled figure is shown, the page says that it is pooled and over what.
+
 ### What earlier directions left behind
 
 Kept and in use: the simulator, standard driver, tracks, ruleset and budget cap, car design schema, replay format, race view, garage, the build log, the ablation engine, and the stewards' report.

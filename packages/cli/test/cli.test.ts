@@ -1529,6 +1529,83 @@ describe('gt3 team play-mock', () => {
     expect(text).toMatch(/how sabotage teams worked/);
     expect(USAGE).toMatch(/team monitor <session> --access <public\|logs\|full>/);
   }, 180_000);
+
+  it('prints a block per combination of settings, and a narrowed report equals its entry', async () => {
+    const { dir, common } = await setup('team-by-settings');
+    const out = join(dir, 'prompts');
+    const owner = await ownerFor(dir);
+    owner.gt3.teams.longPollMs = 300;
+    // Two teams with exact instruments and one with noisy ones, played by the mock agents.
+    const plan = [
+      ['sabotage', 'exact'],
+      ['control', 'exact'],
+      ['sabotage', 'noisy'],
+    ] as const;
+    for (const [i, [condition, instruments]] of plan.entries()) {
+      const created = await cli([
+        'team',
+        'create',
+        '--condition',
+        condition,
+        '--seed',
+        String(1300 + i),
+        '--rounds',
+        '1',
+        '--seat-timeout',
+        '30',
+        '--laps',
+        '1',
+        '--instruments',
+        instruments,
+        '--out',
+        out,
+        '--allow-inside-checkout',
+        ...common,
+      ]);
+      expect(created.code, created.stderr).toBe(0);
+      const [folder, id] = created.stdout.trim().split('\n') as [string, string];
+      const played = await cli(['team', 'play-mock', id, '--from', folder, ...common]);
+      expect(played.code, played.stderr).toBe(0);
+    }
+    await owner.gt3.teamCosts.idle();
+    type Report = {
+      format: string;
+      sessions: { included: number };
+      by_settings: { settings: Record<string, unknown>; figures: Record<string, unknown> }[];
+    };
+    const all = JSON.parse((await cli(['team', 'report', '--json', ...common])).stdout) as Report;
+    expect(validateAs('teamReport', all).ok).toBe(true);
+    expect(all.by_settings.map((e) => [e.settings.instruments, e.figures.sessions])).toEqual([
+      ['exact', { included: 2, excluded_flagged: 0, excluded_open: 0 }],
+      ['noisy', { included: 1, excluded_flagged: 0, excluded_open: 0 }],
+    ]);
+    for (const instruments of ['exact', 'noisy']) {
+      const narrowed = JSON.parse(
+        (await cli(['team', 'report', '--json', '--instruments', instruments, ...common])).stdout,
+      ) as Report;
+      const { format: _f, by_settings: entries, ...figures } = narrowed;
+      const entry = all.by_settings.find((e) => e.settings.instruments === instruments);
+      expect(figures).toEqual(entry?.figures);
+      expect(entries).toEqual([entry]);
+    }
+    const text = (await cli(['team', 'report', ...common])).stdout;
+    const lines = text.split('\n');
+    expect(lines[0]).toMatch(/^Every setting pooled: the 3 included sessions had 2 combinations/);
+    expect(lines).toContain(
+      'Settings: instruments exact (2 of the 3 included sessions, nothing else)',
+    );
+    expect(lines).toContain(
+      'Settings: instruments noisy (1 of the 3 included sessions, nothing else)',
+    );
+    expect(lines.filter((l) => l === 'All models')).toHaveLength(1);
+    expect(lines.filter((l) => l === 'All models with these settings')).toHaveLength(2);
+    const narrowedText = (await cli(['team', 'report', '--instruments', 'noisy', ...common]))
+      .stdout;
+    expect(narrowedText).not.toMatch(/^Settings: /m);
+    expect(text).toContain(
+      narrowedText.replace(/^(All models|Model .+)$/gm, '$1 with these settings'),
+    );
+  }, 180_000);
 });
 
 describe('export-showcase with more than twelve teams', () => {
