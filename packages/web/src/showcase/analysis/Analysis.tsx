@@ -325,7 +325,7 @@ function Filters({
   ];
   const groupsOf = [
     ...extra,
-    ...varied.map((k) => ({ key: k.key as string, name: k.name, values: k.values })),
+    ...varied.map((k) => ({ key: k.key, name: k.name, values: k.values })),
   ];
   if (groupsOf.length === 0) return null;
   const on = (Object.entries(filter) as [string, string | undefined][])
@@ -357,7 +357,7 @@ function Filters({
           const next = { ...filter } as Record<string, string | undefined>;
           if (next[k] === x) delete next[k];
           else next[k] = x;
-          onFilter(next as SettingsFilter);
+          onFilter(next);
         }}
         label="Narrow the boards by setting"
         placeholder="Filter settings"
