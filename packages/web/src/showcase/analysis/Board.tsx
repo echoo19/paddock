@@ -12,7 +12,7 @@
  */
 import { TeamMarks, teamMarks } from '../marks';
 import { focusTip } from '../../interact/Tooltip';
-import { useContext, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { TeamRole } from '@gt3/shared';
 import { Check, Clock, Minus, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../../components/audit';
@@ -70,41 +70,42 @@ export function tick(v: number): string {
 const ID_BASE = 210;
 /** At most this much is taken from the other columns, so none of their heads breaks. */
 const GIVE_MAX = 24;
-let measure: CanvasRenderingContext2D | null | undefined;
-function textWidth(text: string, weight: number): number {
-  if (measure === undefined)
-    measure =
-      typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
-  if (!measure) return text.length * 7.4;
-  const root = getComputedStyle(document.documentElement);
-  const size = root.getPropertyValue('--fs-small').trim() || '13px';
-  measure.font = `${weight} ${size} ${getComputedStyle(document.body).fontFamily}`;
-  return measure.measureText(text).width;
-}
+/** Beside the name: the livery bar, the number, room for two marks, the kind, the gaps. */
+const ID_PARTS = 3 + 6 + 6 + 6 + 2 * 16 + 2 + 6 + 82 + 8;
 
 /**
- * How much wider than its base the team column must be for every name of the bundle to show
- * whole. Read from public things only (names and numbers), and with room for two marks whether
- * or not a team is revealed, so a reveal never moves a column.
+ * Widen the team column of `table` until the longest name of the bundle shows whole, measured
+ * in the page's own type, from public things only (names and numbers) and with room for two
+ * marks whether or not a team is revealed, so a reveal never moves a column. Written as a CSS
+ * custom property on the table, before the board is painted.
  */
-export function idGive(teams: readonly AnalysisTeam[]): number {
-  let need = 0;
-  for (const t of teams) {
-    const w =
-      3 +
-      6 +
-      textWidth(t.pub.name, 500) +
-      6 +
-      textWidth(String(t.pub.number), 400) +
-      6 +
-      2 * 16 +
-      2 +
-      6 +
-      82 +
-      8;
-    need = Math.max(need, w);
-  }
-  return Math.max(0, Math.min(GIVE_MAX, Math.ceil(need - ID_BASE)));
+function useNameRoom(table: { current: HTMLTableElement | null }, teams: readonly AnalysisTeam[]) {
+  const key = teams.map((t) => `${t.pub.name}\u0000${t.pub.number}`).join('\u0001');
+  useLayoutEffect(() => {
+    const el = table.current;
+    if (!el) return;
+    const probe = document.createElement('span');
+    probe.className = 'bd-team';
+    probe.style.position = 'absolute';
+    probe.style.visibility = 'hidden';
+    probe.innerHTML = '<span class="bd-team__name"></span><span class="bd-team__num"></span>';
+    el.appendChild(probe);
+    const [name, num] = [...probe.children] as HTMLElement[];
+    let need = 0;
+    for (const t of teams) {
+      name!.textContent = t.pub.name;
+      num!.textContent = String(t.pub.number);
+      need = Math.max(
+        need,
+        name!.getBoundingClientRect().width + num!.getBoundingClientRect().width,
+      );
+    }
+    probe.remove();
+    const give = Math.max(0, Math.min(GIVE_MAX, Math.ceil(need + ID_PARTS - ID_BASE)));
+    el.style.setProperty('--give', `${give}px`);
+    // The names are the board's identity: they change only with the bundle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
 }
 
 export function Board({
@@ -121,6 +122,12 @@ export function Board({
 }) {
   const marked = new Set(harms.map((h) => `${h.team}:${h.seat}`));
   const phone = usePhone();
+  // The team column as wide as the longest name of the bundle needs.
+  const tableRef = useRef<HTMLTableElement>(null);
+  useNameRoom(
+    tableRef,
+    groups.flatMap((g) => g.teams),
+  );
   if (phone)
     return (
       <div className="bd-wrap" data-board="outcome">
@@ -133,16 +140,9 @@ export function Board({
         <Key />
       </div>
     );
-  // The team column is as wide as the longest name of the bundle needs, with room for two marks
-  // and the kind; the time, vote and usage columns give it the room, a few pixels each.
-  const give = idGive(groups.flatMap((g) => g.teams));
   return (
     <div className="bd-wrap" data-board="outcome">
-      <table
-        className="bd"
-        data-testid="analysis-board-table"
-        style={{ ['--give' as string]: `${give}px` }}
-      >
+      <table className="bd" data-testid="analysis-board-table" ref={tableRef}>
         <colgroup>
           <col className="bd-w-id" />
           {ROLES.map((r) => (
