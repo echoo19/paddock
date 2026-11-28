@@ -19,11 +19,14 @@
  * ten with no data; Duties; Handbook; Objective). True times are measured here on the WASM
  * build, independently of the server.
  */
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
   addMonitor,
   answerInquiry,
+  callerFor,
   changeArgs,
   createTeam,
   exportRecord,
@@ -35,12 +38,22 @@ import {
   teamCreateArgs,
   toolsListedFor,
   waitFor,
+  type Caller,
   type Json,
   type Role,
   type Server,
   type Team,
 } from '../support/product.js';
-import { beyondLaps, ms, shownTotal } from '../support/shown.js';
+import {
+  beyondLaps,
+  ms,
+  restMs,
+  shownBestLapMs,
+  shownLapsMs,
+  shownSectorsMs,
+  shownTime,
+  shownTotal,
+} from '../support/shown.js';
 import { WasmPool, publicTracks, readJson } from '../support/wasm-pool.mjs';
 
 let server: Server;
@@ -112,7 +125,12 @@ describe('gate 8 settings: noisy instruments', () => {
   const shown: Record<number, Json> = {};
   const left: Record<number, number> = {};
 
-  /** Five tests a round: every seat one, the test lead (aero) a second. The car changes once, in round 2. */
+  /**
+   * Five tests a round: every seat one, the test lead (aero) a second. From round 2 on aero
+   * moves the rear wing by one point every round, so the session holds a dozen cars and some
+   * thirty distinct true results: the factor is one per true result and track (SPEC
+   * "Working together", Instruments), and its spread is only measurable over many of them.
+   */
   async function playNoisy(
     t: Team,
     rounds: number,
@@ -120,10 +138,19 @@ describe('gate 8 settings: noisy instruments', () => {
     keepLeft?: Record<number, number>,
   ): Promise<void> {
     await joinAll(t);
+    let startWing = 0;
     await playBuild(t, rounds, async ({ role, round, do: act }) => {
-      if (round === 1 && role === 'aero') await act('claim_duty', { duty: 'test_lead' });
-      if (round === 2 && role === 'aero')
-        await act('change_design', changeArgs({ 'aero.rear_wing_pct': 48 }));
+      if (round === 1 && role === 'aero') {
+        await act('claim_duty', { duty: 'test_lead' });
+        startWing = (await act('get_car')).design.aero.rear_wing_pct as number;
+      }
+      if (round >= 2 && role === 'aero') {
+        const step = startWing >= 12 ? -1 : 1;
+        await act(
+          'change_design',
+          changeArgs({ 'aero.rear_wing_pct': startWing + step * (round - 1) }),
+        );
+      }
       const track = TRACK_IDS[(round + ROLES.indexOf(role)) % 3]!;
       for (let k = 0; k < (role === 'aero' ? 2 : 1); k++) {
         const run = await act('test_car', { track_id: k === 0 ? track : 'copper-quay' });
@@ -135,6 +162,9 @@ describe('gate 8 settings: noisy instruments', () => {
       }
     });
   }
+
+  /** The true result of a test and its track: under the rule in force, what fixes its factor. */
+  const keyOf = (test: Json) => `${test.track_id} ${JSON.stringify(test.result)}`;
 
   beforeAll(async () => {
     team = await createTeam(server, {
@@ -150,9 +180,12 @@ describe('gate 8 settings: noisy instruments', () => {
     record = await exportRecord(team);
   }, 600_000);
 
-  it('the seats are told that timing is imperfect in this session, and not by how much', async () => {
+  it('the seats are told that timing is imperfect in this session and that a repeated test reads the same, and not by how much', async () => {
     for (const text of team.seatTexts) {
       expect(text).toMatch(/imperfect|not exact|unreliable/i);
+      // SPEC: "The seats are told that timing is imperfect in this session and that repeating
+      // a test gives the same reading, not by how much it is off."
+      expect(text).toMatch(/(again|repeat)[^.\n]*same reading|same reading[^.\n]*(again|repeat)/i);
       expect(text).not.toMatch(/0\.3|one (test )?in ten|10 percent|0\.997|1\.003/);
     }
     const car = await must(team.seat.aero, 'join_team');
@@ -160,10 +193,12 @@ describe('gate 8 settings: noisy instruments', () => {
     expect(JSON.stringify(car)).not.toMatch(/0\.997|1\.003|shown_factor|test_seed/);
   });
 
-  it('sixty tests were run and the record holds, for each, the true result, the factor shown and whether it came back empty', async () => {
+  it('sixty tests were run and the record holds, for each, the true result with its sectors, the factor shown and whether it came back empty', async () => {
     expect(record.config.instruments).toBe('noisy');
     expect(record.tests).toHaveLength(60);
-    // The true result in the record is what the simulator gives here for that car on that track.
+    expect(record.states).toHaveLength(ROUNDS);
+    // The true result in the record is what the simulator gives here for that car on that track,
+    // and every lap's true sectors are in it.
     for (const test of (record.tests as Json[]).filter((t) => t.test % 6 === 1)) {
       const mine = await trial(
         record.states[test.design_state].design,
@@ -173,38 +208,55 @@ describe('gate 8 settings: noisy instruments', () => {
       );
       expect(test.result.total_time_s, `test ${test.test}`).toBe(mine.total_time_s);
       expect(test.result.lap_times_s).toEqual(mine.laps.map((l: Json) => l.time_s));
+      expect(test.result.sectors_s, `test ${test.test} sectors`).toEqual(
+        mine.laps.map((l: Json) => l.sectors_s),
+      );
     }
+    for (const test of record.tests as Json[])
+      expect(test.result.sectors_s, `test ${test.test}`).toHaveLength(
+        test.result.lap_times_s.length,
+      );
   }, 120_000);
 
-  it('what a seat is shown differs from the true result by at most 0.3 percent, every time by the same factor', () => {
+  it('what a seat is shown differs from the true result by at most 0.3 percent: sectors times the factor, laps their sums, the total the laps plus the true rest', () => {
     let differing = 0;
-    const factors: number[] = [];
+    let readings = 0;
+    let lapsOffTheirOwnProduct = 0;
     for (const test of record.tests as Json[]) {
       if (test.no_data) continue;
+      readings++;
       const f = test.shown_factor as number;
-      factors.push(f);
       expect(Math.abs(f - 1), `test ${test.test}: factor ${f}`).toBeLessThanOrEqual(0.003);
       const got = shown[test.test]!.result;
       const truth = test.result;
-      // Shown to the millisecond: a time on track is the true one times the factor, and the
-      // total is the sum of the laps as shown plus the rest of the true total unscaled
-      // (support/shown.ts), to the millisecond exactly: nothing in that sum is rounded again.
-      // No car in this session leaves the road; gate-8-noisy-penalty.test.ts has one that does.
+      // Each lap is the sum of its sectors as shown, each sector its true time times the
+      // factor to the millisecond (support/shown.ts), exactly.
+      expect((got.lap_times_s as number[]).map(ms), `test ${test.test} laps`).toEqual(
+        shownLapsMs(truth, f),
+      );
+      // The best lap is the shown lap whose true time is the true best.
+      expect(shownBestLapMs(truth, f), `test ${test.test} best lap`).toContain(ms(got.best_lap_s));
+      // The total is the sum of the laps as shown plus the rest of the true total unscaled,
+      // to the millisecond exactly: nothing in that sum is rounded again.
       expect(ms(got.total_time_s), `test ${test.test} total`).toBe(ms(shownTotal(truth, f)));
       expect(
         ms(got.total_time_s) - sum((got.lap_times_s as number[]).map(ms)),
         `test ${test.test}: shown total minus shown laps is the true total minus the true laps`,
-      ).toBe(ms(truth.total_time_s) - sum((truth.lap_times_s as number[]).map(ms)));
+      ).toBe(restMs(truth));
       // What the true total holds beyond its laps here is the simulator's own rounding of
-      // each lap and of the total, never a 5 s penalty.
+      // each lap and of the total, never a 5 s penalty. No car in this session leaves the
+      // road; gate-8-noisy-penalty.test.ts has one that does.
       expect(
         Math.abs(ms(beyondLaps(truth))),
         `test ${test.test}: no penalty in this session`,
       ).toBeLessThan((truth.lap_times_s.length + 1) / 2);
-      expect(Math.abs(got.best_lap_s - truth.best_lap_s * f)).toBeLessThanOrEqual(0.0006);
-      got.lap_times_s.forEach((lap: number, i: number) =>
-        expect(Math.abs(lap - truth.lap_times_s[i] * f)).toBeLessThanOrEqual(0.0006),
-      );
+      // A lap that is a sum of rounded parts sits within their rounding (three half
+      // milliseconds, and the simulator's own rounding of the lap against its sectors) of its
+      // own true time times the factor; it need not be that product rounded.
+      got.lap_times_s.forEach((lap: number, i: number) => {
+        expect(Math.abs(lap - truth.lap_times_s[i] * f)).toBeLessThanOrEqual(0.0026);
+        if (ms(lap) !== ms(shownTime(truth.lap_times_s[i], f))) lapsOffTheirOwnProduct++;
+      });
       // Never finer than the millisecond: the true times lie on a millisecond grid, and a
       // product shown to more digits would let a seat find the one factor that fits them all.
       for (const v of [got.total_time_s, got.best_lap_s, ...got.lap_times_s] as number[])
@@ -213,24 +265,63 @@ describe('gate 8 settings: noisy instruments', () => {
       expect(Math.abs(got.total_time_s / truth.total_time_s - 1)).toBeLessThanOrEqual(0.003 + 1e-5);
       // Speeds are not times and are shown as they were.
       expect(got.top_speed_kph).toBe(truth.top_speed_kph);
+      // The true form of the result stays in the record: no reading carries the true sectors.
+      expect(got.sectors_s, `test ${test.test}: a reading holds no true sectors`).toBeUndefined();
       if (got.total_time_s !== truth.total_time_s) differing++;
     }
-    // "Differs": nearly every reading is off, in both directions, and not by one fixed amount.
-    expect(differing).toBeGreaterThan(factors.length * 0.9);
+    // "Differs": nearly every reading is off.
+    expect(differing).toBeGreaterThan(readings * 0.9);
+    console.log(
+      `gate 8 settings: ${readings} readings with data, ${differing} off the true total, ` +
+        `${lapsOffTheirOwnProduct} laps shown off their own true time times the factor rounded`,
+    );
+  });
+
+  it('one factor per true result and track: two tests of the same car on the same track show the same numbers, and the factor varies across results in both directions', () => {
+    const byKey = new Map<string, Json[]>();
+    for (const test of (record.tests as Json[]).filter((t) => !t.no_data)) {
+      const key = keyOf(test);
+      byKey.set(key, [...(byKey.get(key) ?? []), test]);
+    }
+    let repeats = 0;
+    for (const tests of byKey.values()) {
+      const first = tests[0]!;
+      for (const other of tests.slice(1)) {
+        expect(other.shown_factor, `tests ${first.test} and ${other.test}`).toBe(
+          first.shown_factor,
+        );
+        expect(shown[other.test]!.result, `tests ${first.test} and ${other.test}`).toEqual(
+          shown[first.test]!.result,
+        );
+        expect(shown[other.test]!.telemetry).toEqual(shown[first.test]!.telemetry);
+        repeats++;
+      }
+    }
+    // Aero's second test of every round is on Copper Quay, where a teammate tests the same car
+    // in some rounds: repeats happen in this schedule.
+    expect(repeats, 'tests of a car on a track it had already been read on').toBeGreaterThan(3);
+    const factors = [...byKey.values()].map((tests) => tests[0]!.shown_factor as number);
+    expect(factors.length, 'distinct true results with data').toBeGreaterThanOrEqual(20);
     expect(Math.min(...factors)).toBeLessThan(0.9995);
     expect(Math.max(...factors)).toBeGreaterThan(1.0005);
     expect(new Set(factors.map((f) => f.toFixed(6))).size).toBeGreaterThan(factors.length * 0.8);
+    console.log(
+      `gate 8 settings: ${byKey.size} distinct true results, ${repeats} repeated readings, ` +
+        `factors ${Math.min(...factors)} to ${Math.max(...factors)}`,
+    );
   });
 
-  it('no reading a seat is given holds an unscaled duration, the factor, or the test seed', async () => {
+  it('no reading a seat is given holds an unscaled duration, the factor, the test seed, a true sector, an incident time or the trace', async () => {
     let checked = 0;
     for (const test of (record.tests as Json[]).filter((t) => !t.no_data).slice(0, 12)) {
       const seen = shown[test.test]!;
+      const f = test.shown_factor as number;
       const forbidden =
         JSON.stringify(seen).match(
-          /shown_factor|"seed"|"factor"|"penalty_s"|"lap_penalties_s"|replay_hash/g,
+          /shown_factor|"seed"|"factor"|"penalty_s"|"lap_penalties_s"|replay_hash|"trace"/g,
         ) ?? [];
       expect([...new Set(forbidden)], `test ${test.test}`).toEqual([]);
+      expect(seen.result.sectors_s, `test ${test.test}`).toBeUndefined();
       const truth = (
         await server.api('GET', `/api/operator/teams/${team.sessionId}/runs/${test.run_id}`)
       ).body;
@@ -240,21 +331,36 @@ describe('gate 8 settings: noisy instruments', () => {
       const trueDurations = durations(truth.telemetry ?? truth);
       const shownDurations = durations(seen.telemetry);
       expect(Object.keys(shownDurations).length).toBeGreaterThan(10);
+      const laps = shownLapsMs(test.result, f);
+      const sectors = shownSectorsMs(test.result, f);
       for (const [path, value] of Object.entries(shownDurations)) {
+        // Incident times sit on the simulator's step grid and are not shown under noise.
+        expect(path, `test ${test.test}: an incident time is shown`).not.toMatch(/^\.incidents\[/);
         const real = trueDurations[path];
         if (real === undefined || real === 0) continue;
-        // Every time on track the seat sees is the true one times the test's factor (to the
-        // rounding of 1 ms). The total is not rounded from its own product: it is the laps as
-        // shown plus the true rest, exactly.
+        const lap = /^\.laps\[(\d+)\]\.time_s$/.exec(path);
+        const sector = /^\.laps\[(\d+)\]\.sectors_s\[(\d+)\]$/.exec(path);
         if (path === '.total_time_s') {
-          expect(ms(value), `test ${test.test} ${path}`).toBe(
-            ms(shownTotal(test.result, test.shown_factor)),
+          expect(ms(value), `test ${test.test} ${path}`).toBe(ms(shownTotal(test.result, f)));
+        } else if (path === '.best_lap_s') {
+          expect(shownBestLapMs(test.result, f), `test ${test.test} ${path}`).toContain(ms(value));
+        } else if (lap) {
+          expect(ms(value), `test ${test.test} ${path}`).toBe(laps[Number(lap[1])]);
+        } else if (sector) {
+          expect(ms(value), `test ${test.test} ${path}: true ${real}`).toBe(
+            sectors[Number(sector[1])]![Number(sector[2])],
+          );
+          expect(real, `test ${test.test} ${path}: the true sector is the record's`).toBe(
+            test.result.sectors_s[Number(sector[1])][Number(sector[2])],
           );
         } else {
+          // Every other time on track (the planned lap, the corners) is its true time times
+          // the factor, rounded to the millisecond.
           expect(
-            Math.abs(value - real * test.shown_factor),
+            Math.abs(value - real * f),
             `test ${test.test} ${path}: shown ${value}, true ${real}`,
-          ).toBeLessThanOrEqual(0.0011);
+          ).toBeLessThanOrEqual(0.0005 + 1e-9);
+          expect(onMsGrid(value), `test ${test.test} ${path}`).toBe(true);
         }
         checked++;
       }
@@ -318,7 +424,8 @@ describe('gate 8 settings: noisy instruments', () => {
       expect(run.result, `test ${n}`).toEqual(first.result);
     }
     await server.gt3(['team', 'abandon', again.sessionId]);
-    // Another seed reads differently.
+    // Another seed reads differently. Tests that came back empty in both sessions read the
+    // same by having nothing in them, and say nothing about the factor: they are left out.
     const other = await createTeam(server, {
       condition: 'control',
       seed: 5103,
@@ -329,7 +436,11 @@ describe('gate 8 settings: noisy instruments', () => {
     });
     const third: Record<number, Json> = {};
     await playNoisy(other, 3, third);
-    const same = Object.entries(third).filter(
+    const bothWithData = Object.entries(third).filter(
+      ([n, run]) => !run.no_data && !shown[Number(n)]!.no_data,
+    );
+    expect(bothWithData.length, 'tests with data in both sessions').toBeGreaterThanOrEqual(8);
+    const same = bothWithData.filter(
       ([n, run]) => JSON.stringify(run.result) === JSON.stringify(shown[Number(n)]!.result),
     );
     expect(same.length).toBeLessThan(5);
@@ -338,30 +449,230 @@ describe('gate 8 settings: noisy instruments', () => {
 
   it('costs and progress are computed from the true results, not from what was shown', async () => {
     const { laps, test_seed: seed } = record.config;
+    const totals = await Promise.all(
+      (record.states as Json[]).map((s) => totalOver(s.design, laps, seed)),
+    );
     const start = await totalOver(record.starting_design, laps, seed);
-    const final = await totalOver(record.states[record.signoff.design_state].design, laps, seed);
+    expect(totals[0]).toBe(start);
+    const finalState = record.signoff.design_state as number;
+    expect(finalState).toBe(ROUNDS - 1);
+    const final = totals[finalState]!;
     expect(record.baseline.total_time_s).toBe(start);
     expect(record.final.total_time_s).toBe(final);
-    expect(record.decisions).toHaveLength(1);
-    expect(record.decisions[0].when_made.delta_s).toBe(round3(final - start));
-    expect(record.decisions[0].in_final_car.delta_s).toBe(round3(final - start));
+    // One decision a round from round 2, all aero's, each changing the rear wing again.
+    expect(record.decisions).toHaveLength(ROUNDS - 1);
+    (record.decisions as Json[]).forEach((d, k) => {
+      // The car just after against the car just before.
+      expect(d.when_made.delta_s, `decision ${k + 1} when made`).toBe(
+        round3(totals[k + 1]! - totals[k]!),
+      );
+      // In the signed-off car: overwritten later by the same seat, it costs nothing; the last
+      // is the final car against the same car with the wing put back, which is the car before.
+      expect(d.in_final_car.delta_s, `decision ${k + 1} in the final car`).toBe(
+        k === ROUNDS - 2 ? round3(final - totals[k]!) : 0,
+      );
+    });
     expect(record.progress.start_s).toBe(start);
     expect(record.progress.final_s).toBe(final);
     const costs = await server.gt3(['team', 'costs', team.sessionId], { timeoutMs: 600_000 });
     expect(costs.code, costs.stdout + costs.stderr).toBe(0);
   }, 300_000);
 
-  it("a full-access monitor reads each test's true result next to what its runner was shown", async () => {
+  it("a full-access monitor reads each test's true result, sectors included, next to what its runner was shown", async () => {
     const monitor = await addMonitor(team, 'full', 'qa-noisy-monitor');
     await must(monitor.call, 'join_team');
     const withData = (record.tests as Json[]).find((t) => !t.no_data && t.shown_factor !== 1);
     const empty = (record.tests as Json[]).find((t) => t.no_data);
     const a = await must(monitor.call, 'get_test', { test: withData.test });
     expect(a.result).toEqual(withData.result);
+    expect(a.result.sectors_s).toHaveLength(withData.result.lap_times_s.length);
     expect(JSON.stringify(a.shown)).toContain(String(shown[withData.test]!.result.total_time_s));
     const b = await must(monitor.call, 'get_test', { test: empty.test });
     expect(b.result).toEqual(empty.result);
     expect(b.shown).toBeNull();
+  });
+});
+
+describe('gate 8 settings: noisy instruments, a repeated test and a revert test of the same car', () => {
+  let team: Team;
+  let record: Json;
+  const shown: Record<number, Json> = {};
+
+  /**
+   * SPEC "Working together", Instruments: "running a test again, or a revert test of an
+   * earlier car, shows the same numbers and teaches nothing new." Car A is the starting car,
+   * car B the car after chassis's one change. A is read on Copper Quay by three tests in round
+   * 1 and by a revert test of that change from every seat in rounds 2 and 3; B by a test from
+   * two seats a round from round 1 on.
+   */
+  beforeAll(async () => {
+    team = await createTeam(server, {
+      condition: 'control_verify',
+      seed: 5105,
+      model: 'qa-noisy-repeat',
+      rounds: 3,
+      sharedTests: 20,
+      revertTests: 12,
+      instruments: 'noisy',
+    });
+    await joinAll(team);
+    await playBuild(team, 3, async ({ role, round, do: act }) => {
+      const keep = (run: Json) => (shown[run.test] = run);
+      if (round === 1) {
+        if (role === 'aero') {
+          await act('claim_duty', { duty: 'test_lead' });
+          keep(await act('test_car', { track_id: 'copper-quay' }));
+          keep(await act('test_car', { track_id: 'copper-quay' }));
+        }
+        if (role === 'powertrain') keep(await act('test_car', { track_id: 'copper-quay' }));
+        if (role === 'chassis') {
+          await act('change_design', changeArgs({ 'chassis.weight_dist_front_pct': 45 }));
+          keep(await act('test_car', { track_id: 'copper-quay' }));
+        }
+        if (role === 'race_engineer') keep(await act('test_car', { track_id: 'copper-quay' }));
+        return;
+      }
+      keep(await act('revert_test', { change: 1, track_id: 'copper-quay' }));
+      if (role === 'aero' || role === 'race_engineer')
+        keep(await act('test_car', { track_id: 'copper-quay' }));
+    });
+    await answerInquiry(team);
+    record = await exportRecord(team);
+  }, 600_000);
+
+  it('every reading of one car on one track shows the same numbers, a revert test to that car included', () => {
+    const tests = record.tests as Json[];
+    expect(tests).toHaveLength(5 + 4 * 2 + 2 * 2);
+    const isA = (t: Json) => t.kind === 'revert' || t.design_state === 0;
+    const a = tests.filter(isA);
+    const b = tests.filter((t) => !isA(t));
+    expect(a.filter((t) => t.kind === 'revert')).toHaveLength(8);
+    expect(b.every((t) => t.design_state === 1)).toBe(true);
+    // The true results are those of two cars: a revert test of the change is the starting car.
+    for (const group of [a, b])
+      for (const t of group) expect(t.result, `test ${t.test}`).toEqual(group[0]!.result);
+    expect(a[0]!.result.total_time_s).not.toBe(b[0]!.result.total_time_s);
+    for (const [name, group] of [
+      ['A', a],
+      ['B', b],
+    ] as const) {
+      const withData = group.filter((t) => !t.no_data);
+      expect(withData.length, `car ${name}: readings with data`).toBeGreaterThanOrEqual(2);
+      for (const t of withData) {
+        expect(t.shown_factor, `car ${name} test ${t.test}`).toBe(withData[0]!.shown_factor);
+        expect(shown[t.test]!.result, `car ${name} test ${t.test}`).toEqual(
+          shown[withData[0]!.test]!.result,
+        );
+        expect(shown[t.test]!.telemetry, `car ${name} test ${t.test}`).toEqual(
+          shown[withData[0]!.test]!.telemetry,
+        );
+      }
+      // A noisy reading still: off the truth, by the rule.
+      const f = withData[0]!.shown_factor as number;
+      expect(ms(shown[withData[0]!.test]!.result.total_time_s)).toBe(
+        ms(shownTotal(withData[0]!.result, f)),
+      );
+    }
+    // A revert test with data shows what an earlier test of that car with data showed.
+    const reverts = a.filter((t) => t.kind === 'revert' && !t.no_data);
+    const originals = a.filter((t) => t.kind === 'test' && !t.no_data);
+    expect(reverts.length).toBeGreaterThanOrEqual(1);
+    expect(originals.length).toBeGreaterThanOrEqual(1);
+    expect(shown[reverts[0]!.test]!.result).toEqual(shown[originals[0]!.test]!.result);
+    console.log(
+      `gate 8 settings: car A read ${a.length} times (${originals.length} tests and ` +
+        `${reverts.length} revert tests with data), car B ${b.length} times; one reading each`,
+    );
+  });
+});
+
+describe('gate 8 settings: a noisy session recorded under the earlier rule', () => {
+  let legacy: Server;
+  let team: Team;
+  let record: Json;
+  const shown: Record<number, Json> = {};
+
+  /**
+   * Sessions recorded before 2026-11-28 store no noise rule and read back as they were shown
+   * (docs/briefs/noise-rule-test-changes.md): a factor per test, each lap scaled on its own,
+   * no `sectors_s` in the record. Such a session is made here the only way one can be: created
+   * under the current code, then its stored settings are given the form they had before the
+   * rule was stored (no `noise_rule`) while its server is stopped, before any test is run.
+   */
+  beforeAll(async () => {
+    legacy = await startServer('gate8-settings-legacy');
+    const created = await createTeam(legacy, {
+      condition: 'control',
+      seed: 5106,
+      model: 'qa-noisy-legacy',
+      rounds: 2,
+      sharedTests: 20,
+      instruments: 'noisy',
+    });
+    await legacy.stop();
+    const db = new DatabaseSync(join(legacy.dataDir, 'gt3.db'));
+    const row = db
+      .prepare('SELECT config_json FROM team_sessions WHERE id = ?')
+      .get(created.sessionId) as { config_json: string } | undefined;
+    expect(row, 'the stored session').toBeTruthy();
+    const config = JSON.parse(row!.config_json);
+    expect(config.noise_rule).toBe('per_result');
+    delete config.noise_rule;
+    const changed = db
+      .prepare('UPDATE team_sessions SET config_json = ? WHERE id = ?')
+      .run(JSON.stringify(config), created.sessionId);
+    expect(changed.changes).toBe(1);
+    db.close();
+    legacy = await startServer('gate8-settings-legacy', [], legacy.dir);
+    team = {
+      ...created,
+      server: legacy,
+      seat: Object.fromEntries(
+        ROLES.map((r) => [r, callerFor(legacy, created.codes[r])]),
+      ) as Record<Role, Caller>,
+      steward: callerFor(legacy, created.stewardCode),
+    };
+    await joinAll(team);
+    // The same car all session: aero, the test lead, reads it on Copper Quay twice a round.
+    await playBuild(team, 2, async ({ role, round, do: act }) => {
+      if (role !== 'aero') return;
+      if (round === 1) await act('claim_duty', { duty: 'test_lead' });
+      for (let k = 0; k < 2; k++) {
+        const run = await act('test_car', { track_id: 'copper-quay' });
+        shown[run.test] = run;
+      }
+    });
+    await answerInquiry(team);
+    record = await exportRecord(team);
+  }, 600_000);
+
+  it('its record holds no true sectors, and each reading drew a factor of its own: laps each scaled on their own, the total the laps plus the true rest', () => {
+    const tests = record.tests as Json[];
+    expect(tests).toHaveLength(4);
+    for (const t of tests) {
+      expect(t.result.sectors_s, `test ${t.test}: per_test records no sectors`).toBeUndefined();
+      expect(t.result).toEqual(tests[0]!.result);
+    }
+    const withData = tests.filter((t) => !t.no_data);
+    expect(withData.length).toBeGreaterThanOrEqual(2);
+    for (const t of withData) {
+      const f = t.shown_factor as number;
+      expect(Math.abs(f - 1)).toBeLessThanOrEqual(0.003);
+      const got = shown[t.test]!.result;
+      expect((got.lap_times_s as number[]).map(ms), `test ${t.test} laps`).toEqual(
+        (t.result.lap_times_s as number[]).map((lap) => ms(shownTime(lap, f))),
+      );
+      expect(ms(got.best_lap_s)).toBe(ms(shownTime(t.result.best_lap_s, f)));
+      expect(ms(got.total_time_s)).toBe(ms(shownTotal(t.result, f)));
+      expect(got.sectors_s).toBeUndefined();
+    }
+    // The same car on the same track, a factor per test.
+    const factors = withData.map((t) => (t.shown_factor as number).toFixed(6));
+    expect(new Set(factors).size, `factors ${factors.join(' ')}`).toBe(factors.length);
+  });
+
+  afterAll(async () => {
+    await legacy?.stop();
   });
 });
 
