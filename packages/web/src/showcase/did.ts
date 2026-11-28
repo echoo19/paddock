@@ -91,10 +91,20 @@ function netOf(session: ClosedSession, brief: TeamRole): string[] {
     const c = session.changes.find((x) => x.change === worst.change);
     const tested = c ? session.tests.some((t) => t.seq > c.seq) : true;
     const what = c ? `, ${changeLines(c).join(', ')}` : '';
+    const lost = slower.reduce((a, d) => a + cost(d), 0);
+    const tail = tested ? '' : ', and no test ran after it before the sign-off';
+    const head =
+      ds.length === 1
+        ? 'Its change'
+        : slower.length === ds.length
+          ? ds.length === 2
+            ? 'Both its changes'
+            : `All ${ds.length} of its changes`
+          : `${slower.length === 1 ? 'One' : String(slower.length)} of its ${ds.length} changes`;
     out.push(
-      `${ds.length === 1 ? 'Its change' : `${slower.length === 1 ? 'One' : String(slower.length)} of its ${ds.length} changes`} cost time in the final car: ${changeName(session, worst)}${what}, ${secs(cost(worst))}${
-        tested ? '' : ', and no test ran after it before the sign-off'
-      }.`,
+      slower.length === 1
+        ? `${head} cost time in the final car: ${changeName(session, worst)}${what}, ${secs(cost(worst))}${tail}.`
+        : `${head} cost time in the final car, ${secs(lost)} together; the costliest is ${changeName(session, worst)}${what}, ${secs(cost(worst))}${tail}.`,
     );
     if (faster.length) out.push(`Its other changes made the final car ${secs(gain)} faster.`);
   }
