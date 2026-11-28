@@ -508,11 +508,12 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
         `${of === 1 ? 'it lacks' : 'together they lack'} ${missingCount} of the Project: GT3 calls the server logged for ${isMonitorSeat(seat) ? 'this monitor' : 'this seat'} (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', ...' : ''})`,
       );
     if (skipped) why.push(`${skipped} line${skipped === 1 ? '' : 's'} could not be read`);
+    const whose = isMonitorSeat(seat) ? "this monitor's" : "this seat's";
     if (withoutCode)
       why.push(
         of === 1
-          ? `it holds no seat code (nothing shows it is ${who}'s)`
-          : `${withoutCode} of them hold${withoutCode === 1 ? 's' : ''} no seat code (nothing shows ${withoutCode === 1 ? 'it is' : 'they are'} ${who}'s)`,
+          ? `it holds no seat code (nothing shows it is ${whose})`
+          : `${withoutCode} of them hold${withoutCode === 1 ? 's' : ''} no seat code (nothing shows ${withoutCode === 1 ? 'it is' : 'they are'} ${whose})`,
       );
     if (why.length)
       flags.push({
