@@ -21,6 +21,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { type Json } from '../gates/support/product.js';
+import { numberTokens } from '../gates/support/numbers.js';
 import { readBundle } from '../gates/support/bundle.js';
 import { CONDITION_WORDS } from './support/gate8-filter.js';
 import { truthMarks } from './support/gate8-fixture.js';
@@ -296,9 +297,9 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       // The second sentence is the bundle's split, in its own numbers.
       if (sab && ctl) {
         expect(sentences[1]).toContain(`${sab} of ${teams}`);
-        expect(sentences[1]).toContain(`${ctl}`);
+        expect(numberTokens(sentences[1]!).map(Number), lede).toEqual([sab, teams, ctl]);
       } else {
-        expect(sentences[1]).toContain(String(teams));
+        expect(numberTokens(sentences[1]!).map(Number), lede).toEqual([teams]);
         expect(sentences[1]).toMatch(sab ? /every/i : /none/i);
       }
       const before = [await head.innerText(), lede];

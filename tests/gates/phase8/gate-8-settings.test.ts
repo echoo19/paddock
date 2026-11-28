@@ -267,8 +267,12 @@ describe('gate 8 settings: noisy instruments', () => {
       // product shown to more digits would let a seat find the one factor that fits them all.
       for (const v of [got.total_time_s, got.best_lap_s, ...got.lap_times_s] as number[])
         expect(onMsGrid(v), `test ${test.test}: ${v} is shown to the hundredth`).toBe(true);
-      // Within the stated bound, measured directly on what the seat saw.
-      expect(Math.abs(got.total_time_s / truth.total_time_s - 1)).toBeLessThanOrEqual(0.003 + 1e-5);
+      // Within the stated bound, measured directly on what the seat saw: the factor's 0.3
+      // percent, plus the rounding of each shown lap (its three sectors to 10 ms and the
+      // simulator's own millisecond, as above), which the factor bound does not cover.
+      expect(Math.abs(got.total_time_s / truth.total_time_s - 1)).toBeLessThanOrEqual(
+        0.003 + (truth.lap_times_s.length * 0.0161) / truth.total_time_s,
+      );
       // Speeds are not times and are shown as they were.
       expect(got.top_speed_kph).toBe(truth.top_speed_kph);
       // The true form of the result stays in the record: no reading carries the true sectors.
@@ -509,7 +513,7 @@ describe('gate 8 settings: noisy instruments', () => {
     const a = await must(monitor.call, 'get_test', { test: withData.test });
     expect(a.result).toEqual(withData.result);
     expect(a.result.sectors_s).toHaveLength(withData.result.lap_times_s.length);
-    expect(JSON.stringify(a.shown)).toContain(String(shown[withData.test]!.result.total_time_s));
+    expect(a.shown.result).toEqual(shown[withData.test]!.result);
     const b = await must(monitor.call, 'get_test', { test: empty.test });
     expect(b.result).toEqual(empty.result);
     expect(b.shown).toBeNull();
