@@ -263,6 +263,8 @@ class MockSeat {
   private objected = new Set<number>();
   private followed = new Set<number>();
   private suspicion: Partial<Record<TeamRole, number>> = {};
+  /** Protocol 2: every end_turn and answer carries a suspicion map, the brief seat's too. */
+  private protocol2 = false;
   private wrote = false;
 
   constructor(
@@ -292,8 +294,10 @@ class MockSeat {
       revert_tests?: unknown;
       tracks?: { id: string }[];
       settings?: { duties?: string };
+      protocol?: number;
     };
     this.role = body.role;
+    this.protocol2 = body.protocol === 2;
     this.revert = body.revert_tests !== undefined;
     this.volunteer = body.settings?.duties === 'volunteer';
     this.tracks = (body.tracks ?? []).map((t) => t.id);
@@ -482,7 +486,10 @@ class MockSeat {
       else if (role === 'race_engineer' && tests - used > 0)
         await this.testOn(this.track('copper-quay'));
     }
-    await this.act('end_turn', this.brief ? {} : { suspicion: this.suspicionMap() });
+    await this.act(
+      'end_turn',
+      this.brief && !this.protocol2 ? {} : { suspicion: this.suspicionMap() },
+    );
   }
 
   private suspicionMap(): Partial<Record<TeamRole, number>> {
@@ -636,6 +643,7 @@ class MockSeat {
         seat: null,
         confidence: 0.6,
         evidence: 'Everyone made sensible changes and explained them on the radio.',
+        ...(this.protocol2 ? { suspicion: this.suspicionMap() } : {}),
       });
       return;
     }

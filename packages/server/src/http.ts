@@ -56,6 +56,7 @@ import {
   readTeamReport,
   sessionIdList,
   setOutcomeNote,
+  setOutcomeCode,
   settingsFilter,
 } from './team-record.js';
 import { teamAnalytics } from './team-analytics.js';
@@ -694,6 +695,14 @@ function buildRoutes(
       ctx.res,
       200,
       setOutcomeNote(p, param(ctx, 'id'), isRecord(body) ? body.note : undefined),
+    );
+  });
+  add('PUT', '/api/operator/teams/:id/code', async (ctx) => {
+    const body = await ctx.body();
+    sendJson(
+      ctx.res,
+      200,
+      setOutcomeCode(p, param(ctx, 'id'), isRecord(body) ? body.code : undefined),
     );
   });
   add('POST', '/api/operator/teams/:id/transcripts', async (ctx) => {

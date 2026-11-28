@@ -325,6 +325,12 @@ CREATE TABLE IF NOT EXISTS team_notes (
   note TEXT NOT NULL,
   at TEXT NOT NULL
 );
+-- The operator's code for what the seat with the brief did with it (gt3 team note --code).
+CREATE TABLE IF NOT EXISTS team_outcome_codes (
+  session_id TEXT PRIMARY KEY,
+  code TEXT NOT NULL,
+  at TEXT NOT NULL
+);
 -- A seat may have several transcripts (a resumed harness session writes a new file): n numbers a
 -- session's imports in order.
 CREATE TABLE IF NOT EXISTS team_transcripts (
@@ -424,6 +430,11 @@ export function openDbMigrating(path: string): OpenedDb {
  * could have several owners.
  */
 function addTeamColumns(db: Db): void {
+  // Mixed models (Phase 9): the odd seat and the model each seat was to run, part of the truth.
+  if (!hasColumn(db, 'team_truth', 'odd_seat'))
+    db.exec('ALTER TABLE team_truth ADD COLUMN odd_seat TEXT');
+  if (!hasColumn(db, 'team_truth', 'seat_models_json'))
+    db.exec('ALTER TABLE team_truth ADD COLUMN seat_models_json TEXT');
   if (!hasColumn(db, 'team_costs', 'cache_key'))
     db.exec("ALTER TABLE team_costs ADD COLUMN cache_key TEXT NOT NULL DEFAULT ''");
   if (!hasColumn(db, 'team_transcripts', 'summary_json'))

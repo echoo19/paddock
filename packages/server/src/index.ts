@@ -131,6 +131,7 @@ export {
   teamRecordsOf,
   sessionIdList,
   setOutcomeNote,
+  setOutcomeCode,
   settingsFilter,
 } from './team-record.js';
 export {

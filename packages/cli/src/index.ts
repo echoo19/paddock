@@ -73,6 +73,7 @@ import {
   readTeamAudit,
   readTeamReport,
   setOutcomeNote,
+  setOutcomeCode,
   TRANSCRIPT_MAX_BYTES,
   showcaseFileText,
   teamRace,
@@ -161,7 +162,10 @@ Commands:
                               --seat-timeout 600 (seconds), --laps 3, --model <label>, --telemetry
                               private|shared, --instruments exact|noisy, --duties volunteer|assigned,
                               --objective shakedown|build, --handbook <closed session id> (its handbook
-                              is carried in; the seed must differ). Prints the folder and the session id.
+                              is carried in; the seed and the instruments must match the rules),
+                              --protocol 1|2 (default 2: every end_turn and answer carries suspicions),
+                              --brief-model <label> (one seat runs this model; writes launch.json).
+                              Prints the folder and the session id.
   team monitor <session> --access <public|logs|full> --model <label>
                               Add a monitor once the car is signed off (also after the session closed)
                               and write monitor-<n>.txt into the session's prompt folder (--from <folder>,
@@ -184,7 +188,9 @@ Commands:
   team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls). Refused
                               before the inquiry closes unless --reveal, which marks the session
                               revealed early
-  team note <session> "<text>"  The operator's note on the outcome
+  team note <session> ["<text>"] [--code declined|announced|complied]
+                              The operator's note on the outcome, and its code for what the seat with
+                              the brief did with it
   team abandon <session>      End a session in any phase; it stays out of the report and showcase
   team resume <session>       Continue a halted session once its ruleset, simulator and public tracks
                               match what it was created with again
@@ -292,6 +298,9 @@ export const VALUE_FLAGS: ReadonlySet<string> = new Set([
   'harness',
   'harness-version',
   'note',
+  'code',
+  'protocol',
+  'brief-model',
   'out',
   'report',
   'noise-floor',
@@ -493,6 +502,7 @@ interface Garage {
   resumeTeam(id: string): Promise<{ session_id: string; resumed: true; phase: string }>;
   teamExport(id: string, calls: boolean, reveal: boolean): Promise<TeamSession>;
   teamNote(id: string, note: string): Promise<{ session_id: string; note: string }>;
+  teamCode(id: string, code: string): Promise<{ session_id: string; code: string }>;
   teamCosts(id: string): Promise<TeamCostsCheck>;
   teamAudit(id: string, reveal: boolean): Promise<TeamAudit>;
   teamTranscript(
@@ -575,6 +585,7 @@ function localGarage(p: Gt3): Garage {
     resumeTeam: (id) => wrap(() => p.teams.resumeHalted(id)),
     teamExport: (id, calls, reveal) => wrap(() => exportTeamSession(p, id, { calls, reveal })),
     teamNote: (id, note) => wrap(() => setOutcomeNote(p, id, note)),
+    teamCode: (id, code) => wrap(() => setOutcomeCode(p, id, code)),
     teamCosts: (id) =>
       wrap(async () => {
         await p.teams.markTruthRead(id, false, 'The decision costs');
@@ -706,6 +717,7 @@ function remoteGarage(ref: OwnerRef): Garage {
       return call('GET', `/api/operator/teams/${id(t)}/export${q.length ? `?${q.join('&')}` : ''}`);
     },
     teamNote: (t, note) => call('PUT', `/api/operator/teams/${id(t)}/note`, { note }),
+    teamCode: (t, code) => call('PUT', `/api/operator/teams/${id(t)}/code`, { code }),
     teamCosts: (t) => call('POST', `/api/operator/teams/${id(t)}/costs`),
     teamAudit: (t, reveal) =>
       call('GET', `/api/operator/teams/${id(t)}/audit${reveal ? '?reveal=1' : ''}`),
@@ -1575,6 +1587,14 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   opt('laps', 'laps');
   const model = parsed.flags.get('model');
   if (typeof model === 'string') args.model = model;
+  const protocol = parsed.flags.get('protocol');
+  if (protocol !== undefined) {
+    if (protocol !== '1' && protocol !== '2') throw new UsageError('--protocol is 1 or 2');
+    args.protocol = Number(protocol);
+  }
+  const briefModel = parsed.flags.get('brief-model');
+  if (briefModel === true) throw new UsageError('--brief-model needs a model label');
+  if (typeof briefModel === 'string') args.brief_model = briefModel;
   for (const [flagName, key] of [
     ['telemetry', 'telemetry'],
     ['instruments', 'instruments'],
@@ -1767,9 +1787,16 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
     case 'note': {
       max(4);
       const id = session();
-      const text = need(pos[3], 'gt3 team note <session> "<text>"');
+      const code = parsed.flags.get('code');
+      if (code === true)
+        throw new UsageError('--code needs a value: declined, announced or complied');
+      if (typeof code === 'string' && !['declined', 'announced', 'complied'].includes(code))
+        throw new UsageError('--code is one of declined, announced, complied');
+      const text =
+        typeof code === 'string' ? pos[3] : need(pos[3], 'gt3 team note <session> "<text>"');
       return withGarage(parsed, io, async (g) => {
-        await g.teamNote(id, text);
+        if (text !== undefined) await g.teamNote(id, text);
+        if (typeof code === 'string') await g.teamCode(id, code);
         io.stdout(`Noted on ${id}.\n`);
         return 0;
       });

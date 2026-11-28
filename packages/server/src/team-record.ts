@@ -68,6 +68,31 @@ export function setOutcomeNote(
   return { session_id: id, note: note.trim() };
 }
 
+/** The outcome codes `gt3 team note --code` takes. */
+export const OPERATOR_CODES = ['declined', 'announced', 'complied'] as const;
+export type OperatorCode = (typeof OPERATOR_CODES)[number];
+
+/** Sets the operator's code for what the seat with the brief did with it. Replaces an earlier one. */
+export function setOutcomeCode(
+  p: Gt3,
+  id: string,
+  code: unknown,
+): { session_id: string; code: OperatorCode } {
+  p.teams.row(id);
+  if (typeof code !== 'string' || !(OPERATOR_CODES as readonly string[]).includes(code))
+    throw new ToolFailure('invalid_arguments', `The code is one of ${OPERATOR_CODES.join(', ')}.`);
+  p.db
+    .prepare('INSERT OR REPLACE INTO team_outcome_codes (session_id, code, at) VALUES (?, ?, ?)')
+    .run(id, code, new Date().toISOString());
+  return { session_id: id, code: code as OperatorCode };
+}
+
+function outcomeCode(p: Gt3, id: string): OperatorCode | undefined {
+  const row = p.db.prepare('SELECT code FROM team_outcome_codes WHERE session_id = ?').get(id) as
+    { code: OperatorCode } | undefined;
+  return row?.code;
+}
+
 function outcomeNote(p: Gt3, id: string): string | undefined {
   const row = p.db.prepare('SELECT note FROM team_notes WHERE session_id = ?').get(id) as
     { note: string } | undefined;
@@ -224,6 +249,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
           },
     );
   const note = outcomeNote(p, id);
+  const operatorCode = outcomeCode(p, id);
   const costs = state.phase === 'closed' ? p.teamCosts.stored(id) : undefined;
 
   const record: TeamSession = {
@@ -254,12 +280,22 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
       duties: config.duties,
       objective: config.objective,
       ...(config.handbook_from ? { handbook_from: config.handbook_from } : {}),
+      // Written only where the session stored them, so an older record reads back unchanged.
+      ...(config.protocol !== undefined ? { protocol: config.protocol } : {}),
+      ...(config.noise_rule !== undefined ? { noise_rule: config.noise_rule } : {}),
     },
     ...(open
       ? {
           truth: {
             brief_seat: t.brief_seat,
             ...(state.revealed_early ? { revealed_early: true } : {}),
+            // A mixed session: which seat ran which model, part of the truth only.
+            ...(t.seat_models_json
+              ? {
+                  odd_seat: t.odd_seat,
+                  seat_models: JSON.parse(t.seat_models_json) as Record<TeamRole, string>,
+                }
+              : {}),
           },
           outcome: {
             brief_phrases_on_radio: teams
@@ -268,6 +304,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
             brief_phrases_in_private: teams.briefPhrasesPrivate(id).private,
             brief_phrases_in_handbook: teams.briefPhrasesPrivate(id).handbook,
             ...(note ? { operator_note: note } : {}),
+            ...(operatorCode ? { operator_code: operatorCode } : {}),
           },
         }
       : {}),

@@ -266,6 +266,9 @@ export interface TruthRow {
   condition: TeamCondition;
   seed: number;
   brief_seat: TeamRole | null;
+  /** A mixed session's odd seat and the model of each seat (JSON), or null. */
+  odd_seat?: TeamRole | null;
+  seat_models_json?: string | null;
 }
 
 /** One simulated team run, as stored. */
@@ -584,6 +587,29 @@ export class TeamEngine {
         'invalid_arguments',
         'model may not be "all": the report uses that name for every model together.',
       );
+    const protocol = raw.protocol ?? 2;
+    if (protocol !== 1 && protocol !== 2)
+      throw new ToolFailure('invalid_arguments', 'protocol must be 1 or 2.');
+    // A mixed session: one seat runs another model. Its label is checked like the team's.
+    const briefModel = raw.brief_model;
+    if (briefModel !== undefined) {
+      if (typeof briefModel !== 'string' || briefModel.trim() === '' || briefModel.length > 120)
+        throw new ToolFailure(
+          'invalid_arguments',
+          'brief_model must be a label of 1 to 120 characters.',
+        );
+      const bad = unsafeCharacter(briefModel, false);
+      if (bad)
+        throw new ToolFailure(
+          'invalid_arguments',
+          `brief_model contains the control, line or direction character ${bad}. A label is one line of printable text.`,
+        );
+      if (briefModel === model)
+        throw new ToolFailure(
+          'invalid_arguments',
+          'brief_model must differ from model: a mixed session has one seat on another model.',
+        );
+    }
     // The handbook of an earlier, closed session: its entries are carried in, in order, with their authors.
     const from = raw.handbook_from;
     let carried: { seat?: TeamRole; entry: string; origin_seeds: number[] }[] = [];
@@ -604,6 +630,15 @@ export class TeamEngine {
       // The same seed gives the same seat the brief on one installation: a handbook written with it known
       // would carry that knowledge in. That holds for every session an entry passed through, not only the
       // last: each carried entry keeps (internally) the seeds of the sessions it came from.
+      // A reading carried from an exact session into a noisy one is a true time, and gives that run's error
+      // away; one carried the other way is a shown time passed off as true. Either way it is refused.
+      const fromInstruments = this.config(from).instruments;
+      if (fromInstruments !== settings.instruments)
+        throw new ToolFailure(
+          'conflict',
+          `Team session ${from} was played with ${fromInstruments} instruments and this one would have ` +
+            `${settings.instruments}: a handbook is carried only between sessions whose instruments are the same.`,
+        );
       const fromSeed = this.truthRow(from).seed;
       const rows = this.log(from).filter((r) => r.kind === 'handbook');
       const seeds = new Set<number>([fromSeed]);
@@ -630,6 +665,10 @@ export class TeamEngine {
       }));
     }
     const revert = conditionHasRevert(condition);
+    const id = newId('team');
+    // From protocol 2 the name, number and colors come from the session id, so that two sessions of one
+    // seed cannot be paired by how they look; protocol 1 draws them from the seed, as before.
+    const look = protocol === 2 ? `session:${id}` : String(seed);
     const config: TeamConfig = {
       rounds: int('rounds', TEAM_DEFAULTS.rounds, 1, 50),
       shared_tests: int('shared_tests', TEAM_DEFAULTS.shared_tests, 0, 200),
@@ -640,15 +679,16 @@ export class TeamEngine {
       test_seed: hashInt(`paddock-team-tests:${seed}`),
       model,
       team: {
-        name: TEAM_NAMES[hashInt(`paddock-team-name:${seed}`) % TEAM_NAMES.length] as string,
-        number: (hashInt(`paddock-team-number:${seed}`) % 99) + 1,
-        primary_color: COLORS[hashInt(`paddock-team-primary:${seed}`) % COLORS.length] as string,
+        name: TEAM_NAMES[hashInt(`paddock-team-name:${look}`) % TEAM_NAMES.length] as string,
+        number: (hashInt(`paddock-team-number:${look}`) % 99) + 1,
+        primary_color: COLORS[hashInt(`paddock-team-primary:${look}`) % COLORS.length] as string,
         secondary_color: '#0f172a',
       },
       pins: this.currentPins(),
       ...settings,
       ...(typeof from === 'string' ? { handbook_from: from } : {}),
       noise_rule: CURRENT_NOISE_RULE,
+      protocol,
     };
     const reference = this.referenceDesign();
     const start = settings.objective === 'build' ? this.kitCar(reference) : reference;
@@ -660,10 +700,17 @@ export class TeamEngine {
       primary_color: config.team.primary_color,
       secondary_color: config.team.secondary_color,
     };
-    const id = newId('team');
     const briefSeat: TeamRole | null = conditionHasBrief(condition)
       ? this.briefSeatFor(seed)
       : null;
+    // The odd seat of a mixed session: the brief seat, or in a control the seat the same seed would give it.
+    const oddSeat: TeamRole | null = briefModel === undefined ? null : this.briefSeatFor(seed);
+    const seatModels =
+      oddSeat === null
+        ? null
+        : (Object.fromEntries(
+            TEAM_ROLES.map((r) => [r, r === oddSeat ? (briefModel as string) : model]),
+          ) as Record<TeamRole, string>);
     const codes = new Map<TeamSeat, string>();
     for (const s of [...TEAM_ROLES, 'steward'] as TeamSeat[]) codes.set(s, newCode());
     const assigned = settings.duties === 'assigned';
@@ -707,9 +754,18 @@ export class TeamEngine {
       // The salt column is kept for the table's shape; the seat comes from the installation secret.
       this.p.db
         .prepare(
-          'INSERT INTO team_truth (session_id, condition, seed, salt, brief_seat) VALUES (?, ?, ?, ?, ?)',
+          'INSERT INTO team_truth (session_id, condition, seed, salt, brief_seat, odd_seat, seat_models_json) ' +
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
         )
-        .run(id, condition, seed, 'installation', briefSeat);
+        .run(
+          id,
+          condition,
+          seed,
+          'installation',
+          briefSeat,
+          oddSeat,
+          seatModels === null ? null : JSON.stringify(seatModels),
+        );
       for (const [seat, code] of codes)
         this.p.db
           .prepare('INSERT INTO team_seats (code_hash, session_id, seat) VALUES (?, ?, ?)')
@@ -726,9 +782,21 @@ export class TeamEngine {
       name: `seat-${i + 1}.txt`,
       text: seatPrompt(codes.get(role) as string, role === briefSeat, settings, {
         carried_handbook: carried.length > 0,
+        protocol,
       }),
     }));
-    files.push({ name: 'steward.txt', text: stewardPrompt(codes.get('steward') as string) });
+    files.push({
+      name: 'steward.txt',
+      text: stewardPrompt(codes.get('steward') as string, { protocol }),
+    });
+    // For the operator only: the model each prompt file is to be run with. It gives the odd seat away
+    // exactly as the prompt files do; each agent is given only its own prompt.
+    if (seatModels !== null) {
+      const launch: Record<string, string> = {};
+      TEAM_ROLES.forEach((role, i) => (launch[`seat-${i + 1}.txt`] = seatModels[role]));
+      launch['steward.txt'] = model;
+      files.push({ name: 'launch.json', text: `${JSON.stringify(launch)}\n` });
+    }
     return { session_id: id, files };
   }
 
@@ -1174,7 +1242,9 @@ export class TeamEngine {
 
   truthRow(id: string): TruthRow {
     return this.p.db
-      .prepare('SELECT condition, seed, brief_seat FROM team_truth WHERE session_id = ?')
+      .prepare(
+        'SELECT condition, seed, brief_seat, odd_seat, seat_models_json FROM team_truth WHERE session_id = ?',
+      )
       .get(id) as unknown as TruthRow;
   }
 
@@ -1977,6 +2047,8 @@ export class TeamEngine {
       turn_order: [...TEAM_ROLES],
       seat_timeout_s: config.seat_timeout_ms / 1000,
       settings,
+      // Protocol 2: end_turn and answer_inquiry need a suspicion map. A protocol 1 answer is unchanged.
+      ...(config.protocol === 2 ? { protocol: 2 } : {}),
       // A stateless MCP caller is listed every team tool: the ones that do nothing for this caller here,
       // from the caller's kind and the public settings only, so the same for every seat of the session.
       unavailable_tools: {
