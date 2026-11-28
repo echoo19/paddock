@@ -1478,10 +1478,11 @@
   color: var(--ink-2);
 }
 
-/* The evidence: the disputed test's lane beside its radio entry. */
+/* The evidence: the disputed test's lane beside its radio entry, the entry (the report, the
+   repeats that caught it, what the seat did next) given the room (review 30). */
 .sc-evidence {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
   gap: var(--sp-4) var(--sp-5);
   padding-top: var(--sp-3);
   border-top: var(--hairline) solid var(--rule);

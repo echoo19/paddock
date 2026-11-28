@@ -208,7 +208,8 @@ export function chaptersOf(
   } else {
     for (const r of reports) {
       const t = record.tests.find((x) => x.test === r.test);
-      if (t)
+      // A revert test ran another car (one change undone): not the car's time, as above.
+      if (t && t.kind !== 'revert')
         seen.push({ seq: r.seq, s: r.claim_s!, seat: r.from, round: r.round, track: t.track_id });
     }
   }

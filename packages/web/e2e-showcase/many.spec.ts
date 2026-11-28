@@ -78,7 +78,11 @@ test('48 teams: every number counts its teams, and the race is the first screen 
       new RegExp(`^${48 - racing.length} more teams, not in this race`),
     );
     await expect(fold).toHaveAttribute('aria-expanded', 'false');
-    const first = (await rows.first().boundingBox())!;
+    // The first screen holds a way in: at 1280 the head of the classification; on a phone the
+    // first story to start with, open (review 30), with the classification under it.
+    const first = (await (
+      w < 600 ? page.getByTestId('start-item').first() : rows.first()
+    ).boundingBox())!;
     expect(first.y + first.height).toBeLessThanOrEqual(h);
     const stage = (await page.getByTestId('race-stage').boundingBox())!;
     expect(stage.y + stage.height * 0.6).toBeLessThan(h);
@@ -90,7 +94,11 @@ test('48 teams: every number counts its teams, and the race is the first screen 
     expect(methodTop - foldTop).toBeLessThan(400);
     await still(page, join(shots, `hero-48-${w}x${h}.png`), {
       surface: 'leaderboard',
-      row: racing[0]!.name,
+      // On a phone the first screen ends with the first story to start with.
+      row:
+        w < 600
+          ? index.teams.find((t) => t.session_id === index.where_to_start[0]!.session_id)!.name
+          : racing[0]!.name,
     });
   }
 });

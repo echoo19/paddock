@@ -138,7 +138,12 @@ for (const [w, h] of SIZES) {
   const size = `${w}x${h}`;
   await view(w, h, '#/', async (p) => {
     await p.evaluate(() => window.scrollTo(0, 0));
-    await shot(p, `hero-${size}`, { surface: 'leaderboard', row: teams[0]!.name });
+    // On a phone the first screen ends with the first story to start with (review 30).
+    const firstStart = starts[0] && teams.find((t) => t.session_id === starts[0]!.session_id);
+    await shot(p, `hero-${size}`, {
+      surface: 'leaderboard',
+      row: w < 600 && firstStart ? firstStart.name : teams[0]!.name,
+    });
     if (starts.length) {
       // On a phone the list is folded under one line.
       const fold = p.getByTestId('where-to-start-toggle');
@@ -154,7 +159,8 @@ for (const [w, h] of SIZES) {
       if (await fold.isVisible()) await fold.click();
       await p.locator(`[data-testid="start-item"][data-rule="${st.rule}"]`).click();
       await p.getByTestId('reveal-team').click();
-      await toTop(p, 'verdict');
+      // Where the reader lands after the press, as it is (review 30): not scrolled for the still.
+      await p.waitForTimeout(600);
       await shot(p, `start-${st.rule}-verdict-${size}`, {
         surface: 'verdict',
         row: /had the brief|No one had/,
