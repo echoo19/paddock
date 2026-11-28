@@ -18,7 +18,7 @@
  * from the starting design in their team documents: the order the index must have is this
  * file's, not the exporter's.
  */
-import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
