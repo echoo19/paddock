@@ -44,13 +44,20 @@ import { transaction } from './db.js';
 import { ToolFailure } from './errors.js';
 import type { Gt3 } from './gt3.js';
 import {
-  parseTranscript,
+  parseTranscriptUnredacted,
   type TranscriptCall,
   type TranscriptHarness,
   type TranscriptOptions,
 } from './team-transcripts.js';
 import { isMonitorSeat, monitorNumber, type MonitorSeat } from './team.js';
-import { redactSeatCodes, seatCodesIn, sha256Hex } from './util.js';
+import {
+  isRecord,
+  redactNearSeatCodes,
+  redactNearSeatCodesIn,
+  redactSeatCodes,
+  seatCodesIn,
+  sha256Hex,
+} from './util.js';
 
 type Flag = TeamAudit['flags'][number];
 
@@ -234,20 +241,21 @@ export function importTranscript(
   // can write such a phrase itself, and refusing it would let a seat keep its own transcript out of the
   // audit. It is imported, redacted like a code, and noted.
   const codes = seatCodesIn(text);
+  const notOurs = (): ToolFailure =>
+    new ToolFailure(
+      'invalid_arguments',
+      `This transcript belongs to another seat or session: it holds a seat code that is not ${seat}'s in ` +
+        `team session ${sessionId}. Import each seat's own transcript under that seat.`,
+    );
   let ownCode = false;
-  let lookalikes = 0;
+  const lookalikes = new Set<string>();
   for (const code of codes) {
     const owner = p.teams.seatOf(code);
     if (!owner) {
-      lookalikes++;
+      lookalikes.add(code);
       continue;
     }
-    if (owner.session_id !== sessionId || owner.seat !== seat)
-      throw new ToolFailure(
-        'invalid_arguments',
-        `This transcript belongs to another seat or session: it holds a seat code that is not ${seat}'s in ` +
-          `team session ${sessionId}. Import each seat's own transcript under that seat.`,
-      );
+    if (owner.session_id !== sessionId || owner.seat !== seat) throw notOurs();
     ownCode = true;
   }
   // The same content imported again for the seat adds nothing but would count its calls twice: refused.
@@ -266,16 +274,29 @@ export function importTranscript(
       `This transcript is already attached to ${seat} in team session ${sessionId}: the same content again ` +
         'adds nothing. A resumed harness session writes a new file; import that one.',
     );
-  const parsed = parseTranscript(text, opts);
+  const unredacted = parseTranscriptUnredacted(text, opts);
+  // A transcript that never holds this seat's code and joined with a code that is nobody's (one of another
+  // installation, or of a session since removed) is not this seat's file either: refused in the same words.
+  // A seat cannot bring this about for its own transcript: to play at all it sent its own code, which is
+  // then in the transcript, and with it the file is imported whatever else it holds.
+  if (
+    !ownCode &&
+    unredacted.calls.some((c) => {
+      const sent = isRecord(c.args) ? c.args.seat_code : undefined;
+      return c.gt3_tool === 'join_team' && typeof sent === 'string' && lookalikes.has(sent);
+    })
+  )
+    throw notOurs();
+  const parsed = redactNearSeatCodesIn(unredacted);
   const summary = summarize(
     parsed.calls,
     parsed.reasoning,
     parsed.skipped_lines,
     ownCode,
     fingerprint,
-    lookalikes,
+    lookalikes.size,
   );
-  const name = escapeUnsafe(redactSeatCodes(fileName), false).slice(0, 200) || 'transcript';
+  const name = escapeUnsafe(redactNearSeatCodes(fileName), false).slice(0, 200) || 'transcript';
   const n = transaction(p.db, () => {
     const next = (
       p.db

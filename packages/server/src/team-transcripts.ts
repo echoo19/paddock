@@ -533,7 +533,15 @@ function plain(ctx: Ctx, value: unknown): ParsedTranscript | undefined {
  * the seat with the brief thought about its brief is data the operator wants).
  */
 export function parseTranscript(text: string, opts: TranscriptOptions = {}): ParsedTranscript {
-  return redactNearSeatCodesIn(parseAny({ mcpServer: opts.mcpServer ?? DEFAULT_MCP_SERVER }, text));
+  return redactNearSeatCodesIn(parseTranscriptUnredacted(text, opts));
+}
+
+/** parseTranscript before anything is redacted: for the import's own checks of the codes sent, never stored. */
+export function parseTranscriptUnredacted(
+  text: string,
+  opts: TranscriptOptions = {},
+): ParsedTranscript {
+  return parseAny({ mcpServer: opts.mcpServer ?? DEFAULT_MCP_SERVER }, text);
 }
 
 const FORMAT_EXEC = 'the codex exec event stream';
