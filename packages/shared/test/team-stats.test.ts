@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  shownTime,
+  shownTotalTime,
   teamStats,
   validateAs,
   type Showcase,
@@ -342,5 +344,36 @@ describe('teamStats: how the build was used', () => {
     const early = record('control', null);
     delete early.baseline;
     expect(() => teamStats(early)).toThrow(/no decision costs/);
+  });
+});
+
+describe('shownTotalTime: a noisy total is the shown laps plus the true remainder', () => {
+  const ms = (s: number) => Math.round(s * 1000);
+  it('equals the sum of the shown laps plus the unscaled remainder, in whole milliseconds', () => {
+    // A seeded walk over laps on the millisecond grid, factors on the micro grid, and penalties of 0 to 3 x 5 s.
+    let x = 12345;
+    const rnd = () => ((x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 2 ** 32);
+    let differsFromOneRounding = 0;
+    for (let i = 0; i < 2000; i++) {
+      const laps = [0, 1, 2].map(() => (55000 + Math.floor(rnd() * 20000)) / 1000);
+      const remainderMs = 5000 * Math.floor(rnd() * 4);
+      const total = (laps.reduce((a, b) => a + ms(b), 0) + remainderMs) / 1000;
+      const f = Math.round((0.997 + 0.006 * rnd()) * 1e6) / 1e6;
+      const shown = shownTotalTime(total, laps, f);
+      const shownLaps = laps.map((l) => shownTime(l, f));
+      expect(ms(shown) - shownLaps.reduce((a, b) => a + ms(b), 0)).toBe(remainderMs);
+      expect(Number.isInteger(ms(shown))).toBe(true);
+      expect(Math.abs(shown * 1000 - ms(shown))).toBeLessThan(1e-6);
+      // Scaling the time on track once and rounding once lands elsewhere often enough to matter.
+      const once = Math.round((total + (f - 1) * laps.reduce((a, b) => a + b, 0)) * 1000);
+      if (once !== ms(shown)) differsFromOneRounding++;
+    }
+    expect(differsFromOneRounding).toBeGreaterThan(100);
+  });
+
+  it('leaves the cases with no lap and no lap times as they were, and exact instruments alone', () => {
+    expect(shownTotalTime(10, [], 1.002)).toBe(10);
+    expect(shownTotalTime(100, undefined, 1.002)).toBe(shownTime(100, 1.002));
+    expect(shownTotalTime(123.456, [61.2, 62.256], 1)).toBe(123.456);
   });
 });
