@@ -1531,7 +1531,6 @@ describe('gt3 team play-mock', () => {
   }, 180_000);
 });
 
-
 describe('export-showcase with more than twelve teams', () => {
   /** A data file's document: the JSON inside `__gt3Showcase.put("<key>", <json>);`. */
   const doc = (path: string): { key: string; value: unknown } => {
@@ -1594,7 +1593,9 @@ describe('export-showcase with more than twelve teams', () => {
     const race = ['--track', 'bravo-oval', '--laps', '1'];
 
     expect(USAGE).toMatch(/A bundle holds 2 to 48 teams/);
-    expect(USAGE).toMatch(/Its race takes 2 to 12 of them: with more than\s+12 teams, --race names/);
+    expect(USAGE).toMatch(
+      /Its race takes 2 to 12 of them: with more than\s+12 teams, --race names/,
+    );
     // No --race with thirteen teams: refused before anything is written, naming every team.
     const out = join(dir, 'showcase');
     const refused = await cli(['export-showcase', '--out', out, ...race, ...common]);
@@ -1609,12 +1610,18 @@ describe('export-showcase with more than twelve teams', () => {
     const bad: [string[], RegExp][] = [
       [['--race', ids.join(',')], /--race names 13: name 2 to 12/],
       [['--race', ids[0] as string], /--race names 1: name 2 to 12/],
-      [['--race', `${ids[0]},${ids[1]},${ids[0]}`], new RegExp(`--race names ${ids[0]} more than once`)],
+      [
+        ['--race', `${ids[0]},${ids[1]},${ids[0]}`],
+        new RegExp(`--race names ${ids[0]} more than once`),
+      ],
       [
         ['--teams', ids.slice(0, 4).join(','), '--race', `${ids[0]},${ids[5]}`],
         new RegExp(`not in the bundle: ${ids[5]}`),
       ],
-      [['--teams', ids[1] as string], /holds at least two teams, and --teams names one: name 2 to 48/],
+      [
+        ['--teams', ids[1] as string],
+        /holds at least two teams, and --teams names one: name 2 to 48/,
+      ],
       [['--teams', 'team_nope'], /team_nope: there is no such team session/],
       [['--race', ''], /--race needs a value/],
     ];

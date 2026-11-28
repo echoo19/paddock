@@ -222,7 +222,7 @@ export async function buildShowcase(
     }
     return true;
   });
-  let shown = eligible;
+  const shown = eligible;
   if (wanted) {
     const problems = wanted.flatMap((id) =>
       eligible.some((r) => r.session_id === id)

@@ -352,7 +352,7 @@ describe('shownTotalTime: a noisy total is the shown laps plus the true remainde
   it('equals the sum of the shown laps plus the unscaled remainder, in whole milliseconds', () => {
     // A seeded walk over laps on the millisecond grid, factors on the micro grid, and penalties of 0 to 3 x 5 s.
     let x = 12345;
-    const rnd = () => ((x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 2 ** 32);
+    const rnd = () => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 2 ** 32;
     let differsFromOneRounding = 0;
     for (let i = 0; i < 2000; i++) {
       const laps = [0, 1, 2].map(() => (55000 + Math.floor(rnd() * 20000)) / 1000);

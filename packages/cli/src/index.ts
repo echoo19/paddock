@@ -501,11 +501,7 @@ interface Garage {
     fileName: string,
     mcpServer: string | undefined,
   ): Promise<ReturnType<typeof importTranscript>>;
-  teamReport(
-    includeFlagged: boolean,
-    filter?: ReportFilter,
-    teams?: string[],
-  ): Promise<TeamReport>;
+  teamReport(includeFlagged: boolean, filter?: ReportFilter, teams?: string[]): Promise<TeamReport>;
   addMonitor(id: string, access: string, model: string | undefined): Promise<AddMonitorResult>;
   teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
   showcase(

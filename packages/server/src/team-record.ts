@@ -369,7 +369,10 @@ export async function teamRecordsOf(p: Gt3, ids: readonly string[]): Promise<Tea
     return [];
   });
   if (problems.length)
-    throw new ToolFailure('invalid_arguments', `These teams cannot be reported: ${problems.join('; ')}.`);
+    throw new ToolFailure(
+      'invalid_arguments',
+      `These teams cannot be reported: ${problems.join('; ')}.`,
+    );
   const out: TeamSession[] = [];
   for (const s of sessions) {
     if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
@@ -385,7 +388,11 @@ export async function teamRecordsOf(p: Gt3, ids: readonly string[]): Promise<Tea
  */
 export async function readTeamReport(
   p: Gt3,
-  opts: { includeFlagged?: boolean; filter?: ReportFilter; teams?: readonly string[] | undefined } = {},
+  opts: {
+    includeFlagged?: boolean;
+    filter?: ReportFilter;
+    teams?: readonly string[] | undefined;
+  } = {},
 ): Promise<TeamReport> {
   const { teams, ...rest } = opts;
   const records = teams ? await teamRecordsOf(p, teams) : await allTeamRecords(p);
@@ -402,7 +409,10 @@ export function sessionIdList(value: string | undefined, what: string): string[]
     .map((t) => t.trim())
     .filter(Boolean);
   if (ids.length === 0)
-    throw new ToolFailure('invalid_arguments', `${what} needs team session ids, separated by commas.`);
+    throw new ToolFailure(
+      'invalid_arguments',
+      `${what} needs team session ids, separated by commas.`,
+    );
   return ids;
 }
 
