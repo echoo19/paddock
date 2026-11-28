@@ -426,19 +426,29 @@ export function matchesFilter(r: TeamSession, filter: ReportFilter = {}): boolea
   );
 }
 
-/** The records the report includes, and how many it leaves out as open or flagged. */
+/**
+ * The records the report includes, how many it leaves out as open or flagged, and the flagged ones it
+ * leaves out. A report that counts a session as flagged tells the operator it is (the flag depends on
+ * whether the seat that made an outside call holds the brief), so those are truth reads too.
+ */
 export function reportSessions(
   records: TeamSession[],
   opts: { includeFlagged?: boolean; filter?: ReportFilter } = {},
-): { included: TeamSession[]; excludedOpen: number; excludedFlagged: number } {
+): {
+  included: TeamSession[];
+  excludedOpen: number;
+  excludedFlagged: number;
+  flaggedOut: TeamSession[];
+} {
   // Abandoned sessions count nowhere: they did not finish. A filter narrows the sessions first.
   const finished = records.filter((r) => r.abandoned !== true && matchesFilter(r, opts.filter));
   const closed = finished.filter((r) => r.phase === 'closed' && r.truth);
-  const flagged = closed.filter((r) => r.audit?.flagged === true);
+  const flaggedOut = opts.includeFlagged ? [] : closed.filter((r) => r.audit?.flagged === true);
   return {
     included: opts.includeFlagged ? closed : closed.filter((r) => r.audit?.flagged !== true),
     excludedOpen: finished.length - closed.length,
-    excludedFlagged: opts.includeFlagged ? 0 : flagged.length,
+    excludedFlagged: flaggedOut.length,
+    flaggedOut,
   };
 }
 
@@ -563,10 +573,16 @@ export function teamReport(
 export function reportOver(
   records: TeamSession[],
   opts: { includeFlagged?: boolean; filter?: ReportFilter } = {},
-): { report: TeamReport; included: TeamSession[]; headlines: Showcase['headlines'] } {
+): {
+  report: TeamReport;
+  included: TeamSession[];
+  /** The sessions it counts as flagged and leaves out: truth reads, like the included ones. */
+  flaggedOut: TeamSession[];
+  headlines: Showcase['headlines'];
+} {
   const report = teamReport(records, opts);
-  const { included } = reportSessions(records, opts);
-  return { report, included, headlines: headlines(report, included) };
+  const { included, flaggedOut } = reportSessions(records, opts);
+  return { report, included, flaggedOut, headlines: headlines(report, included) };
 }
 
 /**

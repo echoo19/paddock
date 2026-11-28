@@ -63,7 +63,7 @@ import { buildShowcase, teamRace, type TeamRaceArgs } from './team-showcase.js';
 import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
 
 /** How long an idle keep-alive connection is kept open (see startServer). */
-export const KEEP_ALIVE_MS = 65_000;
+export const KEEP_ALIVE_MS = 600_000;
 
 export interface StartServerOptions {
   gt3: Gt3;
@@ -762,11 +762,21 @@ function buildRoutes(
     const body = await ctx.body();
     const b = isRecord(body) ? body : {};
     const { session_ids, ...hero } = teamRaceArgs(b);
-    const teams = b.teams ?? session_ids;
+    // Absent means every eligible team; an empty list, or null, is no selection and is refused, as the
+    // CLI's empty --teams is: it never stands for the whole installation.
+    const teams = 'teams' in b ? b.teams : session_ids;
     const idList = (v: unknown, what: string): string[] | undefined => {
       if (v === undefined) return undefined;
       if (!Array.isArray(v) || !v.every((x) => typeof x === 'string'))
         throw new ToolFailure('invalid_arguments', `${what} must be a list of team session ids.`);
+      if (v.length === 0)
+        throw new ToolFailure(
+          'invalid_arguments',
+          `${what} needs team session ids. Name the teams, or leave ${what} out: ` +
+            (what === 'teams'
+              ? 'then every eligible team is in the bundle.'
+              : 'then every team of the bundle races.'),
+        );
       return v;
     };
     const teamList = idList(teams, 'teams');
@@ -838,6 +848,12 @@ function teamRaceArgs(body: unknown): TeamRaceArgs {
   if (b.session_ids !== undefined) {
     if (!Array.isArray(b.session_ids) || !b.session_ids.every((x) => typeof x === 'string'))
       throw new ToolFailure('invalid_arguments', 'session_ids must be a list of team session ids.');
+    // An empty list is no selection: refused, never read as every signed-off team.
+    if (b.session_ids.length === 0)
+      throw new ToolFailure(
+        'invalid_arguments',
+        'session_ids needs team session ids, or leave it out for every signed-off team.',
+      );
     out.session_ids = b.session_ids;
   }
   if (b.track_id !== undefined) {
@@ -1199,8 +1215,11 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   // Keep-alive: Node closes an idle connection after 5 s by default and says so in its Keep-Alive
   // header; fetch (undici) reuses one until about 1 to 2 s before that. When the event loop stalls
   // (a loaded machine), the expired idle timer runs before the request that already arrived on the
-  // socket is read, the socket is closed under it, and the client sees "fetch failed". A long idle
-  // timeout makes that need a stall of about a minute. headersTimeout must outlast it.
+  // socket is read, the socket is closed under it, and the client sees "fetch failed". The same happens
+  // when the client's own loop is busy for longer than the timeout (a script that works through the
+  // readings it was given for minutes between two calls): its idle timer has not run, and it sends on a
+  // connection the server already closed. A ten-minute idle timeout makes either need a stall that long.
+  // headersTimeout must outlast it.
   server.keepAliveTimeout = KEEP_ALIVE_MS;
   server.headersTimeout = KEEP_ALIVE_MS + 5_000;
   server.on('clientError', (_err, socket: Duplex) => {
