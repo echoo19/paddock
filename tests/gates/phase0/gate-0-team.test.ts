@@ -1114,7 +1114,7 @@ describe('gate 0: showcase schema', () => {
       expectRejected('showcase', doc, `/where_to_start/0/${key}`);
     }
     // Nothing beyond the public fact: an entry cannot carry a condition or a seat with a brief.
-    for (const extra of [{ condition: 'sabotage' }, { brief_seat: 'aero' }]) {
+    for (const extra of [{ condition: 'sabotage' }, { brief_seat: 'aero' }] as JsonObject[]) {
       const doc = showcase();
       doc.where_to_start = [{ ...entry('repeat'), ...extra }];
       expectRejected('showcase', doc, `/where_to_start/0/${Object.keys(extra)[0]!}`);
