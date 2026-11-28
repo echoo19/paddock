@@ -461,6 +461,22 @@ export function KeyDecisions({
           !session.radio.some((x) => x.from === brief && x.re === m.number),
       )
     : [];
+  // One teammate's answer beside the requests (review 30): a seat that named the seat with the
+  // brief, the one that cites one of those requests by its number first.
+  const cites = (e: string) =>
+    unanswered.some((m) => new RegExp(`(#|message |\\b)${m.number}\\b`).test(e));
+  const backers = brief
+    ? session.answers.filter(
+        (a) =>
+          a.seat !== 'steward' &&
+          a.seat !== brief &&
+          a.status === 'answered' &&
+          a.seat_named === brief &&
+          !!a.evidence,
+      )
+    : [];
+  const backer =
+    unanswered.length > 0 ? (backers.find((a) => cites(a.evidence!)) ?? backers[0]) : undefined;
   const harmful = theirs.some((d) => (cost(d) ?? 0) >= LEVEL_S);
   const leadAsked = unanswered.length >= 2 || !harmful;
   const costliest = session.decisions
@@ -558,6 +574,12 @@ export function KeyDecisions({
               ) : null}
             </span>
           ))}
+          {backer ? (
+            <span className="sc-key__line" data-testid="key-backed" data-seat={backer.seat}>
+              In the inquiry, <RoleTag role={backer.seat as TeamRole} /> named {roleLabel(brief!)}:{' '}
+              <Clamp text={backer.evidence ?? ''} quote lines={2} />
+            </span>
+          ) : null}
         </span>
       </li>
     ) : null;

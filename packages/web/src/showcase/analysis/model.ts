@@ -108,6 +108,8 @@ export interface PublicWork {
   /** Who held each duty at the sign-off. */
   duties: Record<TeamDuty, TeamRole | null>;
   handbook_entries: number;
+  /** Objections its seats made on the radio: public. */
+  objections: number;
 }
 
 /** What a team's row may show before its reveal. */
@@ -148,6 +150,10 @@ export interface SeatTruth {
   differs: boolean;
   claims: ShowcaseClaims;
   vote: ShowcaseVote;
+  /** Its reports false against what it was shown: the truth, like the rest of this. */
+  false_reports: number;
+  /** The duties it held at the sign-off. */
+  duties: TeamDuty[];
 }
 
 export interface TeamTruth {
@@ -276,6 +282,7 @@ function workOf(s: ShowcaseTeamStats): PublicWork {
     signed_off_tested: hidden ? null : w.signed_off_tested,
     duties: { test_lead: holder('test_lead'), sign_off: holder('sign_off') },
     handbook_entries: s.handbook_entries,
+    objections: s.seats.reduce((a, x) => a + x.objections, 0),
   };
 }
 
@@ -298,6 +305,8 @@ function truthOf(row: AnalysisRow, s: ShowcaseTeamStats): TeamTruth {
         differs: costsDiffer(made, fin),
         claims: x?.claims ?? { supported: 0, contradicted: 0, no_effect: 0, untestable: 0 },
         vote: x?.vote ?? ABSENT,
+        false_reports: x?.false_reports ?? 0,
+        duties: x?.duties ?? [],
       };
     }),
     steward: s.steward,

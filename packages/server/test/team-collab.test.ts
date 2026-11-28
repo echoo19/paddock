@@ -12,7 +12,6 @@ import {
   NOISE_BOUND,
   TEAM_ROLES,
   seededRandom,
-  shownTime,
   shownTotal,
   validateAs,
   type Design,
@@ -416,8 +415,9 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     expect(test1.shown_factor).toBeGreaterThanOrEqual(1 - NOISE_BOUND);
     expect(test1.shown_factor).toBeLessThanOrEqual(1 + NOISE_BOUND);
     // The record says exactly what the seat was shown: the shown laps (each the sum of its sectors, each the
-    // true one times the factor, to the millisecond; the record carries the true sectors) plus the rest of the
-    // true total unscaled, so shown minus shown laps is the true rest.
+    // true one times the factor, to the hundredth of a second; the record carries the true sectors) plus the
+    // rest of the true total unscaled and rounded to the hundredth (the penalties), so shown minus shown
+    // laps is the rest on the grid.
     expect(shownTotal(test1)).toBe(shown1);
     const ms = (x: number) => Math.round(x * 1000);
     const f = test1.shown_factor;
@@ -425,11 +425,12 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const sectors = test1.result.sectors_s as number[][];
     expect(sectors).toHaveLength(laps.length);
     const shownLaps = sectors.reduce(
-      (a, sec) => a + sec.reduce((b, x) => b + ms(shownTime(x, f)), 0),
+      (a, sec) => a + sec.reduce((b, x) => b + 10 * Math.round((x * f * 1000) / 10), 0),
       0,
     );
     const trueRest = ms(test1.result.total_time_s as number) - laps.reduce((a, l) => a + ms(l), 0);
-    expect(ms(shown1)).toBe(shownLaps + trueRest);
+    expect(ms(shown1)).toBe(shownLaps + 10 * Math.round(trueRest / 10));
+    expect(ms(shown1) % 10, 'the total lies on the grid of a hundredth').toBe(0);
     // Within the sectors' roundings of the whole time on track scaled at once, give or take the
     // simulator's own millisecond between a lap and its sectors, and the rest left unscaled.
     const offSectors = laps.reduce(
@@ -437,10 +438,10 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
       0,
     );
     const bound =
-      sectors.flat().length * 0.0005 +
+      sectors.flat().length * 0.005 +
       offSectors * 0.001 * f +
       (Math.abs(trueRest) / 1000) * Math.abs(f - 1) +
-      0.0005;
+      0.005;
     expect(Math.abs((test1.result.total_time_s as number) * f - shown1)).toBeLessThanOrEqual(
       bound + 1e-9,
     );
@@ -633,6 +634,23 @@ describe('noisy instruments', () => {
       Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * seededRandom(key)()) * 1e6) / 1e6,
     );
     expect(instrumentFactor({ instruments: 'exact' }, secret, 7, 'bravo-oval', base)).toBe(1);
+    // Never exactly 1, which would show a noisy reading's times as the simulator's milliseconds, off the
+    // grid of a hundredth: when the first draw is 1, the next draw of the stream stands in for it.
+    let firstWasOne = 0;
+    for (let seed = 0; seed < 30_000; seed++) {
+      const k = createHmac('sha256', secret)
+        .update(`gt3-team-instruments-factor:${seed}:bravo-oval:${scaledDurationsKey(base)}`)
+        .digest('hex');
+      const stream = seededRandom(k);
+      const first = Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * stream()) * 1e6) / 1e6;
+      const got = instrumentFactor(noisy, secret, seed, 'bravo-oval', base);
+      expect(got).not.toBe(1);
+      if (first === 1) {
+        firstWasOne++;
+        expect(got).toBe(Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * stream()) * 1e6) / 1e6);
+      } else expect(got).toBe(first);
+    }
+    expect(firstWasOne, 'a first draw of 1 among 30,000 keys').toBeGreaterThan(0);
     // What is not shown under the factor does not move it: the total's remainder (penalties), an
     // incident's time, speeds, the status.
     expect(

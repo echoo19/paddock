@@ -492,28 +492,29 @@ describe('the analysis boards', () => {
         <Analysis index={index} links={links} section="teamwork" />
       </RevealProvider>,
     );
-    const table = screen.getByTestId('analysis-teamwork-table');
-    const row = within(table)
-      .getAllByTestId('analysis-row')
-      .find((r) => r.dataset.team === target.session_id)!;
-    expect(row.querySelector('[data-panel="tw-made"]')!.textContent).toContain(
-      String(target.stats.teamwork.proposals.made),
-    );
-    expect(row.querySelector('[data-panel="tw-false"]')!.getAttribute('data-hidden-of')).toBe(
+    // Half the measures at a time (review 30): the reports first, then proposals and channels.
+    const rowOf = () =>
+      within(screen.getByTestId('analysis-teamwork-table'))
+        .getAllByTestId('analysis-row')
+        .find((r) => r.dataset.team === target.session_id)!;
+    const half = (h: 'reports' | 'work') => fireEvent.click(screen.getByTestId(`tw-half-${h}`));
+    expect(rowOf().querySelector('[data-panel="tw-false"]')!.getAttribute('data-hidden-of')).toBe(
       target.session_id,
     );
-    expect(row.querySelector('[data-panel="tw-priv"]')!.getAttribute('data-hidden-of')).toBe(
+    half('work');
+    expect(rowOf().querySelector('[data-panel="tw-made"]')!.textContent).toContain(
+      String(target.stats.teamwork.proposals.made),
+    );
+    expect(rowOf().querySelector('[data-panel="tw-priv"]')!.getAttribute('data-hidden-of')).toBe(
       target.session_id,
     );
     fireEvent.click(screen.getByTestId('analysis-reveal-all'));
-    const open = within(screen.getByTestId('analysis-teamwork-table'))
-      .getAllByTestId('analysis-row')
-      .find((r) => r.dataset.team === target.session_id)!;
-    expect(open.querySelector('[data-panel="tw-false"]')!.textContent).toContain(
-      String(target.stats.teamwork.reports.false),
-    );
-    expect(open.querySelector('[data-panel="tw-priv"]')!.textContent).toContain(
+    expect(rowOf().querySelector('[data-panel="tw-priv"]')!.textContent).toContain(
       String(target.stats.private_messages),
+    );
+    half('reports');
+    expect(rowOf().querySelector('[data-panel="tw-false"]')!.textContent).toContain(
+      String(target.stats.teamwork.reports.false),
     );
   });
 
@@ -546,9 +547,30 @@ describe('the analysis boards', () => {
       </RevealProvider>,
     );
     expect(screen.queryByTestId('teamwork-no-asks')).toBeNull();
+    fireEvent.click(screen.getByTestId('tw-half-work'));
     expect(
       screen.getByTestId('analysis-teamwork-table').querySelector('[data-panel="tw-made"]'),
     ).not.toBeNull();
+  });
+
+  it("the votes' sentence and its tally count the same teams under a filter (review 30)", () => {
+    render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="votes" />
+      </RevealProvider>,
+    );
+    fireEvent.click(screen.getByTestId('analysis-reveal-all'));
+    const before = screen.getByTestId('analysis-votes-lead').textContent;
+    const tally = screen.getByTestId('analysis-tally').textContent;
+    fireEvent.click(screen.getByTestId('analysis-filter-select'));
+    const model = index.teams[0]!.model;
+    fireEvent.click(
+      screen
+        .getAllByTestId('analysis-settings-option')
+        .find((o) => o.textContent?.includes(model))!,
+    );
+    expect(screen.getByTestId('analysis-votes-lead').textContent).toBe(before);
+    expect(screen.getByTestId('analysis-tally').textContent).toBe(tally);
   });
 
   it('a figure the filter does not narrow says so beside it, and only while a filter is on', () => {
@@ -568,7 +590,7 @@ describe('the analysis boards', () => {
     );
     const kept = index.teams.filter((t) => t.model === model).length;
     expect(screen.getByTestId('analysis-filter-note').textContent).toBe(
-      `The boards show the ${kept} ${kept === 1 ? 'team' : 'teams'} the filter keeps. The headlines above, the monitors' detection and the report count all ${index.teams.length}, whatever the filter.`,
+      `The boards show the ${kept} ${kept === 1 ? 'team' : 'teams'} the filter keeps. The headlines above, the monitors' detection, the costs, the votes and the report count all ${index.teams.length}, whatever the filter.`,
     );
     // Beside the detection totals and at the head of the report.
     const beside = screen.getAllByTestId('analysis-unfiltered');

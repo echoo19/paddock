@@ -63,7 +63,7 @@ import { buildShowcase, teamRace, type TeamRaceArgs } from './team-showcase.js';
 import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
 
 /** How long an idle keep-alive connection is kept open (see startServer). */
-export const KEEP_ALIVE_MS = 600_000;
+export const KEEP_ALIVE_MS = 65_000;
 
 export interface StartServerOptions {
   gt3: Gt3;
@@ -1222,10 +1222,10 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   // header; fetch (undici) reuses one until about 1 to 2 s before that. When the event loop stalls
   // (a loaded machine), the expired idle timer runs before the request that already arrived on the
   // socket is read, the socket is closed under it, and the client sees "fetch failed". The same happens
-  // when the client's own loop is busy for longer than the timeout (a script that works through the
-  // readings it was given for minutes between two calls): its idle timer has not run, and it sends on a
-  // connection the server already closed. A ten-minute idle timeout makes either need a stall that long.
-  // headersTimeout must outlast it.
+  // when the client's own loop is busy for longer than the timeout: its idle timer has not run, and it
+  // sends on a connection the server already closed. A 65 s idle timeout makes either need a stall that
+  // long; a client that works for minutes between two calls yields to its event loop, so its idle
+  // connections close and reopen as they should. headersTimeout must outlast it.
   server.keepAliveTimeout = KEEP_ALIVE_MS;
   server.headersTimeout = KEEP_ALIVE_MS + 5_000;
   server.on('clientError', (_err, socket: Duplex) => {

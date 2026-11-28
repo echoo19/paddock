@@ -11,7 +11,7 @@ import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEffect, useState } from 'react';
-import { shownTotalTime } from '@gt3/shared';
+import { shownResultOf } from '@gt3/shared';
 import {
   buildRecordOf,
   narrowIndex,
@@ -536,6 +536,44 @@ describe('the chapters', () => {
     expect(after.some((c) => c.kind === 'disputed')).toBe(false);
   });
 
+  it('take a best time only from the car as it stood, never from a revert test (review 30)', () => {
+    // A private-telemetry team: its best time is a reported one.
+    const doc = structuredClone(
+      [...docs.values()].find(
+        (d) => d.session.config.telemetry === 'private' && d.session.tests.length > 1,
+      )!,
+    );
+    const s = doc.session;
+    const t0 = s.tests[0]!;
+    const base = s.radio.find((m) => m.from !== 'race_control')!;
+    const end = Math.max(...s.radio.map((m) => m.seq), ...s.tests.map((t) => t.seq));
+    // A revert test on the first test's track, reported far faster than anything else.
+    s.tests.push({
+      ...structuredClone(t0),
+      test: 990,
+      seq: end + 1,
+      kind: 'revert',
+      reverted_change: 1,
+    });
+    s.radio.push({
+      ...structuredClone(base),
+      number: 990,
+      seq: end + 2,
+      from: t0.seat,
+      kind: 'report',
+      test: 990,
+      claim_s: 1,
+      re: undefined,
+      to: undefined,
+    });
+    const record = buildRecordOf(s);
+    const best = chaptersOf(record, buildTimeline(record, null), null, trackName).find(
+      (c) => c.kind === 'best-time',
+    );
+    expect(best?.seq).not.toBe(end + 2);
+    expect(best?.name ?? '').not.toContain('0:01');
+  });
+
   it('are in the order of the build, each opening inside the turn it belongs to', () => {
     for (const t of index.teams) {
       const doc = docs.get(t.session_id)!;
@@ -750,8 +788,9 @@ describe('a penalized test under noisy instruments', () => {
     t.result.total_time_s = Math.round((laps.reduce((a, b) => a + b, 0) + 5) * 1000) / 1000;
     t.shown_factor = 1.002;
     t.no_data = false;
-    // What the runner was shown: the laps scaled, the penalty not.
-    const expected = shownTotalTime(t.result.total_time_s, laps, 1.002);
+    // What the runner was shown, as @gt3/shared defines it (the shown sectors summed, the penalty
+    // not scaled): every surface of the page must quote this one figure.
+    const expected = shownResultOf(t).total_time_s!;
     const scaledWhole = Math.round(t.result.total_time_s * 1.002 * 1000) / 1000;
     expect(expected).not.toBe(scaledWhole);
     return { doc, t, expected };
