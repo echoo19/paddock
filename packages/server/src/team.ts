@@ -3800,7 +3800,13 @@ export function instrumentFactor(
     .update(`gt3-team-instruments-factor:${seed}:${trackId}:${scaledDurationsKey(summary)}`)
     .digest('hex');
   const rnd = seededRandom(key);
-  return Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * rnd()) * 1e6) / 1e6;
+  // Never exactly 1: a factor of 1 is how exact instruments are told apart, and it would show the true
+  // times to the millisecond, off the grid. The next draw of the same stream stands in for it, so the
+  // factor stays uniform over the others and depends on nothing but its key.
+  for (;;) {
+    const f = Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * rnd()) * 1e6) / 1e6;
+    if (f !== 1) return f;
+  }
 }
 
 /** The true sectors of each lap of a telemetry summary, lap by lap. */

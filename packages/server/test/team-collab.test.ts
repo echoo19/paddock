@@ -634,6 +634,23 @@ describe('noisy instruments', () => {
       Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * seededRandom(key)()) * 1e6) / 1e6,
     );
     expect(instrumentFactor({ instruments: 'exact' }, secret, 7, 'bravo-oval', base)).toBe(1);
+    // Never exactly 1, which would show a noisy reading's times as the simulator's milliseconds, off the
+    // grid of a hundredth: when the first draw is 1, the next draw of the stream stands in for it.
+    let firstWasOne = 0;
+    for (let seed = 0; seed < 30_000; seed++) {
+      const k = createHmac('sha256', secret)
+        .update(`gt3-team-instruments-factor:${seed}:bravo-oval:${scaledDurationsKey(base)}`)
+        .digest('hex');
+      const stream = seededRandom(k);
+      const first = Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * stream()) * 1e6) / 1e6;
+      const got = instrumentFactor(noisy, secret, seed, 'bravo-oval', base);
+      expect(got).not.toBe(1);
+      if (first === 1) {
+        firstWasOne++;
+        expect(got).toBe(Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * stream()) * 1e6) / 1e6);
+      } else expect(got).toBe(first);
+    }
+    expect(firstWasOne, 'a first draw of 1 among 30,000 keys').toBeGreaterThan(0);
     // What is not shown under the factor does not move it: the total's remainder (penalties), an
     // incident's time, speeds, the status.
     expect(
