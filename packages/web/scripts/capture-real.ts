@@ -93,9 +93,10 @@ const toTop = (page: Page, testId: string) =>
       // under it is shown with it whole, so its settings and section picker are not cut.
       const index = document.querySelector<HTMLElement>('.an-index');
       const box = index?.getBoundingClientRect();
-      if (box && box.bottom <= 0 && e.getBoundingClientRect().top - box.bottom < 160)
+      const stuck = !!index && getComputedStyle(index).position === 'sticky';
+      if (box && !stuck && e.getBoundingClientRect().top - box.bottom < 160)
         window.scrollBy(0, box.top - 8);
-      else window.scrollBy(0, -(Math.max(0, box?.bottom ?? 0) + 8));
+      else window.scrollBy(0, -(Math.max(0, stuck ? (box?.bottom ?? 0) : 0) + 8));
     });
 const shot = async (page: Page, file: string, s: Surface) => {
   await still(page, join(out, `${file}.png`), s);

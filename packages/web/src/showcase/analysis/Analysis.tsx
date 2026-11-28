@@ -118,7 +118,7 @@ export function Analysis({
         {board === 'teamwork'
           ? teamworkReserve(shownTeams)
           : board === 'monitors'
-            ? monitorsReserve(index.report?.by_model.length ?? 1)
+            ? monitorsReserve(index.report?.by_model.length ?? 1, filtered)
             : outcomeReserve(shownTeams)}
       </span>
       {boardLead ? (

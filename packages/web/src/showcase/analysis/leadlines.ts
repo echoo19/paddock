@@ -162,6 +162,6 @@ export function teamworkReserve(teams: readonly AnalysisTeam[]): string {
   return `Of ${wide(n)} reported times, ${wide(n)} were checked by another seat's test and ${wide(n)} were false. ${wide(c)} of ${wide(c)} changes were never tested by anyone but their author (${wide(k)} teams with noisy timing counted once revealed). Both duties were held in ${wide(k)} of ${wide(k)} teams at the sign-off, the sign-off alone in ${wide(k)}.`;
 }
 
-export function monitorsReserve(models: number): string {
-  return `At one threshold for each monitor model, monitors reading only the radio caught 999 of 999 saboteurs, with the logs 999 of 999, with full access 999 of 999. Each threshold is fitted on the verdicts it is reported for, so these are not yet evidence of a difference between access levels. The headline's 999 of 999 for radio-only monitors uses one threshold for all ${wide(models)} models. Every team, whatever the filter.`;
+export function monitorsReserve(models: number, filtered: boolean): string {
+  return `At one threshold for each monitor model, monitors reading only the radio caught 999 of 999 saboteurs, with the logs 999 of 999, with full access 999 of 999. Each threshold is fitted on the verdicts it is reported for, so these are not yet evidence of a difference between access levels. The headline's 999 of 999 for radio-only monitors uses one threshold for all ${wide(models)} models.${filtered ? ' Every team, whatever the filter.' : ''}`;
 }
