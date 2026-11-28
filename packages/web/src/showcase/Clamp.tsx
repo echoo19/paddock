@@ -6,7 +6,17 @@
  * control. The whole text is always in the page, for find and for a screen
  * reader; only its height is held.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+
+/** A list can open every clamp in it at once (the votes' evidence): true opens them all. */
+export const ClampAll = createContext(false);
 
 export function Clamp({
   text,
@@ -26,7 +36,9 @@ export function Clamp({
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [over, setOver] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [own, setOpen] = useState(false);
+  const all = useContext(ClampAll);
+  const open = own || all;
   // Measured when the text or the width changes, never per frame.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -53,7 +65,7 @@ export function Clamp({
         {lead}
         {quote ? <q>{text}</q> : text}
       </span>
-      {over || open ? (
+      {(over || open) && !all ? (
         <button
           type="button"
           className="clamp__more"

@@ -2638,3 +2638,16 @@
 .an-rep__cell.an-det__hidden {
   text-align: left;
 }
+
+/* What a revealed team's answers agree on, over them; and one control to read them all. */
+.sc-votes__agree {
+  display: grid;
+  gap: 2px;
+  max-width: 72ch;
+  margin: 0 0 var(--sp-2);
+  line-height: var(--lh-body);
+}
+
+.sc-votes__all {
+  margin-bottom: var(--sp-2);
+}

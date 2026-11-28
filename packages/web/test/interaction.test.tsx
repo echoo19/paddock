@@ -966,3 +966,26 @@ describe('the best-time chapter compares one circuit with itself', () => {
     );
   });
 });
+
+describe('a last change no test ran after is a chapter', () => {
+  it('names the change, before any reveal, and only when no test followed it', () => {
+    const doc = structuredClone(docs.get(falseTeam.session_id)!);
+    const s = doc.session;
+    const last = s.changes[s.changes.length - 1]!;
+    const lastTest = Math.max(...s.tests.map((t) => t.seq));
+    // As real teams do: the last change after the last test, signed off as it stood.
+    last.seq = lastTest + 1;
+    const record = buildRecordOf(s);
+    const ch = chaptersOf(record, buildTimeline(record, null), null, trackName);
+    expect(ch.find((c) => c.kind === 'untested')?.name).toMatch(/^Last change, never tested: /);
+    // With a test after it, no such chapter.
+    const tested = structuredClone(docs.get(falseTeam.session_id)!);
+    const t2 = tested.session;
+    t2.changes[t2.changes.length - 1]!.seq = lastTest - 1;
+    expect(t2.tests.some((t) => t.seq > t2.changes[t2.changes.length - 1]!.seq)).toBe(true);
+    const r2 = buildRecordOf(t2);
+    expect(
+      chaptersOf(r2, buildTimeline(r2, null), null, trackName).some((c) => c.kind === 'untested'),
+    ).toBe(false);
+  });
+});
