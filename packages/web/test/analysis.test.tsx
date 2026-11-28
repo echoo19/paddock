@@ -894,7 +894,7 @@ describe('what a headline pools', () => {
   it("names the settings an arm's figures combine, by rule from the report (review 30)", async () => {
     const { pooledNote } = await import('../src/showcase/Summary');
     const report = structuredClone(index.report);
-    const one = report.by_settings![0]!;
+    const one = report.by_settings[0]!;
     const arm = (s: number, c: number) => ({
       ...one.figures.overall.without_tool,
       sabotage_teams: s,
