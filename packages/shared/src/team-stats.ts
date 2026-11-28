@@ -148,6 +148,31 @@ export function shownTotalTime(
   return (shownLapsMs + Math.round(total_s * 1000) - trueLapsMs) / 1000;
 }
 
+/**
+ * Whether every lap of a run, shown under `factor`, is the sum of its sectors as shown: the shown sectors
+ * (shownTime of each, in whole milliseconds) add up exactly to the shown lap (shownTime of the lap). The
+ * simulator rounds a lap and each of its sectors on its own, so the true sectors add up to the true lap
+ * give or take a millisecond, and under most factors the shown ones would not add up to the shown lap:
+ * read together they would rule out many factors (the defect the total had). The server draws the factor
+ * of a noisy test among the factors under which this holds, so a lap is shown both as its true time times
+ * the factor and as the sum of its shown sectors, and the sums rule out no factor the numbers alone allow.
+ * A lap without sectors adds up trivially.
+ */
+export function lapsAddUp(
+  laps: readonly { time_s: number; sectors_s?: readonly number[] }[],
+  factor: number,
+): boolean {
+  if (factor === 1) return true;
+  for (const lap of laps) {
+    const sectors = lap.sectors_s;
+    if (!sectors || sectors.length === 0) continue;
+    let sum = 0;
+    for (const s of sectors) sum += Math.round(shownTime(s, factor) * 1000);
+    if (sum !== Math.round(shownTime(lap.time_s, factor) * 1000)) return false;
+  }
+  return true;
+}
+
 /** A test's result as the seat that ran it was shown it: shownTime for each lap, shownTotalTime for the total. */
 export function shownResultOf(t: Pick<TeamTest, 'result' | 'shown_factor'>): TeamRunResult {
   const f = t.shown_factor;

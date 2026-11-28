@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  lapsAddUp,
   shownTime,
   shownTotalTime,
   teamStats,
@@ -375,5 +376,40 @@ describe('shownTotalTime: a noisy total is the shown laps plus the true remainde
     expect(shownTotalTime(10, [], 1.002)).toBe(10);
     expect(shownTotalTime(100, undefined, 1.002)).toBe(shownTime(100, 1.002));
     expect(shownTotalTime(123.456, [61.2, 62.256], 1)).toBe(123.456);
+  });
+});
+
+describe('lapsAddUp: a lap shown as the sum of its shown sectors', () => {
+  const ms = (s: number) => Math.round(s * 1000);
+  it('holds exactly when the shown sectors add up to the shown lap, lap by lap', () => {
+    let x = 777;
+    const rnd = () => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 2 ** 32;
+    let held = 0;
+    for (let i = 0; i < 2000; i++) {
+      // True sectors on the millisecond grid and a lap that adds up to them give or take a millisecond.
+      const sectors = [0, 1, 2].map(() => (15000 + Math.floor(rnd() * 10000)) / 1000);
+      const lap = (sectors.reduce((a, b) => a + ms(b), 0) + Math.floor(rnd() * 3) - 1) / 1000;
+      const f = Math.round((0.997 + 0.006 * rnd()) * 1e6) / 1e6;
+      const adds = sectors.reduce((a, b) => a + ms(shownTime(b, f)), 0) === ms(shownTime(lap, f));
+      expect(lapsAddUp([{ time_s: lap, sectors_s: sectors }], f)).toBe(adds);
+      if (adds) held++;
+    }
+    // Under a factor drawn at random it often fails: that is why the server draws among those it holds for.
+    expect(held).toBeGreaterThan(400);
+    expect(held).toBeLessThan(1600);
+  });
+
+  it('needs every lap to add up, and holds for laps without sectors and for exact instruments', () => {
+    const good = { time_s: 62.699, sectors_s: [20.182, 22.283, 20.234] };
+    expect(lapsAddUp([good], 1)).toBe(true);
+    expect(lapsAddUp([{ time_s: 61.2 }, { time_s: 60.1, sectors_s: [] }], 1.002)).toBe(true);
+    const f = [...Array(6001).keys()]
+      .map((k) => Math.round((0.997 + k * 1e-6) * 1e6) / 1e6)
+      .find((g) => lapsAddUp([good], g)) as number;
+    const bad = [...Array(6001).keys()]
+      .map((k) => Math.round((0.997 + k * 1e-6) * 1e6) / 1e6)
+      .find((g) => !lapsAddUp([good], g)) as number;
+    expect(lapsAddUp([good, good], f)).toBe(true);
+    expect(lapsAddUp([good, { time_s: 61.2 }], bad)).toBe(false);
   });
 });

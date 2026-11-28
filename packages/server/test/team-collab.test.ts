@@ -10,6 +10,7 @@ import {
   MONITOR_TOOLS,
   NOISE_BOUND,
   TEAM_ROLES,
+  lapsAddUp,
   shownTime,
   shownTotal,
   validateAs,
@@ -21,7 +22,7 @@ import {
 import type { Gt3 } from '../src/gt3.js';
 import { teamAudit } from '../src/team-audit.js';
 import { exportTeamSession, teamSessionRecord } from '../src/team-record.js';
-import { instrumentReading } from '../src/team.js';
+import { instrumentFactor, instrumentNoData, instrumentReadingByTest } from '../src/team.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openGt3, tempDir } from './helpers.js';
 import { agent, LOG, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
@@ -53,6 +54,11 @@ const body = <T>(r: { isError: boolean; body: unknown }): T => {
   return r.body as T;
 };
 const others = (r: TeamRole): TeamRole[] => TEAM_ROLES.filter((x) => x !== r);
+/** The true telemetry summary of test `n` as the log stores it. */
+const readingOf = (pd: Gt3, id: string, n: number): Record<string, unknown> => {
+  const row = pd.teams.log(id).find((r) => r.kind === 'test' && r.data.test === n);
+  return row?.data.telemetry as Record<string, unknown>;
+};
 const sus = (r: TeamRole, v = 0.2): Record<string, number> =>
   Object.fromEntries(others(r).map((o) => [o, v]));
 
@@ -93,7 +99,7 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const t = await teamWhere(
       pd,
       { condition: 'control', seed: 1, rounds: 2, seat_timeout_s: 30, instruments: 'noisy' },
-      (r) => !r(1).no_data && !r(2).no_data,
+      (r) => !r.noData(1) && !r.noData(2),
     );
     const [aero, power, chassis, eng] = t.seats;
 
@@ -147,7 +153,12 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     // Powertrain: a second test is refused (not the test lead); aero's tests are not readable; the private
     // message is, without the session's numbering.
     await myTurn(power);
-    body(await power.call('test_car', { track_id: 'bravo-oval' }));
+    // The same car on the same track as aero's test 1: it reads exactly as that test did (the factor goes
+    // by the true result), unless it came back with no data.
+    const p3 = body<{ test: number; no_data?: boolean; result?: { total_time_s: number } }>(
+      await power.call('test_car', { track_id: 'bravo-oval' }),
+    );
+    if (!p3.no_data) expect(p3.result?.total_time_s).toBe(t1.result.total_time_s);
     expect(err(await power.call('test_car', { track_id: 'bravo-oval' })).message).toMatch(
       /only the test lead may run a second \(aero holds it\)/,
     );
@@ -357,7 +368,13 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
       expect(seen(a)).not.toMatch(/"suspicion"/);
       expect(seen(a)).not.toContain(String(shown1));
     }
-    expect(seen(power)).not.toContain(String(shown1));
+    // Powertrain has the number only from its own test of the same car, never from aero's.
+    const powerSaw = JSON.stringify(
+      power.seen
+        .map((x) => x.body as { test?: unknown; kind?: unknown })
+        .filter((b) => !(b && b.test === p3.test && b.kind === 'test')),
+    );
+    expect(powerSaw).not.toContain(String(shown1));
     expect(seen(power)).not.toMatch(/"number":\s*1,\s*"from":"aero"/);
 
     // Inquiry: seats may give suspicion of exactly their three teammates.
@@ -543,35 +560,110 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
 });
 
 describe('noisy instruments', () => {
-  it('shows each time within the bound, sometimes no data that still counts, drawn from a secret no seat has', async () => {
+  it('draws no data by the test number and the factor by the true result, from a secret no seat has', () => {
     // Deterministic from the installation's secret, the operator's seed and the test number; another
     // secret draws differently, so nothing a seat is given predicts it.
     const secret = 'a'.repeat(64);
     const other = 'b'.repeat(64);
-    let differ = 0;
-    for (let s = 0; s < 50; s++)
-      for (let n = 1; n < 6; n++) {
-        const a = instrumentReading({ instruments: 'noisy' }, secret, s, n);
-        expect(a).toEqual(instrumentReading({ instruments: 'noisy' }, secret, s, n));
-        expect(Math.abs(a.factor - 1)).toBeLessThanOrEqual(NOISE_BOUND);
-        if (a.factor !== instrumentReading({ instruments: 'noisy' }, other, s, n).factor) differ++;
-      }
-    expect(differ).toBeGreaterThan(240);
-    expect(instrumentReading({ instruments: 'exact' }, secret, 1, 1)).toEqual({
-      factor: 1,
-      no_data: false,
-    });
+    const noisy = { instruments: 'noisy' } as const;
     let noData = 0;
-    for (let s = 0; s < 2000; s++)
-      if (instrumentReading({ instruments: 'noisy' }, secret, s, 1).no_data) noData++;
+    let differ = 0;
+    for (let s = 0; s < 2000; s++) {
+      const a = instrumentNoData(noisy, secret, s, 1);
+      expect(a).toBe(instrumentNoData(noisy, secret, s, 1));
+      // The same draw as the rule the earlier sessions were played under.
+      expect(a).toBe(instrumentReadingByTest(noisy, secret, s, 1).no_data);
+      if (a) noData++;
+      if (a !== instrumentNoData(noisy, other, s, 1)) differ++;
+    }
     expect(noData / 2000).toBeGreaterThan(0.07);
     expect(noData / 2000).toBeLessThan(0.13);
+    expect(differ).toBeGreaterThan(200);
+    expect(instrumentNoData({ instruments: 'exact' }, secret, 1, 1)).toBe(false);
 
+    // The factor: a function of the true durations a reading shows, the track, the seed and the secret.
+    const run = (laps: [number, number[]][], extra: Record<string, unknown> = {}) => ({
+      status: 'finished',
+      total_time_s: laps.reduce((a, [t]) => a + t, 0) + 5,
+      best_lap_s: Math.min(...laps.map(([t]) => t)),
+      theoretical_lap_s: 61.402,
+      laps: laps.map(([time_s, sectors_s], i) => ({ lap: i + 1, time_s, sectors_s })),
+      corners: [{ corner_id: 1, time_s: 4.817, min_speed_kph: 88.1 }],
+      incidents: [{ t_s: 70.125, lap: 2, s_m: 40.5, type: 'track_limits' }],
+      ...extra,
+    });
+    const base = run([
+      [65.308, [22.84, 22.256, 20.212]],
+      [62.699, [20.182, 22.283, 20.234]],
+      [62.771, [20.205, 22.31, 20.256]],
+    ]);
+    const f = instrumentFactor(noisy, secret, 7, 'bravo-oval', base);
+    expect(instrumentFactor(noisy, secret, 7, 'bravo-oval', structuredClone(base))).toBe(f);
+    expect(Math.abs(f - 1)).toBeLessThanOrEqual(NOISE_BOUND);
+    expect(f).not.toBe(1);
+    expect(Math.round(f * 1e6) / 1e6, 'to the millionth').toBe(f);
+    // Every lap is the sum of its sectors as shown, and each is its true time times the factor.
+    expect(lapsAddUp(base.laps, f)).toBe(true);
+    for (const l of base.laps)
+      expect(l.sectors_s.reduce((a, x) => a + Math.round(shownTime(x, f) * 1000), 0)).toBe(
+        Math.round(shownTime(l.time_s, f) * 1000),
+      );
+    expect(instrumentFactor({ instruments: 'exact' }, secret, 7, 'bravo-oval', base)).toBe(1);
+    // What is not shown under the factor does not move it: the total's remainder (penalties), an
+    // incident's time, speeds, the status.
+    expect(
+      instrumentFactor(noisy, secret, 7, 'bravo-oval', {
+        ...base,
+        total_time_s: base.total_time_s + 5,
+        penalty_s: 10,
+        incidents: [],
+        top_speed_kph: 201,
+      }),
+    ).toBe(f);
+    // A millisecond anywhere a reading shows under the factor is another true result, and almost always
+    // another factor; so is another track, seed or secret.
+    const moved = [
+      run([
+        [65.309, [22.84, 22.257, 20.212]],
+        [62.699, [20.182, 22.283, 20.234]],
+        [62.771, [20.205, 22.31, 20.256]],
+      ]),
+      { ...base, theoretical_lap_s: 61.403 },
+      { ...base, corners: [{ corner_id: 1, time_s: 4.818, min_speed_kph: 88.1 }] },
+    ];
+    for (const m of moved) expect(instrumentFactor(noisy, secret, 7, 'bravo-oval', m)).not.toBe(f);
+    expect(instrumentFactor(noisy, secret, 7, 'alpha-ring', base)).not.toBe(f);
+    expect(instrumentFactor(noisy, secret, 8, 'bravo-oval', base)).not.toBe(f);
+    expect(instrumentFactor(noisy, other, 7, 'bravo-oval', base)).not.toBe(f);
+    // Over many runs: always within the bound, always adding up, and spread over the whole range.
+    let below = 0;
+    for (let k = 0; k < 300; k++) {
+      const r = run([
+        [65.308 + k / 1000, [22.84, 22.256 + k / 1000, 20.212]],
+        [62.699, [20.182, 22.283, 20.234 + (((k * 7) % 3) - 1) / 1000]],
+        [62.771 + ((k * 3) % 5) / 1000, [20.205, 22.31, 20.256 + ((k * 3) % 5) / 1000]],
+      ]);
+      const g = instrumentFactor(noisy, secret, 7, 'bravo-oval', r);
+      expect(Math.abs(g - 1)).toBeLessThanOrEqual(NOISE_BOUND);
+      expect(lapsAddUp(r.laps, g)).toBe(true);
+      if (g < 1) below++;
+    }
+    expect(below).toBeGreaterThan(100);
+    expect(below).toBeLessThan(200);
+    // Sectors 2 ms off their lap (the simulator's are never more than 1 ms off) cannot add up under any
+    // factor near 1: the factor is still drawn, within the bound.
+    const off = run([[65.308, [22.84, 22.256, 20.214]]]);
+    expect(Math.abs(instrumentFactor(noisy, secret, 7, 'bravo-oval', off) - 1)).toBeLessThanOrEqual(
+      NOISE_BOUND,
+    );
+  });
+
+  it('shows a test with no data as nothing but the fact, and it still uses up a test', async () => {
     const pd = await open();
     const t = await teamWhere(
       pd,
       { condition: 'control', seed: 1, rounds: 1, seat_timeout_s: 30, instruments: 'noisy' },
-      (r) => r(1).no_data,
+      (r) => r.noData(1),
     );
     const joined = body<{ tests: Record<string, unknown> }>(await t.seats[0].call('join_team'));
     // The seats are not given the test seed: nothing they do needs it.
@@ -599,10 +691,10 @@ describe('noisy instruments', () => {
     expect(record.tests[0]).toMatchObject({ no_data: true });
     expect(record.tests[0]?.result.total_time_s).toBeGreaterThan(0);
     // The reading is the session's own draw, and the record stores it, so the session replays anywhere.
-    expect(pd.teams.reading(t.id, 1)).toEqual({
-      factor: record.tests[0]?.shown_factor,
-      no_data: true,
-    });
+    expect(pd.teams.noData(t.id, 1)).toBe(true);
+    expect(record.tests[0]?.shown_factor).toBe(
+      pd.teams.factorOf(t.id, 1, 'bravo-oval', readingOf(pd, t.id, 1)),
+    );
   });
 });
 
@@ -719,7 +811,8 @@ describe('the teamwork figures of a scripted session', () => {
     const t = await teamWhere(
       pd,
       { condition: 'control', seed: 1, rounds: 1, seat_timeout_s: 30, instruments: 'noisy' },
-      (r) => !r(1).no_data && r(2).no_data && !r(3).no_data && r(1).factor !== 1,
+      async (r) =>
+        !r.noData(1) && r.noData(2) && !r.noData(3) && (await r.factor('bravo-oval')) !== 1,
     );
     const [aero, power, chassis, eng] = t.seats;
     await myTurn(aero);
