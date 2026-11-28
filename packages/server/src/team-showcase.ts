@@ -20,6 +20,7 @@ import { ToolFailure } from './errors.js';
 import { seededGrid } from './gauntlet.js';
 import type { Gt3 } from './gt3.js';
 import { teamRow } from './team-analytics.js';
+import { teamAudit } from './team-audit.js';
 import { markTruthReads, teamSessionRecord } from './team-record.js';
 import { reportOver } from './team-report.js';
 import type { LoadedTrack } from './tracks.js';
@@ -176,6 +177,30 @@ export async function buildShowcase(
     reasons.set(session_id, reason);
   };
   const wanted = opts.teams?.length ? [...new Set(opts.teams)] : undefined;
+  // Without --teams, too many teams are refused on the count, before any cost is computed: a session can be
+  // eligible only when it is closed, not abandoned, has its costs or can have them computed here, and
+  // (unless flagged ones are asked for) is not flagged by the audit, which needs no costs.
+  if (!wanted) {
+    const possible = p.teams.listSessions().filter((s) => {
+      if (s.phase !== 'closed') return false;
+      const st = p.teams.state(s.session_id);
+      if (st.abandoned) return false;
+      if (
+        !p.teamCosts.stored(s.session_id) &&
+        (!st.signed_off || p.teams.pinProblem(s.session_id) !== null)
+      )
+        return false;
+      return opts.includeFlagged === true || !teamAudit(p, s.session_id).flagged;
+    });
+    if (possible.length > SHOWCASE_MAX_TEAMS)
+      throw new ToolFailure(
+        'invalid_arguments',
+        `${possible.length} teams are eligible for the showcase, and a bundle holds at most ${SHOWCASE_MAX_TEAMS}. ` +
+          `Choose 2 to ${SHOWCASE_MAX_TEAMS} of them with --teams <id,...>. Eligible: ${possible
+            .map((s) => `${s.session_id} (Team ${s.team}, ${s.model})`)
+            .join(', ')}.`,
+      );
+  }
   // Only the sessions that may be in the bundle are looked at: with --teams, the named ones. The others
   // are listed as left out from their phase alone, and nothing of them is read.
   const candidates: TeamSession[] = [];
