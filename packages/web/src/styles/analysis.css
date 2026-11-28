@@ -1525,3 +1525,22 @@
   visibility: hidden;
   pointer-events: none;
 }
+
+/* Findings under a board, after its rows. */
+.an-findings {
+  display: grid;
+  gap: var(--sp-1);
+  max-width: 76ch;
+  margin-top: var(--sp-4);
+}
+
+.an-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 2px;
+}
+
+.an-link:hover {
+  text-decoration-color: currentColor;
+}

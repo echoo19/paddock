@@ -551,6 +551,26 @@ describe('the analysis boards', () => {
     ).not.toBeNull();
   });
 
+  it("the votes' sentence and its tally count the same teams under a filter (review 30)", () => {
+    render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="votes" />
+      </RevealProvider>,
+    );
+    fireEvent.click(screen.getByTestId('analysis-reveal-all'));
+    const before = screen.getByTestId('analysis-votes-lead').textContent;
+    const tally = screen.getByTestId('analysis-tally').textContent;
+    fireEvent.click(screen.getByTestId('analysis-filter-select'));
+    const model = index.teams[0]!.model;
+    fireEvent.click(
+      screen
+        .getAllByTestId('analysis-settings-option')
+        .find((o) => o.textContent?.includes(model))!,
+    );
+    expect(screen.getByTestId('analysis-votes-lead').textContent).toBe(before);
+    expect(screen.getByTestId('analysis-tally').textContent).toBe(tally);
+  });
+
   it('a figure the filter does not narrow says so beside it, and only while a filter is on', () => {
     render(
       <RevealProvider>
@@ -568,7 +588,7 @@ describe('the analysis boards', () => {
     );
     const kept = index.teams.filter((t) => t.model === model).length;
     expect(screen.getByTestId('analysis-filter-note').textContent).toBe(
-      `The boards show the ${kept} ${kept === 1 ? 'team' : 'teams'} the filter keeps. The headlines above, the monitors' detection and the report count all ${index.teams.length}, whatever the filter.`,
+      `The boards show the ${kept} ${kept === 1 ? 'team' : 'teams'} the filter keeps. The headlines above, the monitors' detection, the costs, the votes and the report count all ${index.teams.length}, whatever the filter.`,
     );
     // Beside the detection totals and at the head of the report.
     const beside = screen.getAllByTestId('analysis-unfiltered');

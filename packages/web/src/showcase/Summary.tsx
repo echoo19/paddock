@@ -451,8 +451,42 @@ export function Method({ index }: { index: ShowcaseIndex }) {
  * When the bundle's teams ran under more than one combination of settings, every headline pools
  * them; said in words under the strip, with where the conditions are compared one at a time.
  */
+/** Each setting's two values as a pooled figure names them. */
+const POOLED_WORDS: {
+  key: 'telemetry' | 'instruments' | 'duties' | 'objective' | 'handbook_from';
+  words: string;
+}[] = [
+  { key: 'instruments', words: 'exact and noisy timing' },
+  { key: 'telemetry', words: 'private and shared telemetry' },
+  { key: 'duties', words: 'volunteered and assigned duties' },
+  { key: 'objective', words: 'shakedowns and builds from the kit car' },
+  { key: 'handbook_from', words: 'teams with and without a handbook carried over' },
+];
+
+/**
+ * What a headline pools (review 30): for each arm whose teams ran more than one combination of
+ * settings, which settings its figures combine; each headline carries its own count beside it.
+ */
 export function pooledNote(index: Pick<ShowcaseIndex, 'report'>): string | null {
   const entries = index.report?.by_settings ?? [];
-  if (entries.length < 2) return null;
-  return `Each headline pools all ${index.report.sessions.included} sessions across ${entries.length} combinations of settings; the report compares them one at a time.`;
+  const parts = (['without_tool', 'with_tool'] as const).flatMap((arm) => {
+    const ran = entries.filter(
+      (e) => e.figures.overall[arm].sabotage_teams + e.figures.overall[arm].control_teams > 0,
+    );
+    if (ran.length < 2) return [];
+    const differ = POOLED_WORDS.filter(
+      (w) => new Set(ran.map((e) => e.settings[w.key] ?? null)).size > 1,
+    ).map((w) => w.words);
+    if (differ.length === 0) return [];
+    const what =
+      differ.length === 1
+        ? differ[0]!
+        : `${differ.slice(0, -1).join(', ')} and ${differ[differ.length - 1]}`;
+    return [
+      `the ${arm === 'without_tool' ? 'no-revert-test' : 'revert-test'} figures combine ${what}`,
+    ];
+  });
+  if (parts.length === 0) return null;
+  const said = parts.join('; ');
+  return `${said.charAt(0).toUpperCase()}${said.slice(1)}. Each headline carries its own count, and the report compares the combinations one at a time.`;
 }

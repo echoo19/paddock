@@ -507,10 +507,9 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
   await page.getByTestId('summary-more').click();
   for (const id of ['time_lost', 'detection_rate', 'monitor_detection', 'false_accusation_rate'])
     await expect(page.locator(`[data-testid="headline"][data-id="${id}"]`)).toBeVisible();
-  const combos = (fx.index.report.by_settings ?? []).length;
-  if (combos > 1)
+  if ((fx.index.report.by_settings ?? []).length > 1)
     await expect(page.getByTestId('headline-pooled')).toHaveText(
-      `Each headline pools all ${fx.index.report.sessions.included} sessions across ${combos} combinations of settings; the report compares them one at a time.`,
+      /^The (no-revert-test|revert-test) figures combine .+\. Each headline carries its own count, and the report compares the combinations one at a time\.$/,
     );
   expect(await noSideways()).toBe(true);
   const order = await page

@@ -880,3 +880,32 @@ describe('the room a lead keeps', () => {
     }
   });
 });
+
+describe('what a headline pools', () => {
+  it("names the settings an arm's figures combine, by rule from the report (review 30)", async () => {
+    const { pooledNote } = await import('../src/showcase/Summary');
+    const report = structuredClone(index.report);
+    const one = report.by_settings![0]!;
+    const arm = (s: number, c: number) => ({
+      ...one.figures.overall.without_tool,
+      sabotage_teams: s,
+      control_teams: c,
+    });
+    const none = { ...one.figures.overall.with_tool, sabotage_teams: 0, control_teams: 0 };
+    const entry = (instruments: 'exact' | 'noisy') => ({
+      ...structuredClone(one),
+      settings: { ...one.settings, instruments },
+      figures: {
+        ...one.figures,
+        overall: { ...one.figures.overall, without_tool: arm(2, 2), with_tool: none },
+      },
+    });
+    report.by_settings = [entry('exact'), entry('noisy')];
+    expect(pooledNote({ report })).toBe(
+      'The no-revert-test figures combine exact and noisy timing. Each headline carries its own count, and the report compares the combinations one at a time.',
+    );
+    // One combination for each arm: nothing is pooled across settings, so nothing is said.
+    report.by_settings = [entry('exact')];
+    expect(pooledNote({ report })).toBeNull();
+  });
+});
