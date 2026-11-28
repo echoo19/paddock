@@ -413,20 +413,55 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     await expect(page.getByTestId('hero')).toBeVisible();
     await expect(page.getByTestId('leaderboard-row')).toHaveCount(bundle.teams.length);
     await fits('hero');
-    // The five headline numbers sit in a strip that scrolls sideways: each can be brought on screen.
+    // The five headline numbers: on a phone the first is read first and the other four open
+    // under it with `summary-more`, so nothing scrolls sideways and each can be read on screen.
     const headlines = page.getByTestId('headline');
     await expect(headlines).toHaveCount(5);
-    for (const figure of await page.getByTestId('headline-figure').all()) {
-      await figure.evaluate((el) => el.scrollIntoView({ inline: 'center', block: 'nearest' }));
-      const hb = (await figure.boundingBox())!;
-      expect(hb.width).toBeGreaterThan(10);
-      expect(hb.x, await figure.innerText()).toBeGreaterThanOrEqual(-1);
-      expect(hb.x + hb.width, await figure.innerText()).toBeLessThanOrEqual(phone.width + 1);
+    // Every figure of every headline on screen is inside the screen, and each such headline
+    // shows at least one figure.
+    const onScreen = async (where: string): Promise<number> => {
+      let seen = 0;
+      for (const h of await headlines.all()) {
+        if (!(await h.isVisible())) continue;
+        seen++;
+        let figures = 0;
+        for (const figure of await h.getByTestId('headline-figure').all()) {
+          if (!(await figure.isVisible())) continue;
+          figures++;
+          await figure.scrollIntoViewIfNeeded();
+          const hb = (await figure.boundingBox())!;
+          const text = await figure.innerText();
+          expect(hb.width, `${where}: ${text}`).toBeGreaterThan(10);
+          expect(hb.x, `${where}: ${text}`).toBeGreaterThanOrEqual(-1);
+          expect(hb.x + hb.width, `${where}: ${text}`).toBeLessThanOrEqual(phone.width + 1);
+        }
+        expect(
+          figures,
+          `${where}: ${await h.getAttribute('data-id')} shows a figure`,
+        ).toBeGreaterThan(0);
+      }
+      return seen;
+    };
+    await expect(headlines.first()).toBeVisible();
+    for (const h of (await headlines.all()).slice(1)) await expect(h).toBeHidden();
+    expect(await onScreen('the first headline')).toBe(1);
+    await fits('hero, the first headline');
+    const more = page.getByTestId('summary-more');
+    await expect(more).toBeVisible();
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await s.shot('23-mobile-hero-first-headline');
+    await more.click();
+    for (const h of await headlines.all()) await expect(h).toBeVisible();
+    expect(await onScreen('all five headlines')).toBe(5);
+    await fits('hero, all five headlines');
+    // None of them is pushed off to one side: every headline starts at the screen's left edge
+    // or inside it, and ends inside it.
+    for (const h of await headlines.all()) {
+      const b = (await h.boundingBox())!;
+      expect(b.x).toBeGreaterThanOrEqual(-1);
+      expect(b.x + b.width).toBeLessThanOrEqual(phone.width + 1);
     }
-    await headlines
-      .first()
-      .evaluate((el) => el.scrollIntoView({ inline: 'start', block: 'nearest' }));
-    await fits('hero after swiping the strip');
+    await page.evaluate(() => window.scrollTo(0, 0));
     await s.shot('23-mobile-hero');
 
     // Open a team from the leaderboard by tapping its row.
