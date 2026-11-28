@@ -41,6 +41,8 @@ export interface TeamListItem {
   number?: number;
   model: string;
   halted?: true;
+  /** The server read this session's truth (an inquiry opened, an early reveal, the analysis). */
+  truth_read?: boolean;
   round?: number;
   rounds?: number;
   turn?: TeamRole | null;

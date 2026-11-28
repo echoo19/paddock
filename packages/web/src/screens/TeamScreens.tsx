@@ -210,7 +210,12 @@ export function TeamsScreen({
                 <span className="tm-row__team">
                   {s.team}
                   {s.number !== undefined ? <span className="tm-row__num">{s.number}</span> : null}
-                  <TeamMarks marks={readMarks(reads.get(s.session_id))} />
+                  {/* The server's list says whose truth was read; this page's own reads add an early one. */}
+                  <TeamMarks
+                    marks={readMarks(
+                      reads.get(s.session_id) ?? (s.truth_read ? 'read' : undefined),
+                    )}
+                  />
                 </span>
                 <span className="tm-row__model" title={s.model}>
                   {s.model}
