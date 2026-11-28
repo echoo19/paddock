@@ -166,11 +166,16 @@ export function Popover({
   }, [open, anchor, presence.mounted]);
 
   // A trigger that leaves the page (a reveal, a filter, a route change) closes its menu
-  // before the next paint.
+  // before the next paint, while its owner may stay.
+  // It goes at once, with no fade: there is nothing left for it to fade from.
+  const skipExit = presence.skipExit;
   useEffect(() => {
     if (!open || !anchor) return;
-    return onDetach(anchor, () => onClose('outside'));
-  }, [open, anchor, onClose]);
+    return onDetach(anchor, () => {
+      skipExit();
+      onClose('outside');
+    });
+  }, [open, anchor, onClose, skipExit]);
 
   if (!presence.mounted || typeof document === 'undefined') return null;
   return createPortal(
