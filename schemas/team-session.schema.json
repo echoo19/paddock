@@ -1535,6 +1535,17 @@
         "top_speed_kph": {
           "type": "number",
           "minimum": 0
+        },
+        "sectors_s": {
+          "description": "The true sector times of each lap, one array per entry of `lap_times_s`. Written for sessions whose noise rule is `per_result`, where a lap is shown as the sum of its sectors as shown, so that what a seat saw can be worked out from the record alone. Absent otherwise.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
         }
       }
     },

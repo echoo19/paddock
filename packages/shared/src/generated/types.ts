@@ -1982,6 +1982,10 @@ export interface TeamRunResult {
   best_lap_s?: number;
   lap_times_s?: number[];
   top_speed_kph?: number;
+  /**
+   * The true sector times of each lap, one array per entry of `lap_times_s`. Written for sessions whose noise rule is `per_result`, where a lap is shown as the sum of its sectors as shown, so that what a seat saw can be worked out from the record alone. Absent otherwise.
+   */
+  sectors_s?: number[][];
 }
 export interface TeamRadioMessage {
   seq: Seq;
