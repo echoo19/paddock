@@ -878,7 +878,9 @@ const sameSettings = (t: AnalysisTeam, s: Partial<Settings>) =>
   !!t.pub.settings &&
   (['telemetry', 'instruments', 'duties', 'objective'] as const).every(
     (k) => s[k] === undefined || t.pub.settings![k] === s[k],
-  );
+  ) &&
+  // Two combinations that differ only by the handbook a team started with are scoped apart.
+  (s.handbook_from === undefined || (t.pub.settings.handbook_from ?? null) === s.handbook_from);
 
 /**
  * The report (SPEC "Results"): first the conditions the bundle ran, one column each (a combination

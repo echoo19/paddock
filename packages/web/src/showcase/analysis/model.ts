@@ -189,7 +189,9 @@ export interface AnalysisGroup {
 
 /** One key for a set of settings, so teams that ran alike sit together. */
 export const settingsKey = (s: Settings | null): string =>
-  s ? `${s.telemetry}|${s.instruments}|${s.duties}|${s.objective}` : 'unknown';
+  s
+    ? `${s.telemetry}|${s.instruments}|${s.duties}|${s.objective}|${s.handbook_from ?? ''}`
+    : 'unknown';
 
 /**
  * A narrowing of the boards to one value of a setting, and with many teams to one model or one

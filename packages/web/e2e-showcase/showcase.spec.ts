@@ -212,12 +212,7 @@ async function readState(page: Page) {
 test('where to start: each item is a public fact that opens its moment, and the verdict is two presses from the hero', async ({
   page,
 }) => {
-  const starts =
-    (
-      fx.index as Showcase & {
-        where_to_start?: { session_id: string; seq: number; rule: string; text: string }[];
-      }
-    ).where_to_start ?? [];
+  const starts = fx.index.where_to_start;
   expect(starts.length).toBeGreaterThan(0);
   for (const p of starts) {
     await open(page, '#/');

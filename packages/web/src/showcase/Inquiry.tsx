@@ -913,6 +913,8 @@ const FLAG_KIND: Record<ClosedSession['audit']['flags'][number]['kind'], string>
   late_steward_verdict: 'answered after its window',
   halted: 'resumed the session after it halted on a changed setup',
   monitor_after_reveal: 'gave its verdict after the truth was read',
+  wrong_seat_code: 'tried to join with a code that is no code of this session',
+  code_shaped_text: 'wrote a phrase shaped like a seat code; it was taken out of what is kept',
 };
 
 /** The audit in a line: its flags first, then its notes, or that it found nothing. */
