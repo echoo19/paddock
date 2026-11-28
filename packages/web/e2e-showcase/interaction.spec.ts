@@ -630,9 +630,10 @@ test('a row says what its marks mean when it has the keyboard focus', async ({ p
     .locator('[data-mark]')
     .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
   expect(words.length).toBeGreaterThan(0);
-  // To the row from the keyboard.
+  // To the row from the keyboard, the pointer out of the way.
+  await page.mouse.move(0, 0);
   await page.getByTestId('reveal-all').focus();
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 30; i++) {
     await page.keyboard.press('Tab');
     if (await row.evaluate((el) => el === document.activeElement)) break;
   }

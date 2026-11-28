@@ -13,8 +13,8 @@
 @media (min-width: 1081px) {
   .sc-summary__strip {
     grid-template-columns:
-      minmax(0, 0.7fr) minmax(0, 1.47fr) minmax(0, 1.17fr) minmax(0, 0.88fr)
-      minmax(0, 1.08fr);
+      minmax(0, 1.08fr) minmax(0, 1.26fr) minmax(0, 1.08fr) minmax(0, 0.92fr)
+      minmax(0, 0.98fr);
   }
 
   /* One condition ran: five single figures, no arm columns to make room for. */
@@ -1632,15 +1632,25 @@
   border-left: var(--hairline) solid var(--rule);
 }
 
+/* Turns stands beside the car: the change the build is at is its current turn's top line. */
+@media (min-width: 861px) {
+  .sc-step[data-in-turn='true'] .sc-step__what {
+    display: none;
+  }
+}
+
 @media (max-width: 860px) {
+  /* The question under the controls, where its verdict opens without the page moving (review
+     24); then the build in words, its turns capped to a share of the screen, before the times by
+     test (review 28: the transcript no longer comes last). */
   .sc-team {
     grid-template-areas:
       'head'
       'car'
       'transport'
       'verdict'
-      'chart'
-      'radio';
+      'radio'
+      'chart';
     grid-template-rows: none;
   }
 
@@ -2648,4 +2658,63 @@
   .bd-mon .bd-mon__named {
     display: none;
   }
+}
+
+/*
+ * On a phone the five headlines stack, the first first, each whole: the label, then its figures
+ * in a row, their counts under them. Nothing scrolls sideways and no headline is cut mid-word
+ * (review 28). The strip replaces the earlier sideways row.
+ */
+@media (max-width: 560px) {
+  .sc-summary__strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+
+  .sc-summary__strip > .sc-headline,
+  .sc-summary__strip > .sc-headline + .sc-headline,
+  .sc-summary__strip > .sc-headline--single,
+  .sc-summary__strip > .sc-headline[data-id='time_lost'],
+  .sc-summary__strip > .sc-headline[data-id='progress'] {
+    order: 0;
+    width: auto;
+    padding: 6px 0;
+    border-left: 0;
+    border-top: var(--hairline) solid var(--rule);
+  }
+
+  .sc-summary__strip > .sc-headline:first-of-type {
+    border-top: 0;
+  }
+
+  .sc-summary__strip .sc-headline__figs,
+  .sc-summary__strip .sc-headline--single .sc-headline__figs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--sp-5);
+  }
+}
+
+.sc-pooled {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+}
+
+.sc-summary__more {
+  margin-top: 0;
+}
+
+.sc-summary__strip > .sc-headline[hidden] {
+  display: none;
+}
+
+/* On the analysis, the note of what the headlines pool and the statement are one paragraph. */
+.sc-statement__pooled {
+  color: var(--ink-2);
 }

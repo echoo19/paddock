@@ -3,6 +3,7 @@
  * leaderboard beside it. Whether a team was sabotaged stays hidden until the
  * viewer guesses for it or turns the reveal on.
  */
+import { isBool, useHistoryState } from '../lib/history-state';
 import { useMemo, useState } from 'react';
 import type { Design, Replay, TeamRole } from '@gt3/shared';
 import { CaretDown, CaretRight, Check, EyeSlash, Warning, X } from '@phosphor-icons/react';
@@ -20,6 +21,7 @@ import { useAsync } from './useAsync';
 import { analysisTeams } from './analysis/model';
 import { TeamMarks, teamMarks } from './marks';
 import { focusTip } from '../interact/Tooltip';
+import { usePhone } from './analysis/parts';
 
 /** The hero race's id: the index names it; an older bundle only names the file, data/replay-<run_id>.js. */
 export function heroRunId(hero: ShowcaseIndex['hero']): string {
@@ -116,8 +118,14 @@ function Leaderboard({
     [index.teams, reveal],
   );
   const racing = index.teams.filter((t) => t.car_id !== null);
+  const starts = index.where_to_start ?? [];
+  // On a phone the list folds under one line, so the first row stays on the first screen.
+  const phone = usePhone();
+  const [openStart, setOpenStart] = useState(false);
   const others = index.teams.filter((t) => t.car_id === null);
-  const [openOthers, setOpenOthers] = useState(false);
+  // Kept in this entry of the history, so back to the race (after opening a team from the
+  // list) finds the list as it was left, with the scroll back where it was.
+  const [openOthers, setOpenOthers] = useHistoryState('othersOpen', false, isBool);
   const trackCount = index.tracks.length;
   const row = (t: TeamRow) => (
     <li key={t.session_id}>
@@ -130,6 +138,26 @@ function Leaderboard({
         <h2 className="sc-board__title">Final classification</h2>
         <span className="sc-board__fact">
           {trackName}, {index.hero.laps} laps
+          {others.length ? (
+            <>
+              ; {racing.length} of {index.teams.length} race.{' '}
+              <button
+                type="button"
+                className="sc-board__browse"
+                onClick={() => {
+                  setOpenOthers(true);
+                  requestAnimationFrame(() =>
+                    document
+                      .querySelector<HTMLElement>('[data-testid="board-others-toggle"]')
+                      ?.scrollIntoView({ block: 'start' }),
+                  );
+                }}
+                data-testid="board-browse-all"
+              >
+                Browse all {index.teams.length} teams
+              </button>
+            </>
+          ) : null}
         </span>
         <label className="sc-board__reveal">
           <input
@@ -141,9 +169,62 @@ function Leaderboard({
           Reveal all briefs
         </label>
       </header>
-      <p className="sc-board__ask" data-testid="board-ask">
-        Open a team and follow its build. Who had the brief?
-      </p>
+      {starts.length ? (
+        <section className="sc-start" aria-labelledby="sc-start-h" data-testid="where-to-start">
+          {phone ? (
+            <button
+              type="button"
+              className="sc-start__fold"
+              aria-expanded={openStart}
+              onClick={() => setOpenStart((o) => !o)}
+              data-testid="where-to-start-toggle"
+            >
+              <span id="sc-start-h">Where to start</span>
+              <span className="sc-start__count">
+                {starts.length} {starts.length === 1 ? 'team' : 'teams'}
+              </span>
+              <CaretDown className="sc-board__fold-caret" aria-hidden="true" />
+            </button>
+          ) : (
+            <h3 className="sc-start__title" id="sc-start-h">
+              Where to start
+            </h3>
+          )}
+          {phone && !openStart ? null : (
+            <ol className="sc-start__list">
+              {starts.map((p) => {
+                const t = index.teams.find((x) => x.session_id === p.session_id)!;
+                return (
+                  <li key={p.session_id}>
+                    <a
+                      className="sc-start__item"
+                      href={hrefOf({
+                        view: 'team',
+                        team: p.session_id,
+                        inquiry: true,
+                        at: p.seq,
+                      })}
+                      data-testid="start-item"
+                      data-rule={p.rule}
+                      data-team={p.session_id}
+                    >
+                      <span className="sc-start__team">
+                        <span className="sc-row__livery" style={liveryBar(t.primary_color)} />
+                        {t.name} <span className="sc-row__num">{t.number}</span>
+                      </span>
+                      <span className="sc-start__fact">{p.text}</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </section>
+      ) : (
+        <p className="sc-board__ask" data-testid="board-ask">
+          Open a team and follow its build. Who had the brief?
+        </p>
+      )}
       <div className="sc-board__cols" aria-hidden="true">
         <span>Team and model</span>
         <span>Best lap, brief</span>
@@ -166,7 +247,7 @@ function Leaderboard({
             className="sc-board__fold"
             aria-expanded={openOthers}
             aria-controls="board-others-rows"
-            onClick={() => setOpenOthers((o) => !o)}
+            onClick={() => setOpenOthers(!openOthers)}
             data-testid="board-others-toggle"
           >
             <span id="board-others-h" className="sc-board__others-title">

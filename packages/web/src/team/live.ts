@@ -37,7 +37,7 @@ export interface TeamListItem {
   created_at: string;
   phase: TeamPhase;
   team: string;
-  /** The team's number, when the list carries it; else read from the session's live view. */
+  /** The team's number: two sessions of one seed share a name, and the number tells them apart. */
   number?: number;
   model: string;
   halted?: true;

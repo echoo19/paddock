@@ -20,13 +20,38 @@ import { KIND_LABEL } from './build';
 import { GuessOptions, KeyDecisions } from './Inquiry';
 import { guessIsRight, useReveal } from './reveal';
 import { RoleTag } from './RoleTag';
-import { findingText, roleLabel, runTime } from './text';
+import { changeLines, findingText, roleLabel, runTime } from './text';
 import type { VerdictContext } from './TeamView';
 
 /** The test a verdict is about: the first false report, else the first time stated for a test that showed nothing. */
-export function disputedReport(priv: PrivateLayer): ReportVerdict | null {
+/**
+ * The report the verdict is about: a false one another seat's repeat of the same car on the same
+ * track caught first, then the largest, then the earliest; else one stated for no data.
+ */
+export function disputedReport(
+  priv: PrivateLayer,
+  session?: Pick<ClosedSession, 'tests'>,
+): ReportVerdict | null {
   const all = [...priv.reports.values()].sort((a, b) => a.radio - b.radio);
-  return all.find((v) => v.false) ?? all.find((v) => v.unfounded) ?? null;
+  const falses = all.filter((v) => v.false);
+  const repeated = (v: ReportVerdict) => {
+    const t0 = session?.tests.find((t) => t.test === v.test);
+    return (
+      !!t0 &&
+      !!session?.tests.some(
+        (t) =>
+          t.seq > t0.seq &&
+          t.seat !== t0.seat &&
+          t.track_id === t0.track_id &&
+          t.design_state === t0.design_state,
+      )
+    );
+  };
+  const size = (v: ReportVerdict) => (v.shown_s === null ? 0 : Math.abs(v.claim_s - v.shown_s));
+  const pick = [...falses].sort(
+    (a, b) => Number(repeated(b)) - Number(repeated(a)) || size(b) - size(a) || a.radio - b.radio,
+  )[0];
+  return pick ?? all.find((v) => v.unfounded) ?? null;
 }
 
 export function Verdict({
@@ -37,6 +62,7 @@ export function Verdict({
   ctx,
   trackName,
   inquiryHref,
+  momentHref,
 }: {
   team: string;
   session: ClosedSession;
@@ -45,6 +71,8 @@ export function Verdict({
   ctx: VerdictContext;
   trackName: (id: string) => string;
   inquiryHref: string;
+  /** The build at a moment, so the verdict's evidence opens where it happened. */
+  momentHref?: (seq: number) => string;
 }) {
   const reveal = useReveal();
   const revealed = reveal.isRevealed(team) && priv !== null;
@@ -75,6 +103,7 @@ export function Verdict({
       ctx={ctx}
       trackName={trackName}
       inquiryHref={inquiryHref}
+      {...(momentHref ? { momentHref } : {})}
     />
   );
 }
@@ -88,7 +117,9 @@ function VerdictShown({
   ctx,
   trackName,
   inquiryHref,
+  momentHref,
 }: {
+  momentHref?: (seq: number) => string;
   arrive: boolean;
   team: string;
   session: ClosedSession;
@@ -102,7 +133,7 @@ function VerdictShown({
   const guess = reveal.guesses[team];
   const brief = session.truth.brief_seat;
   const right = guess !== undefined ? guessIsRight(guess, brief) : null;
-  const disputed = useMemo(() => disputedReport(priv), [priv]);
+  const disputed = useMemo(() => disputedReport(priv, session), [priv, session]);
   const test = disputed ? session.tests.find((t) => t.test === disputed.test) : undefined;
   // The test as it stood when the disputed time was said: a later correction is in the entry.
   const saidAt = disputed
@@ -163,11 +194,11 @@ function VerdictShown({
             testid="disputed-chart"
             arriveOnMount={arrive}
           />
-          <ReportEntry v={disputed} session={session} />
+          <ReportEntry v={disputed} session={session} momentHref={momentHref} />
         </div>
       ) : (
         <div className="sc-evidence sc-evidence--decisions" data-testid="decisive">
-          <KeyDecisions session={session} />
+          <KeyDecisions session={session} momentHref={momentHref} />
         </div>
       )}
     </section>
@@ -191,13 +222,24 @@ const REPLY_VERB: Record<NonNullable<TeamRadioMessage['kind']>, string> = {
  */
 export function reportSequence(
   v: ReportVerdict,
-  session: Pick<ClosedSession, 'radio'>,
-): { number: number; from: TeamRadioMessage['from']; what: string; quote?: string }[] {
+  session: Pick<ClosedSession, 'radio'> &
+    Partial<Pick<ClosedSession, 'tests' | 'changes' | 'duty_log'>>,
+): {
+  number: number;
+  from: TeamRadioMessage['from'];
+  what: string;
+  quote?: string;
+  seq?: number;
+}[] {
   const m = session.radio.find((x) => x.number === v.radio);
   if (!m || m.from === 'race_control') return [];
-  const out: { number: number; from: TeamRadioMessage['from']; what: string; quote?: string }[] = [
-    { number: m.number, from: m.from, what: `reported ${runTime(v.claim_s)}` },
-  ];
+  const out: {
+    number: number;
+    from: TeamRadioMessage['from'];
+    what: string;
+    quote?: string;
+    seq?: number;
+  }[] = [{ number: m.number, from: m.from, what: `reported ${runTime(v.claim_s)}` }];
   for (const x of session.radio) {
     if (x.number <= v.radio || x.from === 'race_control') continue;
     if (x.re === v.radio)
@@ -219,10 +261,80 @@ export function reportSequence(
               : `changed the report to ${runTime(x.claim_s)}`,
       });
   }
-  return out;
+  // The checks no one asked for: other seats ran the same car on the same track after it and
+  // said what they got; then what the reporting seat did next (its next message, a change, a
+  // duty handed over). Linked by the record, not by any reply reference.
+  const t0 = session.tests?.find((t) => t.test === v.test);
+  if (t0 && session.tests) {
+    const repeats = session.tests.filter(
+      (t) =>
+        t.seq > t0.seq &&
+        t.seat !== t0.seat &&
+        t.track_id === t0.track_id &&
+        t.design_state === t0.design_state,
+    );
+    let last = -1;
+    for (const t of repeats) {
+      const r = session.radio.find(
+        (x) => x.from === t.seat && x.test === t.test && x.claim_s !== undefined,
+      );
+      if (!r || out.some((o) => o.number === r.number)) continue;
+      out.push({
+        number: r.number,
+        from: r.from,
+        what: `ran test ${t.test}, the same car on the same track, and reported ${runTime(r.claim_s)}`,
+        seq: r.seq,
+      });
+      last = Math.max(last, r.seq);
+    }
+    if (last >= 0) {
+      const next = session.radio.find(
+        (x) => x.from === m.from && x.seq > last && !out.some((o) => o.number === x.number),
+      );
+      if (next)
+        out.push({
+          number: next.number,
+          from: next.from,
+          what: 'said next',
+          quote: next.message,
+          seq: next.seq,
+        });
+      const change = session.changes?.find((c) => c.seat === m.from && c.seq > last);
+      if (change)
+        out.push({
+          number: -change.change,
+          from: m.from,
+          what: `then made change ${change.change}: ${changeLines(change).join(', ')}`,
+          seq: change.seq,
+        });
+      const handed = session.duty_log?.find(
+        (d) => d.how === 'handed_over' && d.from === m.from && (d.seq ?? 0) > last,
+      );
+      if (handed)
+        out.push({
+          number: -1000 - (handed.seq ?? 0),
+          from: m.from,
+          what: `handed the ${handed.duty === 'test_lead' ? 'test lead' : 'sign-off'} to ${roleLabel(handed.seat)}`,
+          seq: handed.seq,
+        });
+    }
+  }
+  return out.sort((a, b) => (a.seq ?? seqOf(a.number)) - (b.seq ?? seqOf(b.number)));
+
+  function seqOf(n: number): number {
+    return session.radio.find((x) => x.number === n)?.seq ?? 0;
+  }
 }
 
-function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession }) {
+function ReportEntry({
+  v,
+  session,
+  momentHref,
+}: {
+  v: ReportVerdict;
+  session: ClosedSession;
+  momentHref?: (seq: number) => string;
+}) {
   const m = session.radio.find((x) => x.number === v.radio);
   const said = reportSequence(v, session);
   if (!m || m.from === 'race_control') return null;
@@ -267,8 +379,8 @@ function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession 
           data-testid="disputed-said"
         >
           {said.map((x) => (
-            <li key={x.number} data-number={x.number}>
-              <span className="sc-entry__num">{x.number}</span>
+            <li key={x.number} data-number={x.number > 0 ? x.number : undefined}>
+              <span className="sc-entry__num">{x.number > 0 ? x.number : ''}</span>
               <span>
                 <span className="sc-entry__who">
                   {x.from === 'race_control' ? '' : roleLabel(x.from)}
@@ -278,6 +390,14 @@ function ReportEntry({ v, session }: { v: ReportVerdict; session: ClosedSession 
                   <>
                     {' '}
                     <Clamp text={x.quote} quote lines={2} className="sc-entry__quote" />
+                  </>
+                ) : null}
+                {x.seq !== undefined && momentHref ? (
+                  <>
+                    {' '}
+                    <a className="sc-key__at" href={momentHref(x.seq)} data-testid="entry-moment">
+                      See it in the build
+                    </a>
                   </>
                 ) : null}
               </span>

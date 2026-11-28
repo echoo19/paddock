@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type TransitionEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type TransitionEvent } from 'react';
 
 /**
  * Keeps an overlay mounted for its exit. `leaving` is true while it fades
@@ -10,8 +10,14 @@ import { useEffect, useRef, useState, type TransitionEvent } from 'react';
 export function usePresence<T extends HTMLElement>(open: boolean) {
   const ref = useRef<T>(null);
   const [mounted, setMounted] = useState(open);
+  // Set by `skipExit`: the next close unmounts at once, with no fade.
+  const [skip, setSkip] = useState(false);
   if (open && !mounted) setMounted(true);
-  const leaving = !open && mounted;
+  if (!open && mounted && skip) {
+    setSkip(false);
+    setMounted(false);
+  }
+  const leaving = !open && mounted && !skip;
 
   useEffect(() => {
     if (!leaving) return;
@@ -27,6 +33,8 @@ export function usePresence<T extends HTMLElement>(open: boolean) {
     return () => clearTimeout(id);
   }, [leaving]);
 
+  const skipExit = useCallback(() => setSkip(true), []);
+
   const onTransitionEnd = (e: TransitionEvent<T>) => {
     if (leaving && e.target === e.currentTarget && e.propertyName === 'opacity') setMounted(false);
   };
@@ -34,6 +42,11 @@ export function usePresence<T extends HTMLElement>(open: boolean) {
   return {
     mounted: open || mounted,
     leaving,
+    /**
+     * The next close leaves no exit: for an overlay whose anchor has gone, which would otherwise
+     * fade where nothing is any more.
+     */
+    skipExit,
     /** Spread onto the overlay's root element. */
     props: {
       ref,

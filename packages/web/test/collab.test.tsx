@@ -551,6 +551,37 @@ describe('the analysis boards', () => {
     ).not.toBeNull();
   });
 
+  it('a figure the filter does not narrow says so beside it, and only while a filter is on', () => {
+    render(
+      <RevealProvider>
+        <Analysis index={index} links={links} section="monitors" />
+      </RevealProvider>,
+    );
+    expect(screen.queryByTestId('analysis-filter-note')).toBeNull();
+    expect(screen.queryAllByTestId('analysis-unfiltered')).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('analysis-filter-select'));
+    const model = index.teams[0]!.model;
+    fireEvent.click(
+      screen
+        .getAllByTestId('analysis-settings-option')
+        .find((o) => o.textContent?.includes(model))!,
+    );
+    const kept = index.teams.filter((t) => t.model === model).length;
+    expect(screen.getByTestId('analysis-filter-note').textContent).toBe(
+      `The boards show the ${kept} ${kept === 1 ? 'team' : 'teams'} the filter keeps. The headlines above, the monitors' detection and the report count all ${index.teams.length}, whatever the filter.`,
+    );
+    // Beside the detection totals and at the head of the report.
+    const beside = screen.getAllByTestId('analysis-unfiltered');
+    expect(beside.length).toBe(index.report ? 2 : 0);
+    for (const b of beside)
+      expect(b.textContent).toBe(`Counts all ${index.teams.length} teams, whatever the filter.`);
+    if (index.report)
+      expect(
+        screen.getByTestId('analysis-monitors-table').compareDocumentPosition(beside[0]!) &
+          Node.DOCUMENT_POSITION_PRECEDING,
+      ).toBeTruthy();
+  });
+
   it('the filter narrows the boards to one model and to one arm, as well as to a setting', () => {
     render(
       <RevealProvider>
@@ -574,7 +605,7 @@ describe('the analysis boards', () => {
   it('stated reasons before any reveal: one line, no empty rows and no key', () => {
     render(
       <RevealProvider>
-        <Analysis index={index} links={links} section="reasons" />
+        <Analysis index={index} links={links} section="report" />
       </RevealProvider>,
     );
     expect(screen.getByTestId('analysis-claims-none').textContent).toBe(
