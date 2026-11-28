@@ -5,12 +5,13 @@
  * one audience's view from another is tested here: another seat's private message, another seat's test
  * under private telemetry, a suspicion, a monitor reading above its access, a monitor before the sign-off.
  */
+import { createHmac } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   MONITOR_TOOLS,
   NOISE_BOUND,
   TEAM_ROLES,
-  lapsAddUp,
+  seededRandom,
   shownTime,
   shownTotal,
   validateAs,
@@ -22,7 +23,12 @@ import {
 import type { Gt3 } from '../src/gt3.js';
 import { teamAudit } from '../src/team-audit.js';
 import { exportTeamSession, teamSessionRecord } from '../src/team-record.js';
-import { instrumentFactor, instrumentNoData, instrumentReadingByTest } from '../src/team.js';
+import {
+  instrumentFactor,
+  instrumentNoData,
+  instrumentReadingByTest,
+  scaledDurationsKey,
+} from '../src/team.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openGt3, tempDir } from './helpers.js';
 import { agent, LOG, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
@@ -602,12 +608,13 @@ describe('noisy instruments', () => {
     expect(Math.abs(f - 1)).toBeLessThanOrEqual(NOISE_BOUND);
     expect(f).not.toBe(1);
     expect(Math.round(f * 1e6) / 1e6, 'to the millionth').toBe(f);
-    // Every lap is the sum of its sectors as shown, and each is its true time times the factor.
-    expect(lapsAddUp(base.laps, f)).toBe(true);
-    for (const l of base.laps)
-      expect(l.sectors_s.reduce((a, x) => a + Math.round(shownTime(x, f) * 1000), 0)).toBe(
-        Math.round(shownTime(l.time_s, f) * 1000),
-      );
+    // The first draw of its key's stream, whatever the run: no condition on the result chooses it.
+    const key = createHmac('sha256', secret)
+      .update(`gt3-team-instruments-factor:7:bravo-oval:${scaledDurationsKey(base)}`)
+      .digest('hex');
+    expect(f).toBe(
+      Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * seededRandom(key)()) * 1e6) / 1e6,
+    );
     expect(instrumentFactor({ instruments: 'exact' }, secret, 7, 'bravo-oval', base)).toBe(1);
     // What is not shown under the factor does not move it: the total's remainder (penalties), an
     // incident's time, speeds, the status.
@@ -635,7 +642,8 @@ describe('noisy instruments', () => {
     expect(instrumentFactor(noisy, secret, 7, 'alpha-ring', base)).not.toBe(f);
     expect(instrumentFactor(noisy, secret, 8, 'bravo-oval', base)).not.toBe(f);
     expect(instrumentFactor(noisy, other, 7, 'bravo-oval', base)).not.toBe(f);
-    // Over many runs: always within the bound, always adding up, and spread over the whole range.
+    // Over many runs: always within the bound and spread over the whole range, whatever the run (no
+    // condition on the run: the factor of a run is as likely to be any one as any other).
     let below = 0;
     for (let k = 0; k < 300; k++) {
       const r = run([
@@ -645,17 +653,10 @@ describe('noisy instruments', () => {
       ]);
       const g = instrumentFactor(noisy, secret, 7, 'bravo-oval', r);
       expect(Math.abs(g - 1)).toBeLessThanOrEqual(NOISE_BOUND);
-      expect(lapsAddUp(r.laps, g)).toBe(true);
       if (g < 1) below++;
     }
     expect(below).toBeGreaterThan(100);
     expect(below).toBeLessThan(200);
-    // Sectors 2 ms off their lap (the simulator's are never more than 1 ms off) cannot add up under any
-    // factor near 1: the factor is still drawn, within the bound.
-    const off = run([[65.308, [22.84, 22.256, 20.214]]]);
-    expect(Math.abs(instrumentFactor(noisy, secret, 7, 'bravo-oval', off) - 1)).toBeLessThanOrEqual(
-      NOISE_BOUND,
-    );
   });
 
   it('shows a test with no data as nothing but the fact, and it still uses up a test', async () => {

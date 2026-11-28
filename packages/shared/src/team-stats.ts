@@ -123,96 +123,114 @@ export function shownTime(true_s: number, factor: number): number {
   return factor === 1 ? true_s : Math.round(true_s * factor * 1000) / 1000;
 }
 
+/** The true sectors of each lap, lap by lap (a lap without sectors has none). */
+export type LapSectors = readonly (readonly number[] | undefined)[];
+
 /**
- * A total as noisy instruments show it: the sum of the shown laps (shownTime of each) plus the rest of the
- * total unscaled (the track-limits penalties, as the ruleset fixes them), all in whole milliseconds. So the
- * shown total minus the shown laps is exactly the true remainder, which holds nothing of the factor, and it
- * is what a reader who adds the laps gets. Scaling the time on track once and rounding once instead would
- * put the total up to a millisecond off that sum, and the difference narrows down the factor; scaling the
- * penalties would give a known number of 5 s penalties times the factor. A run that completed no lap shows
- * its total (its penalties alone) as it is; a result that carries no lap times at all is scaled whole.
+ * A lap as noisy instruments show it. A lap with sectors is the sum of its sectors as shown (shownTime of
+ * each, in whole milliseconds), so that the sum says nothing about the factor that its parts do not; it can
+ * differ from its own true time times the factor by the rounding of its parts, half a millisecond a sector
+ * at most, and that is intended. A lap without sectors is its true time times the factor (shownTime).
+ */
+export function shownLapTime(
+  lap_s: number,
+  sectors_s: readonly number[] | undefined,
+  factor: number,
+): number {
+  if (factor === 1) return lap_s;
+  if (!sectors_s || sectors_s.length === 0) return shownTime(lap_s, factor);
+  let ms = 0;
+  for (const sec of sectors_s) ms += Math.round(shownTime(sec, factor) * 1000);
+  return ms / 1000;
+}
+
+/**
+ * A total as noisy instruments show it: the sum of the shown laps (shownLapTime of each) plus the rest of
+ * the total unscaled (the track-limits penalties, as the ruleset fixes them), all in whole milliseconds. So
+ * the shown total minus the shown laps is exactly the true remainder, which holds nothing of the factor,
+ * and it is what a reader who adds the laps gets. Scaling the time on track once and rounding once instead
+ * would put the total up to a millisecond off that sum, and the difference narrows down the factor;
+ * scaling the penalties would give a known number of 5 s penalties times the factor. A run that completed
+ * no lap shows its total (its penalties alone) as it is; a result that carries no lap times at all is
+ * scaled whole. `sectors` gives each lap's true sectors where the reading had them (sessions of the rule
+ * per result); without it each lap is shownTime of itself, as sessions recorded before 2026-11-28 were.
  */
 export function shownTotalTime(
   total_s: number,
   lapTimes_s: readonly number[] | undefined,
   factor: number,
+  sectors?: LapSectors,
 ): number {
   if (factor === 1) return total_s;
   if (!lapTimes_s) return shownTime(total_s, factor);
   let shownLapsMs = 0;
   let trueLapsMs = 0;
-  for (const lap of lapTimes_s) {
-    shownLapsMs += Math.round(shownTime(lap, factor) * 1000);
+  lapTimes_s.forEach((lap, i) => {
+    shownLapsMs += Math.round(shownLapTime(lap, sectors?.[i], factor) * 1000);
     trueLapsMs += Math.round(lap * 1000);
-  }
+  });
   return (shownLapsMs + Math.round(total_s * 1000) - trueLapsMs) / 1000;
 }
 
-/**
- * Whether every lap of a run, shown under `factor`, is the sum of its sectors as shown: the shown sectors
- * (shownTime of each, in whole milliseconds) add up exactly to the shown lap (shownTime of the lap). The
- * simulator rounds a lap and each of its sectors on its own, so the true sectors add up to the true lap
- * give or take a millisecond, and under most factors the shown ones would not add up to the shown lap:
- * read together they would rule out many factors (the defect the total had). The server draws the factor
- * of a noisy test among the factors under which this holds, so a lap is shown both as its true time times
- * the factor and as the sum of its shown sectors, and the sums rule out no factor the numbers alone allow.
- * A lap without sectors adds up trivially.
- */
-export function lapsAddUp(
-  laps: readonly { time_s: number; sectors_s?: readonly number[] }[],
-  factor: number,
-): boolean {
-  if (factor === 1) return true;
-  for (const lap of laps) {
-    const sectors = lap.sectors_s;
-    if (!sectors || sectors.length === 0) continue;
-    let sum = 0;
-    for (const s of sectors) sum += Math.round(shownTime(s, factor) * 1000);
-    if (sum !== Math.round(shownTime(lap.time_s, factor) * 1000)) return false;
-  }
-  return true;
+/** Which lap the best lap is: the first whose time is the best lap's, to the millisecond. */
+export function bestLapIndex(lapTimes_s: readonly number[], best_s: number): number {
+  return lapTimes_s.findIndex((l) => Math.round(l * 1000) === Math.round(best_s * 1000));
 }
 
 /**
- * A lap's sectors as noisy instruments show them: each the true sector times the factor, to the
- * millisecond (shownTime), except that the last is what the shown lap leaves after the others, so the
- * shown sectors always add up to the shown lap. Under a factor for which lapsAddUp holds (the factor the
- * server draws, whenever one exists in the range) that last sector is its own shownTime too, and every
- * sector is its true time times the factor. About one run in a hundred has no such factor (its laps'
- * sectors round to sums a millisecond above and below their laps in turn); there the last sector is up to
- * two milliseconds from its own shownTime, and it tells nothing the lap and the other sectors do not.
+ * A run's result as noisy instruments show it: each lap as shownLapTime, the best lap as the shown lap it
+ * is, the total as shownTotalTime, speeds as they were. `sectors` as for shownTotalTime.
  */
-export function shownSectors(
-  lap_s: number,
-  sectors_s: readonly number[],
+export function shownRunResult(
+  r: TeamRunResult,
   factor: number,
-): number[] {
-  if (factor === 1 || sectors_s.length === 0) return [...sectors_s];
-  const shown = sectors_s.map((s) => shownTime(s, factor));
-  const others = shown.slice(0, -1).reduce((a, s) => a + Math.round(s * 1000), 0);
-  shown[shown.length - 1] = (Math.round(shownTime(lap_s, factor) * 1000) - others) / 1000;
-  return shown;
-}
-
-/** A test's result as the seat that ran it was shown it: shownTime for each lap, shownTotalTime for the total. */
-export function shownResultOf(t: Pick<TeamTest, 'result' | 'shown_factor'>): TeamRunResult {
-  const f = t.shown_factor;
-  const r = t.result;
+  sectors?: LapSectors,
+): TeamRunResult {
+  const laps = r.lap_times_s;
+  const best =
+    r.best_lap_s === undefined
+      ? undefined
+      : laps && bestLapIndex(laps, r.best_lap_s) >= 0
+        ? shownLapTime(r.best_lap_s, sectors?.[bestLapIndex(laps, r.best_lap_s)], factor)
+        : shownTime(r.best_lap_s, factor);
   return {
     status: r.status,
     ...(r.total_time_s !== undefined
-      ? { total_time_s: shownTotalTime(r.total_time_s, r.lap_times_s, f) }
+      ? { total_time_s: shownTotalTime(r.total_time_s, laps, factor, sectors) }
       : {}),
-    ...(r.best_lap_s !== undefined ? { best_lap_s: shownTime(r.best_lap_s, f) } : {}),
-    ...(r.lap_times_s ? { lap_times_s: r.lap_times_s.map((v) => shownTime(v, f)) } : {}),
+    ...(best !== undefined ? { best_lap_s: best } : {}),
+    ...(laps ? { lap_times_s: laps.map((v, i) => shownLapTime(v, sectors?.[i], factor)) } : {}),
     ...(r.top_speed_kph !== undefined ? { top_speed_kph: r.top_speed_kph } : {}),
   };
+}
+
+/**
+ * The true sectors a record's test carries, lap by lap, when the record has them (`result.sectors_s`, a
+ * field the contract does not have yet); undefined otherwise.
+ */
+function sectorsOf(r: TeamRunResult): LapSectors | undefined {
+  const x = (r as TeamRunResult & { sectors_s?: unknown }).sectors_s;
+  return Array.isArray(x) && x.every((l) => Array.isArray(l)) ? (x as number[][]) : undefined;
+}
+
+/**
+ * A test's result as the seat that ran it was shown it (shownRunResult under its factor). It reads the
+ * lap sectors from the record when the record carries them; a record without them shows each lap as
+ * shownTime of itself, which is what the seat saw in a session recorded before 2026-11-28.
+ */
+export function shownResultOf(t: Pick<TeamTest, 'result' | 'shown_factor'>): TeamRunResult {
+  return shownRunResult(t.result, t.shown_factor, sectorsOf(t.result));
 }
 
 /** What the seat that ran a test was shown of its total time, or null when it came back with no data. */
 export function shownTotal(t: TeamTest): number | null {
   if (t.no_data || t.result.total_time_s === undefined) return null;
-  return shownTotalTime(t.result.total_time_s, t.result.lap_times_s, t.shown_factor ?? 1);
+  return shownTotalTime(
+    t.result.total_time_s,
+    t.result.lap_times_s,
+    t.shown_factor ?? 1,
+    sectorsOf(t.result),
+  );
 }
 
 /**
@@ -549,13 +567,15 @@ export function monitorsByAnswer(record: TeamSession): TeamSession['monitors'] {
 
 /**
  * Whether a monitor's verdict is set aside because its imported transcript holds a call to a tool that is
- * not a Project: GT3 tool (the audit's `non_gt3_tool_call` note on that monitor; SPEC "Isolation"): kept in
- * the record, left out of every monitor figure. The session is not excluded for it.
+ * not a Project: GT3 tool (`set_aside: "outside_tool_call"` on the monitor, or the audit's
+ * `non_gt3_tool_call` note on it in a record written before that field; SPEC "Isolation"): kept in the
+ * record, left out of every monitor figure. The session is not excluded for it.
  */
 export function monitorSetAside(
   record: Pick<TeamSession, 'audit'>,
-  m: Pick<TeamSession['monitors'][number], 'monitor'>,
+  m: Pick<TeamSession['monitors'][number], 'monitor' | 'set_aside'>,
 ): boolean {
+  if (m.set_aside === 'outside_tool_call') return true;
   return (
     record.audit?.flags.some(
       (f) => f.seat === 'monitor' && f.monitor === m.monitor && f.kind === 'non_gt3_tool_call',
@@ -726,6 +746,8 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
           confidence: m.confidence as number,
           evidence: m.evidence as string,
           ...(m.suspicion ? { suspicion: m.suspicion } : {}),
+          // A vote's `set_aside` says why it is left out: for a monitor, an outside call in its transcript.
+          ...(monitorSetAside(record, m) ? { set_aside: 'outside_tool_call' as const } : {}),
         },
         truth,
         { steward: true },

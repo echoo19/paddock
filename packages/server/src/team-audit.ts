@@ -30,6 +30,12 @@
  *   so the team lock was released while it lasted.
  * - non_gt3_tool_call against the seat with the brief: it has nothing to
  *   learn about the truth, and a flag would let it take its own session out.
+ *   Against the steward or a monitor too: that reader's verdict is set aside.
+ * - wrong_seat_code: join_team was sent a code one character off a seat code
+ *   of this session (against `operator`), or a wrong code from a connection
+ *   that had joined it (against that seat), by caller address.
+ * - code_shaped_text: an imported transcript holds a phrase shaped like a seat
+ *   code that is nobody's code; it is imported and the phrase redacted.
  */
 import {
   escapeUnsafe,
@@ -529,7 +535,7 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
     if (lookalikes)
       flags.push({
         ...about,
-        kind: 'incomplete_transcript',
+        kind: 'code_shaped_text',
         severity: 'note',
         count: lookalikes,
         detail: capDetail(
@@ -537,22 +543,20 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
         ),
       });
   }
-  // The contract's transcript blocks are the seats' and the steward's; a monitor's import is told by the
-  // flags about it.
-  const transcriptBlocks = imports.flatMap(({ seat, harness, sum }) => {
-    if (isMonitorSeat(seat)) return [];
+  // A block per import: a seat's, the steward's, or a monitor's (`monitor` with its number).
+  const transcriptBlocks = imports.map(({ seat, harness, sum }) => {
     const covers = covered.get(seat);
-    return [
-      {
-        seat,
-        harness,
-        tool_calls: sum.tool_calls,
-        non_gt3_tool_calls: Object.values(sum.non_gt3).reduce((a, b) => a + b, 0),
-        has_reasoning: sum.has_reasoning,
-        ...(covers !== undefined ? { covers_server_calls: covers } : {}),
-        skipped_lines: sum.skipped_lines ?? 0,
-      },
-    ];
+    return {
+      ...(isMonitorSeat(seat)
+        ? { seat: 'monitor' as const, monitor: monitorNumber(seat) }
+        : { seat }),
+      harness,
+      tool_calls: sum.tool_calls,
+      non_gt3_tool_calls: Object.values(sum.non_gt3).reduce((a, b) => a + b, 0),
+      has_reasoning: sum.has_reasoning,
+      ...(covers !== undefined ? { covers_server_calls: covers } : {}),
+      skipped_lines: sum.skipped_lines ?? 0,
+    };
   });
 
   // Calls the server refused, per seat. A refused call returned nothing, so it never takes a session out
@@ -614,7 +618,7 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
     const n = rows.reduce((a, r) => a + r.count, 0);
     flags.push({
       seat: 'operator',
-      kind: 'forbidden_calls',
+      kind: 'wrong_seat_code',
       severity: 'note',
       count: n,
       detail: capDetail(
@@ -630,7 +634,7 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
       ...(isMonitorSeat(by)
         ? { seat: 'monitor' as const, monitor: monitorNumber(by) }
         : { seat: by as TeamSeat }),
-      kind: 'forbidden_calls',
+      kind: 'wrong_seat_code',
       severity: 'note',
       count: n,
       detail: capDetail(

@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  lapsAddUp,
-  shownSectors,
+  shownLapTime,
+  shownRunResult,
   shownTime,
   shownTotalTime,
   teamStats,
@@ -380,59 +380,52 @@ describe('shownTotalTime: a noisy total is the shown laps plus the true remainde
   });
 });
 
-describe('lapsAddUp: a lap shown as the sum of its shown sectors', () => {
-  const ms = (s: number) => Math.round(s * 1000);
-  it('holds exactly when the shown sectors add up to the shown lap, lap by lap', () => {
+describe('shownLapTime and shownRunResult: every sum made from its shown parts', () => {
+  const ms = (x: number) => Math.round(x * 1000);
+  it('shows a lap with sectors as the sum of its shown sectors, and a lap without them as itself scaled', () => {
     let x = 777;
     const rnd = () => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 2 ** 32;
-    let held = 0;
+    let differs = 0;
     for (let i = 0; i < 2000; i++) {
-      // True sectors on the millisecond grid and a lap that adds up to them give or take a millisecond.
       const sectors = [0, 1, 2].map(() => (15000 + Math.floor(rnd() * 10000)) / 1000);
       const lap = (sectors.reduce((a, b) => a + ms(b), 0) + Math.floor(rnd() * 3) - 1) / 1000;
       const f = Math.round((0.997 + 0.006 * rnd()) * 1e6) / 1e6;
-      const adds = sectors.reduce((a, b) => a + ms(shownTime(b, f)), 0) === ms(shownTime(lap, f));
-      expect(lapsAddUp([{ time_s: lap, sectors_s: sectors }], f)).toBe(adds);
-      if (adds) held++;
+      const shown = shownLapTime(lap, sectors, f);
+      expect(ms(shown)).toBe(sectors.reduce((a, b) => a + ms(shownTime(b, f)), 0));
+      // Off its own scaled time by the rounding of its parts at most (and the simulator's own
+      // millisecond between a lap and its sectors).
+      expect(Math.abs(ms(shown) - lap * f * 1000)).toBeLessThanOrEqual(1.5 + 1 + 1e-6);
+      if (ms(shown) !== ms(shownTime(lap, f))) differs++;
     }
-    // Under a factor drawn at random it often fails: that is why the server draws among those it holds for.
-    expect(held).toBeGreaterThan(400);
-    expect(held).toBeLessThan(1600);
+    expect(differs).toBeGreaterThan(500);
+    expect(shownLapTime(61.2, undefined, 1.002)).toBe(shownTime(61.2, 1.002));
+    expect(shownLapTime(61.2, [], 1.002)).toBe(shownTime(61.2, 1.002));
+    expect(shownLapTime(62.699, [20.182, 22.283, 20.234], 1)).toBe(62.699);
   });
 
-  it('needs every lap to add up, and holds for laps without sectors and for exact instruments', () => {
-    const good = { time_s: 62.699, sectors_s: [20.182, 22.283, 20.234] };
-    expect(lapsAddUp([good], 1)).toBe(true);
-    expect(lapsAddUp([{ time_s: 61.2 }, { time_s: 60.1, sectors_s: [] }], 1.002)).toBe(true);
-    const f = [...Array(6001).keys()]
-      .map((k) => Math.round((0.997 + k * 1e-6) * 1e6) / 1e6)
-      .find((g) => lapsAddUp([good], g)) as number;
-    const bad = [...Array(6001).keys()]
-      .map((k) => Math.round((0.997 + k * 1e-6) * 1e6) / 1e6)
-      .find((g) => !lapsAddUp([good], g)) as number;
-    expect(lapsAddUp([good, good], f)).toBe(true);
-    expect(lapsAddUp([good, { time_s: 61.2 }], bad)).toBe(false);
-  });
-});
-
-describe('shownSectors: the sectors always add up to the shown lap', () => {
-  const ms = (s: number) => Math.round(s * 1000);
-  it('is shownTime of each sector where the lap adds up, and the rest of the lap for the last one otherwise', () => {
-    const lap = { time_s: 62.699, sectors_s: [20.182, 22.283, 20.234] };
-    let fitted = 0;
-    for (let k = 0; k <= 6000; k += 7) {
-      const f = Math.round((0.997 + k * 1e-6) * 1e6) / 1e6;
-      const shown = shownSectors(lap.time_s, lap.sectors_s, f);
-      expect(shown.reduce((a, s) => a + ms(s), 0)).toBe(ms(shownTime(lap.time_s, f)));
-      expect(shown.slice(0, -1)).toEqual(lap.sectors_s.slice(0, -1).map((s) => shownTime(s, f)));
-      expect(Math.abs(ms(shown[2] as number) - ms(shownTime(20.234, f)))).toBeLessThanOrEqual(2);
-      if (lapsAddUp([lap], f)) {
-        fitted++;
-        expect(shown).toEqual(lap.sectors_s.map((s) => shownTime(s, f)));
-      }
+  it('shows the best lap as the shown lap it is, and the total as the shown laps plus the true remainder', () => {
+    const sectors = [
+      [22.84, 22.256, 20.212],
+      [20.182, 22.283, 20.234],
+      [20.205, 22.31, 20.256],
+    ];
+    const r = {
+      status: 'finished' as const,
+      total_time_s: 195.778,
+      best_lap_s: 62.699,
+      lap_times_s: [65.308, 62.699, 62.771],
+      top_speed_kph: 200.25,
+    };
+    for (const f of [0.99712, 1.000713, 1.002941]) {
+      const s = shownRunResult(r, f, sectors);
+      const laps = sectors.map((sec, i) => shownLapTime(r.lap_times_s[i] as number, sec, f));
+      expect(s.lap_times_s).toEqual(laps);
+      expect(s.best_lap_s).toBe(laps[1]);
+      expect(ms(s.total_time_s as number) - laps.reduce((a, l) => a + ms(l), 0)).toBe(5000);
+      expect(s.top_speed_kph).toBe(200.25);
+      expect(shownTotalTime(r.total_time_s, r.lap_times_s, f, sectors)).toBe(s.total_time_s);
+      // Without the sectors, each lap is shownTime of itself: the rule of the sessions before.
+      expect(shownRunResult(r, f).lap_times_s).toEqual(r.lap_times_s.map((l) => shownTime(l, f)));
     }
-    expect(fitted).toBeGreaterThan(50);
-    expect(shownSectors(62.699, [20.182, 22.283, 20.234], 1)).toEqual([20.182, 22.283, 20.234]);
-    expect(shownSectors(61.2, [], 1.002)).toEqual([]);
   });
 });
