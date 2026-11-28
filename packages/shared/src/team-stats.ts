@@ -754,6 +754,7 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
       instruments: record.config.instruments,
       duties: record.config.duties,
       objective: record.config.objective,
+      handbook_from: record.config.handbook_from ?? null,
     },
     progress: record.progress?.share ?? null,
     teamwork: teamwork(record),

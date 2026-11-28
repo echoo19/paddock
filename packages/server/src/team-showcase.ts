@@ -10,6 +10,9 @@
  * by the web package; the CLI copies it next to `data/`.
  */
 import {
+  publicOf,
+  teamLeads,
+  whereToStart,
   type RaceDetail,
   type Replay,
   type Showcase,
@@ -454,6 +457,16 @@ export async function buildShowcase(
       run_id: race.race.id,
     },
     teams: rows,
+    // Where to start: by rule from each team's public record only (the radio, the changes, which tests
+    // were run), over the bundle's teams in its order; the same whether or not a team was sabotaged.
+    where_to_start: whereToStart(
+      rows.map((row) => ({
+        session_id: row.session_id,
+        leads: teamLeads(
+          publicOf(shown.find((r) => r.session_id === row.session_id) as TeamSession),
+        ),
+      })),
+    ),
     tracks: [...tracks].sort().map((id) => {
       const lt = p.tracks.get(id, { heldOut: true });
       return { track_id: id, name: lt?.summary.name ?? id, geometry: trackFile(id) };
