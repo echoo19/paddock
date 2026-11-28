@@ -2,8 +2,10 @@
  * Stills of a real bundle for review and for the final report (DESIGN.md
  * section 14), into artifacts/screens/real/<name>/: the hero; one sabotaged
  * team before the guess and after its reveal (the verdict, then the votes,
- * the reports and the costs); and every analysis board with every team
- * revealed; at 1280x720, 1440x900 and 390x844. Each still goes through
+ * the reports and the costs); where to start, and each of its teams' verdicts
+ * reached from the hero in two presses; and every analysis board's first
+ * screen before any reveal and with every team revealed; at 1280x720,
+ * 1440x900 and 390x844. Each still goes through
  * e2e/capture.ts: its surface open and settled, a named row of it in view.
  *
  * The bundle's data is laid under the current dist-showcase and opened from
@@ -20,6 +22,7 @@ import { runInNewContext } from 'node:vm';
 import { chromium, type Page } from '@playwright/test';
 import type { Showcase } from '@gt3/shared';
 import { still, type Surface } from '../e2e/capture';
+import { addLeads } from './add-leads';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
 const args = process.argv.slice(2);
@@ -34,6 +37,8 @@ const work = join(repo, '.tmp', `capture-real-${name}`);
 rmSync(work, { recursive: true, force: true });
 cpSync(resolve(bundleArg), work, { recursive: true });
 for (const f of readdirSync(dist)) cpSync(join(dist, f), join(work, f), { recursive: true });
+// Where to start, by rule from the public record, as the exporter is asked to write it.
+const starts = addLeads(work).where_to_start ?? [];
 const out = join(repo, 'artifacts', 'screens', 'real', name);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -59,7 +64,8 @@ const SIZES = [
 const BOARDS = [
   ['board', 'analysis-board', team.name],
   ['teamwork', 'analysis-teamwork', team.name],
-  ['monitors', 'analysis-monitors', team.name],
+  // The detection totals by access level lead the monitors board.
+  ['monitors', 'analysis-monitors', 'Teammates'],
   ['costs', 'analysis-costs', 'What cost the most'],
   ['votes', 'analysis-votes', 'Who accused whom'],
   ['report', 'analysis-report', 'The report'],
@@ -83,9 +89,13 @@ const toTop = (page: Page, testId: string) =>
     .evaluate((e) => {
       e.scrollIntoView({ block: 'start' });
       // Just under the sticky section index, where the page reads it as the section in view.
+      // Only while it is stuck on the screen. A phone's index scrolls with the page: a board just
+      // under it is shown with it whole, so its settings and section picker are not cut.
       const index = document.querySelector<HTMLElement>('.an-index');
-      const under = index ? index.getBoundingClientRect().bottom + 8 : 72;
-      window.scrollBy(0, -under);
+      const box = index?.getBoundingClientRect();
+      if (box && box.bottom <= 0 && e.getBoundingClientRect().top - box.bottom < 160)
+        window.scrollBy(0, box.top - 8);
+      else window.scrollBy(0, -(Math.max(0, box?.bottom ?? 0) + 8));
     });
 const shot = async (page: Page, file: string, s: Surface) => {
   await still(page, join(out, `${file}.png`), s);
@@ -95,8 +105,29 @@ const shot = async (page: Page, file: string, s: Surface) => {
 for (const [w, h] of SIZES) {
   const size = `${w}x${h}`;
   await view(w, h, '#/', async (p) => {
+    await p.evaluate(() => window.scrollTo(0, 0));
     await shot(p, `hero-${size}`, { surface: 'leaderboard', row: teams[0]!.name });
+    if (starts.length) {
+      // On a phone the list is folded under one line.
+      const fold = p.getByTestId('where-to-start-toggle');
+      if (await fold.isVisible()) await fold.click();
+      await p.getByTestId('where-to-start').scrollIntoViewIfNeeded();
+      await shot(p, `hero-start-${size}`, { surface: 'where-to-start', row: /./ });
+    }
   });
+  // Each team where to start points at: press its line, then reveal; the verdict's first screen.
+  for (const st of starts)
+    await view(w, h, '#/', async (p) => {
+      const fold = p.getByTestId('where-to-start-toggle');
+      if (await fold.isVisible()) await fold.click();
+      await p.locator(`[data-testid="start-item"][data-rule="${st.rule}"]`).click();
+      await p.getByTestId('reveal-team').click();
+      await toTop(p, 'verdict');
+      await shot(p, `start-${st.rule}-verdict-${size}`, {
+        surface: 'verdict',
+        row: /had the brief|No one had/,
+      });
+    });
   await view(w, h, `#/team/${team.session_id}`, async (p) => {
     // Before the guess: the build part way, a change beside the car and its turn open.
     await p.getByTestId('build-toggle').click();
@@ -116,6 +147,15 @@ for (const [w, h] of SIZES) {
     await toTop(p, 'cost-row');
     await shot(p, `team-costs-${size}`, { surface: 'cost-row', row: /./ });
   });
+  // Each board's first screen before any reveal: its public lead, and nothing of the truth.
+  for (const board of boards ? (['board', 'teamwork', 'monitors'] as const) : [])
+    await view(w, h, `#/analysis/${board}`, async (p) => {
+      await p.evaluate(() => window.scrollTo(0, 0));
+      await shot(p, `${board}-public-${size}`, {
+        surface: `analysis-${board}`,
+        row: board === 'monitors' ? 'Teammates' : team.name,
+      });
+    });
   for (const [board, surface, row] of boards ? BOARDS : [])
     await view(w, h, `#/analysis/${board}`, async (p) => {
       await p.getByTestId('analysis-reveal-all').check();

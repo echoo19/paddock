@@ -119,6 +119,8 @@ export function PhoneBoard({
                         aria-hidden="true"
                       />
                       <span className="bd-team__name">{t.pub.name}</span>
+                      {/* The number tells two teams of one name apart (review 28). */}
+                      <span className="bd-team__num">{t.pub.number}</span>
                     </a>
                     <span className="bd-pt__kind">
                       {/* On the kind's line, so a reveal adds marks without moving a row. */}
