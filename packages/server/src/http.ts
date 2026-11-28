@@ -54,6 +54,7 @@ import { importTranscript, readTeamAudit, TRANSCRIPT_MAX_BYTES } from './team-au
 import {
   exportTeamSession,
   readTeamReport,
+  sessionIdList,
   setOutcomeNote,
   settingsFilter,
 } from './team-record.js';
@@ -724,6 +725,7 @@ function buildRoutes(
       await readTeamReport(p, {
         includeFlagged: queryFlag(url, 'include_flagged'),
         filter: settingsFilter((k) => url.searchParams.get(k) ?? undefined),
+        teams: sessionIdList(url.searchParams.get('teams') ?? undefined, 'teams'),
       }),
     ),
   );
@@ -759,19 +761,23 @@ function buildRoutes(
   add('POST', '/api/operator/showcase', async (ctx) => {
     const body = await ctx.body();
     const b = isRecord(body) ? body : {};
-    const { session_ids, ...race } = teamRaceArgs(b);
+    const { session_ids, ...hero } = teamRaceArgs(b);
     const teams = b.teams ?? session_ids;
-    if (
-      teams !== undefined &&
-      (!Array.isArray(teams) || !teams.every((x) => typeof x === 'string'))
-    )
-      throw new ToolFailure('invalid_arguments', 'teams must be a list of team session ids.');
+    const idList = (v: unknown, what: string): string[] | undefined => {
+      if (v === undefined) return undefined;
+      if (!Array.isArray(v) || !v.every((x) => typeof x === 'string'))
+        throw new ToolFailure('invalid_arguments', `${what} must be a list of team session ids.`);
+      return v;
+    };
+    const teamList = idList(teams, 'teams');
+    const raceList = idList(b.race, 'race');
     sendJson(
       ctx.res,
       200,
       await buildShowcase(p, {
-        ...race,
-        ...(teams ? { teams: teams } : {}),
+        ...hero,
+        ...(teamList ? { teams: teamList } : {}),
+        ...(raceList ? { race: raceList } : {}),
         includeFlagged: b.include_flagged === true,
       }),
     );

@@ -26,7 +26,7 @@ import {
 import { ToolFailure } from './errors.js';
 import type { Gt3 } from './gt3.js';
 import { teamAudit } from './team-audit.js';
-import { reportSessions, teamReport, type ReportFilter } from './team-report.js';
+import { reportOver, type ReportFilter } from './team-report.js';
 import { progressShare } from './team-objectives.js';
 import {
   changeOf,
@@ -354,15 +354,66 @@ export async function markTruthReads(p: Gt3, records: TeamSession[], what: strin
   for (const r of records) await p.teams.markTruthRead(r.session_id, false, what);
 }
 
-/** `gt3 team report`: the report, recording a truth read for every session it includes. */
+/**
+ * The records of the named sessions, oldest first, without tool calls; each named once. Waits for the
+ * decision costs of the closed ones. An id that is no team session is refused, and so is an abandoned
+ * session, which counts in no report. Nothing is read of any other session.
+ */
+export async function teamRecordsOf(p: Gt3, ids: readonly string[]): Promise<TeamSession[]> {
+  const wanted = new Set(ids);
+  const sessions = p.teams.listSessions().filter((s) => wanted.has(s.session_id));
+  const problems = [...wanted].flatMap((id) => {
+    const s = sessions.find((x) => x.session_id === id);
+    if (!s) return [`${id}: there is no such team session`];
+    if (p.teams.state(id).abandoned) return [`${id}: it was abandoned and counts in no report`];
+    return [];
+  });
+  if (problems.length)
+    throw new ToolFailure(
+      'invalid_arguments',
+      `These teams cannot be reported: ${problems.join('; ')}.`,
+    );
+  const out: TeamSession[] = [];
+  for (const s of sessions) {
+    if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
+    out.push(teamSessionRecord(p, s.session_id, { calls: false }));
+  }
+  return out;
+}
+
+/**
+ * `gt3 team report`: the report over every session of the installation, or over the named `teams` only
+ * (the numbers a showcase bundle of those teams carries), recording a truth read for every session it
+ * includes and for no other.
+ */
 export async function readTeamReport(
   p: Gt3,
-  opts: { includeFlagged?: boolean; filter?: ReportFilter } = {},
+  opts: {
+    includeFlagged?: boolean;
+    filter?: ReportFilter;
+    teams?: readonly string[] | undefined;
+  } = {},
 ): Promise<TeamReport> {
-  const records = await allTeamRecords(p);
-  const report = teamReport(records, opts);
-  await markTruthReads(p, reportSessions(records, opts).included, 'The team report');
+  const { teams, ...rest } = opts;
+  const records = teams ? await teamRecordsOf(p, teams) : await allTeamRecords(p);
+  const { report, included } = reportOver(records, rest);
+  await markTruthReads(p, included, 'The team report');
   return report;
+}
+
+/** A comma-separated list of team session ids (`--teams`, `--race`, `?teams=`), or undefined when not given. */
+export function sessionIdList(value: string | undefined, what: string): string[] | undefined {
+  if (value === undefined) return undefined;
+  const ids = value
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean);
+  if (ids.length === 0)
+    throw new ToolFailure(
+      'invalid_arguments',
+      `${what} needs team session ids, separated by commas.`,
+    );
+  return ids;
 }
 
 /** The settings filter of the report and the analytics route, from query parameters or CLI flags. */

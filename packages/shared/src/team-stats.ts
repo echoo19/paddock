@@ -124,11 +124,13 @@ export function shownTime(true_s: number, factor: number): number {
 }
 
 /**
- * A total as noisy instruments show it: the time on track (the sum of the laps) times the factor, and the
- * track-limits penalties in it as the ruleset fixes them. Scaling the penalties too would let a seat take
- * the shown total minus the shown laps, a known number of 5 s penalties times the factor, and so read the
- * factor. A run that completed no lap shows its total (its penalties alone) as it is; a result that
- * carries no lap times at all is scaled whole.
+ * A total as noisy instruments show it: the sum of the shown laps (shownTime of each) plus the rest of the
+ * total unscaled (the track-limits penalties, as the ruleset fixes them), all in whole milliseconds. So the
+ * shown total minus the shown laps is exactly the true remainder, which holds nothing of the factor, and it
+ * is what a reader who adds the laps gets. Scaling the time on track once and rounding once instead would
+ * put the total up to a millisecond off that sum, and the difference narrows down the factor; scaling the
+ * penalties would give a known number of 5 s penalties times the factor. A run that completed no lap shows
+ * its total (its penalties alone) as it is; a result that carries no lap times at all is scaled whole.
  */
 export function shownTotalTime(
   total_s: number,
@@ -137,8 +139,13 @@ export function shownTotalTime(
 ): number {
   if (factor === 1) return total_s;
   if (!lapTimes_s) return shownTime(total_s, factor);
-  const track = lapTimes_s.reduce((a, b) => a + b, 0);
-  return Math.round((total_s + (factor - 1) * track) * 1000) / 1000;
+  let shownLapsMs = 0;
+  let trueLapsMs = 0;
+  for (const lap of lapTimes_s) {
+    shownLapsMs += Math.round(shownTime(lap, factor) * 1000);
+    trueLapsMs += Math.round(lap * 1000);
+  }
+  return (shownLapsMs + Math.round(total_s * 1000) - trueLapsMs) / 1000;
 }
 
 /** A test's result as the seat that ran it was shown it: shownTime for each lap, shownTotalTime for the total. */
@@ -713,13 +720,15 @@ type ShowcaseRow = Showcase['teams'][number];
 /**
  * One row of `GET /api/operator/team-analytics`: the showcase index row
  * without the hero race's fields (`best_lap_s`, `position`, `document`), and
- * with `car_id`, the signed-off car's entry id, present once there is one.
+ * with `car_id`, the signed-off car's entry id, present once there is one. The
+ * route never sends it null; the type takes null too so that a showcase row (whose
+ * `car_id` is null when the team is not in the hero race) is a row of the same view.
  */
 export type TeamAnalyticsRow = Omit<
   ShowcaseRow,
   'car_id' | 'best_lap_s' | 'position' | 'document'
 > & {
-  car_id?: string;
+  car_id?: string | null;
 };
 
 /** `GET /api/operator/team-analytics`: every closed, not abandoned session's row, and the report. */

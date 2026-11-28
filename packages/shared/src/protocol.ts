@@ -1,7 +1,8 @@
 /**
  * The GT3 Standard v1 benchmark protocol (SPEC.md, "Benchmark design").
- * Every constant the server, the CLI, and `gt3 bench` need lives here so a
- * protocol change is one edit and one version bump.
+ * Every constant the server and the CLI need lives here so a protocol change
+ * is one edit and one version bump. (`gt3 bench` was never built; SPEC, "What
+ * earlier directions left behind".)
  *
  * Public tracks are not listed here: they are every file in `tracks/`, sorted
  * by track id. Held-out tracks are `generateTrack(seed)` for each seed below.

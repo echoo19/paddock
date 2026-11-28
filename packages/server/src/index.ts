@@ -128,6 +128,8 @@ export {
   exportTeamSession,
   markTruthReads,
   readTeamReport,
+  teamRecordsOf,
+  sessionIdList,
   setOutcomeNote,
   settingsFilter,
 } from './team-record.js';
@@ -142,6 +144,7 @@ export { parseTranscript, gt3ToolOf } from './team-transcripts.js';
 export type { ParsedTranscript, TranscriptCall, TranscriptHarness } from './team-transcripts.js';
 export {
   teamReport,
+  reportOver,
   formatTeamReport,
   headlines,
   saboteurCost,
@@ -164,6 +167,8 @@ export {
   showcaseFileText,
   ghostsOf,
   DEFAULT_TEAM_RACE,
+  SHOWCASE_MAX_TEAMS,
+  HERO_MAX_CARS,
 } from './team-showcase.js';
 export type { ShowcaseBundle, ShowcaseFile, TeamRaceArgs } from './team-showcase.js';
 export { TeamEngine, teamRunId } from './team.js';
