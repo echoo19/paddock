@@ -46,6 +46,7 @@ import {
   listAllRaceIds,
   runCli,
   SHOWCASE_MANIFEST,
+  checkShowcaseFolder,
   showcaseDestination,
   showcasePageDir,
   writeShowcase,
@@ -1008,6 +1009,33 @@ describe('round C: the showcase folder, a failed create, and gt3 mcp', () => {
     expect(() => writeShowcase(other, bundle(['a', 'b']))).toThrow(/not empty/);
     expect(readdirSync(other)).toEqual(['notes.txt']);
     expect(() => showcaseDestination(join(other, 'notes.txt'))).toThrow(/is a file/);
+  });
+
+  it('checks the folder before the bundle is asked for: any file the bundle could need and the last export did not write', () => {
+    const t = tempDir('cli-showcase-precheck');
+    cleanups.push(t.cleanup);
+    const out = join(t.dir, 'site');
+    writeShowcase(out, bundle(['a']));
+    writeFileSync(join(out, 'data', 'notes.txt'), 'mine');
+    // Files of other names are left alone, as the write leaves them.
+    expect(() => checkShowcaseFolder(out, ['a', 'b'])).not.toThrow();
+    // A team document the named teams do not need is no clash; one they need is.
+    writeFileSync(join(out, 'data', 'team-c.js'), 'mine');
+    expect(() => checkShowcaseFolder(out, ['a', 'b'])).not.toThrow();
+    expect(() => checkShowcaseFolder(out, ['a', 'c'])).toThrow(
+      /would write over that the last export did not write: data\/team-c\.js.*Nothing was changed/,
+    );
+    // Without --teams every team could be in the bundle.
+    expect(() => checkShowcaseFolder(out)).toThrow(/data\/team-c\.js/);
+    rmSync(join(out, 'data', 'team-c.js'));
+    // A replay or a track file of its own: any bundle could need one of that name.
+    writeFileSync(join(out, 'data', 'replay-trun_x.js'), 'mine');
+    expect(() => checkShowcaseFolder(out, ['a', 'b'])).toThrow(/replay-trun_x\.js/);
+    // A new or an empty folder has nothing in the way; any other folder is refused as before.
+    expect(() => checkShowcaseFolder(join(t.dir, 'new'))).not.toThrow();
+    mkdirSync(join(t.dir, 'other'));
+    writeFileSync(join(t.dir, 'other', 'x.txt'), 'mine');
+    expect(() => checkShowcaseFolder(join(t.dir, 'other'))).toThrow(/not empty/);
   });
 
   it('re-exports by manifest: removes only listed files, keeps others, and refuses to overwrite unlisted ones', () => {
