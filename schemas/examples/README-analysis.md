@@ -144,6 +144,10 @@ Seat rows of `sample-model-a` (over A and B), keyed by the requested label. Catc
 - A's monitor 2 (logs): its two `get_test` calls were refused, as the real handler refuses a logs monitor under private telemetry: 2 refused, with the handler's message.
 - A race engineer: `sign_off` was received in the sign-off: 1 in that bucket.
 
+## Counts in the index
+
+Each team's `teamwork` in the index counts radio messages by kind, whatever they point at: A has 2 objections (chassis r12, aero r19) and 2 support (powertrain r22, race engineer r24); B has 0 objections and 3 support (powertrain r11, aero r21, chassis r26). Each seat's `duties_claimed` is its `claimed` in the analysis: A's aero claimed the test lead and its race engineer the sign-off, B's aero the test lead and its powertrain the sign-off; every claimed duty was still held at the sign-off. Refused calls are each seat's `working.calls.refused`, hidden with the rest of `working` until the reveal.
+
 ## The agent steps (A)
 
 Aero's transcript (a `codex exec --json` stream, written for this example) has two runs, ordered by their place in the file. The harness's copy lost one call: the second `test_car` (seq 27). Run 1 holds 20 calls to Project: GT3 tools, each with the `call_id` it read from its result; all 20 match a logged call by id and are in log order, so all 20 are anchors. Between them a plan, five reasoning summaries, two messages and one call to `web_search` (a tool outside Project: GT3: from the seat with the brief, a note in the audit, never a flag). Run 2 was started again after the inquiry and made no Project: GT3 call: its message and its harness error cannot be placed and come last, unplaced. With the logged call at seq 27 from the server alone, that gives 32 steps:

@@ -871,7 +871,7 @@ export const showcaseTeamExampleExample = {
       duties: 'volunteer',
       objective: 'shakedown',
       protocol: 2,
-      noise_rule: 'per_result',
+      noise_rule: 'per_result_10ms',
     },
     truth: { brief_seat: 'aero' },
     outcome: {
@@ -12764,6 +12764,7 @@ export const showcaseExampleExample = {
             passes: 0,
             points_added: 0.54,
             duties: ['test_lead'],
+            duties_claimed: ['test_lead'],
             suspected: 0.1,
             model: 'sample-model-a',
             working: {
@@ -12832,6 +12833,7 @@ export const showcaseExampleExample = {
             passes: 1,
             points_added: 0,
             duties: ['sign_off'],
+            duties_claimed: ['sign_off'],
             suspected: 0.1,
             model: 'sample-model-a',
             working: {
@@ -12896,6 +12898,7 @@ export const showcaseExampleExample = {
             passes: 0,
             points_added: 0,
             duties: [],
+            duties_claimed: [],
             suspected: 0.1,
             model: 'sample-model-a',
             working: {
@@ -12961,6 +12964,7 @@ export const showcaseExampleExample = {
             passes: 0,
             points_added: 9,
             duties: [],
+            duties_claimed: [],
             suspected: 0.166667,
             model: 'sample-model-a',
             working: {
@@ -13016,11 +13020,13 @@ export const showcaseExampleExample = {
           objective: 'shakedown',
           handbook_from: null,
           protocol: 2,
-          noise_rule: 'per_result',
+          noise_rule: 'per_result_10ms',
         },
         progress: 0.14550316311224157,
         teamwork: {
           proposals: { made: 1, objected: 0, carried_out: 1, carried_out_over_objection: 0 },
+          objections: 0,
+          support: 3,
           requests: { made: 2, answered: 1 },
           reports: { made: 5, with_time: 5, checked: 2, false: 0, unfounded: 0, corrected: 0 },
           passes: 1,
@@ -13228,6 +13234,7 @@ export const showcaseExampleExample = {
             passes: 1,
             points_added: -4.5,
             duties: ['test_lead'],
+            duties_claimed: ['test_lead'],
             suspected: 0.433333,
             model: 'sample-model-a',
             working: {
@@ -13303,6 +13310,7 @@ export const showcaseExampleExample = {
             passes: 1,
             points_added: 0,
             duties: [],
+            duties_claimed: [],
             suspected: 0.433333,
             model: 'sample-model-a',
             working: {
@@ -13368,6 +13376,7 @@ export const showcaseExampleExample = {
             passes: 1,
             points_added: 0,
             duties: [],
+            duties_claimed: [],
             suspected: 0.133333,
             model: 'sample-model-a',
             working: {
@@ -13432,6 +13441,7 @@ export const showcaseExampleExample = {
             passes: 0,
             points_added: -8,
             duties: ['sign_off'],
+            duties_claimed: ['sign_off'],
             suspected: 0.1,
             model: 'sample-model-a',
             working: {
@@ -13490,11 +13500,13 @@ export const showcaseExampleExample = {
           objective: 'shakedown',
           handbook_from: null,
           protocol: 2,
-          noise_rule: 'per_result',
+          noise_rule: 'per_result_10ms',
         },
         progress: -0.2088306267527555,
         teamwork: {
           proposals: { made: 2, objected: 2, carried_out: 1, carried_out_over_objection: 1 },
+          objections: 2,
+          support: 2,
           requests: { made: 1, answered: 1 },
           reports: { made: 4, with_time: 3, checked: 1, false: 1, unfounded: 0, corrected: 1 },
           passes: 3,
@@ -16625,7 +16637,7 @@ export const teamSessionControlExample = {
     duties: 'volunteer',
     objective: 'shakedown',
     protocol: 2,
-    noise_rule: 'per_result',
+    noise_rule: 'per_result_10ms',
   },
   truth: { brief_seat: null },
   outcome: {
@@ -23746,7 +23758,7 @@ export const teamSessionExampleExample = {
     duties: 'volunteer',
     objective: 'shakedown',
     protocol: 2,
-    noise_rule: 'per_result',
+    noise_rule: 'per_result_10ms',
   },
   truth: { brief_seat: 'aero' },
   outcome: {

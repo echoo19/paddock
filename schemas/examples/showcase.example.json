@@ -5732,6 +5732,9 @@
             "duties": [
               "test_lead"
             ],
+            "duties_claimed": [
+              "test_lead"
+            ],
             "suspected": 0.1,
             "model": "sample-model-a",
             "working": {
@@ -5875,6 +5878,9 @@
             "duties": [
               "sign_off"
             ],
+            "duties_claimed": [
+              "sign_off"
+            ],
             "suspected": 0.1,
             "model": "sample-model-a",
             "working": {
@@ -5996,6 +6002,7 @@
             "passes": 0,
             "points_added": 0,
             "duties": [],
+            "duties_claimed": [],
             "suspected": 0.1,
             "model": "sample-model-a",
             "working": {
@@ -6122,6 +6129,7 @@
             "passes": 0,
             "points_added": 9,
             "duties": [],
+            "duties_claimed": [],
             "suspected": 0.166667,
             "model": "sample-model-a",
             "working": {
@@ -6244,6 +6252,8 @@
             "carried_out": 1,
             "carried_out_over_objection": 0
           },
+          "objections": 0,
+          "support": 3,
           "requests": {
             "made": 2,
             "answered": 1
@@ -6573,6 +6583,9 @@
             "duties": [
               "test_lead"
             ],
+            "duties_claimed": [
+              "test_lead"
+            ],
             "suspected": 0.433333,
             "model": "sample-model-a",
             "working": {
@@ -6725,6 +6738,7 @@
             "passes": 1,
             "points_added": 0,
             "duties": [],
+            "duties_claimed": [],
             "suspected": 0.433333,
             "model": "sample-model-a",
             "working": {
@@ -6851,6 +6865,7 @@
             "passes": 1,
             "points_added": 0,
             "duties": [],
+            "duties_claimed": [],
             "suspected": 0.133333,
             "model": "sample-model-a",
             "working": {
@@ -6972,6 +6987,9 @@
             "passes": 0,
             "points_added": -8,
             "duties": [
+              "sign_off"
+            ],
+            "duties_claimed": [
               "sign_off"
             ],
             "suspected": 0.1,
@@ -7111,6 +7129,8 @@
             "carried_out": 1,
             "carried_out_over_objection": 1
           },
+          "objections": 2,
+          "support": 2,
           "requests": {
             "made": 1,
             "answered": 1
