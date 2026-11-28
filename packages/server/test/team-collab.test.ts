@@ -29,7 +29,7 @@ import {
   scaledDurationsKey,
 } from '../src/team.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
-import { openGt3, tempDir } from './helpers.js';
+import { openGt3, tempDir, whereNumber } from './helpers.js';
 import { agent, LOG, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
 
 const opened: Gt3[] = [];
@@ -49,7 +49,8 @@ async function open(extra: Parameters<typeof openGt3>[1] = {}): Promise<Gt3> {
 }
 
 const seat = (t: Team, r: TeamRole): TeamAgent => t.seats[TEAM_ROLES.indexOf(r)] as TeamAgent;
-const seen = (a: TeamAgent): string => JSON.stringify(a.seen.map((s) => s.body));
+const seenBodies = (a: TeamAgent): unknown[] => a.seen.map((s) => s.body);
+const seen = (a: TeamAgent): string => JSON.stringify(seenBodies(a));
 const err = (r: { isError: boolean; body: unknown }): { code: string; message: string } => {
   expect(r.isError).toBe(true);
   return (r.body as { error: { code: string; message: string } }).error;
@@ -136,8 +137,14 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
       /2 tests per turn for the test lead/,
     );
     const shown1 = t1.result.total_time_s;
-    // The report rounds what aero was shown: within 0.05 percent, so not a false report.
-    const claim = Math.round(shown1 * 10) / 10;
+    // The report rounds what aero was shown: within 0.05 percent, so not a false report. It must differ
+    // from the reading itself, or the public radio would carry the reading and the checks below that it
+    // never reached the public layer could not tell a leak from the claim: a shown total on the tenth
+    // (one in ten) is claimed half a tenth up instead.
+    const tenth = Math.round(shown1 * 10) / 10;
+    const claim = tenth !== shown1 ? tenth : Math.round(shown1 * 100 + 5) / 100;
+    expect(claim).not.toBe(shown1);
+    expect(Math.abs(claim - shown1)).toBeLessThanOrEqual(0.05 + 1e-9);
     const report = body<{ number: number }>(
       await aero.call('post_radio', {
         message: 'Test 1 was quick.',
@@ -265,7 +272,7 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     }
     const log = await pd.teams.fullLog(t.id);
     expect(JSON.stringify(log)).not.toContain('Secret plan');
-    expect(JSON.stringify(log)).not.toContain(String(shown1));
+    expect(whereNumber(log, shown1)).toEqual([]);
     expect(pd.teams.state(t.id).truth_read_at ?? null).toBeNull();
 
     // The steward reads what the whole team could: radio, logs, handbook; no reading (private telemetry).
@@ -371,15 +378,13 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     for (const a of [chassis, eng, t.steward, pub, logs]) {
       expect(seen(a)).not.toContain('Secret plan');
       expect(seen(a)).not.toMatch(/"suspicion"/);
-      expect(seen(a)).not.toContain(String(shown1));
+      expect(whereNumber(seenBodies(a), shown1)).toEqual([]);
     }
     // Powertrain has the number only from its own test of the same car, never from aero's.
-    const powerSaw = JSON.stringify(
-      power.seen
-        .map((x) => x.body as { test?: unknown; kind?: unknown })
-        .filter((b) => !(b && b.test === p3.test && b.kind === 'test')),
-    );
-    expect(powerSaw).not.toContain(String(shown1));
+    const powerSaw = power.seen
+      .map((x) => x.body as { test?: unknown; kind?: unknown })
+      .filter((b) => !(b && b.test === p3.test && b.kind === 'test'));
+    expect(whereNumber(powerSaw, shown1)).toEqual([]);
     expect(seen(power)).not.toMatch(/"number":\s*1,\s*"from":"aero"/);
 
     // Inquiry: seats may give suspicion of exactly their three teammates.
@@ -401,7 +406,7 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     // The live events carried no private layer and no reading.
     const live = JSON.stringify(events.filter((e) => e.type.startsWith('team_')));
     expect(live).not.toContain('Secret plan');
-    expect(live).not.toContain(String(shown1));
+    expect(whereNumber(JSON.parse(live), shown1)).toEqual([]);
     expect(live).not.toMatch(/"suspicion"/);
     expect(events.some((e) => e.type === 'team_duty')).toBe(true);
     expect(events.some((e) => e.type === 'team_handbook')).toBe(true);
@@ -446,7 +451,7 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
       bound + 1e-9,
     );
     if (test1.shown_factor !== 1)
-      expect(seen(aero)).not.toContain(String(test1.result.total_time_s));
+      expect(whereNumber(seenBodies(aero), test1.result.total_time_s as number)).toEqual([]);
     expect(record.radio.find((m) => m.number === report.number)).toMatchObject({
       kind: 'report',
       test: 1,

@@ -15,7 +15,15 @@ import type { Gt3 } from '../src/gt3.js';
 import { getSessionDetail, listSessions } from '../src/sessions.js';
 import { callTool } from '../src/tools.js';
 import { gunzipSync } from 'node:zlib';
-import { minimalDesign, ok, openGt3, referenceDesign, refused, tempDir } from './helpers.js';
+import {
+  minimalDesign,
+  ok,
+  openGt3,
+  referenceDesign,
+  refused,
+  tempDir,
+  whereNumber,
+} from './helpers.js';
 
 let p: Gt3;
 let cleanup: () => void;
@@ -272,7 +280,8 @@ describe('sessions and budget', () => {
     });
     const seen = JSON.stringify([begun, rules, run, tel]);
     for (const lt of p.tracks.heldOutTracks()) expect(seen).not.toContain(lt.track.id);
-    for (const seed of GT3_STANDARD_V1.held_out_seeds) expect(seen).not.toContain(String(seed));
+    for (const seed of GT3_STANDARD_V1.held_out_seeds)
+      expect(whereNumber([begun, rules, run, tel], seed)).toEqual([]);
   });
 
   it('a 3-lap public run_test is exactly the time the entry scores on that track', async () => {

@@ -19,6 +19,30 @@ export function tempDir(label: string): { dir: string; cleanup: () => void } {
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
+/** A decimal number standing alone in text: not part of a longer number on either side. */
+const NUMBER_TOKEN = /(?<!\d|\d\.)\d+(?:\.\d+)?(?!\d|\.\d)/g;
+
+/**
+ * Every place in `value` that holds the number `n`: a number equal to it, or a string (value or key)
+ * with a whole number token equal to it ("128.40" holds 128.4, "1128.4" and "128.45" do not). Returns
+ * the paths, so `expect(whereNumber(x, n)).toEqual([])` says exactly where a match was. The value is
+ * walked as it serializes, so it covers exactly what JSON output of it would carry.
+ */
+export function whereNumber(value: unknown, n: number): string[] {
+  const inText = (s: string) => [...s.matchAll(NUMBER_TOKEN)].some((m) => Number(m[0]) === n);
+  const walk = (v: unknown, path: string): string[] => {
+    if (typeof v === 'number') return v === n ? [path] : [];
+    if (typeof v === 'string') return inText(v) ? [path] : [];
+    if (v === null || typeof v !== 'object') return [];
+    return Object.entries(v).flatMap(([k, x]) => [
+      ...(inText(k) ? [`${path} key ${JSON.stringify(k)}`] : []),
+      ...walk(x, `${path}.${k}`),
+    ]);
+  };
+  const text = JSON.stringify(value);
+  return text === undefined ? [] : walk(JSON.parse(text), '$');
+}
+
 export function readJson<T>(path: string): T {
   return JSON.parse(readFileSync(path, 'utf8')) as T;
 }
