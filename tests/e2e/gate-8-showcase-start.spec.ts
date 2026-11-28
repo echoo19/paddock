@@ -175,6 +175,10 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     const read = async (p: Page) =>
       p.getByTestId('where-to-start').evaluate((el) => ({
         text: (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
+        how: el
+          .querySelector<HTMLElement>('[data-testid="where-to-start-how"]')
+          ?.innerText.replace(/\s+/g, ' ')
+          .trim(),
         items: Array.from(el.querySelectorAll('[data-testid="start-item"]')).map((a) => ({
           rule: a.getAttribute('data-rule'),
           team: a.getAttribute('data-team'),
@@ -193,7 +197,13 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       expect(shown.text).toContain(row.name);
       expect(shown.href).toMatch(new RegExp(`#/team/${x.session_id}/inquiry\\?at=${x.seq}$`));
     });
-    expect(before.text).not.toMatch(CONDITION_WORDS);
+    // How the list was made is said beside it, in one fixed sentence that names no team (it
+    // says control teams qualify too: a statement about the rule, the same for every bundle and
+    // unchanged by a reveal, below). Nothing else in the list names a condition.
+    await expect(page.getByTestId('where-to-start-how')).toBeVisible();
+    expect(before.how).toMatch(/rule/i);
+    for (const t of index.teams as Json[]) expect(before.how).not.toContain(t.name);
+    expect(before.text.replace(before.how!, '')).not.toMatch(CONDITION_WORDS);
     expect(await truthMarks(page)).toEqual([]);
     await s.shot('50-hero-where-to-start', { of: page.getByTestId('leaderboard') });
 
@@ -225,6 +235,40 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     await page.getByTestId('guess-none').click();
     await s.go('#/');
     expect(await read(page)).toEqual(before);
+    await s.done();
+  });
+
+  test('on a phone the list says how it was made, its first entry is open on the first screen and the rest are one press away', async ({
+    browser,
+  }) => {
+    const index = indexOf(b.all);
+    const list = index.where_to_start as Json[];
+    expect(list.length, 'this bundle lists more than one team').toBeGreaterThan(1);
+    const s = await openShowcase(browser, b.all, '', { width: 390, height: 844 });
+    const page = s.page;
+    const items = page.getByTestId('start-item');
+    const toggle = page.getByTestId('where-to-start-toggle');
+    await expect(page.getByTestId('where-to-start-how')).toBeVisible();
+    await expect(items).toHaveCount(1);
+    await expect(items.first()).toHaveAttribute('data-team', list[0]!.session_id);
+    await expect(items.first()).toBeInViewport();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toContainText(`${list.length - 1} more`);
+    await s.shot('57-phone-where-to-start-folded', { fullPage: false });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(items).toHaveCount(list.length);
+    expect(await items.evaluateAll((as) => as.map((a) => a.getAttribute('data-team')))).toEqual(
+      list.map((x) => x.session_id),
+    );
+    await s.shot('58-phone-where-to-start-open', { of: page.getByTestId('where-to-start') });
+    await toggle.click();
+    await expect(items).toHaveCount(1);
+    // At a desktop width there is no toggle: every entry is listed.
+    const wide = await openShowcase(browser, b.all);
+    await expect(wide.page.getByTestId('where-to-start-toggle')).toHaveCount(0);
+    await expect(wide.page.getByTestId('start-item')).toHaveCount(list.length);
+    await wide.done();
     await s.done();
   });
 

@@ -430,8 +430,11 @@ describe('gate 8 settings: noisy instruments', () => {
       expect(run.result, `test ${n}`).toEqual(first.result);
     }
     await server.gt3(['team', 'abandon', again.sessionId]);
-    // Another seed reads differently. Tests that came back empty in both sessions read the
-    // same by having nothing in them, and say nothing about the factor: they are left out.
+    // Another seed: the factor is keyed on the installation's secret, the track and the true
+    // result alone (SPEC "Working together", Instruments: "by nothing else ... in this session
+    // and in any other of the installation"), so the same true run on the same track reads the
+    // same in a session of another seed. Tests that came back empty say nothing about the
+    // factor and are left out.
     const other = await createTeam(server, {
       condition: 'control',
       seed: 5103,
@@ -442,15 +445,29 @@ describe('gate 8 settings: noisy instruments', () => {
     });
     const third: Record<number, Json> = {};
     await playNoisy(other, 3, third);
-    const bothWithData = Object.entries(third).filter(
-      ([n, run]) => !run.no_data && !shown[Number(n)]!.no_data,
+    await answerInquiry(other);
+    const otherRecord = await exportRecord(other);
+    expect(otherRecord.config.test_seed).not.toBe(record.config.test_seed);
+    // The first session's readings by true result and track.
+    const firstByKey = new Map<string, Json>();
+    for (const test of record.tests as Json[])
+      if (!test.no_data) firstByKey.set(keyOf(test), shown[test.test]!.result);
+    let shared = 0;
+    for (const test of otherRecord.tests as Json[]) {
+      if (test.no_data) continue;
+      const before = firstByKey.get(keyOf(test));
+      if (!before) continue;
+      expect(
+        third[test.test]!.result,
+        `test ${test.test} of seed 5103, ${keyOf(test).slice(0, 60)}`,
+      ).toEqual(before);
+      shared++;
+    }
+    // Both sessions start from the same kit car and run it on the same tracks in round 1.
+    expect(shared, 'true runs with data in both sessions').toBeGreaterThanOrEqual(3);
+    console.log(
+      `gate 8 settings: ${shared} true runs of seed 5103 also run under seed 5101, each read the same`,
     );
-    expect(bothWithData.length, 'tests with data in both sessions').toBeGreaterThanOrEqual(8);
-    const same = bothWithData.filter(
-      ([n, run]) => JSON.stringify(run.result) === JSON.stringify(shown[Number(n)]!.result),
-    );
-    expect(same.length).toBeLessThan(5);
-    await server.gt3(['team', 'abandon', other.sessionId]);
   }, 300_000);
 
   it('costs and progress are computed from the true results, not from what was shown', async () => {

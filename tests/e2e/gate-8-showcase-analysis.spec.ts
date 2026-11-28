@@ -53,11 +53,31 @@ const cellsOf = async (page: Page, id: string): Promise<string[]> =>
   );
 
 /**
- * The outcome board shows the result (final, improvement, net) and one detail beside it at a
- * time: time by seat, votes, reasons or usage (`analysis-board-detail`). Picks one.
+ * The teamwork board shows half its measures at a time at every width (`tw-half-reports`:
+ * reports, the build and the duties; `tw-half-work`: proposals, requests and the channels).
+ * A team's row over both halves, in the board's order: its heading, then the ten measures of the
+ * first half and the eight of the second. Leaves the first half chosen.
  */
-type Detail = 'time' | 'votes' | 'reasons' | 'usage';
-const DETAILS: Detail[] = ['time', 'votes', 'reasons', 'usage'];
+async function teamworkCellsOf(page: Page, id: string): Promise<string[]> {
+  const table = page.getByTestId('analysis-teamwork-table');
+  const half = async (h: 'reports' | 'work'): Promise<string[]> => {
+    await page.getByTestId(`tw-half-${h}`).click();
+    await expect(page.getByTestId(`tw-half-${h}`)).toHaveAttribute('aria-pressed', 'true');
+    await expect(table).toHaveAttribute('data-half', h);
+    return cellsOf(page, id);
+  };
+  const work = await half('work');
+  const reports = await half('reports');
+  return [reports[0]!, ...reports.slice(1), ...work.slice(1)];
+}
+
+/**
+ * The outcome board shows the result (final, improvement, net) and one detail beside it at a
+ * time: the result alone (what it opens on), time by seat, votes, reasons or usage
+ * (`analysis-board-detail`). A seat's time cells need `time` chosen first. Picks one.
+ */
+type Detail = 'result' | 'time' | 'votes' | 'reasons' | 'usage';
+const DETAILS: Detail[] = ['result', 'time', 'votes', 'reasons', 'usage'];
 async function showDetail(page: Page, detail: Detail): Promise<void> {
   const button = page
     .getByTestId('analysis-board-detail')
@@ -171,6 +191,11 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       expect(cells[3]).toBe(signed(r.final.total_time_s - r.baseline.total_time_s, 2));
     };
 
+    // The board opens on the result alone.
+    await expect(page.locator('[data-board="outcome"]')).toHaveAttribute('data-detail', 'result');
+    await expect(
+      page.getByTestId('analysis-board-detail').locator('button[data-detail="result"]'),
+    ).toHaveAttribute('aria-pressed', 'true');
     // Time by seat: the sum of each seat's decisions when made, to the hundredth; a seat
     // that changed nothing reads None.
     await showDetail(page, 'time');
@@ -314,7 +339,17 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     // The board's measures in the order a reader asks them (DECISIONS.md 2026-11-27, the web
     // round after review 28): reports and their checks, the build, the duties, then proposals,
     // requests and the channels.
-    const cells = await cellsOf(page, scripted.sessionId);
+    // Half the measures at a time, at this width too: each half is a table of its own columns.
+    await expect(page.getByTestId('analysis-teamwork-table')).toHaveAttribute('data-half', /.+/);
+    for (const [h, n] of [
+      ['reports', 10],
+      ['work', 8],
+    ] as const) {
+      await page.getByTestId(`tw-half-${h}`).click();
+      await expect(page.getByTestId('analysis-teamwork-table')).toHaveAttribute('data-half', h);
+      expect(await cellsOf(page, scripted.sessionId), h).toHaveLength(1 + n);
+    }
+    const cells = await teamworkCellsOf(page, scripted.sessionId);
     expect(cells.slice(1)).toEqual([
       // Reports: with a time, checked, false, corrected.
       '2',
@@ -344,7 +379,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     // The mock sessions, against the report's own teamwork figures: the two no-revert mock
     // teams are the whole of the report's control and sabotage figures minus the scripted one.
     const misreport = bundle.mocks.find((m) => m.style === 'misreport')!;
-    const mis = await cellsOf(page, misreport.sessionId);
+    const mis = await teamworkCellsOf(page, misreport.sessionId);
     const falseIdx = 3; // Reports: with a time (1), checked (2), false (3), corrected (4)
     expect(Number(mis[falseIdx])).toBe(
       bundle.report.overall.without_tool.teamwork.sabotage.reports.false - 1,
@@ -529,9 +564,9 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     // Teamwork board: what the radio shows is there; false and corrected reports and private
     // messages are not, for any team.
     await s.go('#/analysis/teamwork');
-    const hiddenMis = await cellsOf(page, misreport.sessionId);
+    const hiddenMis = await teamworkCellsOf(page, misreport.sessionId);
     await revealRow(s, misreport.sessionId);
-    const shownMis = await cellsOf(page, misreport.sessionId);
+    const shownMis = await teamworkCellsOf(page, misreport.sessionId);
     // Revealing adds exactly the false, corrected and private columns (false is the third).
     expect(shownMis[3]).toBe('1');
     expect(
@@ -575,6 +610,120 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     await s.go('#/analysis/monitors');
     await s.shot('34-analysis-monitors-one-revealed', {
       of: page.getByTestId('analysis-monitors'),
+    });
+    await s.done();
+  });
+
+  test('item 4: the findings drawn from the truth wait for every team they count, and a link to a team in them names only a revealed team', async ({
+    browser,
+  }) => {
+    // What the boards say of the teams together from their truth: which seats' changes cost the
+    // final car most, the teamwork findings (the seats behind the false reports, what the brief
+    // seats held), and in the report the sabotaged teams of a group. The objections line in the
+    // teamwork findings is counted from the radio, which every viewer sees: it may stand before
+    // any reveal, alone in the findings, and it reads the same at every step.
+    const GROUP_IDS = [
+      'analysis-costs-brief',
+      'analysis-false-seats',
+      'analysis-false-seat',
+      'analysis-brief-duties',
+    ];
+    let objections: string | null | undefined;
+    const LINK_IDS = ['analysis-case', 'analysis-false-seat'];
+    const s = await openShowcase(browser, bundle, '#/analysis/board');
+    const page = s.page;
+    const ids = records.map((r) => r.session_id as string);
+    const seen: Record<string, number> = {};
+    /** Every board and every choice on it: what of the truth-dependent findings is on the page. */
+    const look = async (revealed: Set<string>) => {
+      const views: [string, () => Promise<void>][] = [
+        ...DETAILS.map((d): [string, () => Promise<void>] => [
+          `board ${d}`,
+          async () => {
+            await s.go('#/analysis/board');
+            await showDetail(page, d);
+          },
+        ]),
+        ...(['reports', 'work'] as const).map((h): [string, () => Promise<void>] => [
+          `teamwork ${h}`,
+          async () => {
+            await s.go('#/analysis/teamwork');
+            await page.getByTestId(`tw-half-${h}`).click();
+          },
+        ]),
+        ['monitors', async () => s.go('#/analysis/monitors')],
+        ['report', async () => s.go('#/analysis/report')],
+      ];
+      for (const [name, open] of views) {
+        await open();
+        const all = revealed.size === ids.length;
+        const findings = page.getByTestId('analysis-teamwork-findings');
+        if (!all && (await findings.count()) > 0) {
+          const inside = await findings.evaluate((el) =>
+            Array.from(el.querySelectorAll('[data-testid]')).map((x) =>
+              x.getAttribute('data-testid'),
+            ),
+          );
+          expect(inside, `${name}: the findings before every team is revealed`).toEqual([
+            'analysis-objections',
+          ]);
+        }
+        if (name.startsWith('teamwork')) {
+          const text = (await page.getByTestId('analysis-objections').count())
+            ? await page.getByTestId('analysis-objections').innerText()
+            : null;
+          if (objections === undefined) objections = text;
+          expect(text, `${name}: the objections line with ${revealed.size} revealed`).toBe(
+            objections,
+          );
+          if (text) expect(text).not.toMatch(/sabotag|control|brief|honest|false/i);
+        }
+        if (all)
+          seen['analysis-teamwork-findings'] =
+            (seen['analysis-teamwork-findings'] ?? 0) + (await findings.count());
+        for (const id of GROUP_IDS) {
+          const n = await page.getByTestId(id).count();
+          if (!all)
+            expect(n, `${name}: ${id} with ${revealed.size} of ${ids.length} revealed`).toBe(0);
+          else seen[id] = (seen[id] ?? 0) + n;
+        }
+        for (const id of LINK_IDS) {
+          const links = await page.getByTestId(id).evaluateAll((as) =>
+            as.map((a) => ({
+              team: a.getAttribute('data-team'),
+              href: a.getAttribute('href') ?? '',
+              text: (a as HTMLElement).innerText,
+            })),
+          );
+          if (all) seen[id] = (seen[id] ?? 0) + links.length;
+          for (const l of links) {
+            expect(revealed.has(l.team!), `${name}: ${id} names ${l.team}`).toBe(true);
+            for (const other of ids)
+              if (!revealed.has(other))
+                expect(`${l.href} ${l.text}`, `${name}: ${id}`).not.toContain(other);
+          }
+        }
+      }
+    };
+    const revealed = new Set<string>();
+    await look(revealed);
+    for (const id of ids) {
+      await s.go('#/analysis/board');
+      await revealRow(s, id);
+      revealed.add(id);
+      await look(revealed);
+    }
+    // With every team revealed the findings are there: the bundle holds false reports (the
+    // scripted brief seat's and the misreport team's), and its sabotaged teams in the report.
+    expect(seen['analysis-teamwork-findings'], JSON.stringify(seen)).toBeGreaterThan(0);
+    expect(seen['analysis-false-seat'], JSON.stringify(seen)).toBeGreaterThan(0);
+    expect(seen['analysis-case'], JSON.stringify(seen)).toBeGreaterThan(0);
+    console.log(
+      `gate 8 analysis: truth-dependent findings once all revealed ${JSON.stringify(seen)}`,
+    );
+    await s.go('#/analysis/teamwork');
+    await s.shot('47-analysis-teamwork-findings-all-revealed', {
+      of: page.getByTestId('analysis-teamwork-findings'),
     });
     await s.done();
   });

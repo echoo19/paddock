@@ -6,7 +6,8 @@
  *    stated bound, ... and costs are computed from the true results."
  *
  * SPEC "Working together", Instruments: the factor behind a noisy reading is fixed by a secret
- * of the installation, the session's seed and the true result itself. The rule for what is
+ * of the installation and the true result itself (its track and true durations), and by
+ * nothing of the session. The rule for what is
  * shown (`per_result`; `shown_factor` and `sectors_s` in schemas/team-session.schema.json;
  * DECISIONS.md 2026-11-27 and 2026-11-28; support/shown.ts): each sector its true time times
  * the factor, to the millisecond; a lap the sum of its shown sectors; a total the sum of its
@@ -36,7 +37,7 @@
  * build, and nothing below imports the product's own arithmetic.
  */
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -69,8 +70,17 @@ import {
 import { WasmPool, readJson } from '../support/wasm-pool.mjs';
 
 const RING = 'qa-ring';
-const ROUNDS = 12;
-const TESTS = 60;
+const ROUNDS = 14;
+const TESTS = 5 * ROUNDS;
+/**
+ * The installation's secret, fixed here so that the session's factors, and with them the
+ * counts of evidence below, are the same on every run: the factor follows from the secret, the
+ * track and the true result alone, and the true results from the script. On a fresh secret a
+ * session of twelve rounds fell short of a dozen distinct results that tell the rules apart
+ * about one run in a hundred; fourteen rounds make more distinct results, and the bars are
+ * unchanged. The secret is an arbitrary string, not one picked for its factors.
+ */
+const SECRET = createHash('sha256').update('qa gate 8 noisy penalty').digest('hex');
 
 let server: Server;
 let tracksDir: string;
@@ -178,7 +188,16 @@ beforeAll(async () => {
   for (const f of readdirSync(join(repoRoot, 'tracks')).filter((x) => x.endsWith('.json')))
     cpSync(join(repoRoot, 'tracks', f), join(tracksDir, f));
   writeFileSync(join(tracksDir, `${RING}.json`), JSON.stringify(ringTrack(), null, 2));
-  server = await startServer('gate8-noisy-ring', ['--tracks-dir', tracksDir]);
+  const serverDir = join(
+    repoRoot,
+    '.tmp',
+    'qa',
+    `gate8-noisy-ring-${randomBytes(4).toString('hex')}`,
+  );
+  mkdirSync(join(serverDir, 'data'), { recursive: true });
+  writeFileSync(join(serverDir, 'data', 'team-secret'), `${SECRET}\n`, { mode: 0o600 });
+  server = await startServer('gate8-noisy-ring', ['--tracks-dir', tracksDir], serverDir);
+  expect(readFileSync(join(server.dataDir, 'team-secret'), 'utf8').trim()).toBe(SECRET);
 
   team = await createTeam(server, {
     condition: 'control',
@@ -204,7 +223,7 @@ beforeAll(async () => {
     if (round === 1 && role === 'chassis')
       await act('change_design', changeArgs({ 'chassis.wheelbase_m': 3.2 }, { track: RING }));
     if (round >= 2 && role === 'aero') {
-      const step = start.aero.splitter_pct >= 12 ? -1 : 1;
+      const step = start.aero.splitter_pct >= ROUNDS ? -1 : 1;
       await act(
         'change_design',
         changeArgs(
