@@ -243,6 +243,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       'key-decisions',
       'key-did',
       'key-costliest',
+      'key-backed',
       'votes',
       'votes-agree',
       'votes-open-all',
