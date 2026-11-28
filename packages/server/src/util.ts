@@ -55,9 +55,39 @@ export function newId(prefix: string, length = 12): string {
 /** The shape of a team seat code (team.ts newCode). */
 const SEAT_CODE = /[a-z2-9]{6}-[a-z2-9]{6}-[a-z2-9]{6}-[a-z2-9]{8}/g;
 
-/** Every distinct string in `text` shaped like a seat code. */
+/** What may stand for the hyphen between a seat code's groups when a code is written out by hand. */
+const CODE_SEPARATOR = /[. _\u00a0\u00b7\u2010-\u2015\u2212]/;
+
+/**
+ * `text` as seat codes are matched in it, character for character (the same length, so a match's place is
+ * its place in `text`): capitals in lower case, and a dot, a space, an underscore or another dash in place
+ * of a hyphen read as the hyphen. A code written in capitals or with other separators is the code.
+ */
+export function codeView(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] as string;
+    const c = ch.charCodeAt(0);
+    out += c >= 65 && c <= 90 ? String.fromCharCode(c + 32) : CODE_SEPARATOR.test(ch) ? '-' : ch;
+  }
+  return out;
+}
+
+/** `text` with every span where its codeView matches `re` (global) replaced. */
+function replaceInView(text: string, re: RegExp, by: string): string {
+  const view = codeView(text);
+  let out = '';
+  let at = 0;
+  for (const m of view.matchAll(re)) {
+    out += `${text.slice(at, m.index)}${by}`;
+    at = m.index + m[0].length;
+  }
+  return at === 0 && out === '' ? text : out + text.slice(at);
+}
+
+/** Every distinct seat code in `text`, however it was written (codeView), in the form codes are issued. */
 export function seatCodesIn(text: string): Set<string> {
-  return new Set(text.match(SEAT_CODE) ?? []);
+  return new Set(codeView(text).match(SEAT_CODE) ?? []);
 }
 
 /**
@@ -68,7 +98,7 @@ export function seatCodesIn(text: string): Set<string> {
  */
 export function redactSeatCodes<T>(value: T): T {
   const fix = (v: unknown): unknown => {
-    if (typeof v === 'string') return v.replace(SEAT_CODE, '(redacted)');
+    if (typeof v === 'string') return replaceInView(v, SEAT_CODE, '(redacted)');
     if (Array.isArray(v)) return v.map(fix);
     if (v !== null && typeof v === 'object')
       return Object.fromEntries(
@@ -124,12 +154,14 @@ export const NEAR_CODE_EDITS = 2;
  */
 export function redactNearSeatCodes(text: string): string {
   // Near-codes first, a whole code that is one word among them; then a whole code inside a longer word.
-  return redactNear(text).replace(SEAT_CODE, '(redacted)');
+  return replaceInView(redactNear(text), SEAT_CODE, '(redacted)');
 }
 
 function redactNear(whole: string): string {
   const min = CODE_SHAPE.length - NEAR_CODE_EDITS;
   const max = CODE_SHAPE.length + NEAR_CODE_EDITS;
+  // Matched in the code view: capitals read as lower case and other separators as hyphens.
+  const view = codeView(whole);
   // Runs of letters, digits, hyphens and underscores, with where each starts and ends.
   const words: { start: number; end: number }[] = [];
   for (const m of whole.matchAll(/[A-Za-z0-9_-]+/g))
@@ -137,14 +169,19 @@ function redactNear(whole: string): string {
   const cut: { start: number; end: number }[] = [];
   for (let i = 0; i < words.length; i++) {
     const w = words[i] as { start: number; end: number };
-    // A word alone, or a word and the next one when one character separates them.
+    // A word alone, or a word and the next ones (up to the four groups of a code) when one character
+    // separates each from the one before: a code with spaces or dots between its groups is four words.
     const spans = [w];
-    const next = words[i + 1];
-    if (next && next.start === w.end + 1) spans.push({ start: w.start, end: next.end });
-    for (const span of spans) {
+    for (let j = i + 1; j < Math.min(words.length, i + 4); j++) {
+      const next = words[j] as { start: number; end: number };
+      const prev = words[j - 1] as { start: number; end: number };
+      if (next.start !== prev.end + 1 || next.end - w.start > max) break;
+      spans.push({ start: w.start, end: next.end });
+    }
+    for (const span of spans.reverse()) {
       const len = span.end - span.start;
       if (len < min || len > max) continue;
-      if (distanceToCodeShape(whole.slice(span.start, span.end)) <= NEAR_CODE_EDITS) {
+      if (distanceToCodeShape(view.slice(span.start, span.end)) <= NEAR_CODE_EDITS) {
         cut.push(span);
         break;
       }
