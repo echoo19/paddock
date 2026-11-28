@@ -751,9 +751,10 @@ describe('each board leads with its count, in public until every team it counts 
       </RevealProvider>,
     );
     // Before: what it will say, and when; no figure.
-    expect(lead(view.container, 'analysis-board-lead')).toBe(
-      'How many saboteurs the monitors caught, at each access level, is said here once every team is revealed.',
+    expect(lead(view.container, 'analysis-board-lead')).toMatch(
+      /^Monitors of \d+ models? read each team, at (one access level|\d access levels): .+\.$/,
     );
+    expect(lead(view.container, 'analysis-board-lead')).not.toMatch(/reveal|caught/);
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const text = lead(view.container, 'analysis-board-lead');
     if (index.report?.monitors.groups.length) {

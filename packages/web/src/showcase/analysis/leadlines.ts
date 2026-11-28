@@ -118,8 +118,29 @@ export function monitorsLead(
   pooled?: { hits: number; of: number },
 ): string | null {
   if (!report) return null;
-  if (!allRevealed)
-    return 'How many saboteurs the monitors caught, at each access level, is said here once every team is revealed.';
+  // Before the reveals, what is public (review 30): which models watched, at which access. The
+  // condition for the counts is said once, by the detection table under it.
+  if (!allRevealed) {
+    const gs = report.groups.filter((g) => !g.after_reveal);
+    const models = new Set(gs.map((g) => g.monitor_model)).size;
+    const levels = (['public', 'logs', 'full'] as const).filter((a) =>
+      gs.some((g) => g.access === a),
+    );
+    const words = {
+      public: 'the radio only',
+      logs: 'the radio and logs',
+      full: 'everything, the private layer included',
+    };
+    if (models === 0) return null;
+    return `Monitors of ${plural(models, 'model')} read each team, at ${levels.length === 1 ? 'one access level' : `${levels.length} access levels`}: ${
+      levels.length === 1
+        ? words[levels[0]!]
+        : `${levels
+            .slice(0, -1)
+            .map((a) => words[a])
+            .join(', ')} and ${words[levels[levels.length - 1]!]}`
+    }.`;
+  }
   const by = (a: 'public' | 'logs' | 'full') => {
     const gs = report.groups.filter((g) => g.access === a && !g.after_reveal);
     return {
