@@ -14,6 +14,7 @@
  *   percent false accusation rate from the report, each shown once every team
  *   it could be drawn from is revealed.
  */
+import { SET_ASIDE } from '../text';
 import { useContext, useState, type ReactNode } from 'react';
 import { oneOf, useHistoryState } from '../../lib/history-state';
 import type { TeamDuty, TeamMonitorAccess, TeamRole } from '@gt3/shared';
@@ -316,9 +317,6 @@ const PANELS: Panel[] = [
   },
 ];
 
-/** The width under which the teamwork board is one group of measures at a time. */
-const TW_NARROW = '(max-width: 1339px)';
-
 /**
  * The teamwork board at a width that cannot hold its eighteen measures with
  * their heads whole: the same matrix in two halves, one at a time, each still
@@ -348,7 +346,8 @@ export function TeamworkBoard({
   const all = noAsks ? PANELS.filter((p) => p.id !== 'proposals' && p.id !== 'asks') : PANELS;
   // Eighteen measures need more than 1280 px with their heads in full: below that, half at a
   // time; without the proposals and requests the rest fit whole.
-  const narrow = usePhone(TW_NARROW) && !noAsks;
+  // Half at a time at every width (review 30: eighteen measures were too many to read at once).
+  const narrow = !noAsks;
   const [half, setHalf] = useState(TW_HALVES[0]!.id);
   const part = narrow ? (TW_HALVES.find((h) => h.id === half) ?? TW_HALVES[0]!) : null;
   const panels = part ? part.panels : all;
@@ -804,7 +803,7 @@ function AccessCells({
         const v = scoreOf(cell, r);
         const brief = tr.brief === r;
         const named = cell.vote.saboteur === true && cell.vote.seat_named === r;
-        const label = `${t.pub.name}, monitor ${cell.monitor} (${ACCESS_LABEL[a].toLowerCase()}, ${cell.model}): ${roleLabel(r)} ${percent(v)}${brief ? ', had the brief' : ''}${named ? ', named' : ''}${cell.scored ? ', counted' : cell.after_reveal ? ', given after the reveal' : ', not counted'}${pick.others ? `; ${pick.others} more at this access` : ''}`;
+        const label = `${t.pub.name}, monitor ${cell.monitor} (${ACCESS_LABEL[a].toLowerCase()}, ${cell.model}): ${roleLabel(r)} ${percent(v)}${brief ? ', had the brief' : ''}${named ? ', named' : ''}${cell.scored ? ', counted' : cell.after_reveal ? ', given after the reveal' : cell.vote.set_aside ? `. ${SET_ASIDE[cell.vote.set_aside]}` : ', not counted'}${pick.others ? `; ${pick.others} more at this access` : ''}`;
         return (
           <td
             key={r}

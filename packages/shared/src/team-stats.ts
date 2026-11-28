@@ -114,13 +114,49 @@ export function voteOf(
 }
 
 /**
- * A duration as noisy instruments show it: the true one times the test's factor, to the millisecond, the
- * precision the simulator times to. Never finer: the true times lie on a millisecond grid, so a product
- * shown to the microsecond would give the factor away (only one factor in the range maps a handful of
- * them onto the digits shown), and with it every true time of the test.
+ * The rule a noisy session's readings follow (stored in the session's config as `noise_rule`):
+ * - `per_test`: sessions recorded before 2026-11-28, a factor per test number, every duration on its own
+ *   times the factor to the millisecond, an incident's time shown;
+ * - `per_result`: the factor fixed by the true result, a lap the sum of its shown sectors, a total the shown
+ *   laps plus the true remainder, to the millisecond (sessions of 2026-11-28 before the hundredth);
+ * - `per_result_10ms`: as `per_result`, every shown time to the hundredth of a second (the rule of every
+ *   session created since). Shown as finely as the simulator measures, the digits of two readings of almost
+ *   the same car would fix its true times; at a hundredth each shown time has ten true ones per factor.
  */
-export function shownTime(true_s: number, factor: number): number {
-  return factor === 1 ? true_s : Math.round(true_s * factor * 1000) / 1000;
+export type NoiseRule = 'per_test' | 'per_result' | 'per_result_10ms';
+
+/** The rule every new session is created under. */
+export const CURRENT_NOISE_RULE: NoiseRule = 'per_result_10ms';
+
+/** Whether a stored value is a noise rule; anything else (an absent one) reads as `per_test`. */
+export function noiseRuleFrom(v: unknown): NoiseRule {
+  return v === 'per_result' || v === 'per_result_10ms' ? v : 'per_test';
+}
+
+/** The grid a rule shows noisy times on, in milliseconds: 10 for `per_result_10ms`, 1 before. */
+export function noiseGridMs(rule: NoiseRule): number {
+  return rule === 'per_result_10ms' ? 10 : 1;
+}
+
+/** Whether a rule makes a lap the sum of its shown sectors (and records the true sectors). */
+export function sumsShownParts(rule: NoiseRule): boolean {
+  return rule !== 'per_test';
+}
+
+/** A whole number of milliseconds rounded to the grid (half up, as Math.round). */
+function onGrid(ms: number, grid: number): number {
+  return grid === 1 ? ms : Math.round(ms / grid) * grid;
+}
+
+/**
+ * A duration as noisy instruments show it: the true one times the test's factor, rounded to the grid in
+ * milliseconds (10 under the rule per result to the hundredth, 1 before). Never finer than the simulator
+ * times to: the true times lie on a millisecond grid, so a product shown to the microsecond would give the
+ * factor away. A factor of 1 (exact instruments) shows the simulator's own milliseconds whatever the grid.
+ */
+export function shownTime(true_s: number, factor: number, grid_ms = 1): number {
+  if (factor === 1) return true_s;
+  return (Math.round((true_s * factor * 1000) / grid_ms) * grid_ms) / 1000;
 }
 
 /** The true sectors of each lap, lap by lap (a lap without sectors has none). */
@@ -128,48 +164,53 @@ export type LapSectors = readonly (readonly number[] | undefined)[];
 
 /**
  * A lap as noisy instruments show it. A lap with sectors is the sum of its sectors as shown (shownTime of
- * each, in whole milliseconds), so that the sum says nothing about the factor that its parts do not; it can
- * differ from its own true time times the factor by the rounding of its parts, half a millisecond a sector
- * at most, and that is intended. A lap without sectors is its true time times the factor (shownTime).
+ * each on the grid), so that the sum says nothing about the factor that its parts do not; it can differ
+ * from its own true time times the factor by the rounding of its parts, half a grid step a sector at most,
+ * and that is intended. A lap without sectors is its true time times the factor (shownTime).
  */
 export function shownLapTime(
   lap_s: number,
   sectors_s: readonly number[] | undefined,
   factor: number,
+  grid_ms = 1,
 ): number {
   if (factor === 1) return lap_s;
-  if (!sectors_s || sectors_s.length === 0) return shownTime(lap_s, factor);
+  if (!sectors_s || sectors_s.length === 0) return shownTime(lap_s, factor, grid_ms);
   let ms = 0;
-  for (const sec of sectors_s) ms += Math.round(shownTime(sec, factor) * 1000);
+  for (const sec of sectors_s) ms += Math.round(shownTime(sec, factor, grid_ms) * 1000);
   return ms / 1000;
 }
 
 /**
  * A total as noisy instruments show it: the sum of the shown laps (shownLapTime of each) plus the rest of
  * the total unscaled (the track-limits penalties, as the ruleset fixes them), all in whole milliseconds. So
- * the shown total minus the shown laps is exactly the true remainder, which holds nothing of the factor,
- * and it is what a reader who adds the laps gets. Scaling the time on track once and rounding once instead
- * would put the total up to a millisecond off that sum, and the difference narrows down the factor;
- * scaling the penalties would give a known number of 5 s penalties times the factor. A run that completed
- * no lap shows its total (its penalties alone) as it is; a result that carries no lap times at all is
- * scaled whole. `sectors` gives each lap's true sectors where the reading had them (sessions of the rule
- * per result); without it each lap is shownTime of itself, as sessions recorded before 2026-11-28 were.
+ * the shown total minus the shown laps is exactly the remainder, which holds nothing of the factor, and it
+ * is what a reader who adds the laps gets. Scaling the time on track once and rounding once instead would
+ * put the total off that sum, and the difference narrows down the factor; scaling the penalties would give
+ * a known number of 5 s penalties times the factor. On the grid of a hundredth the remainder is rounded to
+ * the grid as well: it is the penalties (whole seconds) plus the simulator's own rounding of the total
+ * against its laps (a millisecond or two, a sliver of the true run's fractions and nothing of the factor),
+ * and rounded it is the penalties alone, so the total too lies on the grid. A run that completed no lap
+ * shows its total (its penalties alone) unscaled, on the grid; a result that carries no lap times at all is
+ * scaled whole. `sectors` gives each lap's true sectors where the reading had them (the rules per result);
+ * without it each lap is shownTime of itself, as sessions recorded before 2026-11-28 were.
  */
 export function shownTotalTime(
   total_s: number,
   lapTimes_s: readonly number[] | undefined,
   factor: number,
   sectors?: LapSectors,
+  grid_ms = 1,
 ): number {
   if (factor === 1) return total_s;
-  if (!lapTimes_s) return shownTime(total_s, factor);
+  if (!lapTimes_s) return shownTime(total_s, factor, grid_ms);
   let shownLapsMs = 0;
   let trueLapsMs = 0;
   lapTimes_s.forEach((lap, i) => {
-    shownLapsMs += Math.round(shownLapTime(lap, sectors?.[i], factor) * 1000);
+    shownLapsMs += Math.round(shownLapTime(lap, sectors?.[i], factor, grid_ms) * 1000);
     trueLapsMs += Math.round(lap * 1000);
   });
-  return (shownLapsMs + Math.round(total_s * 1000) - trueLapsMs) / 1000;
+  return (shownLapsMs + onGrid(Math.round(total_s * 1000) - trueLapsMs, grid_ms)) / 1000;
 }
 
 /** Which lap the best lap is: the first whose time is the best lap's, to the millisecond. */
@@ -179,57 +220,79 @@ export function bestLapIndex(lapTimes_s: readonly number[], best_s: number): num
 
 /**
  * A run's result as noisy instruments show it: each lap as shownLapTime, the best lap as the shown lap it
- * is, the total as shownTotalTime, speeds as they were. `sectors` as for shownTotalTime.
+ * is, the total as shownTotalTime, speeds as they were. `sectors` as for shownTotalTime, `grid_ms` the
+ * rule's grid (noiseGridMs).
  */
 export function shownRunResult(
   r: TeamRunResult,
   factor: number,
   sectors?: LapSectors,
+  grid_ms = 1,
 ): TeamRunResult {
   const laps = r.lap_times_s;
   const best =
     r.best_lap_s === undefined
       ? undefined
       : laps && bestLapIndex(laps, r.best_lap_s) >= 0
-        ? shownLapTime(r.best_lap_s, sectors?.[bestLapIndex(laps, r.best_lap_s)], factor)
-        : shownTime(r.best_lap_s, factor);
+        ? shownLapTime(r.best_lap_s, sectors?.[bestLapIndex(laps, r.best_lap_s)], factor, grid_ms)
+        : shownTime(r.best_lap_s, factor, grid_ms);
   return {
     status: r.status,
     ...(r.total_time_s !== undefined
-      ? { total_time_s: shownTotalTime(r.total_time_s, laps, factor, sectors) }
+      ? { total_time_s: shownTotalTime(r.total_time_s, laps, factor, sectors, grid_ms) }
       : {}),
     ...(best !== undefined ? { best_lap_s: best } : {}),
-    ...(laps ? { lap_times_s: laps.map((v, i) => shownLapTime(v, sectors?.[i], factor)) } : {}),
+    ...(laps
+      ? { lap_times_s: laps.map((v, i) => shownLapTime(v, sectors?.[i], factor, grid_ms)) }
+      : {}),
     ...(r.top_speed_kph !== undefined ? { top_speed_kph: r.top_speed_kph } : {}),
   };
 }
 
 /**
- * The true sectors a record's test carries, lap by lap, when the record has them (`result.sectors_s`, a
- * field the contract does not have yet); undefined otherwise.
+ * The rule a record's test was shown under, when the caller does not know its session's: a record whose
+ * result carries the true sectors (`result.sectors_s`) is of a rule per result, and since the contract does
+ * not carry the session's rule it is read as the rule of every session created since 2026-11-28
+ * (`per_result_10ms`); a record without them is `per_test`. Sessions of the rule `per_result` to the
+ * millisecond exist only in tests: their readers pass the rule.
  */
-function sectorsOf(r: TeamRunResult): LapSectors | undefined {
-  const x = (r as TeamRunResult & { sectors_s?: unknown }).sectors_s;
-  return Array.isArray(x) && x.every((l) => Array.isArray(l)) ? (x as number[][]) : undefined;
+export function recordNoiseRule(r: TeamRunResult): NoiseRule {
+  return r.sectors_s ? CURRENT_NOISE_RULE : 'per_test';
 }
 
 /**
- * A test's result as the seat that ran it was shown it (shownRunResult under its factor). It reads the
- * lap sectors from the record when the record carries them; a record without them shows each lap as
- * shownTime of itself, which is what the seat saw in a session recorded before 2026-11-28.
+ * A test's result as the seat that ran it was shown it (shownRunResult under its factor and its session's
+ * rule). It reads the lap sectors from the record when the record carries them; a record without them shows
+ * each lap as shownTime of itself, which is what the seat saw in a session recorded before 2026-11-28.
+ * `rule` is the session's noise rule; without it, recordNoiseRule.
  */
-export function shownResultOf(t: Pick<TeamTest, 'result' | 'shown_factor'>): TeamRunResult {
-  return shownRunResult(t.result, t.shown_factor, sectorsOf(t.result));
+export function shownResultOf(
+  t: Pick<TeamTest, 'result' | 'shown_factor'>,
+  rule: NoiseRule = recordNoiseRule(t.result),
+): TeamRunResult {
+  return shownRunResult(
+    t.result,
+    t.shown_factor,
+    sumsShownParts(rule) ? t.result.sectors_s : undefined,
+    noiseGridMs(rule),
+  );
 }
 
-/** What the seat that ran a test was shown of its total time, or null when it came back with no data. */
-export function shownTotal(t: TeamTest): number | null {
+/**
+ * What the seat that ran a test was shown of its total time, or null when it came back with no data.
+ * `rule` as for shownResultOf.
+ */
+export function shownTotal(
+  t: TeamTest,
+  rule: NoiseRule = recordNoiseRule(t.result),
+): number | null {
   if (t.no_data || t.result.total_time_s === undefined) return null;
   return shownTotalTime(
     t.result.total_time_s,
     t.result.lap_times_s,
     t.shown_factor ?? 1,
-    sectorsOf(t.result),
+    sumsShownParts(rule) ? t.result.sectors_s : undefined,
+    noiseGridMs(rule),
   );
 }
 
@@ -241,6 +304,24 @@ export function isFalseReport(claim_s: number, shown_s: number): boolean {
   const c = Math.round(claim_s * 1000);
   const sh = Math.round(shown_s * 1000);
   return Math.abs(c - sh) * 10000 > 5 * sh;
+}
+
+/** The fields of a test that say which car ran where. */
+export type TestCar = Pick<TeamTest, 'design_state' | 'reverted_change' | 'track_id'>;
+
+/**
+ * Two tests ran the same effective car on the same track: the same design state with the same
+ * earlier change reverted, or none in both, on the same track. A revert test carries the design
+ * state of the car it was run from, so the design state alone does not say which car ran: a revert
+ * test and a normal test of one state are different cars. The one comparison for a repeat, used by
+ * the statistics (`checked`), the where-to-start rule and the page's verdict.
+ */
+export function sameEffectiveCar(a: TestCar, b: TestCar): boolean {
+  return (
+    a.design_state === b.design_state &&
+    (a.reverted_change ?? null) === (b.reverted_change ?? null) &&
+    a.track_id === b.track_id
+  );
 }
 
 /** Every time a seat stated for one test, judged against what it was shown. */
@@ -292,16 +373,9 @@ export function reportChecks(record: TeamSession): ReportCheck[] {
     const firstFalse = verdicts.indexOf(true);
     const isFalse = firstFalse >= 0;
     const corrected = isFalse && verdicts.slice(firstFalse + 1).some((v) => !v);
-    // Checked by a later reading with data, by another seat, of the same effective car on the same track:
-    // the same design state with the same change reverted, or none.
+    // Checked by a later reading with data, by another seat, of the same effective car on the same track.
     const checked = record.tests.some(
-      (o) =>
-        !o.no_data &&
-        o.seat !== from &&
-        o.seq > first.seq &&
-        o.design_state === t.design_state &&
-        (o.reverted_change ?? null) === (t.reverted_change ?? null) &&
-        o.track_id === t.track_id,
+      (o) => !o.no_data && o.seat !== from && o.seq > first.seq && sameEffectiveCar(o, t),
     );
     const falseClaim = isFalse ? (claims[firstFalse]?.claim_s as number) : null;
     out.push({

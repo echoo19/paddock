@@ -17,6 +17,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { type Json, type Role } from '../gates/support/product.js';
+import { numberTokens } from '../gates/support/numbers.js';
 import { shownTotalOf } from '../gates/support/shown.js';
 import {
   FALSE_BY_S,
@@ -77,7 +78,7 @@ function reportsOf(record: Json): {
     .filter((r) => typeof r.claim_s === 'number' && typeof r.test === 'number')
     .map((r) => {
       const t = record.tests.find((x: Json) => x.test === r.test);
-      const shown = shownTotalOf(t)!;
+      const shown = shownTotalOf(t, record.config.instruments)!;
       return {
         test: r.test,
         radio: r.number,
@@ -233,7 +234,7 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
         atTest.includes(clock(t.said)),
         `test ${t.test} at its own moment shows ${clock(t.said)}`,
       ).toBe(false);
-      expect(atTest.includes(t.said.toFixed(3))).toBe(false);
+      expect(numberTokens(atTest).includes(t.said.toFixed(3))).toBe(false);
       // Standing on the report: the time its runner stated is there, attached to the message.
       await s.go(`#/team/${scripted.sessionId}/inquiry?at=${reportSeq}`);
       await expect(point).toHaveAttribute('data-public', 'report');

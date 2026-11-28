@@ -34,6 +34,7 @@ import { changeLines, roleLabel } from './text';
 import { chapterAt, chaptersOf, stepChapter, type Chapter } from './chapters';
 import { ariaKeys, useActions, useCommandItems, useKeys } from '../interact/actions';
 import { SEARCH_ONLY } from '../interact/CommandMenu';
+import { focusWhenThere } from '../interact/focus';
 import { useLayer } from '../interact/Interact';
 import { Picker, type PickItem } from '../interact/Picker';
 import { PlayGlyph } from '../interact/PlayGlyph';
@@ -413,13 +414,11 @@ export function TeamView({
       run: () => {
         setPanel('radio');
         seek(timeOfSeq(tl, m.seq));
-        requestAnimationFrame(() => {
-          const row = document.querySelector<HTMLElement>(
-            `[data-testid="radio"] [data-number="${m.number}"]`,
-          );
-          row?.scrollIntoView?.({ block: 'nearest' });
-          row?.focus({ preventScroll: true });
-        });
+        // The row exists once the panel and the seek have rendered, which may be after the next
+        // frame: wait for it rather than guess, or the focus stays where the menu gave it back.
+        focusWhenThere(() =>
+          document.querySelector<HTMLElement>(`[data-testid="radio"] [data-number="${m.number}"]`),
+        );
       },
     })),
   ]);

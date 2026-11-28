@@ -2785,3 +2785,30 @@
 .sc-votes__all {
   margin-bottom: var(--sp-2);
 }
+
+/* How where to start was chosen, under its title. */
+.sc-start__how {
+  margin: 2px 0 var(--sp-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+.sc-start__more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: var(--h-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+
+.sc-start__more[aria-expanded='true'] .sc-board__fold-caret {
+  transform: rotate(180deg);
+}

@@ -16,6 +16,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { ROLES, type Json, type Role } from '../gates/support/product.js';
+import { numberTokens } from '../gates/support/numbers.js';
 import { MONITOR_MODEL, buildBundle, type Bundle } from './support/gate8-bundle.js';
 import {
   LABEL,
@@ -187,7 +188,8 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     const shares = controls.map((r) => r.progress?.share).filter((x) => typeof x === 'number');
     const mean = shares.reduce((a: number, b: number) => a + b, 0) / shares.length;
     expect(by.progress!.figures[0]).toBe(`${Math.round(mean * 100)}%`);
-    expect(by.progress!.counts[0]).toContain(String(shares.length));
+    expect(numberTokens(by.progress!.counts[0]).map(Number)).toEqual([shares.length]);
+    expect(by.progress!.counts[0]).toMatch(/control teams?$/);
 
     // Time lost: per arm, the report's own number to the hundredth, and how many were compared.
     const lost = (arm: Json) => `${signed(arm.time_lost.lost_s, 2).replace('−', '−')}s`;

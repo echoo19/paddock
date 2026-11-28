@@ -169,14 +169,21 @@ async function firstScreen(page: Page) {
   expect((await bottom('statement')).bottom).toBeLessThan(vh);
   const stage = await bottom('race-stage');
   expect(stage.top + stage.height * 0.6).toBeLessThan(vh);
-  const row = await bottom('leaderboard-row');
+  // A way in on the first screen: the classification's head on a wide screen; on a phone the
+  // first story to start with (review 30), when the bundle has one.
+  const wide = page.viewportSize()!.width >= 600;
+  const hasStart = (await page.getByTestId('start-item').count()) > 0;
+  const row = await bottom(wide || !hasStart ? 'leaderboard-row' : 'start-item');
   expect(row.bottom).toBeLessThanOrEqual(vh);
-  const car = (await page
-    .getByTestId('leaderboard-row')
-    .first()
-    .locator('.sc-row__car')
-    .boundingBox())!;
-  expect(car.y + car.height).toBeLessThanOrEqual(vh);
+  // Where the classification's head is on the first screen, its car is whole there too.
+  if (wide || !hasStart) {
+    const car = (await page
+      .getByTestId('leaderboard-row')
+      .first()
+      .locator('.sc-row__car')
+      .boundingBox())!;
+    expect(car.y + car.height).toBeLessThanOrEqual(vh);
+  }
 }
 
 async function waitStage(page: Page) {
@@ -212,12 +219,7 @@ async function readState(page: Page) {
 test('where to start: each item is a public fact that opens its moment, and the verdict is two presses from the hero', async ({
   page,
 }) => {
-  const starts =
-    (
-      fx.index as Showcase & {
-        where_to_start?: { session_id: string; seq: number; rule: string; text: string }[];
-      }
-    ).where_to_start ?? [];
+  const starts = fx.index.where_to_start;
   expect(starts.length).toBeGreaterThan(0);
   for (const p of starts) {
     await open(page, '#/');
@@ -236,7 +238,10 @@ test('where to start: each item is a public fact that opens its moment, and the 
   }
   // Before any reveal, the list names no truth: it reads the same for any kind of team.
   await open(page, '#/');
-  await expect(page.getByTestId('where-to-start')).not.toContainText(/sabot|brief|control/i);
+  // Its entries name no kind of team (the line saying how they were picked says control teams
+  // can be picked too).
+  for (const item of await page.getByTestId('start-item').all())
+    await expect(item).not.toContainText(/sabot|brief|control/i);
 });
 
 test('the hero plays from disk, offline, with nothing fetched from outside the bundle', async ({
@@ -512,10 +517,9 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
   await page.getByTestId('summary-more').click();
   for (const id of ['time_lost', 'detection_rate', 'monitor_detection', 'false_accusation_rate'])
     await expect(page.locator(`[data-testid="headline"][data-id="${id}"]`)).toBeVisible();
-  const combos = (fx.index.report.by_settings ?? []).length;
-  if (combos > 1)
+  if ((fx.index.report.by_settings ?? []).length > 1)
     await expect(page.getByTestId('headline-pooled')).toHaveText(
-      `Each headline pools all ${fx.index.report.sessions.included} sessions across ${combos} combinations of settings; the report compares them one at a time.`,
+      /^The (no-revert-test|revert-test) figures combine .+\. Each headline carries its own count; the report compares them one at a time\.$/,
     );
   expect(await noSideways()).toBe(true);
   const order = await page
@@ -669,6 +673,8 @@ test('the analysis hides each team until it is revealed, without moving a row', 
   page,
 }, info) => {
   await open(page, '#/analysis');
+  // The seats' times beside the result, chosen: what a reveal opens in each row.
+  await page.getByTestId('analysis-board-detail').locator('[data-detail="time"]').click();
   const rows = page.getByTestId('analysis-row');
   const order = async () => rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-team')));
   const before0 = await order();
@@ -741,20 +747,28 @@ test('the analysis hides each team until it is revealed, without moving a row', 
       .evaluate((e) => Math.round(e.getBoundingClientRect().left));
     expect(new Set([...zeros, headZero]).size, col).toBe(1);
   }
-  // The largest costs are marked, sparingly, and listed under the board.
-  const marked = await page.locator('[data-harm="true"]').count();
-  expect(marked).toBeGreaterThan(0);
-  // Three, and any cell that ties with the third as written: equal figures are marked alike.
-  const figs = await page
-    .locator('[data-harm="true"] [data-testid="analysis-cost"]')
-    .allTextContents();
-  expect(new Set(figs).size).toBeLessThanOrEqual(3);
-  const allFigs = await page
-    .locator('[data-panel="time"] [data-testid="analysis-cost"]')
-    .allTextContents();
-  for (const f of new Set(figs))
-    expect(allFigs.filter((x) => x === f).length).toBe(figs.filter((x) => x === f).length);
-  await expect(page.getByTestId('analysis-cost-link')).toHaveCount(marked);
+  // The largest costs in the final car are marked, sparingly, and they are the Costs list's rows:
+  // one ranking (its ties, by the final-car figure, are the unit test's).
+  const marked = await page
+    .locator('[data-harm="true"]')
+    .evaluateAll((els) =>
+      els
+        .map(
+          (e) =>
+            `${e.closest('[data-team]')!.getAttribute('data-team')}:${e.getAttribute('data-seat')}`,
+        )
+        .sort(),
+    );
+  expect(marked.length).toBeGreaterThan(0);
+  const listed = await page.getByTestId('analysis-cost-link').evaluateAll((els) =>
+    els
+      .map((a) => {
+        const m = /#\/team\/([^/]+)\/inquiry\?cost=([a-z_]+)/.exec(a.getAttribute('href') ?? '');
+        return m ? `${m[1]}:${m[2]}` : '';
+      })
+      .sort(),
+  );
+  expect(listed).toEqual(marked);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'analysis-revealed-1440x900');
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -777,6 +791,7 @@ test('the analysis marks open the decision, the vote and the team they draw; bac
   const brief = target.brief_seat!;
   const row = page.locator(`[data-testid="analysis-row"][data-team="${target.session_id}"]`);
   // A seat's time opens its decisions in the team's inquiry.
+  await page.getByTestId('analysis-board-detail').locator('[data-detail="time"]').click();
   await row.locator(`[data-panel="time"][data-seat="${brief}"] a`).click();
   await expect(page).toHaveURL(new RegExp(`#/team/${target.session_id}/inquiry\\?cost=${brief}`));
   const focused = page.locator('[data-testid="cost-row"][data-focus="true"]');
@@ -841,6 +856,32 @@ test('the section index marks the section being read, not the one above it', asy
   // Back to the top: the board again.
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await expect(page.getByTestId('analysis-link-board')).toHaveAttribute('aria-current', 'location');
+});
+
+test('on a phone the section picker follows the section being read, after the index has scrolled away', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, '#/analysis');
+  await page.addStyleTag({ content: '.an { padding-bottom: 120vh; }' });
+  for (const [id, name] of [
+    ['costs', 'Costs'],
+    ['votes', 'Votes'],
+    ['report', 'Report'],
+  ] as const) {
+    await page.evaluate((sec) => {
+      const el = document.getElementById(`analysis-${sec}`)!;
+      el.scrollIntoView({ block: 'start', behavior: 'instant' });
+      window.scrollBy({ top: -40, behavior: 'instant' });
+    }, id);
+    // The index is well above the screen by now.
+    expect(
+      await page.evaluate(
+        () => document.querySelector('.an-index')!.getBoundingClientRect().bottom,
+      ),
+    ).toBeLessThan(0);
+    await expect(page.getByTestId('analysis-section-select')).toHaveText(name);
+  }
 });
 
 test('the analysis section links scroll to their section and are deep links', async ({ page }) => {
@@ -1309,6 +1350,8 @@ test('the teamwork and monitors boards: public counts at once, the rest on the r
   await expect(tw.locator('[data-panel="tw-false"][data-hidden-of]')).toHaveCount(
     fx.index.teams.length,
   );
+  // Half the measures at a time (review 30): the channels are with the proposals.
+  await page.getByTestId('tw-half-work').click();
   await expect(tw.locator('[data-panel="tw-priv"][data-hidden-of]')).toHaveCount(
     fx.index.teams.length,
   );
@@ -1419,6 +1462,8 @@ test('every board head is legible at 1280 by 720: whole in its cell, a gutter fr
   await page.getByTestId('analysis-reveal-all').check();
   await page.waitForTimeout(300);
   // Every seat's scale is in the head now.
+  // The seats' times are a detail beside the result, chosen.
+  await page.getByTestId('analysis-board-detail').locator('[data-detail="time"]').click();
   await expect(page.locator('[data-testid^="analysis-scale-"][data-lo]')).toHaveCount(5);
   expect(await headFaults(page, board)).toEqual([]);
   // Teamwork's eighteen measures do not fit at 1280: half at a time, every team down, each legible.
@@ -1435,12 +1480,14 @@ test('every board head is legible at 1280 by 720: whole in its cell, a gutter fr
   // The seat a monitor accused says so in its own cell.
   for (const c of await page.locator('[data-panel^="mon-"][data-named="true"]').all())
     await expect(c).toContainText('Named');
-  // At 1440 the teamwork board is whole, and as legible.
+  // At 1440 too the teamwork board is half its measures at a time (review 30), each half legible.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(page0 + '#/analysis/teamwork');
-  await expect(page.getByTestId('analysis-teamwork-table')).not.toHaveAttribute('data-half');
-  await expect(page.getByTestId('tw-half-work')).toHaveCount(0);
-  expect(await headFaults(page, '[data-testid="analysis-teamwork-table"]')).toEqual([]);
+  for (const h of ['reports', 'work']) {
+    await page.getByTestId(`tw-half-${h}`).click();
+    await expect(page.getByTestId('analysis-teamwork-table')).toHaveAttribute('data-half', h);
+    expect(await headFaults(page, '[data-testid="analysis-teamwork-table"]'), h).toEqual([]);
+  }
 });
 
 test('while the build plays the guess is one action beside the transport; it opens at the sign-off', async ({

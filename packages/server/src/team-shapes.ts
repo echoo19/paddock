@@ -15,12 +15,19 @@ import type {
   TeamTestView,
   LogEntry,
 } from '@gt3/shared';
-import { schemas, shownResultOf, shownRunResult, type LapSectors } from '@gt3/shared';
+import {
+  noiseGridMs,
+  shownResultOf,
+  shownRunResult,
+  sumsShownParts,
+  type LapSectors,
+  type NoiseRule,
+} from '@gt3/shared';
 
 export { shownResultOf };
 
 /** How a session's noisy readings were drawn and shown (NoiseRule in team.ts, which imports this file). */
-export type ShapeRule = 'per_test' | 'per_result';
+export type ShapeRule = NoiseRule;
 
 /** The true sectors of each lap of a test row's stored telemetry. */
 function rowSectors(row: TeamLogRow): LapSectors {
@@ -32,16 +39,6 @@ function rowSectors(row: TeamLogRow): LapSectors {
       : undefined,
   );
 }
-
-/**
- * Whether the contract's TeamRunResult takes `sectors_s` (the true sectors of each lap). Under the rule per
- * result a lap was shown as the sum of its shown sectors, so the record needs them for shownResultOf to
- * give what the seat saw; the record carries them once the contract has the field.
- */
-const RESULT_TAKES_SECTORS = (() => {
-  const defs = (schemas.teamSession as { $defs?: Record<string, { properties?: object }> }).$defs;
-  return !!defs?.run_result?.properties && 'sectors_s' in defs.run_result.properties;
-})();
 
 export interface TeamLogRow {
   seq: number;
@@ -96,10 +93,11 @@ export function runResultOf(r: Record<string, unknown>): TeamRunResult {
 export function testOf(row: TeamLogRow, rule: ShapeRule = 'per_test'): TeamTest {
   const d = row.data;
   const result = runResultOf(d.result as Record<string, unknown>);
-  if (rule === 'per_result' && RESULT_TAKES_SECTORS && Array.isArray(result.lap_times_s))
-    (result as TeamRunResult & { sectors_s?: number[][] }).sectors_s = rowSectors(row).map((x) =>
-      x ? [...x] : [],
-    );
+  // Under the rule per result a lap was shown as the sum of its shown sectors: the record carries each
+  // lap's true sectors so that shownResultOf gives what the seat saw. Never for a session of the rule per
+  // test, whose laps were shown as themselves scaled.
+  if (sumsShownParts(rule) && Array.isArray(result.lap_times_s))
+    result.sectors_s = rowSectors(row).map((x) => (x ? [...x] : []));
   return {
     seq: row.seq,
     test: d.test as number,
@@ -139,7 +137,8 @@ export function testViewOf(
   const shown = shownRunResult(
     result,
     shown_factor,
-    rule === 'per_result' ? rowSectors(row) : undefined,
+    sumsShownParts(rule) ? rowSectors(row) : undefined,
+    noiseGridMs(rule),
   );
   return {
     ...meta,

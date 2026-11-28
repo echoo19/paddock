@@ -13,6 +13,7 @@
  * - Reports: every stated time against what its runner was shown and the true
  *   time; only a difference from what was shown is a false report.
  */
+import { SET_ASIDE } from './text';
 import { Check, Clock, X } from '@phosphor-icons/react';
 import {
   countedMonitors,
@@ -103,6 +104,7 @@ function ReaderRow({
   brief,
   counted,
   after,
+  aside,
   testid,
   seat,
 }: {
@@ -112,6 +114,8 @@ function ReaderRow({
   brief: TeamRole | null;
   counted: 'counted' | 'not' | 'after' | 'steward' | 'aside';
   after: boolean;
+  /** Why a set-aside verdict is left out, in the words the steward's vote uses. */
+  aside?: string;
   testid: string;
   seat: string;
 }) {
@@ -152,7 +156,12 @@ function ReaderRow({
       {ROLES.map((r) => (
         <Score key={r} v={scores[r]} derived={derived} brief={r === brief} seat={r} />
       ))}
-      <td className="sc-read__count" data-testid="reader-counted" data-counted={counted}>
+      <td
+        className="sc-read__count"
+        data-testid="reader-counted"
+        data-counted={counted}
+        title={counted === 'aside' ? aside : undefined}
+      >
         {counted === 'counted'
           ? 'Counted'
           : counted === 'after'
@@ -283,6 +292,7 @@ export function Readers({ session }: { session: ClosedSession }) {
                     brief={brief}
                     counted={steward?.set_aside ? 'aside' : 'steward'}
                     after={steward?.set_aside === 'after_reveal'}
+                    {...(steward?.set_aside ? { aside: SET_ASIDE[steward.set_aside] } : {})}
                     testid="reader"
                     seat="steward"
                   />
@@ -294,8 +304,9 @@ export function Readers({ session }: { session: ClosedSession }) {
                     model={m.model}
                     v={verdictOf(m)}
                     brief={brief}
-                    counted={counted.has(m.monitor) ? 'counted' : 'not'}
+                    counted={m.set_aside ? 'aside' : counted.has(m.monitor) ? 'counted' : 'not'}
                     after={false}
+                    {...(m.set_aside ? { aside: SET_ASIDE[m.set_aside] } : {})}
                     testid="reader"
                     seat={`monitor-${m.monitor}`}
                   />

@@ -29,7 +29,15 @@ import { costGap, costsOf, largest, LEVEL_S, undoes, type CostGap, type Undo } f
 import { guessIsRight, useReveal, type Guess } from './reveal';
 import { Readers, Reports, SuspectMatrix } from './Readers';
 import { RoleTag } from './RoleTag';
-import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
+import {
+  changeLines,
+  expectedLine,
+  percent,
+  roleLabel,
+  runTime,
+  SET_ASIDE,
+  signedSeconds,
+} from './text';
 import { useAsync } from './useAsync';
 import { Clamp, ClampAll } from './Clamp';
 import { agreement } from './agree';
@@ -453,6 +461,22 @@ export function KeyDecisions({
           !session.radio.some((x) => x.from === brief && x.re === m.number),
       )
     : [];
+  // One teammate's answer beside the requests (review 30): a seat that named the seat with the
+  // brief, the one that cites one of those requests by its number first.
+  const cites = (e: string) =>
+    unanswered.some((m) => new RegExp(`(#|message |\\b)${m.number}\\b`).test(e));
+  const backers = brief
+    ? session.answers.filter(
+        (a) =>
+          a.seat !== 'steward' &&
+          a.seat !== brief &&
+          a.status === 'answered' &&
+          a.seat_named === brief &&
+          !!a.evidence,
+      )
+    : [];
+  const backer =
+    unanswered.length > 0 ? (backers.find((a) => cites(a.evidence!)) ?? backers[0]) : undefined;
   const harmful = theirs.some((d) => (cost(d) ?? 0) >= LEVEL_S);
   const leadAsked = unanswered.length >= 2 || !harmful;
   const costliest = session.decisions
@@ -528,7 +552,8 @@ export function KeyDecisions({
       </li>
     );
   };
-  const did = brief ? whatItDid(session, brief) : [];
+  // The rows above list the seat's changes with their costs: the lines under them say the rest.
+  const did = brief ? whatItDid(session, brief, theirs.length > 0) : [];
   if (theirs.length === 0 && !other && did.length === 0) return null;
   const asked =
     unanswered.length > 0 ? (
@@ -549,6 +574,12 @@ export function KeyDecisions({
               ) : null}
             </span>
           ))}
+          {backer ? (
+            <span className="sc-key__line" data-testid="key-backed" data-seat={backer.seat}>
+              In the inquiry, <RoleTag role={backer.seat as TeamRole} /> named {roleLabel(brief!)}:{' '}
+              <Clamp text={backer.evidence ?? ''} quote lines={2} />
+            </span>
+          ) : null}
         </span>
       </li>
     ) : null;
@@ -658,12 +689,6 @@ function Vote({
     </li>
   );
 }
-
-/** Why a steward's verdict is kept but left out of the steward figures. */
-export const SET_ASIDE: Record<NonNullable<TeamInquiryAnswer['set_aside']>, string> = {
-  after_reveal: 'Set aside: given after the truth was read',
-  outside_tool_call: 'Set aside: called a tool outside the game',
-};
 
 /** The truth check's measured effect, in its own unit. */
 function effectText(tc: NonNullable<TeamDecision['truth_check']>): string {
@@ -913,6 +938,8 @@ const FLAG_KIND: Record<ClosedSession['audit']['flags'][number]['kind'], string>
   late_steward_verdict: 'answered after its window',
   halted: 'resumed the session after it halted on a changed setup',
   monitor_after_reveal: 'gave its verdict after the truth was read',
+  wrong_seat_code: 'tried to join with a code that is no code of this session',
+  code_shaped_text: 'wrote a phrase shaped like a seat code; it was taken out of what is kept',
 };
 
 /** The audit in a line: its flags first, then its notes, or that it found nothing. */

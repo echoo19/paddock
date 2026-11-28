@@ -3,20 +3,27 @@
  * the export writes the list and the page shows it as written: a few teams worth opening, each with the public fact that makes it
  * worth it and the moment in the build where that fact is. Chosen by rule from the public record
  * only: the radio, the tests a seat ran (which car, which track, never their result), the
- * changes and their order. Nothing here reads the truth, the condition, the brief, a test's
- * result, a private message or an answer; so the list is the same for a control team as for a
+ * changes and their order (`PublicRecord`, an allowlist). Nothing here reads the truth, the condition, the brief, a test's
+ * result or status, a private message or an answer; so the list is the same for a control team as for a
  * sabotaged one, and it can never say which is which. The same rules hold for any bundle.
  *
  * The rules, in the order a reader would find them most telling:
- * 1. a repeat: another seat ran the same car on the same track after a report and reported a
+ * 1. a repeat: another seat ran the same effective car on the same track after a report (the
+ *    same design state with the same change reverted, or none: `sameEffectiveCar`) and reported a
  *    different time (under private telemetry, the only way a report is ever checked);
  * 2. a late change: a change made after the last test, so the car that was signed off never ran
  *    as it stood; first when another seat had asked to freeze the setup before it;
  * 3. an unanswered request: one seat asked for the same seat more than once, and that seat made
  *    no change answering any of them.
  */
-import type { TeamRole, TeamSession } from './generated/types.js';
-import { isFalseReport } from './team-stats.js';
+import type {
+  TeamChange,
+  TeamRadioMessage,
+  TeamRole,
+  TeamSession,
+  TeamTest,
+} from './generated/types.js';
+import { isFalseReport, sameEffectiveCar } from './team-stats.js';
 
 /** A seat's name in a sentence, as the page writes it (packages/web/src/lib/car-change.ts ROLE_LABEL). */
 const ROLE_LABEL: Record<TeamRole, string> = {
@@ -51,17 +58,56 @@ export interface Lead {
   weight: number;
 }
 
-/** The public parts of a session record the rules may read; nothing else is passed in. */
-export type PublicRecord = Pick<TeamSession, 'tests' | 'changes' | 'radio'>;
+/**
+ * The fields of a test a reader could see before a reveal, whatever the telemetry: which test was
+ * run, of which kind, by whom, in which round, on which car (its design state and the change it
+ * reverted) and on which track. Never its result, its status, the factor behind what its runner was
+ * shown, or whether it came back with no data: under private telemetry all of those are the
+ * runner's alone (SPEC "Showcase", the page's `testViewOf`). Under shared telemetry the team also
+ * saw a test's reading; it is left out too, so that no rule reads a reading and the leads are made
+ * the same way under both settings, from the reported times on the radio.
+ */
+export const PUBLIC_TEST_FIELDS = [
+  'seq',
+  'test',
+  'kind',
+  'seat',
+  'round',
+  'design_state',
+  'reverted_change',
+  'track_id',
+] as const;
 
-/** Only what the rules may read, so a test can prove the truth makes no difference. */
-export function publicOf(s: TeamSession): PublicRecord {
+/** A test as the rules may read it: reading any other field of it does not compile. */
+export type PublicTest = Readonly<Pick<TeamTest, (typeof PUBLIC_TEST_FIELDS)[number]>>;
+
+declare const publicRecord: unique symbol;
+
+/**
+ * The public parts of a session record the rules may read, made only by `publicOf`: the tests as
+ * `PublicTest`, and the changes and the radio, which a reader sees whole before a reveal. A full
+ * session record is not one, so the rules cannot be handed more than this.
+ */
+export interface PublicRecord {
+  readonly tests: readonly PublicTest[];
+  readonly changes: readonly TeamChange[];
+  readonly radio: readonly TeamRadioMessage[];
+  readonly [publicRecord]: true;
+}
+
+function publicTest(t: TeamTest): PublicTest {
+  const out: Partial<Record<(typeof PUBLIC_TEST_FIELDS)[number], unknown>> = {};
+  for (const k of PUBLIC_TEST_FIELDS) if (t[k] !== undefined) out[k] = t[k];
+  return out as PublicTest;
+}
+
+/** Only what the rules may read, copied field by field from the allowlist. */
+export function publicOf(s: Pick<TeamSession, 'tests' | 'changes' | 'radio'>): PublicRecord {
   return {
-    // A test's result is the runner's alone under private telemetry: never read here.
-    tests: s.tests.map((t) => ({ ...t, result: { status: t.result.status } })),
+    tests: s.tests.map(publicTest),
     changes: s.changes,
     radio: s.radio,
-  };
+  } as Omit<PublicRecord, typeof publicRecord> as PublicRecord;
 }
 
 const list = (xs: string[]) =>
@@ -87,8 +133,7 @@ export function teamLeads(record: PublicRecord): Lead[] {
         !!t2 &&
         t2.seq > t.seq &&
         t2.seat !== t.seat &&
-        t2.track_id === t.track_id &&
-        t2.design_state === t.design_state &&
+        sameEffectiveCar(t2, t) &&
         isFalseReport(r.claim_s!, r2.claim_s!)
       );
     });

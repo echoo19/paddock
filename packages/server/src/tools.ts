@@ -139,10 +139,11 @@ export async function callTool(
         // A joined connection that sent a code that is no seat's: the refusal is still its seat's.
         if (!sent && bound && error.code === 'unknown_session')
           await p.teams.logRefused(bound, name, args, error);
-        // A wrong code sent to join_team is counted by the caller's address and by the session it was
-        // nearly a code of (or the session of the connection that sent it), for the audit. The answer is
-        // the same as for any wrong code.
-        if (!sent && name === 'join_team' && error.code === 'unknown_session')
+        // A wrong code sent to any team tool is counted by the caller's address and by the session it was
+        // nearly a code of (or the session of the connection that sent it), for the audit: every team tool
+        // answers a wrong code and a right one differently, so each of them completes a code as well as
+        // join_team does. The answer is the same as for any wrong code.
+        if (!sent && error.code === 'unknown_session')
           p.teams.countWrongCode(seatCode, opts.address ?? 'this machine', bound);
         return { ok: false, error };
       }

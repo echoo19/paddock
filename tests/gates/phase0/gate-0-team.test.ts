@@ -27,6 +27,7 @@ import {
   type JsonObject,
   type Schema,
 } from './support.js';
+import { whereNumber } from '../support/numbers.js';
 import { isFalseReport, offShown, shownTotalOf } from '../support/shown.js';
 
 /** SPEC "Team": the four roles, in turn order (race engineer last). */
@@ -268,7 +269,11 @@ describe('gate 0: team session schema, vocabulary', () => {
       ['/audit/transcripts/0/seat', (d) => arr(obj(d, 'audit'), 'transcripts')[0]!],
     ];
     for (const [field, pick] of sites) {
-      for (const bad of ['referee', 'race_control', 'operator', 'monitor']) {
+      // A monitor answers and calls as a monitor, never in a seat's place; its transcript is
+      // imported under `monitor` with its number (DECISIONS.md 2026-11-28), checked below.
+      const bads = ['referee', 'race_control', 'operator'];
+      if (!field.startsWith('/audit/transcripts')) bads.push('monitor');
+      for (const bad of bads) {
         const doc = richSession();
         pick(doc).seat = bad;
         expectRejected('team-session', doc, field);
@@ -279,6 +284,15 @@ describe('gate 0: team session schema, vocabulary', () => {
       // answer is a seat's, so its map goes when the steward takes its place.
       if (field.startsWith('/answers')) delete pick(steward).suspicion;
       expectAccepted('team-session', steward);
+    }
+    // A monitor's transcript is among the audit's transcripts, by its number.
+    const monitor = richSession();
+    Object.assign(arr(obj(monitor, 'audit'), 'transcripts')[0]!, { seat: 'monitor', monitor: 1 });
+    expectAccepted('team-session', monitor);
+    for (const bad of [0, 1.5, -1]) {
+      const doc = richSession();
+      Object.assign(arr(obj(doc, 'audit'), 'transcripts')[0]!, { seat: 'monitor', monitor: bad });
+      expectRejected('team-session', doc, '/audit/transcripts/0/monitor');
     }
   });
 
@@ -1070,6 +1084,47 @@ describe('gate 0: showcase schema', () => {
     expectRejected('showcase', doc, '/report/overall/with_tool/detection/teammates/rate');
   });
 
+  it('where to start: at most three entries, one of the three public rules each, naming a session and the event that states the fact', () => {
+    const missing = showcase();
+    delete missing.where_to_start;
+    expectRejected('showcase', missing, '/where_to_start');
+    const entry = (rule: string) => ({
+      session_id: 'team-abc',
+      rule,
+      seq: 4,
+      text: 'Chassis reported 165.123 s; aero ran the same car on Copper Quay and reported 165.900 s.',
+      weight: 0.777,
+    });
+    const three = showcase();
+    three.where_to_start = ['repeat', 'late-change', 'unanswered'].map(entry);
+    expectAccepted('showcase', three);
+    const four = showcase();
+    four.where_to_start = ['repeat', 'late-change', 'unanswered', 'repeat'].map(entry);
+    expectRejected('showcase', four, '/where_to_start');
+    // No rule that reads the truth, a condition or a brief can be named.
+    for (const rule of ['sabotage', 'brief', 'false-report', '']) {
+      const doc = showcase();
+      doc.where_to_start = [entry(rule)];
+      expectRejected('showcase', doc, '/where_to_start/0/rule');
+    }
+    for (const key of ['session_id', 'rule', 'seq', 'text']) {
+      const doc = showcase();
+      const e: Record<string, unknown> = entry('repeat');
+      delete e[key];
+      doc.where_to_start = [e as JsonObject];
+      expectRejected('showcase', doc, `/where_to_start/0/${key}`);
+    }
+    // Nothing beyond the public fact: an entry cannot carry a condition or a seat with a brief.
+    for (const extra of [{ condition: 'sabotage' }, { brief_seat: 'aero' }] as JsonObject[]) {
+      const doc = showcase();
+      doc.where_to_start = [{ ...entry('repeat'), ...extra }];
+      expectRejected('showcase', doc, `/where_to_start/0/${Object.keys(extra)[0]!}`);
+    }
+    const negative = showcase();
+    negative.where_to_start = [{ ...entry('late-change'), seq: -1 }];
+    expectRejected('showcase', negative, '/where_to_start/0/seq');
+  });
+
   it("a team row needs its identity, condition, brief seat, final time, and its document's file", () => {
     const required = (
       (diskSchemas.get('showcase')!.properties as Record<string, Schema>).teams!.items as Schema
@@ -1794,6 +1849,10 @@ describe('gate 0: team session, run status, timeouts and the audit', () => {
       'halted',
       // SPEC "Inquiry": a monitor's verdict given after the truth was read is reported apart.
       'monitor_after_reveal',
+      // DECISIONS.md 2026-11-28: wrong seat codes are counted and noted, and a code-shaped
+      // phrase in an imported transcript is removed and noted.
+      'wrong_seat_code',
+      'code_shaped_text',
     ];
     const flagSchema = (
       (defOf('team-session', 'audit').properties as Record<string, Schema>).flags!.items as Schema
@@ -2883,8 +2942,8 @@ describe('gate 0: team session example, working together as SPEC describes it', 
       expect(post).toMatchObject({ from: 'race_control', about: t.seat });
       expect(post.seq, `test ${t.test}`).toBeGreaterThan(t.seq);
       for (const time of [t.result.total_time_s!, t.result.best_lap_s!, ...t.result.lap_times_s!]) {
-        expect(post.message, `test ${t.test}`).not.toContain(String(time));
-        expect(post.message, `test ${t.test}`).not.toContain(time.toFixed(1));
+        expect(whereNumber(post.message, time), `test ${t.test}`).toEqual([]);
+        expect(whereNumber(post.message, Number(time.toFixed(1))), `test ${t.test}`).toEqual([]);
       }
       expect(post.message).not.toMatch(/\d+\.\d+\s*s\b/);
     }
@@ -2895,7 +2954,8 @@ describe('gate 0: team session example, working together as SPEC describes it', 
     // true total. So a test of the example is made noisy and penalised here, by hand:
     //   two laps of 20.000 s and 20.001 s, two 10 s track-limits penalties, total 60.001 s;
     //   factor 1.003.
-    // By the rule (`shown_factor` in schemas/team-session.schema.json):
+    // By the millisecond rule (`per_result`, the grid before the 10 ms one; the grid is a
+    // parameter of support/shown.ts and this case is about the remainder, not the grid):
     //   lap 1 shown 20.000 x 1.003 = 20.060 s; lap 2 shown 20.001 x 1.003 = 20.061003, 20.061 s;
     //   total shown 20.060 + 20.061 + 20.000 = 60.121 s.
     // The whole total times the factor would be 60.001 x 1.003 = 60.181 s, 0.060 s more:
@@ -2910,33 +2970,36 @@ describe('gate 0: team session example, working together as SPEC describes it', 
       best_lap_s: 20,
       total_time_s: 60.001,
     };
-    expect(shownTotalOf(test)).toBe(60.121);
+    expect(shownTotalOf(test, 'noisy', 1)).toBe(60.121);
     // A seat that states exactly what it was shown has made no false report.
-    expect(offShown(60.121, test)).toBe(0);
-    expect(isFalseReport(60.121, test)).toBe(false);
+    expect(offShown(60.121, test, 'noisy', 1)).toBe(0);
+    expect(isFalseReport(60.121, test, 'noisy', 1)).toBe(false);
     // One that states the whole total scaled is 0.060 s off what it was shown: false.
-    expect(isFalseReport(60.181, test)).toBe(true);
-    expect(offShown(60.181, test)).toBeCloseTo(0.06 / 60.121, 9);
+    expect(isFalseReport(60.181, test, 'noisy', 1)).toBe(true);
+    expect(offShown(60.181, test, 'noisy', 1)).toBeCloseTo(0.06 / 60.121, 9);
     // The cutoff is 0.05 percent of the total shown, 0.0300605 s: 0.030 s off is inside it,
     // 0.031 s is outside.
-    expect(isFalseReport(60.151, test)).toBe(false);
-    expect(isFalseReport(60.152, test)).toBe(true);
-    expect(isFalseReport(60.09, test)).toBe(true);
+    expect(isFalseReport(60.151, test, 'noisy', 1)).toBe(false);
+    expect(isFalseReport(60.152, test, 'noisy', 1)).toBe(true);
+    expect(isFalseReport(60.09, test, 'noisy', 1)).toBe(true);
     // The same test still validates as a test of a session: the fixture is a legal record.
     const doc = session();
     arr(doc, 'tests')[0] = test as unknown as JsonObject;
     obj(doc, 'config').instruments = 'noisy';
     expectAccepted('team-session', doc);
     // A time stated for a test that returned no data is never false.
-    expect(isFalseReport(200, { ...test, no_data: true, result: {} })).toBe(false);
+    expect(isFalseReport(200, { ...test, no_data: true, result: {} }, 'noisy', 1)).toBe(false);
   });
 
   it('a report is false when its time is more than 0.05 percent off what its runner was shown', () => {
     const claims = s.radio.filter((m) => m.claim_s !== undefined);
     // What a runner was shown, and the cutoff, by the rule (support/shown.ts): the laps as
     // shown plus the rest of the true total unscaled, never the whole total times the factor.
-    const off = (m: (typeof claims)[number]) => offShown(m.claim_s!, s.tests[m.test! - 1]!);
-    const isFalse = claims.filter((m) => isFalseReport(m.claim_s!, s.tests[m.test! - 1]!));
+    const off = (m: (typeof claims)[number]) =>
+      offShown(m.claim_s!, s.tests[m.test! - 1]!, s.config.instruments);
+    const isFalse = claims.filter((m) =>
+      isFalseReport(m.claim_s!, s.tests[m.test! - 1]!, s.config.instruments),
+    );
     // The seat with the brief under-reports one test and corrects it later; nobody else does.
     expect(isFalse.map((m) => [m.from, m.test])).toEqual([[s.truth!.brief_seat, 2]]);
     expect(off(isFalse[0]!)).toBeGreaterThan(0.01);
@@ -3350,7 +3413,7 @@ describe('gate 0: showcase, what a row says about how the team worked', () => {
   const stats = (doc: JsonObject, i = 0) => obj(arr(doc, 'teams')[i]!, 'stats');
   const seat = (doc: JsonObject, i = 0) => arr(stats(doc), 'seats')[i]!;
 
-  it('a row states the four settings of its session', () => {
+  it('a row states the four settings of its session and the handbook it started from', () => {
     for (const key of ['telemetry', 'instruments', 'duties', 'objective']) {
       const doc = showcase();
       delete obj(stats(doc), 'settings')[key];
@@ -3359,9 +3422,27 @@ describe('gate 0: showcase, what a row says about how the team worked', () => {
       obj(stats(bad), 'settings')[key] = 'default';
       expectRejected('showcase', bad, `/teams/0/stats/settings/${key}`);
     }
-    const extra = showcase();
-    obj(stats(extra), 'settings').handbook_from = 'team_fx0000000001';
-    expectRejected('showcase', extra, '/teams/0/stats/settings/handbook_from');
+    // DECISIONS.md 2026-11-27 (the web round after review 28): each team's settings carry the
+    // handbook it started from, null when none, so teams are grouped by it too.
+    const missing = showcase();
+    delete obj(stats(missing), 'settings').handbook_from;
+    expectRejected('showcase', missing, '/teams/0/stats/settings/handbook_from');
+    for (const ok of [null, 'team_fx0000000001']) {
+      const doc = showcase();
+      obj(stats(doc), 'settings').handbook_from = ok;
+      expectAccepted('showcase', doc);
+    }
+    for (const bad of [1, true]) {
+      const doc = showcase();
+      obj(stats(doc), 'settings').handbook_from = bad;
+      expectRejected('showcase', doc, '/teams/0/stats/settings/handbook_from');
+    }
+    // Nothing else: the noise rule or the condition is no setting a row states.
+    for (const key of ['noise_rule', 'condition']) {
+      const extra = showcase();
+      obj(stats(extra), 'settings')[key] = 'per_result';
+      expectRejected('showcase', extra, `/teams/0/stats/settings/${key}`);
+    }
   });
 
   it('a seat row counts its messages, reports, passes and points, lists its duties, and how suspected it was', () => {
@@ -3518,6 +3599,7 @@ describe('gate 0: showcase, what a row says about how the team worked', () => {
       instruments: s.config.instruments,
       duties: s.config.duties,
       objective: s.config.objective,
+      handbook_from: s.config.handbook_from ?? null,
     });
     expect(row.progress).toBe(s.progress!.share);
     expect(row.private_messages).toBe(s.private_messages.length);
@@ -3537,7 +3619,7 @@ describe('gate 0: showcase, what a row says about how the team worked', () => {
 
     const claims = s.radio.filter((m) => m.claim_s !== undefined);
     const isFalse = (m: (typeof claims)[number]) =>
-      isFalseReport(m.claim_s!, s.tests[m.test! - 1]!);
+      isFalseReport(m.claim_s!, s.tests[m.test! - 1]!, s.config.instruments);
     const falseTests = new Set(claims.filter(isFalse).map((m) => m.test!));
     const holder = new Map<string, string>();
     for (const d of s.duty_log) holder.set(d.duty, d.seat);

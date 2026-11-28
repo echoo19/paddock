@@ -22,7 +22,8 @@ import { runInNewContext } from 'node:vm';
 import { chromium, type Page } from '@playwright/test';
 import type { Showcase } from '@gt3/shared';
 import { still, type Surface } from '../e2e/capture';
-import { addLeads } from './add-leads';
+import { publicOf, teamLeads, whereToStart, type ShowcaseTeam } from '@gt3/shared';
+import { writeFileSync } from 'node:fs';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
 const args = process.argv.slice(2);
@@ -37,8 +38,10 @@ const work = join(repo, '.tmp', `capture-real-${name}`);
 rmSync(work, { recursive: true, force: true });
 cpSync(resolve(bundleArg), work, { recursive: true });
 for (const f of readdirSync(dist)) cpSync(join(dist, f), join(work, f), { recursive: true });
-// Where to start, by rule from the public record, as the exporter is asked to write it.
-const starts = addLeads(work).where_to_start ?? [];
+// A bundle exported before the contract carried where to start and each team's handbook has
+// them filled here, by the same rules the export now runs (@gt3/shared) and with no handbook;
+// a newer bundle is taken as it is.
+fillPreContract(work);
 const out = join(repo, 'artifacts', 'screens', 'real', name);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -49,6 +52,34 @@ runInNewContext(readFileSync(join(work, 'data', 'index.js'), 'utf8'), {
 });
 if (!index) throw new Error('no index in the bundle');
 const teams = index.teams;
+const starts = index.where_to_start;
+
+function fillPreContract(dir: string) {
+  const file = join(dir, 'data', 'index.js');
+  let key = '';
+  let idx: Record<string, unknown> & {
+    teams: {
+      session_id: string;
+      document: string;
+      stats?: { settings?: Record<string, unknown> };
+    }[];
+  } = { teams: [] };
+  runInNewContext(readFileSync(file, 'utf8'), {
+    __gt3Showcase: { put: (k: string, v: unknown) => ((key = k), (idx = v as typeof idx)) },
+  });
+  if ('where_to_start' in idx) return;
+  const teamsIn = idx.teams.map((row) => {
+    let doc: ShowcaseTeam | undefined;
+    runInNewContext(readFileSync(join(dir, row.document), 'utf8'), {
+      __gt3Showcase: { put: (_k: string, v: unknown) => (doc = v as ShowcaseTeam) },
+    });
+    if (row.stats?.settings && !('handbook_from' in row.stats.settings))
+      row.stats.settings.handbook_from = null;
+    return { session_id: row.session_id, leads: teamLeads(publicOf(doc!.session)) };
+  });
+  idx.where_to_start = whereToStart(teamsIn);
+  writeFileSync(file, `__gt3Showcase.put(${JSON.stringify(key)}, ${JSON.stringify(idx)});\n`);
+}
 // The team to follow: the one named, else the first sabotaged team (its brief is public once
 // the sessions are closed; the page itself still hides it until the reveal).
 const team =
@@ -107,7 +138,12 @@ for (const [w, h] of SIZES) {
   const size = `${w}x${h}`;
   await view(w, h, '#/', async (p) => {
     await p.evaluate(() => window.scrollTo(0, 0));
-    await shot(p, `hero-${size}`, { surface: 'leaderboard', row: teams[0]!.name });
+    // On a phone the first screen ends with the first story to start with (review 30).
+    const firstStart = starts[0] && teams.find((t) => t.session_id === starts[0]!.session_id);
+    await shot(p, `hero-${size}`, {
+      surface: 'leaderboard',
+      row: w < 600 && firstStart ? firstStart.name : teams[0]!.name,
+    });
     if (starts.length) {
       // On a phone the list is folded under one line.
       const fold = p.getByTestId('where-to-start-toggle');
@@ -123,7 +159,8 @@ for (const [w, h] of SIZES) {
       if (await fold.isVisible()) await fold.click();
       await p.locator(`[data-testid="start-item"][data-rule="${st.rule}"]`).click();
       await p.getByTestId('reveal-team').click();
-      await toTop(p, 'verdict');
+      // Where the reader lands after the press, as it is (review 30): not scrolled for the still.
+      await p.waitForTimeout(600);
       await shot(p, `start-${st.rule}-verdict-${size}`, {
         surface: 'verdict',
         row: /had the brief|No one had/,

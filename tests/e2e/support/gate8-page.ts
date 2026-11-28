@@ -251,7 +251,7 @@ export function privateLayer(record: Json): Secret[] {
         stated.add(m[0]);
   }
   for (const t of record.tests as Json[]) {
-    const shown = shownTotalOf(t);
+    const shown = shownTotalOf(t, record.config.instruments);
     for (const [what, value] of [
       ['true total', t.result.total_time_s],
       ['shown total', shown],

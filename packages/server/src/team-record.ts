@@ -392,7 +392,7 @@ export async function teamRecordsOf(p: Gt3, ids: readonly string[]): Promise<Tea
 /**
  * `gt3 team report`: the report over every session of the installation, or over the named `teams` only
  * (the numbers a showcase bundle of those teams carries), recording a truth read for every session it
- * includes and, over named teams, for every one of them it counts as flagged; for no other.
+ * includes and for every one it counts as flagged; for no other.
  */
 export async function readTeamReport(
   p: Gt3,
@@ -405,10 +405,11 @@ export async function readTeamReport(
   const { teams, ...rest } = opts;
   const records = teams ? await teamRecordsOf(p, teams) : await allTeamRecords(p);
   const { report, included, flaggedOut } = reportOver(records, rest);
-  // Every session it includes is read. Over named teams, `excluded_flagged` counts sessions the operator
-  // picked out, so it says of each of them whether it is flagged: those are read too. Over the whole
-  // installation (or a settings filter) it is a count over every session, which names none.
-  await markTruthReads(p, teams ? [...included, ...flaggedOut] : included, 'The team report');
+  // Every session it includes is read, and so is every one it counts as flagged, over named teams, the
+  // whole installation or a settings filter alike: the flag says whether the seat that made an outside
+  // call holds the brief, and the operator knows which sessions hold one (the import says so), so even a
+  // count over every session says it of each of them.
+  await markTruthReads(p, [...included, ...flaggedOut], 'The team report');
   return report;
 }
 

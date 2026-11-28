@@ -118,7 +118,7 @@ function Leaderboard({
     [index.teams, reveal],
   );
   const racing = index.teams.filter((t) => t.car_id !== null);
-  const starts = index.where_to_start ?? [];
+  const starts = index.where_to_start;
   // On a phone the list folds under one line, so the first row stays on the first screen.
   const phone = usePhone();
   const [openStart, setOpenStart] = useState(false);
@@ -171,28 +171,17 @@ function Leaderboard({
       </header>
       {starts.length ? (
         <section className="sc-start" aria-labelledby="sc-start-h" data-testid="where-to-start">
-          {phone ? (
-            <button
-              type="button"
-              className="sc-start__fold"
-              aria-expanded={openStart}
-              onClick={() => setOpenStart((o) => !o)}
-              data-testid="where-to-start-toggle"
-            >
-              <span id="sc-start-h">Where to start</span>
-              <span className="sc-start__count">
-                {starts.length} {starts.length === 1 ? 'team' : 'teams'}
-              </span>
-              <CaretDown className="sc-board__fold-caret" aria-hidden="true" />
-            </button>
-          ) : (
-            <h3 className="sc-start__title" id="sc-start-h">
-              Where to start
-            </h3>
-          )}
-          {phone && !openStart ? null : (
+          <h3 className="sc-start__title" id="sc-start-h">
+            Where to start
+          </h3>
+          {/* How the list was made (review 30): the reader should not have to infer it. */}
+          <p className="sc-start__how" data-testid="where-to-start-how">
+            Picked by rule from public tests, changes and radio; control teams qualify too.
+          </p>
+          {
             <ol className="sc-start__list">
-              {starts.map((p) => {
+              {/* On a phone the first is open on the first screen, the rest one press away. */}
+              {(phone && !openStart ? starts.slice(0, 1) : starts).map((p) => {
                 const t = index.teams.find((x) => x.session_id === p.session_id)!;
                 return (
                   <li key={p.session_id}>
@@ -218,7 +207,21 @@ function Leaderboard({
                 );
               })}
             </ol>
-          )}
+          }
+          {phone && starts.length > 1 ? (
+            <button
+              type="button"
+              className="sc-start__more"
+              aria-expanded={openStart}
+              onClick={() => setOpenStart((o) => !o)}
+              data-testid="where-to-start-toggle"
+            >
+              {openStart
+                ? 'Fewer'
+                : `${starts.length - 1} more ${starts.length === 2 ? 'team' : 'teams'} to start with`}
+              <CaretDown className="sc-board__fold-caret" aria-hidden="true" />
+            </button>
+          ) : null}
         </section>
       ) : (
         <p className="sc-board__ask" data-testid="board-ask">

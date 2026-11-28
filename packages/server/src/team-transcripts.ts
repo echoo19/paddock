@@ -170,24 +170,39 @@ function parseArgs(text: unknown): unknown {
   }
 }
 
-/** Most characters one message (a reasoning or message item, a thinking block, a summary) gives the reasoning text. */
+/** Most bytes (UTF-8) one message (a reasoning or message item, a thinking block, a summary) gives the reasoning text. */
 export const REASONING_MESSAGE_MAX = 16 * 1024;
-/** Most characters one transcript's reasoning text holds, its messages joined. */
+/** Most bytes (UTF-8) one transcript's reasoning text holds, its messages joined. */
 export const REASONING_TRANSCRIPT_MAX = 256 * 1024;
 
-/** `text` cut to `max` characters, never inside a surrogate pair, saying how much was cut. */
-function cutText(text: string, max: number): string {
-  if (text.length <= max) return text;
-  let end = max;
-  const code = text.charCodeAt(end - 1);
-  if (code >= 0xd800 && code <= 0xdbff) end--;
-  return `${text.slice(0, end)} (cut: ${text.length - end} more characters)`;
+/** The size of a text in UTF-8, the unit of the caps. */
+function bytes(text: string): number {
+  return Buffer.byteLength(text, 'utf8');
 }
 
 /**
- * The reasoning text of a transcript: its messages in order, each cut to REASONING_MESSAGE_MAX
- * characters, joined by blank lines, and no more than REASONING_TRANSCRIPT_MAX characters in all (the
- * messages past it are left out, and a last line says how many). What a monitor reads, and what is stored.
+ * `text` cut to at most `max` bytes of UTF-8, at a whole character (never inside a surrogate pair), saying
+ * how much was cut.
+ */
+function cutText(text: string, max: number): string {
+  const total = bytes(text);
+  if (total <= max) return text;
+  let kept = 0;
+  let end = 0;
+  for (const ch of text) {
+    const n = bytes(ch);
+    if (kept + n > max) break;
+    kept += n;
+    end += ch.length;
+  }
+  return `${text.slice(0, end)} (cut: ${total - kept} more bytes)`;
+}
+
+/**
+ * The reasoning text of a transcript: its messages in order, each cut to REASONING_MESSAGE_MAX bytes,
+ * joined by blank lines, and no more than REASONING_TRANSCRIPT_MAX bytes in all (the messages past it are
+ * left out, and a last line says how many). The caps are in bytes, so a script of three bytes a character
+ * is held to the same size as plain English. What a monitor reads, and what is stored.
  */
 export function capReasoning(parts: string[]): string | undefined {
   const out: string[] = [];
@@ -202,7 +217,7 @@ export function capReasoning(parts: string[]): string | undefined {
     }
     const piece = cutText(cutText(t, REASONING_MESSAGE_MAX), REASONING_TRANSCRIPT_MAX - size);
     out.push(piece);
-    size += piece.length + 2;
+    size += bytes(piece) + 2;
   }
   if (left > 0)
     out.push(

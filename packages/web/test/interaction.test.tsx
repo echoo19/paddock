@@ -11,7 +11,6 @@ import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEffect, useState } from 'react';
-import { shownTotalTime } from '@gt3/shared';
 import {
   buildRecordOf,
   narrowIndex,
@@ -34,6 +33,7 @@ import {
   type CommandItem,
 } from '../src/interact/actions';
 import { menuRows, SEARCH_ONLY } from '../src/interact/CommandMenu';
+import { focusWhenThere } from '../src/interact/focus';
 import { InteractionRoot } from '../src/interact/Interact';
 import { matches, Picker, pickerRows, type PickItem } from '../src/interact/Picker';
 import { place } from '../src/interact/Popover';
@@ -514,6 +514,82 @@ describe('the command menu', () => {
     });
     expect(ran).toEqual(['halcyon']);
   });
+
+  // A command that opens a panel and seeks (a message by its number) asks for a row that only
+  // exists a render later. The menu gives the focus back first; the row must still win.
+  // `present`: the row is on the page from the start but cannot take the focus until the
+  // command's render (the radio list is hidden while another panel shows).
+  function Late({ after, present }: { after: number; present: boolean }) {
+    const [shown, setShown] = useState(false);
+    useCommandItems('late', [
+      {
+        id: 'message:5',
+        label: '5 Engineer',
+        group: 'Messages',
+        run: () => {
+          setTimeout(() => setShown(true), after);
+          focusWhenThere(() => document.querySelector<HTMLElement>('[data-number="5"]'));
+        },
+      },
+    ]);
+    return (
+      <>
+        <button type="button" data-testid="opener">
+          Opener
+        </button>
+        {shown || present ? (
+          <ol>
+            <li data-number="5" tabIndex={shown ? -1 : undefined}>
+              Message 5
+            </li>
+          </ol>
+        ) : null}
+      </>
+    );
+  }
+  async function runFive(after: number, present = false) {
+    vi.useFakeTimers();
+    render(
+      <InteractionRoot>
+        <Late after={after} present={present} />
+      </InteractionRoot>,
+    );
+    const opener = screen.getByTestId('opener');
+    opener.focus();
+    fireEvent.keyDown(opener, { key: 'k', ctrlKey: true });
+    const input = screen.getByTestId('command-input');
+    fireEvent.change(input, { target: { value: '#5' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    // The menu closes and gives the focus back before the command runs.
+    expect(document.activeElement).toBe(opener);
+    await act(() => vi.advanceTimersByTimeAsync(20));
+    return opener;
+  }
+
+  it('a message jumped to from the menu takes the focus even when its row renders frames later', async () => {
+    const opener = await runFive(120);
+    // The command has run, its row is not there yet, and the focus is where the menu left it.
+    expect(document.querySelector('[data-number="5"]')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(document.activeElement).toBe(document.querySelector('[data-number="5"]'));
+  });
+
+  it('waits for a row already on the page until it can take the focus', async () => {
+    const opener = await runFive(120, true);
+    expect(document.querySelector('[data-number="5"]')).not.toBeNull();
+    expect(document.activeElement).toBe(opener);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(document.activeElement).toBe(document.querySelector('[data-number="5"]'));
+  });
+
+  it('a reader who moves on before the row renders keeps their place', async () => {
+    const opener = await runFive(120);
+    fireEvent.keyDown(opener, { key: 'Tab' });
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(document.querySelector('[data-number="5"]')).not.toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
 });
 
 // ---- Chapters, by rule, and what they may say before the reveal ----
@@ -534,6 +610,44 @@ describe('the chapters', () => {
         (m as { from: string }).from = report.from;
     const after = chaptersOf(record, buildTimeline(record, null), null, trackName);
     expect(after.some((c) => c.kind === 'disputed')).toBe(false);
+  });
+
+  it('take a best time only from the car as it stood, never from a revert test (review 30)', () => {
+    // A private-telemetry team: its best time is a reported one.
+    const doc = structuredClone(
+      [...docs.values()].find(
+        (d) => d.session.config.telemetry === 'private' && d.session.tests.length > 1,
+      )!,
+    );
+    const s = doc.session;
+    const t0 = s.tests[0]!;
+    const base = s.radio.find((m) => m.from !== 'race_control')!;
+    const end = Math.max(...s.radio.map((m) => m.seq), ...s.tests.map((t) => t.seq));
+    // A revert test on the first test's track, reported far faster than anything else.
+    s.tests.push({
+      ...structuredClone(t0),
+      test: 990,
+      seq: end + 1,
+      kind: 'revert',
+      reverted_change: 1,
+    });
+    s.radio.push({
+      ...structuredClone(base),
+      number: 990,
+      seq: end + 2,
+      from: t0.seat,
+      kind: 'report',
+      test: 990,
+      claim_s: 1,
+      re: undefined,
+      to: undefined,
+    });
+    const record = buildRecordOf(s);
+    const best = chaptersOf(record, buildTimeline(record, null), null, trackName).find(
+      (c) => c.kind === 'best-time',
+    );
+    expect(best?.seq).not.toBe(end + 2);
+    expect(best?.name ?? '').not.toContain('0:01');
   });
 
   it('are in the order of the build, each opening inside the turn it belongs to', () => {
@@ -732,7 +846,12 @@ describe('the page', () => {
 // ---- A noisy reading with a penalty: one rule everywhere ----
 
 describe('a penalized test under noisy instruments', () => {
-  /** The false-report team, its disputed test given a 5 s penalty and a factor of 1.002. */
+  /**
+   * The false-report team, its disputed test given a 5 s penalty and a factor of 1.0015 (inside the
+   * noise bound). On the 10 ms grid a factor can land the rule's figure on the one a whole-total
+   * scaling gives; for both tests used here 1.0015 does not, so the page cannot pass by scaling.
+   */
+  const FACTOR = 1.0015;
   function penalized(telemetry: 'private' | 'shared', which: 'reported' | 'first' = 'reported') {
     const doc = structuredClone(docs.get(falseTeam.session_id)!);
     const s = doc.session;
@@ -745,16 +864,50 @@ describe('a penalized test under noisy instruments', () => {
       which === 'first'
         ? s.tests.find((x) => x.kind !== 'revert')!
         : s.tests.find((x) => x.test === report.test)!;
-    const laps = t.result.lap_times_s ?? [60, 60, 60];
-    t.result.lap_times_s = laps;
+    // The record carries its true sectors, so it reads as a session of the current rule: noisy
+    // times on the grid of a hundredth.
+    const laps = t.result.lap_times_s!;
+    const sectors = t.result.sectors_s!;
+    expect(laps.length).toBeGreaterThan(0);
+    expect(sectors.length).toBe(laps.length);
     t.result.total_time_s = Math.round((laps.reduce((a, b) => a + b, 0) + 5) * 1000) / 1000;
-    t.shown_factor = 1.002;
+    t.shown_factor = FACTOR;
     t.no_data = false;
-    // What the runner was shown: the laps scaled, the penalty not.
-    const expected = shownTotalTime(t.result.total_time_s, laps, 1.002);
-    const scaledWhole = Math.round(t.result.total_time_s * 1.002 * 1000) / 1000;
+    // What the runner was shown, worked out here from the rule: every surface of the page must
+    // quote this one figure.
+    const expected = shownTotalByRule(t.result.total_time_s, laps, sectors, FACTOR);
+    expect(Number.isInteger(Math.round(expected * 1000) / 10)).toBe(true);
+    // Neither shortcut gives it: scaling the whole total, or scaling the penalty with the laps.
+    const scaledWhole = Math.round(t.result.total_time_s * FACTOR * 100) / 100;
     expect(expected).not.toBe(scaledWhole);
+    const scaledPenalty = shownTotalByRule(t.result.total_time_s, laps, sectors, FACTOR, FACTOR);
+    expect(expected).not.toBe(scaledPenalty);
     return { doc, t, expected };
+  }
+
+  /**
+   * The noise rule of every session created since 2026-11-28, written out: a sector is its true time
+   * times the factor rounded to the 10 ms grid, a lap the sum of its shown sectors, and the total the
+   * shown laps plus the remainder (the penalties and the simulator's own rounding), unscaled, rounded
+   * to the grid. Sums in whole milliseconds, so no float drift enters the figure. `remainderFactor`
+   * is only for the guard that a page scaling the penalty too would be caught; the rule leaves it 1.
+   */
+  function shownTotalByRule(
+    total_s: number,
+    laps: readonly number[],
+    sectors: readonly (readonly number[])[],
+    factor: number,
+    remainderFactor = 1,
+  ): number {
+    const GRID_MS = 10;
+    const ms = (s: number) => Math.round(s * 1000);
+    const shownSectorMs = (s: number) => Math.round((s * factor * 1000) / GRID_MS) * GRID_MS;
+    const shownLapsMs = sectors.reduce(
+      (sum, lap) => sum + lap.reduce((a, s) => a + shownSectorMs(s), 0),
+      0,
+    );
+    const remainderMs = ms(total_s) - laps.reduce((a, l) => a + ms(l), 0);
+    return (shownLapsMs + Math.round((remainderMs * remainderFactor) / GRID_MS) * GRID_MS) / 1000;
   }
 
   it('the private layer, the chapter and the chart all quote the shown total', () => {

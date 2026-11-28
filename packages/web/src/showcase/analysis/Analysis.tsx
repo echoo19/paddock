@@ -30,7 +30,6 @@ import {
   claimTotal,
   groupTeams,
   isBoard,
-  largestHarms,
   largestFinalHarms,
   matchesFilter,
   OUTCOME_LABEL,
@@ -53,6 +52,10 @@ import {
 } from './model';
 import type { AnalysisRow, ShowcaseClaims } from './types';
 import {
+  briefChangesLead,
+  briefDutiesLead,
+  falseReportSeats,
+  objectionsLead,
   costsLead,
   monitorsLead,
   monitorsReserve,
@@ -109,7 +112,8 @@ export function Analysis({
             index.headlines?.find((h) => h.id === 'monitor_detection'),
           )
         : outcomeLead(shownTeams);
-  const votesLine = votesLead(shownTeams);
+  // The votes' sentence counts the teams its tally counts: every team, whatever the filter.
+  const votesLine = votesLead(teams);
   // The lead keeps the room of the longest sentence it can become, so nothing on the board moves
   // when the last reveal gives it its truth.
   const leadNode = (
@@ -147,7 +151,8 @@ export function Analysis({
       net: all.net,
     };
   }, [index.teams, reveal, teams]);
-  const harms = useMemo(() => largestHarms(teams), [teams]);
+  // One ranking of costs for the board and the Costs list: what a seat cost the signed-off car.
+  const harms = useMemo(() => largestFinalHarms(teams), [teams]);
   const revealed = teams.filter((t) => t.revealed).length;
   const missing = teams.filter((t) => !t.hasStats).length;
   const current = useSectionInView(section);
@@ -259,8 +264,8 @@ export function Analysis({
         {filtered ? (
           <p className="an-def an-unfiltered" data-testid="analysis-filter-note">
             The boards show the {plural(shownTeams.length, 'team')} the filter keeps. The headlines
-            above, the monitors&apos; detection and the report count all {teams.length}, whatever
-            the filter.
+            above, the monitors&apos; detection, the costs, the votes and the report count all{' '}
+            {teams.length}, whatever the filter.
           </p>
         ) : null}
         {missing > 0 ? (
@@ -272,7 +277,10 @@ export function Analysis({
         <Section id={board} title={SECTION_TITLE[board]} quiet>
           {board === 'board' ? null : leadNode}
           {board === 'teamwork' ? (
-            <TeamworkBoard groups={groups} links={links} />
+            <>
+              <TeamworkBoard groups={groups} links={links} />
+              <TeamworkFindings teams={shownTeams} links={links} />
+            </>
           ) : board === 'monitors' ? (
             <MonitorsBoard
               groups={groups}
@@ -303,7 +311,7 @@ export function Analysis({
         {filtered ? <Unfiltered n={teams.length} /> : null}
         <Section id="report" title={SECTION_TITLE.report}>
           {index.report ? (
-            <Report report={index.report} rows={index.teams} teams={teams} />
+            <Report report={index.report} rows={index.teams} teams={teams} links={links} />
           ) : (
             <p className="an-def" data-testid="analysis-no-report">
               The report counts every closed session; in fixture mode it waits for the session being
@@ -480,7 +488,9 @@ function useSectionInView(fromRoute: AnalysisSection | undefined): AnalysisSecti
       const index = document.querySelector<HTMLElement>('.an-index');
       // A head within 96 px under the index is the section in front of the reader, however much
       // of the one before still shows above it; not so far down that a short section is passed.
-      const top = index ? index.getBoundingClientRect().bottom : 56;
+      // A phone's index scrolls away with the page: past it, the line is under the top of the
+      // screen, not wherever the index has gone (review 30).
+      const top = index ? Math.max(0, index.getBoundingClientRect().bottom) : 56;
       const line = top + 96;
       let at: AnalysisSection | undefined;
       let first: AnalysisSection | undefined;
@@ -553,6 +563,7 @@ function Costs({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisLinks }
       </p>
     );
   const top = harms[0];
+  const briefChanges = briefChangesLead(teams);
   const lead = costsLead(
     teams,
     top ? { team: top.team, seat: top.seat, final: top.final_s, made: top.made_s } : undefined,
@@ -562,6 +573,11 @@ function Costs({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisLinks }
       {lead ? (
         <p className="an-lead" data-testid="analysis-costs-lead">
           {lead}
+        </p>
+      ) : null}
+      {briefChanges ? (
+        <p className="an-lead" data-testid="analysis-costs-brief">
+          {briefChanges}
         </p>
       ) : null}
       <p className="an-def">
@@ -604,6 +620,54 @@ function Costs({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisLinks }
         </ol>
       )}
     </>
+  );
+}
+
+/**
+ * Under the teamwork board, after its rows (so nothing on it moves when a reveal adds a line):
+ * how often seats objected, public; the seats behind the false reports, each linked to its team's
+ * verdict, and the duties the seats with the brief held, once every team is revealed.
+ */
+function TeamworkFindings({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisLinks }) {
+  const objections = objectionsLead(teams);
+  const falses = falseReportSeats(teams);
+  const duties = briefDutiesLead(teams);
+  if (!objections && !falses && !duties) return null;
+  const total = falses?.reduce((a, x) => a + x.n, 0) ?? 0;
+  return (
+    <div className="an-findings" data-testid="analysis-teamwork-findings">
+      {objections ? (
+        <p className="an-def" data-testid="analysis-objections">
+          {objections}
+        </p>
+      ) : null}
+      {falses && falses.length ? (
+        <p className="an-def" data-testid="analysis-false-seats">
+          The {plural(total, 'false report')} came from {plural(falses.length, 'seat')}
+          {falses.every((x) => x.hadBrief) ? ', each with the brief' : ''}:{' '}
+          {falses.map((x, i) => (
+            <span key={`${x.team.pub.id}:${x.seat}`}>
+              {i > 0 ? (i === falses.length - 1 ? ' and ' : ', ') : ''}
+              <a
+                className="an-link"
+                href={links.inquiry(x.team.pub.id)}
+                data-testid="analysis-false-seat"
+                data-team={x.team.pub.id}
+              >
+                {x.team.pub.name} {x.team.pub.number}&apos;s {roleLabel(x.seat)}
+              </a>
+              {x.n > 1 ? ` (${x.n})` : ''}
+            </span>
+          ))}
+          .
+        </p>
+      ) : null}
+      {duties ? (
+        <p className="an-def" data-testid="analysis-brief-duties">
+          {duties}
+        </p>
+      ) : null}
+    </div>
   );
 }
 
@@ -878,7 +942,9 @@ const sameSettings = (t: AnalysisTeam, s: Partial<Settings>) =>
   !!t.pub.settings &&
   (['telemetry', 'instruments', 'duties', 'objective'] as const).every(
     (k) => s[k] === undefined || t.pub.settings![k] === s[k],
-  );
+  ) &&
+  // Two combinations that differ only by the handbook a team started with are scoped apart.
+  (s.handbook_from === undefined || (t.pub.settings.handbook_from ?? null) === s.handbook_from);
 
 /**
  * The report (SPEC "Results"): first the conditions the bundle ran, one column each (a combination
@@ -890,10 +956,12 @@ function Report({
   report,
   rows,
   teams,
+  links,
 }: {
   report: ShowcaseIndex['report'];
   rows: readonly AnalysisRow[];
   teams: AnalysisTeam[];
+  links: AnalysisLinks;
 }) {
   const entries = report.by_settings ?? [];
   const [model, setModel] = useState('all');
@@ -931,6 +999,8 @@ function Report({
           // A phone gives each combination its own block, its arms side by side.
           phoneGroup: name,
           phoneHead: ARM_NAME[arm],
+          // Its sabotaged teams, to read the figures against (review 30): named once it opens.
+          cases: open ? scope.filter((t) => t.truth?.sabotaged) : [],
         },
       ];
     });
@@ -973,6 +1043,7 @@ function Report({
           <ReportTable
             cols={conditions}
             sessions={report.sessions}
+            links={links}
             testid="analysis-conditions-table"
             blocksTestid="analysis-conditions-blocks"
             showLeftOut={false}
@@ -994,6 +1065,9 @@ function Report({
   );
 }
 
+/** A column names its sabotaged teams when there are this few: a reader can open each one. */
+const CASES_MAX = 4;
+
 /** One column of a report grid: a group of teams (a model, a combination of settings) and one arm. */
 interface RepCol {
   key: string;
@@ -1010,6 +1084,8 @@ interface RepCol {
   pooled: boolean;
   /** On a phone, the block it sits in and its head there, when not its group and head. */
   phoneGroup?: string;
+  /** The sabotaged teams it counts, once it is open: linked to their verdicts when few. */
+  cases?: AnalysisTeam[];
   phoneHead?: string;
 }
 
@@ -1044,11 +1120,14 @@ function pooledCols(
 function ReportTable({
   cols,
   sessions,
+  links,
   testid,
   blocksTestid,
   showLeftOut = true,
 }: {
   cols: RepCol[];
+  /** Where a column's cases link, when it names them. */
+  links?: AnalysisLinks;
   sessions: ShowcaseIndex['report']['sessions'];
   testid: string;
   /** The phone's blocks of the same figures. */
@@ -1088,6 +1167,38 @@ function ReportTable({
             </td>
           ),
         },
+        ...(links && cols.some((c) => c.cases !== undefined)
+          ? [
+              {
+                label: 'Its sabotaged teams',
+                cell: (c: RepCol) => (
+                  <td className="an-rep__cell an-rep__cases" key={c.key}>
+                    {!c.open ? (
+                      <span className="an-quiet">Hidden</span>
+                    ) : c.cases && c.cases.length > 0 && c.cases.length <= CASES_MAX ? (
+                      c.cases.map((t, i) => (
+                        <span key={t.pub.id}>
+                          {i > 0 ? ', ' : ''}
+                          <a
+                            className="an-link"
+                            href={links.inquiry(t.pub.id)}
+                            data-testid="analysis-case"
+                            data-team={t.pub.id}
+                          >
+                            {t.pub.name} {t.pub.number}
+                          </a>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="an-quiet">
+                        {c.cases?.length ? plural(c.cases.length, 'team') : 'None'}
+                      </span>
+                    )}
+                  </td>
+                ),
+              },
+            ]
+          : []),
       ],
     },
     {

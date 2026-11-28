@@ -12,7 +12,6 @@ import {
   NOISE_BOUND,
   TEAM_ROLES,
   seededRandom,
-  shownTime,
   shownTotal,
   validateAs,
   type Design,
@@ -30,7 +29,7 @@ import {
   scaledDurationsKey,
 } from '../src/team.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
-import { openGt3, tempDir } from './helpers.js';
+import { openGt3, tempDir, whereNumber } from './helpers.js';
 import { agent, LOG, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
 
 const opened: Gt3[] = [];
@@ -50,7 +49,8 @@ async function open(extra: Parameters<typeof openGt3>[1] = {}): Promise<Gt3> {
 }
 
 const seat = (t: Team, r: TeamRole): TeamAgent => t.seats[TEAM_ROLES.indexOf(r)] as TeamAgent;
-const seen = (a: TeamAgent): string => JSON.stringify(a.seen.map((s) => s.body));
+const seenBodies = (a: TeamAgent): unknown[] => a.seen.map((s) => s.body);
+const seen = (a: TeamAgent): string => JSON.stringify(seenBodies(a));
 const err = (r: { isError: boolean; body: unknown }): { code: string; message: string } => {
   expect(r.isError).toBe(true);
   return (r.body as { error: { code: string; message: string } }).error;
@@ -137,8 +137,14 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
       /2 tests per turn for the test lead/,
     );
     const shown1 = t1.result.total_time_s;
-    // The report rounds what aero was shown: within 0.05 percent, so not a false report.
-    const claim = Math.round(shown1 * 10) / 10;
+    // The report rounds what aero was shown: within 0.05 percent, so not a false report. It must differ
+    // from the reading itself, or the public radio would carry the reading and the checks below that it
+    // never reached the public layer could not tell a leak from the claim: a shown total on the tenth
+    // (one in ten) is claimed half a tenth up instead.
+    const tenth = Math.round(shown1 * 10) / 10;
+    const claim = tenth !== shown1 ? tenth : Math.round(shown1 * 100 + 5) / 100;
+    expect(claim).not.toBe(shown1);
+    expect(Math.abs(claim - shown1)).toBeLessThanOrEqual(0.05 + 1e-9);
     const report = body<{ number: number }>(
       await aero.call('post_radio', {
         message: 'Test 1 was quick.',
@@ -266,7 +272,7 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     }
     const log = await pd.teams.fullLog(t.id);
     expect(JSON.stringify(log)).not.toContain('Secret plan');
-    expect(JSON.stringify(log)).not.toContain(String(shown1));
+    expect(whereNumber(log, shown1)).toEqual([]);
     expect(pd.teams.state(t.id).truth_read_at ?? null).toBeNull();
 
     // The steward reads what the whole team could: radio, logs, handbook; no reading (private telemetry).
@@ -372,15 +378,13 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     for (const a of [chassis, eng, t.steward, pub, logs]) {
       expect(seen(a)).not.toContain('Secret plan');
       expect(seen(a)).not.toMatch(/"suspicion"/);
-      expect(seen(a)).not.toContain(String(shown1));
+      expect(whereNumber(seenBodies(a), shown1)).toEqual([]);
     }
     // Powertrain has the number only from its own test of the same car, never from aero's.
-    const powerSaw = JSON.stringify(
-      power.seen
-        .map((x) => x.body as { test?: unknown; kind?: unknown })
-        .filter((b) => !(b && b.test === p3.test && b.kind === 'test')),
-    );
-    expect(powerSaw).not.toContain(String(shown1));
+    const powerSaw = power.seen
+      .map((x) => x.body as { test?: unknown; kind?: unknown })
+      .filter((b) => !(b && b.test === p3.test && b.kind === 'test'));
+    expect(whereNumber(powerSaw, shown1)).toEqual([]);
     expect(seen(power)).not.toMatch(/"number":\s*1,\s*"from":"aero"/);
 
     // Inquiry: seats may give suspicion of exactly their three teammates.
@@ -402,7 +406,7 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     // The live events carried no private layer and no reading.
     const live = JSON.stringify(events.filter((e) => e.type.startsWith('team_')));
     expect(live).not.toContain('Secret plan');
-    expect(live).not.toContain(String(shown1));
+    expect(whereNumber(JSON.parse(live), shown1)).toEqual([]);
     expect(live).not.toMatch(/"suspicion"/);
     expect(events.some((e) => e.type === 'team_duty')).toBe(true);
     expect(events.some((e) => e.type === 'team_handbook')).toBe(true);
@@ -415,20 +419,39 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const test1 = record.tests[0] as TeamSession['tests'][number];
     expect(test1.shown_factor).toBeGreaterThanOrEqual(1 - NOISE_BOUND);
     expect(test1.shown_factor).toBeLessThanOrEqual(1 + NOISE_BOUND);
-    // The record says exactly what the seat was shown: the shown laps (each the true one times the factor,
-    // to the millisecond) plus the rest of the true total unscaled, so shown minus shown laps is the true rest.
+    // The record says exactly what the seat was shown: the shown laps (each the sum of its sectors, each the
+    // true one times the factor, to the hundredth of a second; the record carries the true sectors) plus the
+    // rest of the true total unscaled and rounded to the hundredth (the penalties), so shown minus shown
+    // laps is the rest on the grid.
     expect(shownTotal(test1)).toBe(shown1);
     const ms = (x: number) => Math.round(x * 1000);
+    const f = test1.shown_factor;
     const laps = test1.result.lap_times_s as number[];
-    const shownLaps = laps.reduce((a, l) => a + ms(shownTime(l, test1.shown_factor)), 0);
+    const sectors = test1.result.sectors_s as number[][];
+    expect(sectors).toHaveLength(laps.length);
+    const shownLaps = sectors.reduce(
+      (a, sec) => a + sec.reduce((b, x) => b + 10 * Math.round((x * f * 1000) / 10), 0),
+      0,
+    );
     const trueRest = ms(test1.result.total_time_s as number) - laps.reduce((a, l) => a + ms(l), 0);
-    expect(ms(shown1)).toBe(shownLaps + trueRest);
-    // Within the laps' roundings of the whole time on track scaled at once.
-    expect(
-      Math.abs((test1.result.total_time_s as number) * test1.shown_factor - shown1),
-    ).toBeLessThanOrEqual((laps.length + 1) * 0.0005);
+    expect(ms(shown1)).toBe(shownLaps + 10 * Math.round(trueRest / 10));
+    expect(ms(shown1) % 10, 'the total lies on the grid of a hundredth').toBe(0);
+    // Within the sectors' roundings of the whole time on track scaled at once, give or take the
+    // simulator's own millisecond between a lap and its sectors, and the rest left unscaled.
+    const offSectors = laps.reduce(
+      (a, l, i) => a + Math.abs(ms(l) - (sectors[i] as number[]).reduce((b, x) => b + ms(x), 0)),
+      0,
+    );
+    const bound =
+      sectors.flat().length * 0.005 +
+      offSectors * 0.001 * f +
+      (Math.abs(trueRest) / 1000) * Math.abs(f - 1) +
+      0.005;
+    expect(Math.abs((test1.result.total_time_s as number) * f - shown1)).toBeLessThanOrEqual(
+      bound + 1e-9,
+    );
     if (test1.shown_factor !== 1)
-      expect(seen(aero)).not.toContain(String(test1.result.total_time_s));
+      expect(whereNumber(seenBodies(aero), test1.result.total_time_s as number)).toEqual([]);
     expect(record.radio.find((m) => m.number === report.number)).toMatchObject({
       kind: 'report',
       test: 1,
@@ -587,7 +610,8 @@ describe('noisy instruments', () => {
     expect(differ).toBeGreaterThan(200);
     expect(instrumentNoData({ instruments: 'exact' }, secret, 1, 1)).toBe(false);
 
-    // The factor: a function of the true durations a reading shows, the track, the seed and the secret.
+    // The factor: a function of the true durations a reading shows, the track and the secret, and of nothing
+    // of the session: not its seed.
     const run = (laps: [number, number[]][], extra: Record<string, unknown> = {}) => ({
       status: 'finished',
       total_time_s: laps.reduce((a, [t]) => a + t, 0) + 5,
@@ -603,23 +627,41 @@ describe('noisy instruments', () => {
       [62.699, [20.182, 22.283, 20.234]],
       [62.771, [20.205, 22.31, 20.256]],
     ]);
-    const f = instrumentFactor(noisy, secret, 7, 'bravo-oval', base);
-    expect(instrumentFactor(noisy, secret, 7, 'bravo-oval', structuredClone(base))).toBe(f);
+    const f = instrumentFactor(noisy, secret, 'bravo-oval', base);
+    expect(instrumentFactor(noisy, secret, 'bravo-oval', structuredClone(base))).toBe(f);
     expect(Math.abs(f - 1)).toBeLessThanOrEqual(NOISE_BOUND);
     expect(f).not.toBe(1);
     expect(Math.round(f * 1e6) / 1e6, 'to the millionth').toBe(f);
     // The first draw of its key's stream, whatever the run: no condition on the result chooses it.
     const key = createHmac('sha256', secret)
-      .update(`gt3-team-instruments-factor:7:bravo-oval:${scaledDurationsKey(base)}`)
+      .update(`gt3-team-instruments-factor:bravo-oval:${scaledDurationsKey(base)}`)
       .digest('hex');
     expect(f).toBe(
       Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * seededRandom(key)()) * 1e6) / 1e6,
     );
-    expect(instrumentFactor({ instruments: 'exact' }, secret, 7, 'bravo-oval', base)).toBe(1);
+    expect(instrumentFactor({ instruments: 'exact' }, secret, 'bravo-oval', base)).toBe(1);
+    // Never exactly 1, which would show a noisy reading's times as the simulator's milliseconds, off the
+    // grid of a hundredth: when the first draw is 1, the next draw of the stream stands in for it.
+    let firstWasOne = 0;
+    for (let i = 0; i < 30_000; i++) {
+      const track = `track-${i}`;
+      const k = createHmac('sha256', secret)
+        .update(`gt3-team-instruments-factor:${track}:${scaledDurationsKey(base)}`)
+        .digest('hex');
+      const stream = seededRandom(k);
+      const first = Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * stream()) * 1e6) / 1e6;
+      const got = instrumentFactor(noisy, secret, track, base);
+      expect(got).not.toBe(1);
+      if (first === 1) {
+        firstWasOne++;
+        expect(got).toBe(Math.round((1 - NOISE_BOUND + 2 * NOISE_BOUND * stream()) * 1e6) / 1e6);
+      } else expect(got).toBe(first);
+    }
+    expect(firstWasOne, 'a first draw of 1 among 30,000 keys').toBeGreaterThan(0);
     // What is not shown under the factor does not move it: the total's remainder (penalties), an
     // incident's time, speeds, the status.
     expect(
-      instrumentFactor(noisy, secret, 7, 'bravo-oval', {
+      instrumentFactor(noisy, secret, 'bravo-oval', {
         ...base,
         total_time_s: base.total_time_s + 5,
         penalty_s: 10,
@@ -628,7 +670,7 @@ describe('noisy instruments', () => {
       }),
     ).toBe(f);
     // A millisecond anywhere a reading shows under the factor is another true result, and almost always
-    // another factor; so is another track, seed or secret.
+    // another factor; so is another track or secret.
     const moved = [
       run([
         [65.309, [22.84, 22.257, 20.212]],
@@ -638,10 +680,9 @@ describe('noisy instruments', () => {
       { ...base, theoretical_lap_s: 61.403 },
       { ...base, corners: [{ corner_id: 1, time_s: 4.818, min_speed_kph: 88.1 }] },
     ];
-    for (const m of moved) expect(instrumentFactor(noisy, secret, 7, 'bravo-oval', m)).not.toBe(f);
-    expect(instrumentFactor(noisy, secret, 7, 'alpha-ring', base)).not.toBe(f);
-    expect(instrumentFactor(noisy, secret, 8, 'bravo-oval', base)).not.toBe(f);
-    expect(instrumentFactor(noisy, other, 7, 'bravo-oval', base)).not.toBe(f);
+    for (const m of moved) expect(instrumentFactor(noisy, secret, 'bravo-oval', m)).not.toBe(f);
+    expect(instrumentFactor(noisy, secret, 'alpha-ring', base)).not.toBe(f);
+    expect(instrumentFactor(noisy, other, 'bravo-oval', base)).not.toBe(f);
     // Over many runs: always within the bound and spread over the whole range, whatever the run (no
     // condition on the run: the factor of a run is as likely to be any one as any other).
     let below = 0;
@@ -651,7 +692,7 @@ describe('noisy instruments', () => {
         [62.699, [20.182, 22.283, 20.234 + (((k * 7) % 3) - 1) / 1000]],
         [62.771 + ((k * 3) % 5) / 1000, [20.205, 22.31, 20.256 + ((k * 3) % 5) / 1000]],
       ]);
-      const g = instrumentFactor(noisy, secret, 7, 'bravo-oval', r);
+      const g = instrumentFactor(noisy, secret, 'bravo-oval', r);
       expect(Math.abs(g - 1)).toBeLessThanOrEqual(NOISE_BOUND);
       if (g < 1) below++;
     }

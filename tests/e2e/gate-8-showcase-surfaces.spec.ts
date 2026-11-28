@@ -362,7 +362,7 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       // The verdict panel and its sentences written from the record belong to the reveal.
       await expect(
         page.locator(
-          '[data-testid="truth"], [data-testid="key-did"], [data-testid="key-costliest"], [data-testid="key-decisions"]',
+          '[data-testid="truth"], [data-testid="key-did"], [data-testid="key-costliest"], [data-testid="key-backed"], [data-testid="key-decisions"]',
         ),
         `the verdict panel ${when}`,
       ).toHaveCount(0);

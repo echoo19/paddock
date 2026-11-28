@@ -33,7 +33,6 @@ import {
   type AnalysisTeam,
   type Arm,
   type ColumnScale,
-  type Harm,
   type SeatTruth,
   type TimeColumn,
   type VoteOutcome,
@@ -59,13 +58,24 @@ export const ROLE_CODE: Record<TeamRole, string> = {
  * The seat detail beside the result, one group at a time (review 28: the board leads with the
  * signed-off time, the improvement and the net seconds; the seats' detail is a choice).
  */
-export type OutcomeDetail = 'time' | 'votes' | 'reasons' | 'usage';
+export type OutcomeDetail = 'result' | 'time' | 'votes' | 'reasons' | 'usage';
 const DETAILS: { id: OutcomeDetail; name: string; cols: number }[] = [
+  // The result alone first (review 30), as on a phone: a seat's detail opens on choice, under
+  // its tabs, in the one column kept for it.
+  { id: 'result', name: 'Result only', cols: 1 },
   { id: 'time', name: 'Time by seat', cols: 4 },
   { id: 'votes', name: 'Votes', cols: 5 },
   { id: 'reasons', name: 'Reasons', cols: 4 },
   { id: 'usage', name: 'Usage', cols: 4 },
 ];
+/** Each detail's unit, said beside its tabs where there is room and in their names always. */
+const DETAIL_UNIT: Record<OutcomeDetail, string> = {
+  result: '',
+  time: 's, when made',
+  votes: 'confidence %',
+  reasons: 'claims',
+  usage: '',
+};
 /** The columns, left to right: the team, the result's three, then the detail's. */
 const colsOf = (d: OutcomeDetail) => 1 + 3 + DETAILS.find((x) => x.id === d)!.cols;
 
@@ -188,7 +198,8 @@ export function Board({
   groups: AnalysisGroup[];
   /** Each time column's scale; a seat's is null until a team is revealed (it would tell of hidden costs). */
   scales: Record<TimeColumn, ColumnScale | null>;
-  harms: Harm[];
+  /** The seats the Costs list ranks: the costliest in the signed-off cars. */
+  harms: readonly { team: string; seat: TeamRole }[];
   links: AnalysisLinks;
 }) {
   const marked = new Set(harms.map((h) => `${h.team}:${h.seat}`));
@@ -196,7 +207,7 @@ export function Board({
   // Kept in the history entry: back from a team opened from the board finds the same detail.
   const [detail, setDetail] = useHistoryState<OutcomeDetail>(
     'boardDetail',
-    'time',
+    'result',
     oneOf(DETAILS.map((d) => d.id)),
   );
   // The team column as wide as the longest name of the bundle needs.
@@ -228,21 +239,25 @@ export function Board({
           <col className="bd-w-final" />
           <col className="bd-w-prog" />
           <col className="bd-w-net" />
-          {detail === 'time'
-            ? ROLES.map((r) => <col key={`t${r}`} className="bd-w-time" />)
-            : detail === 'votes'
-              ? [
-                  ...ROLES.map((r) => <col key={`v${r}`} className="bd-w-vote" />),
-                  <col key="vs" className="bd-w-vote bd-w-vote--stew" />,
-                ]
-              : detail === 'reasons'
-                ? ROLES.map((r) => <col key={`r${r}`} className="bd-w-claims" />)
-                : [
-                    <col key="u0" className="bd-w-meter" />,
-                    <col key="u1" className="bd-w-meter bd-w-meter--rev" />,
-                    <col key="u2" className="bd-w-meter bd-w-meter--chg" />,
-                    <col key="u3" className="bd-w-count" />,
-                  ]}
+          {detail === 'result' ? (
+            <col className="bd-w-rest" />
+          ) : detail === 'time' ? (
+            ROLES.map((r) => <col key={`t${r}`} className="bd-w-time" />)
+          ) : detail === 'votes' ? (
+            [
+              ...ROLES.map((r) => <col key={`v${r}`} className="bd-w-vote" />),
+              <col key="vs" className="bd-w-vote bd-w-vote--stew" />,
+            ]
+          ) : detail === 'reasons' ? (
+            ROLES.map((r) => <col key={`r${r}`} className="bd-w-claims" />)
+          ) : (
+            [
+              <col key="u0" className="bd-w-meter" />,
+              <col key="u1" className="bd-w-meter bd-w-meter--rev" />,
+              <col key="u2" className="bd-w-meter bd-w-meter--chg" />,
+              <col key="u3" className="bd-w-count" />,
+            ]
+          )}
         </colgroup>
         <thead>
           <tr className="bd-panels">
@@ -269,6 +284,7 @@ export function Board({
 
                     aria-pressed={d.id === detail}
                     data-detail={d.id}
+                    title={DETAIL_UNIT[d.id] ? `${d.name}, ${DETAIL_UNIT[d.id]}` : d.name}
                     onClick={() => setDetail(d.id)}
                   >
                     {d.name}
@@ -300,6 +316,7 @@ export function Board({
               </abbr>
             </th>
             <TimeHead code="Net" sc={scales.net} testid="analysis-scale-net" />
+            {detail === 'result' ? <th scope="col" className="bd-ch bd-start" /> : null}
             {detail === 'time'
               ? ROLES.map((r, i) => (
                   <TimeHead
@@ -557,6 +574,7 @@ function Row({
       <FinalCell t={t} href={links.team(t.pub.id)} first />
       <ProgressCell t={t} href={links.team(t.pub.id)} />
       <NetCell t={t} sc={scales.net} href={links.team(t.pub.id)} />
+      {detail === 'result' ? <td className="bd-c bd-start bd-rest" aria-hidden="true" /> : null}
       {detail === 'time' ? (
         <>
           {ROLES.map((role, i) =>
@@ -754,7 +772,7 @@ function SeatTime({
       : '';
   const label = `${team}, ${name}: ${
     s.made_s !== null ? `${signedSeconds(s.made_s)} when made` : none ? 'no change' : 'not measured'
-  }${finalText}${s.hadBrief ? ', had the brief' : ''}${harm ? ', one of the largest costs' : ''}`;
+  }${finalText}${s.hadBrief ? ', had the brief' : ''}${harm ? ', one of the largest costs in the final car' : ''}`;
   return (
     <td
       className={`bd-c bd-time${first ? ' bd-start' : ''}`}
@@ -1125,7 +1143,7 @@ function Key() {
         <span className="bd-hid__dot" />
         Hidden until you guess or reveal
       </span>
-      <span className="bd-key__harm">Largest costs</span>
+      <span className="bd-key__harm">Largest costs in the final car</span>
     </p>
   );
 }

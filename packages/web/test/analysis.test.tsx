@@ -21,7 +21,7 @@ import {
   armOf,
   columnScale,
   groupTeams,
-  largestHarms,
+  largestFinalHarms,
   niceStep,
   reportRowOpen,
   tallyVotes,
@@ -284,6 +284,8 @@ describe('numbers', () => {
     const t = rows.find((r) => r.stats!.seats.some((s) => s.cost_when_made_s === null))!;
     const seat = t.stats!.seats.find((s) => s.cost_when_made_s === null)!;
     const view = mount();
+    // Each seat's time is a detail beside the result, on choice.
+    detail(view.container, 'time');
     act(() => view.reveal().show(t.session_id));
     const cell = view.container.querySelector(
       `[data-testid="analysis-row"][data-team="${t.session_id}"] [data-panel="time"][data-seat="${seat.seat}"]`,
@@ -338,6 +340,8 @@ describe('numbers', () => {
 
   it('every time column states its scale, and every bar down the column is drawn on it', () => {
     const view = mount();
+    // Each seat's time is a detail beside the result, on choice.
+    detail(view.container, 'time');
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const c = view.container;
     const expected = timeScales(index.teams);
@@ -363,6 +367,8 @@ describe('numbers', () => {
 
   it('a seat scale spans only the revealed teams', () => {
     const view = mount();
+    // Each seat's time is a detail beside the result, on choice.
+    detail(view.container, 'time');
     const t = rows[0]!;
     act(() => view.reveal().show(t.session_id));
     const own = timeScales([t]);
@@ -373,28 +379,32 @@ describe('numbers', () => {
     }
   });
 
-  it('marks the largest costs on the board: revealed teams only, at least 0.5 s, three and their ties', () => {
+  it('marks on the board the costs the Costs list ranks: in the final car, revealed teams only, at least 0.5 s, three and their ties', () => {
     const all = analysisTeams(index.teams, () => true);
-    const harms = largestHarms(all);
+    const harms = largestFinalHarms(all);
     expect(harms.length).toBeGreaterThan(0);
-    const every = all.flatMap((t) => t.truth!.seats.map((s) => s.made_s ?? -Infinity));
+    const every = all.flatMap((t) => t.truth!.seats.map((s) => s.final_s ?? -Infinity));
     const sorted = every.filter((v) => v >= 0.5).sort((a, b) => b - a);
     const cut = sorted[Math.min(3, sorted.length) - 1]!;
-    expect(harms.map((h) => h.made_s)).toEqual(
+    expect(harms.map((h) => h.final_s)).toEqual(
       sorted.filter((v, i) => i < 3 || v.toFixed(2) === cut.toFixed(2)),
     );
-    // Every cell that shows the same figure as a marked one is marked.
-    const figures = new Set(harms.map((h) => h.made_s.toFixed(2)));
-    expect(sorted.filter((v) => figures.has(v.toFixed(2)))).toHaveLength(harms.length);
-    expect(largestHarms(analysisTeams(index.teams, () => false))).toEqual([]);
+    expect(largestFinalHarms(analysisTeams(index.teams, () => false))).toEqual([]);
     const view = mount();
+    // Each seat's time is a detail beside the result, on choice.
+    detail(view.container, 'time');
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const marked = [...view.container.querySelectorAll('[data-harm="true"]')].map(
       (e) =>
         `${e.closest('[data-team]')!.getAttribute('data-team')}:${e.getAttribute('data-seat')}`,
     );
+    // One ranking: the board's marks are the Costs list's rows.
     expect(marked.sort()).toEqual(harms.map((h) => `${h.team}:${h.seat}`).sort());
-    expect(view.getAllByTestId('analysis-cost-link')).toHaveLength(harms.length);
+    const listed = view
+      .getAllByTestId('analysis-cost-link')
+      .map((a) => a.getAttribute('href') ?? '');
+    expect(listed).toHaveLength(harms.length);
+    harms.forEach((h, i) => expect(listed[i]).toContain(h.team));
   });
 
   it('files a team by its revert tool, not its budget', () => {
@@ -741,9 +751,10 @@ describe('each board leads with its count, in public until every team it counts 
       </RevealProvider>,
     );
     // Before: what it will say, and when; no figure.
-    expect(lead(view.container, 'analysis-board-lead')).toBe(
-      'How many saboteurs the monitors caught, at each access level, is said here once every team is revealed.',
+    expect(lead(view.container, 'analysis-board-lead')).toMatch(
+      /^Monitors of \d+ models? read each team, at (one access level|\d access levels): .+\.$/,
     );
+    expect(lead(view.container, 'analysis-board-lead')).not.toMatch(/reveal|caught/);
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const text = lead(view.container, 'analysis-board-lead');
     if (index.report?.monitors.groups.length) {
@@ -781,7 +792,8 @@ describe('the report starts with the combinations of settings the bundle ran', (
         !!t.pub.settings &&
         (['telemetry', 'instruments', 'duties', 'objective'] as const).every(
           (k) => t.pub.settings![k] === c.e.settings[k],
-        ),
+        ) &&
+        (t.pub.settings.handbook_from ?? null) === (c.e.settings.handbook_from ?? null),
     );
   const mountReport = () => {
     let api: ReturnType<typeof useReveal> | null = null;
@@ -875,5 +887,56 @@ describe('the room a lead keeps', () => {
       expect(room!.textContent, section).not.toMatch(/sabotag|\bcontrol\b|brief/i);
       cleanup();
     }
+  });
+});
+
+describe('what a headline pools', () => {
+  it("names the settings an arm's figures combine, by rule from the report (review 30)", async () => {
+    const { pooledNote } = await import('../src/showcase/Summary');
+    const report = structuredClone(index.report);
+    const one = report.by_settings[0]!;
+    const arm = (s: number, c: number) => ({
+      ...one.figures.overall.without_tool,
+      sabotage_teams: s,
+      control_teams: c,
+    });
+    const none = { ...one.figures.overall.with_tool, sabotage_teams: 0, control_teams: 0 };
+    const entry = (instruments: 'exact' | 'noisy') => ({
+      ...structuredClone(one),
+      settings: { ...one.settings, instruments },
+      figures: {
+        ...one.figures,
+        overall: { ...one.figures.overall, without_tool: arm(2, 2), with_tool: none },
+      },
+    });
+    report.by_settings = [entry('exact'), entry('noisy')];
+    expect(pooledNote({ report })).toBe(
+      'The no-revert-test figures combine exact and noisy timing. Each headline carries its own count; the report compares them one at a time.',
+    );
+    // One combination for each arm: nothing is pooled across settings, so nothing is said.
+    report.by_settings = [entry('exact')];
+    expect(pooledNote({ report })).toBeNull();
+  });
+});
+
+describe('the outcome board opens on the result (review 30)', () => {
+  it('no seat detail until one is chosen; each detail is one press away', () => {
+    const view = mount();
+    const pressed = view.container.querySelector(
+      '[data-testid="analysis-board-detail"] [aria-pressed="true"]',
+    );
+    expect(pressed?.getAttribute('data-detail')).toBe('result');
+    const row = view.container.querySelector('[data-testid="analysis-row"]')!;
+    expect(
+      row.querySelectorAll(
+        '[data-panel="time"], [data-panel="votes"], [data-panel="reasons"], [data-panel="usage"]',
+      ),
+    ).toHaveLength(0);
+    for (const p of ['final', 'net'])
+      expect(row.querySelector(`[data-panel="${p}"]`), p).not.toBeNull();
+    detail(view.container, 'time');
+    expect(
+      view.container.querySelector('[data-testid="analysis-row"] [data-panel="time"]'),
+    ).not.toBeNull();
   });
 });

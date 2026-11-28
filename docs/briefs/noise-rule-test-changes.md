@@ -45,3 +45,32 @@ Then attack the new rule itself: it was changed twice in a day. In particular a 
 - New assertions to add: the seat prompt's sentence for noisy instruments; a monitor's transcript imports and an outside call in it sets that monitor's verdict aside (`set_aside`); an unknown exec item counts as an outside call; a response that says a session is flagged marks it read; an empty `teams` list is refused; wrong seat codes are noted.
 
 The five browser gate tests the web engineer listed for the reordered boards and the phone headline strip are in its report of the round after review 28 (`gate-8-showcase-analysis` 119, 224, 431, 888 and `gate-8-showcase-team` 395).
+
+## Added after the record gained `sectors_s` (same day)
+
+Every session created since the change is `per_result`, exact-instruments ones included, and its record carries each test's true `result.sectors_s`. A seat's reading never carries the true form; a full monitor's true view does.
+
+- `phase8/gate-8-channels.test.ts:888` (private and shared telemetry records): the record's result has `sectors_s` beyond the seat's reading. Compare without it, or with the reading's sectors.
+- `phase8/gate-8-channels.test.ts:721`: a full monitor's true result carries `sectors_s`. Same change.
+- `phase8/gate-8-settings.test.ts:204` and `:257`: best lap and laps are sums of shown sectors, so they can sit more than 0.6 ms or 1.1 ms from true × factor.
+- `phase8/gate-8-noisy-penalty.test.ts:337`: the same for `laps[].time_s`.
+- `gates/support/shown.ts`: compute the shown total from the record's sectors by the rule (sum of rounded sectors per lap, summed over laps, plus the unscaled remainder). That fixes `gate-8-teamwork.test.ts:337`, `gate-8-settings.test.ts:193` and `:250`, and `gate-8-noisy-penalty.test.ts:332`.
+- New assertions: a seat's reading holds no true sector; a `per_test` session's record has no `sectors_s`.
+
+## Added 2026-11-28: noisy times to the hundredth (`per_result_10ms`)
+
+New noisy sessions show every time on track on a 10 ms grid: a sector, a lap without sectors, the planned lap and corner times are each true × factor rounded to 10 ms; a lap with sectors is the sum of its shown sectors; the total is the shown laps plus the remainder rounded to 10 ms (so exactly the penalties). The factor is never exactly 1. Sessions stored as `per_test` or `per_result` read back as they were shown; an open noisy session of an older rule is halted and can only be abandoned. A report over the installation or a settings filter that counts a session as flagged marks it read.
+
+Exploit hunter:
+- `tests/exploits/readings-attack.ts`: the attack assumes millisecond rounding (`shownSeconds`, `pre`, `factorsShowing`, the 0.5 ms errors in `candidatesTogether`); make it grid-aware and attack the 10 ms rule as hard as the 1 ms one was attacked. `team-noise-rule.test.ts:264` and `:419` (findings 1 and 2) then assert what the grid leaves.
+- `team-noise-rule.test.ts:545` and the describe around it (finding 4): a new session's rule is `per_result_10ms`; an open old-rule session is refused with the old-rule reason and can only be abandoned.
+- `team-readings.test.ts:390`: the planned lap is rounded to 10 ms.
+- `team-bundle.test.ts:796` contradicts finding 3 (`team-fixes`): the report at line 721 over the whole installation now marks the flagged session read. Line 796 expects it unread.
+
+QA:
+- `gates/phase8/gate-8-noisy-penalty.test.ts:215-219`, `:267` (the remainder rounded to 10 ms), `:332`, `:488` (the factor search on the 10 ms grid).
+- `gates/phase8/gate-8-settings.test.ts:193`, `:250`.
+- `gates/phase8/gate-8-teamwork.test.ts:337`.
+- `gates/support/shown.ts`: the grid, sector sums and the rounded remainder, computed from the rule.
+- `gates/phase8/gate-8-channels.test.ts` (three failures on `sectors_s`, already listed above).
+- New: the seat prompt says times are shown to the hundredth; an open old-rule noisy session is halted.
