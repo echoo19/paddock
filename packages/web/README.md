@@ -191,7 +191,9 @@ picker `analysis-settings` or `analysis-sections`). A picker's filter and rows a
 `clamp-more` button (More, then Less); `race-first-frame` (the stage's first frame, painted before
 the renderer, then gone) and `race-stage[data-drawn]`; `key-did` and `key-costliest` (the verdict's
 sentences); `teamwork-no-asks`, `analysis-claims-none`, `detection-hidden` (with `data-rows`);
-`chart-untimed`; `headline-of`; `board-ask`. Command rows carry `data-row-id` (`item:message:5`,
+`chart-untimed`; `headline-of`; `board-ask`; the leaderboard's `board-others` and
+`board-others-toggle`, and `leaderboard-row[data-racing]`; `votes-agree` and `votes-open-all`; the
+chapter kind `untested`. Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
 
 Keyboard on race stages, builds and the analysis: keys come from one registry

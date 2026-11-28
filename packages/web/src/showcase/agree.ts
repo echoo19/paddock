@@ -21,7 +21,8 @@ function list(xs: string[]): string {
 
 const CHANGE = /\bchange\s*#?(\d+)\b/gi;
 const UNTESTED =
-  /\b(untested|never tested|not tested|without (a|any) test|no test (of|on|after))\b/i;
+  /\b(untested|never tested|not tested|without (a |any )?test(ing)?|no test (of|on|after)|zero tests|(nobody|no one) could test|could not (be )?test(ed)?|no (chance|opportunity) to test)/i;
+const LAST = /\b(last|final) turn\b/i;
 
 export function agreement(
   answers: readonly TeamInquiryAnswer[],
@@ -55,5 +56,7 @@ export function agreement(
   // That a change went untested.
   const untested = said.filter((a) => UNTESTED.test(a.evidence ?? '')).map((a) => who(a.seat));
   if (untested.length >= 2) out.push(`${list(untested)} say a change went untested.`);
+  const last = said.filter((a) => LAST.test(a.evidence ?? '')).map((a) => who(a.seat));
+  if (last.length >= 2) out.push(`${list(last)} point to a change on the last turn.`);
   return out;
 }

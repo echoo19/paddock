@@ -14,10 +14,19 @@ for (const s of steps) {
   else if (op === 'press') await p.keyboard.press(a!);
   else if (op === 'type') await p.keyboard.type(a!);
   else if (op === 'wait') await p.waitForTimeout(Number(a));
-  else if (op === 'go') { await p.evaluate((x) => (location.hash = x), a!); await p.waitForTimeout(500); }
-  else if (op === 'scroll') { await p.evaluate((y) => window.scrollTo(0, Number(y)), a!); await p.waitForTimeout(200); }
-  else if (op === 'into') { await p.locator(a!).first().scrollIntoViewIfNeeded(); await p.waitForTimeout(200); }
-  else if (op === 'eval') console.log(await p.evaluate(a!));
-  else if (op === 'shot') { await p.waitForTimeout(150); await p.screenshot({ path: join(out, `${a}.png`), fullPage: c === 'full' }); }
+  else if (op === 'go') {
+    await p.evaluate((x) => (location.hash = x), a!);
+    await p.waitForTimeout(500);
+  } else if (op === 'scroll') {
+    await p.evaluate((y) => window.scrollTo(0, Number(y)), a!);
+    await p.waitForTimeout(200);
+  } else if (op === 'into') {
+    await p.locator(a!).first().scrollIntoViewIfNeeded();
+    await p.waitForTimeout(200);
+  } else if (op === 'eval') console.log(await p.evaluate(a!));
+  else if (op === 'shot') {
+    await p.waitForTimeout(150);
+    await p.screenshot({ path: join(out, `${a}.png`), fullPage: c === 'full' });
+  }
 }
 await b.close();

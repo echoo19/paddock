@@ -2629,3 +2629,14 @@
 [data-board='outcome'] .bd-kind {
   margin-left: auto;
 }
+
+/*
+ * A monitor cell holds "Named" and a figure up to 100 only where the columns have the room for
+ * both; narrower, the cell's highlight says it (the key over the board shows the same highlight
+ * as "Named"), and its label says "named" in words.
+ */
+@media (max-width: 1339px) {
+  .bd-mon .bd-mon__named {
+    display: none;
+  }
+}
