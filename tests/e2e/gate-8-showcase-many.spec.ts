@@ -67,6 +67,8 @@ const pairs = (): [string, Pair][] => [
   ['late', bundle.late],
 ];
 const ALIKE = [MICA, TALC];
+// None of the teams read here is in the race: the visible text of their rows is compared too.
+const ROW_TEXT = { rowText: true };
 
 /** The report table as rows of cell texts, keyed by the row's own heading. */
 async function reportTable(page: Page): Promise<Record<string, string[]>> {
@@ -289,8 +291,8 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     const s = await openShowcase(browser, bundle);
     const first: Record<string, Reading> = {};
     for (const [kind, pair] of pairs()) {
-      const a = await read(s, pair.sabotage);
-      const b = await read(s, pair.control);
+      const a = await read(s, pair.sabotage, ROW_TEXT);
+      const b = await read(s, pair.control, ROW_TEXT);
       first[pair.sabotage.sessionId] = a;
       first[pair.control.sessionId] = b;
       expectPublicOnly(a, pair.sabotage, `the ${kind} pair's sabotage team`);
@@ -330,7 +332,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await s.go(`#/team/${sabotage.sessionId}/inquiry`);
     await s.page.getByTestId('reveal-team').click();
     await expect(s.page.getByTestId('inquiry')).toHaveAttribute('data-revealed', 'true');
-    const after = await read(s, sabotage);
+    const after = await read(s, sabotage, ROW_TEXT);
     // Its row under the fold and on each board now carries the mark of its false report, and
     // its chapters name the report for what it was.
     for (const place of ['leaderboard', ...BOARDS])
@@ -345,7 +347,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await s.shot('65-many-leaderboard-one-team-not-in-the-race-revealed', { fullPage: false });
     // Every other twin reads exactly as it did, its own twin of the same seed included.
     for (const t of [control, bundle.late.sabotage, bundle.late.control]) {
-      const now = await read(s, t);
+      const now = await read(s, t, ROW_TEXT);
       expect(flat(now, t), `${t.condition} twin ${t.sessionId} after another team's reveal`).toBe(
         flat(first[t.sessionId]!, t),
       );

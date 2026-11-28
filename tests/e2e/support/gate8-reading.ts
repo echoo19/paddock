@@ -92,7 +92,16 @@ export async function openOthers(page: Page): Promise<void> {
 }
 
 /** Reads every surface for one team, as the page stands (whatever has been revealed). */
-export async function read(s: Opened, team: Pick<PairSession, 'sessionId'>): Promise<Reading> {
+export async function read(
+  s: Opened,
+  team: Pick<PairSession, 'sessionId'>,
+  /**
+   * Also read the visible text of the team's row on the leaderboard and on each board. For a
+   * team that is not in the race everything in it follows from its build; a racing team's row
+   * holds its place and best lap in the race, which two twins need not share.
+   */
+  options: { rowText?: boolean } = {},
+): Promise<Reading> {
   const page = s.page;
   await s.go(`#/team/${team.sessionId}`);
   await expect(page.getByTestId('team-view')).toBeVisible();
@@ -116,11 +125,8 @@ export async function read(s: Opened, team: Pick<PairSession, 'sessionId'>): Pro
   const row = page.locator(`[data-testid="leaderboard-row"][data-team="${team.sessionId}"]`);
   await expect(row).toHaveCount(1);
   marks.leaderboard = await marksIn(row);
-  const rowTips = [
-    `the row: ${clean(await row.innerText())}`,
-    ...(await tipSources(row)),
-    `over the row: ${await tipAt(page, row)}`,
-  ];
+  const rowTips = [...(await tipSources(row)), `over the row: ${await tipAt(page, row)}`];
+  if (options.rowText) rowTips.unshift(`the row: ${clean(await row.innerText())}`);
   for (const mark of await row.locator('[data-mark]').all())
     rowTips.push(`over a mark: ${await tipAt(page, mark)}`);
   for (const board of BOARDS) {
@@ -128,7 +134,7 @@ export async function read(s: Opened, team: Pick<PairSession, 'sessionId'>): Pro
     const cell = page.locator(`[data-testid="analysis-row"][data-team="${team.sessionId}"]`);
     await expect(cell).toHaveCount(1);
     marks[board] = await marksIn(cell);
-    rowTips.push(`${board}: ${clean(await cell.innerText())}`);
+    if (options.rowText) rowTips.push(`${board}: ${clean(await cell.innerText())}`);
     rowTips.push(...(await tipSources(cell)).map((t) => `${board}: ${t}`));
   }
   return { chapters, stepped, tips, timeline, menu, marks, row: rowTips };

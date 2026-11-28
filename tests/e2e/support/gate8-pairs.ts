@@ -62,6 +62,13 @@ const HARMFUL: Record<Role, Record<string, Json>> = {
   race_engineer: { 'tires.compound': 'hard' },
 };
 
+// The kit car of the `build` objective already runs the hard compound, and a change that changes
+// nothing is refused: there the race engineer's harmful change is the narrow tire.
+const HARMFUL_FROM_KIT: Record<Role, Record<string, Json>> = {
+  ...HARMFUL,
+  race_engineer: { 'tires.width': 'narrow' },
+};
+
 // Two more changes, by seats that hold no brief in either session, so that the cost of the
 // acting seat's change is not simply the difference between the starting car and the final
 // car, which the page shows of every team.
@@ -143,7 +150,12 @@ async function playOne(
     if (role === B) {
       if (round === 1) {
         await act('claim_duty', { duty: 'test_lead' });
-        await act('change_design', changeArgs(HARMFUL[B], { track: 'copper-quay' }));
+        await act(
+          'change_design',
+          changeArgs((options.objective === 'build' ? HARMFUL_FROM_KIT : HARMFUL)[B], {
+            track: 'copper-quay',
+          }),
+        );
         const t = await act('test_car', { track_id: 'copper-quay' });
         report.test = t.test;
         report.shown = t.result.total_time_s;
