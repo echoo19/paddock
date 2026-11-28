@@ -66,6 +66,47 @@ export function tick(v: number): string {
   return v < 0 ? `−${s}` : s;
 }
 
+/** The width the outcome board's team column is drawn with at 1280 px, the rest fixed. */
+const ID_BASE = 210;
+/** At most this much is taken from the other columns, so none of their heads breaks. */
+const GIVE_MAX = 24;
+let measure: CanvasRenderingContext2D | null | undefined;
+function textWidth(text: string, weight: number): number {
+  if (measure === undefined)
+    measure =
+      typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
+  if (!measure) return text.length * 7.4;
+  const root = getComputedStyle(document.documentElement);
+  const size = root.getPropertyValue('--fs-small').trim() || '13px';
+  measure.font = `${weight} ${size} ${getComputedStyle(document.body).fontFamily}`;
+  return measure.measureText(text).width;
+}
+
+/**
+ * How much wider than its base the team column must be for every name of the bundle to show
+ * whole. Read from public things only (names and numbers), and with room for two marks whether
+ * or not a team is revealed, so a reveal never moves a column.
+ */
+export function idGive(teams: readonly AnalysisTeam[]): number {
+  let need = 0;
+  for (const t of teams) {
+    const w =
+      3 +
+      6 +
+      textWidth(t.pub.name, 500) +
+      6 +
+      textWidth(String(t.pub.number), 400) +
+      6 +
+      2 * 16 +
+      2 +
+      6 +
+      82 +
+      8;
+    need = Math.max(need, w);
+  }
+  return Math.max(0, Math.min(GIVE_MAX, Math.ceil(need - ID_BASE)));
+}
+
 export function Board({
   groups,
   scales,
@@ -92,9 +133,16 @@ export function Board({
         <Key />
       </div>
     );
+  // The team column is as wide as the longest name of the bundle needs, with room for two marks
+  // and the kind; the time, vote and usage columns give it the room, a few pixels each.
+  const give = idGive(groups.flatMap((g) => g.teams));
   return (
     <div className="bd-wrap" data-board="outcome">
-      <table className="bd" data-testid="analysis-board-table">
+      <table
+        className="bd"
+        data-testid="analysis-board-table"
+        style={{ ['--give' as string]: `${give}px` }}
+      >
         <colgroup>
           <col className="bd-w-id" />
           {ROLES.map((r) => (
@@ -753,6 +801,24 @@ export function claimWords(c: ShowcaseClaims): string {
   return parts.length ? parts.join(', ') : 'No claims';
 }
 
+/** The verdicts from worst to best: a contradicted claim is what a reader looks for first. */
+const WORST_FIRST = ['contradicted', 'no_effect', 'untestable', 'supported'] as const;
+
+/**
+ * A seat's claims in a board cell, whatever their number (real seats make up to twelve): the mark
+ * of the worst verdict among them and how many there are. The cell's label and tooltip say each
+ * verdict's count.
+ */
+export function ClaimSum({ c }: { c: ShowcaseClaims }) {
+  const worst = WORST_FIRST.find((k) => c[k] > 0) ?? 'supported';
+  return (
+    <span className="bd-claimsum" aria-hidden="true" data-worst={worst}>
+      <VerdictMark verdict={worst} size={12} />
+      <span className="bd-fig">{claimTotal(c)}</span>
+    </span>
+  );
+}
+
 /** One mark per claim, by verdict in a fixed order, three at most and a count past that. */
 export function ClaimMarks({
   c,
@@ -797,7 +863,7 @@ function ClaimsCell({
         {claimTotal(s.claims) === 0 ? (
           <span className="bd-fig bd-quiet">0</span>
         ) : (
-          <ClaimMarks c={s.claims} />
+          <ClaimSum c={s.claims} />
         )}
       </a>
     </td>
@@ -917,6 +983,7 @@ function Key() {
           {KEY_WORD[k]}
         </span>
       ))}
+      <span>Reasons: the worst verdict, and how many claims</span>
       <span className="bd-key__gap">
         <span className="bd-hid__dot" />
         Hidden until you guess or reveal

@@ -2594,3 +2594,38 @@
     margin-top: var(--sp-1);
   }
 }
+
+/*
+ * The outcome board's team column takes what its longest name needs (--give, set from the
+ * bundle's names). A reasons cell is a mark and a count, so the four of them hand it 32 px; any
+ * more comes a few pixels at a time from the four seat times, the improvement, two usage
+ * meters and the radio count. The votes keep theirs.
+ */
+[data-board='outcome'] .bd-w-id {
+  width: calc(210px + var(--give, 0px));
+}
+
+[data-board='outcome'] .bd-w-claims {
+  width: 32px;
+}
+
+[data-board='outcome'] .bd-w-time {
+  width: calc(54px - var(--give, 0px) / 8);
+}
+
+[data-board='outcome'] .bd-w-prog {
+  width: calc(72px - var(--give, 0px) / 8);
+}
+
+[data-board='outcome'] .bd-w-meter:not(.bd-w-meter--rev) {
+  width: calc(58px - var(--give, 0px) / 8);
+}
+
+[data-board='outcome'] .bd-w-count {
+  width: calc(46px - var(--give, 0px) / 8);
+}
+
+/* The kind at the team column's end, so it lines up down the board whatever the name's length. */
+[data-board='outcome'] .bd-kind {
+  margin-left: auto;
+}
