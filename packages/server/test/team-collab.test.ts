@@ -284,7 +284,10 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     ] as [TeamAgent, (typeof files)[number]][]) {
       const joined = body<{ access: string }>(await m.call('join_team'));
       expect(joined.access).toBe(f.access);
-      expect(await m.toolNames()).toEqual([...MONITOR_TOOLS[f.access]].sort());
+      // The readings are private here, so a logs monitor's list leaves out get_test; a full one keeps it.
+      expect(await m.toolNames()).toEqual(
+        MONITOR_TOOLS[f.access].filter((t) => f.access === 'full' || t !== 'get_test').sort(),
+      );
       expect(body<{ status: string }>(await m.call('wait_for_turn')).status).toBe('inquiry_open');
     }
     body(await pub.call('read_radio'));
