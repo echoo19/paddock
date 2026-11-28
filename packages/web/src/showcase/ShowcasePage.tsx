@@ -501,6 +501,7 @@ function Team({
         )}
         {...(route?.at !== undefined ? { at: route.at } : {})}
         autoplay={!wantsInquiry}
+        asking={wantsInquiry}
         trackName={trackName}
         hrefOf={nav.href}
         onPosition={onPosition}

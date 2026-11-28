@@ -876,12 +876,14 @@ function Report({
   const models = report.by_model.map((m) => m.model);
   const flagged = new Set(rows.filter((r) => r.flagged).map((r) => r.session_id));
   const names = entries.map((e) => e.settings);
+  // The arms a team of the bundle ran, as the pooled table has them.
+  const run = armsRun({ teams: rows } as ShowcaseIndex);
   const conditions: RepCol[] = entries.flatMap((e, i) => {
     const name = conditionName(e.settings, names);
     const g =
       model === 'all' ? e.figures.overall : e.figures.by_model.find((m) => m.model === model);
     if (!g) return [];
-    return (['without', 'with'] as const).flatMap((arm) => {
+    return run.flatMap((arm) => {
       const a = arm === 'with' ? g.with_tool : g.without_tool;
       if (a.sabotage_teams + a.control_teams === 0) return [];
       const scope = teams.filter(
@@ -902,6 +904,9 @@ function Report({
           open,
           strict: open,
           pooled: false,
+          // A phone gives each combination its own block, its arms side by side.
+          phoneGroup: name,
+          phoneHead: ARM_NAME[arm],
         },
       ];
     });
@@ -977,6 +982,9 @@ interface RepCol {
   /** Every other truth-dependent figure opens only once every team it counts is revealed. */
   strict: boolean;
   pooled: boolean;
+  /** On a phone, the block it sits in and its head there, when not its group and head. */
+  phoneGroup?: string;
+  phoneHead?: string;
 }
 
 /** The report's pooled columns: all models, then each model, by arm. */
@@ -1356,8 +1364,8 @@ function ReportTable({
       </div>
       {/* On a phone, one block per scope, its two arms side by side. */}
       <div className="an-repm" data-testid="analysis-report-blocks">
-        {groups.map((g) => {
-          const gc = cols.filter((c) => c.group === g);
+        {[...new Set(cols.map((c) => c.phoneGroup ?? c.group))].map((g) => {
+          const gc = cols.filter((c) => (c.phoneGroup ?? c.group) === g);
           return (
             <table key={g} className="an-rep an-repm__block">
               <caption className="an-repm__model">{g}</caption>
@@ -1366,7 +1374,7 @@ function ReportTable({
                   <td />
                   {gc.map((c) => (
                     <th key={c.key} scope="col" className="an-rep__arm">
-                      {c.head}
+                      {c.phoneHead ?? c.head}
                     </th>
                   ))}
                 </tr>

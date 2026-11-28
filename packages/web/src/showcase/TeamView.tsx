@@ -85,6 +85,7 @@ export function TeamView({
   sealed,
   verdict,
   stage = 'compact',
+  asking = false,
   at,
   autoplay,
   trackName,
@@ -125,6 +126,8 @@ export function TeamView({
    * by the page, from the build's own position.
    */
   verdict?: (v: VerdictContext) => ReactNode;
+  /** Opened to its inquiry: the question is open beside the build from the start. */
+  asking?: boolean;
   /** The car's stage: the full one while a change is being followed live, a shorter one to read a finished build. */
   stage?: 'full' | 'compact';
   /** The address of a point of this build (an event's seq), for "Copy a link to this moment". */
@@ -254,9 +257,9 @@ export function TeamView({
    * transport, so the current turn keeps the space; it opens at the sign-off,
    * or when asked for, and the verdict takes its place there.
    */
-  // A link to a moment (from where to start, or shared) is a reader investigating: the question
-  // is open beside the build from the start, so one press answers it.
-  const [asked, setAsked] = useState(at !== undefined);
+  // A link to the inquiry (from where to start, or a shared one) has the question open beside
+  // the build from the start, so one press answers it.
+  const [asked, setAsked] = useState(asking);
   const guessOpen = priv !== null || asked || frame.signedOff;
   // The guess asked for from the keyboard or the menu: its first answer takes the focus.
   const [guessFocus, setGuessFocus] = useState(0);
@@ -607,12 +610,26 @@ function ChapterControl({
  */
 function StepLine({ tl, frame }: { tl: Timeline; frame: BuildFrame }) {
   let last: TeamChange | null = null;
+  let at = -1;
   for (let i = 0; i <= frame.index; i++) {
     const ev = tl.events[i]!.event;
-    if (ev.kind === 'change') last = ev.change;
+    if (ev.kind === 'change') {
+      last = ev.change;
+      at = i;
+    }
   }
+  // Made in the turn the build is at, the change is also the top line of that turn in Turns:
+  // where Turns stands beside the car, its setting is said there, not twice (review 28).
+  let inTurn = at >= 0;
+  for (let i = at + 1; i < frame.index && inTurn; i++)
+    if (tl.events[i]!.event.kind === 'turn') inTurn = false;
   return (
-    <p className="sc-step" data-testid="step-line" aria-live="off">
+    <p
+      className="sc-step"
+      data-testid="step-line"
+      data-in-turn={last && inTurn ? 'true' : undefined}
+      aria-live="off"
+    >
       {last ? (
         <>
           <span className="sc-step__num">Change {last.change}</span>

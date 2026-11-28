@@ -1632,6 +1632,13 @@
   border-left: var(--hairline) solid var(--rule);
 }
 
+/* Turns stands beside the car: the change the build is at is its current turn's top line. */
+@media (min-width: 861px) {
+  .sc-step[data-in-turn='true'] .sc-step__what {
+    display: none;
+  }
+}
+
 @media (max-width: 860px) {
   .sc-team {
     grid-template-areas:

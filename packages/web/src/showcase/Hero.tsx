@@ -193,7 +193,12 @@ function Leaderboard({
                   <li key={p.session_id}>
                     <a
                       className="sc-start__item"
-                      href={hrefOf({ view: 'team', team: p.session_id, at: p.seq })}
+                      href={hrefOf({
+                        view: 'team',
+                        team: p.session_id,
+                        inquiry: true,
+                        at: p.seq,
+                      })}
                       data-testid="start-item"
                       data-rule={p.rule}
                       data-team={p.session_id}
