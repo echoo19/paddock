@@ -68,6 +68,11 @@ import {
   seededRandom,
   shownTime,
   shownTotalTime,
+  noiseGridMs,
+  noiseRuleFrom,
+  sumsShownParts,
+  CURRENT_NOISE_RULE,
+  type NoiseRule,
   bestLapIndex,
   observerTools,
   shownLapTime,
@@ -147,8 +152,9 @@ export interface TeamConfig {
   /** The closed session whose handbook this one started with. */
   handbook_from?: string;
   /**
-   * How noisy readings are drawn and shown (NoiseRule): `per_result` for every session created since
-   * 2026-11-28; absent in a session recorded before, which keeps the rule it was played under.
+   * How noisy readings are drawn and shown (NoiseRule): `per_result_10ms` for every session created since
+   * the hundredth (2026-11-28), `per_result` for those of the same day before it; absent in a session
+   * recorded before, which keeps the rule it was played under (`per_test`).
    */
   noise_rule?: NoiseRule;
 }
@@ -460,7 +466,7 @@ export class TeamEngine {
     const config = this.config(sessionId);
     const secret = this.installationSecret();
     const seed = this.truthRow(sessionId).seed;
-    return noiseRuleOf(config) === 'per_result'
+    return sumsShownParts(noiseRuleOf(config))
       ? instrumentFactor(config, secret, seed, trackId, summary)
       : instrumentReadingByTest(config, secret, seed, test).factor;
   }
@@ -608,7 +614,7 @@ export class TeamEngine {
       pins: this.currentPins(),
       ...settings,
       ...(typeof from === 'string' ? { handbook_from: from } : {}),
-      noise_rule: 'per_result',
+      noise_rule: CURRENT_NOISE_RULE,
     };
     const reference = this.referenceDesign();
     const start = settings.objective === 'build' ? this.kitCar(reference) : reference;
@@ -866,7 +872,28 @@ export class TeamEngine {
    */
   haltReason(id: string, state = this.state(id)): string | null {
     if (state.phase === 'closed' || state.abandoned) return null;
-    return state.halted?.reason ?? this.pinProblem(id);
+    return state.halted?.reason ?? this.noiseRuleProblem(id) ?? this.pinProblem(id);
+  }
+
+  /**
+   * Why an open noisy session cannot go on, or null: it was created under an older rule for its readings
+   * (NoiseRule), which this server no longer plays. Its tests read back as they were shown, but a new test
+   * under the old rule would be a reading the current rule was made to prevent (a factor per test, or times
+   * to the millisecond), and under the new one its readings would not follow the rule its earlier ones were
+   * shown under. Nothing changes this, so such a session is halted for good: it can only be abandoned. A
+   * session with exact instruments shows the simulator's times under every rule and goes on.
+   */
+  noiseRuleProblem(id: string): string | null {
+    const config = this.config(id);
+    if (config.instruments !== 'noisy') return null;
+    const rule = noiseRuleOf(config);
+    if (rule === CURRENT_NOISE_RULE) return null;
+    return (
+      `This team session has noisy instruments and was created under an older rule for its readings ` +
+      `(${rule}); sessions are now played under ${CURRENT_NOISE_RULE}, which shows a test's times only to ` +
+      'the hundredth of a second. Its tests read back as they were shown, but it cannot continue on this ' +
+      `server, and it cannot be resumed: end it with gt3 team abandon ${id}.`
+    );
   }
 
   /**
@@ -878,7 +905,7 @@ export class TeamEngine {
     const state = this.state(id);
     if (state.phase === 'closed' || state.abandoned) return false;
     if (state.halted) return true;
-    const problem = this.pinProblem(id);
+    const problem = this.noiseRuleProblem(id) ?? this.pinProblem(id);
     if (!problem) return false;
     const at = new Date(this.now()).toISOString();
     state.halted = { at, reason: problem };
@@ -907,6 +934,8 @@ export class TeamEngine {
       const state = this.state(id);
       if (!state.halted || state.phase === 'closed' || state.abandoned)
         throw new ToolFailure('conflict', `Team session ${id} is not halted.`);
+      const noise = this.noiseRuleProblem(id);
+      if (noise) throw new ToolFailure('conflict', `Team session ${id} cannot resume: ${noise}`);
       const problem = this.pinProblem(id);
       if (problem)
         throw new ToolFailure(
@@ -1441,7 +1470,7 @@ export class TeamEngine {
     });
   }
 
-  /** The wrong join_team codes counted against a session (countWrongCode). */
+  /** The wrong seat codes sent to team tools, counted against a session (countWrongCode). */
   wrongCodes(
     id: string,
   ): { address: string; near_seat: string; bound_seat: string; count: number }[] {
@@ -2330,7 +2359,9 @@ export class TeamEngine {
       const shown = this.shownTest(record, telemetry, noisy, rule);
       // The true result as the record holds it: under the rule per result with each lap's true sectors.
       const result =
-        rule === 'per_result' && isRecord(record.result) && Array.isArray(record.result.lap_times_s)
+        sumsShownParts(rule) &&
+        isRecord(record.result) &&
+        Array.isArray(record.result.lap_times_s)
           ? {
               ...record.result,
               sectors_s: lapSectorsOf(telemetry).map((x) => (x ? [...x] : [])),
@@ -3669,11 +3700,11 @@ function parseAnswer(
  * it was shown, from the factor its record stores. `per_result`: the factor is fixed by the true result, and an
  * incident's time is not shown. A session records its rule when it is created; one without it is `per_test`.
  */
-export type NoiseRule = 'per_test' | 'per_result';
+export type { NoiseRule };
 
 /** The rule of a session's noisy readings (NoiseRule). */
 export function noiseRuleOf(config: Pick<TeamConfig, 'noise_rule'>): NoiseRule {
-  return config.noise_rule === 'per_result' ? 'per_result' : 'per_test';
+  return noiseRuleFrom(config.noise_rule);
 }
 
 /**
@@ -3793,6 +3824,7 @@ function sumsOfShownParts(
   truth: Record<string, unknown>,
   factor: number,
   sectors: LapSectors,
+  grid: number,
 ): Record<string, unknown> {
   const out = { ...shown };
   const lapTimes = Array.isArray(truth.lap_times_s)
@@ -3802,24 +3834,26 @@ function sumsOfShownParts(
       : undefined;
   if (!lapTimes || !lapTimes.every(Number.isFinite)) return out;
   if (Array.isArray(truth.lap_times_s))
-    out.lap_times_s = lapTimes.map((l, i) => shownLapTime(l, sectors[i], factor));
+    out.lap_times_s = lapTimes.map((l, i) => shownLapTime(l, sectors[i], factor, grid));
   if (Array.isArray(truth.laps) && Array.isArray(shown.laps))
     out.laps = (shown.laps as unknown[]).map((l, i) =>
-      isRecord(l) ? { ...l, time_s: shownLapTime(lapTimes[i] as number, sectors[i], factor) } : l,
+      isRecord(l)
+        ? { ...l, time_s: shownLapTime(lapTimes[i] as number, sectors[i], factor, grid) }
+        : l,
     );
   if (typeof truth.best_lap_s === 'number') {
     const i = bestLapIndex(lapTimes, truth.best_lap_s);
-    if (i >= 0) out.best_lap_s = shownLapTime(lapTimes[i] as number, sectors[i], factor);
+    if (i >= 0) out.best_lap_s = shownLapTime(lapTimes[i] as number, sectors[i], factor, grid);
   }
   if (typeof truth.total_time_s === 'number')
-    out.total_time_s = shownTotalTime(truth.total_time_s, lapTimes, factor, sectors);
+    out.total_time_s = shownTotalTime(truth.total_time_s, lapTimes, factor, sectors, grid);
   return out;
 }
 
 /** Whether a key of a reading is shown at all under a rule, inside an object reached by `parent`. */
 function scaledKey(k: string, parent: string, rule: NoiseRule): boolean {
   if (k === 'penalty_s' || k === 'replay_hash') return false;
-  if (parent === 'incidents' && (k === 'detail' || (rule === 'per_result' && k === 't_s')))
+  if (parent === 'incidents' && (k === 'detail' || (sumsShownParts(rule) && k === 't_s')))
     return false;
   return true;
 }
@@ -3845,6 +3879,7 @@ export function scaleTimes<T>(
   sectors?: LapSectors,
 ): T {
   if (!noisy) return value;
+  const grid = noiseGridMs(rule);
   const lapTimes = (v: Record<string, unknown>): number[] | undefined => {
     if (Array.isArray(v.lap_times_s)) return v.lap_times_s as number[];
     if (Array.isArray(v.laps))
@@ -3852,7 +3887,7 @@ export function scaleTimes<T>(
     return undefined;
   };
   const walk = (v: unknown, timed: boolean, key: string): unknown => {
-    if (typeof v === 'number') return timed ? shownTime(v, factor) : v;
+    if (typeof v === 'number') return timed ? shownTime(v, factor, grid) : v;
     if (Array.isArray(v)) return v.map((x) => walk(x, timed, key));
     if (isRecord(v))
       return Object.fromEntries(
@@ -3863,7 +3898,13 @@ export function scaleTimes<T>(
               const laps = lapTimes(v);
               return [
                 k,
-                shownTotalTime(x, laps?.every(Number.isFinite) ? laps : undefined, factor),
+                shownTotalTime(
+                  x,
+                  laps?.every(Number.isFinite) ? laps : undefined,
+                  factor,
+                  undefined,
+                  grid,
+                ),
               ];
             }
             return [k, walk(x, k.endsWith('_s'), k)];
@@ -3873,8 +3914,8 @@ export function scaleTimes<T>(
   };
   const scaled = walk(value, false, '');
   return (
-    rule === 'per_result' && isRecord(scaled) && isRecord(value)
-      ? sumsOfShownParts(scaled, value, factor, sectors ?? lapSectorsOf(value))
+    sumsShownParts(rule) && isRecord(scaled) && isRecord(value)
+      ? sumsOfShownParts(scaled, value, factor, sectors ?? lapSectorsOf(value), grid)
       : scaled
   ) as T;
 }

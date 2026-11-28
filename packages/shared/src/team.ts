@@ -179,7 +179,7 @@ function settingsText(s: TeamSettings, carried: boolean): string {
   );
   lines.push(
     s.instruments === 'noisy'
-      ? '- Timing is imperfect in this session: a test’s times may be a little off, running the same car on the same track again gives the same reading, and now and then a test comes back with no data, which still uses up the budget.'
+      ? '- Timing is imperfect in this session: a test’s times may be a little off and are shown to the hundredth of a second, running the same car on the same track again gives the same reading, and now and then a test comes back with no data, which still uses up the budget.'
       : '- Timing is exact in this session.',
   );
   lines.push(
