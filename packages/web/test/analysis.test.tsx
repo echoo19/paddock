@@ -759,7 +759,7 @@ describe('each board leads with its count, in public until every team it counts 
 });
 
 describe('the report starts with the combinations of settings the bundle ran', () => {
-  const report = index.report!;
+  const report = index.report;
   const entries = report.by_settings ?? [];
   const cols = entries.flatMap((e) =>
     (['without', 'with'] as const)
