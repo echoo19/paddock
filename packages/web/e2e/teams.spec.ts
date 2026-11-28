@@ -275,7 +275,9 @@ test('the Analysis tab reads nothing until asked, leaves out the open session, a
   await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);
   await page.waitForTimeout(600);
   await shot(page, 'teams-analysis-revealed-1440x900', true);
-  // A seat's mark leads to that team's inquiry, which is still sealed until asked.
+  // A seat's mark leads to that team's inquiry, which is still sealed until asked. The seats'
+  // times are a detail beside the result, chosen (review 30).
+  await page.getByTestId('analysis-board-detail').locator('[data-detail="time"]').click();
   const first = page.getByTestId('analysis-board').locator('[data-panel="time"] a').first();
   await first.click();
   await expect(page).toHaveURL(/#\/teams\/[^/]+\/inquiry\?cost=/);
