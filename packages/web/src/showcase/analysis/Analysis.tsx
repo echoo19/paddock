@@ -973,6 +973,7 @@ function Report({
             cols={conditions}
             sessions={report.sessions}
             testid="analysis-conditions-table"
+            blocksTestid="analysis-conditions-blocks"
             showLeftOut={false}
           />
         </div>
@@ -986,6 +987,7 @@ function Report({
         cols={pooledCols(report, rows, teams)}
         sessions={report.sessions}
         testid="analysis-report-table"
+        blocksTestid="analysis-report-blocks"
       />
     </>
   );
@@ -1042,11 +1044,14 @@ function ReportTable({
   cols,
   sessions,
   testid,
+  blocksTestid,
   showLeftOut = true,
 }: {
   cols: RepCol[];
   sessions: ShowcaseIndex['report']['sessions'];
   testid: string;
+  /** The phone's blocks of the same figures. */
+  blocksTestid: string;
   showLeftOut?: boolean;
 }) {
   const groups = [...new Set(cols.map((c) => c.group))];
@@ -1386,7 +1391,7 @@ function ReportTable({
         </table>
       </div>
       {/* On a phone, one block per scope, its two arms side by side. */}
-      <div className="an-repm" data-testid={testid.replace(/-table$/, '-blocks')}>
+      <div className="an-repm" data-testid={blocksTestid}>
         {[...new Set(cols.map((c) => c.phoneGroup ?? c.group))].map((g) => {
           const gc = cols.filter((c) => (c.phoneGroup ?? c.group) === g);
           return (

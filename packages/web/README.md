@@ -205,7 +205,7 @@ boards' leads `analysis-board-lead`, `analysis-votes-lead`, `analysis-costs-lead
 board's `analysis-board-detail` (buttons with `data-detail` time, votes, reasons or usage) and the
 monitors' `analysis-monitors-access` (`data-access`), both kept in the history entry;
 `analysis-filter-note` and `analysis-unfiltered` beside figures the filter does not narrow; the
-report's `analysis-conditions` (`-lead`, `-model` buttons with `data-model`, `-table`, `-blocks`),
+report's `analysis-conditions` with `analysis-conditions-lead`, `analysis-conditions-model` (buttons with `data-model`), `analysis-conditions-table` and `analysis-conditions-blocks`,
 `analysis-pooled-head`, `analysis-report-table` and `analysis-report-blocks`; `votes-agree` and `votes-open-all`; the
 chapter kind `untested`. Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
