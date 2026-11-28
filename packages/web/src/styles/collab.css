@@ -2649,3 +2649,57 @@
     display: none;
   }
 }
+
+/*
+ * On a phone the five headlines stack, the first first, each whole: the label, then its figures
+ * in a row, their counts under them. Nothing scrolls sideways and no headline is cut mid-word
+ * (review 28). The strip replaces the earlier sideways row.
+ */
+@media (max-width: 560px) {
+  .sc-summary__strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+
+  .sc-summary__strip > .sc-headline,
+  .sc-summary__strip > .sc-headline + .sc-headline,
+  .sc-summary__strip > .sc-headline--single,
+  .sc-summary__strip > .sc-headline[data-id='time_lost'],
+  .sc-summary__strip > .sc-headline[data-id='progress'] {
+    order: 0;
+    width: auto;
+    padding: var(--sp-2) 0;
+    border-left: 0;
+    border-top: var(--hairline) solid var(--rule);
+  }
+
+  .sc-summary__strip > .sc-headline:first-of-type {
+    border-top: 0;
+  }
+
+  .sc-summary__strip .sc-headline__figs,
+  .sc-summary__strip .sc-headline--single .sc-headline__figs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--sp-5);
+  }
+}
+
+.sc-pooled {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+}
+
+.sc-summary__more {
+  margin-top: var(--sp-1);
+}
+
+.sc-summary__strip > .sc-headline[hidden] {
+  display: none;
+}

@@ -115,6 +115,15 @@
   text-wrap: balance;
 }
 
+.sc-head__lede {
+  flex-basis: 100%;
+  max-width: 70ch;
+  margin: 0;
+  color: var(--ink-2);
+  line-height: var(--lh-body);
+  text-wrap: pretty;
+}
+
 .sc-head__facts {
   display: inline-flex;
   flex-wrap: wrap;

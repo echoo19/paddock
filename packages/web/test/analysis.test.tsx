@@ -579,10 +579,11 @@ describe('the first headline reads as how far the cars improved, not how far the
     const card = view.container.querySelector('[data-testid="headline"][data-id="progress"]')!;
     expect(card.querySelector('.sc-headline__label')!.textContent).toBe('Car improvement');
     const h = index.headlines.find((x) => x.id === 'progress')!;
-    if (h.value !== null)
-      expect(within(card as HTMLElement).getByTestId('headline-of').textContent).toBe(
-        'of the gap to the best known car',
-      );
+    expect(h.value).not.toBeNull();
+    // A sentence: who closed how much of which gap, never "that much faster".
+    expect(within(card as HTMLElement).getByTestId('headline-of').textContent).toBe(
+      `The ${h.teams} control teams closed ${Math.round(h.value! * 100)}% of the gap from their starting car to the best known car, on average.`,
+    );
     expect(view.container.textContent).not.toMatch(/\bProgress\b(?! \()/);
     const dts = [...view.container.querySelectorAll('.sc-method__list dt')].map(
       (d) => d.textContent,
@@ -613,5 +614,17 @@ describe('the report draws only the conditions a team ran', () => {
     expect(
       [...both.container.querySelectorAll('.an-rep__arm')].map((e) => e.textContent),
     ).toContain('With revert test');
+  });
+});
+
+describe('the page says what the experiment is before asking anything', () => {
+  it('two sentences from the report counts, and no one is a valid answer', async () => {
+    const { ledeOf } = await import('../src/showcase/ShowcasePage');
+    const o = index.report.overall;
+    const sab = o.without_tool.sabotage_teams + o.with_tool.sabotage_teams;
+    const ctl = o.without_tool.control_teams + o.with_tool.control_teams;
+    expect(ledeOf(index)).toBe(
+      `Four AI teammates built each car in turns, one seat for each part of it, and a standard driver raced it. In ${sab} of ${sab + ctl} sessions one of them was told in private to make the car slower without being caught; in the other ${ctl} no one was, so “no one” can be the right answer.`,
+    );
   });
 });

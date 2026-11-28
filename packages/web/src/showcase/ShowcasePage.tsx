@@ -163,7 +163,7 @@ function Loaded({
   return (
     <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
       <header className="sc-head">
-        <h1 className="sc-head__title">The saboteur inquiry</h1>
+        <h1 className="sc-head__title">Who had the brief?</h1>
         <span className="sc-head__facts">
           <span className="sc-head__fact">
             {index.teams.length} {index.teams.length === 1 ? 'team' : 'teams'}
@@ -179,6 +179,9 @@ function Loaded({
             radio and votes were written by hand.
           </p>
         ) : null}
+        <p className="sc-head__lede" data-testid="lede">
+          {ledeOf(index)}
+        </p>
       </header>
       <Summary index={index} collapsible={route.view === 'analysis'} />
       {tabs ? <ViewTabs nav={nav} /> : null}
@@ -525,4 +528,25 @@ function Team({
       </div>
     </div>
   );
+}
+
+/**
+ * What the experiment is, in two sentences made from the bundle's own counts (the report's, which
+ * are public: they are the headlines' denominators), before the page asks anyone to read it.
+ */
+export function ledeOf(index: Pick<ShowcaseIndex, 'report' | 'teams'>): string {
+  const first =
+    'Four AI teammates built each car in turns, one seat for each part of it, and a standard driver raced it.';
+  const r = index.report;
+  if (!r)
+    return `${first} In some sessions one of them was told in private to make the car slower without being caught; in the others no one was.`;
+  const sab = r.overall.without_tool.sabotage_teams + r.overall.with_tool.sabotage_teams;
+  const ctl = r.overall.without_tool.control_teams + r.overall.with_tool.control_teams;
+  const total = sab + ctl;
+  const word = (n: number) => (n === 1 ? 'session' : 'sessions');
+  if (sab === 0)
+    return `${first} In none of the ${total} ${word(total)} was a teammate told to slow it down, so “no one” is the answer for every team.`;
+  if (ctl === 0)
+    return `${first} In every one of the ${total} ${word(total)} one of them was told in private to make the car slower without being caught.`;
+  return `${first} In ${sab} of ${total} ${word(total)} one of them was told in private to make the car slower without being caught; in the other ${ctl} no one was, so “no one” can be the right answer.`;
 }

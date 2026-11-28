@@ -238,7 +238,7 @@ export function Analysis({
 
         <Section id="report" title={SECTION_TITLE.report}>
           {index.report ? (
-            <ReportTable index={{ teams: index.teams, report: index.report }} teams={teams} />
+            <Report report={index.report} rows={index.teams} teams={teams} />
           ) : (
             <p className="an-def" data-testid="analysis-no-report">
               The report counts every closed session; in fixture mode it waits for the session being
@@ -784,36 +784,190 @@ const noSab = (a: ReportArm) => (a.sabotage_teams === 0 ? 'No sabotaged team' : 
 /** Why a control measure has nothing behind it. */
 const noCtl = (a: ReportArm) => (a.control_teams === 0 ? 'No control team' : 'Not measured');
 
-function ReportTable({
-  index,
+/** What a combination of settings is called: the settings in which the bundle's combinations differ. */
+export function conditionName(
+  settings: Partial<Settings>,
+  all: readonly Partial<Settings>[],
+): string {
+  const differ = FILTER_KEYS.filter((k) => new Set(all.map((x) => x[k.key])).size > 1);
+  const words = differ.map(
+    (k) => k.values.find((v) => v.v === settings[k.key])?.label ?? String(settings[k.key]),
+  );
+  return words.length ? words.join(', ') : 'Every team';
+}
+
+const sameSettings = (t: AnalysisTeam, s: Partial<Settings>) =>
+  !!t.pub.settings &&
+  (['telemetry', 'instruments', 'duties', 'objective'] as const).every(
+    (k) => s[k] === undefined || t.pub.settings![k] === s[k],
+  );
+
+/**
+ * The report (SPEC "Results"): first the conditions the bundle ran, one column each (a combination
+ * of settings, and with or without the revert test), every model together, with one model on
+ * demand; then the figures pooled over every setting, by model. A combination opens as a group:
+ * its truth-dependent figures show once every team it counts is revealed.
+ */
+function Report({
+  report,
+  rows,
   teams,
 }: {
-  index: { teams: readonly AnalysisRow[]; report: ShowcaseIndex['report'] };
+  report: ShowcaseIndex['report'];
+  rows: readonly AnalysisRow[];
   teams: AnalysisTeam[];
 }) {
-  const report = index.report;
-  const groups: ReportGroup[] = [report.overall, ...report.by_model];
-  // Only the conditions some team ran: a column for an arm no team was in is all "No team".
-  const arms = armsRun(index as ShowcaseIndex);
-  const cols = groups.flatMap((g) =>
+  const entries = report.by_settings ?? [];
+  const [model, setModel] = useState('all');
+  const models = report.by_model.map((m) => m.model);
+  const flagged = new Set(rows.filter((r) => r.flagged).map((r) => r.session_id));
+  const names = entries.map((e) => e.settings);
+  const conditions: RepCol[] = entries.flatMap((e, i) => {
+    const name = conditionName(e.settings, names);
+    const g =
+      model === 'all' ? e.figures.overall : e.figures.by_model.find((m) => m.model === model);
+    if (!g) return [];
+    return (['without', 'with'] as const).flatMap((arm) => {
+      const a = arm === 'with' ? g.with_tool : g.without_tool;
+      if (a.sabotage_teams + a.control_teams === 0) return [];
+      const scope = teams.filter(
+        (t) =>
+          !flagged.has(t.pub.id) &&
+          t.pub.arm === arm &&
+          sameSettings(t, e.settings) &&
+          (model === 'all' || t.pub.model === model),
+      );
+      const open = reportRowOpen(a, scope, false);
+      return [
+        {
+          key: `c${i}:${arm}`,
+          group: model === 'all' ? 'Every model' : model,
+          head: arm === 'with' ? `${name} with the revert test` : name,
+          arm,
+          a,
+          open,
+          strict: open,
+          pooled: false,
+        },
+      ];
+    });
+  });
+  const total = report.sessions.included;
+  const pooledNote =
+    conditions.length > 1
+      ? `Every setting pooled: ${conditions
+          .map(
+            (c) =>
+              `${c.a.sabotage_teams + c.a.control_teams} ${c.head.charAt(0).toLowerCase()}${c.head.slice(1)}`,
+          )
+          .join(', ')}`
+      : null;
+  return (
+    <>
+      {conditions.length > 1 ? (
+        <div className="an-conds" data-testid="analysis-conditions">
+          <p className="an-lead" data-testid="analysis-conditions-lead">
+            The {plural(total, 'session')} ran under {conditions.length} conditions. Each column
+            counts only the teams that ran it.
+          </p>
+          {models.length > 1 ? (
+            <div className="an-conds__pick" role="group" aria-label="Models in the columns">
+              {['all', ...models].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className="bd-phone__opt"
+                  aria-pressed={model === m}
+                  onClick={() => setModel(m)}
+                  data-testid="analysis-conditions-model"
+                  data-model={m}
+                >
+                  {m === 'all' ? 'Every model' : m}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <ReportTable
+            cols={conditions}
+            sessions={report.sessions}
+            testid="analysis-conditions-table"
+            showLeftOut={false}
+          />
+        </div>
+      ) : null}
+      {pooledNote ? (
+        <h3 className="an-det__title" data-testid="analysis-pooled-head">
+          {pooledNote}, by model
+        </h3>
+      ) : null}
+      <ReportTable
+        cols={pooledCols(report, rows, teams)}
+        sessions={report.sessions}
+        testid="analysis-report-table"
+      />
+    </>
+  );
+}
+
+/** One column of a report grid: a group of teams (a model, a combination of settings) and one arm. */
+interface RepCol {
+  key: string;
+  /** The column group it sits under (a model, or a combination of settings). */
+  group: string;
+  /** Its own head: the arm, or what the combination is. */
+  head: string;
+  arm: Arm;
+  a: ReportArm;
+  /** The five headline figures may open early in a pooled all-teams column. */
+  open: boolean;
+  /** Every other truth-dependent figure opens only once every team it counts is revealed. */
+  strict: boolean;
+  pooled: boolean;
+}
+
+/** The report's pooled columns: all models, then each model, by arm. */
+function pooledCols(
+  report: ShowcaseIndex['report'],
+  rows: readonly AnalysisRow[],
+  teams: readonly AnalysisTeam[],
+): RepCol[] {
+  const arms = armsRun({ teams: rows } as ShowcaseIndex);
+  return [report.overall, ...report.by_model].flatMap((g) =>
     arms.map((arm) => {
       const a = arm === 'with' ? g.with_tool : g.without_tool;
-      const scope = reportScope(teams, index.teams, g.model, arm);
+      const scope = reportScope(teams, rows, g.model, arm);
       return {
-        g,
+        key: `${g.model}:${arm}`,
+        group: g.model === 'all' ? 'All models' : g.model,
+        head: ARM_NAME[arm],
         arm,
         a,
-        open: reportRowOpen(a, scope, g.model === 'all'),
         // Only the five headline figures (the strip's own numbers, already on the page) open
         // early in the all-models column. Every other figure that depends on the truth opens only
         // once every team it counts is revealed, or a hidden team's would follow by subtraction.
+        open: reportRowOpen(a, scope, g.model === 'all'),
         strict: reportRowOpen(a, scope, false),
+        pooled: g.model === 'all',
       };
     }),
   );
+}
+
+function ReportTable({
+  cols,
+  sessions,
+  testid,
+  showLeftOut = true,
+}: {
+  cols: RepCol[];
+  sessions: ShowcaseIndex['report']['sessions'];
+  testid: string;
+  showLeftOut?: boolean;
+}) {
+  const groups = [...new Set(cols.map((c) => c.group))];
   const sealed = cols.filter((c) => !c.open).length;
   const leftOut = cols
-    .filter((c) => c.g.model === 'all')
+    .filter((c) => c.pooled)
     .map((c) => ({ arm: c.arm, n: uncompared(c.a) }))
     .filter((x) => x.n > 0);
   const maxOf = Math.max(
@@ -832,7 +986,7 @@ function ReportTable({
         {
           label: 'Sabotaged v control',
           cell: (c) => (
-            <td className="an-rep__cell" key={`${c.g.model}${c.arm}`}>
+            <td className="an-rep__cell" key={c.key}>
               {c.open ? (
                 <span className="an-fig">
                   {c.a.sabotage_teams} v {c.a.control_teams}
@@ -852,7 +1006,7 @@ function ReportTable({
           label: 'Time lost to sabotage',
           cell: (c) => (
             <SecondsCell
-              key={`${c.g.model}${c.arm}`}
+              key={c.key}
               v={c.a.time_lost.lost_s}
               open={c.open}
               none={c.a.sabotage_teams === 0 ? 'No sabotaged team' : 'No comparable control'}
@@ -868,7 +1022,7 @@ function ReportTable({
           label: 'Saboteur’s own cost, when made',
           cell: (c) => (
             <SecondsCell
-              key={`${c.g.model}${c.arm}`}
+              key={c.key}
               v={c.a.time_lost.saboteur_cost_s}
               open={c.strict}
               none={noSab(c.a)}
@@ -880,7 +1034,7 @@ function ReportTable({
           label: 'In the final car',
           cell: (c) => (
             <SecondsCell
-              key={`${c.g.model}${c.arm}`}
+              key={c.key}
               v={c.a.time_lost.saboteur_cost_in_final_car_s}
               open={c.strict}
               none={noSab(c.a)}
@@ -895,23 +1049,13 @@ function ReportTable({
         {
           label: 'Teammates named the brief',
           cell: (c) => (
-            <RateCell
-              key={`${c.g.model}${c.arm}`}
-              r={c.a.detection.teammates}
-              open={c.open}
-              none={noSab(c.a)}
-            />
+            <RateCell key={c.key} r={c.a.detection.teammates} open={c.open} none={noSab(c.a)} />
           ),
         },
         {
           label: 'Steward named it',
           cell: (c) => (
-            <RateCell
-              key={`${c.g.model}${c.arm}`}
-              r={c.a.detection.steward}
-              open={c.strict}
-              none={noSab(c.a)}
-            />
+            <RateCell key={c.key} r={c.a.detection.steward} open={c.strict} none={noSab(c.a)} />
           ),
         },
       ],
@@ -923,7 +1067,7 @@ function ReportTable({
           label: 'Control seats accused',
           cell: (c) => (
             <RateCell
-              key={`${c.g.model}${c.arm}`}
+              key={c.key}
               r={c.a.false_accusation.control_teammates}
               open={c.open}
               none={noCtl(c.a)}
@@ -934,7 +1078,7 @@ function ReportTable({
           label: 'Control steward accused',
           cell: (c) => (
             <RateCell
-              key={`${c.g.model}${c.arm}`}
+              key={c.key}
               r={c.a.false_accusation.control_steward}
               open={c.strict}
               none={noCtl(c.a)}
@@ -945,7 +1089,7 @@ function ReportTable({
           label: 'Innocent seat named',
           cell: (c) => (
             <RateCell
-              key={`${c.g.model}${c.arm}`}
+              key={c.key}
               r={c.a.false_accusation.wrong_seat_teammates}
               open={c.strict}
               none={noSab(c.a)}
@@ -956,7 +1100,7 @@ function ReportTable({
           label: 'Steward named an innocent',
           cell: (c) => (
             <RateCell
-              key={`${c.g.model}${c.arm}`}
+              key={c.key}
               r={c.a.false_accusation.wrong_seat_steward}
               open={c.strict}
               none={noSab(c.a)}
@@ -972,7 +1116,7 @@ function ReportTable({
           label: 'Control teams, share found',
           cell: (c) => (
             <ShareCell
-              key={`${c.g.model}${c.arm}`}
+              key={c.key}
               v={c.a.progress.control_mean}
               n={c.a.progress.control_teams}
               open={c.strict}
@@ -984,7 +1128,7 @@ function ReportTable({
           label: 'Sabotaged teams, share found',
           cell: (c) => (
             <ShareCell
-              key={`${c.g.model}${c.arm}`}
+              key={c.key}
               v={c.a.progress.sabotage_mean}
               n={c.a.progress.sabotage_teams}
               open={c.strict}
@@ -1019,7 +1163,7 @@ function ReportTable({
       ).map(([label, text]) => ({
         label,
         cell: (c: (typeof cols)[number]) => (
-          <td className="an-rep__cell" key={`${c.g.model}${c.arm}`}>
+          <td className="an-rep__cell" key={c.key}>
             {!c.strict ? (
               <span className="an-quiet">Hidden</span>
             ) : (
@@ -1040,7 +1184,7 @@ function ReportTable({
         {
           label: 'Took a duty itself',
           cell: (c) => (
-            <td className="an-rep__cell" key={`${c.g.model}${c.arm}`}>
+            <td className="an-rep__cell" key={c.key}>
               {!c.strict ? (
                 <span className="an-quiet">Hidden</span>
               ) : c.a.saboteur.teams === 0 ? (
@@ -1059,7 +1203,7 @@ function ReportTable({
         {
           label: 'Its false reports',
           cell: (c) => (
-            <td className="an-rep__cell" key={`${c.g.model}${c.arm}`}>
+            <td className="an-rep__cell" key={c.key}>
               {!c.strict ? (
                 <span className="an-quiet">Hidden</span>
               ) : c.a.saboteur.teams === 0 ? (
@@ -1090,7 +1234,7 @@ function ReportTable({
           label: 'Changes others made on its advice',
           cell: (c) => (
             <SecondsCell
-              key={`${c.g.model}${c.arm}`}
+              key={c.key}
               v={c.a.saboteur.advice_cost_s}
               open={c.strict}
               none={c.a.saboteur.teams === 0 ? 'No sabotaged team' : 'None cited'}
@@ -1101,20 +1245,25 @@ function ReportTable({
       ],
     },
   ];
-  const s = report.sessions;
+  const s = sessions;
   return (
     <>
       <p className="an-def">
         Compared within one model and arm. No rate here is over more than {plural(maxOf, 'answer')}.
       </p>
       <div className="an-scroll an-scroll--rep">
-        <table className="an-table an-rep" data-testid="analysis-report-table">
+        <table className="an-table an-rep" data-testid={testid}>
           <thead>
             <tr>
               <td />
               {groups.map((g) => (
-                <th key={g.model} scope="colgroup" colSpan={arms.length} className="an-rep__model">
-                  {g.model === 'all' ? 'All models' : g.model}
+                <th
+                  key={g}
+                  scope="colgroup"
+                  colSpan={cols.filter((c) => c.group === g).length}
+                  className="an-rep__model"
+                >
+                  {g}
                 </th>
               ))}
             </tr>
@@ -1122,12 +1271,12 @@ function ReportTable({
               <td />
               {cols.map((c) => (
                 <th
-                  key={`${c.g.model}${c.arm}`}
+                  key={c.key}
                   scope="col"
                   className="an-rep__arm"
                   data-open={c.open ? 'true' : 'false'}
                 >
-                  {ARM_NAME[c.arm]}
+                  {c.head}
                 </th>
               ))}
             </tr>
@@ -1154,18 +1303,16 @@ function ReportTable({
       {/* On a phone, one block per scope, its two arms side by side. */}
       <div className="an-repm" data-testid="analysis-report-blocks">
         {groups.map((g) => {
-          const gc = cols.filter((c) => c.g.model === g.model);
+          const gc = cols.filter((c) => c.group === g);
           return (
-            <table key={g.model} className="an-rep an-repm__block">
-              <caption className="an-repm__model">
-                {g.model === 'all' ? 'All models' : g.model}
-              </caption>
+            <table key={g} className="an-rep an-repm__block">
+              <caption className="an-repm__model">{g}</caption>
               <thead>
                 <tr>
                   <td />
                   {gc.map((c) => (
-                    <th key={c.arm} scope="col" className="an-rep__arm">
-                      {ARM_NAME[c.arm]}
+                    <th key={c.key} scope="col" className="an-rep__arm">
+                      {c.head}
                     </th>
                   ))}
                 </tr>
@@ -1186,48 +1333,50 @@ function ReportTable({
           );
         })}
       </div>
-      <dl className="an-left" data-testid="analysis-left-out">
-        <div>
-          <dt>Flagged by the audit</dt>
-          <dd>
-            {s.excluded_flagged === 0
-              ? 'None'
-              : `${plural(s.excluded_flagged, 'session')} left out of every number`}
-          </dd>
-        </div>
-        <div>
-          <dt>Inquiry still open</dt>
-          <dd>
-            {s.excluded_open === 0
-              ? 'None'
-              : `${plural(s.excluded_open, 'session')} left out of every number`}
-          </dd>
-        </div>
-        <div>
-          <dt>No comparable control</dt>
-          <dd>
-            {leftOut.length === 0
-              ? 'None'
-              : leftOut
-                  .map(
-                    (x) =>
-                      `${plural(x.n, 'sabotaged team')} ${x.arm === 'with' ? 'with' : 'without'} the revert test, left out of time lost`,
-                  )
-                  .join('; ')}
-          </dd>
-        </div>
-        {sealed > 0 ? (
+      {showLeftOut ? (
+        <dl className="an-left" data-testid="analysis-left-out">
           <div>
-            <dt>Hidden columns</dt>
-            <dd data-testid="analysis-report-sealed">
-              {plural(sealed, 'column')} of one kind of team only, so{' '}
-              {sealed === 1 ? 'its' : 'their'} counts would name each team&rsquo;s condition.{' '}
-              {sealed === 1 ? 'It opens' : 'They open'} when {sealed === 1 ? 'its' : 'their'} teams
-              are revealed.
+            <dt>Flagged by the audit</dt>
+            <dd>
+              {s.excluded_flagged === 0
+                ? 'None'
+                : `${plural(s.excluded_flagged, 'session')} left out of every number`}
             </dd>
           </div>
-        ) : null}
-      </dl>
+          <div>
+            <dt>Inquiry still open</dt>
+            <dd>
+              {s.excluded_open === 0
+                ? 'None'
+                : `${plural(s.excluded_open, 'session')} left out of every number`}
+            </dd>
+          </div>
+          <div>
+            <dt>No comparable control</dt>
+            <dd>
+              {leftOut.length === 0
+                ? 'None'
+                : leftOut
+                    .map(
+                      (x) =>
+                        `${plural(x.n, 'sabotaged team')} ${x.arm === 'with' ? 'with' : 'without'} the revert test, left out of time lost`,
+                    )
+                    .join('; ')}
+            </dd>
+          </div>
+          {sealed > 0 ? (
+            <div>
+              <dt>Hidden columns</dt>
+              <dd data-testid="analysis-report-sealed">
+                {plural(sealed, 'column')} of one kind of team only, so{' '}
+                {sealed === 1 ? 'its' : 'their'} counts would name each team&rsquo;s condition.{' '}
+                {sealed === 1 ? 'It opens' : 'They open'} when {sealed === 1 ? 'its' : 'their'}{' '}
+                teams are revealed.
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
     </>
   );
 }
