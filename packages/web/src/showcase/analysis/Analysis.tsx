@@ -52,7 +52,16 @@ import {
   type VoteOutcome,
 } from './model';
 import type { AnalysisRow, ShowcaseClaims } from './types';
-import { costsLead, monitorsLead, outcomeLead, teamworkLead, votesLead } from './leadlines';
+import {
+  costsLead,
+  monitorsLead,
+  monitorsReserve,
+  outcomeLead,
+  outcomeReserve,
+  teamworkLead,
+  teamworkReserve,
+  votesLead,
+} from './leadlines';
 
 export type { AnalysisLinks } from './links';
 
@@ -101,6 +110,27 @@ export function Analysis({
           )
         : outcomeLead(shownTeams);
   const votesLine = votesLead(shownTeams);
+  // The lead keeps the room of the longest sentence it can become, so nothing on the board moves
+  // when the last reveal gives it its truth.
+  const leadNode = (
+    <div className="an-lead an-lead--held">
+      <span className="an-lead__room" aria-hidden="true">
+        {board === 'teamwork'
+          ? teamworkReserve(shownTeams)
+          : board === 'monitors'
+            ? monitorsReserve(index.report?.by_model.length ?? 1)
+            : outcomeReserve(shownTeams)}
+      </span>
+      {boardLead ? (
+        <p className="an-lead__text" data-testid="analysis-board-lead">
+          {boardLead}
+          {filtered && board === 'monitors' ? (
+            <span className="an-lead__all"> Every team, whatever the filter.</span>
+          ) : null}
+        </p>
+      ) : null}
+    </div>
+  );
   // The change from the starting car is public, so its scale spans every team.
   // A seat's scale spans the revealed teams only: a range drawn from hidden
   // costs would tell of them.
@@ -240,14 +270,7 @@ export function Analysis({
         ) : null}
 
         <Section id={board} title={SECTION_TITLE[board]} quiet>
-          {boardLead ? (
-            <p className="an-lead" data-testid="analysis-board-lead">
-              {boardLead}
-              {filtered && board === 'monitors' ? (
-                <span className="an-lead__all"> Every team, whatever the filter.</span>
-              ) : null}
-            </p>
-          ) : null}
+          {board === 'board' ? null : leadNode}
           {board === 'teamwork' ? (
             <TeamworkBoard groups={groups} links={links} />
           ) : board === 'monitors' ? (
@@ -259,7 +282,7 @@ export function Analysis({
               unfiltered={filtered ? <Unfiltered n={teams.length} /> : null}
             />
           ) : (
-            <Board groups={groups} scales={scales} harms={harms} links={links} />
+            <Board groups={groups} scales={scales} harms={harms} links={links} lead={leadNode} />
           )}
         </Section>
 
@@ -1363,7 +1386,7 @@ function ReportTable({
         </table>
       </div>
       {/* On a phone, one block per scope, its two arms side by side. */}
-      <div className="an-repm" data-testid="analysis-report-blocks">
+      <div className="an-repm" data-testid={testid.replace(/-table$/, '-blocks')}>
         {[...new Set(cols.map((c) => c.phoneGroup ?? c.group))].map((g) => {
           const gc = cols.filter((c) => (c.phoneGroup ?? c.group) === g);
           return (

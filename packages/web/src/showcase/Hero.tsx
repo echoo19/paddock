@@ -3,6 +3,7 @@
  * leaderboard beside it. Whether a team was sabotaged stays hidden until the
  * viewer guesses for it or turns the reveal on.
  */
+import { isBool, useHistoryState } from '../lib/history-state';
 import { useMemo, useState } from 'react';
 import type { Design, Replay, TeamRole } from '@gt3/shared';
 import { CaretDown, CaretRight, Check, EyeSlash, Warning, X } from '@phosphor-icons/react';
@@ -122,7 +123,9 @@ function Leaderboard({
   const phone = usePhone();
   const [openStart, setOpenStart] = useState(false);
   const others = index.teams.filter((t) => t.car_id === null);
-  const [openOthers, setOpenOthers] = useState(false);
+  // Kept in this entry of the history, so back to the race (after opening a team from the
+  // list) finds the list as it was left, with the scroll back where it was.
+  const [openOthers, setOpenOthers] = useHistoryState('othersOpen', false, isBool);
   const trackCount = index.tracks.length;
   const row = (t: TeamRow) => (
     <li key={t.session_id}>
@@ -177,7 +180,9 @@ function Leaderboard({
               data-testid="where-to-start-toggle"
             >
               <span id="sc-start-h">Where to start</span>
-              <span className="sc-start__count">{starts.length} teams</span>
+              <span className="sc-start__count">
+                {starts.length} {starts.length === 1 ? 'team' : 'teams'}
+              </span>
               <CaretDown className="sc-board__fold-caret" aria-hidden="true" />
             </button>
           ) : (
@@ -242,7 +247,7 @@ function Leaderboard({
             className="sc-board__fold"
             aria-expanded={openOthers}
             aria-controls="board-others-rows"
-            onClick={() => setOpenOthers((o) => !o)}
+            onClick={() => setOpenOthers(!openOthers)}
             data-testid="board-others-toggle"
           >
             <span id="board-others-h" className="sc-board__others-title">

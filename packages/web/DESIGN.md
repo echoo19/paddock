@@ -1071,8 +1071,10 @@ session and linked back into it).
   name in the title. Teams group by model, then without the revert test before with it (the arm
   is public: the `revert_tool` flag, never the budget), each group in the hero
   race's order under a 22px heading row ("sample-model-a No revert test"). Rows are 36px with a
-  rule hairline between; figures are 13px tabular, right-aligned. At 1440x900 and 1280x720 six
-  teams in four groups fit under the summary strip with the key; eight teams fit at 1440x900.
+  rule hairline between; figures are 13px tabular, right-aligned. Eight teams fit under the
+  summary strip and the board's lead at 1440x900; at 1280x720, five (review 28 gave the strip a
+  sentence for car improvement and a note of what the headlines pool, and the board a lead: about
+  76px, one team's row and its group's heading).
 - **Time by seat.** Each cell: the seat's decisions' summed cost when made, two decimals, signed
   with a true minus, over a 4px bar from zero (slower right in caution, faster left in series 1)
   with zero a 1px ink 3 tick. Each column has its own scale, from its lowest to its highest value

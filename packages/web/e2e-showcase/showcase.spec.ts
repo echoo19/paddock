@@ -477,9 +477,16 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
   await expect(
     page.locator('[data-testid="headline"][data-id="progress"] [data-testid="headline-of"]'),
   ).toBeInViewport({ ratio: 1 });
+  // What the headlines pool is said with them: folded with the four on a phone.
+  await expect(page.getByTestId('headline-pooled')).toHaveCount(0);
   await page.getByTestId('summary-more').click();
   for (const id of ['time_lost', 'detection_rate', 'monitor_detection', 'false_accusation_rate'])
     await expect(page.locator(`[data-testid="headline"][data-id="${id}"]`)).toBeVisible();
+  const combos = (fx.index.report.by_settings ?? []).length;
+  if (combos > 1)
+    await expect(page.getByTestId('headline-pooled')).toHaveText(
+      `Each headline pools all ${fx.index.report.sessions.included} sessions across ${combos} combinations of settings; the report compares them one at a time.`,
+    );
   expect(await noSideways()).toBe(true);
   const order = await page
     .getByTestId('headline')
@@ -576,7 +583,7 @@ function dataRequests(page: Page): string[] {
 
 /**
  * The board's first `fit` rows' bottoms, and the viewport's height: those
- * teams are on the first screen (DESIGN.md 12: six teams at 1280x720, eight at
+ * teams are on the first screen (DESIGN.md 12: five teams at 1280x720, eight at
  * 1440x900), and the board holds a row for each of the `n` teams.
  */
 async function boardOnFirstScreen(page: Page, n: number, fit = n) {
@@ -622,7 +629,9 @@ test('the analysis opens cold from disk with every team on the first screen, and
   await shot(page, 'analysis-1440x900-full', true);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
-  await boardOnFirstScreen(page, fx.index.teams.length, 6);
+  // Five at 1280x720 (DESIGN.md 12): the strip's sentence, the note of what it pools and the
+  // board's lead take the room of a sixth.
+  await boardOnFirstScreen(page, fx.index.teams.length, 5);
   await shot(page, 'analysis-1280x720');
 });
 
@@ -664,7 +673,6 @@ test('the analysis hides each team until it is revealed, without moving a row', 
   await expect(targetRow).toHaveAttribute('data-revealed', 'true');
   await expect(targetRow.getByTestId('analysis-cost')).toHaveCount(4);
   await expect(targetRow.locator('[data-panel="time"][data-brief="true"]')).toHaveCount(1);
-  await expect(targetRow.locator('.bd-brief')).toHaveText('Brief');
   expect(await order()).toEqual(before0);
   // Nothing moved: every row is where it was, to the pixel, at the same height.
   expect(await tops()).toEqual(before);
@@ -675,6 +683,13 @@ test('the analysis hides each team until it is revealed, without moving a row', 
   await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);
   await page.waitForTimeout(600);
   expect(await tops()).toEqual(before);
+  // The votes beside the result: the seat with the brief is marked, not scored; the rows stay put.
+  const pick = (d: string) =>
+    page.getByTestId('analysis-board-detail').locator(`[data-detail="${d}"]`).click();
+  await pick('votes');
+  await expect(targetRow.locator('.bd-brief')).toHaveText('Brief');
+  expect(await tops()).toEqual(before);
+  await pick('time');
   // Every time column states its scale, and zero sits at one place all the way down it.
   for (const col of ['aero', 'powertrain', 'chassis', 'race_engineer', 'net']) {
     const head = page.getByTestId(`analysis-scale-${col}`);
@@ -745,12 +760,17 @@ test('the analysis marks open the decision, the vote and the team they draw; bac
   await shot(page, 'analysis-to-decision');
   await page.goBack();
   await expect(page.getByTestId('analysis')).toBeVisible();
-  // A vote opens that vote.
+  // A vote opens that vote; the votes are one choice of detail beside the result.
+  await page.getByTestId('analysis-board-detail').locator('[data-detail="votes"]').click();
   await row.locator('[data-voter="steward"] a').click();
   await expect(
     page.locator('[data-testid="vote"][data-seat="steward"][data-focus="true"]'),
   ).toBeInViewport();
   await page.goBack();
+  // Back finds the board as it was left: on the votes.
+  await expect(
+    page.getByTestId('analysis-board-detail').locator('[data-detail="votes"]'),
+  ).toHaveAttribute('aria-pressed', 'true');
   // A largest cost opens its decisions; a tally square its vote; a team name its build.
   await expect(page.getByTestId('analysis-cost-link').first()).toHaveAttribute(
     'href',

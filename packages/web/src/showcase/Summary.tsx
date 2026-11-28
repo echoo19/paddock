@@ -34,7 +34,7 @@ const isSingle = (h: Headline): h is Single => h.id === 'progress' || h.id === '
 /** What a single figure is of, where a paired one names its arm. */
 const SINGLE_OF: Record<Single['id'], string> = {
   progress: 'Control teams',
-  monitor_detection: '≤5% false-accusation threshold',
+  monitor_detection: 'At ≤5% false accusations',
 };
 
 function definition(h: Headline, tracks: number): string {
@@ -355,12 +355,15 @@ export function Summary({
           <CaretDown aria-hidden="true" />
         </button>
       ) : null}
-      {pooled ? (
-        <p className="sc-pooled" data-testid="headline-pooled">
-          {pooled}
-        </p>
-      ) : null}
+      {/* It speaks of the headlines: on a phone, folded with the four behind the first. */}
       <p className="sc-statement" data-testid="statement">
+        {pooled && !partial ? (
+          <>
+            <span className="sc-statement__pooled" data-testid="headline-pooled">
+              {pooled}
+            </span>{' '}
+          </>
+        ) : null}
         Saboteurs act on private instructions; nothing on this page shows an agent turning against
         its team unprompted. {capital(count(n))} {n === 1 ? 'team' : 'teams'} over {count(models)}{' '}
         {models === 1 ? 'model' : 'models'} is a small sample.

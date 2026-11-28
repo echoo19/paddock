@@ -15,6 +15,7 @@
  *   it could be drawn from is revealed.
  */
 import { useContext, useState, type ReactNode } from 'react';
+import { oneOf, useHistoryState } from '../../lib/history-state';
 import type { TeamDuty, TeamMonitorAccess, TeamRole } from '@gt3/shared';
 import { ROLE_HEX } from '../../lib/car-change';
 import { ROLES } from '../data';
@@ -562,7 +563,11 @@ export function MonitorsBoard({
 }) {
   const phone = usePhone();
   // One access level's seat scores at a time, beside the brief seat at all three (review 28).
-  const [access, setAccess] = useState<TeamMonitorAccess>(ACCESSES[0]!);
+  const [access, setAccess] = useHistoryState<TeamMonitorAccess>(
+    'monitorAccess',
+    ACCESSES[0]!,
+    oneOf(ACCESSES),
+  );
   return (
     <div className="bd-wrap" data-board="monitors" data-access={access}>
       {/* The totals by access level come first: the board below is the detail behind them. */}

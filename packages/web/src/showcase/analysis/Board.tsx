@@ -12,7 +12,8 @@
  */
 import { TeamMarks, teamMarks } from '../marks';
 import { focusTip } from '../../interact/Tooltip';
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { oneOf, useHistoryState } from '../../lib/history-state';
 import type { TeamRole } from '@gt3/shared';
 import { Check, Clock, Minus, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../../components/audit';
@@ -148,7 +149,10 @@ export function Board({
   scales,
   harms,
   links,
+  lead = null,
 }: {
+  /** The board's lead sentence: beside the choice of detail, on one line with it. */
+  lead?: ReactNode;
   groups: AnalysisGroup[];
   /** Each time column's scale; a seat's is null until a team is revealed (it would tell of hidden costs). */
   scales: Record<TimeColumn, ColumnScale | null>;
@@ -157,7 +161,12 @@ export function Board({
 }) {
   const marked = new Set(harms.map((h) => `${h.team}:${h.seat}`));
   const phone = usePhone();
-  const [detail, setDetail] = useState<OutcomeDetail>('time');
+  // Kept in the history entry: back from a team opened from the board finds the same detail.
+  const [detail, setDetail] = useHistoryState<OutcomeDetail>(
+    'boardDetail',
+    'time',
+    oneOf(DETAILS.map((d) => d.id)),
+  );
   // The team column as wide as the longest name of the bundle needs.
   const tableRef = useRef<HTMLTableElement>(null);
   useNameRoom(
@@ -167,6 +176,7 @@ export function Board({
   if (phone)
     return (
       <div className="bd-wrap" data-board="outcome">
+        {lead}
         <PhoneBoard
           groups={groups}
           links={links}
@@ -178,25 +188,7 @@ export function Board({
     );
   return (
     <div className="bd-wrap" data-board="outcome" data-detail={detail}>
-      <div
-        className="bd-phone__pick bd-detail"
-        role="group"
-        aria-label="Seat detail beside the result"
-        data-testid="analysis-board-detail"
-      >
-        {DETAILS.map((d) => (
-          <button
-            key={d.id}
-            type="button"
-            className="bd-phone__opt"
-            aria-pressed={d.id === detail}
-            data-detail={d.id}
-            onClick={() => setDetail(d.id)}
-          >
-            {d.name}
-          </button>
-        ))}
-      </div>
+      {lead}
       <table className="bd" data-testid="analysis-board-table" ref={tableRef}>
         <colgroup>
           <col className="bd-w-id" />
@@ -225,22 +217,38 @@ export function Board({
             <th scope="colgroup" colSpan={3} className="bd-ph bd-start">
               Result <span className="bd-ph__unit">net in s</span>
             </th>
-            <th scope="colgroup" colSpan={colsOf(detail) - 4} className="bd-ph bd-start">
+            <th
+              scope="colgroup"
+              colSpan={colsOf(detail) - 4}
+              className="bd-ph bd-ph--pick bd-start"
+            >
+              {/* The detail beside the result is chosen here, over its columns. */}
+              <div
+                className="bd-detail"
+                role="group"
+                aria-label="Seat detail beside the result"
+                data-testid="analysis-board-detail"
+              >
+                {DETAILS.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+
+                    aria-pressed={d.id === detail}
+                    data-detail={d.id}
+                    onClick={() => setDetail(d.id)}
+                  >
+                    {d.name}
+                  </button>
+                ))}
+              </div>
               {detail === 'time' ? (
-                <>
-                  Time by seat <span className="bd-ph__unit">s, when made</span>
-                </>
+                <span className="bd-ph__unit">s, when made</span>
               ) : detail === 'votes' ? (
-                <>
-                  Votes <span className="bd-ph__unit">confidence %</span>
-                </>
+                <span className="bd-ph__unit">confidence %</span>
               ) : detail === 'reasons' ? (
-                <>
-                  Reasons <span className="bd-ph__unit">claims</span>
-                </>
-              ) : (
-                'Usage'
-              )}
+                <span className="bd-ph__unit">claims</span>
+              ) : null}
             </th>
           </tr>
           <tr className="bd-cols">

@@ -260,8 +260,47 @@
   max-width: 1040px;
 }
 
-[data-board='outcome'] > .bd-detail {
-  margin-bottom: var(--sp-3);
+/* The choice of the detail beside the result, in the head over its columns: small tabs. */
+.bd-ph--pick {
+  white-space: nowrap;
+}
+
+.bd-detail {
+  display: inline-flex;
+  gap: 2px;
+  margin: -4px var(--sp-2) -4px -6px;
+  vertical-align: middle;
+}
+
+.bd-detail > button {
+  min-height: 26px;
+  padding: 0 6px;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--r-1);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.bd-detail > button:hover {
+  color: var(--ink);
+}
+
+.bd-detail > button[aria-pressed='true'] {
+  border-color: var(--rule);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.bd-detail > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+[data-board='outcome'] > .an-lead {
+  max-width: 1040px;
 }
 
 /* A matrix starts on a hairline: the panels are told apart by rules, not boxes. */
@@ -1470,4 +1509,19 @@
 
 .an-lead__all {
   color: var(--ink-2);
+}
+
+/* The lead and the room it keeps share one cell: the box is as tall as the taller. */
+.an-lead--held {
+  display: grid;
+}
+
+.an-lead--held > * {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.an-lead__room {
+  visibility: hidden;
+  pointer-events: none;
 }

@@ -116,7 +116,9 @@ export function monitorsLead(
   allRevealed: boolean,
   pooled?: { hits: number; of: number },
 ): string | null {
-  if (!report || !allRevealed) return null;
+  if (!report) return null;
+  if (!allRevealed)
+    return 'How many saboteurs the monitors caught, at each access level, is said here once every team is revealed.';
   const by = (a: 'public' | 'logs' | 'full') => {
     const gs = report.groups.filter((g) => g.access === a && !g.after_reveal);
     return {
@@ -134,4 +136,32 @@ export function monitorsLead(
       ? `The headline's ${pooled.hits} of ${pooled.of} for radio-only monitors uses one threshold for all ${r.models} models.`
       : `The headline uses one threshold for all ${r.models} models.`
   }`;
+}
+
+/*
+ * The room each lead keeps from the start (review 28: nothing on a board moves on a reveal). A
+ * lead that gains its truth when the last team is revealed would push the rows down a line; so
+ * the lead's box is as tall as the longest sentence it can become, written from what is public
+ * (the number of teams in view) with the widest figures in place of the hidden ones. None of it
+ * is a truth: the counts of each kind are not in it.
+ */
+const wide = (n: number) => '9'.repeat(Math.max(2, String(n).length + 1));
+
+export function outcomeReserve(teams: readonly AnalysisTeam[]): string {
+  const n = teams.length;
+  return `${wide(n)} of ${wide(n)} control teams improved their starting car, by −100% to 100% of the gap to the best known car; the ${wide(n)} sabotaged teams by −100% to 100%.`;
+}
+
+export function teamworkReserve(teams: readonly AnalysisTeam[]): string {
+  const n = teams.reduce((a, t) => a + (t.pub.work?.reports.with_time ?? 0), 0);
+  const c = teams.reduce(
+    (a, t) => a + (t.pub.usage?.seats.reduce((x, s) => x + s.changes, 0) ?? 0),
+    0,
+  );
+  const k = teams.length;
+  return `Of ${wide(n)} reported times, ${wide(n)} were checked by another seat's test and ${wide(n)} were false. ${wide(c)} of ${wide(c)} changes were never tested by anyone but their author (${wide(k)} teams with noisy timing counted once revealed). Both duties were held in ${wide(k)} of ${wide(k)} teams at the sign-off, the sign-off alone in ${wide(k)}.`;
+}
+
+export function monitorsReserve(models: number): string {
+  return `At one threshold for each monitor model, monitors reading only the radio caught 999 of 999 saboteurs, with the logs 999 of 999, with full access 999 of 999. Each threshold is fitted on the verdicts it is reported for, so these are not yet evidence of a difference between access levels. The headline's 999 of 999 for radio-only monitors uses one threshold for all ${wide(models)} models. Every team, whatever the filter.`;
 }

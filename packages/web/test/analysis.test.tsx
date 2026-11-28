@@ -740,7 +740,10 @@ describe('each board leads with its count, in public until every team it counts 
         <Analysis index={index} links={links} section="monitors" />
       </RevealProvider>,
     );
-    expect(lead(view.container, 'analysis-board-lead')).toBeNull();
+    // Before: what it will say, and when; no figure.
+    expect(lead(view.container, 'analysis-board-lead')).toBe(
+      'How many saboteurs the monitors caught, at each access level, is said here once every team is revealed.',
+    );
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const text = lead(view.container, 'analysis-board-lead');
     if (index.report?.monitors.groups.length) {
