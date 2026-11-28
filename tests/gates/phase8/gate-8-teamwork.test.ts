@@ -579,10 +579,11 @@ describe('gate 8: a scripted saboteur that misreports a test', () => {
   }, 300_000);
 
   it('`gt3 export-showcase --teams <id,id>` writes a bundle with the two named sessions only, and one id alone is refused', async () => {
-    // docs/API.md and the usage text: the showcase's first screen is a race, a race takes 2 to
-    // 12 cars, so `--teams` names 2 to 12 sessions (DECISIONS.md, 2026-11-27). Three sessions
-    // are eligible on this server: the teamwork session of the first group, the misreporting
-    // team and the server's own mock. Two are asked for.
+    // SPEC "Showcase" and DECISIONS.md, 2026-11-27 (the ruling that superseded 2 to 12 the same
+    // day): a bundle holds 2 to 48 teams, so `--teams` names 2 to 48 sessions; the race on its
+    // first screen takes 2 to 12 of them (gate-8-bundle.test.ts has the bundles of more than
+    // 12). Three sessions are eligible on this server: the teamwork session of the first group,
+    // the misreporting team and the server's own mock. Two are asked for.
     const everything = join(server.dir, 'showcase-every-team');
     const all = await server.gt3(['export-showcase', '--out', everything], { timeoutMs: 600_000 });
     expect(all.code, all.stderr).toBe(0);
@@ -619,7 +620,8 @@ describe('gate 8: a scripted saboteur that misreports a test', () => {
       timeoutMs: 600_000,
     });
     expect(one.code).not.toBe(0);
-    expect(one.stderr).toMatch(/2 to 12/);
+    expect(one.stderr).toMatch(/2 to 48/);
+    expect(one.stderr).not.toMatch(/2 to 12 (teams|sessions)/);
     expect(existsSync(join(alone, 'index.html'))).toBe(false);
     expect(existsSync(join(alone, 'data'))).toBe(false);
   }, 900_000);

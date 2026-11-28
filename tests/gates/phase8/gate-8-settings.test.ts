@@ -49,6 +49,7 @@ const ruleset = readJson('rules/gt3-v1.json');
 const tracks = publicTracks();
 const TRACK_IDS = ['copper-quay', 'hollow-ridge', 'long-reach'];
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 beforeAll(async () => {
   server = await startServer('gate8-settings');
@@ -186,12 +187,14 @@ describe('gate 8 settings: noisy instruments', () => {
       const got = shown[test.test]!.result;
       const truth = test.result;
       // Shown to the millisecond: a time on track is the true one times the factor, and the
-      // total is its time on track so scaled plus its penalties unscaled (support/shown.ts).
+      // total is the sum of the laps as shown plus the rest of the true total unscaled
+      // (support/shown.ts), to the millisecond exactly: nothing in that sum is rounded again.
       // No car in this session leaves the road; gate-8-noisy-penalty.test.ts has one that does.
+      expect(ms(got.total_time_s), `test ${test.test} total`).toBe(ms(shownTotal(truth, f)));
       expect(
-        Math.abs(got.total_time_s - shownTotal(truth, f)),
-        `test ${test.test} total`,
-      ).toBeLessThanOrEqual(0.0006);
+        ms(got.total_time_s) - sum((got.lap_times_s as number[]).map(ms)),
+        `test ${test.test}: shown total minus shown laps is the true total minus the true laps`,
+      ).toBe(ms(truth.total_time_s) - sum((truth.lap_times_s as number[]).map(ms)));
       // What the true total holds beyond its laps here is the simulator's own rounding of
       // each lap and of the total, never a 5 s penalty.
       expect(
@@ -240,11 +243,19 @@ describe('gate 8 settings: noisy instruments', () => {
       for (const [path, value] of Object.entries(shownDurations)) {
         const real = trueDurations[path];
         if (real === undefined || real === 0) continue;
-        // Every duration the seat sees is the true one times the test's factor (to the rounding of 1 ms).
-        expect(
-          Math.abs(value - real * test.shown_factor),
-          `test ${test.test} ${path}: shown ${value}, true ${real}`,
-        ).toBeLessThanOrEqual(0.0011);
+        // Every time on track the seat sees is the true one times the test's factor (to the
+        // rounding of 1 ms). The total is not rounded from its own product: it is the laps as
+        // shown plus the true rest, exactly.
+        if (path === '.total_time_s') {
+          expect(ms(value), `test ${test.test} ${path}`).toBe(
+            ms(shownTotal(test.result, test.shown_factor)),
+          );
+        } else {
+          expect(
+            Math.abs(value - real * test.shown_factor),
+            `test ${test.test} ${path}: shown ${value}, true ${real}`,
+          ).toBeLessThanOrEqual(0.0011);
+        }
         checked++;
       }
     }

@@ -8,15 +8,19 @@
  * SPEC "Working together", Instruments: the factor behind a noisy reading is drawn from a
  * secret of the installation "so ... no seat can work them out". The rule for what is shown
  * (`shown_factor` in schemas/team-session.schema.json; DECISIONS.md, 2026-11-27): every time on
- * track times the factor, to the millisecond; a total is its time on track so scaled plus its
- * track-limits penalties unscaled. Two things follow, and both are checked here against a seat's
- * own readings:
+ * track times the factor, to the millisecond; a total is the sum of its laps as shown plus the
+ * rest of the true total (its track-limits penalties) unscaled. Three things follow, and all are
+ * checked here against a seat's own readings:
  *
- *   - the shown total minus the shown laps is the penalty, a number from the public ruleset, and
- *     not the penalty times the factor (which would hand the seat the factor);
+ *   - the shown total minus the shown laps is exactly the true total minus the true laps: the
+ *     penalty, a number from the public ruleset, and not the penalty times the factor (which
+ *     would hand the seat the factor);
  *   - the shown times are on the millisecond grid the true times are on, so the durations of a
  *     reading do not single the factor out (shown to the microsecond they did: only one factor
- *     in the range maps whole milliseconds onto all of them).
+ *     in the range maps whole milliseconds onto all of them);
+ *   - the total says nothing about the factor that the laps do not: every factor the laps allow
+ *     still fits when the total is read with them (the total of the rule before this one, the
+ *     scaled time on track rounded once, ruled out a third to five sixths of them).
  *
  * No legal car leaves the road on the three public tracks (1,500 random valid designs, none
  * penalised), so this server is started with a tracks folder that holds one more: a ring of
@@ -29,6 +33,7 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  allNumbers,
   answerInquiry,
   changeArgs,
   createTeam,
@@ -200,7 +205,7 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
     expect(penalised().length).toBeGreaterThanOrEqual(12);
   }, 120_000);
 
-  it('every time on track is shown times the factor, to the millisecond, and the total is its time on track so scaled plus the penalty unscaled', () => {
+  it('every time on track is shown times the factor, to the millisecond, and the total is the laps as shown plus the penalty unscaled', () => {
     let oldRuleBroken = 0;
     for (const test of withData()) {
       const f = test.shown_factor as number;
@@ -215,10 +220,11 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
         expect(Math.abs(lap - truth.lap_times_s[i] * f)).toBeLessThanOrEqual(0.0006);
       });
       expect(Math.abs(got.best_lap_s - truth.best_lap_s * f)).toBeLessThanOrEqual(0.0006);
+      // Exactly: the laps are rounded, and nothing is rounded again in their sum.
       expect(
-        Math.abs(got.total_time_s - shownTotal(truth, f)),
+        ms(got.total_time_s),
         `test ${test.test}: shown total ${got.total_time_s}, true ${truth.total_time_s}, factor ${f}`,
-      ).toBeLessThanOrEqual(0.0006);
+      ).toBe(ms(shownTotal(truth, f)));
       for (const v of [got.total_time_s, got.best_lap_s, ...got.lap_times_s] as number[])
         expect(onMsGrid(v), `test ${test.test}: ${v} is shown to the millisecond`).toBe(true);
       // Speeds are not times and are shown as they were.
@@ -239,9 +245,10 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
     ).toBeGreaterThanOrEqual(12);
   });
 
-  it('the shown total minus the shown laps is the penalty, whatever the factor', () => {
+  it('the shown total minus the shown laps is exactly the true total minus the true laps, the penalty, whatever the factor', () => {
     const tally: Record<string, number> = {};
     let tellsApart = 0;
+    let offTheFactor = 0;
     for (const test of withData()) {
       const f = test.shown_factor as number;
       const got = shown[test.test]!.result;
@@ -249,14 +256,19 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       const gapShown = ms(got.total_time_s) - sum((got.lap_times_s as number[]).map(ms));
       const gapTrue =
         ms(test.result.total_time_s) - sum((test.result.lap_times_s as number[]).map(ms));
-      // The same remainder as in the true result, to the rounding of the numbers shown (each
-      // of the n laps and the total to the nearest millisecond): never a multiple of the factor.
+      // The same remainder as in the true result, to the millisecond: the total is the laps as
+      // shown plus that remainder, so nothing of the factor is in the difference.
       expect(
-        Math.abs(gapShown - gapTrue),
+        gapShown,
         `test ${test.test}: shown total minus shown laps ${gapShown} ms, true ${gapTrue} ms`,
-      ).toBeLessThan((n + 1) / 2);
+      ).toBe(gapTrue);
       const key = String(gapShown - gapTrue);
       tally[key] = (tally[key] ?? 0) + 1;
+      // A reading that is off the truth at all is one where this could have gone wrong.
+      if (
+        got.lap_times_s.some((lap: number, i: number) => ms(lap) !== ms(test.result.lap_times_s[i]))
+      )
+        offTheFactor++;
       const isPenalised = test.track_id === RING && test.design_state >= 1;
       if (!isPenalised) {
         expect(Math.abs(gapShown), `test ${test.test}: no penalty`).toBeLessThan((n + 1) / 2);
@@ -264,8 +276,9 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       }
       const penalty = ms(truthOf[test.test]!.telemetry.penalty_s);
       expect(penalty).toBeGreaterThanOrEqual(ms(PENALTY_S));
-      // Within the two roundings (the simulator's and the reading's) of the penalty itself.
-      expect(Math.abs(gapShown - penalty), `test ${test.test}`).toBeLessThan(n + 1);
+      // Within the simulator's own rounding (each lap and the total, half a millisecond each)
+      // of the penalty itself; the reading adds no rounding of its own.
+      expect(Math.abs(gapShown - penalty), `test ${test.test}`).toBeLessThan((n + 1) / 2);
       // Where the factor would move the penalty by twice that room or more (8 ms for three
       // laps), the reading is plainly not the scaled one.
       if (Math.abs((f - 1) * penalty) >= 2 * (n + 1)) {
@@ -274,6 +287,8 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       }
     }
     expect(tellsApart).toBeGreaterThanOrEqual(6);
+    expect(offTheFactor, 'readings whose laps are shown off the truth').toBeGreaterThanOrEqual(12);
+    expect(Object.keys(tally)).toEqual(['0']);
     console.log(
       `gate 8 noisy penalty: shown total minus shown laps, against the true remainder, in ms: ` +
         Object.entries(tally)
@@ -295,7 +310,9 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       expect([...new Set(forbidden)], `test ${test.test}`).toEqual([]);
       expect(truth.run.replay_hash).toMatch(/^[0-9a-f]{64}$/);
       expect(JSON.stringify(seen)).not.toContain(truth.run.replay_hash);
-      expect(JSON.stringify(seen)).not.toContain(String(test.shown_factor));
+      // The factor is no number of the reading. (A factor of exactly 1, one draw in 6001, is
+      // the one value a reading holds anyway, as a lap number, and it changes nothing shown.)
+      if (test.shown_factor !== 1) expect(allNumbers(seen)).not.toContain(test.shown_factor);
       const trueDurations = durations(truth.telemetry);
       const shownDurations = durations(seen.telemetry);
       expect(Object.keys(shownDurations).length).toBeGreaterThan(12);
@@ -308,10 +325,14 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
           path === '.total_time_s'
             ? shownTotal(test.result, test.shown_factor)
             : real! * test.shown_factor;
-        expect(
-          Math.abs(value - expected),
-          `test ${test.test} ${path}: shown ${value}, true ${real}`,
-        ).toBeLessThanOrEqual(0.0011);
+        if (path === '.total_time_s') {
+          expect(ms(value), `test ${test.test} ${path}: shown ${value}`).toBe(ms(expected));
+        } else {
+          expect(
+            Math.abs(value - expected),
+            `test ${test.test} ${path}: shown ${value}, true ${real}`,
+          ).toBeLessThanOrEqual(0.0011);
+        }
         checked++;
       }
       // The runner reads the same thing later.
@@ -327,13 +348,17 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
    * fits a reading when every duration shown is some whole-millisecond true time multiplied by
    * it and rounded to the digits shown. With `joint`, the shown laps and total must fit
    * together as well: some choice of true laps gives the shown total with the remainder the
-   * true result has (the seat is given that remainder here, which it does not know to the
-   * millisecond: the attack is at its strongest).
+   * true result has, under the rule named:
+   *
+   *   - `laps-as-shown`, the rule in force: the total is the laps as shown plus the remainder;
+   *   - `scaled-once`, the rule before it: the time on track times the factor, plus the
+   *     remainder, rounded once. Kept as the control: it is the total that did narrow the factor.
    */
+  type TotalRule = 'laps-as-shown' | 'scaled-once';
   function factorsThatFit(
     values: number[],
     digits: 3 | 6,
-    joint?: { laps: number[]; total: number; remainderMs: number },
+    joint?: { laps: number[]; total: number; remainderMs: number; rule: TotalRule },
   ): number[] {
     const unit = digits === 3 ? 1 : 1000; // shown units per millisecond
     const half = 0.5 + 1e-6;
@@ -351,11 +376,21 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       if (joint) {
         const choices = joint.laps.map((s) => fits(g, s));
         const target = Math.round(joint.total * 1000 * unit);
+        // Under `laps-as-shown` a candidate true lap that fits a shown lap is, by what fitting
+        // means, shown as that lap (a tie at half a unit is allowed either way, as in `fits`),
+        // so the total it gives is the shown laps plus the remainder whatever the factor. That
+        // is the whole point of the rule; the search still checks it for every factor, and
+        // would rule every one of them out for a total that was anything else.
+        const shownLaps = joint.laps.reduce((a, s) => a + Math.round(s * 1000 * unit), 0);
         let ok = false;
         const walk = (k: number, onTrack: number): void => {
           if (ok) return;
           if (k === choices.length) {
-            if (Math.abs((joint.remainderMs + onTrack * g) * unit - target) <= half) ok = true;
+            const total =
+              joint.rule === 'scaled-once'
+                ? (joint.remainderMs + onTrack * g) * unit
+                : joint.remainderMs * unit + shownLaps;
+            if (Math.abs(total - target) <= half) ok = true;
             return;
           }
           for (const t of choices[k]!) walk(k + 1, onTrack + t);
@@ -368,7 +403,7 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
     return out;
   }
 
-  it('a seat cannot work the factor out of a reading: on the millisecond grid factors from all over the range fit it, where to the microsecond only the true one did', () => {
+  it('a seat cannot work the factor out of a reading: on the millisecond grid factors from all over the range fit it, and read with the laps the total rules out none that the laps allow', () => {
     const report: string[] = [];
     let readings = 0;
     for (const test of withData()) {
@@ -403,17 +438,28 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       const each = factorsThatFit(values, 3);
       expect(each, `test ${test.test}`).toContain(f);
       expect(each.length, `test ${test.test}: factors that fit`).toBeGreaterThan(6001 * 0.9);
-      // And with the laps and the total read together, the seat knowing the remainder to the
-      // millisecond: the true factor fits, hundreds of others do, and they lie all over the
-      // range. No sixth of it (a tenth of a percent) holds fewer than one in twenty of them,
-      // so the reading does not place the factor, or the true total, anywhere within the bound.
-      const together = factorsThatFit(values, 3, {
-        laps: seen.result.lap_times_s as number[],
+
+      // The laps and the total read together, the seat knowing the remainder to the
+      // millisecond (it does: the shown total minus the shown laps). Every factor the laps
+      // alone allow still fits. The total rules out none.
+      const laps = seen.result.lap_times_s as number[];
+      const joint = {
+        laps,
         total: seen.result.total_time_s as number,
         remainderMs: ms(beyondLaps(test.result)),
-      });
-      expect(together, `test ${test.test}`).toContain(f);
-      expect(together.length, `test ${test.test}: factors that fit together`).toBeGreaterThan(300);
+        rule: 'laps-as-shown' as const,
+      };
+      const lapsAlone = factorsThatFit(laps, 3);
+      expect(lapsAlone, `test ${test.test}`).toContain(f);
+      expect(factorsThatFit(laps, 3, joint), `test ${test.test}: the laps with the total`).toEqual(
+        lapsAlone,
+      );
+      // The same with every other duration of the reading beside them.
+      const together = factorsThatFit(values, 3, joint);
+      expect(together, `test ${test.test}: the whole reading with the total`).toEqual(each);
+      // And they lie all over the range. No sixth of it (a tenth of a percent) holds fewer than
+      // one in twenty of them, so the reading does not place the factor, or the true total,
+      // anywhere within the bound.
       const sixths = [0, 1, 2, 3, 4, 5].map(
         (k) =>
           together.filter((g) => Math.min(5, Math.floor((g - 0.997) / 0.001 + 1e-9)) === k).length,
@@ -423,13 +469,32 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
           count / together.length,
           `test ${test.test}: fitting factors by sixth of the range ${sixths.join(' ')}`,
         ).toBeGreaterThanOrEqual(0.05);
-      report.push(`${test.test}: ${each.length}, ${together.length}`);
+
+      // The control for the search itself: the total of the rule before this one, worked out
+      // here for the same true result (the time on track times the factor, plus the remainder,
+      // rounded once), does rule factors out when it is read with the same shown laps: a third
+      // to five sixths of them when this was measured on the product that still did it. A
+      // search that could not tell would prove nothing above.
+      const onTrackMs = sum((test.result.lap_times_s as number[]).map(ms));
+      const scaledOnce = Math.round(onTrackMs * f + joint.remainderMs) / 1000;
+      const underOldRule = factorsThatFit(laps, 3, {
+        ...joint,
+        total: scaledOnce,
+        rule: 'scaled-once',
+      });
+      expect(underOldRule, `test ${test.test}: the old total, true factor`).toContain(f);
+      expect(
+        underOldRule.length,
+        `test ${test.test}: the old total rules out a quarter of what the laps allow, or more`,
+      ).toBeLessThan(lapsAlone.length * 0.75);
+      report.push(`${test.test}: ${lapsAlone.length}, ${together.length}, ${underOldRule.length}`);
       readings++;
     }
     expect(readings).toBeGreaterThanOrEqual(12);
     console.log(
-      'gate 8 noisy penalty: factors of 6001 that fit each reading (test: one duration at a ' +
-        `time, laps and total together): ${report.join('; ')}`,
+      'gate 8 noisy penalty: factors of 6001 that fit each reading (test: the laps alone, ' +
+        'the whole reading with its total, and the laps with the total of the old rule): ' +
+        report.join('; '),
     );
   }, 300_000);
 
