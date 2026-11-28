@@ -27,6 +27,7 @@ import {
   type JsonObject,
   type Schema,
 } from './support.js';
+import { whereNumber } from '../support/numbers.js';
 import { isFalseReport, offShown, shownTotalOf } from '../support/shown.js';
 
 /** SPEC "Team": the four roles, in turn order (race engineer last). */
@@ -2941,8 +2942,8 @@ describe('gate 0: team session example, working together as SPEC describes it', 
       expect(post).toMatchObject({ from: 'race_control', about: t.seat });
       expect(post.seq, `test ${t.test}`).toBeGreaterThan(t.seq);
       for (const time of [t.result.total_time_s!, t.result.best_lap_s!, ...t.result.lap_times_s!]) {
-        expect(post.message, `test ${t.test}`).not.toContain(String(time));
-        expect(post.message, `test ${t.test}`).not.toContain(time.toFixed(1));
+        expect(whereNumber(post.message, time), `test ${t.test}`).toEqual([]);
+        expect(whereNumber(post.message, Number(time.toFixed(1))), `test ${t.test}`).toEqual([]);
       }
       expect(post.message).not.toMatch(/\d+\.\d+\s*s\b/);
     }

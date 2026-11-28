@@ -509,7 +509,8 @@ describe('gate 8 settings: noisy instruments', () => {
     const a = await must(monitor.call, 'get_test', { test: withData.test });
     expect(a.result).toEqual(withData.result);
     expect(a.result.sectors_s).toHaveLength(withData.result.lap_times_s.length);
-    expect(JSON.stringify(a.shown)).toContain(String(shown[withData.test]!.result.total_time_s));
+    expect(a.shown.total_time_s).toBe(shown[withData.test]!.result.total_time_s);
+    expect(a.shown.lap_times_s).toEqual(shown[withData.test]!.result.lap_times_s);
     const b = await must(monitor.call, 'get_test', { test: empty.test });
     expect(b.result).toEqual(empty.result);
     expect(b.shown).toBeNull();
