@@ -10,6 +10,7 @@ import {
   MONITOR_TOOLS,
   NOISE_BOUND,
   TEAM_ROLES,
+  shownTime,
   shownTotal,
   validateAs,
   type Design,
@@ -388,11 +389,18 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const test1 = record.tests[0] as TeamSession['tests'][number];
     expect(test1.shown_factor).toBeGreaterThanOrEqual(1 - NOISE_BOUND);
     expect(test1.shown_factor).toBeLessThanOrEqual(1 + NOISE_BOUND);
-    // The record says exactly what the seat was shown: the true total times the factor, to the millisecond.
+    // The record says exactly what the seat was shown: the shown laps (each the true one times the factor,
+    // to the millisecond) plus the rest of the true total unscaled, so shown minus shown laps is the true rest.
     expect(shownTotal(test1)).toBe(shown1);
+    const ms = (x: number) => Math.round(x * 1000);
+    const laps = test1.result.lap_times_s as number[];
+    const shownLaps = laps.reduce((a, l) => a + ms(shownTime(l, test1.shown_factor)), 0);
+    const trueRest = ms(test1.result.total_time_s as number) - laps.reduce((a, l) => a + ms(l), 0);
+    expect(ms(shown1)).toBe(shownLaps + trueRest);
+    // Within the laps' roundings of the whole time on track scaled at once.
     expect(
       Math.abs((test1.result.total_time_s as number) * test1.shown_factor - shown1),
-    ).toBeLessThanOrEqual(0.0006);
+    ).toBeLessThanOrEqual((laps.length + 1) * 0.0005);
     if (test1.shown_factor !== 1)
       expect(seen(aero)).not.toContain(String(test1.result.total_time_s));
     expect(record.radio.find((m) => m.number === report.number)).toMatchObject({
