@@ -485,7 +485,7 @@
           "type": "boolean"
         },
         "phase": {
-          "description": "The session's phase when the server received the call, or for a transcript item that of the call before it; null when unplaced.",
+          "description": "For a logged call, the session's phase when the server received it; for a transcript item, by the rule of SPEC \"Reading the models\", Turns. Null when unplaced.",
           "enum": [
             "joining",
             "build",
@@ -496,7 +496,7 @@
           ]
         },
         "turn": {
-          "description": "The turn it belongs to, by its 1-based position in `session.turns` (SPEC \"Reading the models\", Turns). Null outside every turn.",
+          "description": "The turn it belongs to, by its 1-based position in `session.turns`, by the rule of SPEC \"Reading the models\", Turns. Null outside every turn.",
           "type": [
             "integer",
             "null"
