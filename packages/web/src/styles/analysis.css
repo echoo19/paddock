@@ -1462,3 +1462,12 @@
   color: var(--ink-3);
   font-weight: var(--fw-regular);
 }
+
+/* Said beside a figure the filter does not narrow. */
+.an-unfiltered {
+  color: var(--ink-2);
+}
+
+.an-lead__all {
+  color: var(--ink-2);
+}

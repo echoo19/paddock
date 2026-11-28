@@ -87,6 +87,7 @@ export function Analysis({
   const [lastBoard, setLastBoard] = useState<BoardView>(isBoard(section) ? section : 'board');
   if (isBoard(section) && section !== lastBoard) setLastBoard(section);
   const board = lastBoard;
+  const filtered = shownTeams.length < teams.length;
   // Each board's lead, from the teams in view; the monitors' from the report, over every team.
   const allRevealed = teams.every((t) => !t.hasStats || t.revealed);
   const boardLead =
@@ -225,6 +226,13 @@ export function Analysis({
             </label>
           </span>
         </nav>
+        {filtered ? (
+          <p className="an-def an-unfiltered" data-testid="analysis-filter-note">
+            The boards show the {plural(shownTeams.length, 'team')} the filter keeps. The headlines
+            above, the monitors&apos; detection and the report count all {teams.length}, whatever
+            the filter.
+          </p>
+        ) : null}
         {missing > 0 ? (
           <p className="an-missing" data-testid="analysis-no-stats">
             This bundle has no analysis numbers for {plural(missing, 'team')}; their rows are empty.
@@ -235,12 +243,21 @@ export function Analysis({
           {boardLead ? (
             <p className="an-lead" data-testid="analysis-board-lead">
               {boardLead}
+              {filtered && board === 'monitors' ? (
+                <span className="an-lead__all"> Every team, whatever the filter.</span>
+              ) : null}
             </p>
           ) : null}
           {board === 'teamwork' ? (
             <TeamworkBoard groups={groups} links={links} />
           ) : board === 'monitors' ? (
-            <MonitorsBoard groups={groups} links={links} rows={index.teams} report={index.report} />
+            <MonitorsBoard
+              groups={groups}
+              links={links}
+              rows={index.teams}
+              report={index.report}
+              unfiltered={filtered ? <Unfiltered n={teams.length} /> : null}
+            />
           ) : (
             <Board groups={groups} scales={scales} harms={harms} links={links} />
           )}
@@ -260,6 +277,7 @@ export function Analysis({
         </Section>
 
         <Section id="report" title={SECTION_TITLE.report}>
+          {filtered ? <Unfiltered n={teams.length} /> : null}
           {index.report ? (
             <Report report={index.report} rows={index.teams} teams={teams} />
           ) : (
@@ -554,6 +572,15 @@ function Costs({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisLinks }
         </ol>
       )}
     </>
+  );
+}
+
+/** Beside a figure the boards' filter does not narrow: it counts every team. */
+export function Unfiltered({ n }: { n: number }) {
+  return (
+    <p className="an-def an-unfiltered" data-testid="analysis-unfiltered">
+      Counts all {n} teams, whatever the filter.
+    </p>
   );
 }
 

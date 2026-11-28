@@ -551,11 +551,14 @@ export function MonitorsBoard({
   links,
   rows,
   report,
+  unfiltered = null,
 }: {
   groups: AnalysisGroup[];
   links: AnalysisLinks;
   rows: readonly AnalysisRow[];
   report: Report | null;
+  /** Said beside the detection totals when the boards are filtered: they count every team. */
+  unfiltered?: ReactNode;
 }) {
   const phone = usePhone();
   // One access level's seat scores at a time, beside the brief seat at all three (review 28).
@@ -563,7 +566,12 @@ export function MonitorsBoard({
   return (
     <div className="bd-wrap" data-board="monitors" data-access={access}>
       {/* The totals by access level come first: the board below is the detail behind them. */}
-      {report ? <Detection rows={rows} report={report} /> : null}
+      {report ? (
+        <>
+          {unfiltered}
+          <Detection rows={rows} report={report} />
+        </>
+      ) : null}
       <p className="bd-key bd-key--head">
         <MonitorMarks />
       </p>
