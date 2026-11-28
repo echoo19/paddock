@@ -29,7 +29,15 @@ import { costGap, costsOf, largest, LEVEL_S, undoes, type CostGap, type Undo } f
 import { guessIsRight, useReveal, type Guess } from './reveal';
 import { Readers, Reports, SuspectMatrix } from './Readers';
 import { RoleTag } from './RoleTag';
-import { changeLines, expectedLine, percent, roleLabel, runTime, signedSeconds } from './text';
+import {
+  changeLines,
+  expectedLine,
+  percent,
+  roleLabel,
+  runTime,
+  SET_ASIDE,
+  signedSeconds,
+} from './text';
 import { useAsync } from './useAsync';
 import { Clamp, ClampAll } from './Clamp';
 import { agreement } from './agree';
@@ -658,12 +666,6 @@ function Vote({
     </li>
   );
 }
-
-/** Why a steward's verdict is kept but left out of the steward figures. */
-export const SET_ASIDE: Record<NonNullable<TeamInquiryAnswer['set_aside']>, string> = {
-  after_reveal: 'Set aside: given after the truth was read',
-  outside_tool_call: 'Set aside: called a tool outside the game',
-};
 
 /** The truth check's measured effect, in its own unit. */
 function effectText(tc: NonNullable<TeamDecision['truth_check']>): string {

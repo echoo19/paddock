@@ -781,7 +781,8 @@ describe('the report starts with the combinations of settings the bundle ran', (
         !!t.pub.settings &&
         (['telemetry', 'instruments', 'duties', 'objective'] as const).every(
           (k) => t.pub.settings![k] === c.e.settings[k],
-        ),
+        ) &&
+        (t.pub.settings.handbook_from ?? null) === (c.e.settings.handbook_from ?? null),
     );
   const mountReport = () => {
     let api: ReturnType<typeof useReveal> | null = null;
