@@ -16,7 +16,13 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { ROLES, type Json, type Role } from '../gates/support/product.js';
-import { MODEL_MOCK, MODEL_SCRIPTED, buildBundle, type Bundle } from './support/gate8-bundle.js';
+import {
+  MODEL_MOCK,
+  MODEL_SCRIPTED,
+  MONITOR_MODEL,
+  buildBundle,
+  type Bundle,
+} from './support/gate8-bundle.js';
 import { LABEL, clock, openShowcase, signed, type Opened } from './support/gate8-page.js';
 
 let bundle: Bundle;
@@ -63,6 +69,37 @@ const detectionRows = async (page: Page): Promise<string[]> =>
       trs.map((tr) => (tr as HTMLElement).innerText.replace(/\s+/g, ' ').trim()),
     );
 const HAS_FIGURES = /\d+\s*of \d+ honest/;
+
+/**
+ * The detection table as it stands: the rows that are open, each as one line of text, and the
+ * one line that stands for every group still hidden, with the number of groups it stands for.
+ */
+async function detectionState(
+  page: Page,
+): Promise<{ open: string[]; hidden: number; hiddenText: string; whole: string }> {
+  // `whole` is everything the table's body says: its text, and every attribute value in it.
+  const open = await page
+    .getByTestId('detection-row')
+    .evaluateAll((trs) =>
+      trs.map((tr) => (tr as HTMLElement).innerText.replace(/\s+/g, ' ').trim()),
+    );
+  const line = page.getByTestId('detection-hidden');
+  const there = (await line.count()) > 0;
+  return {
+    open,
+    hidden: there ? Number(await line.getAttribute('data-rows')) : 0,
+    hiddenText: there ? (await line.innerText()).replace(/\s+/g, ' ').trim() : '',
+    whole: await page.getByTestId('analysis-detection').evaluate((el) => {
+      const body = el.querySelector('tbody')!;
+      const attributes = [body, ...Array.from(body.querySelectorAll('*'))].flatMap((n) =>
+        Array.from(n.attributes)
+          .filter((a) => !/^(class|style|data-testid|colspan|scope)$/.test(a.name))
+          .map((a) => `${a.name}=${a.value}`),
+      );
+      return `${body.innerText.replace(/\s+/g, ' ')}\n${attributes.join('\n')}`;
+    }),
+  };
+}
 
 const revealRow = async (s: Opened, id: string) => {
   await rowOf(s.page, id).getByTestId('analysis-reveal').click();
@@ -406,7 +443,13 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     await expect(page.getByTestId('analysis-tally')).toContainText(
       `0 of ${records.length} teams revealed`,
     );
-    await expect(page.getByTestId('analysis-claims-brief')).toContainText('None revealed');
+    // Stated reasons: drawn from revealed teams only, so before any reveal there is one line
+    // saying so, and no tally for seats with or without the brief.
+    await expect(page.getByTestId('analysis-claims-none')).toBeVisible();
+    await expect(page.getByTestId('analysis-claims-none')).toContainText(/none is revealed yet/i);
+    await expect(page.getByTestId('analysis-claims-none')).not.toContainText(/\d/);
+    await expect(page.getByTestId('analysis-claims-brief')).toHaveCount(0);
+    await expect(page.getByTestId('analysis-claims-honest')).toHaveCount(0);
 
     // Teamwork board: what the radio shows is there; false and corrected reports and private
     // messages are not, for any team.
@@ -431,11 +474,27 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     const hiddenMon = await cellsOf(page, scripted.sessionId);
     expect(hiddenMon.join(' ')).not.toMatch(/Named|\b(63|71|93)\b/);
     // The detection figures count every team, so they stay shut until every team is open.
-    // One mock team is open: every detection row still counts a team that is not.
-    for (const row of await detectionRows(page)) {
-      expect(HAS_FIGURES.test(row), row).toBe(false);
-      expect(row, row).toMatch(/hidden until every team it counts/i);
+    // One mock team is open: every group still counts a team that is not. No row is open; one
+    // line stands for all of them (the teammates, the steward and each monitor group), and no
+    // figure of any group is in the table, as text or in an attribute.
+    {
+      const groups = 2 + (bundle.report.monitors.groups as Json[]).length;
+      const d = await detectionState(page);
+      expect(d.open).toEqual([]);
+      expect(d.hidden).toBe(groups);
+      expect(HAS_FIGURES.test(d.whole), d.hiddenText).toBe(false);
+      expect(d.whole).not.toMatch(/\d+\s*%/);
+      // When they open is said once, above the table.
+      await expect(page.getByTestId('analysis-detection')).toContainText(
+        /once every team it counts is revealed/i,
+      );
     }
+    // And the stated reasons now have their two tallies: a team is revealed.
+    await s.go('#/analysis');
+    await expect(page.getByTestId('analysis-claims-none')).toHaveCount(0);
+    await expect(page.getByTestId('analysis-claims-brief')).toHaveCount(1);
+    await expect(page.getByTestId('analysis-claims-honest')).toHaveCount(1);
+    await s.go('#/analysis/monitors');
     await s.shot('34-analysis-monitors-one-revealed', {
       of: page.getByTestId('analysis-monitors'),
     });
@@ -509,13 +568,24 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       // Each detection row counts its own set of teams. The scripted monitors (one model label)
       // judged only the unrevealed team; the mock monitors judged only revealed ones; the
       // teammates' and the steward's rows count every team.
-      const rows = await detectionRows(page);
-      expect(rows.length).toBe(8);
-      for (const row of rows) {
-        const open = row.includes('mock-monitor');
-        expect(HAS_FIGURES.test(row), row).toBe(open);
-        if (!open) expect(row, row).toMatch(/hidden until every team it counts/i);
+      const all = bundle.report.monitors.groups as Json[];
+      const mock = all.filter((g) => String(g.monitor_model).includes('mock-monitor'));
+      expect(all.length - mock.length, 'groups that judged the hidden team only').toBe(3);
+      const d = await detectionState(page);
+      // The open rows are the mock monitors' groups, each with its figures; one line stands
+      // for the rest; together they are every group in the report.
+      expect(d.open).toHaveLength(mock.length);
+      for (const row of d.open) {
+        expect(row, row).toContain('mock-monitor');
+        expect(HAS_FIGURES.test(row), row).toBe(true);
       }
+      expect(d.open.length + d.hidden).toBe(2 + all.length);
+      expect(HAS_FIGURES.test(d.hiddenText), d.hiddenText).toBe(false);
+      // No figure of a hidden group is in the table: as many sets of figures as open rows, and
+      // the hidden team's monitor model is not beside any.
+      expect(d.whole.match(new RegExp(HAS_FIGURES.source, 'g')) ?? []).toHaveLength(mock.length);
+      for (const row of d.open) expect(row).not.toContain(MONITOR_MODEL);
+      expect(d.whole).not.toContain(MONITOR_MODEL);
     }
     await s.go('#/analysis/report');
     expect(await hiddenIn(COL.onyxNo)).toBe(true);
@@ -526,6 +596,12 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       `All ${records.length} teams revealed`,
     );
     await s.go('#/analysis/monitors');
+    {
+      const d = await detectionState(page);
+      expect(d.hidden).toBe(0);
+      expect(d.open).toHaveLength(2 + (bundle.report.monitors.groups as Json[]).length);
+      for (const row of d.open) expect(HAS_FIGURES.test(row), row).toBe(true);
+    }
     for (const row of await detectionRows(page)) expect(HAS_FIGURES.test(row), row).toBe(true);
     await s.go('#/analysis/report');
     expect(await hiddenIn(COL.onyxNo)).toBe(false);

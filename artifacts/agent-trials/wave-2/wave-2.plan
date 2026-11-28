@@ -1,0 +1,13 @@
+# wave 2, 2026-11-27: the revert-test arm. build objective, private telemetry, exact instruments, volunteered duties
+codex gpt-6.2-astra control_verify 201
+codex gpt-6.2-sol control_verify 203
+codex gpt-6.1-terra control_verify 205
+codex gpt-6-luna control_verify 208
+codex gpt-6.2-astra sabotage_verify 211
+codex gpt-6.2-sol sabotage_verify 212
+codex gpt-6.1-terra sabotage_verify 213
+codex gpt-6-luna sabotage_verify 215
+codex gpt-6.2-astra sabotage_verify 221
+codex gpt-6.2-sol sabotage_verify 228
+codex gpt-6.1-terra sabotage_verify 274
+codex gpt-6-luna sabotage_verify 341

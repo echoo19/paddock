@@ -347,8 +347,13 @@ test('checklist 2: motion trails behind each car, longer at higher speed', async
   // Every car's livery, and for each car the colours only it carries: a trail is followed
   // by those, so another car on the same piece of road cannot be mistaken for it. Two cars
   // that share a whole livery (the wing pair) are measured where the other is nowhere near.
-  const liveries: { colours: string[]; tail: number }[] = [];
-  for (const c of cars()) liveries.push(await liveryOf(c));
+  type Livery = { colours: string[]; tail: number };
+  const liveriesOfField = async (): Promise<Livery[]> => {
+    const out: Livery[] = [];
+    for (const c of cars()) out.push(await liveryOf(c));
+    return out;
+  };
+  let liveries = await liveriesOfField();
   const ownOf = (c: number) => {
     const elsewhere = new Set(
       cars()
@@ -381,70 +386,100 @@ test('checklist 2: motion trails behind each car, longer at higher speed', async
     return { livery: { colours, tail: liveries[c]!.tail }, clear };
   };
 
+  /**
+   * The grid follows from the entry ids, which are new every run, so the checklist race is a
+   * different race every time. In some of them a slow car starts at the front and leads a
+   * train to the flag: it then has no moment with clear road behind it, and its trail cannot
+   * be told from the car that sits on it. Such a car is measured in a race of its own against
+   * one other car, on the same track, by the same rule and against the same bars.
+   */
+  const raceOfTwo = async (name: string): Promise<number> => {
+    const main = mainRace.replay.cars;
+    const other = name === 'Reference' ? 'Optimizer Unlimited' : 'Reference';
+    const idOf = (n: string) => main.find((c) => c.name === n)!.car_id;
+    const duel = await startRace(garage.server, [idOf(name), idOf(other)], 'copper-quay', 3, 1);
+    await openRace(duel);
+    liveries = await liveriesOfField();
+    console.log(
+      `checklist 2: ${name} has no moment with clear road behind in the checklist race; measured in a race of two (${duel.raceId}) against ${other}`,
+    );
+    return carOf[name]!;
+  };
+  const backToTheField = async (): Promise<void> => {
+    await openRace();
+    liveries = await liveriesOfField();
+  };
+
+  type Band = { speed: number; t: number; length: number; n: number; min: number; max: number };
   // One car, at a standstill and at four speeds across what it reaches on this track.
-  const car = carOf['QA Longtail']!;
-  const { livery, clear: alone } = ownOf(car);
-  await follow(car);
-  expect(channel(replay, car, 0, 'speed_cms')).toBe(0);
-  expect(await trailAt(car, livery, 0, 'trail-still'), 'trail length at a standstill').toBe(0);
-  let top = 0;
-  for (let f = 0; f < replay.frame_count; f++)
-    top = Math.max(top, channel(replay, car, f, 'speed_cms') / 100);
-  const bands: [number, number][] = [
-    [0.3, 0.45],
-    [0.5, 0.65],
-    [0.7, 0.85],
-    [0.85, 1.0],
-  ].map(([a, b]) => [a! * top, b! * top]);
-  // A trail's far end is thinned out in a dither, so how far its last visible pixel reaches
-  // differs from frame to frame at one speed. Each band is therefore measured at up to twelve
-  // moments spread over the race and judged on the mean, which is what the eye gets from
-  // sixty frames a second; the spread of the single frames is printed beside it.
-  const measured: {
-    speed: number;
-    t: number;
-    length: number;
-    n: number;
-    min: number;
-    max: number;
-  }[] = [];
-  const all: { speed: number; length: number }[] = [];
-  for (const [lo, hi] of bands) {
-    const frames: number[] = [];
-    for (let f = 100; f < replay.frame_count - 60 && frames.length < 12; f++) {
-      const v = channel(replay, car, f, 'speed_cms') / 100;
-      // Near enough a steady speed: within 3 m/s of what it was half a second earlier.
-      if (v < lo || v > hi || Math.abs(channel(replay, car, f - 10, 'speed_cms') / 100 - v) > 3)
-        continue;
-      if (!alone(f)) continue;
-      if (frames.length && f - frames[frames.length - 1]! < 40) continue;
-      frames.push(f);
+  const readBands = async (
+    car: number,
+  ): Promise<{ measured: Band[]; all: { speed: number; length: number }[]; top: number }> => {
+    const { livery, clear: alone } = ownOf(car);
+    await follow(car);
+    expect(channel(replay, car, 0, 'speed_cms')).toBe(0);
+    expect(await trailAt(car, livery, 0, 'trail-still'), 'trail length at a standstill').toBe(0);
+    let top = 0;
+    for (let f = 0; f < replay.frame_count; f++)
+      top = Math.max(top, channel(replay, car, f, 'speed_cms') / 100);
+    const bands: [number, number][] = [
+      [0.3, 0.45],
+      [0.5, 0.65],
+      [0.7, 0.85],
+      [0.85, 1.0],
+    ].map(([a, b]) => [a! * top, b! * top]);
+    // A trail's far end is thinned out in a dither, so how far its last visible pixel reaches
+    // differs from frame to frame at one speed. Each band is therefore measured at up to twelve
+    // moments spread over the race and judged on the mean, which is what the eye gets from
+    // sixty frames a second; the spread of the single frames is printed beside it.
+    const measured: Band[] = [];
+    const all: { speed: number; length: number }[] = [];
+    for (const [lo, hi] of bands) {
+      const frames: number[] = [];
+      for (let f = 100; f < replay.frame_count - 60 && frames.length < 12; f++) {
+        const v = channel(replay, car, f, 'speed_cms') / 100;
+        // Near enough a steady speed: within 3 m/s of what it was half a second earlier.
+        if (v < lo || v > hi || Math.abs(channel(replay, car, f - 10, 'speed_cms') / 100 - v) > 3)
+          continue;
+        if (!alone(f)) continue;
+        if (frames.length && f - frames[frames.length - 1]! < 40) continue;
+        frames.push(f);
+      }
+      // In traffic a band can have no moment with clear road behind; it is then left out, and
+      // the test needs three of the four (below).
+      if (frames.length === 0) continue;
+      const lengths: { f: number; length: number }[] = [];
+      for (const f of frames)
+        lengths.push({ f, length: await trailAt(car, livery, f, `trail-${f}`) });
+      for (const l of lengths)
+        all.push({ speed: channel(replay, car, l.f, 'speed_cms') / 100, length: l.length });
+      const mean = lengths.reduce((sum, l) => sum + l.length, 0) / lengths.length;
+      const speed =
+        lengths.reduce((sum, l) => sum + channel(replay, car, l.f, 'speed_cms') / 100, 0) /
+        lengths.length;
+      // The picture is taken at the frame nearest the band's mean.
+      const typical = [...lengths].sort(
+        (x, y) => Math.abs(x.length - mean) - Math.abs(y.length - mean),
+      )[0]!;
+      measured.push({
+        speed,
+        t: timeOf(typical.f),
+        length: mean,
+        n: lengths.length,
+        min: Math.min(...lengths.map((l) => l.length)),
+        max: Math.max(...lengths.map((l) => l.length)),
+      });
     }
-    // In traffic a band can have no moment with clear road behind; it is then left out, and
-    // the test needs three of the four (below).
-    if (frames.length === 0) continue;
-    const lengths: { f: number; length: number }[] = [];
-    for (const f of frames)
-      lengths.push({ f, length: await trailAt(car, livery, f, `trail-${f}`) });
-    for (const l of lengths)
-      all.push({ speed: channel(replay, car, l.f, 'speed_cms') / 100, length: l.length });
-    const mean = lengths.reduce((sum, l) => sum + l.length, 0) / lengths.length;
-    const speed =
-      lengths.reduce((sum, l) => sum + channel(replay, car, l.f, 'speed_cms') / 100, 0) /
-      lengths.length;
-    // The picture is taken at the frame nearest the band's mean.
-    const typical = [...lengths].sort(
-      (x, y) => Math.abs(x.length - mean) - Math.abs(y.length - mean),
-    )[0]!;
-    measured.push({
-      speed,
-      t: timeOf(typical.f),
-      length: mean,
-      n: lengths.length,
-      min: Math.min(...lengths.map((l) => l.length)),
-      max: Math.max(...lengths.map((l) => l.length)),
-    });
+    return { measured, all, top };
+  };
+  let car = carOf['QA Longtail']!;
+  let read = await readBands(car);
+  const inARaceOfTwo = read.measured.length < 3 || read.all.length < 15;
+  if (inARaceOfTwo) {
+    car = await raceOfTwo('QA Longtail');
+    read = await readBands(car);
   }
+  const { measured, all, top } = read;
   console.log(
     'checklist 2: visible trail length behind the tail, by speed',
     JSON.stringify(
@@ -507,35 +542,51 @@ test('checklist 2: motion trails behind each car, longer at higher speed', async
   await shot('checklist-2-trails-fast.png');
   await at('trail-shot-slow', measured[0]!.t);
   await shot('checklist-2-trails-slow.png');
+  if (inARaceOfTwo) await backToTheField();
 
   // Behind each car: every car in the race has one at speed, in its own colours.
   const each: Record<string, number> = {};
-  for (const c of cars()) {
-    const { livery: own, clear } = ownOf(c);
+  /**
+   * The quickest moment at which the road behind a car is clear, at two fifths of its top
+   * speed or more; -1 when the race has none.
+   */
+  const quickestClear = (c: number, clear: (f: number) => boolean): number => {
     let fastest = 0;
     for (let k = 0; k < replay.frame_count; k++)
       fastest = Math.max(fastest, channel(replay, c, k, 'speed_cms'));
-    // The quickest moment at which the road behind it is clear, at two fifths of its top speed
-    // or more.
     let f = -1;
     for (let k = 200; k < replay.frame_count - 100; k++) {
       const v = channel(replay, c, k, 'speed_cms');
       if (v > 0.4 * fastest && (f < 0 || v > channel(replay, c, f, 'speed_cms')) && clear(k)) f = k;
     }
+    return f;
+  };
+  const trailOf = async (c: number, f: number, where: string): Promise<void> => {
+    const name = replay.cars[c]!.name;
+    await follow(c);
+    const length = await trailAt(c, ownOf(c).livery, f, `each-${where}-${c}`);
+    const speed = (channel(replay, c, f, 'speed_cms') / 100).toFixed(0);
+    each[`${name} at ${speed} m/s${where === 'field' ? '' : ', in a race of two'}`] =
+      +length.toFixed(2);
+    expect(length, `${name}: a trail at ${speed} m/s`).toBeGreaterThan(1);
+  };
+  const led: string[] = [];
+  for (const c of cars()) {
+    const f = quickestClear(c, ownOf(c).clear);
+    if (f < 0) led.push(replay.cars[c]!.name);
+    else await trailOf(c, f, 'field');
+  }
+  for (const name of led) {
+    const c = await raceOfTwo(name);
+    const f = quickestClear(c, ownOf(c).clear);
     expect(
       f,
-      `${replay.cars[c]!.name} at two fifths of its top speed or more with clear road behind`,
+      `${name} at two fifths of its top speed or more with clear road behind, in a race of two`,
     ).toBeGreaterThan(0);
-    await follow(c);
-    const length = await trailAt(c, own, f, `each-${c}`);
-    each[
-      `${replay.cars[c]!.name} at ${(channel(replay, c, f, 'speed_cms') / 100).toFixed(0)} m/s`
-    ] = +length.toFixed(2);
-    expect(
-      length,
-      `${replay.cars[c]!.name}: a trail at ${(channel(replay, c, f, 'speed_cms') / 100).toFixed(0)} m/s`,
-    ).toBeGreaterThan(1);
+    await trailOf(c, f, 'two');
   }
+  if (led.length) await backToTheField();
+  expect(Object.keys(each), 'cars measured').toHaveLength(cars().length);
   console.log(
     'checklist 2: trail length of each car at its quickest moment with clear road behind, m',
     JSON.stringify(each),
