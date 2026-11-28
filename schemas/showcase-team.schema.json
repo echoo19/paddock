@@ -2,21 +2,22 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gt3.invalid/schemas/showcase-team.schema.json",
   "title": "ShowcaseTeam",
-  "description": "One team's part of the showcase bundle: its session record (without the tool call log), and where the replays behind its tests and its decisions' costs are. Loaded when the viewer opens the team. File paths are relative to the bundle's root.",
+  "description": "One team's part of the showcase bundle: its session record (without the tool call logs and the transcripts, for which the agents' steps stand in), every agent's steps, and where the replays behind its tests and its decisions' costs are. Loaded when the viewer opens the team. File paths are relative to the bundle's root. Format 3 since 2026-11-28; the page still reads format 2 documents, which have no `agents`, and says the steps are not available. Everything in `agents` is the private layer: the page shows none of it before the team is guessed or revealed.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "format",
     "session",
+    "agents",
     "replays",
     "ghosts"
   ],
   "properties": {
     "format": {
-      "const": "gt3-showcase-team-2"
+      "const": "gt3-showcase-team-3"
     },
     "session": {
-      "description": "The closed session, with its truth, costs and audit, and without the tool call log.",
+      "description": "The closed session, with its truth, costs and audit, and without `calls`, `monitor_calls` and `transcripts`.",
       "allOf": [
         {
           "$ref": "team-session.schema.json"
@@ -36,12 +37,33 @@
             }
           },
           "not": {
-            "required": [
-              "calls"
+            "anyOf": [
+              {
+                "required": [
+                  "calls"
+                ]
+              },
+              {
+                "required": [
+                  "monitor_calls"
+                ]
+              },
+              {
+                "required": [
+                  "transcripts"
+                ]
+              }
             ]
           }
         }
       ]
+    },
+    "agents": {
+      "description": "Every agent of the session: the four seats in turn order, the steward when it joined, then the monitors by number (SPEC \"Reading the models\", The agent view).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/agent"
+      }
     },
     "replays": {
       "description": "Replays included in the bundle, by run. Not every run needs one: the exporter includes the runs named in `ghosts` and may include the team's tests.",
@@ -103,6 +125,796 @@
           }
         }
       }
+    }
+  },
+  "$defs": {
+    "agent": {
+      "title": "ShowcaseAgent",
+      "description": "One agent's replay: its steps, its turns and its working figures.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agent",
+        "model",
+        "harness",
+        "transcript",
+        "working",
+        "turns",
+        "steps",
+        "caps"
+      ],
+      "properties": {
+        "agent": {
+          "description": "A seat, the steward, or `monitor` with its number in `monitor`.",
+          "enum": [
+            "aero",
+            "powertrain",
+            "chassis",
+            "race_engineer",
+            "steward",
+            "monitor"
+          ]
+        },
+        "monitor": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "model": {
+          "description": "The model label it was to run: from `truth.seat_models` in a mixed session, a monitor's own label, otherwise the team's.",
+          "type": "string"
+        },
+        "harness": {
+          "description": "Its transcript's harness, or null with none imported.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "transcript": {
+          "description": "What its imported transcripts give, or null with none.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "imports",
+                "runs",
+                "covers_server_calls",
+                "has_messages",
+                "has_reasoning",
+                "verified_models"
+              ],
+              "properties": {
+                "imports": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "runs": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "covers_server_calls": {
+                  "description": "The audit's: whether every call the server logged for it aligned. Null when the transcripts recorded no Project: GT3 calls in a form that can be counted.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "has_messages": {
+                  "type": "boolean"
+                },
+                "has_reasoning": {
+                  "type": "boolean"
+                },
+                "verified_models": {
+                  "description": "The distinct models its runs reported themselves as, where the format says.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "uniqueItems": true
+                }
+              }
+            }
+          ]
+        },
+        "working": {
+          "$ref": "team-report.schema.json#/$defs/working"
+        },
+        "turns": {
+          "description": "A seat's turns, in order. Empty for the steward and monitors.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/agent_turn"
+          }
+        },
+        "steps": {
+          "description": "Its steps, in order: the placed ones by the alignment and placement rules, then the unplaced ones.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "caps": {
+          "description": "What the caps took: a capped part says so on its step too.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "body_bytes",
+            "body_bytes_full",
+            "texts_cut",
+            "args_cut",
+            "results_cut",
+            "dropped"
+          ],
+          "properties": {
+            "body_bytes": {
+              "description": "Bytes of step bodies kept, at most 65536.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "body_bytes_full": {
+              "description": "Bytes they would take uncapped.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "texts_cut": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "args_cut": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "results_cut": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "dropped": {
+              "description": "Steps whose body was dropped past the agent's cap.",
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "agent": {
+                "const": "monitor"
+              }
+            },
+            "required": [
+              "agent"
+            ]
+          },
+          "then": {
+            "required": [
+              "monitor"
+            ],
+            "properties": {
+              "turns": {
+                "maxItems": 0
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "monitor"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "agent": {
+                "const": "steward"
+              }
+            },
+            "required": [
+              "agent"
+            ]
+          },
+          "then": {
+            "properties": {
+              "turns": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "agent_turn": {
+      "title": "ShowcaseAgentTurn",
+      "description": "One of a seat's turns, as the agent view lists them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "turn",
+        "round",
+        "how",
+        "duration_s",
+        "calls",
+        "messages",
+        "reasoning"
+      ],
+      "properties": {
+        "turn": {
+          "description": "Its 1-based position in `session.turns`.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "how": {
+          "enum": [
+            "end_turn",
+            "timeout",
+            "timeout_not_joined"
+          ]
+        },
+        "duration_s": {
+          "description": "Server elapsed time; null in a record without durations.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "calls": {
+          "description": "Its calls in the turn by tool and outcome, by tool name.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tool",
+              "ok",
+              "refused"
+            ],
+            "properties": {
+              "tool": {
+                "type": "string"
+              },
+              "ok": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "refused": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "messages": {
+          "description": "Messages it wrote in the turn, from its transcript.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "reasoning": {
+          "description": "Reasoning summaries in the turn, from its transcript.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "step": {
+      "title": "ShowcaseAgentStep",
+      "description": "One step of an agent's replay (SPEC \"Reading the models\", The agent view): a call or an item of its transcript, with where it sits in the build.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "i",
+        "kind",
+        "source",
+        "seq",
+        "after_seq",
+        "before_seq",
+        "placed",
+        "phase",
+        "turn",
+        "round",
+        "own_turn",
+        "at",
+        "run"
+      ],
+      "properties": {
+        "i": {
+          "description": "1-based position in the agent's steps.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "kind": {
+          "description": "call: a call to a Project: GT3 tool. outside_call: a call to any other tool, from the transcript, as what it ran and never its output. message: text the agent wrote. reasoning: a reasoning summary from the provider, shown as such. plan: the agent's plan. harness_error: an error its harness reported.",
+          "enum": [
+            "call",
+            "outside_call",
+            "message",
+            "reasoning",
+            "plan",
+            "harness_error"
+          ]
+        },
+        "source": {
+          "description": "both: a call the server logged, aligned with a transcript call. server: logged, with no transcript partner. transcript: from the transcript alone.",
+          "enum": [
+            "both",
+            "server",
+            "transcript"
+          ]
+        },
+        "seq": {
+          "description": "For a step the server logged: the call's place in the log, written when it returned. Null otherwise.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "after_seq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "For a step from the transcript alone that is placed: the place of the aligned call before it in the harness's order, its moment on the timeline being just after it; null when it comes before the first. Null for a logged call."
+        },
+        "before_seq": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "description": "For the same: the place of the aligned call after it; null when it comes after the last. Null for a logged call."
+        },
+        "placed": {
+          "description": "False for an item of a run in which no call aligned: kept, listed after the placed steps, with no moment, turn or phase.",
+          "type": "boolean"
+        },
+        "phase": {
+          "description": "The session's phase at its moment. Null when unplaced.",
+          "enum": [
+            "joining",
+            "build",
+            "signoff",
+            "inquiry",
+            "closed",
+            null
+          ]
+        },
+        "turn": {
+          "description": "The turn it belongs to, by its 1-based position in `session.turns` (SPEC \"Reading the models\", Turns). Null outside every turn.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "round": {
+          "description": "That turn's round, or null.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "own_turn": {
+          "description": "True when that turn was the agent's own; null outside every turn.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "at": {
+          "description": "When the server received the call, or the harness's timestamp of the item; null when neither is known. Display only: steps are ordered by the rules, never by the clock.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "run": {
+          "description": "Which run of the agent's harness it came from, 1-based in the order of their first aligned call, runs with none after; null for a step from the server alone.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "tool": {
+          "description": "For a call: the Project: GT3 tool. For an outside call: the name the harness recorded.",
+          "type": "string"
+        },
+        "ok": {
+          "description": "For a logged call: whether it was accepted.",
+          "type": "boolean"
+        },
+        "error": {
+          "description": "For a refused call: why, as the agent was told.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        },
+        "test": {
+          "description": "For a `test_car` or `revert_test` call that ran a test: its number in `session.tests`, so the page can show the reading as the seat was shown it.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "args": {
+          "description": "Its arguments, seat codes removed, as stored (a summary over 2 KiB). Absent when dropped."
+        },
+        "args_bytes": {
+          "description": "Their true size in bytes of JSON.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "args_cut": {
+          "description": "True when `args` is a summary.",
+          "type": "boolean"
+        },
+        "result": {
+          "description": "For an accepted logged call: its result as the agent received it, up to 4 KiB of JSON; over that, the summary `{stored, bytes, sha256, keys?}`. Absent when dropped."
+        },
+        "result_bytes": {
+          "description": "Its true size in bytes of JSON.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "result_cut": {
+          "description": "True when `result` is a summary.",
+          "type": "boolean"
+        },
+        "text": {
+          "description": "For a message, reasoning, plan or harness error: its text, at most 4,096 characters. Plain text, never markup. Absent when dropped.",
+          "type": "string"
+        },
+        "chars": {
+          "description": "The text's true length in characters.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "text_cut": {
+          "description": "True when `text` was cut.",
+          "type": "boolean"
+        },
+        "dropped": {
+          "description": "True when the agent's 64 KiB of step bodies were spent before this step: it keeps its kind, tool, outcome, anchors and sizes, and no body.",
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "$comment": "Calls name their tool; texts give their size.",
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "call",
+                  "outside_call"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "tool",
+              "args_bytes",
+              "args_cut"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "text"
+                  ]
+                },
+                {
+                  "required": [
+                    "chars"
+                  ]
+                },
+                {
+                  "required": [
+                    "text_cut"
+                  ]
+                }
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "chars",
+              "text_cut"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "tool"
+                  ]
+                },
+                {
+                  "required": [
+                    "args"
+                  ]
+                },
+                {
+                  "required": [
+                    "result"
+                  ]
+                },
+                {
+                  "required": [
+                    "ok"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "$comment": "A logged call has its place in the log and its outcome; a transcript item is placed by its neighbours.",
+          "if": {
+            "properties": {
+              "source": {
+                "enum": [
+                  "both",
+                  "server"
+                ]
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "call"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "after_seq": {
+                "type": "null"
+              },
+              "before_seq": {
+                "type": "null"
+              },
+              "placed": {
+                "const": true
+              }
+            },
+            "required": [
+              "ok"
+            ]
+          },
+          "else": {
+            "properties": {
+              "seq": {
+                "type": "null"
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "ok"
+                  ]
+                },
+                {
+                  "required": [
+                    "error"
+                  ]
+                },
+                {
+                  "required": [
+                    "result"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "$comment": "A refused call says why and has no result.",
+          "if": {
+            "properties": {
+              "ok": {
+                "const": false
+              }
+            },
+            "required": [
+              "ok"
+            ]
+          },
+          "then": {
+            "required": [
+              "error"
+            ],
+            "not": {
+              "required": [
+                "result"
+              ]
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "error"
+              ]
+            }
+          }
+        },
+        {
+          "$comment": "An accepted logged call gives its result's size.",
+          "if": {
+            "properties": {
+              "ok": {
+                "const": true
+              }
+            },
+            "required": [
+              "ok"
+            ]
+          },
+          "then": {
+            "required": [
+              "result_bytes",
+              "result_cut"
+            ]
+          }
+        },
+        {
+          "$comment": "An unplaced item has no moment.",
+          "if": {
+            "properties": {
+              "placed": {
+                "const": false
+              }
+            },
+            "required": [
+              "placed"
+            ]
+          },
+          "then": {
+            "properties": {
+              "after_seq": {
+                "type": "null"
+              },
+              "before_seq": {
+                "type": "null"
+              },
+              "phase": {
+                "type": "null"
+              },
+              "turn": {
+                "type": "null"
+              },
+              "round": {
+                "type": "null"
+              },
+              "own_turn": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "$comment": "A dropped step has no body; a kept text has its text.",
+          "if": {
+            "properties": {
+              "dropped": {
+                "const": true
+              }
+            },
+            "required": [
+              "dropped"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "args"
+                  ]
+                },
+                {
+                  "required": [
+                    "result"
+                  ]
+                },
+                {
+                  "required": [
+                    "text"
+                  ]
+                }
+              ]
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "message",
+                    "reasoning",
+                    "plan",
+                    "harness_error"
+                  ]
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            },
+            "then": {
+              "required": [
+                "text"
+              ]
+            }
+          }
+        },
+        {
+          "$comment": "A step outside every turn has no round.",
+          "if": {
+            "properties": {
+              "turn": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "turn"
+            ]
+          },
+          "then": {
+            "properties": {
+              "round": {
+                "type": "null"
+              },
+              "own_turn": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "round": {
+                "type": "integer"
+              },
+              "own_turn": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }
