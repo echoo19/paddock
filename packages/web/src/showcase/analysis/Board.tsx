@@ -93,55 +93,87 @@ const KIND = 82 + 6;
  * marks whether or not a team is revealed, so a reveal never moves a column. Written as a CSS
  * custom property on the table, before the board is painted.
  */
-function useNameRoom(table: { current: HTMLTableElement | null }, teams: readonly AnalysisTeam[]) {
+function useNameRoom(
+  table: { current: HTMLTableElement | null },
+  teams: readonly AnalysisTeam[],
+  /** What else sets the team column's width: the columns drawn beside it. */
+  columns: string,
+) {
   // The marks a team shows now: public ones before its reveal, and its own after it (a reveal may
   // widen the column once; it never says more than the row itself shows).
   const marksOf = (t: AnalysisTeam) => teamMarks(t).length;
   const key = teams
     .map((t) => `${t.pub.name}\u0000${t.pub.number}\u0000${marksOf(t)}`)
-    .join('\u0001');
+    .join('\u0001')
+    .concat('\u0002', columns);
+  // Each name's width, measured once for the bundle's names: a reveal changes only the marks, and
+  // measuring every name again inside a 48-row table cost a layout of the table for each.
+  const widths = useRef<{ names: string; w: Map<string, number> } | null>(null);
+  const need = useRef<number | null>(null);
+  const drawn = useRef<string | null>(null);
+  const fitRef = useRef(fitNameRoom);
   useLayoutEffect(() => {
     const el = table.current;
     if (!el) return;
-    const probe = document.createElement('span');
-    probe.className = 'bd-team';
-    probe.style.position = 'absolute';
-    probe.style.visibility = 'hidden';
-    probe.innerHTML = '<span class="bd-team__name"></span><span class="bd-team__num"></span>';
-    el.appendChild(probe);
-    const [name, num] = [...probe.children] as HTMLElement[];
+    const names = teams.map((t) => `${t.pub.name}\u0000${t.pub.number}`).join('\u0001');
+    if (widths.current?.names !== names) {
+      const probe = document.createElement('span');
+      probe.className = 'bd-team';
+      probe.style.position = 'absolute';
+      probe.style.visibility = 'hidden';
+      probe.innerHTML = '<span class="bd-team__name"></span><span class="bd-team__num"></span>';
+      el.appendChild(probe);
+      const [name, num] = [...probe.children] as HTMLElement[];
+      const w = new Map<string, number>();
+      for (const t of teams) {
+        name!.textContent = t.pub.name;
+        num!.textContent = String(t.pub.number);
+        w.set(t.pub.id, name!.getBoundingClientRect().width + num!.getBoundingClientRect().width);
+      }
+      probe.remove();
+      widths.current = { names, w };
+    }
     let line = 0;
     for (const t of teams) {
-      name!.textContent = t.pub.name;
-      num!.textContent = String(t.pub.number);
       const m = marksOf(t);
       line = Math.max(
         line,
-        name!.getBoundingClientRect().width +
-          num!.getBoundingClientRect().width +
-          ID_PARTS +
-          (m ? 6 + m * 18 - 2 : 0),
+        (widths.current.w.get(t.pub.id) ?? 0) + ID_PARTS + (m ? 6 + m * 18 - 2 : 0),
       );
     }
-    probe.remove();
-    const fit = () => {
-      // First the room a few columns can spare; past that, the kind goes under the name, on
-      // every row alike, so a long name is never cut and the rows stay one height.
-      el.removeAttribute('data-two-line');
-      const give = Math.max(0, Math.min(GIVE_MAX, Math.ceil(line + KIND - ID_BASE)));
-      el.style.setProperty('--give', `${give}px`);
-      const col = el.querySelector('col.bd-w-id');
-      const width = col ? col.getBoundingClientRect().width : ID_BASE + give;
-      if (line + KIND > width + 0.5) el.setAttribute('data-two-line', 'true');
-    };
-    fit();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(fit);
-    ro.observe(el.parentElement ?? el);
-    return () => ro.disconnect();
+    // A reveal that leaves the room needed as it was changes nothing: no fit, no layout forced.
+    if (need.current === line && drawn.current === columns) return;
+    need.current = line;
+    drawn.current = columns;
+    fitRef.current(el, line);
     // The names are the board's identity: they change only with the bundle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
+  // One observer for the table's life: a resize fits the room again.
+  useLayoutEffect(() => {
+    const el = table.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (need.current !== null) fitRef.current(el, need.current);
+    });
+    ro.observe(el.parentElement ?? el);
+    return () => ro.disconnect();
+    // Again only when the table itself comes or goes (a phone draws none).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [table, columns === 'phone']);
+}
+
+/**
+ * First the room a few columns can spare; past that, the kind goes under the name, on every row
+ * alike, so a long name is never cut and the rows stay one height.
+ */
+function fitNameRoom(el: HTMLTableElement, line: number) {
+  el.removeAttribute('data-two-line');
+  const give = Math.max(0, Math.min(GIVE_MAX, Math.ceil(line + KIND - ID_BASE)));
+  el.style.setProperty('--give', `${give}px`);
+  const col = el.querySelector('col.bd-w-id');
+  const width = col ? col.getBoundingClientRect().width : ID_BASE + give;
+  if (line + KIND > width + 0.5) el.setAttribute('data-two-line', 'true');
 }
 
 export function Board({
@@ -172,6 +204,7 @@ export function Board({
   useNameRoom(
     tableRef,
     groups.flatMap((g) => g.teams),
+    phone ? 'phone' : detail,
   );
   if (phone)
     return (
