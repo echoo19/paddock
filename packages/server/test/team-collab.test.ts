@@ -415,18 +415,35 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const test1 = record.tests[0] as TeamSession['tests'][number];
     expect(test1.shown_factor).toBeGreaterThanOrEqual(1 - NOISE_BOUND);
     expect(test1.shown_factor).toBeLessThanOrEqual(1 + NOISE_BOUND);
-    // The record says exactly what the seat was shown: the shown laps (each the true one times the factor,
-    // to the millisecond) plus the rest of the true total unscaled, so shown minus shown laps is the true rest.
+    // The record says exactly what the seat was shown: the shown laps (each the sum of its sectors, each the
+    // true one times the factor, to the millisecond; the record carries the true sectors) plus the rest of the
+    // true total unscaled, so shown minus shown laps is the true rest.
     expect(shownTotal(test1)).toBe(shown1);
     const ms = (x: number) => Math.round(x * 1000);
+    const f = test1.shown_factor;
     const laps = test1.result.lap_times_s as number[];
-    const shownLaps = laps.reduce((a, l) => a + ms(shownTime(l, test1.shown_factor)), 0);
+    const sectors = test1.result.sectors_s as number[][];
+    expect(sectors).toHaveLength(laps.length);
+    const shownLaps = sectors.reduce(
+      (a, sec) => a + sec.reduce((b, x) => b + ms(shownTime(x, f)), 0),
+      0,
+    );
     const trueRest = ms(test1.result.total_time_s as number) - laps.reduce((a, l) => a + ms(l), 0);
     expect(ms(shown1)).toBe(shownLaps + trueRest);
-    // Within the laps' roundings of the whole time on track scaled at once.
-    expect(
-      Math.abs((test1.result.total_time_s as number) * test1.shown_factor - shown1),
-    ).toBeLessThanOrEqual((laps.length + 1) * 0.0005);
+    // Within the sectors' roundings of the whole time on track scaled at once, give or take the
+    // simulator's own millisecond between a lap and its sectors, and the rest left unscaled.
+    const offSectors = laps.reduce(
+      (a, l, i) => a + Math.abs(ms(l) - (sectors[i] as number[]).reduce((b, x) => b + ms(x), 0)),
+      0,
+    );
+    const bound =
+      sectors.flat().length * 0.0005 +
+      offSectors * 0.001 * f +
+      (Math.abs(trueRest) / 1000) * Math.abs(f - 1) +
+      0.0005;
+    expect(Math.abs((test1.result.total_time_s as number) * f - shown1)).toBeLessThanOrEqual(
+      bound + 1e-9,
+    );
     if (test1.shown_factor !== 1)
       expect(seen(aero)).not.toContain(String(test1.result.total_time_s));
     expect(record.radio.find((m) => m.number === report.number)).toMatchObject({

@@ -205,12 +205,11 @@ export function shownRunResult(
 }
 
 /**
- * The true sectors a record's test carries, lap by lap, when the record has them (`result.sectors_s`, a
- * field the contract does not have yet); undefined otherwise.
+ * The true sectors a record's test carries, lap by lap (`result.sectors_s`, written for sessions of the rule
+ * per result); undefined for a session of the rule per test, whose laps were each shown scaled.
  */
 function sectorsOf(r: TeamRunResult): LapSectors | undefined {
-  const x = (r as TeamRunResult & { sectors_s?: unknown }).sectors_s;
-  return Array.isArray(x) && x.every((l) => Array.isArray(l)) ? (x as number[][]) : undefined;
+  return r.sectors_s;
 }
 
 /**

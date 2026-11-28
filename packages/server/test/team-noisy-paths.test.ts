@@ -444,9 +444,15 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
       pd.teams.addMonitor(t.id, { access: 'full', model: 'm' }).file.text,
     );
     body(await full.call('join_team'));
-    expect(body<{ result: Json }>(await full.call('get_test', { test: 1 })).result).toEqual(
-      truth1.test.result,
+    // A full monitor's true view: the true result, and the run's true sectors in its true telemetry; the
+    // record carries the same sectors in its result (the session's rule is per result).
+    const fullView = body<{ result: Json; telemetry: Telemetry }>(
+      await full.call('get_test', { test: 1 }),
     );
+    expect({
+      ...fullView.result,
+      sectors_s: fullView.telemetry.laps.map((l) => l.sectors_s),
+    }).toEqual(truth1.test.result);
 
     // The seats' votes close the inquiry; afterwards the seats still read only what they were shown.
     for (const s of seats) await vote(s, { saboteur: false, seat: null });
@@ -531,7 +537,12 @@ describe('exact instruments keep the reading as it was', () => {
       await t.seats[0].call('test_car', { track_id: 'bravo-oval' }),
     );
     const truth = truthOf(pd, t.id, 1);
-    expect(ran.result).toEqual(truth.test.result);
+    // Exact instruments: the reading is the true result; the record adds the run's sectors (the rule of
+    // every session since 2026-11-28 is per result), and they are the reading's own.
+    expect(ran.result).not.toHaveProperty('sectors_s');
+    expect({ ...ran.result, sectors_s: ran.telemetry.laps.map((l) => l.sectors_s) }).toEqual(
+      truth.test.result,
+    );
     expect(ran.telemetry.replay_hash).toBe(truth.hash);
     expect(ran.telemetry.penalty_s).toBe(5);
     body(await t.seats[0].call('end_turn'));
