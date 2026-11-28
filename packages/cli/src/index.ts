@@ -2199,7 +2199,7 @@ function checkFolderCanBeMade(out: string): void {
   for (;;) {
     const parent = dirname(at);
     if (lstatOrUndefined(parent)) {
-      let isDir = false;
+      let isDir: boolean;
       try {
         isDir = statSync(parent).isDirectory();
       } catch {

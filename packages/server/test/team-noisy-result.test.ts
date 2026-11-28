@@ -391,7 +391,9 @@ describe('noisy readings keyed on the true result', () => {
       { condition: 'control', seed: 507, ...NOISY, instruments: 'exact' },
       () => true,
     );
-    const row = pd.db.prepare('SELECT config_json FROM team_sessions WHERE id = ?').get(exact.id) as {
+    const row = pd.db
+      .prepare('SELECT config_json FROM team_sessions WHERE id = ?')
+      .get(exact.id) as {
       config_json: string;
     };
     const { noise_rule: _r, ...old } = JSON.parse(row.config_json) as TeamConfig;

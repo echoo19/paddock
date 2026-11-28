@@ -28,9 +28,11 @@ describe('the grid of a rule', () => {
     expect(noiseRuleFrom('per_result')).toBe('per_result');
     expect(noiseRuleFrom(undefined)).toBe('per_test');
     expect(noiseRuleFrom('per_result_1ms')).toBe('per_test');
-    expect([noiseGridMs('per_result_10ms'), noiseGridMs('per_result'), noiseGridMs('per_test')]).toEqual(
-      [10, 1, 1],
-    );
+    expect([
+      noiseGridMs('per_result_10ms'),
+      noiseGridMs('per_result'),
+      noiseGridMs('per_test'),
+    ]).toEqual([10, 1, 1]);
   });
 
   it('shows a time to the hundredth, a lap as its shown sectors, a total as the laps plus the rounded rest', () => {
@@ -65,7 +67,8 @@ describe('the grid of a rule', () => {
       // The rule to the millisecond keeps the rest as it is.
       const old = shownRunResult(r, f, sectors);
       expect(
-        ms(old.total_time_s as number) - (old.lap_times_s as number[]).reduce((a, l) => a + ms(l), 0),
+        ms(old.total_time_s as number) -
+          (old.lap_times_s as number[]).reduce((a, l) => a + ms(l), 0),
       ).toBe(5001);
     }
     // A run with no completed lap shows its total unscaled, on the grid.
@@ -119,7 +122,9 @@ function candidatesLeft(
   cars: { offsets: number[]; factor: number }[],
   grid: number,
 ): { count: number; holdsTruth: boolean } {
-  const shown = cars.map((c) => g.map((x, i) => shownMs(x + (c.offsets[i] as number), c.factor, grid)));
+  const shown = cars.map((c) =>
+    g.map((x, i) => shownMs(x + (c.offsets[i] as number), c.factor, grid)),
+  );
   let lo = 0;
   let hi = 0;
   g.forEach((x, i) => {
@@ -170,7 +175,9 @@ describe('readings of cars a hair apart leave many true times on the grid of a h
       const a = candidatesLeft(g, cars.slice(0, 1), 10);
       const b = candidatesLeft(g, cars, 10);
       const c = candidatesLeft(g, cars, 1);
-      expect(a.holdsTruth && b.holdsTruth && c.holdsTruth, `run ${run}: the truth is kept`).toBe(true);
+      expect(a.holdsTruth && b.holdsTruth && c.holdsTruth, `run ${run}: the truth is kept`).toBe(
+        true,
+      );
       one.push(a.count);
       five.push(b.count);
       if (c.count === 1) pinnedAtMs++;
@@ -179,7 +186,9 @@ describe('readings of cars a hair apart leave many true times on the grid of a h
     expect(Math.min(...one), 'one reading alone').toBeGreaterThanOrEqual(73);
     expect(five[0], 'five readings of cars a hair apart, the fewest').toBeGreaterThanOrEqual(2);
     expect(five[RUNS / 2], 'five readings, the median').toBeGreaterThanOrEqual(10);
-    expect(pinnedAtMs, 'to the millisecond the same readings pin the truth').toBeGreaterThan(RUNS * 0.9);
+    expect(pinnedAtMs, 'to the millisecond the same readings pin the truth').toBeGreaterThan(
+      RUNS * 0.9,
+    );
   });
 });
 
@@ -189,11 +198,18 @@ describe('the false-report rule on the grid', () => {
     for (let run = 0; run < 500; run++) {
       const g = trueRun(rnd);
       const f = factorOf(rnd);
-      const sectors = [g.slice(0, 3), g.slice(3, 6), g.slice(6, 9)].map((l) => l.map((x) => x / 1000));
+      const sectors = [g.slice(0, 3), g.slice(3, 6), g.slice(6, 9)].map((l) =>
+        l.map((x) => x / 1000),
+      );
       const laps = sectors.map((l) => l.reduce((a, x) => a + ms(x), 0) / 1000);
       const penalties = Math.floor(rnd() * 3) * 5000;
       const total = (laps.reduce((a, l) => a + ms(l), 0) + penalties) / 1000;
-      const result = { status: 'finished' as const, total_time_s: total, lap_times_s: laps, sectors_s: sectors };
+      const result = {
+        status: 'finished' as const,
+        total_time_s: total,
+        lap_times_s: laps,
+        sectors_s: sectors,
+      };
       const t = { result, shown_factor: f, no_data: false } as unknown as TeamTest;
       const shown = shownTotal(t) as number;
       expect(ms(shown) % 10).toBe(0);
