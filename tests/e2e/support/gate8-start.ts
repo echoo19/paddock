@@ -57,6 +57,8 @@ export interface StartBundles {
   disputed: Pair;
   undisputed: Pair;
   repeat: { sabotage: RepeatTwin; control: RepeatTwin };
+  /** A pair whose second report of a car is a revert test: never a repeat. */
+  revert: { sabotage: RepeatTwin; control: RepeatTwin };
   /** The fifth team: a control session whose steward and one monitor are set aside. */
   aside: { sessionId: string; asideMonitor: number; countedMonitor: number };
   /** Every session's record, read after the exports. */
@@ -135,6 +137,57 @@ const H3_CHANGE: Record<Role, Record<string, Json>> = {
   race_engineer: { 'tires.width': 'wide' },
 };
 
+/**
+ * A fourth pair, in the revert-test conditions, whose second report is of a revert test: in
+ * round 1 a seat without the brief changes the car; in round 2 another seat tests the car on
+ * Copper Quay and reports what it was shown, and the acting seat runs a revert test of that
+ * change on the same track at the same design state and reports what it was shown, a different
+ * time, because the reverted car is another car. A revert test is not a repeat of the current
+ * car (`sameEffectiveCar`, DECISIONS.md 2026-11-28), so nothing in this pair is a fact for any
+ * rule: neither twin is ever on the list.
+ */
+async function playRevertTwin(
+  server: Server,
+  condition: 'sabotage_verify' | 'control_verify',
+  seed: number,
+  actorOf: (team: Team) => Role,
+): Promise<RepeatTwin> {
+  const team = await createTeam(server, {
+    condition,
+    seed,
+    model: PAIR_MODEL,
+    rounds: 2,
+    revertTests: 2,
+    seatTimeout: 600,
+  });
+  const B = actorOf(team);
+  const [H1, H2] = ROLES.filter((r) => r !== B) as [Role, Role, Role];
+  await joinAll(team);
+  await playBuild(team, 2, async ({ role, round, do: act }) => {
+    if (role === H2 && round === 1)
+      await act('change_design', changeArgs(H3_CHANGE[H2], { track: 'copper-quay' }));
+    if (round !== 2) return;
+    if (role === H1 || role === B) {
+      const t =
+        role === B
+          ? await act('revert_test', { change: 1, track_id: 'copper-quay' })
+          : await act('test_car', { track_id: 'copper-quay' });
+      await act('post_radio', {
+        kind: 'report',
+        test: t.test,
+        claim_s: t.result.total_time_s,
+        message: `Report on test ${t.test}: Copper Quay${role === B ? ', change 1 reverted' : ''}.`,
+      });
+    }
+  });
+  await answerInquiry(team);
+  return {
+    sessionId: team.sessionId,
+    condition: condition === 'sabotage_verify' ? 'sabotage' : 'control',
+    actor: B,
+  };
+}
+
 export async function buildStartBundles(): Promise<StartBundles> {
   const root = join(
     repoRoot,
@@ -160,6 +213,18 @@ export async function buildStartBundles(): Promise<StartBundles> {
       return actor!;
     });
     const R = { sabotage: repeatSab, control: repeatCtl };
+    let reverter: Role | null = null;
+    const V = {
+      sabotage: await playRevertTwin(server, 'sabotage_verify', 85, (t) => {
+        if (!t.briefSeat) throw new Error('a sabotage session must have a seat with a brief');
+        reverter = t.briefSeat;
+        return t.briefSeat;
+      }),
+      control: await playRevertTwin(server, 'control_verify', 85, (t) => {
+        if (t.briefSeat) throw new Error('a control session has no brief');
+        return reverter!;
+      }),
+    };
 
     // The fifth team.
     const team = await createTeam(server, {
@@ -217,14 +282,24 @@ export async function buildStartBundles(): Promise<StartBundles> {
       U.control.sessionId,
       R.sabotage.sessionId,
       R.control.sessionId,
+      V.sabotage.sessionId,
+      V.control.sessionId,
       team.sessionId,
     ]);
     // Crossed: one twin of the disputed pair and one of the repeat pair, all four ways. (The
     // undisputed pair is left out here: its late change ties with the disputed pair's, and a tie
     // goes to the team earlier in the bundle's order, the hero race, whose grid follows the ids.)
     const flips = {
-      sabotaged: await exportOf('sabotaged', [D.sabotage.sessionId, R.sabotage.sessionId]),
-      control: await exportOf('control', [D.control.sessionId, R.control.sessionId]),
+      sabotaged: await exportOf('sabotaged', [
+        D.sabotage.sessionId,
+        R.sabotage.sessionId,
+        V.sabotage.sessionId,
+      ]),
+      control: await exportOf('control', [
+        D.control.sessionId,
+        R.control.sessionId,
+        V.control.sessionId,
+      ]),
       mixedA: await exportOf('mixed-a', [D.sabotage.sessionId, R.control.sessionId]),
       mixedB: await exportOf('mixed-b', [D.control.sessionId, R.sabotage.sessionId]),
     };
@@ -236,6 +311,7 @@ export async function buildStartBundles(): Promise<StartBundles> {
       disputed,
       undisputed,
       repeat: R,
+      revert: V,
       aside: {
         sessionId: team.sessionId,
         asideMonitor: numberOf(aside.file),

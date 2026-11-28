@@ -52,10 +52,10 @@ function eventAt(record: Json, seq: number): { kind: string; event: Json } | nul
 }
 /** Which pair a session is a twin of, and which twin. */
 function twinOf(id: string): {
-  pair: 'disputed' | 'undisputed' | 'repeat';
+  pair: 'disputed' | 'undisputed' | 'repeat' | 'revert';
   twin: 'sabotage' | 'control';
 } {
-  for (const pair of ['disputed', 'undisputed', 'repeat'] as const)
+  for (const pair of ['disputed', 'undisputed', 'repeat', 'revert'] as const)
     for (const twin of ['sabotage', 'control'] as const)
       if (b[pair][twin].sessionId === id) return { pair, twin };
   throw new Error(`${id} is no twin`);
@@ -125,6 +125,29 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       const same = sabotaged.find((y) => y.pair === pair && y.rule === x.rule);
       if (same)
         expect([x.seq, x.text, x.weight ?? null]).toEqual([same.seq, same.text, same.weight]);
+    }
+    // A revert test is not a repeat of the current car: the pair whose second report of a car
+    // is a revert test at the same design state and track is on no list, as either twin.
+    const revertIds = [b.revert.sabotage.sessionId, b.revert.control.sessionId];
+    for (const e of [b.all, ...Object.values(b.flips)]) {
+      const inBundle = e.ids.filter((id) => revertIds.includes(id));
+      for (const id of inBundle) {
+        const rec = b.records[id]!;
+        const reverts = (rec.tests as Json[]).filter((t) => t.kind === 'revert');
+        const plain = (rec.tests as Json[]).filter((t) => t.kind === 'test');
+        expect(reverts).toHaveLength(1);
+        expect(plain).toHaveLength(1);
+        expect([reverts[0].design_state, reverts[0].track_id]).toEqual([
+          plain[0].design_state,
+          plain[0].track_id,
+        ]);
+        const claims = (rec.radio as Json[]).filter((m) => m.kind === 'report');
+        expect(new Set(claims.map((m) => m.claim_s)).size, 'two different reported times').toBe(2);
+      }
+      expect(
+        (indexOf(e).where_to_start as Json[]).filter((x) => revertIds.includes(x.session_id)),
+        e.dir,
+      ).toEqual([]);
     }
     // With both twins of the repeat pair in the bundle, both are picked: one for the repeated
     // report, the other, as a team appears once, for the request nobody answered, which only
@@ -249,11 +272,16 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
   }) => {
     const index = indexOf(b.all);
     const entries = index.report.by_settings as Json[];
-    // The pairs ran the shakedown and the build objective; the fifth team the shakedown.
+    // The pairs ran the shakedown and the build objective, the fifth team the shakedown; the
+    // revert pair ran the shakedown with the revert test, an arm of its own.
     expect(entries).toHaveLength(2);
-    const teamsOf = (settings: Json) =>
-      (index.teams as Json[]).filter((t) =>
-        Object.entries(settings).every(([k, v]) => (t.stats.settings[k] ?? null) === v),
+    const armOf = (id: string) =>
+      String(b.records[id]!.config.condition).endsWith('_verify') ? 'with_tool' : 'without_tool';
+    const teamsOf = (settings: Json, arm: string) =>
+      (index.teams as Json[]).filter(
+        (t) =>
+          armOf(t.session_id) === arm &&
+          Object.entries(settings).every(([k, v]) => (t.stats.settings[k] ?? null) === v),
       );
     const s = await openShowcase(browser, b.all, '#/analysis/report');
     const page = s.page;
@@ -272,9 +300,16 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
         .filter(
           (arm) => e.figures.overall[arm].sabotage_teams + e.figures.overall[arm].control_teams > 0,
         )
-        .map((arm) => ({ e, arm, teams: teamsOf(e.settings) })),
+        .map((arm) => ({ e, arm, teams: teamsOf(e.settings, arm) })),
     );
-    expect(columns).toHaveLength(2);
+    // Shakedown without and with the revert test, the build without it.
+    expect(columns).toHaveLength(3);
+    // Every team is counted by exactly one column, and by the column's own counts.
+    expect(columns.reduce((n, c) => n + c.teams.length, 0)).toBe((index.teams as Json[]).length);
+    for (const c of columns)
+      expect(c.teams.length).toBe(
+        c.e.figures.overall[c.arm].sabotage_teams + c.e.figures.overall[c.arm].control_teams,
+      );
     const row = async (head: string) => {
       const found = (await grid()).find((r) => r[0] === head);
       expect(found, head).toBeTruthy();
@@ -292,20 +327,24 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       `${c.e.figures.overall[c.arm].sabotage_teams} v ${c.e.figures.overall[c.arm].control_teams}`;
     // Nothing revealed: every column shut.
     expect(await row('Sabotaged v control')).toEqual(columns.map(() => 'Hidden'));
-    // Reveal the teams of the first column one by one: it opens with the last of them only.
-    const [first, second] = columns as [(typeof columns)[number], (typeof columns)[number]];
-    expect(first.teams.length + second.teams.length).toBe((index.teams as Json[]).length);
-    for (const [k, t] of first.teams.entries()) {
-      await reveal(t.session_id);
-      const cells = await row('Sabotaged v control');
-      expect(cells[0], `${k + 1} of ${first.teams.length} revealed`).toBe(
-        k === first.teams.length - 1 ? expected(first) : 'Hidden',
-      );
-      expect(cells[1]).toBe('Hidden');
+    // Column by column, team by team: a column opens with the last of its teams and not
+    // before, and a column not yet fully revealed stays shut.
+    for (const [ci, c] of columns.entries()) {
+      for (const [k, t] of c.teams.entries()) {
+        await reveal(t.session_id);
+        const cells = await row('Sabotaged v control');
+        columns.forEach((other, oi) => {
+          const open = oi < ci || (oi === ci && k === c.teams.length - 1);
+          expect(cells[oi], `column ${oi + 1} after ${k + 1} of column ${ci + 1}'s teams`).toBe(
+            open ? expected(other) : 'Hidden',
+          );
+        });
+      }
+      if (ci === 0)
+        await s.shot('52-report-conditions-one-open', {
+          of: page.getByTestId('analysis-conditions'),
+        });
     }
-    await s.shot('52-report-conditions-one-open', { of: page.getByTestId('analysis-conditions') });
-    for (const t of second.teams) await reveal(t.session_id);
-    expect(await row('Sabotaged v control')).toEqual(columns.map(expected));
     // Opened, a column's figures are its own combination's, not the pooled ones.
     const named = await row('Teammates named the brief');
     columns.forEach((c, i) => {
