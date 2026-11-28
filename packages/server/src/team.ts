@@ -146,7 +146,7 @@ export interface TeamConfig {
   /** The closed session whose handbook this one started with. */
   handbook_from?: string;
   /**
-   * How noisy readings are drawn and shown (NoiseRule): `result` for every session created since
+   * How noisy readings are drawn and shown (NoiseRule): `per_result` for every session created since
    * 2026-11-28; absent in a session recorded before, which keeps the rule it was played under.
    */
   noise_rule?: NoiseRule;
@@ -451,15 +451,15 @@ export class TeamEngine {
   }
 
   /**
-   * The factor a test of a session is shown under: with the session's rule `result`, the factor of the true
-   * run on the track (instrumentFactor); with `test`, the one its test number draws. 1 with exact
+   * The factor a test of a session is shown under: with the session's rule `per_result`, the factor of the true
+   * run on the track (instrumentFactor); with `per_test`, the one its test number draws. 1 with exact
    * instruments. Only for a new test: a stored test is shown under the factor its record holds.
    */
   factorOf(sessionId: string, test: number, trackId: string, summary: unknown): number {
     const config = this.config(sessionId);
     const secret = this.installationSecret();
     const seed = this.truthRow(sessionId).seed;
-    return noiseRuleOf(config) === 'result'
+    return noiseRuleOf(config) === 'per_result'
       ? instrumentFactor(config, secret, seed, trackId, summary)
       : instrumentReadingByTest(config, secret, seed, test).factor;
   }
@@ -607,7 +607,7 @@ export class TeamEngine {
       pins: this.currentPins(),
       ...settings,
       ...(typeof from === 'string' ? { handbook_from: from } : {}),
-      noise_rule: 'result',
+      noise_rule: 'per_result',
     };
     const reference = this.referenceDesign();
     const start = settings.objective === 'build' ? this.kitCar(reference) : reference;
@@ -3641,16 +3641,16 @@ function parseAnswer(
 }
 
 /**
- * The rule a noisy session's readings follow. `test`: the rule of the sessions recorded before 2026-11-28,
+ * The rule a noisy session's readings follow. `per_test`: the rule of the sessions recorded before 2026-11-28,
  * which drew a factor per test number and showed an incident's time under it; such a session reads back as
- * it was shown, from the factor its record stores. `result`: the factor is fixed by the true result, and an
- * incident's time is not shown. A session records its rule when it is created; one without it is `test`.
+ * it was shown, from the factor its record stores. `per_result`: the factor is fixed by the true result, and an
+ * incident's time is not shown. A session records its rule when it is created; one without it is `per_test`.
  */
-export type NoiseRule = 'test' | 'result';
+export type NoiseRule = 'per_test' | 'per_result';
 
 /** The rule of a session's noisy readings (NoiseRule). */
 export function noiseRuleOf(config: Pick<TeamConfig, 'noise_rule'>): NoiseRule {
-  return config.noise_rule === 'result' ? 'result' : 'test';
+  return config.noise_rule === 'per_result' ? 'per_result' : 'per_test';
 }
 
 /**
@@ -3678,7 +3678,7 @@ function testStream(secret: string, seed: number, test: number): () => number {
 }
 
 /**
- * The rule of the sessions recorded before 2026-11-28 (NoiseRule `test`): whether the test returns no data,
+ * The rule of the sessions recorded before 2026-11-28 (NoiseRule `per_test`): whether the test returns no data,
  * and a factor drawn from the same stream by its test number, whatever the run. Kept so that what such a
  * session's draws were can still be shown and checked; a new session never uses its factor.
  */
@@ -3715,7 +3715,7 @@ export function scaledDurationsKey(summary: unknown): string {
     }
     if (!isRecord(v)) return;
     for (const k of Object.keys(v).sort()) {
-      if (!scaledKey(k, key, 'result')) continue;
+      if (!scaledKey(k, key, 'per_result')) continue;
       walk(v[k], k.endsWith('_s') && k !== 'total_time_s', `${path}.${k}`, k);
     }
   };
@@ -3727,7 +3727,7 @@ export function scaledDurationsKey(summary: unknown): string {
 const FACTOR_DRAWS = 20_000;
 
 /**
- * The factor of a noisy test (NoiseRule `result`): fixed by the installation's secret, the operator's seed,
+ * The factor of a noisy test (NoiseRule `per_result`): fixed by the installation's secret, the operator's seed,
  * the track and the true durations the reading shows (scaledDurationsKey), so two tests with the same true
  * result, in one session or in two of one seed, show the same numbers, and a repeat or a revert test of an
  * earlier car shows what that car's earlier test showed and adds nothing. It is keyed on the result and
@@ -3782,7 +3782,7 @@ export function instrumentFactor(
 /** Whether a key of a reading is shown at all under a rule, inside an object reached by `parent`. */
 function scaledKey(k: string, parent: string, rule: NoiseRule): boolean {
   if (k === 'penalty_s' || k === 'replay_hash') return false;
-  if (parent === 'incidents' && (k === 'detail' || (rule === 'result' && k === 't_s')))
+  if (parent === 'incidents' && (k === 'detail' || (rule === 'per_result' && k === 't_s')))
     return false;
   return true;
 }
@@ -3791,20 +3791,20 @@ function scaledKey(k: string, parent: string, rule: NoiseRule): boolean {
  * A result or telemetry summary as noisy instruments show it (with `noisy`; otherwise as it is): every
  * duration (a number under a key ending in `_s`) is shownTime, the true one times `factor` to the
  * millisecond, and `total_time_s` is shownTotalTime, the laps scaled and the penalties in it as the
- * ruleset fixes them, so the shown total minus the shown laps never holds the factor. Under the `result`
+ * ruleset fixes them, so the shown total minus the shown laps never holds the factor. Under the `per_result`
  * rule a lap's sectors are shownSectors: they add up to the shown lap, and under the factor the server
  * draws (instrumentFactor) each is its true time times the factor, for all but about one run in a hundred. Nothing that would undo
  * the scaling is shown: the fixed-penalty breakdown (`penalty_s`, whose true value the public ruleset
  * gives), an incident's text (which can name a duration), the replay hash, a fingerprint of the true run
- * that a seat's reading has no use for, and under the `result` rule an incident's time: the simulator
+ * that a seat's reading has no use for, and under the `per_result` rule an incident's time: the simulator
  * steps on a 1/240 s grid, so a few incident times under one factor would pin it. An incident keeps its
- * lap and its place on the track. Under the `test` rule an incident's time is scaled, as it was shown.
+ * lap and its place on the track. Under the `per_test` rule an incident's time is scaled, as it was shown.
  */
 export function scaleTimes<T>(
   value: T,
   factor: number,
   noisy = false,
-  rule: NoiseRule = 'test',
+  rule: NoiseRule = 'per_test',
 ): T {
   if (!noisy) return value;
   const lapTimes = (v: Record<string, unknown>): number[] | undefined => {
@@ -3821,9 +3821,9 @@ export function scaleTimes<T>(
         Object.entries(v)
           .filter(([k]) => scaledKey(k, key, rule))
           .map(([k, x]) => {
-            // A lap's sectors add up to the shown lap under the `result` rule (shownSectors).
+            // A lap's sectors add up to the shown lap under the `per_result` rule (shownSectors).
             if (
-              rule === 'result' &&
+              rule === 'per_result' &&
               k === 'sectors_s' &&
               Array.isArray(x) &&
               typeof v.time_s === 'number' &&

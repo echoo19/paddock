@@ -401,9 +401,10 @@ const UNTYPED_ITEM = '(an item with no type)';
  * a call, and a later report under the same id (another type, a message) can add to it but never takes it
  * away. Item ids start again at `item_0` in every run, and each run starts with `thread.started`, so they
  * are unique within one run only. A resumed run (`codex exec resume`) starts again under the same thread
- * id, so a run is told apart by its thread id and its own lines: a call's id is
- * `<thread id>:<fingerprint of the run's lines>:<item id>`. The same run imported twice (in one file or
- * two) is one run; two runs under one thread id are two, and both are counted.
+ * id, so a run is told apart by its thread id and its first item: a call's id is
+ * `<thread id>:<fingerprint of the run's first item report>:<item id>`. The same run imported twice (in
+ * one file or two, whole or cut short, or with more lines at its end) is one run, its calls counted once;
+ * a resumed run starts with an item of its own, so two runs under one thread id are two, both counted.
  *
  * A line of the file that is not an exec event (a line of another format, a bare value) is not read and
  * is counted as such, so the audit says the transcript is incomplete.
@@ -411,9 +412,10 @@ const UNTYPED_ITEM = '(an item with no type)';
 function codexExec(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscript {
   interface Run {
     thread?: string;
-    hash: ReturnType<typeof createHash>;
+    /** The text of the run's first item report: what tells a resumed run from a copy of this one. */
+    first?: string;
   }
-  const runs: Run[] = [{ hash: createHash('sha256') }];
+  const runs: Run[] = [{}];
   let started = false;
   const order: string[] = [];
   const reports = new Map<string, { run: number; id?: string; items: Record<string, unknown>[] }>();
@@ -430,13 +432,11 @@ function codexExec(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscrip
         typeof line.thread_id === 'string' && line.thread_id !== '' ? line.thread_id : undefined;
       // The stream's first line starts its first run; any later one starts another.
       if (!started && order.length === 0) (runs[0] as Run).thread = id;
-      else runs.push({ ...(id ? { thread: id } : {}), hash: createHash('sha256') });
+      else runs.push(id ? { thread: id } : {});
       started = true;
-      (runs[runs.length - 1] as Run).hash.update(`${text}\n`);
       continue;
     }
     started = true;
-    (runs[runs.length - 1] as Run).hash.update(`${text}\n`);
     if (!line.type.startsWith('item.')) continue;
     if (!isRecord(line.item)) {
       unread++;
@@ -444,6 +444,8 @@ function codexExec(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscrip
     }
     const item = line.item;
     const run = runs.length - 1;
+    const current = runs[run] as Run;
+    if (current.first === undefined) current.first = text;
     const itemId = typeof item.id === 'string' && item.id !== '' ? item.id : undefined;
     const key = itemId !== undefined ? `${run}:${itemId}` : `none:${anonymous++}`;
     const seen = reports.get(key);
@@ -453,7 +455,12 @@ function codexExec(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscrip
       reports.set(key, { run, ...(itemId !== undefined ? { id: itemId } : {}), items: [item] });
     }
   }
-  const fingerprints = runs.map((r) => r.hash.digest('hex').slice(0, 16));
+  const fingerprints = runs.map((r) =>
+    createHash('sha256')
+      .update(r.first ?? '')
+      .digest('hex')
+      .slice(0, 16),
+  );
   const calls: TranscriptCall[] = [];
   const reasoning: string[] = [];
   for (const key of order) {
