@@ -713,8 +713,7 @@ describe('a race between teams, the showcase, and the live view', () => {
     expect(index.demonstration).toBe(false);
     // Every row carries the analysis numbers, computed from its record.
     const sessionOf = (id: string): TeamSession =>
-      (bundle.files.find((f) => f.key === `team/${id}`)?.value as ShowcaseTeam)
-        .session as TeamSession;
+      (bundle.files.find((f) => f.key === `team/${id}`)?.value as ShowcaseTeam).session;
     const bundled = index.teams.map((row) => sessionOf(row.session_id));
     for (const [i, row] of index.teams.entries())
       expect(row.stats).toEqual(teamStats(bundled[i] as TeamSession, bundled));

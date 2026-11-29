@@ -53,7 +53,7 @@ export function effectiveCar(
   if (t.kind === 'revert' && t.reverted_change !== undefined && t.reverted_change !== null) {
     const c = src.changes.find((x) => x.change === t.reverted_change);
     if (!c) return `state ${t.design_state} less ${t.reverted_change}`;
-    return canonicalJson(withValues(design, c.before as Record<string, unknown>));
+    return canonicalJson(withValues(design, c.before));
   }
   return canonicalJson(design);
 }

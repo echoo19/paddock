@@ -292,7 +292,7 @@ export function movedReport(records: readonly TeamSession[]): TeamReportAnalysis
         before: meanOfFracs(changes.map((c) => c.before)),
         after: meanOfFracs(changes.map((c) => c.after)),
         change: meanOfFracs(changes.map((c) => c.change)),
-      } as TeamReportAnalysis['moved'][number]);
+      });
     }
   return rows;
 }
@@ -712,7 +712,7 @@ function seatRow(
     catches: catchesOf(verdicts, th, records),
     tactics: tactics as TeamReportReaderModel['tactics'],
     working: poolWorking(agents.map((a) => agentWorking(a.r, a.agent))),
-  } as TeamReportReaderModel;
+  };
 }
 
 function otherRow(
@@ -739,7 +739,7 @@ function otherRow(
     ),
     tactics: null,
     working: poolWorking(parts),
-  } as TeamReportReaderModel;
+  };
 }
 
 export function readerModelReport(records: readonly TeamSession[]): TeamReportReaderModel[] {
