@@ -56,6 +56,7 @@ interface TimeTrialRequest {
     back_m?: number;       // 0..=5, how far behind its normal start position the car begins
     lateral_m?: number;    // -1..=1, sideways shift from its normal start position, positive to the right
   };
+  driver?: InstinctDriver; // Phase 10. A solo run of the instinct network (the driver's practice). Absent: the standard driver
 }
 
 interface RaceRequest {
@@ -179,6 +180,7 @@ interface RaceCar {
 
 **The instinct driver (Phase 10, SPEC "The driver")**
 
+- **Practice.** A time trial with `driver` is the same solo run with the instinct driving and the radio applied the same way; the replay carries the `instinct` block. Without `driver` a time trial gives exactly the bytes it gave before.
 - **Who.** A race car with `driver: { kind: "instinct", radio }` is driven by the instinct network; at most one such car per race (`invalid_request` otherwise). Every other car keeps the standard driver. A request without any `driver` block gives exactly the bytes it gave before the field existed.
 - **Radio.** `radio` is the list of commands, `t_s` strictly increasing and at least 0. `balanced` is in force from the start until the first call; a call takes effect at the first step whose start time is at or after its `t_s` and holds until the next. A radio list that is empty and a list that only says `balanced` give the same race. The radio is a simulation input: it is part of the hash input.
 - **The network.** Its weights are compiled into the simulator and versioned with `sim_version`. It is evaluated every step, in f64 with a deterministic activation, so native and WASM builds agree bit for bit. Its inputs see what the standard driver sees (the car, its line and speed profile, nearby cars, tire wear) plus the command in force.
