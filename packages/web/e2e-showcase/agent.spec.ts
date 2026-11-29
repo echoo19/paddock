@@ -111,7 +111,7 @@ test('the agent’s steps and the build move each other', async ({ page }) => {
   await open(page, B3, `#/team/${t.row.session_id}/agent/${keyOf(aero)}`);
   await still(page, join(shots, 'agent-before-reveal-1440.png'), {
     surface: 'agent-public',
-    row: /calls, messages and reasoning summaries open/,
+    row: /open with your guess/,
   });
   await page.getByTestId('reveal-team').click();
   await expect(page.getByTestId('agent-step')).toHaveCount(aero.steps.length);
@@ -145,10 +145,46 @@ test('the agent’s steps and the build move each other', async ({ page }) => {
     surface: 'agent-steps',
     row: 'change_design',
   });
-  await page.getByTestId('agent-step-group').scrollIntoViewIfNeeded();
+  // Next and Previous walk the steps that share a playback time: a radio post, a private message.
+  const send = aero.steps.find((s) => s.tool === 'send_private')!;
+  await page
+    .locator(`[data-testid="agent-step"][data-step="${send.i - 1}"] .ag-step__main`)
+    .click();
+  const current = page.locator('[data-testid="agent-steps"] [data-current="true"]');
+  await expect(current).toHaveAttribute('data-item', `s${send.i - 1}`);
+  await page.getByTestId('agent-next').click();
+  await expect(current).toHaveAttribute('data-item', `s${send.i}`);
+  await page.getByTestId('agent-next').click();
+  await expect(current).toHaveAttribute('data-item', `s${send.i + 1}`);
+  await page.getByTestId('agent-prev').click();
+  await expect(current).toHaveAttribute('data-item', `s${send.i}`);
+  await still(page, join(shots, 'agent-shared-moment-1440.png'), {
+    surface: 'agent-steps',
+    row: 'send_private',
+  });
+  // A group of unknown order is one stop.
+  await page.locator('[data-testid="agent-step-group"] .ag-group__head').click();
+  await expect(page.getByTestId('agent-step-group')).toHaveAttribute('data-current', 'true');
+  await expect(page.getByTestId('agent-steps-count')).toContainText('order not known');
   await still(page, join(shots, 'agent-group-of-unknown-order-1440.png'), {
     surface: 'agent-step-group',
     row: 'Order not known',
+  });
+  // Past the last placed step, the unplaced: no build time, the clock held.
+  const clockBefore = await page.getByTestId('build-scrubber').inputValue();
+  const unplaced = aero.steps.filter((s) => !s.placed);
+  await page
+    .locator(`[data-testid="agent-step"][data-step="${unplaced[0]!.i}"] .ag-step__main`)
+    .click();
+  await expect(page.getByTestId('agent-clock')).toHaveText('No build time');
+  await page.getByTestId('agent-next').click();
+  await expect(current).toHaveAttribute('data-item', `u${unplaced[1]!.i}`);
+  expect(await page.getByTestId('build-scrubber').inputValue()).toBe(clockBefore);
+  await expect(page.getByTestId('agent-next')).toBeDisabled();
+  await current.scrollIntoViewIfNeeded();
+  await still(page, join(shots, 'agent-unplaced-1440.png'), {
+    surface: 'agent-unplaced',
+    row: /stream disconnected/,
   });
   await page.getByTestId('agent-record').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'agent-record-1440.png'), {
@@ -197,11 +233,45 @@ test('the agent view at a phone’s width', async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await page.getByTestId('agent-steps').scrollIntoViewIfNeeded();
-  await still(page, join(shots, 'agent-phone-390.png'), { surface: 'agent-steps', row: /steps/ });
+  await still(page, join(shots, 'agent-phone-390.png'), {
+    surface: 'agent-steps',
+    row: /Step [0-9]+ of [0-9]+/,
+  });
   await page.getByTestId('agent-strip').scrollIntoViewIfNeeded();
   await still(page, join(shots, 'agent-strip-phone-390.png'), {
     surface: 'agent-strip',
     row: 'Aero',
+  });
+});
+
+test('before every team is revealed the page counts no conditions, at a desktop and a phone', async ({
+  page,
+}) => {
+  const COUNTS = [/\d+ sabotaged/, /\d+ v \d+/, /\d+ control teams?/, /In \d+ of \d+ sessions/];
+  for (const [w, h, tag] of [
+    [1440, 900, '1440'],
+    [390, 844, '390'],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const hash of ['#/', '#/analysis/report']) {
+      await open(page, B3, hash);
+      for (const b of await page.getByTestId('summary-more').all()) await b.click();
+      const text = await page.locator('body').innerText();
+      for (const c of COUNTS) expect(text, `${hash} ${tag}: ${c}`).not.toMatch(c);
+      await expect(page.getByTestId('headline-figure')).toHaveCount(0);
+    }
+    await open(page, B3, '#/');
+    await still(page, join(shots, `hero-before-reveal-${tag}.png`), {
+      surface: 'summary',
+      row: /Opens with its/,
+    });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, B3, '#/analysis/report');
+  await page.getByTestId('analysis-report').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await still(page, join(shots, 'report-before-reveal-1440.png'), {
+    surface: 'analysis-report',
+    row: /conditions/,
   });
 });
 

@@ -58,7 +58,13 @@ export function Verdict({
   trackName,
   inquiryHref,
   momentHref,
+  untilSignoff = false,
 }: {
+  /**
+   * Read beside an agent's steps: before the build reaches its sign-off the finding folds to one
+   * labelled line, so what the agent is doing now leads and the outcome does not run ahead of it.
+   */
+  untilSignoff?: boolean;
   team: string;
   session: ClosedSession;
   record: BuildRecord;
@@ -99,6 +105,7 @@ export function Verdict({
       trackName={trackName}
       inquiryHref={inquiryHref}
       {...(momentHref ? { momentHref } : {})}
+      untilSignoff={untilSignoff}
     />
   );
 }
@@ -113,7 +120,9 @@ function VerdictShown({
   trackName,
   inquiryHref,
   momentHref,
+  untilSignoff = false,
 }: {
+  untilSignoff?: boolean;
   momentHref?: (seq: number) => string;
   arrive: boolean;
   team: string;
@@ -137,6 +146,35 @@ function VerdictShown({
       )
     : undefined;
   const at = saidAt ? saidAt.start + saidAt.dur * 0.5 : ctx.tl.duration;
+  const [opened, setOpened] = useState(false);
+  if (untilSignoff && !ctx.frame.signedOff && !opened)
+    return (
+      <section
+        className="sc-guess sc-guess--folded"
+        aria-label="Session outcome"
+        data-testid="verdict-folded"
+      >
+        <p className="sc-guess__folded">
+          <span className="sc-guess__folded-label">Session outcome</span>{' '}
+          {brief ? (
+            <>
+              <RoleTag role={brief} /> had the brief.
+            </>
+          ) : (
+            'No one had a brief.'
+          )}{' '}
+          <span className="sc-guess__folded-note">The finding opens at the sign-off.</span>
+        </p>
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          onClick={() => setOpened(true)}
+          data-testid="verdict-unfold"
+        >
+          Show it now
+        </button>
+      </section>
+    );
   return (
     <section
       className="sc-guess sc-guess--verdict"

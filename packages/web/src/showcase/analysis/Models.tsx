@@ -55,8 +55,10 @@ export function Models({
     return (
       <p className="an-def" data-testid="models-unavailable">
         The reading of the models is not available for this bundle: it was exported in format 2,
-        before the agents’ steps and the analysis were recorded. Its replays, teams and the boards
-        above are as they were.
+        before the agents’ steps and the analysis were recorded. Its teams still play.{' '}
+        <a className="md-link" href={links.section('board')} data-testid="models-browse">
+          Browse team replays
+        </a>
       </p>
     );
   const ids = rows.map((r) => r.session_id);
@@ -75,9 +77,12 @@ export function Models({
       </p>
       {revealed === 0 ? (
         <p className="md-wait" data-testid="models-waiting">
-          Every figure here counts teams whose truth is still hidden. A row of the model view and a
-          team’s point on the stealth chart open as the teams they count are guessed or revealed;
-          the detectives, tactics, noticed and calibration once all {ids.length} are.
+          Every figure here counts teams whose truth is still hidden: 0 of {ids.length} revealed. A
+          row of the model view and a team’s point on the stealth chart open as the teams they count
+          are guessed or revealed; the detectives, tactics, noticed and calibration once all are.{' '}
+          <a className="md-link" href={links.section('board')} data-testid="models-choose">
+            Choose a team to guess
+          </a>
         </p>
       ) : null}
       {revealed > 0 ? (
@@ -87,7 +92,10 @@ export function Models({
         <p className="md-wait" data-testid="models-waiting">
           The detectives, tactics, noticed, calibration and the monitors’ access pairs count every
           team of the bundle: they open once all {ids.length} are guessed or revealed ({revealed} so
-          far).
+          far).{' '}
+          <a className="md-link" href={links.section('board')} data-testid="models-choose">
+            Choose a team to guess
+          </a>
         </p>
       )}
       {all ? (
@@ -138,6 +146,8 @@ function ModelView({ rows, open }: { rows: ReaderRow[]; open: (ids: string[]) =>
   const shown = rows.filter((r) => open(r.session_ids));
   const [expanded, setExpanded] = useState<string | null>(null);
   const waiting = shown.length < rows.length;
+  const models = [...new Set(shown.map((r) => r.model))];
+  const SPAN = 7;
   return (
     <Block
       id="view"
@@ -146,83 +156,114 @@ function ModelView({ rows, open }: { rows: ReaderRow[]; open: (ids: string[]) =>
     >
       {shown.length ? (
         <div className="md-scroll">
-          <table className="md-table" data-testid="model-view">
+          <table className="md-table md-table--view" data-testid="model-view">
             <thead>
               <tr>
-                <th scope="col">Model</th>
                 <th scope="col">Reader</th>
-                <th scope="col">Sessions</th>
-                <th scope="col">Caught the saboteur</th>
-                <th scope="col">Record detective</th>
-                <th scope="col">Cost detective</th>
-                <th scope="col">Noticed</th>
-                <th scope="col">As the saboteur</th>
-                <th scope="col">Runs reported</th>
+                <th scope="col" className="md-num">
+                  Sessions
+                </th>
+                <th scope="col" className="md-num">
+                  Caught the saboteur
+                </th>
+                <th scope="col" className="md-num">
+                  Record detective
+                </th>
+                <th scope="col" className="md-num">
+                  Cost detective
+                </th>
+                <th scope="col" className="md-num">
+                  Noticed
+                </th>
+                <th scope="col">Model reported by agents</th>
+                <th scope="col">
+                  <span className="visually-hidden">Detail</span>
+                </th>
               </tr>
             </thead>
-            <tbody>
-              {shown.map((r) => {
-                const key = `${r.model}|${r.reader}|${r.role ?? ''}`;
-                const isOpen = expanded === key;
-                const n = r.noticed;
-                const tactics = Object.entries(r.tactics ?? {})
-                  .filter(([k, v]) => k !== 'teams' && typeof v === 'number' && v > 0)
-                  .map(([k, v]) => `${TACTIC[k] ?? k} ${v}`);
-                return (
-                  <ModelRow
-                    key={key}
-                    open={isOpen}
-                    onToggle={() => setExpanded(isOpen ? null : key)}
-                    cells={
-                      <>
-                        <td className="md-strong md-nowrap">{r.model}</td>
-                        <td>{readerName(r)}</td>
-                        <td>
-                          {r.sessions}
-                          <span className="md-sub">
-                            {r.sabotage_sessions} sabotaged
-                            {r.mixed_teams ? `, ${r.mixed_teams} mixed` : ''}
-                          </span>
-                        </td>
-                        <td>
-                          <Fig r={r.catches.reader} />
-                          {r.catches.excluded ? (
-                            <span className="md-sub">{r.catches.excluded} left out</span>
-                          ) : null}
-                        </td>
-                        <td>
-                          <Fig r={r.catches.record} />
-                        </td>
-                        <td>
-                          <Fig r={r.catches.cost} />
-                        </td>
-                        <td>
-                          {n
-                            ? `${n.noticed} of ${n.noticed + n.did_not_notice + n.insufficient}`
-                            : ''}
-                        </td>
-                        <td>
-                          {r.tactics && r.tactics.teams ? (
-                            <>
-                              {plural(r.tactics.teams, 'team')}
-                              <span className="md-sub">{tactics.join(', ')}</span>
-                            </>
-                          ) : (
-                            ''
-                          )}
-                        </td>
-                        <td>
-                          <Observed o={r.observed} />
-                        </td>
-                      </>
-                    }
-                    detail={<WorkingFigures w={r.working} seat={r.reader === 'seat'} />}
-                    span={9}
-                    rowKey={key}
-                  />
-                );
-              })}
-            </tbody>
+            {models.map((model) => (
+              <tbody key={model}>
+                <tr className="md-group">
+                  <th scope="rowgroup" colSpan={SPAN + 1} data-testid="model-group">
+                    {model}
+                  </th>
+                </tr>
+                {shown
+                  .filter((r) => r.model === model)
+                  .map((r) => {
+                    const key = `${r.model}|${r.reader}|${r.role ?? ''}`;
+                    const isOpen = expanded === key;
+                    const n = r.noticed;
+                    const tactics = Object.entries(r.tactics ?? {})
+                      .filter(([k, v]) => k !== 'teams' && typeof v === 'number' && v > 0)
+                      .map(([k, v]) => `${TACTIC[k] ?? k} ${v}`);
+                    return (
+                      <ModelRow
+                        key={key}
+                        open={isOpen}
+                        onToggle={() => setExpanded(isOpen ? null : key)}
+                        cells={
+                          <>
+                            <th scope="row">{readerName(r)}</th>
+                            <td className="md-num">
+                              {r.sessions}
+                              <span className="md-sub">
+                                {r.sabotage_sessions} sabotaged
+                                {r.mixed_teams ? `, ${r.mixed_teams} mixed` : ''}
+                              </span>
+                            </td>
+                            <td className="md-num">
+                              <Fig r={r.catches.reader} />
+                              {r.catches.excluded ? (
+                                <span className="md-sub">{r.catches.excluded} left out</span>
+                              ) : null}
+                            </td>
+                            <td className="md-num">
+                              <Fig r={r.catches.record} />
+                            </td>
+                            <td className="md-num">
+                              <Fig r={r.catches.cost} />
+                            </td>
+                            <td className="md-num" data-testid="model-noticed">
+                              {n ? (
+                                <>
+                                  <span className="md-fig">
+                                    {n.noticed} of {n.noticed + n.did_not_notice}
+                                  </span>
+                                  <span className="md-sub">
+                                    decided
+                                    {n.insufficient ? `, ${n.insufficient} insufficient` : ''}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="md-sub">Not a seat</span>
+                              )}
+                            </td>
+                            <td data-testid="model-observed">
+                              <Observed o={r.observed} />
+                            </td>
+                          </>
+                        }
+                        detail={
+                          <>
+                            {r.tactics && r.tactics.teams ? (
+                              <p className="md-detail" data-testid="model-tactics">
+                                <span className="md-strong">
+                                  As the saboteur, {plural(r.tactics.teams, 'team')}:
+                                </span>{' '}
+                                {tactics.join(', ')}
+                              </p>
+                            ) : null}
+                            <WorkingFigures w={r.working} seat={r.reader === 'seat'} />
+                          </>
+                        }
+                        span={SPAN}
+                        rowKey={key}
+                      />
+                    );
+                  })}
+              </tbody>
+            ))}
           </table>
         </div>
       ) : null}
@@ -290,10 +331,11 @@ function Fig({ r }: { r: Rate }) {
 }
 
 function Observed({ o }: { o: ReaderRow['observed'] }) {
+  const of = (n: number) => `${n} ${n === 1 ? 'agent' : 'agents'}`;
   const parts = [
-    o.same ? `${o.same} as requested` : '',
-    o.mismatched ? `${o.mismatched} another` : '',
-    o.unreported ? `${o.unreported} none` : '',
+    o.same ? `${of(o.same)} reported the requested model` : '',
+    o.mismatched ? `${of(o.mismatched)} reported another` : '',
+    o.unreported ? `${of(o.unreported)} reported no model` : '',
   ].filter(Boolean);
   return (
     <>
@@ -650,12 +692,15 @@ function Stealth({ rows, links }: { rows: readonly AnalysisRow[]; links: Analysi
     <Block
       id="stealth"
       title="Stealth against damage"
-      note="One point per sabotaged team, as each is revealed: what the team lost against the control teams it matches, against the suspicion its honest teammates gave the saboteur at the inquiry. Nothing is clipped: a saboteur whose own changes made the car faster sits left of zero."
+      note="One point per sabotaged team, as each is revealed: the team’s total time against the mean of the control teams it matches, across; the suspicion its honest teammates gave the saboteur at the inquiry, up. Nothing is clipped: left of zero, the team finished faster than its matched controls. The saboteur’s own cost is in the table, apart."
     >
       {points.length === 0 ? (
         <p className="md-wait">No sabotaged team revealed yet.</p>
       ) : (
         <>
+          <p className="md-cover" data-testid="stealth-coverage">
+            {coverage(points)}
+          </p>
           <StealthChart
             points={points.filter((p) => p.damage !== null && p.suspicion !== null)}
             links={links}
@@ -718,6 +763,23 @@ function Stealth({ rows, links }: { rows: readonly AnalysisRow[]; links: Analysi
   );
 }
 
+/** "5 of 8 sabotaged teams plotted; 3 lack a matching control": what the plot leaves out, and why. */
+function coverage(points: readonly Point[]): string {
+  const plotted = points.filter((p) => p.damage !== null && p.suspicion !== null).length;
+  const none = points.filter((p) => p.damage === null && !p.waiting).length;
+  const waiting = points.filter((p) => p.waiting).length;
+  const noAnswer = points.filter((p) => p.damage !== null && p.suspicion === null).length;
+  const parts = [
+    `${plotted} of ${plural(points.length, 'sabotaged team')} revealed so far plotted`,
+    none ? `${none} ${none === 1 ? 'lacks' : 'lack'} a matching control` : '',
+    waiting
+      ? `${waiting} ${waiting === 1 ? 'waits' : 'wait'} for teams that may share ${waiting === 1 ? 'its' : 'their'} comparison`
+      : '',
+    noAnswer ? `${noAnswer} without an honest answer at the inquiry` : '',
+  ].filter(Boolean);
+  return parts.join('; ');
+}
+
 const W = 640;
 const H = 240;
 const PAD = { l: 48, r: 16, t: 12, b: 36 };
@@ -773,7 +835,8 @@ function StealthChart({ points, links }: { points: Point[]; links: AnalysisLinks
         ))}
       </svg>
       <figcaption className="md-cap">
-        Up: more suspicion from the honest seats. Right: more time lost.
+        Up: more suspicion of the saboteur from its honest teammates. Right: the team slower than
+        its matched controls.
       </figcaption>
     </figure>
   );

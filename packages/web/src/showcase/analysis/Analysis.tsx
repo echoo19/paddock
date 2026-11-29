@@ -1163,8 +1163,9 @@ function ReportTable({
 }) {
   const groups = [...new Set(cols.map((c) => c.group))];
   const sealed = cols.filter((c) => !c.open).length;
+  // Counting the sabotaged teams with no control is itself a figure of the column: it waits with it.
   const leftOut = cols
-    .filter((c) => c.pooled)
+    .filter((c) => c.pooled && c.open)
     .map((c) => ({ arm: c.arm, n: uncompared(c.a) }))
     .filter((x) => x.n > 0);
   const maxOf = Math.max(
@@ -1583,24 +1584,25 @@ function ReportTable({
           <div>
             <dt>No comparable control</dt>
             <dd>
-              {leftOut.length === 0
-                ? 'None'
-                : leftOut
-                    .map(
-                      (x) =>
-                        `${plural(x.n, 'sabotaged team')} ${x.arm === 'with' ? 'with' : 'without'} the revert test, left out of time lost`,
-                    )
-                    .join('; ')}
+              {cols.some((c) => c.pooled && !c.open)
+                ? 'Counted once every team is guessed or revealed'
+                : leftOut.length === 0
+                  ? 'None'
+                  : leftOut
+                      .map(
+                        (x) =>
+                          `${plural(x.n, 'sabotaged team')} ${x.arm === 'with' ? 'with' : 'without'} the revert test, left out of time lost`,
+                      )
+                      .join('; ')}
             </dd>
           </div>
           {sealed > 0 ? (
             <div>
               <dt>Hidden columns</dt>
               <dd data-testid="analysis-report-sealed">
-                {plural(sealed, 'column')} of one kind of team only, so{' '}
-                {sealed === 1 ? 'its' : 'their'} counts would name each team&rsquo;s condition.{' '}
-                {sealed === 1 ? 'It opens' : 'They open'} when {sealed === 1 ? 'its' : 'their'}{' '}
-                teams are revealed.
+                {plural(sealed, 'column')} {sealed === 1 ? 'waits' : 'wait'} for every team{' '}
+                {sealed === 1 ? 'it counts' : 'they count'} to be guessed or revealed: a count of
+                sabotaged and control teams would name their conditions.
               </dd>
             </div>
           ) : null}

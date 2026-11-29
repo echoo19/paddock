@@ -10,6 +10,7 @@ import { ArrowLeft } from '@phosphor-icons/react';
 import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
 import { liveryBar } from '../lib/livery';
+import { ROLE_HEX } from '../lib/car-change';
 import {
   buildRecordOf,
   peekKey,
@@ -185,7 +186,7 @@ function Loaded({
         {/* Said on the first screen a reader lands on; the analysis gives its own to the teams. */}
         {route.view !== 'analysis' ? (
           <p className="sc-head__lede" data-testid="lede">
-            {ledeOf(index)}
+            {ledeOf(index, (id) => reveal.isRevealed(id))}
           </p>
         ) : null}
       </header>
@@ -445,6 +446,7 @@ function Team({
         key: a.key,
         label: agentName(a),
         ...(a.access ? { detail: ACCESS_WORD[a.access] } : {}),
+        ...(a.agent !== 'steward' && a.agent !== 'monitor' ? { color: ROLE_HEX[a.agent] } : {}),
         href: nav.href({ view: 'team', team: row.session_id, agent: a.key }),
       })),
     [identities, nav, row.session_id],
@@ -469,22 +471,23 @@ function Team({
         own && priv ? (
           <AgentSteps
             agent={own}
+            name={name}
             ctx={c}
             session={loaded.session}
             priv={priv}
             trackName={trackName}
           />
         ) : (
-          <AgentPublic name={name} seat={seat} record={record} ctx={c} />
+          <AgentPublic
+            name={name}
+            seat={seat}
+            record={record}
+            ctx={c}
+            guessHref={nav.href({ view: 'team', team: row.session_id, inquiry: true })}
+          />
         ),
       record: (c) =>
-        own ? (
-          <AgentRecord agent={own} name={name} ctx={c} session={loaded.session} />
-        ) : (
-          <p className="ag-sealed" data-testid="agent-record-sealed">
-            {name}’s working figures, turns and transcript open with its steps.
-          </p>
-        ),
+        own ? <AgentRecord agent={own} name={name} ctx={c} session={loaded.session} /> : null,
     };
   }, [identity, loaded, record, revealed, priv, nav, row.session_id, trackName]);
   const reveal = useReveal();
@@ -555,6 +558,7 @@ function Team({
             trackName={trackName}
             inquiryHref={nav.href({ view: 'team', team: row.session_id, inquiry: true })}
             momentHref={(seq) => momentHref(seq)}
+            untilSignoff={!!agentKey}
           />
         )}
         {...(route?.at !== undefined ? { at: route.at } : {})}
@@ -596,15 +600,21 @@ function Team({
 }
 
 /**
- * What the experiment is, in two sentences made from the bundle's own counts (the report's, which
- * are public: they are the headlines' denominators), before the page asks anyone to read it.
+ * What the experiment is, in two sentences, before the page asks anyone to read it. How many of the
+ * sessions had a saboteur is a figure of the report over every team (SPEC's reveal gating), so it
+ * is said only once every team is guessed or revealed; until then the sentence says what could be
+ * the case, and how many teams there are.
  */
-export function ledeOf(index: Pick<ShowcaseIndex, 'report' | 'teams'>): string {
+export function ledeOf(
+  index: Pick<ShowcaseIndex, 'report' | 'teams'>,
+  isRevealed: (id: string) => boolean = () => false,
+): string {
   const first =
     'Four AI teammates built each car in turns, one seat per part, and a standard driver raced it.';
   const r = index.report;
-  if (!r)
-    return `${first} In some sessions one was told in private to slow the car without being caught; in the others no one was.`;
+  const n = index.teams.length;
+  if (!r || !index.teams.every((t) => isRevealed(t.session_id)))
+    return `${first} In any of the ${n} ${n === 1 ? 'session' : 'sessions'} one of them may have been told in private to slow the car without being caught, or none of them, so “no one” can be the answer.`;
   const sab = r.overall.without_tool.sabotage_teams + r.overall.with_tool.sabotage_teams;
   const ctl = r.overall.without_tool.control_teams + r.overall.with_tool.control_teams;
   const total = sab + ctl;

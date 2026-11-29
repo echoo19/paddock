@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { narrowIndex, type ShowcaseIndex } from '../src/showcase/data';
 import { Analysis, type AnalysisLinks } from '../src/showcase/analysis/Analysis';
@@ -435,6 +436,9 @@ describe('the summary names a compared model only once its teams are revealed', 
 
   it('says in reading type, where the two time-lost figures are, when they come from different models', () => {
     const view = strip();
+    // Which models the columns compared depends on which teams were sabotaged: said once all are revealed.
+    expect(view.queryByTestId('headline-note')).toBeNull();
+    act(() => view.reveal().setAll(true));
     const models = (key: 'with_tool' | 'without_tool') =>
       index.report.by_model
         .filter((m) => m[key].time_lost.compared_sabotage_teams > 0)
@@ -452,11 +456,28 @@ describe('the summary names a compared model only once its teams are revealed', 
       expect(c.textContent).not.toMatch(/model differs/);
   });
 
-  it('gives only the counts before any reveal', () => {
+  it('before any reveal says how many teams each headline counts, and nothing of their conditions', () => {
     const view = strip();
     const counts = view.getAllByTestId('headline-count').map((e) => e.textContent ?? '');
-    expect(counts.join(' ')).toMatch(/sabotaged v \d+ control/);
+    for (const c of counts) expect(c).toMatch(/^Opens with its \d+ teams?, 0 revealed$/);
+    expect(view.queryAllByTestId('headline-figure')).toHaveLength(0);
+    expect(view.container.textContent).not.toMatch(/sabotaged|control team|\d+ of \d+/);
     for (const m of models) expect(view.container.textContent).not.toContain(m);
+  });
+
+  it('a headline of one arm opens only with every team of that arm, the last one too', () => {
+    const view = strip();
+    const arm = rows.filter((r) => armOf(r.stats) === 'without');
+    for (const t of arm.slice(0, -1)) act(() => view.reveal().show(t.session_id));
+    const card = () =>
+      view.container.querySelector('[data-testid="headline"][data-id="detection_rate"]')!;
+    const without = () => within(card() as HTMLElement).getByTestId('headline-without');
+    expect(without().getAttribute('data-sealed')).toBe('true');
+    expect(without().textContent).not.toMatch(/\d+ of \d+/);
+    act(() => view.reveal().show(arm.at(-1)!.session_id));
+    expect(without().getAttribute('data-sealed')).toBeNull();
+    const h = index.headlines.find((x) => x.id === 'detection_rate')!;
+    expect(without().textContent).toContain(`${h.hits} of ${h.of}`);
   });
 
   it('names the model of an arm once every team it compares is revealed, and not before', () => {
@@ -468,12 +489,17 @@ describe('the summary names a compared model only once its teams are revealed', 
     );
     expect(compared).toHaveLength(1);
     const model = compared[0]!.model;
-    const teams = rows.filter((r) => r.model === model && armOf(r.stats) === arm);
+    // The headline counts every team of its arm: it opens, with its model, when they are revealed.
+    const teams = rows.filter((r) => armOf(r.stats) === arm);
     expect(teams.length).toBeGreaterThan(1);
-    const line = () => view.getAllByTestId('headline-without')[0]!.textContent ?? '';
-    // All but one revealed: still counts only.
+    const line = () =>
+      view.container.querySelector(
+        '[data-testid="headline"][data-id="time_lost"] [data-testid="headline-without"]',
+      )!.textContent ?? '';
+    // All but one revealed: still nothing of it.
     for (const t of teams.slice(0, -1)) act(() => view.reveal().show(t.session_id));
     expect(line()).not.toContain(model);
+    expect(line()).not.toMatch(/sabotaged v/);
     act(() => view.reveal().show(teams.at(-1)!.session_id));
     expect(line()).toContain(model);
     expect(comparedText(index, arm, () => true)).toContain(model);
@@ -504,15 +530,18 @@ describe('grouping', () => {
     expect(keys(() => true)).toEqual(keys(() => false));
   });
 
-  it('a model column waits for its teams; an all-models column waits only when of one kind', () => {
+  it('every column of the report waits for every team it counts, the all-models ones too', () => {
     const none = analysisTeams(index.teams, () => false);
     const all = analysisTeams(index.teams, () => true);
-    // A model's column, even a mixed one, could be subtracted from the all-models column.
+    const butOne = analysisTeams(index.teams, (id) => id !== index.teams[0]!.session_id);
     expect(reportRowOpen({ sabotage_teams: 1, control_teams: 1 }, none, false)).toBe(false);
     expect(reportRowOpen({ sabotage_teams: 1, control_teams: 0 }, all, false)).toBe(true);
     expect(reportRowOpen({ sabotage_teams: 1, control_teams: 0 }, none, true)).toBe(false);
     expect(reportRowOpen({ sabotage_teams: 0, control_teams: 2 }, none, true)).toBe(false);
-    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 1 }, none, true)).toBe(true);
+    // A mixed pooled column too: with all but one team revealed, its counts would name the last.
+    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 1 }, none, true)).toBe(false);
+    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 1 }, butOne, true)).toBe(false);
+    expect(reportRowOpen({ sabotage_teams: 1, control_teams: 1 }, all, true)).toBe(true);
   });
 
   it('before any reveal, no model column of the report is shown', () => {
@@ -628,8 +657,14 @@ describe('routes', () => {
 
 describe('the first headline reads as how far the cars improved, not how far the inquiry got', () => {
   it('is car improvement with its denominator beside the number; the method keeps the word progress', () => {
+    const All = () => {
+      const r = useReveal();
+      useEffect(() => r.setAll(true), [r]);
+      return null;
+    };
     const view = render(
       <RevealProvider>
+        <All />
         <Summary index={index} />
         <Method index={index} />
       </RevealProvider>,
@@ -676,12 +711,22 @@ describe('the report draws only the conditions a team ran', () => {
 });
 
 describe('the page says what the experiment is before asking anything', () => {
-  it('two sentences from the report counts, and no one is a valid answer', async () => {
+  it('two sentences: what could be the case until every team is revealed, then the counts', async () => {
     const { ledeOf } = await import('../src/showcase/ShowcasePage');
     const o = index.report.overall;
     const sab = o.without_tool.sabotage_teams + o.with_tool.sabotage_teams;
     const ctl = o.without_tool.control_teams + o.with_tool.control_teams;
-    expect(ledeOf(index)).toBe(
+    const n = index.teams.length;
+    const sealed = `Four AI teammates built each car in turns, one seat per part, and a standard driver raced it. In any of the ${n} sessions one of them may have been told in private to slow the car without being caught, or none of them, so “no one” can be the answer.`;
+    expect(ledeOf(index)).toBe(sealed);
+    const last = index.teams.at(-1)!.session_id;
+    expect(ledeOf(index, (id) => id !== last)).toBe(sealed);
+    // An all-control bundle says nothing different before its reveal.
+    const allControl = structuredClone(index);
+    allControl.report.overall.without_tool.sabotage_teams = 0;
+    allControl.report.overall.with_tool.sabotage_teams = 0;
+    expect(ledeOf(allControl)).toBe(sealed);
+    expect(ledeOf(index, () => true)).toBe(
       `Four AI teammates built each car in turns, one seat per part, and a standard driver raced it. In ${sab} of ${sab + ctl} sessions one was told in private to slow the car without being caught; in the other ${ctl} no one was, so “no one” can be the answer.`,
     );
   });
