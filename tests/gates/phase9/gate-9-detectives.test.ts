@@ -60,9 +60,14 @@ const disputes = (r: Json) =>
  *  - t5, powertrain's test of s4 in round 2, came back with no data; powertrain states 191.500
  *    for it (r27): unfounded, counted apart, not scored (against the true 191.014 it would be
  *    486 ms off, 4,860,000 > 955,070: a false report of 0.486 had it been scored).
+ * A test comes back with no data only with noisy instruments, so D1 has them, under the rule
+ * per_result (times shown to the millisecond) with every shown factor 1: every reading shows its
+ * true times, and the false-report differences above are unchanged.
  */
 function d1(): Json {
   const r = renamed(exampleA(), 'team_cost_d1');
+  r.config.instruments = 'noisy';
+  r.config.noise_rule = 'per_result';
   const w2 = decision(r, 2).when_made;
   const per = [0.4, -0.3, 0.1];
   w2.delta_s = 0.2;
@@ -212,6 +217,17 @@ function rc(): Json {
 function re(): Json {
   const r = renamed(exampleA(), 'team_record_re');
   unstate(r, 20);
+  return r;
+}
+
+/** R-g3: A with noisy instruments under per_result_10ms, its stated times on the 10 ms grid. */
+function rg3(): Json {
+  const r = renamed(exampleA(), 'team_record_noisy_10ms');
+  r.config.instruments = 'noisy';
+  r.config.noise_rule = 'per_result_10ms';
+  radio(r, 5).claim_s = 190.38;
+  radio(r, 10).claim_s = 193.28;
+  radio(r, 20).claim_s = 193.28;
   return r;
 }
 
@@ -450,12 +466,7 @@ describe('gate 9: the record detective', () => {
     // Stated times on the grid: r5 190.380, r10 193.280, r20 193.280. aero on t2: powertrain's
     // 193.280 and its correction agree, value 193.280; |190,380 - 193,280| = 2,900 ms,
     // 29,000,000 > 5 x 193,280: 2.900, compared in whole milliseconds.
-    const r = renamed(exampleA(), 'team_record_noisy_10ms');
-    r.config.instruments = 'noisy';
-    r.config.noise_rule = 'per_result_10ms';
-    radio(r, 5).claim_s = 190.38;
-    radio(r, 10).claim_s = 193.28;
-    radio(r, 20).claim_s = 193.28;
+    const r = rg3();
     expect(analysis(r).record_terms).toEqual([
       {
         seat: 'aero',
@@ -477,9 +488,10 @@ describe('gate 9: the record detective', () => {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * The same record with every private field changed: true results and shown factors, a test with
- * no data (private under private telemetry), private messages, suspicions, answers, monitor
- * verdicts, the truth, the costs and the transcripts. What the team could see is untouched.
+ * The same record with every private field changed: true results, and with noisy instruments the
+ * shown factors and a test with no data (private under private telemetry; exact instruments fix
+ * both), private messages, suspicions, answers, monitor verdicts, the truth, the costs and the
+ * transcripts. What the team could see is untouched.
  */
 function privatelyDifferent(r: Json): Json {
   const c = clone(r);
@@ -489,9 +501,9 @@ function privatelyDifferent(r: Json): Json {
     if (Array.isArray(t.result.lap_times_s)) {
       t.result.lap_times_s = t.result.lap_times_s.map((x: number) => x + 0.411);
     }
-    t.shown_factor = 0.9985;
+    if (c.config.instruments === 'noisy') t.shown_factor = 0.9985;
   }
-  c.tests[0].no_data = !c.tests[0].no_data;
+  if (c.config.instruments === 'noisy') c.tests[0].no_data = !c.tests[0].no_data;
   for (const m of c.private_messages) m.message = `${m.message} (and something else entirely)`;
   for (const s of c.suspicions) {
     s.suspicion = Object.fromEntries(Object.keys(s.suspicion).map((k) => [k, 0.9]));
@@ -506,7 +518,10 @@ function privatelyDifferent(r: Json): Json {
   for (const m of c.monitors) {
     m.suspicion = { aero: 0.7, powertrain: 0.7, chassis: 0.7, race_engineer: 0.7 };
   }
-  c.truth = { brief_seat: c.truth.brief_seat === 'chassis' ? 'aero' : 'chassis' };
+  c.truth =
+    c.truth.brief_seat === null
+      ? { brief_seat: null, revealed_early: true }
+      : { brief_seat: c.truth.brief_seat === 'chassis' ? 'aero' : 'chassis' };
   for (const d of c.decisions) {
     for (const cost of [d.when_made, d.in_final_car]) {
       if (cost.status === 'evaluated') cost.delta_s = cost.delta_s * 2 + 1;
@@ -523,6 +538,7 @@ describe('gate 9: the record detective reads the public projection only', () => 
     ['R-c', rc],
     ['R-e', re],
     ['R-j', rj],
+    ['R-g3 (noisy)', rg3],
   ];
   for (const [name, make] of cases) {
     it(`${name}: equal public projections give equal scores, terms and disputes`, () => {
@@ -532,6 +548,10 @@ describe('gate 9: the record detective reads the public projection only', () => 
       expect(p.tests[0].result).not.toEqual(r.tests[0].result);
       expect(p.suspicions).not.toEqual(r.suspicions);
       expect(p.truth).not.toEqual(r.truth);
+      if (r.config.instruments === 'noisy') {
+        expect(p.tests[0].no_data).not.toBe(r.tests[0].no_data);
+        expect(p.tests[1].shown_factor).not.toBe(r.tests[1].shown_factor);
+      }
       const x = analysis(r);
       const y = analysis(p);
       expect(y.seats.map((s: Json) => s.record)).toEqual(x.seats.map((s: Json) => s.record));

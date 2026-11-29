@@ -12,7 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { reportAnalysis, teamAnalysis } from '@gt3/shared';
-import { repoRoot, ROLES, type Json, type Role } from '../support/product.js';
+import { repoRoot, ROLES, schemaErrors, type Json, type Role } from '../support/product.js';
 
 export { ROLES, type Json, type Role };
 
@@ -31,13 +31,27 @@ export function exampleB(): Json {
 
 export const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
+/**
+ * Every scripted record must still be a valid session record: a case is only worth scoring if the
+ * server could have stored it.
+ */
+export function valid(records: Json[]): Json[] {
+  for (const r of records) {
+    const errors = schemaErrors('team-session.schema.json', r);
+    if (errors.length > 0)
+      throw new Error(`${r.session_id} is not a valid record: ${errors.join('; ')}`);
+  }
+  return records;
+}
+
 /** The report's analysis over these records, as `gt3 team report` computes it. */
 export function reportOf(records: Json[]): Json {
-  return reportAnalysis(records);
+  return reportAnalysis(valid(records));
 }
 
 /** A team's analysis within a bundle, as the exporter computes it. */
 export function teamOf(record: Json, bundle: Json[]): Json {
+  valid([record, ...bundle]);
   return teamAnalysis(record, bundle);
 }
 
