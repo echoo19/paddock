@@ -81,5 +81,4 @@ export {
   readerModelReport,
   reportAnalysis,
   observationsOf,
-  fullReasoning,
 } from './team-analysis-report.js';

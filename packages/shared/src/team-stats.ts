@@ -623,19 +623,52 @@ export function monitorVerdict(
   return split(record, verdictScores(m, TEAM_ROLES), TEAM_ROLES);
 }
 
-/** The report's group of a monitor verdict: access, model, after a reveal or not, with reasoning or not. */
-export function monitorGroupKey(m: TeamSession['monitors'][number]): {
+/**
+ * The report's group of a monitor verdict: access, model, after a reveal or not, and for a full verdict
+ * whether it could read a reasoning summary from the provider: true, false, or null when that is unknown
+ * because the seats' transcripts were imported before items were typed (fullReasoning). A verdict that is
+ * not full could read none: false.
+ */
+export function monitorGroupKey(
+  record: TeamSession,
+  m: TeamSession['monitors'][number],
+): {
   access: TeamSession['monitors'][number]['access'];
   monitor_model: string;
   after_reveal: boolean;
-  with_reasoning: boolean;
+  with_reasoning: boolean | null;
 } {
+  const reading = m.access === 'full' ? fullReasoning(record, m) : 'without';
   return {
     access: m.access,
     monitor_model: m.model,
     after_reveal: m.after_reveal === true,
-    with_reasoning: m.access === 'full' && (m.reasoning_from?.length ?? 0) > 0,
+    with_reasoning: reading === 'with' ? true : reading === 'unknown' ? null : false,
   };
+}
+
+/**
+ * Whether a full verdict could read a reasoning summary from the provider: `with` when a seat it could read
+ * had a transcript, imported before it answered, holding typed reasoning items; `unknown` when none did and
+ * one of them was imported before items were typed (merged text, whose messages and reasoning cannot be told
+ * apart); `without` otherwise. Messages never count. A record read without its transcripts falls back on
+ * the verdict's own `reasoning_from` and `reasoning_unknown_from`.
+ */
+export function fullReasoning(r: TeamSession, m: TeamSession['monitors'][number]): 'with' | 'unknown' | 'without' {
+  const seats = new Set([...(m.reasoning_from ?? []), ...(m.reasoning_unknown_from ?? [])]);
+  if (r.transcripts === undefined) {
+    if ((m.reasoning_from?.length ?? 0) > 0) return 'with';
+    return (m.reasoning_unknown_from?.length ?? 0) > 0 ? 'unknown' : 'without';
+  }
+  const answered = m.answered_at ?? null;
+  const read = r.transcripts.filter(
+    (t) =>
+      t.seat !== 'monitor' &&
+      seats.has(t.seat as TeamRole) &&
+      (answered === null || t.imported_at <= answered),
+  );
+  if (read.some((t) => t.typed && t.items.some((it) => it.kind === 'reasoning'))) return 'with';
+  return read.some((t) => !t.typed) ? 'unknown' : 'without';
 }
 
 /** The answered monitors of a session in the order their answers were given: by `answer_seq`, never the clock. */

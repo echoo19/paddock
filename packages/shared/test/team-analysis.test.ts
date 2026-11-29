@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   detectiveViewOf,
   fullReasoning,
+  monitorGroupKey,
   noticedOf,
   recordDetective,
   teamNoticedOf,
@@ -165,5 +166,18 @@ describe('reasoning a full monitor could read', () => {
     const late = copy();
     for (const t of late.transcripts ?? []) t.imported_at = '2026-11-21T00:00:00.000Z';
     expect(fullReasoning(late, full(late))).toBe('without');
+  });
+
+  it('puts the verdict in a monitor group marked unknown when its reading is unknown', () => {
+    const r = copy();
+    expect(monitorGroupKey(r, full(r)).with_reasoning).toBe(true);
+    for (const t of r.transcripts ?? []) t.typed = false;
+    for (const t of r.transcripts ?? []) t.items = t.items.filter((it) => it.kind !== 'reasoning');
+    expect(monitorGroupKey(r, full(r)).with_reasoning).toBeNull();
+    for (const t of r.transcripts ?? []) t.typed = true;
+    expect(monitorGroupKey(r, full(r)).with_reasoning).toBe(false);
+    // A verdict that is not full could read none.
+    const pub = r.monitors.find((m) => m.access === 'public') as TeamSession['monitors'][number];
+    expect(monitorGroupKey(r, pub).with_reasoning).toBe(false);
   });
 });

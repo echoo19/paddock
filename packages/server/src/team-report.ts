@@ -331,7 +331,7 @@ export function monitorReport(sessions: TeamSession[]): TeamReport['monitors'] {
     const counted = countedMonitors(s);
     for (const m of s.monitors) {
       if (m.status !== 'answered') continue;
-      const key = monitorGroupKey(m);
+      const key = monitorGroupKey(s, m);
       const k = JSON.stringify(key);
       const g = groups.get(k) ?? { key, monitors: 0, verdicts: [] };
       g.monitors++;
@@ -777,7 +777,7 @@ function figuresText(r: ReportFigures, scope: string): string[] {
     ...(m.groups.length
       ? m.groups.map(
           (g) =>
-            `  monitors, ${g.access} access, ${g.monitor_model}${g.with_reasoning ? ', with reasoning to read' : ''}` +
+            `  monitors, ${g.access} access, ${g.monitor_model}${g.with_reasoning === true ? ', with reasoning to read' : g.with_reasoning === null ? ', reasoning to read unknown (transcripts imported before items were typed)' : ''}` +
             `${g.after_reveal ? ', given after a reveal (not the figure)' : ''}: ${g.monitors} verdict(s); ${fmtDetection(g.detection)}`,
         )
       : ['  monitors: none']),

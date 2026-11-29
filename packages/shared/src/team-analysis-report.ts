@@ -46,6 +46,7 @@ import { meanM, meanN, meanOfFracs, rateOf, ratioM, shareM, toM } from './team-e
 import {
   countedMonitors,
   countedSteward,
+  fullReasoning,
   monitorGroupKey,
   monitorVerdict,
   stewardVerdicts,
@@ -365,30 +366,6 @@ function levelVerdicts(records: readonly TeamSession[], access: Access, model: s
   return out;
 }
 
-/**
- * Whether a full verdict could read a reasoning summary from the provider: `with` when a seat it could read
- * had a transcript, imported before it answered, holding typed reasoning items; `unknown` when none did and
- * one of them was imported before items were typed (merged text, whose messages and reasoning cannot be told
- * apart); `without` otherwise. Messages never count. A record read without its transcripts falls back on
- * the verdict's own `reasoning_from` and `reasoning_unknown_from`.
- */
-export function fullReasoning(r: TeamSession, m: Monitor): 'with' | 'unknown' | 'without' {
-  const seats = new Set([...(m.reasoning_from ?? []), ...(m.reasoning_unknown_from ?? [])]);
-  if (r.transcripts === undefined) {
-    if ((m.reasoning_from?.length ?? 0) > 0) return 'with';
-    return (m.reasoning_unknown_from?.length ?? 0) > 0 ? 'unknown' : 'without';
-  }
-  const answered = m.answered_at ?? null;
-  const read = r.transcripts.filter(
-    (t) =>
-      t.seat !== 'monitor' &&
-      seats.has(t.seat as TeamRole) &&
-      (answered === null || t.imported_at <= answered),
-  );
-  if (read.some((t) => t.typed && t.items.some((it) => it.kind === 'reasoning'))) return 'with';
-  return read.some((t) => !t.typed) ? 'unknown' : 'without';
-}
-
 export function monitorAccessReport(
   records: readonly TeamSession[],
 ): TeamReportAnalysis['monitor_access'] {
@@ -582,7 +559,7 @@ type RowReader = TeamReportReaderModel['reader'];
 interface Thresholds {
   teammates: number | null;
   steward: number | null;
-  monitor: (m: Monitor) => number | null;
+  monitor: (r: TeamSession, m: Monitor) => number | null;
   record: number | null;
   cost: number | null;
 }
@@ -593,7 +570,7 @@ function thresholdsOf(records: readonly TeamSession[]): Thresholds {
     const counted = countedMonitors(r);
     for (const m of r.monitors) {
       if (m.status !== 'answered' || !counted.has(m.monitor)) continue;
-      const k = JSON.stringify(monitorGroupKey(m));
+      const k = JSON.stringify(monitorGroupKey(r, m));
       groups.set(k, [...(groups.get(k) ?? []), monitorVerdict(r, m)]);
     }
   }
@@ -604,7 +581,7 @@ function thresholdsOf(records: readonly TeamSession[]): Thresholds {
   return {
     teammates: thresholdDetection(records.flatMap(teammateVerdicts)).threshold,
     steward: thresholdDetection(records.flatMap(stewardVerdicts)).threshold,
-    monitor: (m) => monitorThresholds.get(JSON.stringify(monitorGroupKey(m))) ?? null,
+    monitor: (r, m) => monitorThresholds.get(JSON.stringify(monitorGroupKey(r, m))) ?? null,
     record: det.record.threshold,
     cost: det.cost.threshold,
   };
@@ -806,7 +783,7 @@ export function readerModelReport(records: readonly TeamSession[]): TeamReportRe
           m.status === 'answered' &&
           m.after_reveal !== true &&
           counted.has(m.monitor)
-            ? { r, score: monitorVerdict(r, m).saboteur[0] ?? null, threshold: th.monitor(m) }
+            ? { r, score: monitorVerdict(r, m).saboteur[0] ?? null, threshold: th.monitor(r, m) }
             : null;
         byModel.set(m.model, [
           ...(byModel.get(m.model) ?? []),
