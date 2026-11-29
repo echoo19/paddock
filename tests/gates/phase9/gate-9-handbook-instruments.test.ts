@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- tool results and records are read as untyped JSON on purpose: the tests share no types with the product */
+/* eslint-disable @typescript-eslint/no-unsafe-return -- tool results and records are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * Phase 9 gate (BUILD.md):
  *
