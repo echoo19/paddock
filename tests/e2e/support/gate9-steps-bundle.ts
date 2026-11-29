@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- tool results and records are read as untyped JSON on purpose: the tests share no types with the product */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results and records are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * The bundle of the Phase 9 browser gate on the agents' steps (SPEC "Reading the models", 1, The
  * agent view): a protocol 2 sabotage session played here through the agent tools, with changes,

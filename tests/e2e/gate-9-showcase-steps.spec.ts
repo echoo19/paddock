@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- records and documents are read as untyped JSON on purpose: the tests share no types with the product */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- records and documents are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * Phase 9 gate, browser half: "After the reveal the steps, the belief series and the tool figures
  * match the record." (BUILD "Phase 9", the privacy item's last sentence.)
