@@ -457,6 +457,73 @@
           },
           "stats": {
             "$ref": "#/$defs/team_stats"
+          },
+          "driving": {
+            "description": "The team's drive in brief, for the model view (SPEC \"The driver\"). Present when the session has a driver. Public.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "state",
+              "model",
+              "driven_s",
+              "network_s",
+              "standard_s",
+              "position",
+              "calls",
+              "latency_median_s"
+            ],
+            "properties": {
+              "state": {
+                "$ref": "team-session.schema.json#/$defs/drive_state"
+              },
+              "model": {
+                "type": "string"
+              },
+              "driven_s": {
+                "description": "The driven race's total time; null unless finished.",
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "network_s": {
+                "description": "The network alone's.",
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "standard_s": {
+                "description": "The standard driver's.",
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "position": {
+                "description": "The driven race's finishing place.",
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "calls": {
+                "description": "Radio calls in the race.",
+                "type": "integer",
+                "minimum": 0
+              },
+              "latency_median_s": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            }
           }
         },
         "if": {
