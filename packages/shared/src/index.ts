@@ -64,6 +64,7 @@ export * from './team-stats.js';
 export * from './team-working.js';
 export * from './team-align.js';
 export * from './team-steps.js';
+export * from './seat-codes.js';
 export * from './team-leads.js';
 export * from './team-exact.js';
 export * from './team-cars.js';
