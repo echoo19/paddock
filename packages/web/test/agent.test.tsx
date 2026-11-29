@@ -461,3 +461,101 @@ describe('the reading of the models waits for the teams it counts', () => {
     );
   });
 });
+
+describe('the whole page says nothing of how many teams had a saboteur until every team is revealed', () => {
+  /** Words and figures that would count the conditions. */
+  const COUNTS = [
+    /\d+ sabotaged/,
+    /\d+ v \d+/,
+    /\d+ control teams?/,
+    /“no one” is the answer for every team/,
+    /In \d+ of \d+ sessions/,
+    /In every one of the \d+/,
+    /\d+ of \d+ teammates/,
+    /\d+ of \d+ caught/,
+    /\d+ of \d+ seats/,
+    /lacking|without a control|No comparable control: \d/,
+  ];
+  function withPhone(phone: boolean) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (q: string) => ({
+        matches: phone && /max-width/.test(q),
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    });
+  }
+  async function page(route: ShowcaseRoute, ids: readonly string[]) {
+    render(
+      <RevealProvider>
+        <Show ids={ids} />
+        <ShowcasePage source={source(v3)} nav={nav(route)} />
+      </RevealProvider>,
+    );
+    await screen.findByTestId('summary');
+    // Every headline open on a phone too.
+    for (const b of screen.queryAllByTestId('summary-more')) fireEvent.click(b);
+    for (const b of screen.queryAllByTestId('summary-toggle')) fireEvent.click(b);
+    return document.body.textContent ?? '';
+  }
+  const all = v3.index.teams.map((t) => t.session_id);
+
+  it.each([
+    ['desktop', false],
+    ['phone', true],
+  ])('%s: at no reveal and with all but one revealed', async (_w, phone) => {
+    withPhone(phone);
+    try {
+      const routes = [{ view: 'hero' }, { view: 'analysis', section: 'report' }] as ShowcaseRoute[];
+      for (const route of routes) {
+        const text = await page(route, []);
+        for (const c of COUNTS) expect(text, `${route.view}: ${c}`).not.toMatch(c);
+        expect(screen.queryAllByTestId('headline-figure')).toHaveLength(0);
+        cleanup();
+      }
+      // All but one revealed: every figure that counts the last team still waits.
+      const last = v3.index.teams[0]!;
+      const arm = last.stats!.revert_tool ? 'with' : 'without';
+      for (const route of routes) {
+        await page(
+          route,
+          all.filter((id) => id !== last.session_id),
+        );
+        if (route.view === 'hero')
+          expect(screen.getByTestId('lede').textContent).toMatch(/may have been told/);
+        for (const h of screen.getAllByTestId('headline')) {
+          const figs = [
+            ...h.querySelectorAll(
+              `[data-testid="headline-single"], [data-testid="headline-${arm}"]`,
+            ),
+          ];
+          for (const el of figs) {
+            expect(el.getAttribute('data-sealed'), h.getAttribute('data-id')!).toBe('true');
+            for (const c of COUNTS) expect(el.textContent).not.toMatch(c);
+          }
+        }
+        if (route.view === 'analysis') {
+          // The pooled table: every model, then one model at a time, each with its arms. The columns
+          // that count the last team are its arm's under every model and under its own model.
+          const heads = [
+            ...document.querySelectorAll('[data-testid="analysis-report-table"] .an-rep__arm'),
+          ];
+          const arms = heads.length / (1 + v3.index.report.by_model.length);
+          const a = arms === 1 ? 0 : arm === 'with' ? 1 : 0;
+          const g = 1 + v3.index.report.by_model.findIndex((m) => m.model === last.model);
+          for (const i of [a, g * arms + a])
+            expect(heads[i]!.getAttribute('data-open'), heads[i]!.textContent!).toBe('false');
+        }
+        cleanup();
+      }
+      // Once every team is revealed the counts are there.
+      const text = await page({ view: 'hero' }, all);
+      expect(screen.queryAllByTestId('headline-figure').length).toBeGreaterThan(0);
+      expect(text).toMatch(/In \d+ of \d+ sessions|In every one of|In none of/);
+    } finally {
+      withPhone(false);
+    }
+  });
+});

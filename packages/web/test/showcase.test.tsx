@@ -11,6 +11,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { TeamDecision } from '@gt3/shared';
 import {
@@ -26,7 +27,7 @@ import {
   type TeamDoc,
 } from '../src/showcase/data';
 import { href, parseHash } from '../src/lib/router';
-import { RevealProvider } from '../src/showcase/reveal';
+import { RevealProvider, useReveal } from '../src/showcase/reveal';
 import {
   parseShowcasePath,
   parseStandaloneHash,
@@ -403,8 +404,15 @@ describe('what is not there reads as absent', () => {
     byId('detection_rate').with_tool.value = null;
     byId('progress').value = null;
     expect(headlineFigure('time_lost', null)).toBeNull();
+    // The headlines are figures of the report: they show once every team they count is revealed.
+    const All = () => {
+      const r = useReveal();
+      useEffect(() => r.setAll(true), [r]);
+      return null;
+    };
     render(
       <RevealProvider>
+        <All />
         <ShowcasePage source={fixtureSource({}, idx)} nav={navFor({ view: 'hero' })} />
       </RevealProvider>,
     );

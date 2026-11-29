@@ -685,8 +685,11 @@ export function reportRowOpen(
 ): boolean {
   // A column whose teams are not on the page cannot be checked against them.
   if (scope.length === 0) return arm.sabotage_teams + arm.control_teams === 0;
-  if (scope.every((t) => t.revealed)) return true;
-  return overall && arm.sabotage_teams > 0 && arm.control_teams > 0;
+  // Every figure of the report waits for every team it counts (SPEC "Reading the models",
+  // reveal gating), the pooled columns too: their sabotaged and control counts, subtracted once
+  // all but one of their teams is revealed, would name the last one's condition.
+  void overall;
+  return scope.every((t) => t.revealed);
 }
 
 /** The teams a report row covers: one model (or all) and one arm, flagged teams left out. */

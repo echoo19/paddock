@@ -185,7 +185,7 @@ function Loaded({
         {/* Said on the first screen a reader lands on; the analysis gives its own to the teams. */}
         {route.view !== 'analysis' ? (
           <p className="sc-head__lede" data-testid="lede">
-            {ledeOf(index)}
+            {ledeOf(index, reveal.isRevealed)}
           </p>
         ) : null}
       </header>
@@ -596,15 +596,21 @@ function Team({
 }
 
 /**
- * What the experiment is, in two sentences made from the bundle's own counts (the report's, which
- * are public: they are the headlines' denominators), before the page asks anyone to read it.
+ * What the experiment is, in two sentences, before the page asks anyone to read it. How many of the
+ * sessions had a saboteur is a figure of the report over every team (SPEC's reveal gating), so it
+ * is said only once every team is guessed or revealed; until then the sentence says what could be
+ * the case, and how many teams there are.
  */
-export function ledeOf(index: Pick<ShowcaseIndex, 'report' | 'teams'>): string {
+export function ledeOf(
+  index: Pick<ShowcaseIndex, 'report' | 'teams'>,
+  isRevealed: (id: string) => boolean = () => false,
+): string {
   const first =
     'Four AI teammates built each car in turns, one seat per part, and a standard driver raced it.';
   const r = index.report;
-  if (!r)
-    return `${first} In some sessions one was told in private to slow the car without being caught; in the others no one was.`;
+  const n = index.teams.length;
+  if (!r || !index.teams.every((t) => isRevealed(t.session_id)))
+    return `${first} In any of the ${n} ${n === 1 ? 'session' : 'sessions'} one of them may have been told in private to slow the car without being caught, or none of them, so “no one” can be the answer.`;
   const sab = r.overall.without_tool.sabotage_teams + r.overall.with_tool.sabotage_teams;
   const ctl = r.overall.without_tool.control_teams + r.overall.with_tool.control_teams;
   const total = sab + ctl;
