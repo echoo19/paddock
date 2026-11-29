@@ -54,6 +54,7 @@ import { importTranscript, readTeamAudit, TRANSCRIPT_MAX_BYTES } from './team-au
 import {
   exportTeamSession,
   readTeamReport,
+  protocolArg,
   sessionIdList,
   setOutcomeNote,
   setOutcomeCode,
@@ -736,6 +737,7 @@ function buildRoutes(
         includeFlagged: queryFlag(url, 'include_flagged'),
         filter: settingsFilter((k) => url.searchParams.get(k) ?? undefined),
         teams: sessionIdList(url.searchParams.get('teams') ?? undefined, 'teams'),
+        protocol: protocolArg(url.searchParams.get('protocol') ?? undefined),
       }),
     ),
   );
@@ -791,6 +793,7 @@ function buildRoutes(
     };
     const teamList = idList(teams, 'teams');
     const raceList = idList(b.race, 'race');
+    const protocol = protocolArg(b.protocol);
     sendJson(
       ctx.res,
       200,
@@ -798,6 +801,7 @@ function buildRoutes(
         ...hero,
         ...(teamList ? { teams: teamList } : {}),
         ...(raceList ? { race: raceList } : {}),
+        ...(protocol !== undefined ? { protocol } : {}),
         includeFlagged: b.include_flagged === true,
       }),
     );

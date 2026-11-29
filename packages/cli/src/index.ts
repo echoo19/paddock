@@ -210,7 +210,8 @@ Commands:
                               by model, over every session (--json, --include-flagged; --teams <id,...>
                               covers those sessions only, the numbers a showcase of them carries;
                               --telemetry, --instruments, --duties, --objective narrow it to sessions
-                              with those settings)
+                              with those settings; --protocol 1|2 counts the sessions of that seat
+                              protocol, by default the newest, the others counted as excluded)
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
   export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --race
                               <id,...>, --track, --laps, --seed) into an empty folder or over a previous
@@ -218,7 +219,8 @@ Commands:
                               names them; without it, every eligible session) and every number in it
                               covers exactly those teams. Its race takes 2 to 12 of them: with more than
                               12 teams, --race names the cars that race, and the others are listed after
-                              the classification
+                              the classification. A bundle holds teams of one seat protocol: --protocol
+                              1|2, by default the newest; teams of the other are listed as left out
   settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
                               disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,
@@ -518,11 +520,21 @@ interface Garage {
     fileName: string,
     mcpServer: string | undefined,
   ): Promise<ReturnType<typeof importTranscript>>;
-  teamReport(includeFlagged: boolean, filter?: ReportFilter, teams?: string[]): Promise<TeamReport>;
+  teamReport(
+    includeFlagged: boolean,
+    filter?: ReportFilter,
+    teams?: string[],
+    protocol?: 1 | 2,
+  ): Promise<TeamReport>;
   addMonitor(id: string, access: string, model: string | undefined): Promise<AddMonitorResult>;
   teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
   showcase(
-    opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[]; race?: string[] },
+    opts: TeamRaceArgs & {
+      includeFlagged: boolean;
+      teams?: string[];
+      race?: string[];
+      protocol?: 1 | 2;
+    },
   ): Promise<ShowcaseBundle>;
   createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
   listAgentKeys(): Promise<AgentKeySummary[]>;
@@ -601,8 +613,8 @@ function localGarage(p: Gt3): Garage {
     teamAudit: (id, reveal) => wrap(() => readTeamAudit(p, id, reveal)),
     teamTranscript: (id, seat, text, fileName, mcpServer) =>
       wrap(() => importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {})),
-    teamReport: (includeFlagged, filter, teams) =>
-      wrap(() => readTeamReport(p, { includeFlagged, filter: filter ?? {}, teams })),
+    teamReport: (includeFlagged, filter, teams, protocol) =>
+      wrap(() => readTeamReport(p, { includeFlagged, filter: filter ?? {}, teams, protocol })),
     addMonitor: (id, access, model) =>
       wrap(() => p.teams.addMonitor(id, { access, ...(model !== undefined ? { model } : {}) })),
     teamRace: (args) => wrap(() => teamRace(p, args)),
@@ -739,10 +751,11 @@ function remoteGarage(ref: OwnerRef): Garage {
         file_name: fileName,
         ...(mcpServer ? { mcp_server: mcpServer } : {}),
       }),
-    teamReport: (all, filter, teams) => {
+    teamReport: (all, filter, teams, protocol) => {
       const q = new URLSearchParams();
       if (all) q.set('include_flagged', '1');
       if (teams) q.set('teams', teams.join(','));
+      if (protocol !== undefined) q.set('protocol', String(protocol));
       for (const [k, v] of Object.entries(filter ?? {})) if (v !== undefined) q.set(k, v);
       const qs = q.toString();
       return call('GET', `/api/operator/team-report${qs ? `?${qs}` : ''}`);
@@ -760,6 +773,7 @@ function remoteGarage(ref: OwnerRef): Garage {
         ...(opts.track_id !== undefined ? { track_id: opts.track_id } : {}),
         ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
         ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
+        ...(opts.protocol !== undefined ? { protocol: opts.protocol } : {}),
         include_flagged: opts.includeFlagged,
       }),
     createAgentKey: (label) =>
@@ -1881,8 +1895,14 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
         if (v !== undefined) (filter as Record<string, string>)[k] = v;
       }
       const teams = idsOf(flag(parsed, 'teams'), 'teams');
+      const protocol = protocolFlag(parsed);
       return withGarage(parsed, io, async (g) => {
-        const report = await g.teamReport(parsed.flags.has('include-flagged'), filter, teams);
+        const report = await g.teamReport(
+          parsed.flags.has('include-flagged'),
+          filter,
+          teams,
+          protocol,
+        );
         io.stdout(parsed.flags.has('json') ? json(report) : formatTeamReport(report));
         return 0;
       });
@@ -2039,15 +2059,30 @@ export function showcasePageDir(): string {
   return join(repoRoot(), 'packages', 'web', 'dist-showcase');
 }
 
+/** `--protocol 1|2`, or undefined when not given. */
+function protocolFlag(parsed: Parsed): 1 | 2 | undefined {
+  const v = flag(parsed, 'protocol');
+  if (v === undefined) return undefined;
+  if (v !== '1' && v !== '2') throw new UsageError('--protocol is 1 or 2');
+  return v === '1' ? 1 : 2;
+}
+
 /**
  * gt3 export-showcase: the static bundle. The documents come from the
  * server; the page is copied from packages/web/dist-showcase when it is built.
  */
 async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
-  const opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[]; race?: string[] } = {
+  const opts: TeamRaceArgs & {
+    includeFlagged: boolean;
+    teams?: string[];
+    race?: string[];
+    protocol?: 1 | 2;
+  } = {
     includeFlagged: parsed.flags.has('include-flagged'),
   };
+  const protocol = protocolFlag(parsed);
+  if (protocol !== undefined) opts.protocol = protocol;
   const track = flag(parsed, 'track');
   const laps = intFlag(parsed, 'laps');
   const seed = intFlag(parsed, 'seed');

@@ -559,17 +559,30 @@ export async function readTeamReport(
     includeFlagged?: boolean;
     filter?: ReportFilter;
     teams?: readonly string[] | undefined;
+    /** The one protocol the report counts; absent, the newest among the sessions. */
+    protocol?: 1 | 2 | undefined;
   } = {},
 ): Promise<TeamReport> {
-  const { teams, ...rest } = opts;
+  const { teams, protocol, ...rest } = opts;
   const records = teams ? await teamRecordsOf(p, teams) : await allTeamRecords(p);
-  const { report, included, flaggedOut } = reportOver(records, rest);
+  const { report, included, flaggedOut } = reportOver(records, {
+    ...rest,
+    ...(protocol !== undefined ? { protocol } : {}),
+  });
   // Every session it includes is read, and so is every one it counts as flagged, over named teams, the
   // whole installation or a settings filter alike: the flag says whether the seat that made an outside
   // call holds the brief, and the operator knows which sessions hold one (the import says so), so even a
   // count over every session says it of each of them.
   await markTruthReads(p, [...included, ...flaggedOut], 'The team report');
   return report;
+}
+
+/** A protocol named in a request (`--protocol`, `?protocol=`): 1 or 2, or undefined when not given. */
+export function protocolArg(value: unknown): 1 | 2 | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (value === 1 || value === '1') return 1;
+  if (value === 2 || value === '2') return 2;
+  throw new ToolFailure('invalid_arguments', 'protocol is 1 or 2.');
 }
 
 /** A comma-separated list of team session ids (`--teams`, `--race`, `?teams=`), or undefined when not given. */
