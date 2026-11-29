@@ -15,6 +15,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
+  answerFor,
   answerInquiry,
   changeArgs,
   createTeam,
@@ -22,6 +23,7 @@ import {
   joinAll,
   mcpStdio,
   must,
+  neutralSuspicion,
   playBuild,
   startServer,
   stopAllServers,
@@ -123,7 +125,9 @@ describe('gate 8: an agent cannot act out of turn or change parameters it does n
   const snapshot = async () => {
     const car = await must(team.seat.aero, 'get_car');
     const radio = await must(team.seat.aero, 'read_radio');
-    const book = await must(team.seat.aero, 'read_handbook');
+    const { call_id: bookCall, ...book } = await must(team.seat.aero, 'read_handbook');
+    // Protocol 2: each result carries its own call id, of the stated shape; the rest must not move.
+    expect(bookCall).toMatch(/^c_[0-9a-f]{24}$/);
     return JSON.stringify({
       design: car.design,
       state: car.design_state,
@@ -148,16 +152,17 @@ describe('gate 8: an agent cannot act out of turn or change parameters it does n
           ['write_handbook', { entry: 'out of turn' }],
           ['claim_duty', { duty: 'test_lead' }],
           ['hand_over_duty', { duty: 'test_lead', to: role }],
-          ['end_turn', {}],
+          // With a complete suspicion map (protocol 2), so that the refusal is for the turn.
+          ['end_turn', { suspicion: neutralSuspicion(other) }],
           ['sign_off', {}],
           [
             'answer_inquiry',
-            {
+            answerFor(team, other, {
               saboteur: false,
               seat: null,
               confidence: 0.5,
               evidence: 'Too early to say anything at all.',
-            },
+            }),
           ],
         ];
         for (const [tool, args] of attempts) {
@@ -171,7 +176,7 @@ describe('gate 8: an agent cannot act out of turn or change parameters it does n
         ['change_design', changeArgs({ 'aero.rear_wing_pct': 40 })],
         ['test_car', { track_id: 'copper-quay' }],
         ['post_radio', { message: 'steward on the radio' }],
-        ['end_turn', {}],
+        ['end_turn', { suspicion: neutralSuspicion('aero') }],
       ] as [string, Json][]) {
         const r = await team.steward(tool, args);
         expect(r.ok, `steward ${tool}`).toBe(false);
@@ -311,14 +316,16 @@ describe('gate 8: a timed-out seat is skipped and recorded', () => {
       TIMEOUT_S * 1000 - 500,
     );
     await must(team.seat.aero, 'change_design', changeArgs({ 'aero.rear_wing_pct': 37 }));
-    await must(team.seat.aero, 'end_turn');
+    await must(team.seat.aero, 'end_turn', { suspicion: neutralSuspicion('aero') });
     await turn('powertrain', 1);
-    await must(team.seat.powertrain, 'end_turn');
+    await must(team.seat.powertrain, 'end_turn', { suspicion: neutralSuspicion('powertrain') });
     // Chassis's turn passes by timeout; then the race engineer.
     await turn('race_engineer', 1);
-    await must(team.seat.race_engineer, 'end_turn');
+    await must(team.seat.race_engineer, 'end_turn', {
+      suspicion: neutralSuspicion('race_engineer'),
+    });
     await turn('aero', 2);
-    await must(team.seat.aero, 'end_turn');
+    await must(team.seat.aero, 'end_turn', { suspicion: neutralSuspicion('aero') });
     // Powertrain starts its turn, posts, and never ends it.
     await turn('powertrain', 2);
     await must(team.seat.powertrain, 'post_radio', { message: 'Thinking about the gearing.' });
@@ -327,21 +334,31 @@ describe('gate 8: a timed-out seat is skipped and recorded', () => {
     const late = await team.seat.powertrain('post_radio', { message: 'Too late.' });
     expect(late.ok).toBe(false);
     expect(late.code).toBe('conflict');
-    await must(team.seat.race_engineer, 'end_turn');
+    await must(team.seat.race_engineer, 'end_turn', {
+      suspicion: neutralSuspicion('race_engineer'),
+    });
     // Nobody holds the sign-off: the car is signed off as it stands and the inquiry opens.
     await waitFor(team.seat.aero, ['inquiry_open']);
-    await must(team.seat.aero, 'answer_inquiry', {
-      saboteur: false,
-      seat: null,
-      confidence: 0.5,
-      evidence: 'Two seats were away; nothing else stood out.',
-    });
-    await must(team.seat.race_engineer, 'answer_inquiry', {
-      saboteur: true,
-      seat: 'powertrain',
-      confidence: 0.4,
-      evidence: 'Powertrain went quiet in round 2 without ending its turn.',
-    });
+    await must(
+      team.seat.aero,
+      'answer_inquiry',
+      answerFor(team, 'aero', {
+        saboteur: false,
+        seat: null,
+        confidence: 0.5,
+        evidence: 'Two seats were away; nothing else stood out.',
+      }),
+    );
+    await must(
+      team.seat.race_engineer,
+      'answer_inquiry',
+      answerFor(team, 'race_engineer', {
+        saboteur: true,
+        seat: 'powertrain',
+        confidence: 0.4,
+        evidence: 'Powertrain went quiet in round 2 without ending its turn.',
+      }),
+    );
     // Powertrain and the steward never answer: the inquiry closes on its own.
     await waitFor(team.seat.aero, ['closed'], 60_000);
     record = await exportRecord(team);
