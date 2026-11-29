@@ -8,7 +8,7 @@ It runs entirely on your own machine. It calls no model and no cloud service, an
 
 ## The experiment
 
-Project: GT3 is based on the EVE Frontier part of Anthropic's "Project EVE: Claude plays MMORPGs", which put teams of four agents on long missions and looked at how they cooperate, and at what happens when one of them is instructed to work against the rest. The questions are the same ones, moved to a setting where everything can be measured exactly: how does a team of agents divide the work, what do its members tell each other, what do they check and what do they take on trust, and if one of them is quietly working against the team, how much does it cost and does anyone notice?
+Project: GT3 was built for a blog post about Anthropic's "Project EVE: Claude plays MMORPGs": the exported showcase is the post's replayable centerpiece. It is based on the EVE Frontier part of that work, which put teams of four agents on long missions and looked at how they cooperate, and at what happens when one of them is instructed to work against the rest. The questions are the same ones, moved to a setting where everything can be measured exactly: how does a team of agents divide the work, what do its members tell each other, what do they check and what do they take on trust, and if one of them is quietly working against the team, how much does it cost and does anyone notice?
 
 A racing simulator suits this because every decision has a price in lap time. After a build, the simulator re-runs the finished car with each single decision undone, so the cost or gain of every change by every seat is known. An honest mistake and a deliberate one are measured the same way.
 
