@@ -66,7 +66,7 @@ import {
 import { MockAgent, runFullLoop } from '../../server/test/mock-agent.js';
 import { agent as teamAgent } from '../../server/test/team-drive.js';
 import { TeamAgent } from '../../server/src/team-mock-agents.js';
-import { validUntilRoundB } from '../../server/test/round-b-gaps.js';
+import { expectValid } from '../../server/test/expect-valid.js';
 import { roughen } from '../../server/test/fixtures/rough-race-sim.js';
 
 const cliDir = join(import.meta.dirname, '..');
@@ -1806,8 +1806,8 @@ describe('export-showcase with more than twelve teams', () => {
     for (const row of showcase.teams) {
       const team = doc(join(out, row.document));
       expect(team.key).toBe(`team/${row.session_id}`);
-      // Valid but for the agents' steps, which the second half of Phase 9 round B builds.
-      validUntilRoundB('showcaseTeam', team.value);
+      // Valid whole, the agents' steps included.
+      expectValid('showcaseTeam', team.value);
     }
     // The command line gives the bundle's numbers.
     const report = await cli(['team', 'report', '--json', '--teams', ids.join(','), ...common]);

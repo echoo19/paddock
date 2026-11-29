@@ -30,7 +30,7 @@ import { buildShowcase } from '../src/team-showcase.js';
 import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import { answer, agent, signOff, team, turn, vote, type Team } from './team-drive.js';
-import { expectValid } from './round-b-gaps.js';
+import { expectValid } from './expect-valid.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];

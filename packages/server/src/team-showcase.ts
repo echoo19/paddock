@@ -11,6 +11,7 @@
  */
 import {
   publicOf,
+  teamAgents,
   teamLeads,
   whereToStart,
   type RaceDetail,
@@ -26,7 +27,7 @@ import { teamRow } from './team-analytics.js';
 import { markTruthReads, teamSessionRecord } from './team-record.js';
 import { reportOver } from './team-report.js';
 import type { LoadedTrack } from './tracks.js';
-import { readJsonGz } from './util.js';
+import { readJsonGz, redactNearSeatCodesIn, sha256Hex } from './util.js';
 
 export const DEFAULT_TEAM_RACE = { laps: 3, seed: 1 } as const;
 
@@ -397,18 +398,17 @@ export async function buildShowcase(
     }
     if (record.phase !== 'closed')
       throw new ToolFailure('internal', 'A showcase team must be closed.');
-    // Phase 9 round B: `agents` (each agent's steps, turns and working figures, matched from the calls
-    // and the transcripts) is built in round B. An empty list would say the team had no agents, so it is
-    // left out here.
-    const doc: Omit<ShowcaseTeam, 'agents'> = {
+    const doc: ShowcaseTeam = {
       format: 'gt3-showcase-team-3',
-      // The calls and transcripts are read into the agents' steps (Phase 9 round B, second half), not
-      // carried whole in the session.
+      // The calls and transcripts are not carried whole: the agents' steps stand in for them.
       session: withoutLogs(record) as ShowcaseTeam['session'],
+      // Each agent's steps, scrubbed of codes and near-codes at any depth (keys and values) before the
+      // caps, so that a summary of a part too large to keep is made from the scrubbed value.
+      agents: teamAgents(record, { scrub: redactNearSeatCodesIn, sha256: sha256Hex }),
       replays: listed,
       ghosts,
     };
-    return doc as ShowcaseTeam;
+    return doc;
   });
 
   const heroReplay = p.getRaceReplay(race.race.id);

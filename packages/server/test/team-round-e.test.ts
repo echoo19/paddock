@@ -22,7 +22,7 @@ import { teamSessionRecord } from '../src/team-record.js';
 import { buildShowcase } from '../src/team-showcase.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openGt3, tempDir } from './helpers.js';
-import { expectValid } from './round-b-gaps.js';
+import { expectValid } from './expect-valid.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import {
   BEFORE_SETTINGS,

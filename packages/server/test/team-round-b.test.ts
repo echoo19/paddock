@@ -43,7 +43,7 @@ import {
   BEFORE_SETTINGS,
 } from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
-import { expectValid, validUntilRoundB } from './round-b-gaps.js';
+import { expectValid } from './expect-valid.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -730,7 +730,7 @@ describe('a race between teams, the showcase, and the live view', () => {
       expect(text.endsWith(');\n')).toBe(true);
       expect(JSON.parse(text.slice(text.indexOf(', ') + 2, -3))).toEqual(f.value);
       if (f.key.startsWith('team/')) {
-        validUntilRoundB('showcaseTeam', f.value);
+        expectValid('showcaseTeam', f.value);
         const doc = f.value as ShowcaseTeam;
         for (const g of doc.ghosts) {
           expect(keys.has(`replay/${g.with_run_id}`)).toBe(true);

@@ -481,7 +481,8 @@ function applyCaps(steps: Step[]): ShowcaseAgent['caps'] {
     errors_cut: 0,
     parts_dropped: 0,
   };
-  const left = { texts: STEP_ALLOWANCE.texts, args: STEP_ALLOWANCE.args, results: STEP_ALLOWANCE.results };
+  const left: Record<'texts' | 'args' | 'results', number> = {
+    texts: STEP_ALLOWANCE.texts, args: STEP_ALLOWANCE.args, results: STEP_ALLOWANCE.results };
   const pending: { s: Step; part: Part; bytes: number }[] = [];
   let kept = 0;
   const allowanceOf = (p: Part): keyof typeof left =>

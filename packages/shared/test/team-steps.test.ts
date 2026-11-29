@@ -223,7 +223,7 @@ describe('a record before protocol 2', () => {
     if (!c.ok && c.error) delete (c.error as Record<string, unknown>).call_id;
   }
   for (const t of r.transcripts ?? []) for (const x of t.items) delete x.call_id;
-  delete (r.config as Record<string, unknown>).protocol;
+  delete (r.config as unknown as Record<string, unknown>).protocol;
   const agents = teamAgents(r, deps);
   const aero = agents[0] as ShowcaseAgent;
 
@@ -335,7 +335,8 @@ describe('the caps', () => {
 
   it('spends the allowances in step order, then offers what they left in step order, whole parts only', () => {
     // Replayed independently over the output's true kept sizes.
-    const left = { args: STEP_ALLOWANCE.args, result: STEP_ALLOWANCE.results, text: STEP_ALLOWANCE.texts };
+    const left: Record<'args' | 'result' | 'text', number> = {
+      args: STEP_ALLOWANCE.args, result: STEP_ALLOWANCE.results, text: STEP_ALLOWANCE.texts };
     const pending: { s: ShowcaseAgentStep; p: 'args' | 'result' | 'text'; b: number }[] = [];
     let spent = 0;
     const sizeOf = (s: ShowcaseAgentStep, p: 'args' | 'result' | 'text'): number | null => {

@@ -33,7 +33,7 @@ import {
   vote,
   type Team,
 } from './team-drive.js';
-import { expectValid } from './round-b-gaps.js';
+import { expectValid } from './expect-valid.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
