@@ -1016,3 +1016,53 @@ classification array and the fastest lap (`null` when absent).
   hash repeatability), `race_blocking` (a slow car, and a wide slow car, on pole ahead of the
   reference car: its time with contact against as ghosts over the same seeds),
   `profile_step` (where a time-trial step's time goes).
+
+### 15.12 The instinct car, the radio, and the race status (`race/instinct.rs`)
+
+SIM_API.md "The instinct driver". New in Phase 10; nothing here changes a race without a
+`driver` block or `stop_at_s`, so `SIM_VERSION`, every golden hash and the smoke test's pinned
+race hashes are unchanged.
+
+- **The argument.** `RaceArgs` is the whole `run_race` argument: a `RaceRequest` plus each car's
+  `driver` block and `stop_at_s`, kept out of `RaceRequest` and `RaceCar` (as `start_offset` is
+  kept out of `TimeTrialRequest`) so existing struct literals still compile. At most one car may
+  have a block (`invalid_request` otherwise); radio `t_s` are finite, at least 0 and strictly
+  increasing; `stop_at_s` is finite and above 0. `race::run_race_args` is what the WASM export
+  calls; `race::run_race_args_with(args, make)` takes any drivers.
+- **The driver.** The instinct car's `RaceDriver` also implements `set_command`,
+  `trace_layer_size` (1 to 256) and `trace_sample` (the hidden units, then steer, throttle,
+  brake, each -127..=127). Until the driver engineer's network is merged, `instinct::Seat` wraps
+  `StandInInstinct`: the standard driver, with `save_tires` capping the throttle at 92% and
+  `defend` at 97%, and 16 scaled features as its "layer". It is a stand-in, not a network.
+- **The radio.** A call at `t_s` takes effect at step `k`, the first with `k / 240 >= t_s`
+  (`first_step_at_or_after`, computed exactly in f64; times beyond 1e7 s are clamped there, long
+  after any race has ended). `radio_schedule` resolves a log to the changes of the command in
+  force: of several calls taking effect at one step the last wins, and calls that leave the
+  command unchanged are dropped. `balanced` is set on the driver before the race and is in
+  force until the first change. At the start of step `k`, before the drivers run, each change
+  scheduled for `k` is passed to the driver.
+- **The trace.** `Replay.instinct` holds the car index, the layer size, `commands` (`balanced`
+  at 0, then each change at the start time of its step) and one sample per frame: the driver's
+  last sample if its network ran since the previous frame, zeros otherwise (the first frame,
+  a parked or a retired car). During the start reaction the network runs and its outputs are
+  recorded although the car is held on the brake.
+- **Hashes.** In the normalized request a car with a block carries `driver: {kind, radio}` after
+  its other fields, with `radio` the schedule's changes each at its step's start time, so logs
+  that make the same race (an empty log, a log that only says `balanced`, two calls at one
+  step) hash the same. `replay_hash` appends a newline and the `instinct` block as JSON after
+  the events when there is one; without one the bytes are section 15.10's.
+- **Stopping early.** With `stop_at_s` the loop stops at the start of the first step at or after
+  it (or where the run ends, if the race is over first) and returns `{status}`: no replay, no
+  classification. Every field is a function of the state so far, so a status taken in passing
+  during a full race equals the status of the race stopped there. `t_s` is the step's start
+  time, exact. Position is by progress (timing progress while running; frozen at the flag or at
+  retirement), ties by who finished first, then grid order. `gap_ahead_s` is the time since the
+  car ahead first reached this car's progress (for a finished car, measured at its own
+  crossing), interpolated linearly in a trail of (time, progress) kept at every frame and at the
+  finish or retirement; it is null for the leader and while undefined (on the grid the car ahead
+  was never as far back). `gap_behind_s` is the next car's `gap_ahead_s`. `last_lap_s` is the
+  last completed lap (beyond track limits or not), `best_lap_s` the best within them, both
+  rounded to 1 ms. Tire wear is the mean of each axle's two tires in percent, rounded to 0.01.
+  Incidents: `contact` counts contact incidents the car was in, `spin` and `off_track` its own,
+  `penalty` its track-limits excursions (a steward penalty is not an incident). `command` is the
+  instinct car's command in force for the step at `t_s` (a call exactly at `t_s` is included).
