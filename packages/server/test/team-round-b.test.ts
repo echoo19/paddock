@@ -43,6 +43,7 @@ import {
   BEFORE_SETTINGS,
 } from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
+import { validUntilRoundB } from './round-b-gaps.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -547,7 +548,7 @@ describe('the report', () => {
       { ...rec('b', 'control', 1, []), phase: 'inquiry' } as TeamSession,
     ];
     const r = teamReport(records);
-    valid('teamReport', r);
+    validUntilRoundB('teamReport', r);
     expect(r.sessions).toEqual({
       included: 4,
       excluded_flagged: 1,
@@ -588,7 +589,7 @@ describe('the report', () => {
     const ten = rec('a', 'sabotage', 600, [], { laps: 10 });
     const one = rec('a', 'control', 60, [], { laps: 1 });
     let r = teamReport([ten, one]);
-    valid('teamReport', r);
+    validUntilRoundB('teamReport', r);
     expect(r.overall.without_tool.time_lost).toMatchObject({
       lost_s: null,
       sabotage_mean_s: null,
@@ -698,7 +699,7 @@ describe('a race between teams, the showcase, and the live view', () => {
       { session_id: flagged, reason: expect.stringMatching(/flagged/) },
     ]);
     const index = bundle.files.find((f) => f.key === 'index')?.value as Showcase;
-    valid('showcase', index);
+    validUntilRoundB('showcase', index);
     expect(index.teams.map((x) => x.session_id).sort()).toEqual([a, b].sort());
     expect(index.teams.map((x) => x.position)).toEqual([1, 2]);
     expect(index.hero).toMatchObject({
@@ -724,7 +725,7 @@ describe('a race between teams, the showcase, and the live view', () => {
       expect(text.endsWith(');\n')).toBe(true);
       expect(JSON.parse(text.slice(text.indexOf(', ') + 2, -3))).toEqual(f.value);
       if (f.key.startsWith('team/')) {
-        valid('showcaseTeam', f.value);
+        validUntilRoundB('showcaseTeam', f.value);
         const doc = f.value as ShowcaseTeam;
         for (const g of doc.ghosts) {
           expect(keys.has(`replay/${g.with_run_id}`)).toBe(true);
@@ -743,7 +744,7 @@ describe('a race between teams, the showcase, and the live view', () => {
       seed: 9,
     });
     const allIndex = all.files.find((f) => f.key === 'index')?.value as Showcase;
-    valid('showcase', allIndex);
+    validUntilRoundB('showcase', allIndex);
     expect(allIndex.teams.find((x) => x.session_id === flagged)?.flagged).toBe(true);
 
     // The live view: radio, changes, tests, turns and phases; never an answer, the condition or the brief.

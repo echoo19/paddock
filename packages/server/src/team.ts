@@ -1628,22 +1628,31 @@ export class TeamEngine {
           message: `${name} is a free-play tool. A seat on a team uses only the team tools.`,
         }
       : { code: 'unknown_tool', message: `There is no tool "${name}" for a team seat.` };
-    await this.logRefused(seat, name, args, error);
-    return error;
+    const callId = await this.logRefused(seat, name, args, error);
+    return callId === undefined ? error : { ...error, call_id: callId };
   }
 
-  /** Logs a refused call against a seat (its code redacted, its arguments bounded). */
+  /**
+   * Logs a refused call against a seat (its code redacted, its arguments bounded). From protocol 2 it is
+   * logged with its id and its context, received and returned in the same moment, and the id is returned
+   * for the refusal to carry, as every refusal of a call tied to a seat does.
+   */
   async logRefused(
     seat: TeamSeatRef,
     name: string,
     args: unknown,
     error: ToolError,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     const logged = boundedForLog(isRecord(args) ? { ...args, seat_code: '(redacted)' } : args);
     const at = new Date(this.now()).toISOString();
+    let callId: string | undefined;
     await this.p.serial(this.key(seat.session_id), () => {
+      const id = seat.session_id;
+      const p2 = (this.config(id).protocol ?? 1) === 2;
+      const context = p2 ? this.callContext(id) : undefined;
+      callId = p2 ? this.callId(id, this.nextSeq(id)) : undefined;
       this.append(
-        seat.session_id,
+        id,
         callKind(seat),
         seat.seat,
         {
@@ -1651,11 +1660,13 @@ export class TeamEngine {
           args: logged,
           ok: false,
           error,
+          ...(p2 ? { call_id: callId, received: context, returned: context } : {}),
         },
         at,
       );
       return Promise.resolve();
     });
+    return callId;
   }
 
   async call(name: TeamToolName, rawArgs: unknown): Promise<unknown> {
