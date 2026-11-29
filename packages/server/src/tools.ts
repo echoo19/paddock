@@ -137,7 +137,10 @@ export async function callTool(
       (isDriverToolName(name) && name !== 'start_race' && args.seat_code === undefined)
     ) {
       try {
-        return { ok: true, result: await p.drives.call(name as Parameters<typeof p.drives.call>[0], args) };
+        return {
+          ok: true,
+          result: await p.drives.call(name as Parameters<typeof p.drives.call>[0], args),
+        };
       } catch (err) {
         return { ok: false, error: toToolError(err) };
       }

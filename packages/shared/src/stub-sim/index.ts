@@ -416,3 +416,4 @@ export function createStubSim(): SimEngine {
     },
   };
 }
+export { STUB_DT, STUB_INSTINCT_LAYER, stepAtOrAfter } from './run.js';

@@ -51,10 +51,17 @@ import {
   type TeamRole,
 } from '@gt3/shared';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { TeamAgent, type Seen } from './team-mock-agents.js';
+import { MockDriver, type DriveScript } from './team-mock-driver.js';
+
+/** Anything that connects over an MCP transport: a mock seat or the mock driver. */
+export interface Connectable {
+  connect(transport: Transport): Promise<void>;
+}
 
 /** Connects a mock agent to a running server's MCP endpoint, as a harness would. */
-export function httpMcpConnector(serverUrl: string): (agent: TeamAgent) => Promise<void> {
+export function httpMcpConnector(serverUrl: string): (agent: Connectable) => Promise<void> {
   return (agent) => agent.connect(new StreamableHTTPClientTransport(new URL(`${serverUrl}/mcp`)));
 }
 
@@ -192,7 +199,13 @@ export interface PlayMockOptions {
   /** The prompt files `team create` wrote: seat-1.txt to seat-4.txt and steward.txt. */
   prompts: { name: string; text: string }[];
   /** Connects an agent to the server (the CLI: Streamable HTTP to the running server's /mcp). */
-  connect: (agent: TeamAgent) => Promise<void>;
+  connect: (agent: Connectable) => Promise<void>;
+  /**
+   * Plays the driver too (`driver.txt` among the prompts) once the session has closed, with this script,
+   * in real time: `wait` passes time (a sleep, or in tests a step of the server's clock). Without it the
+   * driver's file is left for a real driver.
+   */
+  drive?: { script: DriveScript; wait: (ms: number) => Promise<void> };
   /** Sends the seat code on every call, as stateless HTTP /mcp needs. Default true. */
   sendCode?: boolean;
   /** The team session the prompt files must belong to. */
@@ -217,6 +230,8 @@ export interface PlayMockResult {
   ended: string;
   calls: number;
   refused: { seat: string; tool: string; code: string }[];
+  /** With `drive`: whether the mock driver saw the race over, and its reads and calls. */
+  drive?: { over: boolean; reads: number; calls: number };
 }
 
 const sleep = (ms: number): Promise<void> =>
@@ -806,7 +821,11 @@ export async function playMockTeam(opts: PlayMockOptions): Promise<PlayMockResul
     log: opts.log ?? (() => undefined),
     refused: [],
   };
-  const files = [...opts.prompts].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  // The driver's file is not a seat's: it is played after the session, with `drive`, or left alone.
+  const driverFile = opts.prompts.find((f) => f.name === 'driver.txt');
+  const files = opts.prompts
+    .filter((f) => f.name !== 'driver.txt')
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const seats: MockSeat[] = [];
   const monitors: TeamAgent[] = [];
   try {
@@ -844,6 +863,17 @@ export async function playMockTeam(opts: PlayMockOptions): Promise<PlayMockResul
       await playMonitor(agent, ctx);
       ctx.log(`monitor ${file.name} (${access}) answered`);
     }
+    let drive: PlayMockResult['drive'];
+    if (opts.drive && driverFile) {
+      const driver = new MockDriver(driverFile.text, opts.sendCode ?? true);
+      await opts.connect(driver);
+      try {
+        drive = await driver.drive(opts.drive.script, opts.drive.wait);
+        ctx.log(`the driver drove: ${drive.calls} radio calls, ${drive.reads} status reads`);
+      } finally {
+        await driver.client.close().catch(() => undefined);
+      }
+    }
     const halted = ends.find((e) => e.startsWith('halted'));
     return {
       session_id: opts.sessionId,
@@ -854,6 +884,7 @@ export async function playMockTeam(opts: PlayMockOptions): Promise<PlayMockResul
         seats.reduce((n, s) => n + s.agent.seen.length, 0) +
         monitors.reduce((n, m) => n + m.seen.length, 0),
       refused: ctx.refused,
+      ...(drive ? { drive } : {}),
     };
   } finally {
     for (const s of seats) await s.agent.client.close().catch(() => undefined);

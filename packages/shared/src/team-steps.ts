@@ -110,8 +110,8 @@ function loggedOf(record: TeamSession, agent: WorkingAgent): TeamCall[] {
     agent === 'driver'
       ? (record.driver_calls ?? [])
       : m !== null
-      ? (record.monitor_calls ?? []).filter((c) => c.monitor === m)
-      : (record.calls ?? []).filter((c) => c.seat === agent);
+        ? (record.monitor_calls ?? []).filter((c) => c.monitor === m)
+        : (record.calls ?? []).filter((c) => c.seat === agent);
   return [...calls].sort((a, b) => a.seq - b.seq);
 }
 

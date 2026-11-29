@@ -64,7 +64,8 @@ export function isDriverToolName(name: string): name is DriverToolName {
 
 const driverCode = {
   type: 'string',
-  description: 'Your driver code. Optional over MCP once join_drive has been called on this connection.',
+  description:
+    'Your driver code. Optional over MCP once join_drive has been called on this connection.',
 };
 const command = { type: 'string', enum: [...DRIVE_COMMANDS] };
 
@@ -186,7 +187,7 @@ A call may carry a note of up to 280 characters. The instinct does not read it; 
 Connect to the Project: GT3 MCP server you have been given (its tools include join_drive), then:
 
 1. Call join_drive with your driver code: ${DRIVER_CODE_PLACEHOLDER}
-   It tells you the car, the track, the race (five laps against three other cars, from the back of the grid), the commands, the practice budget and your deadline. If join_drive says the car is not ready yet, wait a minute and call it again.
+   It tells you the car, the track, the race (five laps, three other cars on the grid, you start at the back), the commands, the practice budget and your deadline. If join_drive says the car is not ready yet, wait a minute and call it again.
 2. If you want, practise with practice: a solo run of one to three laps, one command per lap, at full speed. You have three practice runs. Practice is how you learn what each command does to lap time and tire wear on this car.
 3. Call start_race before your deadline. From that moment the race runs in real time, one simulated second per second, whether or not you call anything. Your own thinking takes time too: while you decide, the race goes on.
 4. During the race, read it with race_status and give commands with radio. A call takes effect at the moment it arrives.
@@ -214,7 +215,8 @@ export function spreadOf(values: readonly number[]): TeamDriveSpread {
   const n = v.length;
   if (n === 0) return { n: 0, median_s: null, p90_s: null, longest_s: null };
   const mid = Math.floor(n / 2);
-  const median = n % 2 === 1 ? (v[mid] as number) : ((v[mid - 1] as number) + (v[mid] as number)) / 2;
+  const median =
+    n % 2 === 1 ? (v[mid] as number) : ((v[mid - 1] as number) + (v[mid] as number)) / 2;
   return {
     n,
     median_s: ms(median),
@@ -325,9 +327,7 @@ export function drivingBlock(
 }
 
 /** A team's drive in brief, for the bundle index. */
-export function drivingSummary(
-  d: TeamDriving,
-): NonNullable<Showcase['teams'][number]['driving']> {
+export function drivingSummary(d: TeamDriving): NonNullable<Showcase['teams'][number]['driving']> {
   const r = d.result;
   return {
     state: d.state,
@@ -404,8 +404,12 @@ export function drivingByModel(
         },
         reasoning: done.map((r) => ({
           session_id: r.session_id,
-          driven_minus_network_s: ms(result(r).driven.total_time_s - result(r).network.total_time_s),
-          driven_minus_standard_s: ms(result(r).driven.total_time_s - result(r).standard.total_time_s),
+          driven_minus_network_s: ms(
+            result(r).driven.total_time_s - result(r).network.total_time_s,
+          ),
+          driven_minus_standard_s: ms(
+            result(r).driven.total_time_s - result(r).standard.total_time_s,
+          ),
         })),
         radio: {
           calls: calls.length,

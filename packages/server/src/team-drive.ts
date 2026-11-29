@@ -262,7 +262,10 @@ export class DriveEngine {
     if (!race) throw new ToolFailure('conflict', 'The race has not been started.');
     const lt = this.p.tracks.get(race.track_id, { heldOut: false });
     if (!lt || lt.hash !== race.track_hash)
-      throw new ToolFailure('internal', `The race track ${race.track_id} has changed since the race started.`);
+      throw new ToolFailure(
+        'internal',
+        `The race track ${race.track_id} has changed since the race started.`,
+      );
     const car = this.car(id);
     const designs = new Map<string, Design>([[car.entry_id, car.design]]);
     for (const b of this.baselines()) designs.set(b.car_id, b.design);
@@ -279,7 +282,14 @@ export class DriveEngine {
           : {}),
       };
     });
-    return { cars, ruleset: this.p.ruleset, track: lt.track, laps: race.laps, seed: race.seed, contact: true };
+    return {
+      cars,
+      ruleset: this.p.ruleset,
+      track: lt.track,
+      laps: race.laps,
+      seed: race.seed,
+      contact: true,
+    };
   }
 
   private radioLog(state: DriveState): RadioCall[] {
@@ -403,7 +413,10 @@ export class DriveEngine {
         throw new ToolFailure('invalid_arguments', `${name} does not take ${extra.join(', ')}.`);
     };
     if (this.p.teams.state(id).abandoned)
-      throw new ToolFailure('session_closed', 'This drive was called off: there is no race to drive.');
+      throw new ToolFailure(
+        'session_closed',
+        'This drive was called off: there is no race to drive.',
+      );
     let state = this.load(id);
     state = await this.refresh(id, state);
     switch (name) {
@@ -452,7 +465,9 @@ export class DriveEngine {
     const setup = state.race ?? this.raceSetup(id);
     const car = this.car(id);
     const lt = this.p.tracks.get(setup.track_id, { heldOut: false }) ?? this.track();
-    const compound = String((car.design.tires as { compound?: unknown } | undefined)?.compound ?? '');
+    const compound = String(
+      (car.design.tires as { compound?: unknown } | undefined)?.compound ?? '',
+    );
     const compounds = this.p.ruleset.components.tire_compounds as Record<string, unknown>;
     const deadline = this.deadlineMs(id);
     return {
@@ -513,8 +528,7 @@ export class DriveEngine {
 
   private async practice(id: string, state: DriveState, raw: unknown): Promise<unknown> {
     this.requireOpen(id, state);
-    if (state.race)
-      throw new ToolFailure('conflict', 'The race has started: practice is over.');
+    if (state.race) throw new ToolFailure('conflict', 'The race has started: practice is over.');
     const commands = this.commandsArg(raw);
     if (state.practice.length >= DRIVE_DEFAULTS.practice)
       throw new ToolFailure(
@@ -650,7 +664,8 @@ export class DriveEngine {
   }
 
   private async raceStatus(id: string, state: DriveState): Promise<unknown> {
-    if (!state.race) throw new ToolFailure('conflict', 'The race has not started: call start_race first.');
+    if (!state.race)
+      throw new ToolFailure('conflict', 'The race has not started: call start_race first.');
     if (state.result) return this.overView(state);
     const race = state.race;
     const now = this.nowS(state);
@@ -720,10 +735,17 @@ export class DriveEngine {
     rawCommand: unknown,
     rawNote: unknown,
   ): Promise<unknown> {
-    if (!state.race) throw new ToolFailure('conflict', 'The race has not started: call start_race first.');
+    if (!state.race)
+      throw new ToolFailure('conflict', 'The race has not started: call start_race first.');
     if (state.result) throw new ToolFailure('conflict', 'The race is over: the radio is closed.');
-    if (typeof rawCommand !== 'string' || !(DRIVE_COMMANDS as readonly string[]).includes(rawCommand))
-      throw new ToolFailure('invalid_arguments', `command must be one of ${DRIVE_COMMANDS.join(', ')}.`);
+    if (
+      typeof rawCommand !== 'string' ||
+      !(DRIVE_COMMANDS as readonly string[]).includes(rawCommand)
+    )
+      throw new ToolFailure(
+        'invalid_arguments',
+        `command must be one of ${DRIVE_COMMANDS.join(', ')}.`,
+      );
     let note: string | null = null;
     if (rawNote !== undefined) {
       if (typeof rawNote !== 'string' || [...rawNote].length > DRIVE_DEFAULTS.note_max)
@@ -733,7 +755,10 @@ export class DriveEngine {
         );
       const bad = unsafeCharacter(rawNote, true);
       if (bad)
-        throw new ToolFailure('invalid_arguments', `note contains the control or direction character ${bad}.`);
+        throw new ToolFailure(
+          'invalid_arguments',
+          `note contains the control or direction character ${bad}.`,
+        );
       note = rawNote;
     }
     const last = state.radio[state.radio.length - 1];
@@ -812,7 +837,12 @@ export class DriveEngine {
       const status = (
         await this.p.pool.raceStatus({ ...runs[k], stop_at_s: end }, { priority: 'background' })
       ).status;
-      return runFigures(result, replay, race.car_id, this.carStatus(status, race.car_id).tire_wear_pct);
+      return runFigures(
+        result,
+        replay,
+        race.car_id,
+        this.carStatus(status, race.car_id).tire_wear_pct,
+      );
     };
     const driven = await figures('driven');
     const network = await figures('network');
@@ -841,7 +871,8 @@ export class DriveEngine {
   /** Arms the timer that finishes the race once its end has passed by the clock. */
   private arm(id: string, state: DriveState): void {
     this.clearTimer(id);
-    if (!this.autoSettle || this.stopped || state.started_ms === null || state.end_s === null) return;
+    if (!this.autoSettle || this.stopped || state.started_ms === null || state.end_s === null)
+      return;
     const due = state.started_ms + state.end_s * 1000 + 250 - this.clock();
     const timer = setTimeout(
       () => {
