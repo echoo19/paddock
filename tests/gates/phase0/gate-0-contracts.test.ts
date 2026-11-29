@@ -33,6 +33,8 @@ import {
   diskSchemaKinds,
   diskSchemas,
   diskValidator,
+  isExampleReadme,
+  listDir,
   kindForExample,
   readJsonFile,
   sharedNameFor,
@@ -591,6 +593,20 @@ describe('gate 0: example coverage', () => {
     expect(() => kindForExample('designs.example.json')).toThrow(/unknown prefix/);
     expect(() => kindForExample('design.json')).toThrow(/<schema>.<label>.json/);
     expect(() => kindForExample('README.md')).toThrow();
+  });
+
+  it('a hand-scoring README is the only other file allowed beside the examples', () => {
+    expect(isExampleReadme('README-analysis.md')).toBe(true);
+    expect(isExampleReadme('README.md')).toBe(true);
+    expect(isExampleReadme('notes.md')).toBe(false);
+    expect(isExampleReadme('README-analysis.txt')).toBe(false);
+    expect(isExampleReadme('README-analysis.json')).toBe(false);
+    // Every other file of schemas/examples is a case, under the prefix rule.
+    const files = listDir('schemas', 'examples');
+    const asCases = new Set(cases.map((c) => c.path));
+    for (const file of files) {
+      expect(asCases.has(`schemas/examples/${file}`), file).toBe(!isExampleReadme(file));
+    }
   });
 
   it('every schema has at least one example or data file', () => {
