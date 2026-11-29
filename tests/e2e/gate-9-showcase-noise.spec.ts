@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-call -- sessions are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * Phase 9 gate, browser half: "The page reads a session's noise rule from `config.noise_rule`
  * (absent read as `per_test`) and never infers it from whether a result has `sectors_s`: scripted
