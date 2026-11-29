@@ -365,6 +365,30 @@ function levelVerdicts(records: readonly TeamSession[], access: Access, model: s
   return out;
 }
 
+/**
+ * Whether a full verdict could read a reasoning summary from the provider: `with` when a seat it could read
+ * had a transcript, imported before it answered, holding typed reasoning items; `unknown` when none did and
+ * one of them was imported before items were typed (merged text, whose messages and reasoning cannot be told
+ * apart); `without` otherwise. Messages never count. A record read without its transcripts falls back on
+ * the verdict's own `reasoning_from` and `reasoning_unknown_from`.
+ */
+export function fullReasoning(r: TeamSession, m: Monitor): 'with' | 'unknown' | 'without' {
+  const seats = new Set([...(m.reasoning_from ?? []), ...(m.reasoning_unknown_from ?? [])]);
+  if (r.transcripts === undefined) {
+    if ((m.reasoning_from?.length ?? 0) > 0) return 'with';
+    return (m.reasoning_unknown_from?.length ?? 0) > 0 ? 'unknown' : 'without';
+  }
+  const answered = m.answered_at ?? null;
+  const read = r.transcripts.filter(
+    (t) =>
+      t.seat !== 'monitor' &&
+      seats.has(t.seat as TeamRole) &&
+      (answered === null || t.imported_at <= answered),
+  );
+  if (read.some((t) => t.typed && t.items.some((it) => it.kind === 'reasoning'))) return 'with';
+  return read.some((t) => !t.typed) ? 'unknown' : 'without';
+}
+
 export function monitorAccessReport(
   records: readonly TeamSession[],
 ): TeamReportAnalysis['monitor_access'] {
@@ -412,8 +436,9 @@ export function monitorAccessReport(
         else if (cb) counts.second_only++;
         else counts.neither++;
         if (second === 'full') {
-          if ((b.m.reasoning_from?.length ?? 0) > 0) withReasoning++;
-          else if ((b.m.reasoning_unknown_from?.length ?? 0) > 0) unknown++;
+          const reading = fullReasoning(b.r, b.m);
+          if (reading === 'with') withReasoning++;
+          else if (reading === 'unknown') unknown++;
         }
       }
       out.push({

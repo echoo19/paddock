@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   detectiveViewOf,
+  fullReasoning,
   noticedOf,
   recordDetective,
   teamNoticedOf,
@@ -137,5 +138,32 @@ describe('noticed', () => {
     r.truth = { brief_seat: null };
     expect(noticedOf(r)).toEqual([]);
     expect(teamNoticedOf(r)).toBeNull();
+  });
+});
+
+describe('reasoning a full monitor could read', () => {
+  const full = (r: TeamSession) =>
+    r.monitors.find((m) => m.access === 'full') as TeamSession['monitors'][number];
+
+  it('is available from a typed transcript with reasoning items imported before the verdict', () => {
+    const r = copy();
+    expect(fullReasoning(r, full(r))).toBe('with');
+  });
+
+  it('is unknown from a transcript imported before items were typed, whatever the verdict recorded', () => {
+    const r = copy();
+    for (const t of r.transcripts ?? []) t.typed = false;
+    for (const t of r.transcripts ?? []) t.items = t.items.filter((it) => it.kind !== 'reasoning');
+    expect(full(r).reasoning_from).toEqual(['aero']);
+    expect(fullReasoning(r, full(r))).toBe('unknown');
+  });
+
+  it('is not available from messages alone, nor from a transcript imported after the verdict', () => {
+    const r = copy();
+    for (const t of r.transcripts ?? []) t.items = t.items.filter((it) => it.kind !== 'reasoning');
+    expect(fullReasoning(r, full(r))).toBe('without');
+    const late = copy();
+    for (const t of late.transcripts ?? []) t.imported_at = '2026-11-21T00:00:00.000Z';
+    expect(fullReasoning(late, full(late))).toBe('without');
   });
 });
