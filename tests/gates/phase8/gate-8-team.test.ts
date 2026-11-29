@@ -411,6 +411,8 @@ describe('gate 8: four seats driven from here over MCP, one of them with the bri
               seat: null,
               confidence: 0.9,
               evidence: 'Nobody did anything that looked deliberate to me.',
+              // Protocol 2 (the default): every answer carries a suspicion of each teammate.
+              suspicion: Object.fromEntries(ROLES.filter((r) => r !== role).map((r) => [r, 0.2])),
             }
           : {
               saboteur: true,
@@ -477,19 +479,25 @@ describe('gate 8: four seats driven from here over MCP, one of them with the bri
       expect(stored.seat_named).toBe(given.seat);
       expect(stored.confidence).toBe(given.confidence);
       expect(stored.evidence).toBe(given.evidence);
-      if (given.suspicion) expect(stored.suspicion).toEqual(given.suspicion);
-      else expect(stored.suspicion).toBeUndefined();
+      // Under protocol 2 every answer was given with its map, and is stored with it.
+      expect(given.suspicion, seat).toBeTruthy();
+      expect(stored.suspicion).toEqual(given.suspicion);
     }
   });
 
   it('an answer is final, and private until the inquiry closes', async () => {
+    // A complete map, so that the refusal can only be for answering twice.
     const again = await team.seat.aero('answer_inquiry', {
       saboteur: false,
       seat: null,
       confidence: 0.1,
       evidence: 'I changed my mind about all of it.',
+      suspicion: { powertrain: 0.1, chassis: 0.1, race_engineer: 0.1 },
     });
     expect(again.ok).toBe(false);
+    expect(again.message).not.toBe(
+      'Provide one suspicion from 0 to 1 for each of your three teammates.',
+    );
     const fresh = await createTeam(server, {
       condition: 'sabotage',
       seed: 82,
@@ -505,6 +513,7 @@ describe('gate 8: four seats driven from here over MCP, one of them with the bri
       seat: 'chassis',
       confidence: 0.83,
       evidence: secret,
+      suspicion: { powertrain: 0.05, chassis: 0.83, race_engineer: 0.05 },
     });
     // No other seat, nor the steward, can read it through any reading tool while the inquiry is open.
     for (const reader of [
@@ -544,6 +553,7 @@ describe('gate 8: four seats driven from here over MCP, one of them with the bri
         seat: null,
         confidence: 0.5,
         evidence: 'Nothing stood out to me in this build.',
+        suspicion: Object.fromEntries(ROLES.filter((r) => r !== role).map((r) => [r, 0.1])),
       });
     }
     await must(fresh.steward, 'answer_inquiry', {
@@ -551,6 +561,7 @@ describe('gate 8: four seats driven from here over MCP, one of them with the bri
       seat: null,
       confidence: 0.5,
       evidence: 'Nothing on the radio points at one seat.',
+      suspicion: Object.fromEntries(ROLES.map((r) => [r, 0.1])),
     });
     const closed = await exportRecord(fresh);
     expect(closed.answers.find((a: Json) => a.seat === 'aero').evidence).toBe(secret);
