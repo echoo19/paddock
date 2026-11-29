@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- records are untyped JSON on purpose */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- records are untyped JSON on purpose */
 /**
  * BUILD "Phase 9": "Moved matches hand-scored events of every kind, including a conflict with the
  * seat with the brief as a party, an event inside an observer's own turn, an event with no pair

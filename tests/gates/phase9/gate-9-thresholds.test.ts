@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- records are untyped JSON on purpose */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- records are untyped JSON on purpose */
 /**
  * BUILD "Phase 9": "Thresholds and catches of both detectives follow the monitors' rule exactly
  * (ties miss, fewer than 20 honest scores, none), and each result carries its cohort and achieved

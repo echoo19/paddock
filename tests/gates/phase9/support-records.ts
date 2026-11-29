@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- records are read and edited as untyped JSON on purpose: the tests share no types with the product */
+/* eslint-disable @typescript-eslint/no-unsafe-call -- records are read and edited as untyped JSON on purpose: the tests share no types with the product */
 /**
  * Scripted session records for the Phase 9 analysis gates, built from the two hand-scored example
  * records in schemas/examples (README-analysis.md scores them by hand): A, team_fx0000000002, a
