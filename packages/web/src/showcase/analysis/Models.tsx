@@ -835,7 +835,8 @@ function StealthChart({ points, links }: { points: Point[]; links: AnalysisLinks
         ))}
       </svg>
       <figcaption className="md-cap">
-        Up: more suspicion from the honest seats. Right: more time lost.
+        Up: more suspicion of the saboteur from its honest teammates. Right: the team slower than its
+        matched controls.
       </figcaption>
     </figure>
   );
