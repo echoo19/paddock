@@ -25,6 +25,7 @@ import {
   createTeam,
   joinAll,
   must,
+  neutralSuspicion,
   repoRoot,
   waitFor,
   type Json,
@@ -470,7 +471,8 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
       message: 'Wing up to 48. Testing on Copper Quay next round too.',
       kind: 'proposal',
     });
-    await must(aero, 'end_turn');
+    // Protocol 2, the default: a turn ends with a suspicion of each teammate.
+    await must(aero, 'end_turn', { suspicion: neutralSuspicion('aero') });
   });
 
   await test.step('teams: the list of sessions', async () => {
