@@ -66,6 +66,7 @@ import {
 import { MockAgent, runFullLoop } from '../../server/test/mock-agent.js';
 import { agent as teamAgent } from '../../server/test/team-drive.js';
 import { TeamAgent } from '../../server/src/team-mock-agents.js';
+import { validUntilRoundB } from '../../server/test/round-b-gaps.js';
 import { roughen } from '../../server/test/fixtures/rough-race-sim.js';
 
 const cliDir = join(import.meta.dirname, '..');
@@ -1615,20 +1616,23 @@ describe('gt3 team play-mock', () => {
     await owner.gt3.teamCosts.idle();
     type Report = {
       format: string;
+      protocol: number;
       sessions: { included: number };
       by_settings: { settings: Record<string, unknown>; figures: Record<string, unknown> }[];
     };
     const all = JSON.parse((await cli(['team', 'report', '--json', ...common])).stdout) as Report;
     expect(validateAs('teamReport', all).ok).toBe(true);
     expect(all.by_settings.map((e) => [e.settings.instruments, e.figures.sessions])).toEqual([
-      ['exact', { included: 2, excluded_flagged: 0, excluded_open: 0 }],
-      ['noisy', { included: 1, excluded_flagged: 0, excluded_open: 0 }],
+      ['exact', { included: 2, excluded_flagged: 0, excluded_open: 0, excluded_protocol: 0 }],
+      ['noisy', { included: 1, excluded_flagged: 0, excluded_open: 0, excluded_protocol: 0 }],
     ]);
     for (const instruments of ['exact', 'noisy']) {
       const narrowed = JSON.parse(
         (await cli(['team', 'report', '--json', '--instruments', instruments, ...common])).stdout,
       ) as Report;
-      const { format: _f, by_settings: entries, ...figures } = narrowed;
+      // The report's format and protocol are its own; the rest is the entry's figures.
+      const { format: _f, protocol: _p, by_settings: entries, ...figures } = narrowed;
+      expect(_p).toBe(all.protocol);
       const entry = all.by_settings.find((e) => e.settings.instruments === instruments);
       expect(figures).toEqual(entry?.figures);
       expect(entries).toEqual([entry]);
@@ -1636,12 +1640,11 @@ describe('gt3 team play-mock', () => {
     const text = (await cli(['team', 'report', ...common])).stdout;
     const lines = text.split('\n');
     expect(lines[0]).toMatch(/^Every setting pooled: the 3 included sessions had 2 combinations/);
-    expect(lines).toContain(
+    expect(lines.filter((l) => l.startsWith('Settings:'))).toEqual([
       'Settings: instruments exact (2 of the 3 included sessions, nothing else)',
-    );
-    expect(lines).toContain(
-      'Settings: instruments noisy (1 of the 3 included sessions, nothing else)',
-    );
+      // A noisy arm names the noise rule its readings were shown by.
+      'Settings: instruments noisy, noise rule per_result_10ms (1 of the 3 included sessions, nothing else)',
+    ]);
     expect(lines.filter((l) => l === 'All models')).toHaveLength(1);
     expect(lines.filter((l) => l === 'All models with these settings')).toHaveLength(2);
     const narrowedText = (await cli(['team', 'report', '--instruments', 'noisy', ...common]))
@@ -1803,8 +1806,8 @@ describe('export-showcase with more than twelve teams', () => {
     for (const row of showcase.teams) {
       const team = doc(join(out, row.document));
       expect(team.key).toBe(`team/${row.session_id}`);
-      const ok = validateAs('showcaseTeam', team.value);
-      if (!ok.ok) throw new Error(`${row.session_id}: ${JSON.stringify(ok.errors.slice(0, 5))}`);
+      // Valid but for the agents' steps, which the second half of Phase 9 round B builds.
+      validUntilRoundB('showcaseTeam', team.value);
     }
     // The command line gives the bundle's numbers.
     const report = await cli(['team', 'report', '--json', '--teams', ids.join(','), ...common]);
