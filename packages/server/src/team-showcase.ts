@@ -276,7 +276,7 @@ export async function buildShowcase(
       );
       continue;
     }
-    candidates.push(teamSessionRecord(p, s.session_id, { calls: false }));
+    candidates.push(teamSessionRecord(p, s.session_id, { calls: false, transcripts: false }));
   }
   // What can be said of a team without its flag first: a refusal on these grounds says nothing of any
   // audit, so it reads nothing.

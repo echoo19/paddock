@@ -412,11 +412,12 @@ describe('ruling 5: transcripts', () => {
       line('event_msg', { type: 'exec_command_begin', command: ['ls'] }),
     ].join('\n');
     const parsed = parseTranscript(text);
+    // In the harness's order (SPEC: the importer keeps every item in the harness's own order).
     expect(parsed.calls.map((c) => [c.name, c.gt3_tool ?? null])).toEqual([
       ['gt3__get_car', 'get_car'],
-      ['local_shell', null],
       ['exec_command', null],
       ['files__read', null],
+      ['local_shell', null],
     ]);
   });
 
@@ -953,6 +954,8 @@ describe('the second exploit pass: transcripts and the call log', () => {
       .map((r) => ({
         tool: `mcp__gt3__${String(r.data.tool)}`,
         ...(r.data.tool === 'join_team' ? { args: { seat_code: t.seats[0].code } } : {}),
+        // Protocol 2: each call as the harness recorded its result's id.
+        call_id: r.data.call_id,
       }));
     importTranscript(pd, t.id, 'aero', JSON.stringify(calls), 'a.json');
     const audit = teamAudit(pd, t.id);

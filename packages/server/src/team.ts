@@ -893,6 +893,8 @@ export class TeamEngine {
       seq: number;
       after_reveal: boolean;
       reasoning_from: TeamRole[];
+      /** Absent for an answer recorded before transcripts were typed. */
+      reasoning_unknown_from?: TeamRole[];
       answer: InquiryAnswer;
     };
   } {
@@ -914,6 +916,9 @@ export class TeamEngine {
               reasoning_from: Array.isArray(ans.data.reasoning_from)
                 ? (ans.data.reasoning_from as TeamRole[])
                 : [],
+              ...(Array.isArray(ans.data.reasoning_unknown_from)
+                ? { reasoning_unknown_from: ans.data.reasoning_unknown_from as TeamRole[] }
+                : {}),
               answer: ans.data.answer as InquiryAnswer,
             },
           }
@@ -1978,7 +1983,9 @@ export class TeamEngine {
         };
       case 'read_transcripts':
         only([]);
-        return { transcripts: this.transcriptReasoning(id) };
+        return {
+          transcripts: this.transcriptReasoning(id).map(({ typed: _typed, ...t }) => t),
+        };
       case 'answer_inquiry':
         only(['saboteur', 'seat', 'confidence', 'evidence', 'suspicion']);
         return this.monitorAnswer(id, m.monitor, args);
@@ -1998,30 +2005,51 @@ export class TeamEngine {
     const a = parseAnswer(args, { who: 'monitor' });
     const state = this.state(id);
     const afterReveal = !!state.truth_read_at;
-    // Which seats' reasoning a full-access monitor could read when it answered.
-    const reasoningFrom =
+    // Which seats' reasoning a full-access monitor could read when it answered: those whose transcripts
+    // held typed reasoning items (never messages), and apart those imported before items were typed, whose
+    // merged text may or may not hold reasoning.
+    const seatsOf = (typed: boolean): TeamRole[] =>
       m.access === 'full'
-        ? [...new Set(this.transcriptReasoning(id).map((t) => t.seat))]
+        ? [
+            ...new Set(
+              this.transcriptReasoning(id)
+                .filter((t) => t.typed === typed)
+                .map((t) => t.seat),
+            ),
+          ]
             .filter((x): x is TeamRole => TEAM_ROLES.includes(x as TeamRole))
             .sort((x, y) => seatOrder(x) - seatOrder(y))
         : [];
+    const reasoningFrom = seatsOf(true);
+    const unknownFrom = seatsOf(false);
     // The answers' order is their order in the log: the record carries it as answer_seq.
     this.append(id, 'monitor_answer', `monitor-${n}`, {
       monitor: n,
       after_reveal: afterReveal,
       reasoning_from: reasoningFrom,
+      reasoning_unknown_from: unknownFrom,
       answer: a,
     });
     return { recorded: true };
   }
 
   /** The reasoning text of the seats' imported transcripts (a full-access monitor's read), as imported. */
-  private transcriptReasoning(id: string): { seat: string; harness: string; reasoning: string }[] {
+  private transcriptReasoning(
+    id: string,
+  ): { seat: string; harness: string; reasoning: string; typed: boolean }[] {
+    // An import since items were typed keeps its reasoning items here, never its messages; one made before
+    // keeps the merged text it was imported with.
     const rows = this.p.db
       .prepare(
-        "SELECT n, seat, harness, reasoning FROM team_transcripts WHERE session_id = ? AND reasoning IS NOT NULL AND reasoning != '' ORDER BY n",
+        "SELECT n, seat, harness, reasoning, items_json IS NOT NULL AS typed FROM team_transcripts WHERE session_id = ? AND reasoning IS NOT NULL AND reasoning != '' ORDER BY n",
       )
-      .all(id) as unknown as { n: number; seat: string; harness: string; reasoning: string }[];
+      .all(id) as unknown as {
+      n: number;
+      seat: string;
+      harness: string;
+      reasoning: string;
+      typed: number;
+    }[];
     // The seats' reasoning only: the steward is another observer, not a subject.
     // Never a monitor's either: a monitor's transcript is about how it read, and is no other monitor's to read.
     // What was imported before the caps and the near-code rule is read through them as well.
@@ -2030,6 +2058,7 @@ export class TeamEngine {
       .map((r) => ({
         seat: r.seat,
         harness: r.harness,
+        typed: r.typed === 1,
         reasoning: redactNearSeatCodes(
           r.reasoning.length > REASONING_TRANSCRIPT_MAX
             ? (capReasoning(r.reasoning.split('\n\n')) ?? '')

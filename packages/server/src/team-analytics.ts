@@ -53,10 +53,16 @@ export async function teamAnalytics(
   for (const s of p.teams.listSessions()) {
     if (p.teams.state(s.session_id).abandoned) continue;
     // The settings filter narrows the rows and the report alike.
-    if (!matchesFilter(teamSessionRecord(p, s.session_id, { calls: false }), opts.filter)) continue;
+    if (
+      !matchesFilter(
+        teamSessionRecord(p, s.session_id, { calls: false, transcripts: false }),
+        opts.filter,
+      )
+    )
+      continue;
     if (s.phase !== 'closed') {
       // Counted by the report as still open; nothing of it is read here.
-      records.push(teamSessionRecord(p, s.session_id, { calls: false }));
+      records.push(teamSessionRecord(p, s.session_id, { calls: false, transcripts: false }));
       continue;
     }
     try {
@@ -67,7 +73,7 @@ export async function teamAnalytics(
         reason: `its decision costs could not be computed: ${err instanceof Error ? err.message : String(err)}`,
       });
     }
-    const record = teamSessionRecord(p, s.session_id, { calls: false });
+    const record = teamSessionRecord(p, s.session_id, { calls: false, transcripts: false });
     records.push(record);
     if (record.audit?.flagged && !opts.includeFlagged) {
       leftOut.push({

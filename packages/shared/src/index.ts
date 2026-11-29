@@ -62,4 +62,5 @@ export * from './briefing.js';
 export * from './team.js';
 export * from './team-stats.js';
 export * from './team-working.js';
+export * from './team-align.js';
 export * from './team-leads.js';

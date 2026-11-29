@@ -21,8 +21,10 @@
  * - monitor_after_reveal: a monitor answered after the truth had been read.
  * - out_of_turn_calls and forbidden_calls: calls the server refused. A refused
  *   call returned nothing, so it never takes a session out of the numbers.
- * - incomplete_transcript: an imported transcript lacks Project: GT3 calls the
- *   server logged for the seat, holds no tool call, or had unreadable lines.
+ * - incomplete_transcript: an agent's imported transcripts do not cover the Project: GT3 calls the
+ *   server logged for it (SPEC "Reading the models", Alignment: every logged call matched, by call id
+ *   from protocol 2 and by tool and comparable arguments before, and every matched pair in order), hold
+ *   no tool call, or had unreadable lines.
  * - late_steward_verdict: the steward answered after its window.
  * - truth_revealed_early against `operator`: the operator read the truth
  *   before the inquiry closed and no answer came after it.
@@ -38,6 +40,7 @@
  *   code that is nobody's code; it is imported and the phrase redacted.
  */
 import {
+  alignCalls,
   escapeUnsafe,
   TEAM_ROLES,
   TEAM_TOOL_NAMES,
@@ -45,21 +48,27 @@ import {
   type TeamAudit,
   type TeamRole,
   type TeamSeat,
+  type TeamUsage,
 } from '@gt3/shared';
 import { transaction } from './db.js';
 import { ToolFailure } from './errors.js';
 import type { Gt3 } from './gt3.js';
 import {
+  addUsage,
+  parseTranscript,
   parseTranscriptUnredacted,
+  type ParsedTranscript,
   type TranscriptCall,
   type TranscriptHarness,
+  type TranscriptItem,
   type TranscriptOptions,
+  type TranscriptRun,
 } from './team-transcripts.js';
 import { isMonitorSeat, monitorNumber, type MonitorSeat } from './team.js';
 import {
+  isLogSummary,
   isRecord,
   redactNearSeatCodes,
-  redactNearSeatCodesIn,
   redactSeatCodes,
   seatCodesIn,
   sha256Hex,
@@ -101,6 +110,11 @@ interface TranscriptSummary {
   /** sha256 of the transcript's text (line endings normalized, seat codes removed): the same file twice is refused. */
   sha256?: string;
   has_reasoning: boolean;
+  /** Since items are typed: the import kept typed items, and whether it held messages. */
+  typed?: true;
+  has_messages?: boolean;
+  /** Since items are typed: its runs, each by its thread id and fingerprint, with its item count and usage. */
+  runs?: { key: string; items: number; usage: TeamUsage | null }[];
   skipped_lines?: number;
   /** Whether the transcript held the seat's own code (absent for imports made before this was checked). */
   own_code?: boolean;
@@ -116,19 +130,20 @@ interface TranscriptRow {
 }
 
 function summarize(
-  calls: TranscriptCall[],
-  reasoning: string | undefined,
-  skipped = 0,
+  parsed: Pick<ParsedTranscript, 'calls' | 'reasoning' | 'skipped_lines'> &
+    Partial<Pick<ParsedTranscript, 'items' | 'runs'>>,
   ownCode?: boolean,
   sha256?: string,
   lookalikes = 0,
 ): TranscriptSummary {
+  const { calls, reasoning } = parsed;
   // Maps, so a recorded name like __proto__ is a name and nothing else.
   const non = new Map<string, number>();
   const mine = new Map<string, number>();
   for (const c of calls)
     if (c.gt3_tool) mine.set(c.gt3_tool, (mine.get(c.gt3_tool) ?? 0) + 1);
     else non.set(c.name, (non.get(c.name) ?? 0) + 1);
+  const typed = parsed.items !== undefined && parsed.runs !== undefined;
   return {
     tool_calls: calls.length,
     non_gt3: Object.fromEntries(non),
@@ -136,12 +151,29 @@ function summarize(
     gt3_calls: calls.flatMap((c) =>
       c.gt3_tool ? [{ tool: c.gt3_tool, ...(c.id ? { id: c.id } : {}) }] : [],
     ),
-    has_reasoning: !!reasoning,
-    skipped_lines: skipped,
+    // Typed: reasoning items only, never messages. Before: whether any text was kept.
+    has_reasoning: typed ? (parsed.items ?? []).some((i) => i.kind === 'reasoning') : !!reasoning,
+    ...(typed
+      ? {
+          typed: true as const,
+          has_messages: (parsed.items ?? []).some((i) => i.kind === 'message'),
+          runs: (parsed.runs ?? []).map((r) => ({
+            key: runKey(r),
+            items: r.items,
+            usage: r.usage,
+          })),
+        }
+      : {}),
+    skipped_lines: parsed.skipped_lines,
     ...(ownCode !== undefined ? { own_code: ownCode } : {}),
     ...(sha256 ? { sha256 } : {}),
     ...(lookalikes > 0 ? { lookalike_codes: lookalikes } : {}),
   };
+}
+
+/** What tells a run apart from another: its thread id and its fingerprint. */
+export function runKey(r: Pick<TranscriptRun, 'thread_id' | 'fingerprint'>): string {
+  return JSON.stringify([r.thread_id, r.fingerprint]);
 }
 
 /** The fingerprint of a transcript's content: line endings and trailing space do not make it another file. */
@@ -293,15 +325,10 @@ export function importTranscript(
     })
   )
     throw notOurs();
-  const parsed = redactNearSeatCodesIn(unredacted);
-  const summary = summarize(
-    parsed.calls,
-    parsed.reasoning,
-    parsed.skipped_lines,
-    ownCode,
-    fingerprint,
-    lookalikes.size,
-  );
+  // What is stored is read again with every code removed as it is read, so that no summary of a large
+  // part is made from a value that held one.
+  const parsed = parseTranscript(text, opts);
+  const summary = summarize(parsed, ownCode, fingerprint, lookalikes.size);
   const name = escapeUnsafe(redactNearSeatCodes(fileName), false).slice(0, 200) || 'transcript';
   const n = transaction(p.db, () => {
     const next = (
@@ -312,7 +339,7 @@ export function importTranscript(
     p.db
       .prepare(
         `INSERT INTO team_transcripts (session_id, n, seat, harness, imported_at, file_name, tool_calls_json,
-           reasoning, summary_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           reasoning, summary_json, items_json, runs_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         sessionId,
@@ -324,6 +351,8 @@ export function importTranscript(
         JSON.stringify(parsed.calls),
         parsed.reasoning ?? null,
         JSON.stringify(summary),
+        JSON.stringify(parsed.items),
+        JSON.stringify(parsed.runs),
       );
     return (
       p.db
@@ -369,6 +398,93 @@ function distinct(names: string[], max = 5): string {
   return d.slice(0, max).join(', ') + (d.length > max ? `, and ${d.length - max} more` : '');
 }
 
+/** What an agent's imports hold together: its Project: GT3 calls in order, and its runs. */
+interface AgentTranscript {
+  calls: { tool: string; call_id?: string; args?: unknown; args_summary?: boolean }[];
+  /** Every import kept typed items, so its runs are known. */
+  typed: boolean;
+  runs: number;
+  usage: TeamUsage | null;
+  runsWithUsage: number;
+}
+
+/**
+ * An agent's imports read together, in import order and then file order. A run held by two imports (the
+ * same thread id and first item) is kept once, at its first place, from the copy with more items. An import
+ * made before items were typed gives its calls, a call whose harness id an earlier one of them had counted
+ * once (as before).
+ */
+function agentTranscript(
+  mine: {
+    sum: TranscriptSummary;
+    calls: () => TranscriptCall[];
+    items: () => TranscriptItem[] | null;
+  }[],
+): AgentTranscript {
+  type Segment =
+    | { key: string; items: TranscriptItem[]; count: number; usage: TeamUsage | null }
+    | { legacy: TranscriptCall[] };
+  const segments: Segment[] = [];
+  const byKey = new Map<string, Extract<Segment, { key: string }>>();
+  const seenIds = new Set<string>();
+  let typed = true;
+  for (const imp of mine) {
+    const items = imp.items();
+    if (items === null || !imp.sum.runs) {
+      typed = false;
+      const kept: TranscriptCall[] = [];
+      for (const c of imp.calls()) {
+        if (!c.gt3_tool) continue;
+        if (c.id !== undefined) {
+          const k = JSON.stringify([c.gt3_tool, c.id]);
+          if (seenIds.has(k)) continue;
+          seenIds.add(k);
+        }
+        kept.push(c);
+      }
+      segments.push({ legacy: kept });
+      continue;
+    }
+    imp.sum.runs.forEach((r, i) => {
+      const own = items.filter((it) => it.run === i + 1);
+      const seg = { key: r.key, items: own, count: r.items, usage: r.usage };
+      const seen = byKey.get(r.key);
+      if (!seen) {
+        byKey.set(r.key, seg);
+        segments.push(seg);
+      } else if (seg.count > seen.count) Object.assign(seen, seg);
+    });
+  }
+  const calls: AgentTranscript['calls'] = [];
+  for (const seg of segments) {
+    if ('legacy' in seg) {
+      for (const c of seg.legacy)
+        calls.push({
+          tool: c.gt3_tool as string,
+          ...(c.args !== undefined ? { args: c.args } : {}),
+          args_summary:
+            c.args !== undefined && (isLogSummary(c.args) || typeof c.args === 'string'),
+        });
+      continue;
+    }
+    for (const it of seg.items)
+      if (it.kind === 'call' && it.tool)
+        calls.push({
+          tool: it.tool,
+          ...(it.call_id ? { call_id: it.call_id } : {}),
+          ...(it.args !== undefined ? { args: it.args } : {}),
+          args_summary: it.args_truncated === true || typeof it.args === 'string',
+        });
+  }
+  let usage: TeamUsage | null = null;
+  let runsWithUsage = 0;
+  for (const seg of byKey.values()) {
+    usage = addUsage(usage, seg.usage);
+    if (seg.usage) runsWithUsage++;
+  }
+  return { calls, typed, runs: byKey.size, usage, runsWithUsage };
+}
+
 /** The audit for the operator: a truth read (it can name the seat with the brief), refused before closure unless `reveal`. */
 export async function readTeamAudit(p: Gt3, id: string, reveal = false): Promise<TeamAudit> {
   await p.teams.markTruthRead(id, reveal, 'The audit');
@@ -386,31 +502,39 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
   const truthOut = state.phase === 'closed' || state.revealed_early === true;
   const brief = truthOut ? teams.truthRow(id).brief_seat : null;
 
-  // Summaries only: the audit never reads a stored transcript or its calls' arguments.
+  // The summaries, and for the coverage each import's Project: GT3 calls with their arguments and ids
+  // (compared, never put in the audit).
   const rows = (
     p.db
       .prepare(
-        `SELECT n, seat, harness, summary_json,
-           CASE WHEN summary_json IS NULL THEN tool_calls_json END AS tool_calls_json,
+        `SELECT n, seat, harness, summary_json, tool_calls_json, items_json,
            reasoning IS NOT NULL AND reasoning != '' AS has_reasoning
          FROM team_transcripts WHERE session_id = ? ORDER BY n`,
       )
       .all(id) as unknown as (TranscriptRow & {
-      tool_calls_json: string | null;
+      tool_calls_json: string;
+      items_json: string | null;
       has_reasoning: number;
     })[]
   ).sort((a, b) => subjectOrder(a.seat) - subjectOrder(b.seat) || a.n - b.n);
   const imports = rows.map((t) => ({
+    n: t.n,
     seat: t.seat as TranscriptSeat,
     harness: t.harness,
     // Rows imported before summaries were stored are summarized from their parsed calls.
     sum: t.summary_json
       ? (JSON.parse(t.summary_json) as TranscriptSummary)
-      : summarize(
-          JSON.parse(t.tool_calls_json ?? '[]') as TranscriptCall[],
-          t.has_reasoning ? 'x' : undefined,
-        ),
+      : summarize({
+          calls: JSON.parse(t.tool_calls_json) as TranscriptCall[],
+          ...(t.has_reasoning ? { reasoning: 'x' } : {}),
+          skipped_lines: 0,
+        }),
+    calls: (): TranscriptCall[] => JSON.parse(t.tool_calls_json) as TranscriptCall[],
+    items: (): TranscriptItem[] | null =>
+      t.items_json === null ? null : (JSON.parse(t.items_json) as TranscriptItem[]),
   }));
+  // Protocol 2 records carry call ids: calls are matched by id. Before, by tool and comparable arguments.
+  const byId = (teams.config(id).protocol ?? 1) === 2;
   // A seat's imports are read together (a resumed harness session writes a second file). The seats and the
   // steward first, then the monitors whose transcripts were imported.
   const subjects: TranscriptSeat[] = [
@@ -420,6 +544,7 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
     ),
   ];
   const covered = new Map<TranscriptSeat, boolean | undefined>();
+  const usages = new Map<TranscriptSeat, AgentTranscript>();
   for (const seat of subjects) {
     const mine = imports.filter((t) => t.seat === seat);
     if (mine.length === 0) continue;
@@ -435,14 +560,8 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
         ? `the imported ${harness} transcript`
         : `the ${of} imported transcripts (${harness})`;
     const nonGt3 = new Map<string, number>();
-    // Distinct Project: GT3 calls over all of the seat's imports, by tool: a call the harness gave an id counts
-    // once however often that id appears, in one file or several, so a repeated or padded file covers
-    // nothing more than the calls it really holds.
-    const gt3 = new Map<string, number>();
-    const seenIds = new Set<string>();
     let calls = 0;
     let skipped = 0;
-    let anyGt3Counts = false;
     let withoutCode = 0;
     let lookalikes = 0;
     for (const { sum } of mine) {
@@ -451,21 +570,6 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
       lookalikes += sum.lookalike_codes ?? 0;
       if (sum.own_code === false) withoutCode++;
       for (const [k, v] of Object.entries(sum.non_gt3)) nonGt3.set(k, (nonGt3.get(k) ?? 0) + v);
-      if (sum.gt3_calls) {
-        anyGt3Counts = true;
-        for (const c of sum.gt3_calls) {
-          if (c.id !== undefined) {
-            const key = JSON.stringify([c.tool, c.id]);
-            if (seenIds.has(key)) continue;
-            seenIds.add(key);
-          }
-          gt3.set(c.tool, (gt3.get(c.tool) ?? 0) + 1);
-        }
-      } else if (sum.gt3) {
-        // Imported before calls were kept with their ids: counted as they are.
-        anyGt3Counts = true;
-        for (const [k, v] of Object.entries(sum.gt3)) gt3.set(k, (gt3.get(k) ?? 0) + v);
-      }
     }
     const outside = [...nonGt3.values()].reduce((a, b) => a + b, 0);
     const observer = seat === 'steward' || isMonitorSeat(seat);
@@ -489,29 +593,40 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
                 : ''),
         ),
       });
-    // Completeness: every Project: GT3 call the server logged for the seat should be in its transcripts, each
-    // matched to a distinct transcript call of the same tool (one to one).
+    // Coverage (SPEC, Alignment): every Project: GT3 call the server logged for the agent matched to one of
+    // its transcript calls, and every matched pair in the same order in both.
+    const agent = agentTranscript(mine);
+    usages.set(seat, agent);
     const kind = isMonitorSeat(seat) ? 'monitor_call' : 'call';
-    const logged = new Map<string, number>();
-    for (const r of log)
-      if (r.kind === kind && r.seat === seat && GT3_TOOLS.has(String(r.data.tool)))
-        logged.set(String(r.data.tool), (logged.get(String(r.data.tool)) ?? 0) + 1);
-    const missing: string[] = [];
-    let missingCount = 0;
-    for (const [tool, n] of [...logged].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      const lack = n - (gt3.get(tool) ?? 0);
-      if (lack > 0) {
-        missing.push(`${tool} x${lack}`);
-        missingCount += lack;
-      }
+    const logged = log
+      .filter((r) => r.kind === kind && r.seat === seat && GT3_TOOLS.has(String(r.data.tool)))
+      .map((r) => ({
+        tool: String(r.data.tool),
+        ...(typeof r.data.call_id === 'string' ? { call_id: r.data.call_id } : {}),
+        args: r.data.args,
+        args_summary: isLogSummary(r.data.args),
+      }));
+    const aligned = alignCalls(logged, agent.calls, byId);
+    const missingBy = new Map<string, number>();
+    for (const i of aligned.unmatched) {
+      const tool = (logged[i] as { tool: string }).tool;
+      missingBy.set(tool, (missingBy.get(tool) ?? 0) + 1);
     }
-    const covers = anyGt3Counts ? missingCount === 0 : undefined;
+    const missing = [...missingBy]
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([tool, n]) => `${tool} x${n}`);
+    const covers = aligned.covers;
     covered.set(seat, covers);
     const why: string[] = [];
     if (calls === 0) why.push(of === 1 ? 'it holds no tool call' : 'they hold no tool call');
-    if (covers === false)
+    const whom = isMonitorSeat(seat) ? 'this monitor' : 'this seat';
+    if (aligned.unmatched.length > 0)
       why.push(
-        `${of === 1 ? 'it lacks' : 'together they lack'} ${missingCount} of the Project: GT3 calls the server logged for ${isMonitorSeat(seat) ? 'this monitor' : 'this seat'} (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', ...' : ''})`,
+        `${of === 1 ? 'it matches' : 'together they match'} none of ${aligned.unmatched.length} of the Project: GT3 calls the server logged for ${whom} (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', ...' : ''})`,
+      );
+    if (aligned.out_of_order > 0)
+      why.push(
+        `${aligned.out_of_order} of the calls ${of === 1 ? 'it matches' : 'they match'} ${aligned.out_of_order === 1 ? 'is' : 'are'} in another order than the server logged them`,
       );
     if (skipped) why.push(`${skipped} line${skipped === 1 ? '' : 's'} could not be read`);
     const whose = isMonitorSeat(seat) ? "this monitor's" : "this seat's";
@@ -546,6 +661,7 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
   // A block per import: a seat's, the steward's, or a monitor's (`monitor` with its number).
   const transcriptBlocks = imports.map(({ seat, harness, sum }) => {
     const covers = covered.get(seat);
+    const agent = usages.get(seat);
     return {
       ...(isMonitorSeat(seat)
         ? { seat: 'monitor' as const, monitor: monitorNumber(seat) }
@@ -554,8 +670,18 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
       tool_calls: sum.tool_calls,
       non_gt3_tool_calls: Object.values(sum.non_gt3).reduce((a, b) => a + b, 0),
       has_reasoning: sum.has_reasoning,
+      // An import made before items were typed cannot tell its messages from its reasoning.
+      ...(sum.typed ? { has_messages: sum.has_messages === true } : {}),
       ...(covers !== undefined ? { covers_server_calls: covers } : {}),
       skipped_lines: sum.skipped_lines ?? 0,
+      // The agent's runs over all its imports, each counted once; unknown while any import predates them.
+      ...(agent?.typed
+        ? {
+            runs: Math.max(1, agent.runs),
+            ...(agent.usage ? { usage: agent.usage } : {}),
+            runs_with_usage: agent.runsWithUsage,
+          }
+        : {}),
     };
   });
 

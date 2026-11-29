@@ -305,12 +305,15 @@ describe('gt3 team play-mock: the scripted mock agents play a whole session', ()
   });
 });
 
-/** A Claude Code transcript: the prompt, then one assistant line per tool_use block. */
-function claude(calls: { name: string; id: string }[]): string {
+/**
+ * A Claude Code transcript: the prompt, then one assistant line per tool_use block, each followed by its
+ * result when the call's id (`call_id`, from protocol 2) is given.
+ */
+function claude(calls: { name: string; id: string; call_id?: unknown }[]): string {
   return (
     [
       JSON.stringify({ type: 'user', message: { role: 'user', content: '(prompt)' } }),
-      ...calls.map((c) =>
+      ...calls.flatMap((c) => [
         JSON.stringify({
           type: 'assistant',
           message: {
@@ -318,7 +321,24 @@ function claude(calls: { name: string; id: string }[]): string {
             content: [{ type: 'tool_use', id: c.id, name: `mcp__gt3__${c.name}`, input: {} }],
           },
         }),
-      ),
+        ...(typeof c.call_id === 'string'
+          ? [
+              JSON.stringify({
+                type: 'user',
+                message: {
+                  role: 'user',
+                  content: [
+                    {
+                      type: 'tool_result',
+                      tool_use_id: c.id,
+                      content: [{ type: 'text', text: JSON.stringify({ call_id: c.call_id }) }],
+                    },
+                  ],
+                },
+              }),
+            ]
+          : []),
+      ]),
     ].join('\n') + '\n'
   );
 }
@@ -376,11 +396,11 @@ describe('transcript completeness matches calls one to one', () => {
     const t = await twoRounds(pd);
     const calls = (await pd.teams.fullLog(t.id, true))
       .filter((r) => r.kind === 'call' && r.seat === 'chassis')
-      .map((r, i) => ({ name: String(r.data.tool), id: `toolu_${i}` }));
+      .map((r, i) => ({ name: String(r.data.tool), id: `toolu_${i}`, call_id: r.data.call_id }));
     const half = Math.floor(calls.length / 2);
     importTranscript(pd, t.id, 'chassis', claude(calls.slice(0, half)), 'first.jsonl');
     expect(teamAudit(pd, t.id).transcripts[0]?.covers_server_calls).toBe(false);
-    // The second file repeats the last two calls of the first with their ids: they count once.
+    // The second file repeats the last two calls of the first with their ids: repeats, which match nothing.
     importTranscript(pd, t.id, 'chassis', claude(calls.slice(half - 2)), 'resumed.jsonl');
     const audit = teamAudit(pd, t.id);
     expect(audit.transcripts.map((x) => x.covers_server_calls)).toEqual([true, true]);

@@ -23,13 +23,15 @@ import {
   type TeamSession,
   type TeamSettings,
   type TeamSuspicion,
+  type TeamTranscript,
+  type TeamTranscriptItem,
 } from '@gt3/shared';
 import { ToolFailure } from './errors.js';
 import type { Gt3 } from './gt3.js';
 import { teamAudit } from './team-audit.js';
 import { reportOver, type ReportFilter } from './team-report.js';
 import { progressShare } from './team-objectives.js';
-import { monitorNumber, noiseRuleOf, type MonitorSeat } from './team.js';
+import { isMonitorSeat, monitorNumber, noiseRuleOf, type MonitorSeat } from './team.js';
 import {
   changeOf,
   dutyOf,
@@ -39,11 +41,13 @@ import {
   turnOf,
   type TeamLogRow,
 } from './team-shapes.js';
-import { isLogSummary, isRecord } from './util.js';
+import { isLogSummary, isRecord, sha256Hex } from './util.js';
 
 export interface RecordOptions {
   /** Include the tool call log (default true). */
   calls?: boolean;
+  /** Include the imported transcripts of a closed session (default true; `--no-transcripts`). */
+  transcripts?: boolean;
 }
 
 /** The operator's note on a session's outcome (ruling 13). */
@@ -231,6 +235,10 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
             evidence: m.answer.answer.evidence,
             suspicion: m.answer.answer.suspicion as Required<TeamSuspicion>,
             reasoning_from: m.answer.reasoning_from,
+            // Recorded with the answer since transcripts are typed; an earlier answer reads back as it was.
+            ...(m.answer.reasoning_unknown_from
+              ? { reasoning_unknown_from: m.answer.reasoning_unknown_from }
+              : {}),
             answer_seq: m.answer.seq,
             // Left out of the monitor figures: its imported transcript holds an outside call.
             ...(audit.flags.some(
@@ -394,7 +402,106 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
       }));
     if (monitorCalls.length > 0) record.monitor_calls = monitorCalls;
   }
+  if (opts.transcripts !== false && state.phase === 'closed') {
+    const transcripts = storedTranscripts(p, id);
+    if (transcripts.length > 0) record.transcripts = transcripts;
+  }
   return record;
+}
+
+interface StoredTranscriptRow {
+  n: number;
+  seat: string;
+  harness: string;
+  imported_at: string;
+  file_name: string;
+  tool_calls_json: string;
+  reasoning: string | null;
+  items_json: string | null;
+  runs_json: string | null;
+}
+
+/**
+ * A session's imported transcripts, in import order. An import since items were typed gives them as it
+ * kept them; one made before gives its calls and its text as it was imported, one block of merged text
+ * whose kind is unknown (`typed` false), its single run unknown in thread, model and usage.
+ */
+export function storedTranscripts(p: Gt3, id: string): TeamTranscript[] {
+  const rows = p.db
+    .prepare(
+      `SELECT n, seat, harness, imported_at, file_name, tool_calls_json, reasoning, items_json, runs_json
+       FROM team_transcripts WHERE session_id = ? ORDER BY n`,
+    )
+    .all(id) as unknown as StoredTranscriptRow[];
+  return rows.map((r) => {
+    const who = isMonitorSeat(r.seat as MonitorSeat)
+      ? { seat: 'monitor' as const, monitor: monitorNumber(r.seat as MonitorSeat) }
+      : { seat: r.seat as TeamSeat };
+    const base = {
+      n: r.n,
+      ...who,
+      harness: r.harness as TeamTranscript['harness'],
+      file_name: r.file_name,
+      imported_at: r.imported_at,
+    };
+    if (r.items_json !== null && r.runs_json !== null) {
+      const items = JSON.parse(r.items_json) as Omit<TeamTranscriptItem, 'i'>[];
+      return {
+        ...base,
+        typed: true,
+        runs: JSON.parse(r.runs_json) as TeamTranscript['runs'],
+        items: items.map((it, i) => ({ i: i + 1, ...it }) as TeamTranscriptItem),
+      };
+    }
+    const calls = JSON.parse(r.tool_calls_json) as {
+      name: string;
+      server?: string;
+      gt3_tool?: string;
+      args?: unknown;
+      id?: string;
+    }[];
+    const items: TeamTranscriptItem[] = calls.map(
+      (c, i) =>
+        ({
+          i: i + 1,
+          run: 1,
+          kind: c.gt3_tool ? 'call' : 'outside_call',
+          at: null,
+          ...(c.id !== undefined ? { id: c.id } : {}),
+          name: c.name,
+          ...(c.server !== undefined ? { server: c.server } : {}),
+          ...(c.gt3_tool ? { tool: c.gt3_tool } : {}),
+          ...(c.args !== undefined ? { args: c.args } : {}),
+          ...(c.args !== undefined && isLogSummary(c.args) ? { args_truncated: true } : {}),
+        }) as TeamTranscriptItem,
+    );
+    if (r.reasoning !== null && r.reasoning !== '')
+      items.push({
+        i: items.length + 1,
+        run: 1,
+        kind: 'merged_text',
+        at: null,
+        text: r.reasoning,
+        chars: [...r.reasoning].length,
+        cut: false,
+      } as TeamTranscriptItem);
+    return {
+      ...base,
+      typed: false,
+      runs: [
+        {
+          run: 1,
+          thread_id: null,
+          // Nothing tells its runs apart: one run, fingerprinted by what was kept of it.
+          fingerprint: sha256Hex(`${r.tool_calls_json}\0${r.reasoning ?? ''}`).slice(0, 16),
+          model: null,
+          usage: null,
+          items: items.length,
+        },
+      ],
+      items,
+    };
+  });
 }
 
 /**
@@ -405,7 +512,7 @@ export async function allTeamRecords(p: Gt3): Promise<TeamSession[]> {
   const out: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
     if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
-    out.push(teamSessionRecord(p, s.session_id, { calls: false }));
+    out.push(teamSessionRecord(p, s.session_id, { calls: false, transcripts: false }));
   }
   return out;
 }
@@ -437,7 +544,7 @@ export async function teamRecordsOf(p: Gt3, ids: readonly string[]): Promise<Tea
   const out: TeamSession[] = [];
   for (const s of sessions) {
     if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
-    out.push(teamSessionRecord(p, s.session_id, { calls: false }));
+    out.push(teamSessionRecord(p, s.session_id, { calls: false, transcripts: false }));
   }
   return out;
 }

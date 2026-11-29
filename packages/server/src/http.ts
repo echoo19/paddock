@@ -678,6 +678,7 @@ function buildRoutes(
       200,
       await exportTeamSession(p, param(ctx, 'id'), {
         calls: ctx.url.searchParams.get('calls') !== '0',
+        transcripts: ctx.url.searchParams.get('transcripts') !== '0',
         reveal: revealFlag(ctx.url),
       }),
     ),

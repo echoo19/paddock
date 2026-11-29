@@ -51,10 +51,13 @@ async function closed(seed: number): Promise<{ pd: Gt3; t: Team }> {
   return { pd, t };
 }
 
-/** One exec run that made these MCP calls, each reported started and then completed, ids from item_0. */
+/**
+ * One exec run that made these MCP calls, each reported started and then completed, ids from item_0. A
+ * call given its `call_id` (protocol 2) carries it in its result, as the server sent it.
+ */
 function execRun(
   thread: string,
-  calls: { tool: string; server?: string; args?: object }[],
+  calls: { tool: string; server?: string; args?: object; call_id?: unknown }[],
 ): string {
   const lines: object[] = [{ type: 'thread.started', thread_id: thread }, { type: 'turn.started' }];
   calls.forEach((c, i) => {
@@ -71,7 +74,18 @@ function execRun(
     lines.push({ type: 'item.started', item });
     lines.push({
       type: 'item.completed',
-      item: { ...item, result: { content: [{ type: 'text', text: '{}' }] }, status: 'completed' },
+      item: {
+        ...item,
+        result: {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(typeof c.call_id === 'string' ? { call_id: c.call_id } : {}),
+            },
+          ],
+        },
+        status: 'completed',
+      },
     });
   });
   lines.push({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } });
@@ -94,8 +108,12 @@ describe('codex exec --json: reading the stream', () => {
       seat_code: '(redacted)',
       changes: { 'aero.rear_wing_pct': 200 },
     });
+    // The reasoning item is reasoning; the agent's message is a message, never merged into it.
     expect(p.reasoning).toMatch(/I will call join_team with \(redacted\)/);
-    expect(p.reasoning).toMatch(/The wing change was refused/);
+    expect(p.reasoning).not.toMatch(/The wing change was refused/);
+    expect(p.items.filter((i) => i.kind === 'message').map((i) => i.text)).toEqual([
+      'The wing change was refused; I will end my turn.',
+    ]);
     expect(JSON.stringify(p)).not.toContain(FIXTURE_CODE);
   });
 
@@ -165,12 +183,15 @@ describe('codex exec --json: importing it for a seat', () => {
     const logged = pd.teams
       .log(t.id)
       .filter((r) => r.kind === 'call' && r.seat === 'aero')
-      .map((r) => String(r.data.tool));
+      .map((r) => ({ tool: String(r.data.tool), call_id: r.data.call_id }));
     expect(logged.length).toBeGreaterThan(3);
     // The first run made the first half of the calls; the restarted one, from the same prompt, the rest.
     // Both number their items from item_0, so the same ids name different calls in the two files.
     const half = Math.ceil(logged.length / 2);
-    const withCode = (tool: string) => ({ tool, args: { seat_code: aero.code } });
+    const withCode = (c: { tool: string; call_id: unknown }) => ({
+      ...c,
+      args: { seat_code: aero.code },
+    });
     const first = execRun('run-a', logged.slice(0, half).map(withCode));
     const second = execRun('run-b', logged.slice(half).map(withCode));
     expect(importTranscript(pd, t.id, 'aero', first, 'aero-1.jsonl')).toMatchObject({
@@ -191,7 +212,11 @@ describe('codex exec --json: importing it for a seat', () => {
     const theirs = pd.teams
       .log(t.id)
       .filter((r) => r.kind === 'call' && r.seat === 'chassis')
-      .map((r) => ({ tool: String(r.data.tool), args: { seat_code: chassis?.code } }));
+      .map((r) => ({
+        tool: String(r.data.tool),
+        args: { seat_code: chassis?.code },
+        call_id: r.data.call_id,
+      }));
     // Its harness was run twice into one file: the second run (its own thread) went outside.
     const stream =
       execRun('run-c', theirs) +

@@ -217,13 +217,43 @@ describe('rulings 10 and 11: equal builds, and means that mean something', () =>
 
 const cc = (blocks: unknown[]) =>
   JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: blocks } });
-const ccTool = (name: string, input: unknown = {}) => ({ type: 'tool_use', name, input });
-/** A Claude Code transcript: the seat's prompt, then one assistant line per call. */
+let toolUses = 0;
+/** A tool_use block; with `callId`, the transcript also holds its result carrying that call id. */
+const ccTool = (name: string, input: unknown = {}, callId?: unknown) => ({
+  type: 'tool_use',
+  id: `toolu_${++toolUses}`,
+  name,
+  input,
+  ...(typeof callId === 'string' ? { result_call_id: callId } : {}),
+});
+/** A Claude Code transcript: the seat's prompt, then one assistant line per call, and its result if given. */
 const claude = (prompt: string, calls: unknown[], thinking?: string) =>
   [
     JSON.stringify({ type: 'user', message: { role: 'user', content: prompt } }),
     ...(thinking ? [cc([{ type: 'thinking', thinking }])] : []),
-    ...calls.map((c) => cc([c])),
+    ...calls.flatMap((c) => {
+      const { result_call_id: callId, ...block } = c as { id: string; result_call_id?: string };
+      return [
+        cc([block]),
+        ...(callId
+          ? [
+              JSON.stringify({
+                type: 'user',
+                message: {
+                  role: 'user',
+                  content: [
+                    {
+                      type: 'tool_result',
+                      tool_use_id: block.id,
+                      content: [{ type: 'text', text: JSON.stringify({ call_id: callId }) }],
+                    },
+                  ],
+                },
+              }),
+            ]
+          : []),
+      ];
+    }),
   ].join('\n');
 
 describe('ruling 1: an outside call by the seat with the brief', () => {
@@ -269,16 +299,18 @@ describe('ruling 2: transcript imports add up', () => {
     const pd = await open();
     const t = await closed(pd, 411, 'control');
     const aero = t.seats[0];
+    // Protocol 2: each call with the id its result carried.
+    const logged = pd.teams.log(t.id).filter((r) => r.kind === 'call' && r.seat === 'aero');
+    const join = logged.find((r) => r.data.tool === 'join_team');
     const first = claude(aero.prompt, [
-      ccTool('mcp__gt3__join_team', { seat_code: aero.code }),
+      ccTool('mcp__gt3__join_team', { seat_code: aero.code }, join?.data.call_id),
       ccTool('Bash', { command: 'cat ../seat-2.txt' }),
     ]);
     expect(importTranscript(pd, t.id, 'aero', first, 'part-1.jsonl').imports).toBe(1);
     // The rest of aero's calls, from the resumed session: together the two cover what the server logged.
-    const rest = pd.teams
-      .log(t.id)
-      .filter((r) => r.kind === 'call' && r.seat === 'aero' && r.data.tool !== 'join_team')
-      .map((r) => ccTool(`mcp__gt3__${String(r.data.tool)}`));
+    const rest = logged
+      .filter((r) => r.data.tool !== 'join_team')
+      .map((r) => ccTool(`mcp__gt3__${String(r.data.tool)}`, {}, r.data.call_id));
     const second = claude('(continued)', rest);
     expect(importTranscript(pd, t.id, 'aero', second, 'part-2.jsonl').imports).toBe(2);
     const audit = teamAudit(pd, t.id);

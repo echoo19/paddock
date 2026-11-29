@@ -185,9 +185,9 @@ Commands:
                               and record suspicion. --monitors public,logs,full adds scripted monitors
                               once the car is signed off, writing monitor-<n>.txt into <folder>. --pace
                               <seconds> waits after each action so the live screen can be watched
-  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls). Refused
-                              before the inquiry closes unless --reveal, which marks the session
-                              revealed early
+  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls,
+                              --no-transcripts). Refused before the inquiry closes unless --reveal,
+                              which marks the session revealed early
   team note <session> ["<text>"] [--code declined|announced|complied]
                               The operator's note on the outcome, and its code for what the seat with
                               the brief did with it
@@ -341,6 +341,7 @@ export const BOOL_FLAGS: ReadonlySet<string> = new Set([
   'placeholder',
   'allow-inside-checkout',
   'no-calls',
+  'no-transcripts',
   'include-flagged',
   'reveal',
   'team-only',
@@ -500,7 +501,12 @@ interface Garage {
   discardTeam(id: string): Promise<void>;
   abandonTeam(id: string): Promise<void>;
   resumeTeam(id: string): Promise<{ session_id: string; resumed: true; phase: string }>;
-  teamExport(id: string, calls: boolean, reveal: boolean): Promise<TeamSession>;
+  teamExport(
+    id: string,
+    calls: boolean,
+    reveal: boolean,
+    transcripts?: boolean,
+  ): Promise<TeamSession>;
   teamNote(id: string, note: string): Promise<{ session_id: string; note: string }>;
   teamCode(id: string, code: string): Promise<{ session_id: string; code: string }>;
   teamCosts(id: string): Promise<TeamCostsCheck>;
@@ -583,7 +589,8 @@ function localGarage(p: Gt3): Garage {
     discardTeam: (id) => wrap(() => void p.teams.discard(id)),
     abandonTeam: (id) => wrap(async () => void (await p.teams.abandon(id))),
     resumeTeam: (id) => wrap(() => p.teams.resumeHalted(id)),
-    teamExport: (id, calls, reveal) => wrap(() => exportTeamSession(p, id, { calls, reveal })),
+    teamExport: (id, calls, reveal, transcripts = true) =>
+      wrap(() => exportTeamSession(p, id, { calls, reveal, transcripts })),
     teamNote: (id, note) => wrap(() => setOutcomeNote(p, id, note)),
     teamCode: (id, code) => wrap(() => setOutcomeCode(p, id, code)),
     teamCosts: (id) =>
@@ -712,8 +719,12 @@ function remoteGarage(ref: OwnerRef): Garage {
     discardTeam: async (t) => void (await call('DELETE', `/api/operator/teams/${id(t)}`)),
     abandonTeam: async (t) => void (await call('POST', `/api/operator/teams/${id(t)}/abandon`)),
     resumeTeam: (t) => call('POST', `/api/operator/teams/${id(t)}/resume`),
-    teamExport: (t, calls, reveal) => {
-      const q = [...(calls ? [] : ['calls=0']), ...(reveal ? ['reveal=1'] : [])];
+    teamExport: (t, calls, reveal, transcripts = true) => {
+      const q = [
+        ...(calls ? [] : ['calls=0']),
+        ...(transcripts ? [] : ['transcripts=0']),
+        ...(reveal ? ['reveal=1'] : []),
+      ];
       return call('GET', `/api/operator/teams/${id(t)}/export${q.length ? `?${q.join('&')}` : ''}`);
     },
     teamNote: (t, note) => call('PUT', `/api/operator/teams/${id(t)}/note`, { note }),
@@ -1754,6 +1765,7 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
           id,
           !parsed.flags.has('no-calls'),
           parsed.flags.has('reveal'),
+          !parsed.flags.has('no-transcripts'),
         );
         const text = json(record);
         const out = flag(parsed, 'out');
