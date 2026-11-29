@@ -883,6 +883,14 @@ impl Racecraft {
             yield_cap = cap;
         }
 
+        // Defending (`defend`): with a rival close behind and a corner coming, cover its
+        // inside.
+        if plan.defend && self.pass.is_none() && self.yielding.is_none() {
+            if let Some(lane) = defend_lane(input, &me, cars, corner, line_here, bound_here) {
+                desired = lane;
+            }
+        }
+
         // An experiment's lane replaces every pass and courtesy decision.
         if let Some(l) = lab {
             self.pass = None;
@@ -1542,6 +1550,41 @@ fn choose_side(
 }
 
 /// The next corner from `s`: its direction (+1 right, -1 left, 0 none) and distance, m.
+/// The `defend` lane (an offset from the centerline, m): toward the inside of the next corner
+/// by up to [`super::DEFEND_SHIFT_M`] off the racing line, within the lane's room, while a rival
+/// (not a car lapping this one) has its nose within [`super::DEFEND_BEHIND_M`] of this car's
+/// tail and that corner starts within [`super::DEFEND_CORNER_M`]. `None` otherwise.
+fn defend_lane(
+    input: &DriverInput<'_>,
+    me: &Me,
+    cars: &[Seen],
+    corner: (f64, f64),
+    line_here: f64,
+    bound_here: f64,
+) -> Option<f64> {
+    let (dir, dist) = corner;
+    if dir == 0.0 || dist > super::DEFEND_CORNER_M {
+        return None;
+    }
+    let length = input.track.length_m();
+    let rival = cars.iter().any(|c| {
+        c.ds < 0.0
+            && me.tail() - c.front() < super::DEFEND_BEHIND_M
+            && c.progress < me.progress + 0.5 * length
+    });
+    if !rival {
+        return None;
+    }
+    let room = bound_here.max(0.0);
+    let inside = (line_here + dir * super::DEFEND_SHIFT_M).clamp(-room, room);
+    // Never further from the inside than the line already is.
+    Some(if (inside - line_here) * dir > 0.0 {
+        inside
+    } else {
+        line_here
+    })
+}
+
 fn next_corner(plan: &Plan, s: f64) -> (f64, f64) {
     let n = plan.corner_dir.len().max(1);
     let i = ((s / plan.line.ds_c).max(0.0).floor() as usize) % n;

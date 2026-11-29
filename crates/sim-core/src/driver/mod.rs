@@ -20,6 +20,7 @@
 mod control;
 pub mod generator;
 mod line;
+mod manner;
 mod model;
 mod profile;
 #[cfg(test)]
@@ -30,6 +31,7 @@ mod tests;
 mod traffic;
 
 pub use line::LineGeometry;
+pub use manner::{Command, DEFEND_BEHIND_M, DEFEND_CORNER_M, DEFEND_SHIFT_M};
 pub use traffic::Courtesy;
 
 use std::sync::Arc;
@@ -146,6 +148,10 @@ pub struct DriverInput<'a> {
 pub struct Driver {
     plan: Plan,
     state: control::State,
+    /// The manner in force ([`Command`]); `Balanced` races on `plan`.
+    command: Command,
+    /// Plans of the other manners, built the first time each is asked for.
+    manners: Vec<(Command, Plan)>,
 }
 
 /// Grip the controller plans with, as a fraction of the model's limit: headroom for tracking
@@ -186,6 +192,57 @@ pub(crate) struct Plan {
     pub lap_s: f64,
     /// The same on fully worn tires (`speed_worn`), s.
     pub lap_worn_s: f64,
+    /// Share of each wheel's remaining friction drive and brake may use while racing.
+    pub long_use: f64,
+    /// Covers the inside of the next corner against a car close behind (`defend`).
+    pub defend: bool,
+}
+
+impl Plan {
+    /// The plan for `model` on `line` at `manner`'s planning grip.
+    fn build(spec: &CarSpec, model: model::CarModel, line: Arc<line::Line>, m: manner::Manner) -> Plan {
+        let limits = profile::Limits::new(&model, m.grip);
+        let fresh = profile::Profile::build(&model, &limits, &line);
+        let worn_loss = spec.tire_grip_loss_at_full_wear.clamp(0.0, 0.9);
+        let worn = profile::Limits::new(&model, m.grip * (1.0 - worn_loss));
+        let worn = profile::Profile::build(&model, &worn, &line);
+        let (lap_s, lap_worn_s) = (fresh.lap_time_s, worn.lap_time_s);
+        let (speed, envelope) = (fresh.v, fresh.envelope);
+        let (speed_worn, envelope_worn) = (worn.v, worn.envelope);
+        let (corner_dir, corner_dist) = next_where(&line.seg, |i| {
+            let k = line.curvature.get(i).copied().unwrap_or(0.0);
+            (k.abs() > 1.0 / CORNER_RADIUS_M).then(|| k.signum())
+        });
+        // A braking zone starts where the profile drops by more than a gear shift's coasting
+        // costs over the next few samples.
+        let n = speed.len().max(1);
+        let (_, brake_dist) = next_where(&line.seg, |i| {
+            let a = speed.get(i).copied().unwrap_or(0.0);
+            let low = (1..=BRAKE_ZONE_SAMPLES)
+                .map(|k| speed.get((i + k) % n).copied().unwrap_or(a))
+                .fold(a, f64::min);
+            (a - low > BRAKE_ZONE_DROP_MS).then_some(1.0)
+        });
+        let brake_table = traffic::brake_table(&model, &limits);
+        Plan {
+            model,
+            line,
+            speed,
+            speed_worn,
+            envelope,
+            envelope_worn,
+            worn_loss,
+            limits,
+            corner_dir,
+            corner_dist,
+            brake_dist,
+            brake_table,
+            lap_s,
+            lap_worn_s,
+            long_use: m.long_use,
+            defend: m.defend,
+        }
+    }
 }
 
 /// A corner, for racecraft, is where the racing line is tighter than this radius, m.
@@ -315,54 +372,69 @@ impl Driver {
         let _ = seed;
         let model = model::CarModel::new(spec);
         let line = line.for_use(spec, track);
-        let limits = profile::Limits::new(&model, PLAN_GRIP);
-        let fresh = profile::Profile::build(&model, &limits, &line);
-        let worn_loss = spec.tire_grip_loss_at_full_wear.clamp(0.0, 0.9);
-        let worn = profile::Limits::new(&model, PLAN_GRIP * (1.0 - worn_loss));
-        let worn = profile::Profile::build(&model, &worn, &line);
-        let (lap_s, lap_worn_s) = (fresh.lap_time_s, worn.lap_time_s);
-        let (speed, envelope) = (fresh.v, fresh.envelope);
-        let (speed_worn, envelope_worn) = (worn.v, worn.envelope);
-        let (corner_dir, corner_dist) = next_where(&line.seg, |i| {
-            let k = line.curvature.get(i).copied().unwrap_or(0.0);
-            (k.abs() > 1.0 / CORNER_RADIUS_M).then(|| k.signum())
-        });
-        // A braking zone starts where the profile drops by more than a gear shift's coasting
-        // costs over the next few samples.
-        let n = speed.len().max(1);
-        let (_, brake_dist) = next_where(&line.seg, |i| {
-            let a = speed.get(i).copied().unwrap_or(0.0);
-            let low = (1..=BRAKE_ZONE_SAMPLES)
-                .map(|k| speed.get((i + k) % n).copied().unwrap_or(a))
-                .fold(a, f64::min);
-            (a - low > BRAKE_ZONE_DROP_MS).then_some(1.0)
-        });
-        let brake_table = traffic::brake_table(&model, &limits);
+        let balanced = manner::Manner::of(Command::Balanced, PLAN_GRIP, control::LONG_USE);
         Driver {
-            plan: Plan {
-                model,
-                line,
-                speed,
-                speed_worn,
-                envelope,
-                envelope_worn,
-                worn_loss,
-                limits,
-                corner_dir,
-                corner_dist,
-                brake_dist,
-                brake_table,
-                lap_s,
-                lap_worn_s,
-            },
+            plan: Plan::build(spec, model, line, balanced),
             state: control::State::default(),
+            command: Command::Balanced,
+            manners: Vec::new(),
         }
         .with_courtesy(Some(Courtesy::STANDARD))
     }
 
+    /// Races in the manner of `command` from the next step on ([`Command`], `manner.rs`).
+    /// `Balanced` is the standard driver exactly; the plan of another manner is built the first
+    /// time it is asked for (a speed profile, a few milliseconds) and kept.
+    pub fn set_command(&mut self, command: Command) {
+        self.command = command;
+        if command == Command::Balanced || self.manners.iter().any(|(c, _)| *c == command) {
+            return;
+        }
+        let m = manner::Manner::of(command, PLAN_GRIP, control::LONG_USE);
+        let spec = self.plan.model.spec().clone();
+        let plan = Plan::build(
+            &spec,
+            self.plan.model.clone(),
+            Arc::clone(&self.plan.line),
+            m,
+        );
+        self.manners.push((command, plan));
+    }
+
+    /// This driver in the manner of `command` ([`Driver::set_command`]).
+    #[must_use]
+    pub fn with_command(mut self, command: Command) -> Driver {
+        self.set_command(command);
+        self
+    }
+
+    /// The manner in force.
+    pub fn command(&self) -> Command {
+        self.command
+    }
+
+    /// The plan of the manner in force.
+    fn active(&self) -> &Plan {
+        if self.command == Command::Balanced {
+            return &self.plan;
+        }
+        self.manners
+            .iter()
+            .find(|(c, _)| *c == self.command)
+            .map_or(&self.plan, |(_, p)| p)
+    }
+
     /// The controls for the next step.
     pub fn control(&mut self, input: &DriverInput<'_>) -> Controls {
-        control::control(&self.plan, &mut self.state, input)
+        if self.command == Command::Balanced {
+            return control::control(&self.plan, &mut self.state, input);
+        }
+        let plan = self
+            .manners
+            .iter()
+            .find(|(c, _)| *c == self.command)
+            .map_or(&self.plan, |(_, p)| p);
+        control::control(plan, &mut self.state, input)
     }
 
     /// The plan at centerline sample `i` (wrapped): line offset (m, positive right), line
@@ -415,7 +487,7 @@ impl Driver {
     /// before the first step. Shown to other drivers as [`NearbyCar::pace_s`], so the courtesy
     /// rule compares the pace the cars have now, not the pace they had on new tires.
     pub fn planned_lap_s(&self) -> f64 {
-        let p = &self.plan;
+        let p = self.active();
         p.lap_s + (p.lap_worn_s - p.lap_s) * self.state.worn_share
     }
 
