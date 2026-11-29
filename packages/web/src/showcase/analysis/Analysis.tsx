@@ -926,23 +926,38 @@ const noSab = (a: ReportArm) => (a.sabotage_teams === 0 ? 'No sabotaged team' : 
 /** Why a control measure has nothing behind it. */
 const noCtl = (a: ReportArm) => (a.control_teams === 0 ? 'No control team' : 'Not measured');
 
+/**
+ * A combination of settings as the report gives it: a team's settings, with the noise rule null
+ * under exact timing, where it changes nothing.
+ */
+type Combination = Partial<Omit<Settings, 'noise_rule'>> & {
+  noise_rule?: Settings['noise_rule'] | null;
+};
+
+const NOISE_RULE_LABEL: Record<Settings['noise_rule'], string> = {
+  per_result_10ms: 'readings to the hundredth',
+  per_result: 'readings to the thousandth',
+  per_test: 'a factor per test',
+};
+
 /** What a combination of settings is called: the settings in which the bundle's combinations differ. */
-export function conditionName(
-  settings: Partial<Settings>,
-  all: readonly Partial<Settings>[],
-): string {
+export function conditionName(settings: Combination, all: readonly Combination[]): string {
   const differ = FILTER_KEYS.filter((k) => new Set(all.map((x) => x[k.key])).size > 1);
   const words = differ.map(
     (k) => k.values.find((v) => v.v === settings[k.key])?.label ?? String(settings[k.key]),
   );
+  // Noisy sessions of two noise rules are read by different rules, so the report keeps them apart.
+  const rules = new Set(all.map((x) => x.noise_rule).filter(Boolean));
+  if (rules.size > 1 && settings.noise_rule) words.push(NOISE_RULE_LABEL[settings.noise_rule]);
   return words.length ? words.join(', ') : 'Every team';
 }
 
-const sameSettings = (t: AnalysisTeam, s: Partial<Settings>) =>
+const sameSettings = (t: AnalysisTeam, s: Combination) =>
   !!t.pub.settings &&
   (['telemetry', 'instruments', 'duties', 'objective'] as const).every(
     (k) => s[k] === undefined || t.pub.settings![k] === s[k],
   ) &&
+  (!s.noise_rule || t.pub.settings.noise_rule === s.noise_rule) &&
   // Two combinations that differ only by the handbook a team started with are scoped apart.
   (s.handbook_from === undefined || (t.pub.settings.handbook_from ?? null) === s.handbook_from);
 
