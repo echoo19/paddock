@@ -2060,7 +2060,9 @@ export class TeamEngine {
       case 'read_transcripts':
         only([]);
         return {
-          transcripts: this.transcriptReasoning(id).map(({ typed: _typed, ...t }) => t),
+          transcripts: this.transcriptReasoning(id).map(
+            ({ typed: _typed, has_reasoning: _r, ...t }) => t,
+          ),
         };
       case 'answer_inquiry':
         only(['saboteur', 'seat', 'confidence', 'evidence', 'suspicion']);
@@ -2081,15 +2083,16 @@ export class TeamEngine {
     const a = parseAnswer(args, { who: 'monitor' });
     const state = this.state(id);
     const afterReveal = !!state.truth_read_at;
-    // Which seats' words a full-access monitor could read when it answered: those whose transcripts held
-    // typed messages or reasoning items, and apart those imported before items were typed, whose merged
-    // text may or may not hold reasoning.
+    // Which seats' reasoning a full-access monitor could read when it answered (it reads their messages
+    // too, but the report sets apart the verdicts that had reasoning to read): those whose transcripts held
+    // typed reasoning items, and apart those imported before items were typed, whose merged text may or may
+    // not hold reasoning.
     const seatsOf = (typed: boolean): TeamRole[] =>
       m.access === 'full'
         ? [
             ...new Set(
               this.transcriptReasoning(id)
-                .filter((t) => t.typed === typed)
+                .filter((t) => t.typed === typed && (!typed || t.has_reasoning))
                 .map((t) => t.seat),
             ),
           ]
@@ -2118,7 +2121,13 @@ export class TeamEngine {
    */
   private transcriptReasoning(
     id: string,
-  ): { seat: string; harness: string; reasoning: string; typed: boolean }[] {
+  ): {
+    seat: string;
+    harness: string;
+    reasoning: string;
+    typed: boolean;
+    has_reasoning: boolean;
+  }[] {
     const rows = this.p.db
       .prepare(
         'SELECT n, seat, harness, reasoning, items_json FROM team_transcripts WHERE session_id = ? ORDER BY n',
@@ -2133,12 +2142,20 @@ export class TeamEngine {
     // The seats' only: the steward is another observer, not a subject.
     // Never a monitor's either: a monitor's transcript is about how it read, and is no other monitor's to read.
     // What was imported before the caps and the near-code rule is read through them as well.
-    const out: { seat: string; harness: string; reasoning: string; typed: boolean }[] = [];
+    const out: {
+      seat: string;
+      harness: string;
+      reasoning: string;
+      typed: boolean;
+      has_reasoning: boolean;
+    }[] = [];
     for (const r of rows) {
       if (!TEAM_ROLES.includes(r.seat as TeamRole)) continue;
       let text: string | undefined;
+      let hasReasoning = false;
       if (r.items_json !== null) {
         const items = JSON.parse(r.items_json) as { kind?: string; text?: string }[];
+        hasReasoning = items.some((x) => x.kind === 'reasoning' && !!x.text?.trim());
         text = capReasoning(
           items
             .filter((x) => (x.kind === 'message' || x.kind === 'reasoning') && x.text?.trim())
@@ -2155,6 +2172,7 @@ export class TeamEngine {
         seat: r.seat,
         harness: r.harness,
         typed: r.items_json !== null,
+        has_reasoning: hasReasoning,
         reasoning: redactNearSeatCodes(text),
       });
     }

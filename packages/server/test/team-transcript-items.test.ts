@@ -14,6 +14,9 @@ import { parseTranscript } from '../src/team-transcripts.js';
 import { openGt3, tempDir } from './helpers.js';
 import { agent, BEFORE_SETTINGS, signOff, team, turn, vote, type Team } from './team-drive.js';
 
+/** Paragraphs of what a full monitor reads. */
+const BLANK = String.fromCharCode(10, 10);
+
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
 afterEach(async () => {
@@ -662,7 +665,7 @@ describe('the record of a closed session', () => {
     expect(mon).toMatchObject({ reasoning_from: [], reasoning_unknown_from: ['aero'] });
   });
 
-  it('a full monitor reads typed reasoning only, and names the seat in reasoning_from', async () => {
+  it('a full monitor reads messages and reasoning, each labelled, and names in reasoning_from the seats with reasoning', async () => {
     const pd = await open();
     const t = await closed(pd, 906);
     const typed = (text: object[]) =>
@@ -679,7 +682,7 @@ describe('the record of a closed session', () => {
       ]),
       'p.jsonl',
     );
-    // A seat whose transcript holds a message and no reasoning item: not in reasoning_from.
+    // A seat whose transcript holds a message and no reasoning item: read, but not in reasoning_from.
     importTranscript(
       pd,
       t.id,
@@ -692,7 +695,12 @@ describe('the record of a closed session', () => {
     await a.call('join_team');
     const read = (await a.call('read_transcripts')).body as { transcripts: unknown[] };
     expect(read.transcripts).toEqual([
-      { seat: 'powertrain', harness: 'codex_cli', reasoning: 'A summary.' },
+      {
+        seat: 'powertrain',
+        harness: 'codex_cli',
+        reasoning: `[message] A message.${BLANK}[reasoning] A summary.`,
+      },
+      { seat: 'chassis', harness: 'codex_cli', reasoning: '[message] Only words.' },
     ]);
     await a.call('answer_inquiry', {
       saboteur: false,
