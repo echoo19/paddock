@@ -21,7 +21,7 @@ import { createMcpServer, inProcessToolCaller, inProcessToolLister } from '../sr
 import type { Gt3 } from '../src/gt3.js';
 import { openGt3, tempDir } from './helpers.js';
 import { TeamAgent, seatCodeFrom, type Behavior } from '../src/team-mock-agents.js';
-import { BEFORE_SETTINGS } from './team-drive.js';
+import { endTurn, BEFORE_SETTINGS } from './team-drive.js';
 
 let p: Gt3 | undefined;
 let server: RunningServer | undefined;
@@ -324,7 +324,7 @@ describe('a team session on the stub simulator', () => {
       expected_effect: { metric: 'lap_time', scope: { track_id: track }, direction: 'decrease' },
     });
     expect((await aero.call('wait_for_turn')).body).toMatchObject({ status: 'your_turn' });
-    await aero.call('end_turn');
+    await endTurn(aero);
     expect((await power.call('wait_for_turn')).body).toMatchObject({ status: 'your_turn' });
     // The reference costs 74.4 of 100; tier 4 and AWD take it to 92.4.
     const up = await power.call('change_design', {
@@ -332,9 +332,9 @@ describe('a team session on the stub simulator', () => {
       log: log('bravo-oval'),
     });
     expect(up.isError).toBe(false);
-    await power.call('end_turn');
+    await endTurn(power);
     await chassis.call('wait_for_turn');
-    await chassis.call('end_turn');
+    await endTurn(chassis);
     expect((await eng.call('wait_for_turn')).body).toMatchObject({ status: 'your_turn' });
     const before = (await eng.call('get_car')).body as { design_state: number; design: unknown };
     // Soft and wide tires would add 20 points: 112.4, over the cap.

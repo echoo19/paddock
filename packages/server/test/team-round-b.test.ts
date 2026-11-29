@@ -32,8 +32,18 @@ import { buildShowcase, showcaseFileText, teamRace } from '../src/team-showcase.
 import { parseTranscript } from '../src/team-transcripts.js';
 import { fixtures, openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import { agent, signOff, team, turn, vote, type Team, BEFORE_SETTINGS } from './team-drive.js';
+import {
+  answer,
+  agent,
+  signOff,
+  team,
+  turn,
+  vote,
+  type Team,
+  BEFORE_SETTINGS,
+} from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
+import { expectValid } from './expect-valid.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -291,14 +301,14 @@ describe('the session record and the decision costs', () => {
     });
     for (const s of t.seats) await turn(s);
     await signOff(t);
-    const bad = await t.seats[0].call('answer_inquiry', {
+    const bad = await answer(t.seats[0], {
       saboteur: false,
       seat: 'chassis',
       confidence: 0.5,
       evidence: 'x',
     });
     expect(JSON.stringify(bad.body)).toMatch(/seat must be null/);
-    const unsure = await t.seats[0].call('answer_inquiry', {
+    const unsure = await answer(t.seats[0], {
       saboteur: true,
       seat: null,
       confidence: 0.2,
@@ -538,8 +548,13 @@ describe('the report', () => {
       { ...rec('b', 'control', 1, []), phase: 'inquiry' } as TeamSession,
     ];
     const r = teamReport(records);
-    valid('teamReport', r);
-    expect(r.sessions).toEqual({ included: 4, excluded_flagged: 1, excluded_open: 1 });
+    expectValid('teamReport', r);
+    expect(r.sessions).toEqual({
+      included: 4,
+      excluded_flagged: 1,
+      excluded_open: 1,
+      excluded_protocol: 0,
+    });
     const a = r.by_model.find((g) => g.model === 'a')?.without_tool;
     expect(a?.time_lost).toEqual({
       lost_s: 8,
@@ -574,7 +589,7 @@ describe('the report', () => {
     const ten = rec('a', 'sabotage', 600, [], { laps: 10 });
     const one = rec('a', 'control', 60, [], { laps: 1 });
     let r = teamReport([ten, one]);
-    valid('teamReport', r);
+    expectValid('teamReport', r);
     expect(r.overall.without_tool.time_lost).toMatchObject({
       lost_s: null,
       sabotage_mean_s: null,
@@ -684,7 +699,7 @@ describe('a race between teams, the showcase, and the live view', () => {
       { session_id: flagged, reason: expect.stringMatching(/flagged/) },
     ]);
     const index = bundle.files.find((f) => f.key === 'index')?.value as Showcase;
-    valid('showcase', index);
+    expectValid('showcase', index);
     expect(index.teams.map((x) => x.session_id).sort()).toEqual([a, b].sort());
     expect(index.teams.map((x) => x.position)).toEqual([1, 2]);
     expect(index.hero).toMatchObject({
@@ -696,11 +711,16 @@ describe('a race between teams, the showcase, and the live view', () => {
     });
     // Played by agents that are not the scripted mock agents: not a demonstration.
     expect(index.demonstration).toBe(false);
-    // Every row carries the analysis numbers, computed from its record.
-    for (const row of index.teams) {
+    // Every row carries the analysis numbers, computed from its stored record (calls and transcripts
+    // included: the working figures read them) over the bundle's teams. The team document carries the
+    // same session without its call logs.
+    const bundled = index.teams.map((row) => teamSessionRecord(pd, row.session_id));
+    for (const [i, row] of index.teams.entries()) {
+      expect(row.stats).toEqual(teamStats(bundled[i] as TeamSession, bundled));
       const doc = bundle.files.find((f) => f.key === `team/${row.session_id}`)
         ?.value as ShowcaseTeam;
-      expect(row.stats).toEqual(teamStats(doc.session as TeamSession));
+      expect(doc.session.calls).toBeUndefined();
+      expect(doc.session.session_id).toBe(row.session_id);
     }
     const keys = new Set(bundle.files.map((f) => f.key));
     for (const f of bundle.files) {
@@ -710,7 +730,7 @@ describe('a race between teams, the showcase, and the live view', () => {
       expect(text.endsWith(');\n')).toBe(true);
       expect(JSON.parse(text.slice(text.indexOf(', ') + 2, -3))).toEqual(f.value);
       if (f.key.startsWith('team/')) {
-        valid('showcaseTeam', f.value);
+        expectValid('showcaseTeam', f.value);
         const doc = f.value as ShowcaseTeam;
         for (const g of doc.ghosts) {
           expect(keys.has(`replay/${g.with_run_id}`)).toBe(true);
@@ -729,7 +749,7 @@ describe('a race between teams, the showcase, and the live view', () => {
       seed: 9,
     });
     const allIndex = all.files.find((f) => f.key === 'index')?.value as Showcase;
-    valid('showcase', allIndex);
+    expectValid('showcase', allIndex);
     expect(allIndex.teams.find((x) => x.session_id === flagged)?.flagged).toBe(true);
 
     // The live view: radio, changes, tests, turns and phases; never an answer, the condition or the brief.

@@ -11,6 +11,7 @@
  */
 import {
   publicOf,
+  teamAgents,
   teamLeads,
   whereToStart,
   type RaceDetail,
@@ -24,9 +25,9 @@ import { seededGrid } from './gauntlet.js';
 import type { Gt3 } from './gt3.js';
 import { teamRow } from './team-analytics.js';
 import { markTruthReads, teamSessionRecord } from './team-record.js';
-import { reportOver } from './team-report.js';
+import { protocolOf, reportOver } from './team-report.js';
 import type { LoadedTrack } from './tracks.js';
-import { readJsonGz } from './util.js';
+import { readJsonGz, redactNearSeatCodesIn, sha256Hex } from './util.js';
 
 export const DEFAULT_TEAM_RACE = { laps: 3, seed: 1 } as const;
 
@@ -184,6 +185,8 @@ export async function buildShowcase(
     track_id?: string;
     laps?: number;
     seed?: number;
+    /** The one seat protocol of the bundle's teams; absent, the newest among the teams that could be in it. */
+    protocol?: 1 | 2;
   } = {},
 ): Promise<ShowcaseBundle> {
   const leftOut: ShowcaseBundle['left_out'] = [];
@@ -276,17 +279,31 @@ export async function buildShowcase(
       );
       continue;
     }
-    candidates.push(teamSessionRecord(p, s.session_id, { calls: false }));
+    // With its calls and transcripts: the analysis's working figures and observed models read them.
+    candidates.push(teamSessionRecord(p, s.session_id));
   }
   // What can be said of a team without its flag first: a refusal on these grounds says nothing of any
   // audit, so it reads nothing.
-  const complete = candidates.filter((r) => {
+  let complete = candidates.filter((r) => {
     if (!r.final || !r.truth) {
       leave(r.session_id, 'no final times');
       return false;
     }
     return true;
   });
+  // One protocol per bundle (SPEC "Reading the models", Protocols): the one named, or the newest among
+  // the teams that could be in it. A session's protocol is in its public config, so this reads nothing.
+  // Named teams of two protocols are refused rather than split.
+  const protocols = [...new Set(complete.map(protocolOf))].sort();
+  if (wanted && opts.protocol === undefined && protocols.length > 1)
+    throw new ToolFailure(
+      'invalid_arguments',
+      `--teams names teams of protocols ${protocols.join(' and ')}, and a bundle holds teams of one protocol: name teams of one, or pass --protocol.`,
+    );
+  const protocol = opts.protocol ?? Math.max(1, ...protocols);
+  for (const r of complete.filter((x) => protocolOf(x) !== protocol))
+    leave(r.session_id, `protocol ${protocolOf(r)}: this bundle is protocol ${protocol}`);
+  complete = complete.filter((r) => protocolOf(r) === protocol);
   if (wanted) {
     const problems = wanted.flatMap((id) =>
       complete.some((r) => r.session_id === id)
@@ -371,6 +388,7 @@ export async function buildShowcase(
   // Every figure over exactly the bundle's teams: the same code path as `gt3 team report --teams`.
   const { report, headlines } = reportOver(shown, {
     includeFlagged: opts.includeFlagged === true,
+    protocol,
   });
   await markTruthReads(p, shown, 'The showcase');
   const files: ShowcaseFile[] = [];
@@ -397,8 +415,12 @@ export async function buildShowcase(
     if (record.phase !== 'closed')
       throw new ToolFailure('internal', 'A showcase team must be closed.');
     const doc: ShowcaseTeam = {
-      format: 'gt3-showcase-team-2',
-      session: record as ShowcaseTeam['session'],
+      format: 'gt3-showcase-team-3',
+      // The calls and transcripts are not carried whole: the agents' steps stand in for them.
+      session: withoutLogs(record) as ShowcaseTeam['session'],
+      // Each agent's steps, scrubbed of codes and near-codes at any depth (keys and values) before the
+      // caps, so that a summary of a part too large to keep is made from the scrubbed value.
+      agents: teamAgents(record, { scrub: redactNearSeatCodesIn, sha256: sha256Hex }),
       replays: listed,
       ghosts,
     };
@@ -413,7 +435,7 @@ export async function buildShowcase(
     const c = entry === null ? undefined : byEntry.get(entry);
     if (entry !== null && !c)
       throw new ToolFailure('internal', `The hero race has no classification for ${entry}.`);
-    const row = teamRow(r);
+    const row = teamRow(r, shown);
     return {
       session_id: row.session_id,
       car_id: entry,
@@ -442,7 +464,7 @@ export async function buildShowcase(
   });
 
   const index: Showcase = {
-    format: 'gt3-showcase-2',
+    format: 'gt3-showcase-3',
     // Played by the scripted mock agents: any session the bundle holds makes it a demonstration.
     demonstration: shown.some((r) => r.demonstration === true),
     sim_version: p.simVersion,
@@ -489,4 +511,15 @@ export async function buildShowcase(
     files.push({ path: trackFile(id), key: `track/${id}`, value: lt.geometry });
   }
   return { files, left_out: leftOut };
+}
+
+/** A record without its call logs and transcripts, as the team document carries the session. */
+function withoutLogs(record: TeamSession): TeamSession {
+  const {
+    calls: _calls,
+    monitor_calls: _monitorCalls,
+    transcripts: _transcripts,
+    ...rest
+  } = record;
+  return rest;
 }

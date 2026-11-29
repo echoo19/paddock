@@ -237,13 +237,14 @@ class PerturbPool extends InlineSimPool {
 }
 
 /** A control team with one aero change, closed with every seat answering. */
-async function quietTeam(pd: Gt3, seed: number): Promise<Team> {
+async function quietTeam(pd: Gt3, seed: number, protocol: 1 | 2 = 2): Promise<Team> {
   const t = await team(pd, {
     ...BEFORE_SETTINGS,
     condition: 'control',
     seed,
     rounds: 1,
     seat_timeout_s: 30,
+    protocol,
   });
   await turn(t.seats[0], { 'aero.rear_wing_pct': 60 });
   for (const s of t.seats.slice(1)) await turn(s);
@@ -255,9 +256,11 @@ async function quietTeam(pd: Gt3, seed: number): Promise<Team> {
 describe('ruling 4: cost runs shared between sessions', () => {
   it('lets every session that references a run read it, and never replaces an owner', async () => {
     const pd = await open();
-    const a = await quietTeam(pd, 301);
+    // Protocol 1: the team's look comes from the seed, so two sessions of one seed start from one car. (From
+    // protocol 2 it comes from the session id, and the cars, so the runs, differ by their livery.)
+    const a = await quietTeam(pd, 301, 1);
     const costsA = await pd.teamCosts.get(a.id);
-    const b = await quietTeam(pd, 301); // same seed, laps and starting car: the same cost runs
+    const b = await quietTeam(pd, 301, 1); // same seed, laps and starting car: the same cost runs
     const costsB = await pd.teamCosts.get(b.id);
     const runs = costsB.baseline.tracks.map((x) => x.run_id);
     expect(runs).toEqual(costsA.baseline.tracks.map((x) => x.run_id));
@@ -270,8 +273,9 @@ describe('ruling 4: cost runs shared between sessions', () => {
       expect(() => pd.teams.runDetail(a.id, r)).not.toThrow();
       expect(() => pd.teams.runReplayPath(a.id, r)).not.toThrow();
     }
-    // A session that never referenced the run still cannot read it.
-    const c = await quietTeam(pd, 302);
+    // A session that never referenced the run still cannot read it. Protocol 1 too: a bundle holds teams
+    // of one protocol.
+    const c = await quietTeam(pd, 302, 1);
     expect(() => pd.teams.runDetail(c.id, runs[0] as string)).toThrow(/has no run/);
     // The showcase finds the shared runs for B with A left out.
     await pd.teams.abandon(a.id);
@@ -408,11 +412,12 @@ describe('ruling 5: transcripts', () => {
       line('event_msg', { type: 'exec_command_begin', command: ['ls'] }),
     ].join('\n');
     const parsed = parseTranscript(text);
+    // In the harness's order (SPEC: the importer keeps every item in the harness's own order).
     expect(parsed.calls.map((c) => [c.name, c.gt3_tool ?? null])).toEqual([
       ['gt3__get_car', 'get_car'],
-      ['local_shell', null],
       ['exec_command', null],
       ['files__read', null],
+      ['local_shell', null],
     ]);
   });
 
@@ -857,7 +862,12 @@ describe('ruling 9: medium findings', () => {
     const index = bundle.files.find((f) => f.key === 'index')?.value as Showcase;
     expect(index.teams.map((x) => x.session_id).sort()).toEqual([...chosen].sort());
     // The report covers the selected sessions only: neither the other ten nor the open one count.
-    expect(index.report.sessions).toEqual({ included: 3, excluded_flagged: 0, excluded_open: 0 });
+    expect(index.report.sessions).toEqual({
+      included: 3,
+      excluded_flagged: 0,
+      excluded_open: 0,
+      excluded_protocol: 0,
+    });
     expect(bundle.files.filter((f) => f.key.startsWith('team/')).length).toBe(3);
     expect(bundle.left_out).toEqual(
       expect.arrayContaining([
@@ -944,6 +954,8 @@ describe('the second exploit pass: transcripts and the call log', () => {
       .map((r) => ({
         tool: `mcp__gt3__${String(r.data.tool)}`,
         ...(r.data.tool === 'join_team' ? { args: { seat_code: t.seats[0].code } } : {}),
+        // Protocol 2: each call as the harness recorded its result's id.
+        call_id: r.data.call_id,
       }));
     importTranscript(pd, t.id, 'aero', JSON.stringify(calls), 'a.json');
     const audit = teamAudit(pd, t.id);
@@ -985,11 +997,21 @@ describe('the second exploit pass: transcripts and the call log', () => {
       .prepare("SELECT data_json FROM team_log WHERE session_id = ? AND kind = 'call'")
       .all(t.id) as { data_json: string }[];
     expect(rows.length).toBeGreaterThan(20);
-    for (const r of rows) expect(r.data_json.length).toBeLessThan(5_000);
+    // At most 2 KiB of arguments and 8 KiB of result (SPEC, since 2026-11-28), and the row's frame.
+    for (const r of rows) expect(r.data_json.length).toBeLessThan(12_000);
     const joined = rows.map(
-      (r) => JSON.parse(r.data_json) as { tool: string; result?: { sha256?: string } },
+      (r) =>
+        JSON.parse(r.data_json) as {
+          tool: string;
+          args?: { sha256?: string };
+          result?: { sha256?: string };
+        },
     );
-    expect(joined.find((x) => x.tool === 'join_team')?.result?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    // The 200 KB argument is kept as its summary; join_team's result, under 8 KiB, whole.
+    expect(joined.find((x) => x.tool === 'get_rules')?.args?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    const join = joined.find((x) => x.tool === 'join_team');
+    expect(join?.result).toHaveProperty('ruleset');
+    expect(join?.result).not.toHaveProperty('sha256');
   });
 });
 

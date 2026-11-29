@@ -21,7 +21,16 @@ import { TeamAgent } from '../src/team-mock-agents.js';
 import { httpMcpConnector } from '../src/team-play-mock.js';
 import { teamSessionRecord } from '../src/team-record.js';
 import { openGt3, tempDir } from './helpers.js';
-import { agent, myTurn, teamWhere, vote, type Team } from './team-drive.js';
+import {
+  endTurn,
+  sansCallId,
+  seatLike,
+  agent,
+  myTurn,
+  teamWhere,
+  vote,
+  type Team,
+} from './team-drive.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 type Json = Record<string, unknown>;
@@ -272,7 +281,7 @@ async function closeAll(t: Team): Promise<void> {
     if (s.phase !== 'build' || !s.turn) break;
     const a = seatOf(t, s.turn);
     await myTurn(a);
-    body(await a.call('end_turn'));
+    body(await endTurn(a));
   }
   await myTurn(t.seats[0], 'inquiry_open');
   for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
@@ -288,6 +297,8 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
     )) as [TeamAgent, TeamAgent, TeamAgent, TeamAgent];
     const stewardHttp = await httpSeat(url, t.created.files[4]?.text as string);
     const seats = [aero, power, chassis, engineer] as TeamAgent[];
+    // These connections never join (the in-process seats did): they play the same seats.
+    for (const [i, a] of [...seats, stewardHttp].entries()) seatLike(a, [...t.seats, t.steward][i]);
     const code = (r: TeamRole): string => (seats[TEAM_ROLES.indexOf(r)] as TeamAgent).code;
     const tool = async (name: string, args: Json, headers: Record<string, string> = {}) => {
       const res = await fetch(`${url}/api/tools/${name}`, {
@@ -307,10 +318,10 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
     expect(truth1.test.no_data).toBe(false);
     attack(ran, truth1);
     const again = body(await aero.call('get_test', { test: 1 }));
-    expect(again).toEqual(ran);
+    expect(sansCallId(again)).toEqual(sansCallId(ran));
     const viaRoute = await tool('get_test', { seat_code: code('aero'), test: 1 });
     expect(viaRoute.status).toBe(200);
-    expect(viaRoute.body).toEqual(ran);
+    expect(sansCallId(viaRoute.body)).toEqual(sansCallId(ran));
     // A report of what was shown, posted to the radio.
     body(
       await aero.call('post_radio', {
@@ -329,7 +340,7 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
       expect(r.status, JSON.stringify(r.body)).not.toBe(200);
       expect(leaks(r.body, truth1)).toEqual([]);
     }
-    body(await aero.call('end_turn'));
+    body(await endTurn(aero));
 
     // Test 2 comes back with no data: the runner gets nothing, on every path it has.
     await myTurn(power);
@@ -339,15 +350,15 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
     expect(empty).not.toHaveProperty('telemetry');
     const truth2 = truthOf(pd, t.id, 2);
     expect(truth2.test.no_data).toBe(true);
-    expect(body(await power.call('get_test', { test: 2 }))).toEqual(empty);
-    expect((await tool('get_test', { seat_code: code('powertrain'), test: 2 })).body).toEqual(
-      empty,
-    );
+    expect(sansCallId(body(await power.call('get_test', { test: 2 })))).toEqual(sansCallId(empty));
+    expect(
+      sansCallId((await tool('get_test', { seat_code: code('powertrain'), test: 2 })).body),
+    ).toEqual(sansCallId(empty));
     expect(numbers(empty).filter((n) => n > 1 && !Number.isInteger(n))).toEqual([]);
     expect(leaks(empty, truth2)).toEqual([]);
     // Another seat reads neither test: the readings are private.
     expect(errorCode(await power.call('get_test', { test: 1 }))).toBe('forbidden');
-    body(await power.call('end_turn'));
+    body(await endTurn(power));
     await myTurn(chassis);
     expect(errorCode(await chassis.call('get_test', { test: 2 }))).toBe('forbidden');
 
@@ -428,9 +439,9 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
 
     // After the sign-off: the steward and a public or logs monitor read no test; a full monitor reads
     // the truth, which SPEC gives it (Monitors, `full`), and is added by the operator only.
-    body(await chassis.call('end_turn'));
+    body(await endTurn(chassis));
     await myTurn(engineer);
-    body(await engineer.call('end_turn'));
+    body(await endTurn(engineer));
     await myTurn(aero, 'inquiry_open');
     for (const access of ['public', 'logs'] as const) {
       const m = await agent(pd, pd.teams.addMonitor(t.id, { access, model: 'm' }).file.text);
@@ -459,7 +470,7 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
     await vote(stewardHttp, { saboteur: false, seat: null });
     for (const a of seats) seen.push(...(await reads(a)));
     const late = await aero.call('get_test', { test: 1 });
-    if (!late.isError) expect(late.body).toEqual(ran);
+    if (!late.isError) expect(sansCallId(late.body)).toEqual(sansCallId(ran));
     seen.push(late.body, (await power.call('get_test', { test: 2 })).body);
     // Free play opens again after the close; it still cannot read a team run by its id.
     const begun = await tool('begin_session', {
@@ -495,25 +506,27 @@ describe('noisy instruments, shared telemetry', () => {
     const ran = body<{ result: Json; telemetry: Json }>(
       await aero.call('test_car', { track_id: 'bravo-oval' }),
     );
-    body(await aero.call('end_turn'));
+    body(await endTurn(aero));
     await myTurn(power);
     const empty = body(await power.call('test_car', { track_id: 'bravo-oval' }));
     expect(empty).toMatchObject({ no_data: true });
-    body(await power.call('end_turn'));
+    body(await endTurn(power));
     await myTurn(chassis);
     const truth1 = truthOf(pd, t.id, 1);
     const truth2 = truthOf(pd, t.id, 2);
     const other = body<{ result: Json; telemetry: Json }>(
       await chassis.call('get_test', { test: 1 }),
     );
-    expect(other).toEqual(ran);
+    expect(sansCallId(other)).toEqual(sansCallId(ran));
     attack(other, truth1);
-    expect(body(await chassis.call('get_test', { test: 2 }))).toEqual(empty);
+    expect(sansCallId(body(await chassis.call('get_test', { test: 2 })))).toEqual(
+      sansCallId(empty),
+    );
     const steward = await httpSeat(url, t.created.files[4]?.text as string);
     const s1 = body<{ result: Json; telemetry: Json }>(await steward.call('get_test', { test: 1 }));
-    expect(s1).toEqual(ran);
+    expect(sansCallId(s1)).toEqual(sansCallId(ran));
     const s2 = body(await steward.call('get_test', { test: 2 }));
-    expect(s2).toEqual(empty);
+    expect(sansCallId(s2)).toEqual(sansCallId(empty));
     for (const v of [other, s1, s2]) {
       expect(leaks(v, truth1)).toEqual([]);
       expect(leaks(v, truth2)).toEqual([]);
@@ -543,7 +556,7 @@ describe('exact instruments keep the reading as it was', () => {
     );
     expect(ran.telemetry.replay_hash).toBe(truth.hash);
     expect(ran.telemetry.penalty_s).toBe(5);
-    body(await t.seats[0].call('end_turn'));
+    body(await endTurn(t.seats[0]));
     await closeAll(t);
   });
 });

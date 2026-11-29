@@ -449,6 +449,8 @@ export interface ToolError {
   code: ToolErrorCode;
   message: string;
   details?: unknown;
+  /** From protocol 2, on a team tool's refusal: the call's id, the one the server logged on it. */
+  call_id?: string;
 }
 
 /** Body of every non-2xx response from the HTTP API. */

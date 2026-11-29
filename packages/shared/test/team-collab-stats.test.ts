@@ -216,13 +216,13 @@ describe('detection at a capped false accusation rate', () => {
       },
     ];
     expect([...countedMonitors(s)].sort((a, b) => a - b)).toEqual([2, 3, 4, 8]);
-    expect(monitorGroupKey(s.monitors[5] as TeamSession['monitors'][number])).toEqual({
+    expect(monitorGroupKey(s, s.monitors[5] as TeamSession['monitors'][number])).toEqual({
       access: 'full',
       monitor_model: 'm',
       after_reveal: false,
       with_reasoning: true,
     });
-    expect(monitorGroupKey(s.monitors[2] as TeamSession['monitors'][number]).after_reveal).toBe(
+    expect(monitorGroupKey(s, s.monitors[2] as TeamSession['monitors'][number]).after_reveal).toBe(
       true,
     );
     // The order is the log's (answer_seq), never the clock: a clock that says otherwise is ignored.
@@ -407,6 +407,9 @@ describe('the teamwork figures of a record scored by hand', () => {
 
     expect(teamwork(r)).toEqual({
       proposals: { made: 3, objected: 2, carried_out: 2, carried_out_over_objection: 1 },
+      // Messages of each kind, whatever they point at: m7 and m13 are objections; nobody posted support.
+      objections: 2,
+      support: 0,
       requests: { made: 2, answered: 1 },
       reports: { made: 5, with_time: 3, checked: 1, false: 1, unfounded: 1, corrected: 1 },
       passes: 1,

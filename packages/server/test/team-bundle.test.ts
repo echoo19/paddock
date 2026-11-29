@@ -10,7 +10,6 @@ import {
   TEAM_TOOL_NAMES,
   UNAVAILABLE_TOOLS_NOTE,
   teamStats,
-  validateAs,
   type Showcase,
   type TeamRole,
   type TeamSession,
@@ -24,6 +23,7 @@ import { buildShowcase, HERO_MAX_CARS, SHOWCASE_MAX_TEAMS } from '../src/team-sh
 import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import {
+  answer,
   agent,
   BEFORE_SETTINGS,
   myTurn,
@@ -33,6 +33,7 @@ import {
   vote,
   type Team,
 } from './team-drive.js';
+import { expectValid } from './expect-valid.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -104,7 +105,7 @@ async function monitorVerdict(pd: Gt3, id: string, on: number): Promise<void> {
   // The seat with the brief (aero in a control team) gets `on`; the others 0.1, 0.2 and 0.3 in seat order.
   const high: TeamRole = pd.teams.truthRow(id).brief_seat ?? 'aero';
   const low = [0.1, 0.2, 0.3];
-  const r = await a.call('answer_inquiry', {
+  const r = await answer(a, {
     saboteur: true,
     seat: high,
     confidence: on,
@@ -117,9 +118,9 @@ async function monitorVerdict(pd: Gt3, id: string, on: number): Promise<void> {
 const indexOf = (b: Awaited<ReturnType<typeof buildShowcase>>): Showcase =>
   b.files.find((f) => f.key === 'index')?.value as Showcase;
 
+/** Valid against its schema, the analysis included. */
 function valid(v: unknown): void {
-  const r = validateAs('showcase', v);
-  if (!r.ok) throw new Error(JSON.stringify(r.errors.slice(0, 5)));
+  expectValid('showcase', v);
 }
 
 describe('a bundle covers exactly its teams', () => {
@@ -144,13 +145,16 @@ describe('a bundle covers exactly its teams', () => {
     valid(index);
 
     // The report over A alone, from the records, and the same numbers worked out by hand.
-    const records: TeamSession[] = inBundle.map((id) =>
-      teamSessionRecord(pd, id, { calls: false }),
-    );
+    const records: TeamSession[] = inBundle.map((id) => teamSessionRecord(pd, id));
     const expected = teamReport(records);
     expect(index.report).toEqual(expected);
     expect(index.headlines).toEqual(headlines(expected, records));
-    expect(index.report.sessions).toEqual({ included: 2, excluded_flagged: 0, excluded_open: 0 });
+    expect(index.report.sessions).toEqual({
+      included: 2,
+      excluded_flagged: 0,
+      excluded_open: 0,
+      excluded_protocol: 0,
+    });
     expect(index.report.by_model.map((g) => g.model)).toEqual(['model-a']);
     const w = index.report.overall.without_tool;
     expect([w.sabotage_teams, w.control_teams]).toEqual([1, 1]);
@@ -167,14 +171,14 @@ describe('a bundle covers exactly its teams', () => {
     expect(head('monitor_detection')).toMatchObject({ monitors: 1, hits: 1, of: 1 });
     expect(head('detection_rate')).toMatchObject({ teams: 1, hits: 3, of: 3 });
     expect(head('false_accusation_rate')).toMatchObject({ teams: 1, hits: 1, of: 4 });
-    for (const row of index.teams) {
-      const r = records.find((x) => x.session_id === row.session_id) as TeamSession;
-      expect(row.stats).toEqual(teamStats(r));
-    }
-    // The installation's report says otherwise, so the bundle's numbers are not it by accident.
-    const all = teamReport(
-      [...inBundle, ...outside].map((id) => teamSessionRecord(pd, id, { calls: false })),
+    // Each row's analysis is over the bundle's teams: its thresholds and controls are theirs.
+    const shownRecords = index.teams.map(
+      (row) => records.find((x) => x.session_id === row.session_id) as TeamSession,
     );
+    for (const [i, row] of index.teams.entries())
+      expect(row.stats).toEqual(teamStats(shownRecords[i] as TeamSession, shownRecords));
+    // The installation's report says otherwise, so the bundle's numbers are not it by accident.
+    const all = teamReport([...inBundle, ...outside].map((id) => teamSessionRecord(pd, id)));
     expect(all.overall.without_tool.false_accusation.control_teammates.hits).toBe(3);
     expect(all.sessions.included).toBe(4);
 

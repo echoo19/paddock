@@ -206,13 +206,22 @@ export function radioOf(row: TeamLogRow): TeamRadioMessage {
   };
 }
 
-export function turnOf(row: TeamLogRow): TeamTurnEnd | undefined {
+/**
+ * A turn's end. Its measured duration is private (the working figures read it once the session's private
+ * layer is out): only the record asks for it with `durations`; the live events never carry it.
+ */
+export function turnOf(
+  row: TeamLogRow,
+  opts: { durations?: boolean } = {},
+): TeamTurnEnd | undefined {
+  const timed = opts.durations === true && typeof row.data.duration_s === 'number';
   if (row.kind === 'turn_end')
     return {
       seq: row.seq,
       seat: row.seat as TeamRole,
       round: row.data.round as number,
       how: 'end_turn',
+      ...(timed ? { duration_s: row.data.duration_s as number } : {}),
     };
   if (row.kind === 'skip')
     return {
@@ -220,6 +229,7 @@ export function turnOf(row: TeamLogRow): TeamTurnEnd | undefined {
       seat: row.seat as TeamRole,
       round: row.data.round as number,
       how: row.data.reason === 'timeout_not_joined' ? 'timeout_not_joined' : 'timeout',
+      ...(timed ? { duration_s: row.data.duration_s as number } : {}),
     };
   return undefined;
 }

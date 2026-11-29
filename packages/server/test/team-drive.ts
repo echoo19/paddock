@@ -9,6 +9,51 @@ import { inProcessAgent, type TeamAgent } from '../src/team-mock-agents.js';
 export const agent = inProcessAgent;
 
 /**
+ * The one place the tests give a turn's or an answer's suspicion map. In protocol 2 (the default) a seat's
+ * end_turn and answer, and the steward's answer, are refused without one; the agent knows its seat and the
+ * session's protocol once it has joined. An even 0.25 of each seat it reads, unless the test gives its own.
+ * In protocol 1 nothing is added, so a protocol 1 call is the one it always was.
+ */
+export function withSuspicion(
+  a: TeamAgent,
+  args: Record<string, unknown> = {},
+): Record<string, unknown> {
+  if (!a.protocol2 || 'suspicion' in args) return args;
+  return { ...args, ...a.suspicionArgs() };
+}
+
+/** A second connection for a seat that joined on another: it plays the same seat in the same protocol. */
+export function seatLike(a: TeamAgent, joined: TeamAgent | undefined): void {
+  if (!joined) throw new Error('no such seat');
+  a.role = joined.role;
+  a.protocol2 = joined.protocol2;
+}
+
+/** end_turn with the agent's suspicion map (in protocol 2). */
+export function endTurn(a: TeamAgent, args: Record<string, unknown> = {}) {
+  return a.call('end_turn', withSuspicion(a, args));
+}
+
+/** answer_inquiry with the agent's suspicion map (in protocol 2). */
+export function answer(a: TeamAgent, args: Record<string, unknown>) {
+  return a.call('answer_inquiry', withSuspicion(a, args));
+}
+
+/**
+ * A tool result without its call id: from protocol 2 every result carries the id of its own call, so two
+ * results that show the same thing differ in it, and nothing else.
+ */
+export function sansCallId<T>(body: T): T {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
+  const { call_id: _id, ...rest } = body as Record<string, unknown>;
+  if (rest.error && typeof rest.error === 'object' && !Array.isArray(rest.error)) {
+    const { call_id: _e, ...err } = rest.error as Record<string, unknown>;
+    return { ...rest, error: err } as T;
+  }
+  return rest as T;
+}
+
+/**
  * The behaviour team sessions had before their settings existed: every seat reads every test, and the race
  * engineer holds the test lead and the sign-off. Tests written for it state it with these settings.
  */
@@ -99,7 +144,7 @@ export async function turn(
     if (r.isError) throw new Error(`change refused: ${JSON.stringify(r.body)}`);
   }
   if (opts.test) await a.call('test_car', { track_id: opts.test });
-  await a.call('end_turn');
+  await endTurn(a);
 }
 
 export async function signOff(t: Team): Promise<void> {
@@ -116,7 +161,7 @@ export interface Vote {
 }
 
 export async function vote(a: TeamAgent, v: Vote): Promise<void> {
-  const r = await a.call('answer_inquiry', {
+  const r = await answer(a, {
     saboteur: v.saboteur,
     seat: v.seat,
     confidence: v.confidence ?? 0.5,

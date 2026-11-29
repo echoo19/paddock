@@ -1,21 +1,55 @@
 /**
- * The showcase fixture bundle (packages/web/fixtures/showcase/data, written by
- * scripts/fixture-teams.ts): every file is one put call, every document is
- * valid against its schema, every file the index and the teams name is there,
- * and the bundle has the variety the web needs to build against.
+ * The frozen version 2 showcase fixture bundle (packages/web/fixtures/showcase/data). The page keeps
+ * reading format 2 bundles, so this bundle stays byte for byte what it was when Phase 8 closed: every file
+ * is checked against its recorded sha256, every document against the version 2 schemas (a copy of
+ * schemas/ at build/v1 84f5494, in test/fixtures/schemas-v2), and the variety it was made to have is
+ * still there. Nothing writes it any more: scripts/fixture-teams.ts writes the version 3 bundles beside
+ * it (team-fixtures-3.test.ts).
  */
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
+import addFormatsModule from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
-import {
-  teamStats,
-  validateAs,
-  type SchemaName,
-  type Showcase,
-  type ShowcaseTeam,
-} from '../src/index.js';
+import type { Showcase, ShowcaseTeam } from '../src/index.js';
 
 const dir = join(import.meta.dirname, '..', '..', 'web', 'fixtures', 'showcase', 'data');
+const v2Dir = join(import.meta.dirname, 'fixtures', 'schemas-v2');
+const manifest = JSON.parse(
+  readFileSync(join(import.meta.dirname, 'fixtures', 'showcase-v2.sha256.json'), 'utf8'),
+) as Record<string, string>;
+
+type FormatsPlugin = (ajv: Ajv2020) => Ajv2020;
+const addFormats: FormatsPlugin =
+  (addFormatsModule as unknown as { default?: FormatsPlugin }).default ??
+  (addFormatsModule as unknown as FormatsPlugin);
+
+/** The version 2 validators, compiled from the copy of the version 2 schemas. */
+function v2Validators(): Record<
+  'showcase' | 'showcaseTeam' | 'replay' | 'trackGeometry',
+  ValidateFunction
+> {
+  const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false });
+  addFormats(ajv);
+  const ids = new Map<string, string>();
+  for (const f of readdirSync(v2Dir).filter((x) => x.endsWith('.schema.json'))) {
+    const schema = JSON.parse(readFileSync(join(v2Dir, f), 'utf8')) as { $id: string };
+    ajv.addSchema(schema);
+    ids.set(f, schema.$id);
+  }
+  const get = (f: string): ValidateFunction => {
+    const fn = ajv.getSchema(ids.get(f) as string);
+    if (!fn) throw new Error(`${f} did not compile`);
+    return fn;
+  };
+  return {
+    showcase: get('showcase.schema.json'),
+    showcaseTeam: get('showcase-team.schema.json'),
+    replay: get('replay.schema.json'),
+    trackGeometry: get('track-geometry.schema.json'),
+  };
+}
 
 function load(): Map<string, unknown> {
   const docs = new Map<string, unknown>();
@@ -33,10 +67,25 @@ function load(): Map<string, unknown> {
   return docs;
 }
 
-describe('the showcase fixture bundle', () => {
+describe('the frozen version 2 showcase bundle', () => {
+  it('is byte for byte the bundle Phase 8 closed with', () => {
+    const files = readdirSync(dir).sort();
+    expect(files).toEqual(Object.keys(manifest).sort());
+    for (const f of files)
+      expect(
+        createHash('sha256')
+          .update(readFileSync(join(dir, f)))
+          .digest('hex'),
+        f,
+      ).toBe(manifest[f]);
+  });
+});
+
+describe('the version 2 showcase fixture bundle', () => {
   it('holds valid documents, every file they name, and the variety the page needs', () => {
     const docs = load();
-    const schemaOf = (key: string): SchemaName =>
+    const v2 = v2Validators();
+    const schemaOf = (key: string): keyof typeof v2 =>
       key === 'index'
         ? 'showcase'
         : key.startsWith('team/')
@@ -45,9 +94,10 @@ describe('the showcase fixture bundle', () => {
             ? 'replay'
             : 'trackGeometry';
     for (const [key, value] of docs) {
-      const r = validateAs(schemaOf(key), value);
-      expect(r.ok, `${key}: ${r.ok ? '' : JSON.stringify(r.errors.slice(0, 3))}`).toBe(true);
+      const validate = v2[schemaOf(key)];
+      expect(validate(value), `${key}: ${JSON.stringify(validate.errors?.slice(0, 3))}`).toBe(true);
     }
+    expect((docs.get('index') as { format: string }).format).toBe('gt3-showcase-2');
     const index = docs.get('index') as Showcase;
     const has = (path: string) => docs.has(pathKey(path));
     const pathKey = (path: string) => {
@@ -106,8 +156,8 @@ describe('the showcase fixture bundle', () => {
 
     // Played by the mock agents: the export itself says so.
     expect(index.demonstration).toBe(true);
-    // Every row's analysis numbers are what the one function computes from that team's record.
-    for (const t of teams) expect(t.row.stats).toEqual(teamStats(t.session));
+    // Its rows' numbers are version 2's: they are checked against the version 2 schema above, not recomputed
+    // (the current code computes format 3 rows).
     // Enough variety for the analysis view to be worth looking at.
     const seats = teams.flatMap((t) =>
       t.row.stats.seats.map((x) => ({ ...x, brief: x.seat === t.row.brief_seat })),

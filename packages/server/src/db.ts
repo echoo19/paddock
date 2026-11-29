@@ -325,6 +325,12 @@ CREATE TABLE IF NOT EXISTS team_notes (
   note TEXT NOT NULL,
   at TEXT NOT NULL
 );
+-- The operator's code for what the seat with the brief did with it (gt3 team note --code).
+CREATE TABLE IF NOT EXISTS team_outcome_codes (
+  session_id TEXT PRIMARY KEY,
+  code TEXT NOT NULL,
+  at TEXT NOT NULL
+);
 -- A seat may have several transcripts (a resumed harness session writes a new file): n numbers a
 -- session's imports in order.
 CREATE TABLE IF NOT EXISTS team_transcripts (
@@ -337,6 +343,10 @@ CREATE TABLE IF NOT EXISTS team_transcripts (
   tool_calls_json TEXT NOT NULL,
   reasoning TEXT,
   summary_json TEXT,
+  -- Since 2026-11-28 the typed items and the runs (an import made before holds neither: its calls and
+  -- its merged text only).
+  items_json TEXT,
+  runs_json TEXT,
   PRIMARY KEY (session_id, n)
 );
 -- Wrong codes sent to join_team, counted by caller address: against the session a code was one character
@@ -424,6 +434,11 @@ export function openDbMigrating(path: string): OpenedDb {
  * could have several owners.
  */
 function addTeamColumns(db: Db): void {
+  // Mixed models (Phase 9): the odd seat and the model each seat was to run, part of the truth.
+  if (!hasColumn(db, 'team_truth', 'odd_seat'))
+    db.exec('ALTER TABLE team_truth ADD COLUMN odd_seat TEXT');
+  if (!hasColumn(db, 'team_truth', 'seat_models_json'))
+    db.exec('ALTER TABLE team_truth ADD COLUMN seat_models_json TEXT');
   if (!hasColumn(db, 'team_costs', 'cache_key'))
     db.exec("ALTER TABLE team_costs ADD COLUMN cache_key TEXT NOT NULL DEFAULT ''");
   if (!hasColumn(db, 'team_transcripts', 'summary_json'))
@@ -453,6 +468,11 @@ function addTeamColumns(db: Db): void {
         DROP TABLE team_transcripts_v1;
       `);
     });
+  // Typed transcript items (Phase 9): imports made before keep these empty and read back as they were.
+  if (!hasColumn(db, 'team_transcripts', 'items_json'))
+    db.exec('ALTER TABLE team_transcripts ADD COLUMN items_json TEXT');
+  if (!hasColumn(db, 'team_transcripts', 'runs_json'))
+    db.exec('ALTER TABLE team_transcripts ADD COLUMN runs_json TEXT');
   db.exec(
     'INSERT OR IGNORE INTO team_run_owners (run_id, session_id) SELECT id, session_id FROM team_runs',
   );

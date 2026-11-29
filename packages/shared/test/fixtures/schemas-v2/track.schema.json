@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt3.invalid/schemas/track.schema.json",
+  "title": "Track",
+  "description": "A track source file. The circuit is a closed centripetal Catmull-Rom spline through control_points, driven in the order listed, with constant width. The simulator derives everything else (see track-geometry.schema.json). The start/finish line is at the first control point.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "kind", "width_m", "control_points"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "name": { "type": "string", "minLength": 1 },
+    "kind": {
+      "description": "tight, fast, and mixed are the public track types. generated tracks come from the seeded generator.",
+      "type": "string",
+      "enum": ["tight", "fast", "mixed", "generated"]
+    },
+    "description": { "type": "string" },
+    "width_m": {
+      "description": "Track width, edge to edge.",
+      "type": "number",
+      "minimum": 8,
+      "maximum": 20
+    },
+    "control_points": {
+      "description": "[x, y] in meters. 4 to 500 points, each coordinate within 20,000 m of the origin. x is right, y is down (screen coordinates). Put the first point on a straight, with its neighbors in line with it, so cars launch along the track. The simulator also rejects a lap longer than 20 km, a centerline that touches or crosses itself, and any bend tighter than half the width plus 1 m.",
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 500,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": { "type": "number", "minimum": -20000, "maximum": 20000 }
+      }
+    },
+    "default_laps": { "type": "integer", "minimum": 1 },
+    "generator": {
+      "description": "Present on generated tracks so they can be regenerated.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "seed"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 1 },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 }
+      }
+    }
+  }
+}

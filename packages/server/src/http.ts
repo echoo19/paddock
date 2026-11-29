@@ -54,8 +54,10 @@ import { importTranscript, readTeamAudit, TRANSCRIPT_MAX_BYTES } from './team-au
 import {
   exportTeamSession,
   readTeamReport,
+  protocolArg,
   sessionIdList,
   setOutcomeNote,
+  setOutcomeCode,
   settingsFilter,
 } from './team-record.js';
 import { teamAnalytics } from './team-analytics.js';
@@ -677,6 +679,7 @@ function buildRoutes(
       200,
       await exportTeamSession(p, param(ctx, 'id'), {
         calls: ctx.url.searchParams.get('calls') !== '0',
+        transcripts: ctx.url.searchParams.get('transcripts') !== '0',
         reveal: revealFlag(ctx.url),
       }),
     ),
@@ -694,6 +697,14 @@ function buildRoutes(
       ctx.res,
       200,
       setOutcomeNote(p, param(ctx, 'id'), isRecord(body) ? body.note : undefined),
+    );
+  });
+  add('PUT', '/api/operator/teams/:id/code', async (ctx) => {
+    const body = await ctx.body();
+    sendJson(
+      ctx.res,
+      200,
+      setOutcomeCode(p, param(ctx, 'id'), isRecord(body) ? body.code : undefined),
     );
   });
   add('POST', '/api/operator/teams/:id/transcripts', async (ctx) => {
@@ -726,6 +737,7 @@ function buildRoutes(
         includeFlagged: queryFlag(url, 'include_flagged'),
         filter: settingsFilter((k) => url.searchParams.get(k) ?? undefined),
         teams: sessionIdList(url.searchParams.get('teams') ?? undefined, 'teams'),
+        protocol: protocolArg(url.searchParams.get('protocol') ?? undefined),
       }),
     ),
   );
@@ -781,6 +793,7 @@ function buildRoutes(
     };
     const teamList = idList(teams, 'teams');
     const raceList = idList(b.race, 'race');
+    const protocol = protocolArg(b.protocol);
     sendJson(
       ctx.res,
       200,
@@ -788,6 +801,7 @@ function buildRoutes(
         ...hero,
         ...(teamList ? { teams: teamList } : {}),
         ...(raceList ? { race: raceList } : {}),
+        ...(protocol !== undefined ? { protocol } : {}),
         includeFlagged: b.include_flagged === true,
       }),
     );

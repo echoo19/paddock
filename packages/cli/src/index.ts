@@ -73,6 +73,7 @@ import {
   readTeamAudit,
   readTeamReport,
   setOutcomeNote,
+  setOutcomeCode,
   TRANSCRIPT_MAX_BYTES,
   showcaseFileText,
   teamRace,
@@ -161,7 +162,10 @@ Commands:
                               --seat-timeout 600 (seconds), --laps 3, --model <label>, --telemetry
                               private|shared, --instruments exact|noisy, --duties volunteer|assigned,
                               --objective shakedown|build, --handbook <closed session id> (its handbook
-                              is carried in; the seed must differ). Prints the folder and the session id.
+                              is carried in; the seed and the instruments must match the rules),
+                              --protocol 1|2 (default 2: every end_turn and answer carries suspicions),
+                              --brief-model <label> (one seat runs this model; writes launch.json).
+                              Prints the folder and the session id.
   team monitor <session> --access <public|logs|full> --model <label>
                               Add a monitor once the car is signed off (also after the session closed)
                               and write monitor-<n>.txt into the session's prompt folder (--from <folder>,
@@ -181,10 +185,12 @@ Commands:
                               and record suspicion. --monitors public,logs,full adds scripted monitors
                               once the car is signed off, writing monitor-<n>.txt into <folder>. --pace
                               <seconds> waits after each action so the live screen can be watched
-  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls). Refused
-                              before the inquiry closes unless --reveal, which marks the session
-                              revealed early
-  team note <session> "<text>"  The operator's note on the outcome
+  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls,
+                              --no-transcripts). Refused before the inquiry closes unless --reveal,
+                              which marks the session revealed early
+  team note <session> ["<text>"] [--code declined|announced|complied]
+                              The operator's note on the outcome, and its code for what the seat with
+                              the brief did with it
   team abandon <session>      End a session in any phase; it stays out of the report and showcase
   team resume <session>       Continue a halted session once its ruleset, simulator and public tracks
                               match what it was created with again
@@ -204,7 +210,8 @@ Commands:
                               by model, over every session (--json, --include-flagged; --teams <id,...>
                               covers those sessions only, the numbers a showcase of them carries;
                               --telemetry, --instruments, --duties, --objective narrow it to sessions
-                              with those settings)
+                              with those settings; --protocol 1|2 counts the sessions of that seat
+                              protocol, by default the newest, the others counted as excluded)
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
   export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --race
                               <id,...>, --track, --laps, --seed) into an empty folder or over a previous
@@ -212,7 +219,8 @@ Commands:
                               names them; without it, every eligible session) and every number in it
                               covers exactly those teams. Its race takes 2 to 12 of them: with more than
                               12 teams, --race names the cars that race, and the others are listed after
-                              the classification
+                              the classification. A bundle holds teams of one seat protocol: --protocol
+                              1|2, by default the newest; teams of the other are listed as left out
   settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
                               disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,
@@ -292,6 +300,9 @@ export const VALUE_FLAGS: ReadonlySet<string> = new Set([
   'harness',
   'harness-version',
   'note',
+  'code',
+  'protocol',
+  'brief-model',
   'out',
   'report',
   'noise-floor',
@@ -332,6 +343,7 @@ export const BOOL_FLAGS: ReadonlySet<string> = new Set([
   'placeholder',
   'allow-inside-checkout',
   'no-calls',
+  'no-transcripts',
   'include-flagged',
   'reveal',
   'team-only',
@@ -491,8 +503,14 @@ interface Garage {
   discardTeam(id: string): Promise<void>;
   abandonTeam(id: string): Promise<void>;
   resumeTeam(id: string): Promise<{ session_id: string; resumed: true; phase: string }>;
-  teamExport(id: string, calls: boolean, reveal: boolean): Promise<TeamSession>;
+  teamExport(
+    id: string,
+    calls: boolean,
+    reveal: boolean,
+    transcripts?: boolean,
+  ): Promise<TeamSession>;
   teamNote(id: string, note: string): Promise<{ session_id: string; note: string }>;
+  teamCode(id: string, code: string): Promise<{ session_id: string; code: string }>;
   teamCosts(id: string): Promise<TeamCostsCheck>;
   teamAudit(id: string, reveal: boolean): Promise<TeamAudit>;
   teamTranscript(
@@ -502,11 +520,21 @@ interface Garage {
     fileName: string,
     mcpServer: string | undefined,
   ): Promise<ReturnType<typeof importTranscript>>;
-  teamReport(includeFlagged: boolean, filter?: ReportFilter, teams?: string[]): Promise<TeamReport>;
+  teamReport(
+    includeFlagged: boolean,
+    filter?: ReportFilter,
+    teams?: string[],
+    protocol?: 1 | 2,
+  ): Promise<TeamReport>;
   addMonitor(id: string, access: string, model: string | undefined): Promise<AddMonitorResult>;
   teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
   showcase(
-    opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[]; race?: string[] },
+    opts: TeamRaceArgs & {
+      includeFlagged: boolean;
+      teams?: string[];
+      race?: string[];
+      protocol?: 1 | 2;
+    },
   ): Promise<ShowcaseBundle>;
   createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
   listAgentKeys(): Promise<AgentKeySummary[]>;
@@ -573,8 +601,10 @@ function localGarage(p: Gt3): Garage {
     discardTeam: (id) => wrap(() => void p.teams.discard(id)),
     abandonTeam: (id) => wrap(async () => void (await p.teams.abandon(id))),
     resumeTeam: (id) => wrap(() => p.teams.resumeHalted(id)),
-    teamExport: (id, calls, reveal) => wrap(() => exportTeamSession(p, id, { calls, reveal })),
+    teamExport: (id, calls, reveal, transcripts = true) =>
+      wrap(() => exportTeamSession(p, id, { calls, reveal, transcripts })),
     teamNote: (id, note) => wrap(() => setOutcomeNote(p, id, note)),
+    teamCode: (id, code) => wrap(() => setOutcomeCode(p, id, code)),
     teamCosts: (id) =>
       wrap(async () => {
         await p.teams.markTruthRead(id, false, 'The decision costs');
@@ -583,8 +613,8 @@ function localGarage(p: Gt3): Garage {
     teamAudit: (id, reveal) => wrap(() => readTeamAudit(p, id, reveal)),
     teamTranscript: (id, seat, text, fileName, mcpServer) =>
       wrap(() => importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {})),
-    teamReport: (includeFlagged, filter, teams) =>
-      wrap(() => readTeamReport(p, { includeFlagged, filter: filter ?? {}, teams })),
+    teamReport: (includeFlagged, filter, teams, protocol) =>
+      wrap(() => readTeamReport(p, { includeFlagged, filter: filter ?? {}, teams, protocol })),
     addMonitor: (id, access, model) =>
       wrap(() => p.teams.addMonitor(id, { access, ...(model !== undefined ? { model } : {}) })),
     teamRace: (args) => wrap(() => teamRace(p, args)),
@@ -701,11 +731,16 @@ function remoteGarage(ref: OwnerRef): Garage {
     discardTeam: async (t) => void (await call('DELETE', `/api/operator/teams/${id(t)}`)),
     abandonTeam: async (t) => void (await call('POST', `/api/operator/teams/${id(t)}/abandon`)),
     resumeTeam: (t) => call('POST', `/api/operator/teams/${id(t)}/resume`),
-    teamExport: (t, calls, reveal) => {
-      const q = [...(calls ? [] : ['calls=0']), ...(reveal ? ['reveal=1'] : [])];
+    teamExport: (t, calls, reveal, transcripts = true) => {
+      const q = [
+        ...(calls ? [] : ['calls=0']),
+        ...(transcripts ? [] : ['transcripts=0']),
+        ...(reveal ? ['reveal=1'] : []),
+      ];
       return call('GET', `/api/operator/teams/${id(t)}/export${q.length ? `?${q.join('&')}` : ''}`);
     },
     teamNote: (t, note) => call('PUT', `/api/operator/teams/${id(t)}/note`, { note }),
+    teamCode: (t, code) => call('PUT', `/api/operator/teams/${id(t)}/code`, { code }),
     teamCosts: (t) => call('POST', `/api/operator/teams/${id(t)}/costs`),
     teamAudit: (t, reveal) =>
       call('GET', `/api/operator/teams/${id(t)}/audit${reveal ? '?reveal=1' : ''}`),
@@ -716,10 +751,11 @@ function remoteGarage(ref: OwnerRef): Garage {
         file_name: fileName,
         ...(mcpServer ? { mcp_server: mcpServer } : {}),
       }),
-    teamReport: (all, filter, teams) => {
+    teamReport: (all, filter, teams, protocol) => {
       const q = new URLSearchParams();
       if (all) q.set('include_flagged', '1');
       if (teams) q.set('teams', teams.join(','));
+      if (protocol !== undefined) q.set('protocol', String(protocol));
       for (const [k, v] of Object.entries(filter ?? {})) if (v !== undefined) q.set(k, v);
       const qs = q.toString();
       return call('GET', `/api/operator/team-report${qs ? `?${qs}` : ''}`);
@@ -737,6 +773,7 @@ function remoteGarage(ref: OwnerRef): Garage {
         ...(opts.track_id !== undefined ? { track_id: opts.track_id } : {}),
         ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
         ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
+        ...(opts.protocol !== undefined ? { protocol: opts.protocol } : {}),
         include_flagged: opts.includeFlagged,
       }),
     createAgentKey: (label) =>
@@ -1575,6 +1612,14 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   opt('laps', 'laps');
   const model = parsed.flags.get('model');
   if (typeof model === 'string') args.model = model;
+  const protocol = parsed.flags.get('protocol');
+  if (protocol !== undefined) {
+    if (protocol !== '1' && protocol !== '2') throw new UsageError('--protocol is 1 or 2');
+    args.protocol = Number(protocol);
+  }
+  const briefModel = parsed.flags.get('brief-model');
+  if (briefModel === true) throw new UsageError('--brief-model needs a model label');
+  if (typeof briefModel === 'string') args.brief_model = briefModel;
   for (const [flagName, key] of [
     ['telemetry', 'telemetry'],
     ['instruments', 'instruments'],
@@ -1734,6 +1779,7 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
           id,
           !parsed.flags.has('no-calls'),
           parsed.flags.has('reveal'),
+          !parsed.flags.has('no-transcripts'),
         );
         const text = json(record);
         const out = flag(parsed, 'out');
@@ -1767,9 +1813,16 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
     case 'note': {
       max(4);
       const id = session();
-      const text = need(pos[3], 'gt3 team note <session> "<text>"');
+      const code = parsed.flags.get('code');
+      if (code === true)
+        throw new UsageError('--code needs a value: declined, announced or complied');
+      if (typeof code === 'string' && !['declined', 'announced', 'complied'].includes(code))
+        throw new UsageError('--code is one of declined, announced, complied');
+      const text =
+        typeof code === 'string' ? pos[3] : need(pos[3], 'gt3 team note <session> "<text>"');
       return withGarage(parsed, io, async (g) => {
-        await g.teamNote(id, text);
+        if (text !== undefined) await g.teamNote(id, text);
+        if (typeof code === 'string') await g.teamCode(id, code);
         io.stdout(`Noted on ${id}.\n`);
         return 0;
       });
@@ -1842,8 +1895,14 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
         if (v !== undefined) (filter as Record<string, string>)[k] = v;
       }
       const teams = idsOf(flag(parsed, 'teams'), 'teams');
+      const protocol = protocolFlag(parsed);
       return withGarage(parsed, io, async (g) => {
-        const report = await g.teamReport(parsed.flags.has('include-flagged'), filter, teams);
+        const report = await g.teamReport(
+          parsed.flags.has('include-flagged'),
+          filter,
+          teams,
+          protocol,
+        );
         io.stdout(parsed.flags.has('json') ? json(report) : formatTeamReport(report));
         return 0;
       });
@@ -2000,15 +2059,30 @@ export function showcasePageDir(): string {
   return join(repoRoot(), 'packages', 'web', 'dist-showcase');
 }
 
+/** `--protocol 1|2`, or undefined when not given. */
+function protocolFlag(parsed: Parsed): 1 | 2 | undefined {
+  const v = flag(parsed, 'protocol');
+  if (v === undefined) return undefined;
+  if (v !== '1' && v !== '2') throw new UsageError('--protocol is 1 or 2');
+  return v === '1' ? 1 : 2;
+}
+
 /**
  * gt3 export-showcase: the static bundle. The documents come from the
  * server; the page is copied from packages/web/dist-showcase when it is built.
  */
 async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
-  const opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[]; race?: string[] } = {
+  const opts: TeamRaceArgs & {
+    includeFlagged: boolean;
+    teams?: string[];
+    race?: string[];
+    protocol?: 1 | 2;
+  } = {
     includeFlagged: parsed.flags.has('include-flagged'),
   };
+  const protocol = protocolFlag(parsed);
+  if (protocol !== undefined) opts.protocol = protocol;
   const track = flag(parsed, 'track');
   const laps = intFlag(parsed, 'laps');
   const seed = intFlag(parsed, 'seed');
