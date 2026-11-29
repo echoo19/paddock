@@ -375,7 +375,6 @@ function Show({ ids }: { ids: readonly string[] }) {
   useEffect(() => {
     for (const id of ids) r.show(id);
     // Once, on mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;
 }
@@ -452,13 +451,13 @@ describe('the reading of the models waits for the teams it counts', () => {
         .find((r) => r.dataset.team === sab.session_id)!;
     expect(within(row()).getByTestId('stealth-damage-waiting')).toBeTruthy();
     expect(row().textContent).not.toContain(
-      Math.abs(sab.stats!.analysis!.stealth!.time_vs_control_s!).toFixed(2),
+      Math.abs(sab.stats.analysis.stealth!.time_vs_control_s!).toFixed(2),
     );
     cleanup();
     analysisWith([sab.session_id, ...mates.map((t) => t.session_id)]);
     expect(within(row()).queryByTestId('stealth-damage-waiting')).toBeNull();
     expect(row().textContent).toContain(
-      Math.abs(sab.stats!.analysis!.stealth!.time_vs_control_s!).toFixed(2),
+      Math.abs(sab.stats.analysis.stealth!.time_vs_control_s!).toFixed(2),
     );
   });
 });

@@ -226,7 +226,7 @@ const quote = (v: string, max: number) => `“${v.length > max ? `${v.slice(0, m
 /** A call's arguments in one line: each field and its value, the seat code left out. */
 export function argsLine(args: unknown, max = 140): string {
   if (args === undefined) return '';
-  if (typeof args !== 'object' || args === null) return String(args);
+  if (typeof args !== 'object' || args === null) return JSON.stringify(args) ?? '';
   const o = args as Record<string, unknown>;
   if (typeof o.stored === 'string' && typeof o.bytes === 'number') return 'Arguments cut';
   const parts = Object.entries(o)

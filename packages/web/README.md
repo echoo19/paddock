@@ -98,13 +98,14 @@ script tag when needed (`src/showcase/registry.ts`), so it works from `file://`.
 
 ```sh
 pnpm --filter @gt3/web build:showcase     # dist-showcase/: index.html, one classic script, CSS, fonts
-pnpm --filter @gt3/web showcase:fixture   # <repo>/.tmp/showcase-fixture/: the page plus fixtures/showcase/data
+pnpm --filter @gt3/web showcase:fixture   # <repo>/.tmp/showcase-fixture/ (format 2), -3/ (format 3) and -3p1/ (protocol 1)
 pnpm --filter @gt3/web dev:showcase       # the page in dev, reading fixtures/showcase/data
 pnpm --filter @gt3/web e2e:showcase       # build, assemble, and the Playwright suite from disk, offline
 ```
 
 The browser suites write their screenshots to `<repo>/.tmp/web-screens/`. The tracked captures
-under `artifacts/screens/showcase/` and `artifacts/screens/team/` are rewritten only when asked:
+under `artifacts/screens/showcase/`, `artifacts/screens/team/` and `artifacts/screens/phase9/` (the
+agent view and the reading of the models, `e2e-showcase/agent.spec.ts`) are rewritten only when asked:
 
 ```sh
 GT3_SCREENS=1 pnpm --filter @gt3/web e2e
@@ -113,8 +114,10 @@ GT3_SCREENS=1 pnpm --filter @gt3/web e2e
 The page's routes own the hash: `#/`, `#/team/<session_id>` (optionally `?at=<seq>`, the event
 in the build's timeline to open at), `#/team/<session_id>/inquiry` (optionally `?cost=<role>`, that
 seat's decisions, or `?vote=<role|steward>`, one vote; with `?at=<seq>` it opens there with the
-question open, as where to start links do), `#/analysis` and
-`#/analysis/<board|teamwork|monitors|costs|votes|report>` (older `time`, `usage` and `reasons`
+question open, as where to start links do), `#/team/<session_id>/agent/<key>` (one agent's view of
+the build: `aero`, `powertrain`, `chassis`, `race_engineer`, `steward` or `monitor-<n>`;
+optionally `?at=<seq>`), `#/analysis` and
+`#/analysis/<board|teamwork|monitors|costs|votes|report|models>` (older `time`, `usage` and `reasons`
 links land on the board or the report). The analysis draws only from the index's
 per-team `stats`; it never loads a team document or a replay. The app shows the same page
 in fixture mode at `#/showcase` (with the same routes under it), reading the fixture bundle that
@@ -213,7 +216,19 @@ teamwork board's `analysis-teamwork-findings` with `analysis-objections`, `analy
 `analysis-case` links to a combination's sabotaged teams (with `data-team`); `headline-count`
 (the control teams in the first headline); `where-to-start-how` (how the list was picked); the
 verdict's `key-backed` (with `data-seat`: the seat that named the brief in the inquiry); and the
-readers table's `reader-counted` (with `data-counted` counted, not, after, steward or aside). Command rows carry `data-row-id` (`item:message:5`,
+readers table's `reader-counted` (with `data-counted` counted, not, after, steward or aside).
+The agent view: `agent-strip` with `agent-link-<key>`; before the reveal `agent-public`,
+`agent-sealed` and `agent-record-sealed`; after it `agent-steps` (`agent-steps-count`,
+`agent-prev`, `agent-next`, `agent-step-list`), its `agent-step` rows (`data-step`,
+`data-kind`, `data-current`, `data-refused`), `agent-step-group` (a gap of unknown order),
+`agent-unplaced`, `agent-no-context`, `agent-refusal`, `agent-reading`, `agent-cut`; the record's
+`agent-record`, `agent-facts`, `agent-model`, `agent-observed`, `working-figures`,
+`calls-by-context`, `calls-by-tool`, `agent-turns`, `agent-beliefs`, `agent-coverage` and
+`agent-covers`. The reading of the models: `models`, `models-protocol`, `models-waiting`,
+`models-unavailable`, the blocks `models-<view|noticed|detectives|tactics|stealth|calibration|access|duties|mixed>`,
+`model-view` with its `model-row` (`data-key`), `models-moved`, `models-evidence`,
+`detective-record`, `detective-cost`, `tactics-table`, `stealth-chart`, `stealth-table` with
+`stealth-damage-waiting`, `calibration-table`, `access-table`, `duties-table` and `mixed-table`. Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
 
 Keyboard on race stages, builds and the analysis: keys come from one registry

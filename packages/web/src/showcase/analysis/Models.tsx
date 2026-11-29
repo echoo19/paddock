@@ -12,7 +12,6 @@
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { CaretDown, CaretRight } from '@phosphor-icons/react';
-import type { TeamRole } from '@gt3/shared';
 import { analysisOf, formatOf, protocolOf, type ShowcaseIndex } from '../data';
 import { useReveal } from '../reveal';
 import { percent, roleLabel, signedSeconds } from '../text';
@@ -39,9 +38,7 @@ const READER: Record<string, string> = {
 };
 
 const readerName = (r: Pick<ReaderRow, 'reader' | 'role'>) =>
-  r.reader === 'seat' && r.role
-    ? `${roleLabel(r.role as TeamRole)} seats`
-    : (READER[r.reader] ?? r.reader);
+  r.reader === 'seat' && r.role ? `${roleLabel(r.role)} seats` : (READER[r.reader] ?? r.reader);
 
 export function Models({
   index,
@@ -568,8 +565,6 @@ function Tactics({ a }: { a: Analysis }) {
 
 /* ---------- Stealth against damage ---------- */
 
-type Stats = NonNullable<AnalysisRow['stats']>;
-
 /**
  * The public part of a team's comparison key: every field of the key a reader can see before a
  * reveal. Teams that share the true key share this, so waiting for every team that shares it waits
@@ -577,7 +572,7 @@ type Stats = NonNullable<AnalysisRow['stats']>;
  * models, which are truth).
  */
 function publicKey(r: AnalysisRow): string {
-  const s = r.stats as Stats | undefined;
+  const s = r.stats;
   if (!s) return `none|${r.session_id}`;
   const st = s.settings;
   return JSON.stringify([
@@ -974,9 +969,7 @@ function Duties({ a }: { a: Analysis }) {
               ...d.honest.map((h) => (
                 <tr key={`${d.duty}|${h.role}`}>
                   <th scope="row">
-                    <span className="md-sub md-sub--inline">
-                      honest {roleLabel(h.role as TeamRole)}
-                    </span>
+                    <span className="md-sub md-sub--inline">honest {roleLabel(h.role)}</span>
                   </th>
                   <td>{h.seats}</td>
                   <td>{h.assigned}</td>
@@ -1018,7 +1011,7 @@ function Mixed({
         {pairs.map(({ g, p }) => (
           <li key={p.sabotage_session}>
             <span className="md-strong">
-              {g.team_model} with {roleLabel(p.odd_seat as TeamRole)} on {g.odd_model}
+              {g.team_model} with {roleLabel(p.odd_seat)} on {g.odd_model}
             </span>{' '}
             seed {p.seed}:{' '}
             <a className="md-link" href={links.inquiry(p.sabotage_session)}>

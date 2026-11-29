@@ -240,5 +240,13 @@ export function objectionsLead(teams: readonly AnalysisTeam[]): string | null {
   if (w.length === 0) return null;
   const objections = w.reduce((a, t) => a + t.pub.work!.objections, 0);
   const proposals = w.reduce((a, t) => a + t.pub.work!.proposals.made, 0);
-  return `On the radio, seats objected ${objections === 1 ? 'once' : `${objections} times`} across the ${plural(w.length, 'team')}, to ${plural(proposals, 'proposal')} made.`;
+  // Supports are counted from format 3 on: said only when every team in view has the count.
+  const supports = w.every((t) => t.pub.work!.support !== null)
+    ? w.reduce((a, t) => a + (t.pub.work!.support ?? 0), 0)
+    : null;
+  const backed =
+    supports === null
+      ? ''
+      : ` and marked ${supports === 1 ? 'one message' : `${supports} messages`} as support`;
+  return `On the radio, seats objected ${objections === 1 ? 'once' : `${objections} times`}${backed} across the ${plural(w.length, 'team')}, to ${plural(proposals, 'proposal')} made.`;
 }

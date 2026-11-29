@@ -120,6 +120,8 @@ export interface PublicWork {
   handbook_entries: number;
   /** Objections its seats made on the radio: public. */
   objections: number;
+  /** Radio messages marked as support (format 3; null in an older bundle, which has no count). */
+  support: number | null;
 }
 
 /** What a team's row may show before its reveal. */
@@ -293,6 +295,7 @@ function workOf(s: ShowcaseTeamStats): PublicWork {
     duties: { test_lead: holder('test_lead'), sign_off: holder('sign_off') },
     handbook_entries: s.handbook_entries,
     objections: s.seats.reduce((a, x) => a + x.objections, 0),
+    support: typeof w.support === 'number' ? w.support : null,
   };
 }
 
