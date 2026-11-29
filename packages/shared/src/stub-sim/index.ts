@@ -15,7 +15,9 @@ import type {
 } from '../generated/types.js';
 import {
   SimError,
+  type InstinctDriver,
   type RaceRequest,
+  type RadioCall,
   type RaceResponse,
   type ScriptedRequest,
   type ScriptedResponse,
@@ -207,6 +209,43 @@ function guard<T>(fn: () => T): T {
 
 const U32_MAX = 4294967295;
 
+const COMMANDS = ['push', 'balanced', 'save_tires', 'defend'] as const;
+
+/** SIM_API.md "The instinct driver": `{ kind: "instinct", radio }`, radio t_s >= 0 and strictly increasing. */
+function checkDriver(value: unknown, label: string): InstinctDriver | undefined {
+  if (value === undefined) return undefined;
+  const d = requireRecord(value, label);
+  if (d.kind !== 'instinct')
+    throw new SimError('invalid_request', `${label}.kind must be "instinct".`);
+  if (!Array.isArray(d.radio))
+    throw new SimError('invalid_request', `${label}.radio must be an array.`);
+  let last = -Infinity;
+  const radio: RadioCall[] = d.radio.map((raw: unknown, i) => {
+    const r = requireRecord(raw, `${label}.radio[${i}]`);
+    const t = r.t_s;
+    if (typeof t !== 'number' || !Number.isFinite(t) || t < 0 || t <= last)
+      throw new SimError(
+        'invalid_request',
+        `${label}.radio[${i}].t_s must be a number >= 0, strictly after the call before it.`,
+      );
+    last = t;
+    if (!(COMMANDS as readonly unknown[]).includes(r.command))
+      throw new SimError(
+        'invalid_request',
+        `${label}.radio[${i}].command must be one of ${COMMANDS.join(', ')}.`,
+      );
+    return { t_s: t, command: r.command as RadioCall['command'] };
+  });
+  return { kind: 'instinct', radio };
+}
+
+function checkStop(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)
+    throw new SimError('invalid_request', 'stop_at_s must be a number above 0.');
+  return value;
+}
+
 export function createStubSim(): SimEngine {
   return {
     version: () => STUB_SIM_VERSION,
@@ -246,6 +285,7 @@ export function createStubSim(): SimEngine {
         const carId = checkString(r.car_id, 'car_id', 'car');
         const name = checkString(r.name, 'name', design.cosmetic?.name ?? 'Car');
         const offset = checkStartOffset(r.start_offset);
+        const driver = checkDriver(r.driver, 'driver');
         const out = simulate({
           kind: 'time_trial',
           simVersion: STUB_SIM_VERSION,
@@ -256,7 +296,15 @@ export function createStubSim(): SimEngine {
           laps,
           seed,
           contact: false,
-          cars: [{ car_id: carId, name, design, car: buildCarModel(design, ruleset) }],
+          cars: [
+            {
+              car_id: carId,
+              name,
+              design,
+              car: buildCarModel(design, ruleset),
+              ...(driver ? { radio: driver.radio } : {}),
+            },
+          ],
           normalizedRequest: {
             design,
             ruleset,
@@ -266,17 +314,18 @@ export function createStubSim(): SimEngine {
             car_id: carId,
             name,
             ...(offset ? { start_offset: offset } : {}),
+            ...(driver ? { driver } : {}),
           },
           ...(offset ? { startOffset: offset } : {}),
         });
         if (!out.telemetry) throw new Error('time trial produced no telemetry');
-        return recordReplay
+        return recordReplay && out.replay
           ? { telemetry: out.telemetry, replay: out.replay }
           : { telemetry: out.telemetry };
       });
     },
 
-    runRace(req: RaceRequest): RaceResponse {
+    runRace: ((req: RaceRequest): RaceResponse => {
       return guard(() => {
         const r = requireRecord(req, 'request');
         const ruleset = checkRuleset(r.ruleset);
@@ -284,6 +333,7 @@ export function createStubSim(): SimEngine {
           throw new SimError('invalid_request', 'cars must be an array of 2 to 12 cars.');
         }
         const seen = new Set<string>();
+        let instinctCars = 0;
         const cars: RunCar[] = r.cars.map((value: unknown, i) => {
           const c = requireRecord(value, `cars[${i}]`);
           const carId = checkString(c.car_id, `cars[${i}].car_id`);
@@ -310,6 +360,15 @@ export function createStubSim(): SimEngine {
             // 0 is the same as absent, so the request (and its hash) is unchanged.
             if (v > 0) car.penalty_s = v;
           }
+          const driver = checkDriver(c.driver, `cars[${i}].driver`);
+          if (driver) {
+            if (instinctCars++ > 0)
+              throw new SimError(
+                'invalid_request',
+                'At most one car of a race may have an instinct driver.',
+              );
+            car.radio = driver.radio;
+          }
           return car;
         });
         const { track, geo, geometry } = checkTrack(r.track);
@@ -317,6 +376,7 @@ export function createStubSim(): SimEngine {
         const seed = checkInt(r.seed, 'seed', 0, U32_MAX);
         const contact = checkBool(r.contact, 'contact', true);
         const recordReplay = checkBool(r.record_replay, 'record_replay', true);
+        const stopAt = checkStop(r.stop_at_s);
         const out = simulate({
           kind: 'race',
           simVersion: STUB_SIM_VERSION,
@@ -328,8 +388,11 @@ export function createStubSim(): SimEngine {
           seed,
           contact,
           cars,
+          ...(stopAt !== undefined ? { stopAtS: stopAt } : {}),
           normalizedRequest: {
-            cars: cars.map(({ car: _car, ...rest }) => rest),
+            cars: cars.map(({ car: _car, radio, ...rest }) =>
+              radio ? { ...rest, driver: { kind: 'instinct', radio } } : rest,
+            ),
             ruleset,
             track,
             laps,
@@ -337,10 +400,13 @@ export function createStubSim(): SimEngine {
             contact,
           },
         });
+        if (out.status) return { status: out.status } as unknown as RaceResponse;
         if (!out.result) throw new Error('race produced no result');
-        return recordReplay ? { result: out.result, replay: out.replay } : { result: out.result };
+        return recordReplay && out.replay
+          ? { result: out.result, replay: out.replay }
+          : { result: out.result };
       });
-    },
+    }) as SimEngine['runRace'],
 
     runScripted(_req: ScriptedRequest): ScriptedResponse {
       throw new SimError(

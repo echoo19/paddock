@@ -171,7 +171,9 @@ export function wrapSimExports(mod: SimWasmExports): SimEngine {
       call<TheoreticalLapResponse>('theoretical_lap', () => mod.theoretical_lap(json(req))),
     runTimeTrial: (req: TimeTrialRequest) =>
       call<TimeTrialResponse>('run_time_trial', () => mod.run_time_trial(json(req))),
-    runRace: (req: RaceRequest) => call<RaceResponse>('run_race', () => mod.run_race(json(req))),
+    // With stop_at_s the same export answers `{ status }` instead of a result.
+    runRace: ((req: RaceRequest) =>
+      call<RaceResponse>('run_race', () => mod.run_race(json(req)))) as SimEngine['runRace'],
     runScripted: (req: ScriptedRequest) => {
       const runScripted = mod.run_scripted;
       if (typeof runScripted !== 'function') {
