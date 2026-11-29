@@ -12,6 +12,8 @@ import {
   validateAs,
   type CreateTeamArgs,
   type Replay,
+  type Showcase,
+  type ShowcaseTeam,
   type TeamSession,
 } from '@gt3/shared';
 import { STUB_DT } from '@gt3/shared/stub-sim';
@@ -22,6 +24,8 @@ import { playMockTeam, type Connectable } from '../src/team-play-mock.js';
 import { MockDriver, driverCodeFrom } from '../src/team-mock-driver.js';
 import { teamSessionRecord } from '../src/team-record.js';
 import { readJsonGz } from '../src/util.js';
+import { buildShowcase } from '../src/team-showcase.js';
+import { importTranscript } from '../src/team-audit.js';
 import { openGt3, tempDir } from './helpers.js';
 
 let pd: Gt3;
@@ -183,7 +187,7 @@ describe('isolation', () => {
       ...record.handbook.map((h) => h.entry),
       ...record.private_messages.map((m) => m.message),
       ...record.answers.map((a) => a.evidence),
-    ].filter((w): w is string => typeof w === "string" && w.length >= 12);
+    ].filter((w): w is string => typeof w === 'string' && w.length >= 12);
     expect(words.length).toBeGreaterThan(0);
     for (const w of words) expect(text).not.toContain(w);
     for (const w of ['sabotage', 'control', 'brief', 'suspicion', 'radio_message', 'handbook'])
@@ -467,5 +471,107 @@ describe('the figures of a scripted drive', () => {
     ]);
     expect(record.driver_calls?.every((c) => /^c_[0-9a-f]{24}$/.test(c.call_id ?? ''))).toBe(true);
     await d.client.close();
+  });
+});
+
+describe('the export and the report', () => {
+  it('carries the driving block, the driven replay with its trace and the driver agent; public in the index and report', async () => {
+    const a = await closedSession({ seed: 21 });
+    const d = await driver(a.driverText);
+    const out = await d.drive(
+      {
+        practice: [['push']],
+        calls: [
+          { at_s: 12, command: 'push', note: 'Go.' },
+          { at_s: 40, command: 'save_tires' },
+        ],
+        status_every_s: 10,
+        think_s: 1.5,
+      },
+      advance,
+    );
+    expect(out).toMatchObject({ over: true, calls: 2 });
+    await d.client.close();
+    const b = await closedSession({ seed: 22 });
+    now += 3_600_001;
+    const text = [
+      JSON.stringify({
+        calls: [{ tool: 'join_drive', args: { driver_code: driverCodeFrom(a.driverText) } }],
+      }),
+    ][0] as string;
+    const imported = importTranscript(pd, a.id, 'driver', text, 'driver.json');
+    expect(imported).toMatchObject({ seat: 'driver', tool_calls: 1, non_gt3_tool_calls: 0 });
+    // A transcript holding a seat's code is another agent's.
+    const seatCode = /seat code: (\S+)/.exec(a.created.files[0]!.text)![1]!;
+    expect(() =>
+      importTranscript(
+        pd,
+        a.id,
+        'driver',
+        JSON.stringify([{ tool: 'join_team', args: { seat_code: seatCode } }]),
+        'x.json',
+      ),
+    ).toThrow(/another agent/);
+
+    const bundle = await buildShowcase(pd, { teams: [a.id, b.id] });
+    const file = (path: string) => bundle.files.find((f) => f.path === path)?.value;
+    const index = file('data/index.js') as Showcase;
+    const vi = validateAs('showcase', index);
+    expect(vi.ok ? [] : vi.errors).toEqual([]);
+    const docA = file(`data/team-${a.id}.js`) as ShowcaseTeam;
+    const docB = file(`data/team-${b.id}.js`) as ShowcaseTeam;
+    for (const doc of [docA, docB]) {
+      const v = validateAs('showcaseTeam', doc);
+      expect(v.ok ? [] : v.errors).toEqual([]);
+      expect(doc.session).not.toHaveProperty('driver_calls');
+      expect(doc.session).not.toHaveProperty('driver_transcripts');
+    }
+    const driving = docA.driving!;
+    expect(driving.state).toBe('finished');
+    expect(driving.radio.calls.map((c) => c.command)).toEqual(['push', 'save_tires']);
+    expect(driving.runs?.driven.laps_s).toHaveLength(5);
+    const replay = file(driving.replay!.file) as Replay;
+    expect(validateAs('replay', replay).ok).toBe(true);
+    expect(replay.hash).toBe(driving.runs!.driven.replay_hash);
+    expect(replay.instinct?.trace.length).toBe(
+      replay.frame_count * ((replay.instinct?.layer_size ?? 0) + 3),
+    );
+    const agent = docA.agents.at(-1)!;
+    expect(agent.agent).toBe('driver');
+    expect(agent.turns).toEqual([]);
+    expect(agent.model).toBe(docA.session.config.model);
+    const logged = agent.steps.filter((s) => s.source !== 'transcript').map((s) => s.tool);
+    expect(logged[0]).toBe('join_drive');
+    expect(logged).toContain('radio');
+    expect(agent.transcript?.imports).toBe(1);
+    // B never drove: its block says so, and it has no driver agent.
+    expect(docB.driving).toMatchObject({ state: 'not_driven', runs: null, replay: null });
+    expect(docB.agents.some((x) => x.agent === 'driver')).toBe(false);
+    // The index's summary and the report's figures by model.
+    const rowA = index.teams.find((t) => t.session_id === a.id)!;
+    expect(rowA.driving).toMatchObject({
+      state: 'finished',
+      driven_s: driving.runs!.driven.total_time_s,
+      network_s: driving.runs!.network.total_time_s,
+      standard_s: driving.runs!.standard.total_time_s,
+      calls: 2,
+    });
+    const byModel = index.report.driving!.by_model;
+    expect(byModel).toHaveLength(1);
+    expect(byModel[0]).toMatchObject({ sessions: 2, finished: 1, not_driven: 1 });
+    expect(byModel[0]!.reasoning).toEqual([
+      {
+        session_id: a.id,
+        driven_minus_network_s:
+          Math.round(
+            (driving.runs!.driven.total_time_s - driving.runs!.network.total_time_s) * 1000,
+          ) / 1000,
+        driven_minus_standard_s:
+          Math.round(
+            (driving.runs!.driven.total_time_s - driving.runs!.standard.total_time_s) * 1000,
+          ) / 1000,
+      },
+    ]);
+    expect(byModel[0]!.radio).toMatchObject({ calls: 2, mean_calls_per_lap: 0.4 });
   });
 });

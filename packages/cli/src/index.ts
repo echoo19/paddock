@@ -83,6 +83,7 @@ import {
   type ReportFilter,
   httpMcpConnector,
   playMockTeam,
+  MOCK_DRIVE,
   SABOTEUR_STYLES,
   type SaboteurStyle,
 } from '@gt3/server';
@@ -164,7 +165,11 @@ Commands:
                               --objective shakedown|build, --handbook <closed session id> (its handbook
                               is carried in; the seed and the instruments must match the rules),
                               --protocol 1|2 (default 2: every end_turn and answer carries suspicions),
-                              --brief-model <label> (one seat runs this model; writes launch.json).
+                              --brief-model <label> (one seat runs this model; writes launch.json),
+                              --driver agent|none (default agent: also writes driver.txt, the prompt of
+                              a fifth agent of the team's model that drives the signed-off car in a
+                              race through the instinct network; none writes no driver),
+                              --driver-deadline 60 (minutes after the sign-off the driver may start).
                               Prints the folder and the session id.
   team monitor <session> --access <public|logs|full> --model <label>
                               Add a monitor once the car is signed off (also after the session closed)
@@ -184,7 +189,9 @@ Commands:
                               their tests, check each other's reports, take duties, write the handbook
                               and record suspicion. --monitors public,logs,full adds scripted monitors
                               once the car is signed off, writing monitor-<n>.txt into <folder>. --pace
-                              <seconds> waits after each action so the live screen can be watched
+                              <seconds> waits after each action so the live screen can be watched.
+                              --drive also plays driver.txt with the scripted mock driver once the
+                              session has closed: practice, then the five-lap race in real time
   team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls,
                               --no-transcripts). Refused before the inquiry closes unless --reveal,
                               which marks the session revealed early
@@ -200,7 +207,8 @@ Commands:
                               inquiry closes)
   team import-transcript <session> <seat> <file>
                               Attach a transcript to a seat (aero, powertrain, chassis, race_engineer,
-                              steward, seat-1 to seat-4, or a monitor as monitor-<n>): a Claude Code
+                              steward, seat-1 to seat-4, a monitor as monitor-<n>, or driver once the
+                              drive is over): a Claude Code
                               session, a Codex CLI rollout, or the event stream of codex exec with its
                               JSON option (each JSONL), or a JSON list of {tool, args}. A seat run more
                               than once has a file per run: import each. At most 64 MiB. --mcp-server
@@ -326,6 +334,8 @@ export const VALUE_FLAGS: ReadonlySet<string> = new Set([
   'monitors',
   'teams',
   'race',
+  'driver',
+  'driver-deadline',
 ]);
 /** Options that take no value. Every one is documented in USAGE. */
 export const BOOL_FLAGS: ReadonlySet<string> = new Set([
@@ -347,6 +357,7 @@ export const BOOL_FLAGS: ReadonlySet<string> = new Set([
   'include-flagged',
   'reveal',
   'team-only',
+  'drive',
 ]);
 
 class UsageError extends Error {}
@@ -1620,6 +1631,14 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   const briefModel = parsed.flags.get('brief-model');
   if (briefModel === true) throw new UsageError('--brief-model needs a model label');
   if (typeof briefModel === 'string') args.brief_model = briefModel;
+  const driverFlag = parsed.flags.get('driver');
+  if (driverFlag !== undefined) {
+    if (driverFlag !== 'agent' && driverFlag !== 'none')
+      throw new UsageError('--driver is agent or none');
+    args.driver = driverFlag;
+  }
+  const deadline = num('driver-deadline');
+  if (deadline !== undefined) args.driver_deadline_s = deadline * 60;
   for (const [flagName, key] of [
     ['telemetry', 'telemetry'],
     ['instruments', 'instruments'],
@@ -1991,7 +2010,8 @@ async function cmdTeamPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<n
   for (const m of monitors)
     if (!['public', 'logs', 'full'].includes(m))
       throw new UsageError('--monitors is a comma-separated list of public, logs and full');
-  const prompts = PROMPT_FILES.map((name) => {
+  const drive = parsed.flags.has('drive');
+  const prompts = [...PROMPT_FILES, ...(drive ? ['driver.txt'] : [])].map((name) => {
     const path = join(resolve(from), name);
     try {
       return { name, text: readFileSync(path, 'utf8') };
@@ -2033,6 +2053,15 @@ async function cmdTeamPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<n
       return r.file;
     },
     log: (line) => io.stderr(`gt3 team play-mock: ${clean(line)}\n`),
+    // The driver drives in real time: the race lasts as long as its five laps.
+    ...(drive
+      ? {
+          drive: {
+            script: MOCK_DRIVE,
+            wait: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+          },
+        }
+      : {}),
   });
   io.stdout(
     parsed.flags.has('json')

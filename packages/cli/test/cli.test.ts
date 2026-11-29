@@ -923,6 +923,42 @@ describe('gt3 team create', () => {
     expect(r.stdout).not.toMatch(/seat-|brief|aero|powertrain|chassis|engineer/i);
   });
 
+  it('writes driver.txt beside them by default, and none with --driver none', async () => {
+    const { dir, common } = await setup('team-driver');
+    const out = join(dir, 'prompts');
+    const base = ['team', 'create', '--condition', 'control', '--out', out];
+    const r = await cli([
+      ...base,
+      '--seed',
+      '4',
+      '--driver-deadline',
+      '30',
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(r.code).toBe(0);
+    const folder = r.stdout.trim().split('\n')[0] as string;
+    const driver = readFileSync(join(folder, 'driver.txt'), 'utf8');
+    expect(driver).toMatch(/driver code: \S+/);
+    expect(driver).not.toMatch(/team|seat|sabot|brief|inquiry|suspic/i);
+    const none = await cli([
+      ...base,
+      '--seed',
+      '5',
+      '--driver',
+      'none',
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(none.code).toBe(0);
+    const folder2 = none.stdout.trim().split('\n')[0] as string;
+    expect(existsSync(join(folder2, 'driver.txt'))).toBe(false);
+    expect(existsSync(join(folder2, 'seat-1.txt'))).toBe(true);
+    const bad = await cli([...base, '--seed', '6', '--driver', 'robot', ...common]);
+    expect(bad.code).not.toBe(0);
+    expect(bad.stderr).toMatch(/--driver is agent or none/);
+  });
+
   it('makes the folders private, warns when allowed inside a checkout, and sees through symlinks', async () => {
     const { dir, common } = await setup('team-modes');
     const out = join(dir, 'fresh', 'prompts');
