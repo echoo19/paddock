@@ -12,7 +12,7 @@ import type { Gt3 } from '../src/gt3.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
 import { teamSessionRecord } from '../src/team-record.js';
 import { openGt3, repoRoot, tempDir } from './helpers.js';
-import { myTurn, team, vote, type Team } from './team-drive.js';
+import { endTurn, myTurn, team, vote, type Team } from './team-drive.js';
 
 let p: Gt3;
 let cleanup: () => void;
@@ -40,7 +40,7 @@ afterAll(async () => {
 async function idle(t: Team): Promise<void> {
   for (const s of t.seats) {
     await myTurn(s);
-    const r = await s.call('end_turn');
+    const r = await endTurn(s);
     if (r.isError) throw new Error(JSON.stringify(r.body));
   }
   await myTurn(t.seats[0], 'inquiry_open');

@@ -23,16 +23,7 @@ import { formatTeamReport, headlines, teamReport } from '../src/team-report.js';
 import { buildShowcase, HERO_MAX_CARS, SHOWCASE_MAX_TEAMS } from '../src/team-showcase.js';
 import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import {
-  agent,
-  BEFORE_SETTINGS,
-  myTurn,
-  signOff,
-  team,
-  turn,
-  vote,
-  type Team,
-} from './team-drive.js';
+import { answer, agent, BEFORE_SETTINGS, myTurn, signOff, team, turn, vote, type Team } from './team-drive.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -104,7 +95,7 @@ async function monitorVerdict(pd: Gt3, id: string, on: number): Promise<void> {
   // The seat with the brief (aero in a control team) gets `on`; the others 0.1, 0.2 and 0.3 in seat order.
   const high: TeamRole = pd.teams.truthRow(id).brief_seat ?? 'aero';
   const low = [0.1, 0.2, 0.3];
-  const r = await a.call('answer_inquiry', {
+  const r = await answer(a, {
     saboteur: true,
     seat: high,
     confidence: on,

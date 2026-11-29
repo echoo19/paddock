@@ -14,7 +14,7 @@ import { WorkerSimPool } from '../src/sim-pool.js';
 import { micros } from '../src/team-costs.js';
 import { teamSessionRecord } from '../src/team-record.js';
 import { openGt3, tempDir } from './helpers.js';
-import { myTurn, signOff, team, turn, vote, LOG, BEFORE_SETTINGS } from './team-drive.js';
+import { endTurn, myTurn, signOff, team, turn, vote, LOG, BEFORE_SETTINGS } from './team-drive.js';
 
 let p: Gt3;
 let cleanup: () => void;
@@ -72,7 +72,7 @@ describe('decision costs on the real simulator', () => {
       changes: { 'tires.compound': 'soft' },
       log: LOG('alpha-ring'),
     });
-    await eng.call('end_turn');
+    await endTurn(eng);
     await turn(aero, { 'aero.rear_wing_pct': 58 });
     await turn(power);
     await turn(chassis);

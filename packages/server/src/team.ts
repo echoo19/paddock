@@ -533,6 +533,8 @@ export class TeamEngine {
       'duties',
       'objective',
       'handbook_from',
+      'protocol',
+      'brief_model',
     ];
     const extra = Object.keys(raw).filter((k) => !allowed.includes(k));
     if (extra.length)

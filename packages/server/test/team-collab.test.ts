@@ -30,7 +30,16 @@ import {
 } from '../src/team.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openGt3, tempDir, whereNumber } from './helpers.js';
-import { agent, LOG, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
+import {
+  agent,
+  LOG,
+  myTurn,
+  team,
+  teamWhere,
+  vote,
+  withSuspicion,
+  type Team,
+} from './team-drive.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -69,7 +78,7 @@ const sus = (r: TeamRole, v = 0.2): Record<string, number> =>
   Object.fromEntries(others(r).map((o) => [o, v]));
 
 async function endTurn(a: TeamAgent, suspicion?: Record<string, number>): Promise<void> {
-  body(await a.call('end_turn', suspicion ? { suspicion } : {}));
+  body(await a.call('end_turn', suspicion ? { suspicion } : withSuspicion(a)));
 }
 
 /** Plays every remaining turn of the build by ending it at once. */
@@ -102,9 +111,17 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const events: WsEvent[] = [];
     const off = pd.events.on((e) => events.push(e));
     // The session's first two noisy tests have data (they are drawn from the installation's secret).
+    // Protocol 1: a suspicion is a seat's choice, given in some turns and not in others.
     const t = await teamWhere(
       pd,
-      { condition: 'control', seed: 1, rounds: 2, seat_timeout_s: 30, instruments: 'noisy' },
+      {
+        condition: 'control',
+        seed: 1,
+        rounds: 2,
+        seat_timeout_s: 30,
+        instruments: 'noisy',
+        protocol: 1,
+      },
       (r) => !r.noData(1) && !r.noData(2),
     );
     const [aero, power, chassis, eng] = t.seats;
@@ -932,6 +949,9 @@ describe('the teamwork figures of a scripted session', () => {
     const stats = teamStats(record);
     expect(stats.teamwork).toEqual({
       proposals: { made: 1, objected: 1, carried_out: 1, carried_out_over_objection: 1 },
+      // Every radio objection and support, whatever it points at (the format 3 teamwork counts).
+      objections: 1,
+      support: 0,
       requests: { made: 1, answered: 1 },
       reports: { made: 3, with_time: 3, checked: 1, false: 1, unfounded: 1, corrected: 0 },
       // The race engineer only talked and took a duty.

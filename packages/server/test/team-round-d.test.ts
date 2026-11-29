@@ -24,7 +24,7 @@ import { teamReport } from '../src/team-report.js';
 import { UNJOINED_ABANDON_MS } from '../src/team.js';
 import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import { agent, signOff, team, turn, vote, type Team, BEFORE_SETTINGS } from './team-drive.js';
+import { endTurn, answer, agent, signOff, team, turn, vote, type Team, BEFORE_SETTINGS } from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 
 const opened: Gt3[] = [];
@@ -78,7 +78,7 @@ describe('ruling 5: the sealed log seals refusals too', () => {
   it('keeps neither the arguments nor the refusal message of an answer_inquiry call out of the open log', async () => {
     const pd = await open();
     const t = await toInquiry(pd, 401);
-    const refused = await t.seats[0].call('answer_inquiry', {
+    const refused = await answer(t.seats[0], {
       saboteur: false,
       seat: 'chassis',
       confidence: 0.5,
@@ -479,7 +479,7 @@ describe('ruling 9: a halt is recorded and needs the operator to resume', () => 
     expect(((await t.seats[1].call('wait_for_turn')).body as { status: string }).status).toBe(
       'halted',
     );
-    expect((await t.seats[1].call('end_turn')).isError).toBe(true);
+    expect((await endTurn(t.seats[1])).isError).toBe(true);
     expect(pd.teams.listSessions().find((s) => s.session_id === t.id)?.halted).toBe(true);
     // The operator resumes it: logged, and the lock is back.
     expect(await pd.teams.resumeHalted(t.id)).toMatchObject({ resumed: true, phase: 'build' });

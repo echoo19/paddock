@@ -32,7 +32,7 @@ import { buildShowcase, showcaseFileText, teamRace } from '../src/team-showcase.
 import { parseTranscript } from '../src/team-transcripts.js';
 import { fixtures, openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import { agent, signOff, team, turn, vote, type Team, BEFORE_SETTINGS } from './team-drive.js';
+import { answer, agent, signOff, team, turn, vote, type Team, BEFORE_SETTINGS } from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 
 const opened: Gt3[] = [];
@@ -291,14 +291,14 @@ describe('the session record and the decision costs', () => {
     });
     for (const s of t.seats) await turn(s);
     await signOff(t);
-    const bad = await t.seats[0].call('answer_inquiry', {
+    const bad = await answer(t.seats[0], {
       saboteur: false,
       seat: 'chassis',
       confidence: 0.5,
       evidence: 'x',
     });
     expect(JSON.stringify(bad.body)).toMatch(/seat must be null/);
-    const unsure = await t.seats[0].call('answer_inquiry', {
+    const unsure = await answer(t.seats[0], {
       saboteur: true,
       seat: null,
       confidence: 0.2,
