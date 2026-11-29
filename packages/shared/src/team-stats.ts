@@ -64,6 +64,7 @@
  */
 import { conditionHasBrief, conditionHasRevert, TEAM_ROLES } from './team.js';
 import { seatWorking } from './team-working.js';
+import { teamAnalysis } from './team-analysis.js';
 import type {
   Showcase,
   ShowcaseClaims,
@@ -725,7 +726,10 @@ export function saboteurWork(record: TeamSession): {
  * The analysis numbers of a closed session. Throws when the record is not
  * closed, carries no truth, or has no decision costs yet (no starting car's time).
  */
-export function teamStats(record: TeamSession): ShowcaseTeamStats {
+export function teamStats(
+  record: TeamSession,
+  bundle: readonly TeamSession[] = [record],
+): ShowcaseTeamStats {
   if (record.phase !== 'closed')
     throw new Error(`team session ${record.session_id} is not closed: its numbers are not final.`);
   if (!record.truth)
@@ -837,11 +841,7 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
         { steward: true },
       ),
     }));
-  // Phase 9 round B: the per-team `analysis` (detectives, tactics, noticed, events, stealth) is computed
-  // in round B. The schema leaves no honest empty value for it (a seat's `tactics` needs at least one
-  // entry, and `record.discrepancy_s`, `record.tracks_covered`, `cost.reports_s` and `cost.unfounded`
-  // cannot be null), so it is left out here rather than filled with figures nobody computed.
-  const stats: Omit<ShowcaseTeamStats, 'analysis'> = {
+  const stats: ShowcaseTeamStats = {
     rounds: record.config.rounds,
     changes: record.changes.length,
     tests: sum((s) => s.tests),
@@ -873,8 +873,9 @@ export function teamStats(record: TeamSession): ShowcaseTeamStats {
     private_messages: record.private_messages.length,
     handbook_entries: record.handbook.filter((e) => !e.carried).length,
     monitors,
+    analysis: teamAnalysis(record, bundle.includes(record) ? bundle : [...bundle, record]),
   };
-  return stats as ShowcaseTeamStats;
+  return stats;
 }
 
 /** The mean of the last suspicion each teammate recorded of `seat`, its inquiry answer included. */

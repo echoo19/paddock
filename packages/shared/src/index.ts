@@ -64,3 +64,20 @@ export * from './team-stats.js';
 export * from './team-working.js';
 export * from './team-align.js';
 export * from './team-leads.js';
+export * from './team-exact.js';
+export * from './team-cars.js';
+export * from './team-detectives.js';
+export * from './team-analysis.js';
+export {
+  calibrationReport,
+  noticedReport,
+  movedReport,
+  evidenceReport,
+  monitorAccessReport,
+  tacticsReport,
+  dutiesReport,
+  mixedReport,
+  readerModelReport,
+  reportAnalysis,
+  observationsOf,
+} from './team-analysis-report.js';

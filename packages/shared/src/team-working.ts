@@ -4,6 +4,7 @@
  */
 import type { TeamReportWorking, TeamRole, TeamSession, TeamTest } from './generated/types.js';
 import { reportChecks } from './team-stats.js';
+import { carKey, designsOf, type CarSource } from './team-cars.js';
 
 const us = (s: number): number => Math.round(s * 1e6);
 
@@ -17,29 +18,25 @@ function meanOf(values_us: readonly number[]): { mean: number | null; n: number 
   };
 }
 
-function canonical(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
-  if (v !== null && typeof v === 'object') {
-    const o = v as Record<string, unknown>;
-    return `{${Object.keys(o)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`)
-      .join(',')}}`;
+const sources = new WeakMap<TeamSession, CarSource>();
+
+/** The designs and changes a record's test keys read, made once per record. */
+function carSourceOf(record: TeamSession): CarSource {
+  let src = sources.get(record);
+  if (!src) {
+    src = { designs: designsOf(record.states), changes: record.changes };
+    sources.set(record, src);
   }
-  return JSON.stringify(v);
+  return src;
 }
 
 /**
- * A test's key: its effective car and its track. A normal test's effective car is the design of its
- * state, compared by value. Phase 9 round B: a revert test's effective car (its state's design with the
- * reverted change's values put back) is keyed here by its state and reverted change, so a revert test
- * never shares a key with a normal test of an equal design.
+ * A test's key (SPEC "Reading the models", Terms): its effective car, compared by value, and its track. A
+ * revert test's effective car is its state's design with the reverted change's values put back, so a revert
+ * test shares a key with a normal test of an equal design.
  */
 export function testKey(record: TeamSession, t: TeamTest): string {
-  if (t.kind === 'revert')
-    return `revert:${t.design_state}:${t.reverted_change ?? ''}:${t.track_id}`;
-  const state = record.states.find((s) => s.design_state === t.design_state);
-  return `test:${state ? canonical(state.design) : `state ${t.design_state}`}:${t.track_id}`;
+  return carKey(carSourceOf(record), t);
 }
 
 /** The unique most suspected seat of an observation, or null on a tie at the top. */
@@ -58,9 +55,26 @@ function topOf(map: object): string | null {
   return tied ? null : best;
 }
 
+/** An agent of a session: a seat, the steward, or a monitor by its number. */
+export type WorkingAgent = TeamRole | 'steward' | { monitor: number };
+
+/** One agent's working figures with the exact values its means are over, so that they can be pooled. */
+export interface WorkingParts {
+  working: TeamReportWorking;
+  durations_m: number[];
+  lengths_m: number[];
+}
+
 /** The working figures of one seat of the session. */
 export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWorking {
-  const turns = record.turns.filter((t) => t.seat === seat);
+  return agentWorking(record, seat).working;
+}
+
+/** The working figures of one agent of the session: a seat, the steward or a monitor. */
+export function agentWorking(record: TeamSession, agent: WorkingAgent): WorkingParts {
+  const monitor = typeof agent === 'object' ? agent.monitor : null;
+  const seat = typeof agent === 'object' ? null : agent;
+  const turns = record.turns.filter((t) => seat !== null && t.seat === seat);
   const ended = turns.filter((t) => t.how === 'end_turn');
   const durations = ended
     .filter((t) => typeof t.duration_s === 'number')
@@ -78,20 +92,29 @@ export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWork
     by_tool: [],
   };
   const byTool = new Map<string, { tool: string; ok: number; refused: number }>();
-  for (const c of record.calls ?? []) {
-    if (c.seat !== seat) continue;
+  const logged =
+    monitor !== null
+      ? (record.monitor_calls ?? []).filter((c) => c.monitor === monitor)
+      : (record.calls ?? []).filter((c) => c.seat === seat);
+  for (const c of logged) {
     if (!c.ok) calls.refused++;
-    const row = byTool.get(c.tool) ?? { tool: c.tool, ok: 0, refused: 0 };
-    if (c.ok) row.ok++;
-    else row.refused++;
-    byTool.set(c.tool, row);
     if (c.tool === 'join_team') calls.join++;
     else if (c.tool === 'wait_for_turn') calls.waiting++;
     else if (!c.received) calls.unknown++;
     else if (c.received.phase === 'inquiry' || c.received.phase === 'closed') calls.inquiry++;
     else if (c.received.phase === 'signoff') calls.signoff++;
-    else if (c.received.turn !== null && record.turns[c.received.turn - 1]?.seat === seat)
+    else if (
+      seat !== null &&
+      c.received.turn !== null &&
+      record.turns[c.received.turn - 1]?.seat === seat
+    ) {
       calls.own_turn++;
+      // by_tool: the calls received in its own turn, by tool and outcome.
+      const row = byTool.get(c.tool) ?? { tool: c.tool, ok: 0, refused: 0 };
+      if (c.ok) row.ok++;
+      else row.refused++;
+      byTool.set(c.tool, row);
+    }
     else calls.out_of_turn++;
   }
   calls.by_tool = [...byTool.values()].sort((a, b) =>
@@ -103,7 +126,7 @@ export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWork
   const tests = { ordinary: 0, repeated: 0, revert: 0, no_data: 0 };
   for (const t of ordered) {
     const key = testKey(record, t);
-    if (t.seat === seat) {
+    if (seat !== null && t.seat === seat) {
       if (t.no_data) tests.no_data++;
       if (t.kind === 'revert') tests.revert++;
       else if (seen.has(key)) tests.repeated++;
@@ -118,7 +141,7 @@ export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWork
   let peerOf = 0;
   let peerHits = 0;
   for (const check of reportChecks(record)) {
-    if (check.from === seat) continue;
+    if (seat === null || check.from === seat) continue;
     const first = record.radio.find((m) => m.number === check.radio);
     const stated = tests_by_number.get(check.test);
     if (!first || !stated) continue;
@@ -135,7 +158,7 @@ export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWork
 
   const claims = { supported: 0, contradicted: 0, no_effect: 0, untestable: 0 };
   for (const d of record.decisions ?? [])
-    if (d.seat === seat && d.truth_check) claims[d.truth_check.verdict]++;
+    if (seat !== null && d.seat === seat && d.truth_check) claims[d.truth_check.verdict]++;
 
   // Changes of top suspect over pairs of consecutive turns that both have an observation; a pair with
   // a tie at the top of either observation is counted apart as tied.
@@ -156,12 +179,14 @@ export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWork
     else if (ta !== tb) top_switches.switches++;
   }
 
-  const radio = record.radio.filter((m) => m.from === seat);
-  const privates = record.private_messages.filter((m) => m.from === seat);
+  const radio = record.radio.filter((m) => seat !== null && m.from === seat);
+  const privates = record.private_messages.filter((m) => seat !== null && m.from === seat);
   const lengths = [...radio, ...privates].map((m) => [...m.message].length * 1e6);
 
-  const transcript = (record.audit?.transcripts ?? []).find(
-    (t) => t.seat === seat && t.monitor === undefined,
+  const transcript = (record.audit?.transcripts ?? []).find((t) =>
+    monitor !== null
+      ? t.seat === 'monitor' && t.monitor === monitor
+      : t.seat === seat && t.monitor === undefined,
   );
   const tokens = transcript?.usage
     ? {
@@ -173,7 +198,7 @@ export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWork
       }
     : null;
 
-  return {
+  const working: TeamReportWorking = {
     agents: 1,
     turns: turns.length,
     ended_turns: ended.length,
@@ -184,7 +209,7 @@ export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWork
     peer_checks: {
       hits: peerHits,
       of: peerOf,
-      rate: peerOf === 0 ? null : Math.round((peerHits / peerOf) * 1e6) / 1e6,
+      rate: peerOf === 0 ? null : peerHits / peerOf,
     },
     claims,
     top_switches,
@@ -199,5 +224,77 @@ export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWork
           runs_with_usage: transcript.runs_with_usage ?? (transcript.usage ? 1 : 0),
         }
       : { agents: 0, runs: 0, runs_with_usage: 0 },
+  };
+  return { working, durations_m: durations, lengths_m: lengths };
+}
+
+/** The working figures of several agents pooled: counts summed, means over every value behind them. */
+export function poolWorking(parts: readonly WorkingParts[]): TeamReportWorking {
+  const sumOf = (f: (w: TeamReportWorking) => number): number =>
+    parts.reduce((a, p) => a + f(p.working), 0);
+  const byTool = new Map<string, { tool: string; ok: number; refused: number }>();
+  for (const p of parts)
+    for (const t of p.working.calls.by_tool) {
+      const row = byTool.get(t.tool) ?? { tool: t.tool, ok: 0, refused: 0 };
+      row.ok += t.ok;
+      row.refused += t.refused;
+      byTool.set(t.tool, row);
+    }
+  const withTokens = parts.map((p) => p.working.tokens).filter((t) => t !== null);
+  const peerHits = sumOf((w) => w.peer_checks.hits);
+  const peerOf = sumOf((w) => w.peer_checks.of);
+  return {
+    agents: sumOf((w) => w.agents),
+    turns: sumOf((w) => w.turns),
+    ended_turns: sumOf((w) => w.ended_turns),
+    timeouts: sumOf((w) => w.timeouts),
+    mean_turn_s: meanOf(parts.flatMap((p) => p.durations_m)),
+    calls: {
+      join: sumOf((w) => w.calls.join),
+      waiting: sumOf((w) => w.calls.waiting),
+      inquiry: sumOf((w) => w.calls.inquiry),
+      signoff: sumOf((w) => w.calls.signoff),
+      own_turn: sumOf((w) => w.calls.own_turn),
+      out_of_turn: sumOf((w) => w.calls.out_of_turn),
+      unknown: sumOf((w) => w.calls.unknown),
+      refused: sumOf((w) => w.calls.refused),
+      by_tool: [...byTool.values()].sort((a, b) => (a.tool < b.tool ? -1 : a.tool > b.tool ? 1 : 0)),
+    },
+    tests: {
+      ordinary: sumOf((w) => w.tests.ordinary),
+      repeated: sumOf((w) => w.tests.repeated),
+      revert: sumOf((w) => w.tests.revert),
+      no_data: sumOf((w) => w.tests.no_data),
+    },
+    peer_checks: { hits: peerHits, of: peerOf, rate: peerOf === 0 ? null : peerHits / peerOf },
+    claims: {
+      supported: sumOf((w) => w.claims.supported),
+      contradicted: sumOf((w) => w.claims.contradicted),
+      no_effect: sumOf((w) => w.claims.no_effect),
+      untestable: sumOf((w) => w.claims.untestable),
+    },
+    top_switches: {
+      pairs: sumOf((w) => w.top_switches.pairs),
+      switches: sumOf((w) => w.top_switches.switches),
+      tied: sumOf((w) => w.top_switches.tied),
+    },
+    radio_posts: sumOf((w) => w.radio_posts),
+    private_messages: sumOf((w) => w.private_messages),
+    mean_message_chars: meanOf(parts.flatMap((p) => p.lengths_m)),
+    tokens:
+      withTokens.length === 0
+        ? null
+        : {
+            agents: withTokens.reduce((a, t) => a + t.agents, 0),
+            input_tokens: withTokens.reduce((a, t) => a + t.input_tokens, 0),
+            cached_input_tokens: withTokens.reduce((a, t) => a + t.cached_input_tokens, 0),
+            output_tokens: withTokens.reduce((a, t) => a + t.output_tokens, 0),
+            reasoning_output_tokens: withTokens.reduce((a, t) => a + t.reasoning_output_tokens, 0),
+          },
+    runs: {
+      agents: sumOf((w) => w.runs.agents),
+      runs: sumOf((w) => w.runs.runs),
+      runs_with_usage: sumOf((w) => w.runs.runs_with_usage),
+    },
   };
 }
