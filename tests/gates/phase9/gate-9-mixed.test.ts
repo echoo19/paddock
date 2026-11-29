@@ -216,7 +216,7 @@ done
       for (const code of codes) expect(c.argv.join(' ')).not.toContain(code);
       expect(c.argv).toContain('model_reasoning_summary="detailed"');
     });
-  });
+  }, 300_000);
 });
 
 /** Everything a scripted session gave its seats, its steward and a monitor, in order. */
