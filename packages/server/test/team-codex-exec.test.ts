@@ -2,7 +2,7 @@
  * `gt3 team import-transcript` reads the event stream of `codex exec --json` (docs/API.md "Headless
  * runs"), the only record a seat run with `--ephemeral` leaves: each MCP call counts once by its item id
  * within its run, a call to the Project: GT3 server is a Project: GT3 call, any other server and any
- * command, file change or web search is an outside call, agent messages and reasoning are the reasoning
+ * command, file change or web search is an outside call, agent messages and reasoning items are kept apart
  * with seat codes removed, and a seat restarted from its prompt imports a second file whose item ids
  * start again at item_0.
  */

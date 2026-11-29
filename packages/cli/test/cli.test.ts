@@ -1286,6 +1286,23 @@ describe('team records from the command line', () => {
     expect(JSON.parse((await cli(['team', 'audit', b, '--json', ...common])).stdout)).toMatchObject(
       { flagged: true },
     );
+    // The record carries the transcript with its typed items; --no-transcripts leaves it out.
+    const withTranscripts = JSON.parse((await cli(['team', 'export', b, ...common])).stdout) as {
+      transcripts?: { seat: string; typed: boolean; items: { kind: string }[] }[];
+    };
+    expect(validateAs('teamSession', withTranscripts).ok).toBe(true);
+    expect(withTranscripts.transcripts?.map((x) => [x.seat, x.typed])).toEqual([['chassis', true]]);
+    expect(withTranscripts.transcripts?.[0]?.items.map((i) => i.kind)).toEqual([
+      'reasoning',
+      'call',
+      'outside_call',
+      'call',
+      'message',
+    ]);
+    const withoutTranscripts = JSON.parse(
+      (await cli(['team', 'export', b, '--no-transcripts', ...common])).stdout,
+    ) as object;
+    expect(withoutTranscripts).not.toHaveProperty('transcripts');
 
     const report = await cli(['team', 'report', ...common]);
     expect(report.stdout).toMatch(/1 included, 1 left out as flagged by the audit, 0 still open/);
