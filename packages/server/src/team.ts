@@ -826,7 +826,6 @@ export class TeamEngine {
       name: 'steward.txt',
       text: stewardPrompt(codes.get('steward') as string, { protocol }),
     });
-    if (driverText !== undefined) files.push({ name: 'driver.txt', text: driverText });
     // For the operator only: the model each prompt file is to be run with. It gives the odd seat away
     // exactly as the prompt files do; each agent is given only its own prompt.
     if (seatModels !== null) {
@@ -837,7 +836,13 @@ export class TeamEngine {
       if (driverText !== undefined) launch['driver.txt'] = model;
       files.push({ name: 'launch.json', text: `${JSON.stringify(launch)}\n` });
     }
-    return { session_id: id, files };
+    // The driver's file is written beside the others (SPEC "The driver") but kept apart here, so that
+    // `files` stays the team's.
+    return {
+      session_id: id,
+      files,
+      ...(driverText !== undefined ? { driver_file: { name: 'driver.txt', text: driverText } } : {}),
+    };
   }
 
   /** Where the kit car and the best known times come from (team-objectives.ts); tests inject their own. */

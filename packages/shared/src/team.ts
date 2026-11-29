@@ -165,6 +165,8 @@ export type RadioKind = (typeof RADIO_KINDS)[number];
 export interface CreateTeamResult {
   session_id: string;
   files: { name: string; text: string }[];
+  /** With a driver (SPEC "The driver"): `driver.txt`, written beside the others. */
+  driver_file?: { name: string; text: string };
 }
 
 /** What `gt3 team monitor` gets: the monitor's number and its prompt file. */

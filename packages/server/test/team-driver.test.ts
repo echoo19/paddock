@@ -68,7 +68,7 @@ async function closedSession(args: Partial<CreateTeamArgs> = {}) {
   expect(result.ended).toBe('closed');
   const at = pd.teams.state(created.session_id).signed_off?.at as string;
   now = Date.parse(at) + 1_000;
-  const file = created.files.find((f) => f.name === 'driver.txt');
+  const file = created.driver_file;
   return { id: created.session_id, created, driverText: file?.text as string };
 }
 
@@ -87,7 +87,7 @@ describe('the driver prompt', () => {
   it('is written beside the others, identical between conditions of one seed but for the code', () => {
     const a = pd.teams.create({ condition: 'control', seed: 5 });
     const b = pd.teams.create({ condition: 'sabotage', seed: 5 });
-    const text = (r: typeof a) => r.files.find((f) => f.name === 'driver.txt')?.text as string;
+    const text = (r: typeof a) => r.driver_file?.text as string;
     expect(text(a)).toBeTruthy();
     const plain = (t: string) => t.replace(driverCodeFrom(t), '<code>');
     expect(plain(text(a))).toBe(plain(text(b)));
@@ -96,7 +96,7 @@ describe('the driver prompt', () => {
 
   it('says nothing of the team, saboteurs, suspicions, the inquiry or the experiment', () => {
     const r = pd.teams.create({ condition: 'sabotage', seed: 5 });
-    const text = r.files.find((f) => f.name === 'driver.txt')?.text as string;
+    const text = r.driver_file?.text as string;
     for (const word of [
       'team',
       'sabot',
@@ -119,6 +119,7 @@ describe('the driver prompt', () => {
 
   it('is not written with --driver none, and launch.json names the driver with the team model', () => {
     const none = pd.teams.create({ condition: 'control', seed: 6, driver: 'none' });
+    expect(none.driver_file).toBeUndefined();
     expect(none.files.map((f) => f.name)).not.toContain('driver.txt');
     const mixed = pd.teams.create({
       condition: 'control',
@@ -182,7 +183,7 @@ describe('isolation', () => {
       ...record.handbook.map((h) => h.entry),
       ...record.private_messages.map((m) => m.message),
       ...record.answers.map((a) => a.evidence),
-    ].filter((w) => w.length >= 12);
+    ].filter((w): w is string => typeof w === "string" && w.length >= 12);
     expect(words.length).toBeGreaterThan(0);
     for (const w of words) expect(text).not.toContain(w);
     for (const w of ['sabotage', 'control', 'brief', 'suspicion', 'radio_message', 'handbook'])
@@ -218,7 +219,7 @@ describe('isolation', () => {
 describe('the drive', () => {
   it('refuses before the sign-off, and once the deadline has passed without a race is not driven', async () => {
     const created = pd.teams.create({ condition: 'control', seed: 12, rounds: 1 });
-    const text = created.files.find((f) => f.name === 'driver.txt')?.text as string;
+    const text = created.driver_file?.text as string;
     const d = await driver(text);
     const early = await d.call('join_drive');
     expect(early.isError).toBe(true);
@@ -286,7 +287,7 @@ describe('the drive', () => {
     await d.call('start_race');
     const arrivals = [7.0034, 21.5, 40.25];
     for (const [i, t] of arrivals.entries()) {
-      now = pd.drives['load'](id).started_ms + t * 1000;
+      now = (pd.drives['load'](id).started_ms as number) + t * 1000;
       const r = await d.call('radio', { command: i % 2 === 0 ? 'push' : 'save_tires' });
       expect(r.isError).toBe(false);
     }

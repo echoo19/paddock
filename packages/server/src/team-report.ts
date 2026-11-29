@@ -25,6 +25,7 @@
  */
 import {
   countedSteward,
+  drivingByModel,
   dutiesAtSignoff,
   conditionHasBrief,
   conditionHasRevert,
@@ -558,7 +559,15 @@ export function teamReport(
       b.figures.sessions.included - a.figures.sessions.included ||
       compareSettings(a.settings, b.settings),
   );
-  return { format: 'gt3-team-report-3', protocol, ...top, by_settings: bySettings };
+  // The drives of the counted sessions (SPEC "The driver"), by model: present only when one had a driver.
+  const driving = drivingByModel(included);
+  return {
+    format: 'gt3-team-report-3',
+    protocol,
+    ...top,
+    by_settings: bySettings,
+    ...(driving ? { driving } : {}),
+  };
 }
 
 /**

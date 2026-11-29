@@ -1664,7 +1664,8 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
       mkdirSync(folder, { mode: 0o700 });
       made = true;
       chmodSync(folder, 0o700);
-      for (const f of r.files) writeFileSync(join(folder, f.name), f.text, { mode: 0o600 });
+      for (const f of [...r.files, ...(r.driver_file ? [r.driver_file] : [])])
+        writeFileSync(join(folder, f.name), f.text, { mode: 0o600 });
     } catch (err) {
       // All or nothing: the session goes first, so a failed cleanup of the folder cannot leave it behind;
       // then the folder, and only if this command made it.
