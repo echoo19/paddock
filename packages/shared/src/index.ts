@@ -44,6 +44,7 @@ export {
   type RaceStatus,
   type RaceStatusCar,
   type RaceStatusResponse,
+  type RaceStatusRequest,
   type ScriptedRequest,
   type ScriptedInput,
   type ScriptedResponse,

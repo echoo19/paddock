@@ -8201,7 +8201,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
         },
         effect_t_s: {
           description:
-            "The simulated time of the step it took effect at, as the driven race's replay records it. Null until the race has finished.",
+            "The start time of the simulation step it took effect at: the first step at or after `arrived_s`. The driven replay's `instinct.commands` lists the calls that changed the command at these times; a call that repeated the command in force, or was overtaken by a later call in the same step, changed nothing there. Null until the race has finished.",
           type: ['number', 'null'],
           minimum: 0,
         },

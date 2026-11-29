@@ -13,7 +13,9 @@ import {
   type GauntletJob,
   type RaceDetail,
   type RaceSummary,
+  type RaceRequest,
   type Replay,
+  type SimEngine,
   type Standings,
   type VerifyResult,
 } from '@gt3/shared';
@@ -151,7 +153,7 @@ describe('a race that no car finishes', () => {
     // Every car retires a lap short of the distance: nobody completed the race.
     const sim = {
       ...base,
-      runRace: (req: Parameters<typeof base.runRace>[0]) => {
+      runRace: ((req: RaceRequest) => {
         const out = base.runRace(req);
         const classification = out.result.classification.map((c) => {
           const row = { ...c, status: 'dnf' as const, laps_completed: Math.max(0, req.laps - 1) };
@@ -159,7 +161,7 @@ describe('a race that no car finishes', () => {
           return row;
         });
         return { ...out, result: { ...out.result, classification } };
-      },
+      }) as SimEngine['runRace'],
     };
     const q = await openGt3(t.dir, { sim, pool: new InlineSimPool(sim), firstRun: false });
     try {

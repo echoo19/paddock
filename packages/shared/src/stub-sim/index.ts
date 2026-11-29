@@ -19,6 +19,7 @@ import {
   type RaceRequest,
   type RadioCall,
   type RaceResponse,
+  type RaceStatusResponse,
   type ScriptedRequest,
   type ScriptedResponse,
   type SimEngine,
@@ -31,7 +32,7 @@ import { formatIssues, validateAs } from '../validate.js';
 import { buildCarModel, validateDesignStub } from './design.js';
 import { generateTrackStub, selfIntersects } from './generator.js';
 import { buildGeometry, geometryToJson, type Geometry } from './geometry.js';
-import { profileLapTime, simulate, speedProfile, type RunCar } from './run.js';
+import { profileLapTime, radioSchedule, simulate, speedProfile, type RunCar } from './run.js';
 import { isRecord, round } from './util.js';
 
 export const STUB_SIM_VERSION = '0.0.0-stub';
@@ -236,7 +237,7 @@ function checkDriver(value: unknown, label: string): InstinctDriver | undefined 
       );
     return { t_s: t, command: r.command as RadioCall['command'] };
   });
-  return { kind: 'instinct', radio };
+  return { kind: 'instinct', radio: radioSchedule(radio) };
 }
 
 function checkStop(value: unknown): number | undefined {
@@ -325,7 +326,7 @@ export function createStubSim(): SimEngine {
       });
     },
 
-    runRace(req: RaceRequest): RaceResponse {
+    runRace: ((req: RaceRequest): RaceResponse | RaceStatusResponse => {
       return guard(() => {
         const r = requireRecord(req, 'request');
         const ruleset = checkRuleset(r.ruleset);
@@ -400,13 +401,13 @@ export function createStubSim(): SimEngine {
             contact,
           },
         });
-        if (out.status) return { status: out.status } as unknown as RaceResponse;
+        if (out.status) return { status: out.status };
         if (!out.result) throw new Error('race produced no result');
         return recordReplay && out.replay
           ? { result: out.result, replay: out.replay }
           : { result: out.result };
       });
-    },
+    }) as SimEngine['runRace'],
 
     runScripted(_req: ScriptedRequest): ScriptedResponse {
       throw new SimError(

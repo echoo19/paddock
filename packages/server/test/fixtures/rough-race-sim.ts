@@ -14,7 +14,7 @@
  * of the request.
  */
 import { createHash } from 'node:crypto';
-import type { RaceResult, SimEngine } from '@gt3/shared';
+import type { RaceResult, RaceRequest, SimEngine } from '@gt3/shared';
 import { createStubSim } from '@gt3/shared/stub-sim';
 
 type Row = RaceResult['classification'][number];
@@ -71,7 +71,7 @@ export default function createRoughRaceSim(): SimEngine {
   const stub = createStubSim();
   return {
     ...stub,
-    runRace: (req) => {
+    runRace: ((req: RaceRequest) => {
       const out = stub.runRace(req);
       return {
         result: roughen(out.result),
@@ -79,6 +79,6 @@ export default function createRoughRaceSim(): SimEngine {
           ? { replay: { ...out.replay, cars: out.replay.cars.map((c) => ({ ...c, body: BODY })) } }
           : {}),
       };
-    },
+    }) as SimEngine['runRace'],
   };
 }

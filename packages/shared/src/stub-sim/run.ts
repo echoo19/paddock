@@ -101,6 +101,24 @@ export function stepAtOrAfter(t: number): number {
 /** The stub's timestep. */
 export const STUB_DT = DT;
 
+/**
+ * SIM_API.md "Radio": a log resolved to the changes of the command in force, each at the start time of its
+ * step. Of several calls taking effect at one step the last wins, and a call that leaves the command as it
+ * was changes nothing, so two logs that make the same race resolve (and hash) alike.
+ */
+export function radioSchedule(radio: readonly RadioCall[]): RadioCall[] {
+  const byStep = new Map<number, Command>();
+  for (const c of radio) byStep.set(stepAtOrAfter(c.t_s), c.command);
+  const out: RadioCall[] = [];
+  let current: Command = 'balanced';
+  for (const [step, command] of [...byStep].sort((x, y) => x[0] - y[0])) {
+    if (command === current) continue;
+    current = command;
+    out.push({ t_s: round(step * DT, 6), command });
+  }
+  return out;
+}
+
 /** SIM_API.md: a change of order counts as an overtake once it has held this long. */
 export const OVERTAKE_HOLD_S = 2;
 
@@ -591,8 +609,9 @@ export function simulate(input: RunInput): RunOutput {
   const raceStatus = (t: number): RaceStatus => {
     const order = [...states].sort((a, b) => b.s - a.s || a.index - b.index);
     const place = new Map(order.map((c, i) => [c.index, i]));
-    const gapTo = (front: CarState, back: CarState): number =>
-      round(Math.max(0, front.s - back.s) / Math.max(back.v, 1), 3);
+    // Toy gaps: distance over speed. Undefined (null) while the car behind is still on the grid.
+    const gapTo = (front: CarState, back: CarState): number | null =>
+      back.s < 0 ? null : round(Math.max(0, front.s - back.s) / Math.max(back.v, 1), 3);
     const own = (c: CarState, type: string): number =>
       incidents.filter(
         (x) => x.type === type && (x.car_id === c.spec.car_id || x.other_car_id === c.spec.car_id),

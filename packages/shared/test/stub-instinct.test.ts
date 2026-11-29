@@ -56,6 +56,26 @@ describe('the stub instinct', () => {
     const empty = sim.runRace(race([]));
     const balanced = sim.runRace(race([{ t_s: 0, command: 'balanced' }]));
     expect(balanced.result.classification).toEqual(empty.result.classification);
+    // The radio is hashed as the changes it makes, so the two logs hash alike.
+    expect(balanced.result.result_hash).toBe(empty.result.result_hash);
+    expect(balanced.replay?.hash).toBe(empty.replay?.hash);
+  });
+
+  it('resolves the radio to its changes: the last of one step wins, a repeat changes nothing', () => {
+    const plain = sim.runRace(race([{ t_s: 20, command: 'push' }]));
+    // Two calls inside one 0.01 s step, the later one push; and a repeat of push later on.
+    const busy = sim.runRace(
+      race([
+        { t_s: 19.991, command: 'defend' },
+        { t_s: 19.995, command: 'push' },
+        { t_s: 30, command: 'push' },
+      ]),
+    );
+    expect(busy.result.result_hash).toBe(plain.result.result_hash);
+    expect(busy.replay?.instinct?.commands).toEqual([
+      { t_s: 0, command: 'balanced' },
+      { t_s: 20, command: 'push' },
+    ]);
   });
 
   it('records the instinct block, valid against the replay schema, one sample per frame', () => {

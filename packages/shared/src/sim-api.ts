@@ -116,6 +116,9 @@ export interface RaceStatus {
   cars: RaceStatusCar[];
 }
 
+/** A race request that stops early. */
+export type RaceStatusRequest = RaceRequest & { stop_at_s: number };
+
 export interface RaceStatusResponse {
   status: RaceStatus;
 }
@@ -201,8 +204,8 @@ export interface RaceResponse {
  * A race stopped early: `run_race` with `stop_at_s` answers `{ status }` in place of a result, through the
  * same export (SIM_API.md "Stopping early").
  */
-export function raceStatusOf(sim: SimEngine, req: RaceRequest & { stop_at_s: number }): RaceStatus {
-  const out = sim.runRace(req) as unknown as Partial<RaceStatusResponse>;
+export function raceStatusOf(sim: SimEngine, req: RaceStatusRequest): RaceStatus {
+  const out: Partial<RaceStatusResponse> = sim.runRace(req);
   if (!out || typeof out !== 'object' || !out.status || !Array.isArray(out.status.cars))
     throw new SimError(
       'not_implemented',
@@ -255,7 +258,12 @@ export interface SimEngine {
   generateTrack(seed: number): Track;
   theoreticalLap(req: TheoreticalLapRequest): TheoreticalLapResponse;
   runTimeTrial(req: TimeTrialRequest): TimeTrialResponse;
-  /** With `stop_at_s` the answer is `{ status }` instead (SIM_API.md, "Stopping early"): see raceStatusOf. */
+  /**
+   * A race. With `stop_at_s` it stops at the first step at or after that time and answers its
+   * RaceStatus in place of a result (SIM_API.md, "Stopping early"). A car may carry the instinct
+   * `driver` with its radio.
+   */
+  runRace(req: RaceStatusRequest): RaceStatusResponse;
   runRace(req: RaceRequest): RaceResponse;
   /** Driverless scripted run for physics tests. The stub throws `not_implemented`. */
   runScripted(req: ScriptedRequest): ScriptedResponse;

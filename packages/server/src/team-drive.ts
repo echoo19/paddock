@@ -847,9 +847,15 @@ export class DriveEngine {
     const driven = await figures('driven');
     const network = await figures('network');
     const standard = await figures('standard');
-    // Each call's step, as the driven replay records it: after the first entry (balanced at 0), one per call.
-    const taken = (out.driven as { replay: Replay }).replay.instinct?.commands.slice(1) ?? [];
-    state.radio = state.radio.map((c, i) => ({ ...c, effect_t_s: taken[i]?.t_s ?? null }));
+    // Each call's step: the first at or after its arrival. The simulator's step is read from the status of
+    // a race stopped at once (its `t_s` is the start time of the first step after 0), so the same rule
+    // holds whatever the step. The replay's `instinct.commands` lists only the calls that changed the
+    // command; a call that repeated the command in force took effect at its step and changed nothing.
+    const first = (
+      await this.p.pool.raceStatus({ ...runs.driven, stop_at_s: 1e-9 }, { priority: 'background' })
+    ).status.t_s;
+    const hz = Math.round(1 / first);
+    state.radio = state.radio.map((c) => ({ ...c, effect_t_s: stepStart(c.arrived_s, hz) }));
     state.result = {
       finished_at: new Date(this.clock()).toISOString(),
       end_s: state.end_s as number,
@@ -946,6 +952,17 @@ export class DriveEngine {
         .all(id) as { data_json: string }[]
     ).map((r) => JSON.parse(r.data_json) as TeamCall);
   }
+}
+
+/**
+ * The start time of the first simulation step at or after `t`, for a simulator stepping `hz` times a
+ * second: step k starts at k / hz, the first k with k / hz >= t, computed as the simulator does in f64.
+ */
+export function stepStart(t: number, hz: number): number {
+  let k = Math.max(0, Math.ceil(t * hz));
+  while (k > 0 && (k - 1) / hz >= t) k--;
+  while (k / hz < t) k++;
+  return k / hz;
 }
 
 /** Whether `value` is a sensible number of seconds for a driver's deadline (team create). */
