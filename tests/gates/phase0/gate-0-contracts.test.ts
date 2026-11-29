@@ -320,7 +320,9 @@ const topLevelKeys = {
       'events',
       'hash',
     ],
-    optional: [],
+    // Phase 10's instinct driver (schemas/SIM_API.md, "The instinct driver"): only in a race with
+    // an instinct-driven car.
+    optional: ['instinct'],
   },
   ruleset: {
     required: [
