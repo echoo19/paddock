@@ -857,7 +857,12 @@ describe('ruling 9: medium findings', () => {
     const index = bundle.files.find((f) => f.key === 'index')?.value as Showcase;
     expect(index.teams.map((x) => x.session_id).sort()).toEqual([...chosen].sort());
     // The report covers the selected sessions only: neither the other ten nor the open one count.
-    expect(index.report.sessions).toEqual({ included: 3, excluded_flagged: 0, excluded_open: 0 });
+    expect(index.report.sessions).toEqual({
+      included: 3,
+      excluded_flagged: 0,
+      excluded_open: 0,
+      excluded_protocol: 0,
+    });
     expect(bundle.files.filter((f) => f.key.startsWith('team/')).length).toBe(3);
     expect(bundle.left_out).toEqual(
       expect.arrayContaining([

@@ -332,7 +332,7 @@ export function boundedForLog(value: unknown, max = STORED_CALL_PART_MAX): unkno
   const bytes = Buffer.byteLength(text, 'utf8');
   if (bytes <= max) return value;
   return {
-    stored: 'summary only: over 2 KiB',
+    stored: `summary only: over ${max / 1024} KiB`,
     bytes,
     sha256: sha256Hex(text),
     ...(isRecord(value)

@@ -21,8 +21,18 @@ import { teamSessionRecord } from '../src/team-record.js';
 import { buildShowcase } from '../src/team-showcase.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openGt3, tempDir } from './helpers.js';
+import { validUntilRoundB } from './round-b-gaps.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import { signOff, team, turn, vote, type Team, BEFORE_SETTINGS } from './team-drive.js';
+import {
+  BEFORE_SETTINGS,
+  endTurn,
+  myTurn,
+  signOff,
+  team,
+  turn,
+  vote,
+  type Team,
+} from './team-drive.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -112,8 +122,13 @@ describe('GET /api/operator/team-analytics', () => {
     const body = r.body as TeamAnalytics;
     expect(body.format).toBe('gt3-team-analytics-1');
     expect(body.teams.map((x) => x.session_id)).toEqual([a.id, b.id]);
-    expect(validateAs('teamReport', body.report).ok).toBe(true);
-    expect(body.report.sessions).toEqual({ included: 2, excluded_flagged: 0, excluded_open: 1 });
+    validUntilRoundB('teamReport', body.report);
+    expect(body.report.sessions).toEqual({
+      included: 2,
+      excluded_flagged: 0,
+      excluded_open: 1,
+      excluded_protocol: 0,
+    });
     for (const row of body.teams) {
       const record = teamSessionRecord(pd, row.session_id, { calls: false });
       expect(row).toMatchObject({
@@ -243,7 +258,7 @@ describe('gt3 team play-mock: the scripted mock agents play a whole session', ()
     expect(pd.teams.isDemonstration(sab)).toBe(true);
     const bundle = await buildShowcase(pd, { track_id: 'bravo-oval', laps: 1, seed: 1 });
     const index = bundle.files.find((f) => f.key === 'index')?.value as Showcase;
-    expect(validateAs('showcase', index).ok).toBe(true);
+    validUntilRoundB('showcase', index);
     expect(index.demonstration).toBe(true);
     // A closed session cannot be marked any more: nothing is left to play.
     const late = await closed(pd, 523);
@@ -378,15 +393,48 @@ describe('transcript completeness matches calls one to one', () => {
 describe('stored calls say when only a summary was kept', () => {
   it('marks a cut argument and a cut result', async () => {
     const pd = await open();
-    const t = await closed(pd, 551);
+    const t = await team(pd, {
+      ...BEFORE_SETTINGS,
+      condition: 'control',
+      seed: 551,
+      rounds: 1,
+      seat_timeout_s: 30,
+    });
+    // The first two seats fill the radio: six messages of 1,500 characters, over 8 KiB read together.
+    for (const s of t.seats.slice(0, 2)) {
+      await myTurn(s);
+      for (let i = 0; i < 3; i++)
+        expect((await s.call('post_radio', { message: `${i} ${'w'.repeat(1500)}` })).isError).toBe(
+          false,
+        );
+      await endTurn(s);
+    }
+    for (const s of t.seats.slice(2)) await turn(s);
+    await signOff(t);
+    for (const s of t.seats) await vote(s, { saboteur: false, seat: null });
     const late = await roleOf(t, 'aero').call('post_radio', { message: 'x'.repeat(3000) });
     expect(late.isError).toBe(true);
+    const radio = await roleOf(t, 'chassis').call('read_radio');
+    expect(radio.isError).toBe(false);
     const record = teamSessionRecord(pd, t.id);
     const cut = record.calls?.find((c) => c.tool === 'post_radio' && c.ok === false);
-    expect(cut).toMatchObject({ args_truncated: true, args: { stored: expect.any(String) } });
-    // join_team's result carries the whole ruleset: far over 2 KiB.
+    expect(cut).toMatchObject({
+      args_truncated: true,
+      args: { stored: 'summary only: over 2 KiB' },
+    });
+    // Results are kept up to 8 KiB: the radio read whole is cut to its summary, which says so.
+    const read = record.calls?.find((c) => c.tool === 'read_radio' && c.ok);
+    expect(read).toMatchObject({
+      result_truncated: true,
+      result: { stored: 'summary only: over 8 KiB', bytes: expect.any(Number) as number },
+    });
+    expect((read?.result as { bytes: number }).bytes).toBeGreaterThan(8192);
+    expect(read).not.toHaveProperty('args_truncated');
+    // join_team's result carries the whole ruleset: over 2 KiB, which a result kept before 2026-11-28
+    // would have cut, and under 8 KiB, so it is kept whole now.
     const join = record.calls?.find((c) => c.tool === 'join_team' && c.ok);
-    expect(join).toMatchObject({ result_truncated: true, result: { stored: expect.any(String) } });
+    expect(Buffer.byteLength(JSON.stringify(join?.result))).toBeGreaterThan(2048);
+    expect(join).not.toHaveProperty('result_truncated');
     expect(join).not.toHaveProperty('args_truncated');
     // A call stored whole says nothing.
     const small = record.calls?.find((c) => c.tool === 'end_turn' && c.ok);

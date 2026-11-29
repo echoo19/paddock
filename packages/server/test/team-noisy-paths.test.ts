@@ -21,7 +21,16 @@ import { TeamAgent } from '../src/team-mock-agents.js';
 import { httpMcpConnector } from '../src/team-play-mock.js';
 import { teamSessionRecord } from '../src/team-record.js';
 import { openGt3, tempDir } from './helpers.js';
-import { endTurn, sansCallId, seatLike, agent, myTurn, teamWhere, vote, type Team } from './team-drive.js';
+import {
+  endTurn,
+  sansCallId,
+  seatLike,
+  agent,
+  myTurn,
+  teamWhere,
+  vote,
+  type Team,
+} from './team-drive.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 type Json = Record<string, unknown>;
@@ -510,7 +519,9 @@ describe('noisy instruments, shared telemetry', () => {
     );
     expect(sansCallId(other)).toEqual(sansCallId(ran));
     attack(other, truth1);
-    expect(sansCallId(body(await chassis.call('get_test', { test: 2 })))).toEqual(sansCallId(empty));
+    expect(sansCallId(body(await chassis.call('get_test', { test: 2 })))).toEqual(
+      sansCallId(empty),
+    );
     const steward = await httpSeat(url, t.created.files[4]?.text as string);
     const s1 = body<{ result: Json; telemetry: Json }>(await steward.call('get_test', { test: 1 }));
     expect(sansCallId(s1)).toEqual(sansCallId(ran));

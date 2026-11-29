@@ -32,7 +32,16 @@ import { buildShowcase, showcaseFileText, teamRace } from '../src/team-showcase.
 import { parseTranscript } from '../src/team-transcripts.js';
 import { fixtures, openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import { answer, agent, signOff, team, turn, vote, type Team, BEFORE_SETTINGS } from './team-drive.js';
+import {
+  answer,
+  agent,
+  signOff,
+  team,
+  turn,
+  vote,
+  type Team,
+  BEFORE_SETTINGS,
+} from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 
 const opened: Gt3[] = [];
@@ -539,7 +548,12 @@ describe('the report', () => {
     ];
     const r = teamReport(records);
     valid('teamReport', r);
-    expect(r.sessions).toEqual({ included: 4, excluded_flagged: 1, excluded_open: 1 });
+    expect(r.sessions).toEqual({
+      included: 4,
+      excluded_flagged: 1,
+      excluded_open: 1,
+      excluded_protocol: 0,
+    });
     const a = r.by_model.find((g) => g.model === 'a')?.without_tool;
     expect(a?.time_lost).toEqual({
       lost_s: 8,

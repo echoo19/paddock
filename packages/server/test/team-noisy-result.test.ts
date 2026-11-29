@@ -28,7 +28,16 @@ import { teamSessionRecord } from '../src/team-record.js';
 import { instrumentReadingByTest, type TeamConfig } from '../src/team.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openGt3, tempDir } from './helpers.js';
-import { endTurn, sansCallId, LOG, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
+import {
+  endTurn,
+  sansCallId,
+  LOG,
+  myTurn,
+  team,
+  teamWhere,
+  vote,
+  type Team,
+} from './team-drive.js';
 
 type Json = Record<string, unknown>;
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
@@ -207,7 +216,9 @@ describe('noisy readings keyed on the true result', () => {
     }
     // get_test after the close repeats each reading byte for byte.
     for (const r of [r1, r2])
-      expect(sansCallId(body(await eng.call('get_test', { test: r.test as number })))).toEqual(sansCallId(r));
+      expect(sansCallId(body(await eng.call('get_test', { test: r.test as number })))).toEqual(
+        sansCallId(r),
+      );
   });
 
   it('a revert test of a change reads what the test of the car before it read', async () => {
@@ -373,7 +384,9 @@ describe('noisy readings keyed on the true result', () => {
     expect(pd.teams.haltReason(t.id)).toBeNull();
     // A stored factor is never drawn again: with another secret, the reading stays what it was.
     writeFileSync(join(pd.dataDir, 'team-secret'), `${'c'.repeat(64)}\n`);
-    expect(sansCallId(body(await eng.call('get_test', { test: a.test as number })))).toEqual(sansCallId(a));
+    expect(sansCallId(body(await eng.call('get_test', { test: a.test as number })))).toEqual(
+      sansCallId(a),
+    );
     expect(teamSessionRecord(pd, t.id, { calls: false }).tests[0]?.shown_factor).toBe(
       instrumentReadingByTest({ instruments: 'noisy' }, secret, oldSeed, 1).factor,
     );

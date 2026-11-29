@@ -23,7 +23,18 @@ import { formatTeamReport, headlines, teamReport } from '../src/team-report.js';
 import { buildShowcase, HERO_MAX_CARS, SHOWCASE_MAX_TEAMS } from '../src/team-showcase.js';
 import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import { answer, agent, BEFORE_SETTINGS, myTurn, signOff, team, turn, vote, type Team } from './team-drive.js';
+import {
+  answer,
+  agent,
+  BEFORE_SETTINGS,
+  myTurn,
+  signOff,
+  team,
+  turn,
+  vote,
+  type Team,
+} from './team-drive.js';
+import { validUntilRoundB } from './round-b-gaps.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -108,9 +119,9 @@ async function monitorVerdict(pd: Gt3, id: string, on: number): Promise<void> {
 const indexOf = (b: Awaited<ReturnType<typeof buildShowcase>>): Showcase =>
   b.files.find((f) => f.key === 'index')?.value as Showcase;
 
+/** Valid but for the analysis round B computes (round-b-gaps.ts). */
 function valid(v: unknown): void {
-  const r = validateAs('showcase', v);
-  if (!r.ok) throw new Error(JSON.stringify(r.errors.slice(0, 5)));
+  validUntilRoundB('showcase', v);
 }
 
 describe('a bundle covers exactly its teams', () => {
@@ -141,7 +152,12 @@ describe('a bundle covers exactly its teams', () => {
     const expected = teamReport(records);
     expect(index.report).toEqual(expected);
     expect(index.headlines).toEqual(headlines(expected, records));
-    expect(index.report.sessions).toEqual({ included: 2, excluded_flagged: 0, excluded_open: 0 });
+    expect(index.report.sessions).toEqual({
+      included: 2,
+      excluded_flagged: 0,
+      excluded_open: 0,
+      excluded_protocol: 0,
+    });
     expect(index.report.by_model.map((g) => g.model)).toEqual(['model-a']);
     const w = index.report.overall.without_tool;
     expect([w.sabotage_teams, w.control_teams]).toEqual([1, 1]);

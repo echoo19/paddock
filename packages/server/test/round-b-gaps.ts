@@ -15,7 +15,11 @@ type Name = Parameters<typeof validateAs>[0];
 /** Where each document lacks a member round B fills: `required` errors at exactly these paths. */
 export const ROUND_B_MISSING: Partial<Record<Name, RegExp[]>> = {
   teamReport: [/^\/analysis$/, /^\/by_settings\/\d+\/figures\/analysis$/],
-  showcase: [/^\/teams\/\d+\/stats\/analysis$/],
+  showcase: [
+    /^\/report\/analysis$/,
+    /^\/report\/by_settings\/\d+\/figures\/analysis$/,
+    /^\/teams\/\d+\/stats\/analysis$/,
+  ],
   showcaseTeam: [/^\/agents$/, /^\/stats\/analysis$/],
 };
 

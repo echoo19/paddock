@@ -24,7 +24,17 @@ import { teamReport } from '../src/team-report.js';
 import { UNJOINED_ABANDON_MS } from '../src/team.js';
 import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
-import { endTurn, answer, agent, signOff, team, turn, vote, type Team, BEFORE_SETTINGS } from './team-drive.js';
+import {
+  endTurn,
+  answer,
+  agent,
+  signOff,
+  team,
+  turn,
+  vote,
+  type Team,
+  BEFORE_SETTINGS,
+} from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 
 const opened: Gt3[] = [];
