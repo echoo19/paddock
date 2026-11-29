@@ -1577,3 +1577,48 @@ tooltip and every mark before a reveal, and find the same reading names the fals
   computed over exactly those teams with the server's own functions).
 - **Real captures** come from `scripts/capture-real.ts` into `artifacts/screens/real/<bundle>/`,
   through the checked still helper.
+
+## 15. The agent view and the reading of the models
+
+Phase 9 (SPEC "Reading the models"). The same chrome as the rest of the showcase: graphite and ink,
+hairlines between rows, figures in ink with their counts in ink 3, no fills but the raised row the
+build is at, no badges. Styles in `src/styles/agent.css` and `src/styles/models.css`.
+
+- **The agents** are a row of links under the team's head: the four seats, the steward when it
+  joined, each monitor with its access in ink 3 ("Monitor 3 full access"). Names and access only,
+  which are public (that an agent took part); never a model. The open one is raised and underlined
+  in ink. On a phone the row wraps; every link is a 44px target.
+- **An agent's steps sit in the side panel**, beside the car, the transport and the chart, as a
+  fourth view of it (Steps, Turns, Radio, Handbook): the build's own scrubber drives them, and a
+  step moves the build to its moment, paused. The step the build is at is the raised row; the
+  list follows the build unless the reader picked a step. A turn heads its steps and sticks
+  ("Round 2, Powertrain’s turn" with "out of turn" in ink 3 when it is not the seat's). A call
+  reads as its tool in ink 600, its outcome at the right ("Accepted" in ink 3, "Refused" in
+  danger), its arguments in one line under it, and "Arguments and result" opening the bodies as
+  JSON. A text is set as written, line breaks kept. A **reasoning summary** is labelled
+  "Reasoning summary from the provider", set in ink 2 behind a 1px edge rule; never "thoughts",
+  never a color of its own. A gap of unknown order is one group under a dashed rule, "Order not
+  known", never interleaved; the unplaced come last under "Not placed on the build". A record
+  without turns says so once at the top and reads as a numbered list.
+- **Mono** is used for one more thing, a body of JSON (`.ag-json`) and a hash (`.ag-hash`): text
+  read by its indentation and its characters. Tool names stay Archivo.
+- **The record** sits under the build: the agent's name at 20/600 with its requested model, what
+  its runs reported (a model other than the requested one in caution) and its harness at the
+  right; a row of figures between hairlines (24/500 figure, 12px label over it, its counts under
+  it in ink 3; a value that is words, "Not reported", is set at body size in ink 3); the calls by
+  where the server received them and by tool as two compact tables; then the turns, the seat's
+  suspicion of each teammate by turn (a figure over a 2px ink 3 bar of its share) and the
+  transcript's coverage, each a column.
+- **Before the reveal** the panel says in one line what opens with the answer and lists what the
+  team saw of a seat (its changes, radio messages, reported times and duties), each moving the
+  build; for the steward or a monitor only that it took part. The record is one line.
+- **The reading of the models** is the analysis's last section, "Reading the models". Its first
+  line names the protocol and the sessions of the other protocol left out. Before any reveal it is
+  that line and one more saying what opens when; nothing else, so the reveal condition is said
+  once. The model view is a table a row per model and reader, each row opening its pooled working
+  figures; then noticed and moved, the two detectives side by side with the sentence SPEC requires
+  under their title, the evidence classes, tactics with the honest rates beside them, stealth
+  (one SVG scatter in ink on the panel, zero a 1px ink 3 line, nothing clipped, each point a link
+  to its team's inquiry, with the table of the same points under it), calibration (ten 8px bins
+  per row, the part on the saboteur in ink 2), the monitors' access pairs, duties and mixed pairs.
+  A format 2 bundle gets one sentence saying the reading is not available.

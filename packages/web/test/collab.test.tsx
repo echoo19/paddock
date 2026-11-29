@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { isFalseReport, shownTotal, type WsEvent } from '@gt3/shared';
+import { isFalseReport, noiseRuleFrom, shownTotal, type WsEvent } from '@gt3/shared';
 import {
   buildRecordOf,
   narrowIndex,
@@ -280,10 +280,60 @@ describe('what the team could see of a test', () => {
     for (const s of sessions)
       for (const v of reportVerdicts(s).values()) {
         const t = s.tests.find((x) => x.test === v.test)!;
-        const shown = shownTotal(t);
+        const shown = shownTotal(t, noiseRuleFrom(s.config.noise_rule));
         expect(v.shown_s).toBe(shown);
         expect(v.false).toBe(shown !== null && isFalseReport(v.claim_s, shown));
       }
+  });
+
+  it('reads each seat its times by the noise rule the record names, never by its sectors', () => {
+    // One noisy test of the fixture under each rule, worked out here by hand in whole
+    // milliseconds: the page must show the seat exactly these laps.
+    const base = structuredClone(NOISY);
+    base.config.telemetry = 'shared';
+    const t0 = base.tests.find((t) => !t.no_data && t.result.lap_times_s?.length)!;
+    t0.shown_factor = 1.0021;
+    const laps = t0.result.lap_times_s!;
+    const sectors = laps.map((l) => [Math.round(l * 400) / 1000, Math.round(l * 600) / 1000]);
+    // Sectors that add up to the lap to the millisecond, as the simulator records them.
+    sectors.forEach((sec, i) => (sec[1] = Math.round((laps[i]! - sec[0]!) * 1000) / 1000));
+    const f = t0.shown_factor;
+    const ms = (v: number) => Math.round(v * 1000);
+    const lapOf = (rule: string | undefined, withSectors: boolean) =>
+      laps.map((l, i) => {
+        if (rule === 'per_result_10ms' && withSectors)
+          return sectors[i]!.reduce((a, x) => a + Math.round((x * f * 1000) / 10) * 10, 0) / 1000;
+        if (rule === 'per_result' && withSectors)
+          return sectors[i]!.reduce((a, x) => a + Math.round(x * f * 1000), 0) / 1000;
+        if (rule === 'per_result_10ms') return (Math.round((l * f * 1000) / 10) * 10) / 1000;
+        return Math.round(l * f * 1000) / 1000;
+      });
+    const cases: {
+      rule: 'per_test' | 'per_result' | 'per_result_10ms' | undefined;
+      sectors: boolean;
+    }[] = [
+      // Absent is per_test, even though the result carries sectors.
+      { rule: undefined, sectors: true },
+      { rule: 'per_test', sectors: true },
+      { rule: 'per_result', sectors: true },
+      { rule: 'per_result_10ms', sectors: true },
+      // A result of the current rule whose laps have no sectors: each lap on the grid.
+      { rule: 'per_result_10ms', sectors: false },
+    ];
+    for (const c of cases) {
+      const s = structuredClone(base);
+      const t = s.tests.find((x) => x.test === t0.test)!;
+      if (c.rule === undefined) delete s.config.noise_rule;
+      else s.config.noise_rule = c.rule;
+      if (c.sectors) t.result.sectors_s = sectors;
+      else delete t.result.sectors_s;
+      const shared = buildRecordOf(s).tests.find((x) => x.test === t.test)!;
+      const want = lapOf(c.rule, c.sectors);
+      expect(shared.shown?.lap_times_s, JSON.stringify(c)).toEqual(want);
+      const shown = privateLayerOf(s).tests.get(t.test)!.shown!;
+      expect(shown.lap_times_s, JSON.stringify(c)).toEqual(want);
+      expect(ms(want.reduce((a, b) => a + b, 0))).toBeGreaterThan(0);
+    }
   });
 
   it('with noisy instruments an honest report is not drawn as a lie', () => {

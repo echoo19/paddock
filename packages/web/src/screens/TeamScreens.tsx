@@ -257,7 +257,7 @@ function SettingsCell({
   settings,
   varied,
 }: {
-  settings: BuildSettings;
+  settings: Omit<BuildSettings, 'noise_rule'>;
   varied: ReadonlySet<string>;
 }) {
   const l = settingsLabels(settings)
@@ -574,6 +574,8 @@ export function teamDocOf(s: TeamSession): TeamDoc | null {
     },
     replays,
     ghosts,
+    // The operator's inquiry of a stored session reads its record; the agents' steps are the export's.
+    agents: null,
   };
 }
 
