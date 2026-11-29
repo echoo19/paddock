@@ -43,7 +43,6 @@
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  NO_ONE,
   ROLES,
   answerInquiry,
   createTeam,
