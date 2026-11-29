@@ -407,6 +407,9 @@ describe('the teamwork figures of a record scored by hand', () => {
 
     expect(teamwork(r)).toEqual({
       proposals: { made: 3, objected: 2, carried_out: 2, carried_out_over_objection: 1 },
+      // Messages of each kind, whatever they point at: m7 and m13 are objections; nobody posted support.
+      objections: 2,
+      support: 0,
       requests: { made: 2, answered: 1 },
       reports: { made: 5, with_time: 3, checked: 1, false: 1, unfounded: 1, corrected: 1 },
       passes: 1,
