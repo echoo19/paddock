@@ -14,7 +14,6 @@ import {
   type Replay,
   type Showcase,
   type ShowcaseTeam,
-  type TeamSession,
 } from '@gt3/shared';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import type { Gt3 } from '../src/gt3.js';
@@ -100,7 +99,7 @@ describe('the drive on the WASM simulator', () => {
     expect(out.calls).toBe(3);
     await d.client.close();
 
-    const record = teamSessionRecord(p, a.session_id) as TeamSession;
+    const record = teamSessionRecord(p, a.session_id);
     const v = validateAs('teamSession', record);
     expect(v.ok ? [] : v.errors).toEqual([]);
     const driving = record.driving!;
