@@ -14,6 +14,11 @@ if _pd_common="$(git -C "$_pd_here" rev-parse --path-format=absolute --git-commo
     */.git) _pd_main="$(dirname "$_pd_common")" ;;
   esac
 fi
+# On Windows (Git Bash), git prints C:/... paths; a drive colon would split PATH.
+if command -v cygpath >/dev/null 2>&1; then
+  _pd_main="$(cygpath -u "$_pd_main")"
+  [ -n "${GT3_TOOLCHAIN:-}" ] && GT3_TOOLCHAIN="$(cygpath -u "$GT3_TOOLCHAIN")"
+fi
 
 export GT3_ROOT="$_pd_here"
 export GT3_TOOLCHAIN="${GT3_TOOLCHAIN:-$_pd_main/.toolchain}"
@@ -22,6 +27,14 @@ if [ -d "$GT3_TOOLCHAIN/cargo/bin" ]; then
   export RUSTUP_HOME="$GT3_TOOLCHAIN/rustup"
   export CARGO_HOME="$GT3_TOOLCHAIN/cargo"
   export PATH="$CARGO_HOME/bin:$PATH"
+  # Windows (windows-gnu host, no MSVC): raw-dylib crates need a dlltool, and GNU ld leaves some
+  # of LLVM's short imports unbound, so native binaries are linked with rust-lld. bootstrap.sh
+  # puts LLVM's dlltool in win-bin.
+  if [ -d "$GT3_TOOLCHAIN/win-bin" ]; then
+    export PATH="$GT3_TOOLCHAIN/win-bin:$PATH"
+    export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=rust-lld
+    export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C linker-flavor=ld.lld"
+  fi
 fi
 if [ -d "$GT3_TOOLCHAIN/node/node_modules/.bin" ]; then
   export PATH="$GT3_TOOLCHAIN/node/node_modules/.bin:$PATH"
