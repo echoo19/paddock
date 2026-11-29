@@ -926,3 +926,15 @@
 .sc-agents__link[aria-current='page'][style] {
   text-decoration-color: var(--role);
 }
+
+/* A headline waiting for its teams: a quiet word on the line its figure will take. */
+.sc-fig__hidden {
+  color: var(--ink-3);
+  font-size: var(--fs-heading);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0;
+}
+
+.sc-fig--with .sc-fig__hidden {
+  font-size: var(--fs-title);
+}

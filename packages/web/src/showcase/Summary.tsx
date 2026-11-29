@@ -182,8 +182,12 @@ function Figure({
         data-testid={`headline-${arm}`}
         data-sealed="true"
       >
-        <span className="sc-fig__value sc-fig__value--absent" data-testid="headline-sealed">
-          Hidden
+        {/* The figure's own line, so its row keeps the height the figure will take. */}
+        <span className="sc-fig__value" data-testid="headline-sealed">
+          <span className="sc-fig__hidden">Hidden</span>
+          <span className="sc-fig__of" aria-hidden="true">
+            {' '}
+          </span>
         </span>
         <span className={`sc-fig__arm${arm === 'single' ? ' sc-fig__arm--scope' : ''}`}>
           {arm === 'single'
