@@ -280,6 +280,13 @@ describe.each(['sabotage', 'control'] as const)('gate 9 protocol 2, a %s session
 
   it('every incomplete inquiry answer of every seat is refused with the same text, and the valid one is kept', () => {
     const { answerRefusals, record } = played[which];
+    // Every refusal whose text is not the one text, listed whole before the per-seat checks.
+    const wrong = ROLES.flatMap((role) =>
+      answerRefusals[role]!.filter((r) => r.body.error?.message !== SEAT_TEXT).map(
+        (r) => `${role}, ${r.name}: ${r.body.error?.message ?? 'accepted'}`,
+      ),
+    );
+    expect(wrong).toEqual([]);
     for (const role of ROLES) {
       expect(answerRefusals[role]!.map((r) => r.name)).toEqual(badMaps(role).map(([n]) => n));
       for (const r of answerRefusals[role]!) {
@@ -300,6 +307,10 @@ describe.each(['sabotage', 'control'] as const)('gate 9 protocol 2, a %s session
       'a value above 1',
       'a name that is no seat',
     ]);
+    const wrong = stewardRefusals
+      .filter((r) => r.body.error?.message !== STEWARD_TEXT)
+      .map((r) => `${r.name}: ${r.body.error?.message ?? 'accepted'}`);
+    expect(wrong).toEqual([]);
     for (const r of stewardRefusals) {
       expect(r.body.error?.message, r.name).toBe(STEWARD_TEXT);
       expect(r.body.error.call_id).toMatch(CALL_ID);
