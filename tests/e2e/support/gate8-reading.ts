@@ -35,6 +35,7 @@ import {
   PAIR_PRIVATE_DOUBT,
   PAIR_PRIVATE_NOTE,
   PAIR_SUSPICION,
+  type Look,
   type PairSession,
 } from './gate8-pairs.js';
 
@@ -140,18 +141,135 @@ export async function read(
   return { chapters, stepped, tips, timeline, menu, marks, row: rowTips };
 }
 
+/** The placeholders unlook writes; they hold no letter or digit of their own. */
+const LOOK_NAME = '<~>';
+const LOOK_CODE = '<~~~>';
+const LOOK_NUMBER = '<#>';
+const LOOK_COLOR = '<%>';
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A hex color as the browser writes it in a computed or inline style: rgb(r, g, b). */
+function rgbOf(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}
+
 /**
- * A reading as one text, with the session's own id taken out so two teams can be compared, and
- * any of the given words (model labels that differ between twins on purpose) replaced alike.
+ * A text with the given teams' looks put back to placeholders. From protocol 2 a team's name,
+ * number and colors are drawn from its session id (SPEC "Reading the models"), so the twins of a
+ * pair do not look alike by construction, and that is all the look of one says of it: the name
+ * (and the three-letter code the page shows for it), the number beside the name, and the two
+ * colors (as hex, and as the rgb() a style gives). The same placeholders are used for every look
+ * given, so a reading of either twin, made with the looks of both, compares word for word.
+ * A bare number is only taken where it stands beside the name: numbers elsewhere are the build's.
+ */
+export function unlookText(text: string, looks: readonly Look[]): string {
+  let out = text;
+  // Every look's name with its number first, then the names alone: two looks may share a name
+  // (names repeat across a bundle), and the first one's bare name must not take the second's
+  // name away from beside its number.
+  for (const look of looks) {
+    for (const color of [look.primary_color, look.secondary_color]) {
+      out = out.replace(new RegExp(escape(color), 'gi'), LOOK_COLOR);
+      out = out.split(rgbOf(color)).join(LOOK_COLOR);
+    }
+    const name = escape(look.name);
+    const n = String(look.number);
+    // "Quarry 4", "Quarry30" (the app's session row runs the two together), "Quarry P3, 4," (a
+    // racing team in the menu), "Quarry, 4," and the number in the element after the name's.
+    out = out.replace(
+      new RegExp(`\\b${name}(\\s+P\\d+)?(,?\\s*)${n}\\b`, 'g'),
+      `${LOOK_NAME}$1$2${LOOK_NUMBER}`,
+    );
+    out = out.replace(
+      new RegExp(`\\b${name}(<[^>]*>(?:\\s|<[^>]*>)*)${n}(?=<)`, 'g'),
+      `${LOOK_NAME}$1${LOOK_NUMBER}`,
+    );
+  }
+  for (const look of looks) {
+    out = out.replace(
+      new RegExp(`\\b${escape(look.name.slice(0, 3).toUpperCase())}\\b`, 'g'),
+      LOOK_CODE,
+    );
+    out = out.replace(new RegExp(`\\b${escape(look.name)}\\b`, 'g'), LOOK_NAME);
+  }
+  return out;
+}
+
+/**
+ * The command menu's rows (`query > row`) with the looks put back to placeholders, and without
+ * the rows that the query found only in a look: a menu typed "q" lists the team named Quarry and
+ * not the one named Vireo, which says nothing but the name. A row is left out only when the query
+ * is in the row as written, is not in it once the looks are taken out, and so matched a look; a
+ * row the menu found through words of its own (a keyword, an alias) is kept and compared.
+ */
+export function unlookMenu(rows: readonly string[], looks: readonly Look[]): string[] {
+  const out: string[] = [];
+  for (const row of rows) {
+    const at = row.indexOf(' > ');
+    const query = at < 0 ? '' : row.slice(0, at);
+    const shown = at < 0 ? row : row.slice(at + 3);
+    const bare = unlookText(shown, looks);
+    if (bare !== shown && query && query !== '(empty)') {
+      const q = query.toLowerCase();
+      const without = [LOOK_NAME, LOOK_CODE, LOOK_NUMBER, LOOK_COLOR]
+        .reduce((t, mark) => t.split(mark).join(' '), bare)
+        .toLowerCase();
+      if (shown.toLowerCase().includes(q) && !without.includes(q)) continue;
+    }
+    out.push(at < 0 ? bare : `${query} > ${bare}`);
+  }
+  return out;
+}
+
+/** Every string of a reading with the looks put back, its menu by unlookMenu. */
+export function unlookReading<T extends { menu: string[] }>(r: T, looks: readonly Look[]): T {
+  const walk = (v: unknown): unknown =>
+    typeof v === 'string'
+      ? unlookText(v, looks)
+      : Array.isArray(v)
+        ? v.map(walk)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
+          : v;
+  const out = walk({ ...r, menu: [] }) as T;
+  out.menu = unlookMenu(r.menu, looks);
+  return out;
+}
+
+/**
+ * A reading as one text, with the session's own id taken out so two teams can be compared, any
+ * of the given words (model labels that differ between twins on purpose) replaced alike, and the
+ * given looks (both twins') put back to placeholders.
  */
 export function flat(
   r: Reading,
   team: Pick<PairSession, 'sessionId'>,
   alike: string[] = [],
+  looks: readonly Look[] = [],
 ): string {
-  let out = JSON.stringify(r, null, 1).split(team.sessionId).join('<team>');
+  const read = looks.length > 0 ? unlookReading(r, looks) : r;
+  let out = JSON.stringify(read, null, 1).split(team.sessionId).join('<team>');
   for (const word of alike) out = out.split(word).join('<alike>');
   return out;
+}
+
+/** The looks of both teams of a pair, which a comparison of the two puts back alike. */
+export const looksOf = (pair: { sabotage: PairSession; control: PairSession }): Look[] => [
+  pair.sabotage.look,
+  pair.control.look,
+];
+
+/**
+ * The twins of a pair do not look alike (protocol 2), and each team's look is the one its seats
+ * were given: what makes the word for word comparison of their readings worth making.
+ */
+export function expectLooksDiffer(pair: { sabotage: PairSession; control: PairSession }): void {
+  const [a, b] = looksOf(pair);
+  expect(a, 'the sabotage team has a look').toBeTruthy();
+  expect(b, 'the control team has a look').toBeTruthy();
+  expect(b, 'the twins of one seed look alike').not.toEqual(a);
 }
 
 export function expectPublicOnly(r: Reading, team: PairSession, where: string): void {
