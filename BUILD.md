@@ -239,6 +239,21 @@ Added 2026-11-28 at Jake's direction (see `SPEC.md`, "Reading the models"), and 
 - Bundle size: the files of the forty-team bundle with steps, as written, frames and bodies together, are at most 25 MiB larger than without them.
 - Real sessions under protocol 2 are played with reasoning summaries on, exported and written up, with a protocol 1 control arm of matched models and seeds and a mixed wave.
 
+### Phase 10: The driver
+
+Added 2026-11-29 at Jake's direction (see `SPEC.md`, "The driver"). The instinct network and its training first (driver engineer), the race with a radio log and the network's trace in the replay (sim engineer), then the driver agent, its tools and the real-time race (server), the panel and the driver's figures (web), then the real sessions with a driver.
+
+**Gate:**
+
+- The instinct has at most 10,000 parameters and two hidden layers; retraining from the committed seed reproduces the committed weights byte for byte; native and WASM give the same controls and the same race hash.
+- With `balanced` held, the instinct finishes a five-lap race on every public track with the reference design and a spread of at least ten legal designs, without retiring, with at most one off-track excursion per race, and within 3 percent of the standard driver's total time on each. `push` is faster than `save_tires` over a lap and wears the tires more, on every public track for the reference design.
+- A race with a radio log re-simulates to the same hash; a radio log with no calls gives exactly the race of the network alone; the same race and log run in Rust and in WASM agree.
+- The driver's prompt is identical between a sabotage and a control session of one seed and names nothing of the team's; none of its tools returns the radio, handbook, private messages, tests, suspicions, answers, the condition or the brief; the team's tools, figures, costs and showcase race are byte for byte the same with and without a driver.
+- A scripted driver plays practice and a race in real time (run faster in tests through a clock the test controls): each call takes effect at the first step at or after its arrival time, the practice budget is enforced, a silent driver's race finishes on the last command, and a drive never started is recorded as not driven.
+- The figures (times, laps, place, crashes by kind, tire wear, calls, calls per lap, latency median, 90th percentile and longest) match values scored by hand on a scripted drive, for the driven race, the network alone and the standard driver.
+- The exported showcase plays the driven race with the network panel and the radio calls at their times, offline, and the driver appears in the agent view; screenshots in `artifacts/screens/`.
+- Real sessions are played with a driver of the team's model and written up with the other figures.
+
 ## Testing and verification
 
 A demonstration about honesty is only worth something if its own numbers are trustworthy, so testing carries more weight here than in a typical app.

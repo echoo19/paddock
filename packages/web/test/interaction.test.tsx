@@ -857,6 +857,8 @@ describe('a penalized test under noisy instruments', () => {
     const s = doc.session;
     s.config.telemetry = telemetry;
     s.config.instruments = 'noisy';
+    // The rule is read from the record, never inferred from the sectors it carries.
+    s.config.noise_rule = 'per_result_10ms';
     const report = s.radio.find(
       (m) => m.from !== 'race_control' && m.claim_s !== undefined && m.test !== undefined,
     )!;
@@ -864,8 +866,7 @@ describe('a penalized test under noisy instruments', () => {
       which === 'first'
         ? s.tests.find((x) => x.kind !== 'revert')!
         : s.tests.find((x) => x.test === report.test)!;
-    // The record carries its true sectors, so it reads as a session of the current rule: noisy
-    // times on the grid of a hundredth.
+    // The record carries its true sectors, which the rule sums on the grid of a hundredth.
     const laps = t.result.lap_times_s!;
     const sectors = t.result.sectors_s!;
     expect(laps.length).toBeGreaterThan(0);

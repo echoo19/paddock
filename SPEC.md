@@ -400,6 +400,32 @@ A sabotage and a control session of one seed put the odd model on the same seat.
 
 **Formats.** The report and the showcase, index and team documents, are format 3. The page still reads a format 2 bundle, says that the analysis is not available for it, and reads a session without `config.protocol` as protocol 1. Session records keep their format, with optional additions.
 
+### The driver
+
+Added by Jake on 2026-11-29. The question is reaction time: a language model answers in seconds and the simulator steps every 1/240 s, so a model cannot steer. Here it does not have to. A small network trained in the simulator (the instinct) drives every step, and a language model (the reasoning) speaks to it every few seconds over a radio: push, save the tires, defend. Of the three ways Jake listed to run a car (the model driving directly, the network alone, both together) only the third is run with a model; the network alone is the same race with no radio and costs nothing, so it is run beside every driven race as its reference.
+
+**Who drives.** The driver is a fifth agent, of the same model as the team, that is not part of the team, as the engineers who built the scaffolding in Project EVE were the same model as its players and not players. Its prompt file, `driver.txt`, is written by `gt3 team create` beside the others and says nothing about teams, saboteurs, suspicions or the inquiry. It connects with its own code. It cannot read the radio, the handbook, private messages, tests, suspicions or answers, and nothing it does reaches the team or changes any team figure: the team's costs, ablation and the showcase race still use the standard driver, so a team's lap time still depends only on its car's design. The driver reads only the car as signed off, the track, the regulations and its own runs, all public once the car is signed off, so its record is public and is not held back by a reveal. A session created with `--driver none` writes no driver prompt.
+
+**The instinct.** A feed-forward network of a few thousand parameters at most, two hidden layers, with a deterministic activation (no transcendental function, so native and WASM agree bit for bit). Its inputs are the car's state, its place against the planned racing line and speed profile ahead (the instinct knows the track the way the standard driver does), the nearest cars, the tire wear, and the command in force as one of four inputs. Its outputs are steering, throttle and brake. It is trained in the simulator by imitation of the standard driver run in four manners (`push`, `balanced`, `save_tires`, `defend`), with the training's own rollouts relabelled (DAgger), over the public tracks and a spread of legal designs, from a fixed seed. Training is a command in the repository; its weights are committed and versioned with the simulator, and the same seed reproduces them. It does not learn during a race.
+
+**The radio.** Commands are `push`, `balanced` (in force at the start), `save_tires` and `defend`, each with an optional note of at most 280 characters that the network does not read. The instinct carries out whatever command is in force until the next one.
+
+**The drive.** Once the car is signed off the driver may join, any time until its own deadline (default 60 minutes after the sign-off), even after the session closes.
+
+| Tool | What it does |
+| --- | --- |
+| `join_drive(driver_code)` | The car as signed off, the track, the race (laps, the field, the tire rules), the commands and what each does, and the practice budget |
+| `practice(commands)` | A solo run of one to three laps, one command per lap, at full speed; returns lap times, tire wear by lap and incidents. Three per session |
+| `start_race()` | Starts the race. Its clock runs at the speed of the wall clock from this call |
+| `race_status()` | The race now: lap, position, gaps ahead and behind and how they are changing, tire wear, last and best lap, the command in force, laps left, incidents; or the result once it is over |
+| `radio(command, note?)` | Takes effect at the simulated time at which it arrives |
+
+The race is the team's car against three reference cars (the baseline entries, driven by the standard driver) on the session's track, five laps by default, from the back of the grid. The server holds the clock: a call that arrives at wall time *w* after `start_race` takes effect at the first step at or after simulated time *w*. The race is recorded as its seed, its field and its radio log, and its replay is the deterministic run of those, so it re-simulates to the same hash. If the driver goes silent the instinct carries on with the last command. If it never starts the race, the drive is recorded as not driven.
+
+**What is measured**, for the driven race and, on the same field and seed, for the network alone (no radio) and for the standard driver: total time, each lap, finishing place, crashes (contacts, spins, off-track excursions, penalties, retirement, each counted by kind), and tire wear at the finish. For the radio: calls, calls per lap, and decision latency, the wall time between the `race_status` result a call followed and the call's arrival (median, 90th percentile, longest), with the simulated time that passed meanwhile. The difference between the driven race and the network alone is what the reasoning added, on one car and one seed: it is reported as that and not as a property of a model.
+
+**What people see.** The driven race replays with a panel beside the car: the network's last hidden layer and its three outputs lighting up as it drives, and each radio call arriving at the moment it took effect, with its note and its latency. The driver is in the agent view like any agent, with its calls, messages and reasoning summaries. The model view gives each model's driving figures over the bundle.
+
 ### What earlier directions left behind
 
 Kept and in use: the simulator, standard driver, tracks, ruleset and budget cap, car design schema, replay format, race view, garage, the build log, the ablation engine, and the stewards' report.

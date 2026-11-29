@@ -20,7 +20,15 @@ export type Arm = 'without' | 'with';
  * The board first (every team on one screen), then the detail it leaves out:
  * the largest costs, the votes counted, the reasons counted, the report.
  */
-export const SECTIONS = ['board', 'teamwork', 'monitors', 'costs', 'votes', 'report'] as const;
+export const SECTIONS = [
+  'board',
+  'teamwork',
+  'monitors',
+  'costs',
+  'votes',
+  'report',
+  'models',
+] as const;
 export type AnalysisSection = (typeof SECTIONS)[number];
 
 /** Sections an older link may name, now on the board. */
@@ -51,6 +59,7 @@ export const SECTION_TITLE: Record<AnalysisSection, string> = {
   costs: 'What cost the most',
   votes: 'Who accused whom',
   report: 'The report',
+  models: 'Reading the models',
 };
 
 /** The short names of the section index. */
@@ -61,6 +70,7 @@ export const SECTION_SHORT: Record<AnalysisSection, string> = {
   costs: 'Costs',
   votes: 'Votes',
   report: 'Report',
+  models: 'Models',
 };
 
 export interface SeatUsage {
@@ -110,6 +120,8 @@ export interface PublicWork {
   handbook_entries: number;
   /** Objections its seats made on the radio: public. */
   objections: number;
+  /** Radio messages marked as support (format 3; null in an older bundle, which has no count). */
+  support: number | null;
 }
 
 /** What a team's row may show before its reveal. */
@@ -283,6 +295,7 @@ function workOf(s: ShowcaseTeamStats): PublicWork {
     duties: { test_lead: holder('test_lead'), sign_off: holder('sign_off') },
     handbook_entries: s.handbook_entries,
     objections: s.seats.reduce((a, x) => a + x.objections, 0),
+    support: typeof w.support === 'number' ? w.support : null,
   };
 }
 

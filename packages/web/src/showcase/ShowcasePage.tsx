@@ -25,7 +25,10 @@ import { Inquiry } from './Inquiry';
 import { showcasePath, type ShowcaseRoute } from './route';
 import { takeRestored, useScrollMemory } from './scroll';
 import { Method, Summary } from './Summary';
-import { TeamView } from './TeamView';
+import { TeamView, type AgentLink, type AgentSlot } from './TeamView';
+import { AgentPublic, AgentSteps } from './agent/AgentSteps';
+import { AgentRecord } from './agent/AgentRecord';
+import { ACCESS_WORD, agentIdentities, agentKeyOf, agentName } from './agent/steps';
 import { Verdict } from './Verdict';
 import { trackTitle } from './text';
 import { useAsync } from './useAsync';
@@ -417,6 +420,7 @@ function Team({
         team: r.team,
         ...(seq !== null ? { at: seq } : {}),
         ...(r.inquiry ? { inquiry: true } : {}),
+        ...(r.agent ? { agent: r.agent } : {}),
         // A link to one seat's decisions or one vote keeps pointing there.
         ...(r.inquiry && r.focus ? { focus: r.focus } : {}),
       };
@@ -429,6 +433,60 @@ function Team({
       nav.href({ view: 'team', team: row.session_id, ...(seq !== null ? { at: seq } : {}) }),
     [nav, row.session_id],
   );
+  // The team's agents by identity only (that each took part, and a monitor's access), so the
+  // links exist before the reveal; what each did is handed over only once the team is revealed.
+  const identities = useMemo(
+    () => (loaded ? agentIdentities(loaded.agents, loaded.session.monitors) : []),
+    [loaded],
+  );
+  const agentLinks = useMemo<AgentLink[]>(
+    () =>
+      identities.map((a) => ({
+        key: a.key,
+        label: agentName(a),
+        ...(a.access ? { detail: ACCESS_WORD[a.access] } : {}),
+        href: nav.href({ view: 'team', team: row.session_id, agent: a.key }),
+      })),
+    [identities, nav, row.session_id],
+  );
+  const agentKey = route?.agent;
+  const identity = agentKey ? identities.find((a) => a.key === agentKey) : undefined;
+  const agentSlot = useMemo<AgentSlot | null>(() => {
+    if (!identity || !loaded || !record) return null;
+    const name = agentName(identity);
+    const seat =
+      identity.agent === 'steward' || identity.agent === 'monitor' ? null : identity.agent;
+    // Only once the team is guessed or revealed is the agent's own record in hand.
+    const own =
+      revealed && priv
+        ? (loaded.agents?.find((a) => agentKeyOf(a) === identity.key) ?? null)
+        : null;
+    return {
+      key: identity.key,
+      name,
+      closeHref: nav.href({ view: 'team', team: row.session_id }),
+      steps: (c) =>
+        own && priv ? (
+          <AgentSteps
+            agent={own}
+            ctx={c}
+            session={loaded.session}
+            priv={priv}
+            trackName={trackName}
+          />
+        ) : (
+          <AgentPublic name={name} seat={seat} record={record} ctx={c} />
+        ),
+      record: (c) =>
+        own ? (
+          <AgentRecord agent={own} name={name} ctx={c} session={loaded.session} />
+        ) : (
+          <p className="ag-sealed" data-testid="agent-record-sealed">
+            {name}’s working figures, turns and transcript open with its steps.
+          </p>
+        ),
+    };
+  }, [identity, loaded, record, revealed, priv, nav, row.session_id, trackName]);
   const reveal = useReveal();
   useActions(
     revealed
@@ -500,12 +558,14 @@ function Team({
           />
         )}
         {...(route?.at !== undefined ? { at: route.at } : {})}
-        autoplay={!wantsInquiry}
+        autoplay={!wantsInquiry && !agentKey}
         asking={wantsInquiry}
         trackName={trackName}
         hrefOf={nav.href}
         onPosition={onPosition}
         momentHref={momentHref}
+        agents={agentLinks}
+        agent={agentSlot}
         switcher={{
           items: teams.map((t) => ({
             id: t.session_id,

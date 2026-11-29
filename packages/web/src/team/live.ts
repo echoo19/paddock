@@ -47,7 +47,7 @@ export interface TeamListItem {
   rounds?: number;
   turn?: TeamRole | null;
   /** The session's settings, when the list carries them (fixture mode does; see the report). */
-  settings?: BuildSettings;
+  settings?: Omit<BuildSettings, 'noise_rule'>;
 }
 
 /** What the session list shows for one session: its row, with the round and whose turn it is. */
@@ -170,7 +170,11 @@ export function isTestRow(e: TeamLogEvent): boolean {
  * the build never holds a reading the team did not have. The private layer
  * comes from the session record, once the team is revealed.
  */
-export function rowTest(e: TeamLogEvent, telemetry: BuildSettings['telemetry']): TestView {
+export function rowTest(
+  e: TeamLogEvent,
+  settings: Pick<BuildSettings, 'telemetry' | 'noise_rule'>,
+): TestView {
+  const telemetry = settings.telemetry;
   const d = e.data;
   const meta = {
     seq: e.seq,
@@ -195,7 +199,7 @@ export function rowTest(e: TeamLogEvent, telemetry: BuildSettings['telemetry']):
       shown_factor: typeof d.shown_factor === 'number' ? d.shown_factor : 1,
       no_data: d.no_data === true,
     };
-    return testViewOf(full, telemetry);
+    return testViewOf(full, settings);
   }
   if (telemetry === 'shared' && 'shown' in d)
     return { ...meta, shown: isObj(d.shown) ? resultOf(d.shown) : null };
@@ -297,7 +301,7 @@ export function liveTeamOf(view: TeamLiveView): LiveTeam {
     starting_design: (start?.design ?? states[0]?.design) as Design,
     states,
     changes: ev.filter((e) => e.kind === 'change').map(rowChange),
-    tests: ev.filter(isTestRow).map((e) => rowTest(e, settings.telemetry)),
+    tests: ev.filter(isTestRow).map((e) => rowTest(e, settings)),
     duty_log: ev.filter((e) => e.kind === 'duty').map(rowDuty),
     handbook: ev.filter((e) => e.kind === 'handbook').map(rowHandbook),
     radio: ev.filter((e) => e.kind === 'radio').map(rowRadio),
