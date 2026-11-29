@@ -19,6 +19,8 @@ export default defineConfig(
       'artifacts/',
       // Generated showcase data: one __gt3Showcase.put(...) call per file.
       'packages/web/fixtures/showcase/data/',
+      'packages/web/fixtures/showcase-3/data/',
+      'packages/web/fixtures/showcase-3-protocol1/data/',
       'packages/web/dist-showcase/',
       'playwright-report/',
       'test-results/',
