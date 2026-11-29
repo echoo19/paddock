@@ -9,12 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  validateAs,
-  type Replay,
-  type Showcase,
-  type ShowcaseTeam,
-} from '@gt3/shared';
+import { validateAs, type Replay, type Showcase, type ShowcaseTeam } from '@gt3/shared';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';
 import type { Gt3 } from '../src/gt3.js';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from '../src/mcp.js';
