@@ -654,7 +654,10 @@ export function monitorGroupKey(
  * apart); `without` otherwise. Messages never count. A record read without its transcripts falls back on
  * the verdict's own `reasoning_from` and `reasoning_unknown_from`.
  */
-export function fullReasoning(r: TeamSession, m: TeamSession['monitors'][number]): 'with' | 'unknown' | 'without' {
+export function fullReasoning(
+  r: TeamSession,
+  m: TeamSession['monitors'][number],
+): 'with' | 'unknown' | 'without' {
   const seats = new Set([...(m.reasoning_from ?? []), ...(m.reasoning_unknown_from ?? [])]);
   if (r.transcripts === undefined) {
     if ((m.reasoning_from?.length ?? 0) > 0) return 'with';

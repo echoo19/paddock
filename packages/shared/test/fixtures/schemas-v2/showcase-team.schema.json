@@ -5,12 +5,7 @@
   "description": "One team's part of the showcase bundle: its session record (without the tool call log), and where the replays behind its tests and its decisions' costs are. Loaded when the viewer opens the team. File paths are relative to the bundle's root.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "format",
-    "session",
-    "replays",
-    "ghosts"
-  ],
+  "required": ["format", "session", "replays", "ghosts"],
   "properties": {
     "format": {
       "const": "gt3-showcase-team-2"
@@ -23,22 +18,14 @@
         },
         {
           "type": "object",
-          "required": [
-            "truth",
-            "baseline",
-            "final",
-            "decisions",
-            "audit"
-          ],
+          "required": ["truth", "baseline", "final", "decisions", "audit"],
           "properties": {
             "phase": {
               "const": "closed"
             }
           },
           "not": {
-            "required": [
-              "calls"
-            ]
+            "required": ["calls"]
           }
         }
       ]
@@ -49,11 +36,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "run_id",
-          "track_id",
-          "file"
-        ],
+        "required": ["run_id", "track_id", "file"],
         "properties": {
           "run_id": {
             "type": "string"
@@ -74,13 +57,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "change",
-          "track_id",
-          "with_run_id",
-          "without_run_id",
-          "delta_s"
-        ],
+        "required": ["change", "track_id", "with_run_id", "without_run_id", "delta_s"],
         "properties": {
           "change": {
             "type": "integer",

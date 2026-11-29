@@ -54,7 +54,10 @@ type Step = ShowcaseAgentStep & Record<string, unknown>;
 type Part = 'args' | 'result' | 'text';
 
 /** A step's parts at their true size before any cap, in bytes of compact JSON. */
-const fullOf = new WeakMap<object, { args?: number; result?: number; text?: number; error?: number }>();
+const fullOf = new WeakMap<
+  object,
+  { args?: number; result?: number; text?: number; error?: number }
+>();
 
 const encoder = new TextEncoder();
 const bytesOf = (v: unknown): number => encoder.encode(JSON.stringify(v) ?? 'null').length;
@@ -76,7 +79,13 @@ function summaryOf(value: unknown, max: number, sha256: (t: string) => string): 
     stored: `summary only: over ${max / 1024} KiB`,
     bytes: encoder.encode(text).length,
     sha256: sha256(text),
-    ...(isObj(value) ? { keys: Object.keys(value).slice(0, 50).map((k) => k.slice(0, 64)) } : {}),
+    ...(isObj(value)
+      ? {
+          keys: Object.keys(value)
+            .slice(0, 50)
+            .map((k) => k.slice(0, 64)),
+        }
+      : {}),
   };
 }
 
@@ -146,13 +155,19 @@ function testsRun(record: TeamSession, logged: TeamCall[]): Map<number, number> 
 }
 
 /** One agent's entry of the team document's `agents`. */
-export function agentSteps(record: TeamSession, agent: WorkingAgent, deps: StepDeps): ShowcaseAgent {
+export function agentSteps(
+  record: TeamSession,
+  agent: WorkingAgent,
+  deps: StepDeps,
+): ShowcaseAgent {
   const { scrub, sha256 } = deps;
   const monitor = monitorOf(agent);
   const logged = loggedOf(record, agent);
   const transcripts = transcriptsOf(record, agent);
   const items: Item[] = transcripts.flatMap((t) =>
-    [...t.items].sort((a, b) => a.i - b.i).map((item) => ({ t, item, runKey: `${t.n}:${item.run}` })),
+    [...t.items]
+      .sort((a, b) => a.i - b.i)
+      .map((item) => ({ t, item, runKey: `${t.n}:${item.run}` })),
   );
   const byId =
     (record.calls ?? []).some((c) => c.call_id !== undefined) ||
@@ -160,14 +175,12 @@ export function agentSteps(record: TeamSession, agent: WorkingAgent, deps: StepD
 
   const callItems = items.flatMap((it, k) => (it.item.kind === 'call' ? [k] : []));
   const al = alignCalls(
-    logged.map(
-      (c): AlignLogged => ({
-        tool: c.tool,
-        ...(c.call_id !== undefined ? { call_id: c.call_id } : {}),
-        args: c.args,
-        ...(c.args_truncated ? { args_summary: true } : {}),
-      }),
-    ),
+    logged.map((c): AlignLogged => ({
+      tool: c.tool,
+      ...(c.call_id !== undefined ? { call_id: c.call_id } : {}),
+      args: c.args,
+      ...(c.args_truncated ? { args_summary: true } : {}),
+    })),
     callItems.map((k): AlignTranscriptCall => {
       const it = (items[k] as Item).item;
       return {
@@ -247,10 +260,7 @@ export function agentSteps(record: TeamSession, agent: WorkingAgent, deps: StepD
     turn === null ? null : (turns[turn - 1]?.seat ?? null);
   const contextFields = (
     ctx: TeamCallContext | undefined,
-  ): Pick<
-    ShowcaseAgentStep,
-    'context_known' | 'phase' | 'turn' | 'round' | 'own_turn'
-  > => {
+  ): Pick<ShowcaseAgentStep, 'context_known' | 'phase' | 'turn' | 'round' | 'own_turn'> => {
     if (!ctx) return { context_known: false, phase: null, turn: null, round: null, own_turn: null };
     const t = ctx.turn !== null && turns[ctx.turn - 1] ? ctx.turn : null;
     return {
@@ -401,7 +411,8 @@ export function agentSteps(record: TeamSession, agent: WorkingAgent, deps: StepD
     const known = ti.length === 0 || lj.length === 0;
     for (const k of ti) steps.push(itemStep(k, gi, known));
     for (const j of lj) steps.push(loggedStep(j, known));
-    if (gi < anchors.length) steps.push(loggedStep(matchOf.get(anchors[gi] as number) as number, true));
+    if (gi < anchors.length)
+      steps.push(loggedStep(matchOf.get(anchors[gi] as number) as number, true));
   }
   for (const k of unplaced) steps.push(itemStep(k, null, true));
   steps.forEach((s, i) => (s.i = i + 1));
@@ -428,7 +439,9 @@ export function agentSteps(record: TeamSession, agent: WorkingAgent, deps: StepD
         round: t.round,
         how: t.how,
         duration_s: typeof t.duration_s === 'number' ? t.duration_s : null,
-        calls: [...byTool.values()].sort((a, b) => (a.tool < b.tool ? -1 : a.tool > b.tool ? 1 : 0)),
+        calls: [...byTool.values()].sort((a, b) =>
+          a.tool < b.tool ? -1 : a.tool > b.tool ? 1 : 0,
+        ),
         messages: inTurn.filter((s) => s.kind === 'message').length,
         reasoning: inTurn.filter((s) => s.kind === 'reasoning').length,
       });
@@ -482,7 +495,10 @@ function applyCaps(steps: Step[]): ShowcaseAgent['caps'] {
     parts_dropped: 0,
   };
   const left: Record<'texts' | 'args' | 'results', number> = {
-    texts: STEP_ALLOWANCE.texts, args: STEP_ALLOWANCE.args, results: STEP_ALLOWANCE.results };
+    texts: STEP_ALLOWANCE.texts,
+    args: STEP_ALLOWANCE.args,
+    results: STEP_ALLOWANCE.results,
+  };
   const pending: { s: Step; part: Part; bytes: number }[] = [];
   let kept = 0;
   const allowanceOf = (p: Part): keyof typeof left =>
@@ -516,7 +532,7 @@ function applyCaps(steps: Step[]): ShowcaseAgent['caps'] {
       continue;
     }
     delete p.s[p.part];
-    const d = (p.s.dropped as Part[] | undefined) ?? [];
+    const d = p.s.dropped ?? [];
     p.s.dropped = [...d, p.part];
     caps.parts_dropped++;
   }

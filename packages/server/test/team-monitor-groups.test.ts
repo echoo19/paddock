@@ -10,7 +10,9 @@ import type { TeamSession } from '@gt3/shared';
 import { monitorReport } from '../src/team-report.js';
 import { readJson, repoRoot } from './helpers.js';
 
-const example = readJson<TeamSession>(join(repoRoot, 'schemas', 'examples', 'team-session.example.json'));
+const example = readJson<TeamSession>(
+  join(repoRoot, 'schemas', 'examples', 'team-session.example.json'),
+);
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const fullGroups = (r: TeamSession) =>
   monitorReport([r])

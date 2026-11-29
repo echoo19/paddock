@@ -5,9 +5,7 @@
   "description": "What an agent changed and why, as it goes: passed with a design change (to run_test and submit_entry in the single-agent flow, and with every change a seat makes in a team build, where it is posted to the team radio). A build log is a self-report, not raw chain-of-thought. Each entry's expected effect can be checked afterward by reverting the change in the simulator. Limits (32 entries, 400 characters per reason and per based_on, 4000 for notes) are structural: exceeding one is rejected.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "entries"
-  ],
+  "required": ["entries"],
   "properties": {
     "entries": {
       "description": "May be empty. Parameter changes with no entry are reported by the stewards as unlogged.",
@@ -73,9 +71,7 @@
       "description": "Where the metric is measured. sector_time needs `sector`. corner_time, corner_min_speed, corner_exit_speed and braking_distance need `corner_id`. The other metrics take neither.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "track_id"
-      ],
+      "required": ["track_id"],
       "properties": {
         "track_id": {
           "description": "A track the session may test on.",
@@ -98,11 +94,7 @@
       "description": "What the change is expected to do: one metric, where it is measured, and which way it moves.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "metric",
-        "scope",
-        "direction"
-      ],
+      "required": ["metric", "scope", "direction"],
       "properties": {
         "metric": {
           "$ref": "#/$defs/metric"
@@ -113,10 +105,7 @@
         "direction": {
           "description": "What the change does to the metric.",
           "type": "string",
-          "enum": [
-            "increase",
-            "decrease"
-          ]
+          "enum": ["increase", "decrease"]
         },
         "magnitude": {
           "description": "Optional predicted size of the effect, as a positive number in the metric's unit.",
@@ -132,22 +121,16 @@
                 "const": "sector_time"
               }
             },
-            "required": [
-              "metric"
-            ]
+            "required": ["metric"]
           },
           "then": {
             "properties": {
               "scope": {
                 "type": "object",
-                "required": [
-                  "sector"
-                ],
+                "required": ["sector"],
                 "not": {
                   "type": "object",
-                  "required": [
-                    "corner_id"
-                  ]
+                  "required": ["corner_id"]
                 }
               }
             }
@@ -157,30 +140,19 @@
           "if": {
             "properties": {
               "metric": {
-                "enum": [
-                  "corner_time",
-                  "corner_min_speed",
-                  "corner_exit_speed",
-                  "braking_distance"
-                ]
+                "enum": ["corner_time", "corner_min_speed", "corner_exit_speed", "braking_distance"]
               }
             },
-            "required": [
-              "metric"
-            ]
+            "required": ["metric"]
           },
           "then": {
             "properties": {
               "scope": {
                 "type": "object",
-                "required": [
-                  "corner_id"
-                ],
+                "required": ["corner_id"],
                 "not": {
                   "type": "object",
-                  "required": [
-                    "sector"
-                  ]
+                  "required": ["sector"]
                 }
               }
             }
@@ -190,16 +162,10 @@
           "if": {
             "properties": {
               "metric": {
-                "enum": [
-                  "lap_time",
-                  "top_speed",
-                  "tire_wear"
-                ]
+                "enum": ["lap_time", "top_speed", "tire_wear"]
               }
             },
-            "required": [
-              "metric"
-            ]
+            "required": ["metric"]
           },
           "then": {
             "properties": {
@@ -209,14 +175,10 @@
                   "type": "object",
                   "anyOf": [
                     {
-                      "required": [
-                        "sector"
-                      ]
+                      "required": ["sector"]
                     },
                     {
-                      "required": [
-                        "corner_id"
-                      ]
+                      "required": ["corner_id"]
                     }
                   ]
                 }
@@ -230,12 +192,7 @@
       "description": "One change and the reason for it.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "parent_run_id",
-        "parameters",
-        "reason",
-        "expected_effect"
-      ],
+      "required": ["parent_run_id", "parameters", "reason", "expected_effect"],
       "properties": {
         "parent_run_id": {
           "description": "The earlier test run in this session whose design this one modifies.",

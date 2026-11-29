@@ -15,10 +15,24 @@
         "additionalProperties": false,
         "required": ["field", "code", "message"],
         "properties": {
-          "field": { "description": "JSON pointer into the design, e.g. /powertrain/gear_ratios/2. Empty string for whole-design errors such as the budget cap.", "type": "string" },
+          "field": {
+            "description": "JSON pointer into the design, e.g. /powertrain/gear_ratios/2. Empty string for whole-design errors such as the budget cap.",
+            "type": "string"
+          },
           "code": {
             "type": "string",
-            "enum": ["missing", "wrong_type", "out_of_range", "not_allowed", "unknown_field", "gear_order", "over_budget", "under_min_mass", "wrong_ruleset", "sanity_limit"]
+            "enum": [
+              "missing",
+              "wrong_type",
+              "out_of_range",
+              "not_allowed",
+              "unknown_field",
+              "gear_order",
+              "over_budget",
+              "under_min_mass",
+              "wrong_ruleset",
+              "sanity_limit"
+            ]
           },
           "message": { "type": "string" }
         }
@@ -48,7 +62,10 @@
         }
       }
     },
-    "mass_kg": { "description": "Total car mass. Absent if it could not be computed.", "type": "number" },
+    "mass_kg": {
+      "description": "Total car mass. Absent if it could not be computed.",
+      "type": "number"
+    },
     "min_mass_kg": { "type": "number" },
     "derived": {
       "description": "Headline numbers computed from the design, to help agents reason.",

@@ -10,8 +10,12 @@ import { teamAgents, validateAs, type ShowcaseTeam, type TeamSession } from '@gt
 import { redactNearSeatCodes, redactNearSeatCodesIn, seatCodesIn, sha256Hex } from '../src/util.js';
 import { readJson, repoRoot } from './helpers.js';
 
-const example = readJson<TeamSession>(join(repoRoot, 'schemas', 'examples', 'team-session.example.json'));
-const doc = readJson<ShowcaseTeam>(join(repoRoot, 'schemas', 'examples', 'showcase-team.example.json'));
+const example = readJson<TeamSession>(
+  join(repoRoot, 'schemas', 'examples', 'team-session.example.json'),
+);
+const doc = readJson<ShowcaseTeam>(
+  join(repoRoot, 'schemas', 'examples', 'showcase-team.example.json'),
+);
 const deps = { scrub: redactNearSeatCodesIn, sha256: sha256Hex };
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 

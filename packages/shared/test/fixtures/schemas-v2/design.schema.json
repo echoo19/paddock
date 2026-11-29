@@ -15,7 +15,12 @@
     "chassis": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["wheelbase_m", "track_width_m", "weight_dist_front_pct", "roll_stiffness_front_pct"],
+      "required": [
+        "wheelbase_m",
+        "track_width_m",
+        "weight_dist_front_pct",
+        "roll_stiffness_front_pct"
+      ],
       "properties": {
         "wheelbase_m": {
           "description": "Distance between axles. Short rotates quickly, long is stable at speed.",

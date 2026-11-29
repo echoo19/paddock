@@ -274,9 +274,7 @@ describe('an agent without a transcript', () => {
     expect(pt.steps.every((s) => s.source === 'server' && s.placed && s.order_known)).toBe(true);
     const seqs = pt.steps.map((s) => s.seq as number);
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
-    expect(seqs).toEqual(
-      (A.calls ?? []).filter((c) => c.seat === 'powertrain').map((c) => c.seq),
-    );
+    expect(seqs).toEqual((A.calls ?? []).filter((c) => c.seat === 'powertrain').map((c) => c.seq));
   });
 });
 
@@ -336,15 +334,20 @@ describe('the caps', () => {
   it('spends the allowances in step order, then offers what they left in step order, whole parts only', () => {
     // Replayed independently over the output's true kept sizes.
     const left: Record<'args' | 'result' | 'text', number> = {
-      args: STEP_ALLOWANCE.args, result: STEP_ALLOWANCE.results, text: STEP_ALLOWANCE.texts };
+      args: STEP_ALLOWANCE.args,
+      result: STEP_ALLOWANCE.results,
+      text: STEP_ALLOWANCE.texts,
+    };
     const pending: { s: ShowcaseAgentStep; p: 'args' | 'result' | 'text'; b: number }[] = [];
     let spent = 0;
     const sizeOf = (s: ShowcaseAgentStep, p: 'args' | 'result' | 'text'): number | null => {
       if (p in s) return bytes(s[p]);
       if (!s.dropped?.includes(p)) return null;
       // A dropped part's size as it would have been kept.
-      if (p === 'text') return bytes((s.chars as number) > 4096 ? 'x'.repeat(4096) : 'x'.repeat(s.chars as number));
-      if (p === 'result') return (s.result_bytes as number) > 4096 ? null : (s.result_bytes as number);
+      if (p === 'text')
+        return bytes((s.chars as number) > 4096 ? 'x'.repeat(4096) : 'x'.repeat(s.chars as number));
+      if (p === 'result')
+        return (s.result_bytes as number) > 4096 ? null : (s.result_bytes as number);
       return s.args_bytes as number;
     };
     for (const s of aero.steps) {

@@ -6,8 +6,17 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "sim_version", "ruleset", "track_id", "seed", "laps", "contact", "grid",
-    "classification", "incidents", "replay_hash", "result_hash"
+    "sim_version",
+    "ruleset",
+    "track_id",
+    "seed",
+    "laps",
+    "contact",
+    "grid",
+    "classification",
+    "incidents",
+    "replay_hash",
+    "result_hash"
   ],
   "properties": {
     "sim_version": { "type": "string" },
@@ -15,7 +24,10 @@
     "track_id": { "type": "string" },
     "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
     "laps": { "type": "integer", "minimum": 1 },
-    "contact": { "description": "True if car-to-car contact was simulated. False means ghost cars.", "type": "boolean" },
+    "contact": {
+      "description": "True if car-to-car contact was simulated. False means ghost cars.",
+      "type": "boolean"
+    },
     "grid": {
       "description": "car_ids in starting order, pole first.",
       "type": "array",
@@ -30,16 +42,37 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["position", "car_id", "status", "grid_position", "laps_completed", "total_time_s", "top_speed_kph", "incident_count"],
+        "required": [
+          "position",
+          "car_id",
+          "status",
+          "grid_position",
+          "laps_completed",
+          "total_time_s",
+          "top_speed_kph",
+          "incident_count"
+        ],
         "properties": {
           "position": { "type": "integer", "minimum": 1 },
           "car_id": { "type": "string" },
           "status": { "type": "string", "enum": ["finished", "dnf"] },
           "grid_position": { "type": "integer", "minimum": 1 },
           "laps_completed": { "type": "integer", "minimum": 0 },
-          "total_time_s": { "description": "Race time for finishers, or the time of the last completed lap for others, plus penalty_s.", "type": "number", "minimum": 0 },
-          "penalty_s": { "description": "Track-limits and steward penalty time included in total_time_s. Absent means none.", "type": "number", "minimum": 0 },
-          "gap_s": { "description": "Time behind the winner. Absent for the winner and for cars not on the lead lap.", "type": "number", "minimum": 0 },
+          "total_time_s": {
+            "description": "Race time for finishers, or the time of the last completed lap for others, plus penalty_s.",
+            "type": "number",
+            "minimum": 0
+          },
+          "penalty_s": {
+            "description": "Track-limits and steward penalty time included in total_time_s. Absent means none.",
+            "type": "number",
+            "minimum": 0
+          },
+          "gap_s": {
+            "description": "Time behind the winner. Absent for the winner and for cars not on the lead lap.",
+            "type": "number",
+            "minimum": 0
+          },
           "best_lap_s": { "type": "number", "exclusiveMinimum": 0 },
           "top_speed_kph": { "type": "number", "minimum": 0 },
           "incident_count": { "type": "integer", "minimum": 0 },
@@ -59,6 +92,10 @@
     },
     "incidents": { "type": "array", "items": { "$ref": "telemetry.schema.json#/$defs/incident" } },
     "replay_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-    "result_hash": { "description": "SHA-256, hex, over the inputs and the classification. Used to check re-simulation.", "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    "result_hash": {
+      "description": "SHA-256, hex, over the inputs and the classification. Used to check re-simulation.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
   }
 }

@@ -6,8 +6,20 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "track_id", "name", "kind", "length_m", "width_m", "ds_m",
-    "centerline", "left_edge", "right_edge", "curvature", "sector_starts_m", "corners", "start", "bounds"
+    "track_id",
+    "name",
+    "kind",
+    "length_m",
+    "width_m",
+    "ds_m",
+    "centerline",
+    "left_edge",
+    "right_edge",
+    "curvature",
+    "sector_starts_m",
+    "corners",
+    "start",
+    "bounds"
   ],
   "properties": {
     "track_id": { "type": "string" },
@@ -15,7 +27,11 @@
     "kind": { "type": "string", "enum": ["tight", "fast", "mixed", "generated"] },
     "length_m": { "type": "number", "exclusiveMinimum": 0 },
     "width_m": { "type": "number", "exclusiveMinimum": 0 },
-    "ds_m": { "description": "Spacing between samples along the centerline. length_m is exactly ds_m times the number of samples.", "type": "number", "exclusiveMinimum": 0 },
+    "ds_m": {
+      "description": "Spacing between samples along the centerline. length_m is exactly ds_m times the number of samples.",
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
     "centerline": { "$ref": "#/$defs/polyline" },
     "left_edge": { "$ref": "#/$defs/polyline" },
     "right_edge": { "$ref": "#/$defs/polyline" },
@@ -26,7 +42,9 @@
     },
     "sector_starts_m": {
       "description": "Distance from the start line where each sector begins. First value is 0. Three sectors.",
-      "type": "array", "minItems": 3, "maxItems": 3,
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
       "items": { "type": "number", "minimum": 0 }
     },
     "corners": {
@@ -43,7 +61,11 @@
           "apex_m": { "type": "number", "minimum": 0 },
           "end_m": { "type": "number", "minimum": 0 },
           "min_radius_m": { "type": "number", "exclusiveMinimum": 0 },
-          "angle_deg": { "description": "Total heading change through the corner.", "type": "number", "minimum": 0 }
+          "angle_deg": {
+            "description": "Total heading change through the corner.",
+            "type": "number",
+            "minimum": 0
+          }
         }
       }
     },

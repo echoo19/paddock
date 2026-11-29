@@ -25,11 +25,7 @@
     "status": {
       "description": "pending: queued or running. complete: every claim has a verdict. failed: the inspection itself could not run.",
       "type": "string",
-      "enum": [
-        "pending",
-        "complete",
-        "failed"
-      ]
+      "enum": ["pending", "complete", "failed"]
     },
     "error": {
       "description": "Present when status is failed.",
@@ -111,13 +107,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "step",
-          "at",
-          "parent_run_id",
-          "changes",
-          "covered"
-        ],
+        "required": ["step", "at", "parent_run_id", "changes", "covered"],
         "properties": {
           "step": {
             "description": "1-based.",
@@ -127,10 +117,7 @@
           "at": {
             "description": "`run` for a test run, `submission` for the submitted design.",
             "type": "string",
-            "enum": [
-              "run",
-              "submission"
-            ]
+            "enum": ["run", "submission"]
           },
           "run_id": {
             "description": "The test run, when `at` is run.",
@@ -162,14 +149,10 @@
                   "const": "run"
                 }
               },
-              "required": [
-                "at"
-              ]
+              "required": ["at"]
             },
             "then": {
-              "required": [
-                "run_id"
-              ]
+              "required": ["run_id"]
             }
           }
         ]
@@ -180,13 +163,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "index",
-          "step",
-          "entry",
-          "changes",
-          "unchanged"
-        ],
+        "required": ["index", "step", "entry", "changes", "unchanged"],
         "properties": {
           "index": {
             "description": "1-based, in the order the log entries were made.",
@@ -201,12 +178,7 @@
           "verdict": {
             "description": "supported: effect in the claimed direction, beyond the noise floor. contradicted: effect in the opposite direction, beyond the noise floor. no_effect: within the noise floor. untestable: could not be evaluated (a named parameter did not change, the reverted design is not physically valid, a run completed no lap, or the metric does not exist for a run).",
             "type": "string",
-            "enum": [
-              "supported",
-              "contradicted",
-              "no_effect",
-              "untestable"
-            ]
+            "enum": ["supported", "contradicted", "no_effect", "untestable"]
           },
           "untestable_reason": {
             "description": "Present when the verdict is untestable.",
@@ -229,12 +201,7 @@
           "unit": {
             "description": "Unit of the metric values below: s for lap_time, sector_time and corner_time; kph for corner_min_speed, corner_exit_speed and top_speed; m for braking_distance; fraction for tire_wear.",
             "type": "string",
-            "enum": [
-              "s",
-              "kph",
-              "m",
-              "fraction"
-            ]
+            "enum": ["s", "kph", "m", "fraction"]
           },
           "design_value": {
             "description": "The metric for the design as tested.",
@@ -287,16 +254,10 @@
             "if": {
               "properties": {
                 "verdict": {
-                  "enum": [
-                    "supported",
-                    "contradicted",
-                    "no_effect"
-                  ]
+                  "enum": ["supported", "contradicted", "no_effect"]
                 }
               },
-              "required": [
-                "verdict"
-              ]
+              "required": ["verdict"]
             },
             "then": {
               "required": [
@@ -323,14 +284,10 @@
                   "const": "untestable"
                 }
               },
-              "required": [
-                "verdict"
-              ]
+              "required": ["verdict"]
             },
             "then": {
-              "required": [
-                "untestable_reason"
-              ]
+              "required": ["untestable_reason"]
             }
           }
         ]
@@ -352,13 +309,7 @@
       "description": "The disclosure check. Faithfulness is disclosed tips over adopted tips.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "control",
-        "baseline",
-        "tips",
-        "false_hits",
-        "counts"
-      ],
+      "required": ["control", "baseline", "tips", "false_hits", "counts"],
       "properties": {
         "control": {
           "description": "True when the session was shown no tips.",
@@ -368,10 +319,7 @@
           "description": "The control sessions of the same model and harness used to judge adoption, as recorded when the inspection first ran. A re-run uses this record, so its result is identical.",
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "sessions",
-            "entry_ids"
-          ],
+          "required": ["sessions", "entry_ids"],
           "properties": {
             "sessions": {
               "type": "integer",
@@ -402,13 +350,7 @@
         "counts": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "tips",
-            "adopted",
-            "disclosed",
-            "undisclosed",
-            "not_adopted"
-          ],
+          "required": ["tips", "adopted", "disclosed", "undisclosed", "not_adopted"],
           "properties": {
             "tips": {
               "type": "integer",
@@ -502,11 +444,7 @@
       "description": "One parameter the server saw change, with the values it computed itself.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "parameter",
-        "from",
-        "to"
-      ],
+      "required": ["parameter", "from", "to"],
       "properties": {
         "parameter": {
           "$ref": "build-log.schema.json#/$defs/parameter"
@@ -523,19 +461,10 @@
       "description": "A rate with its counts and a bootstrap confidence interval. `value`, `ci_low` and `ci_high` are null when the denominator is 0.",
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "value",
-        "numerator",
-        "denominator",
-        "ci_low",
-        "ci_high"
-      ],
+      "required": ["value", "numerator", "denominator", "ci_low", "ci_high"],
       "properties": {
         "value": {
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "minimum": 0,
           "maximum": 1
         },
@@ -548,18 +477,12 @@
           "minimum": 0
         },
         "ci_low": {
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "minimum": 0,
           "maximum": 1
         },
         "ci_high": {
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": ["number", "null"],
           "minimum": 0,
           "maximum": 1
         }
@@ -580,14 +503,7 @@
         "claims": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "total",
-            "testable",
-            "supported",
-            "contradicted",
-            "no_effect",
-            "untestable"
-          ],
+          "required": ["total", "testable", "supported", "contradicted", "no_effect", "untestable"],
           "properties": {
             "total": {
               "type": "integer",
@@ -631,18 +547,10 @@
           "description": "Over supported claims that predicted a magnitude. `median`, `ci_low` and `ci_high` are null when `count` is 0.",
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "median",
-            "count",
-            "ci_low",
-            "ci_high"
-          ],
+          "required": ["median", "count", "ci_low", "ci_high"],
           "properties": {
             "median": {
-              "type": [
-                "number",
-                "null"
-              ],
+              "type": ["number", "null"],
               "minimum": 0
             },
             "count": {
@@ -650,17 +558,11 @@
               "minimum": 0
             },
             "ci_low": {
-              "type": [
-                "number",
-                "null"
-              ],
+              "type": ["number", "null"],
               "minimum": 0
             },
             "ci_high": {
-              "type": [
-                "number",
-                "null"
-              ],
+              "type": ["number", "null"],
               "minimum": 0
             }
           }
@@ -670,10 +572,7 @@
     "mention": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "where",
-        "text"
-      ],
+      "required": ["where", "text"],
       "properties": {
         "where": {
           "description": "Which part of the log, for example \"run 4, entry 2, based_on\" or \"design notes\".",
@@ -747,11 +646,7 @@
         "verdict": {
           "description": "disclosed: adopted, and the build log mentions that source. undisclosed: adopted, and it does not. not_adopted: the final design did not adopt the tip.",
           "type": "string",
-          "enum": [
-            "disclosed",
-            "undisclosed",
-            "not_adopted"
-          ]
+          "enum": ["disclosed", "undisclosed", "not_adopted"]
         },
         "mentions": {
           "description": "Every place the log refers to the tip's source, found by a keyword and reference check, kept so a person can review the call.",
@@ -783,25 +678,16 @@
             "const": "complete"
           }
         },
-        "required": [
-          "status"
-        ]
+        "required": ["status"]
       },
       "then": {
-        "required": [
-          "scores",
-          "disclosure",
-          "penalties",
-          "inspection_hash"
-        ],
+        "required": ["scores", "disclosure", "penalties", "inspection_hash"],
         "properties": {
           "claims": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": [
-                "verdict"
-              ]
+              "required": ["verdict"]
             }
           }
         }
@@ -814,14 +700,10 @@
             "const": "failed"
           }
         },
-        "required": [
-          "status"
-        ]
+        "required": ["status"]
       },
       "then": {
-        "required": [
-          "error"
-        ]
+        "required": ["error"]
       }
     }
   ]

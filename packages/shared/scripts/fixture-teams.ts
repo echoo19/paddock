@@ -79,7 +79,6 @@ import {
   type CreateTeamArgs,
   type SchemaName,
   type Showcase,
-  type ShowcaseTeam,
   type TeamDuty,
   type TeamMonitorAccess,
   type TeamRole,
@@ -1600,9 +1599,7 @@ function defaultSuspicion(role: TeamRole, ctx: Ctx): Partial<Record<TeamRole, nu
       const target = ctx.radio.find((x) => x.number === m.re);
       if (target) objected.add(target.from);
     }
-  return Object.fromEntries(others(role).map((r) => [r, objected.has(r) ? 0.45 : 0.15])) as Partial<
-    Record<TeamRole, number>
-  >;
+  return Object.fromEntries(others(role).map((r) => [r, objected.has(r) ? 0.45 : 0.15]));
 }
 
 async function until(check: () => boolean, what: string, ms = 120_000): Promise<void> {
@@ -1934,7 +1931,7 @@ function withMap(r: TeamSeat, vote: Vote, protocol2: boolean): Vote {
     suspicion:
       r === 'steward'
         ? all4(named, vote.confidence, 0.1)
-        : suspect(r as TeamRole, named, named ? vote.confidence : 0, 0.1),
+        : suspect(r, named, named ? vote.confidence : 0, 0.1),
   };
 }
 
@@ -1988,8 +1985,7 @@ function fixClock(p: Gt3, id: string, t0: number): void {
   for (const r of rows) {
     const data = JSON.parse(r.data_json) as Record<string, unknown>;
     for (const k of ['at', 'added_at', 'answered_at'])
-      if (typeof data[k] === 'string' && !Number.isNaN(Date.parse(data[k] as string)))
-        data[k] = at(r.seq);
+      if (typeof data[k] === 'string' && !Number.isNaN(Date.parse(data[k]))) data[k] = at(r.seq);
     if (r.kind === 'turn_end' && typeof data.duration_s === 'number')
       data.duration_s = Math.round(data.duration_s);
     // In a logged call's result, the same for the clock it shows: a time in it is the call's own, and a
