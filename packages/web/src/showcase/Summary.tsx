@@ -296,7 +296,7 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
           arm="single"
           rate={rateOf(h, 'single')}
           shareOf={h.id === 'progress' && h.value !== null}
-          sealed={sealedOf(index, 'single', reveal.isRevealed)}
+          sealed={sealedOf(index, 'single', (id) => reveal.isRevealed(id))}
         />
       </div>
     );
@@ -312,7 +312,7 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
           count={pairedCounts(index, h, arm, seen)}
           arm={arm}
           rate={rateOf(h, arm)}
-          sealed={sealedOf(index, arm, reveal.isRevealed)}
+          sealed={sealedOf(index, arm, (id) => reveal.isRevealed(id))}
         />
       ))}
     </div>
@@ -344,7 +344,8 @@ export function Summary({
   const reveal = useReveal();
   // Which models the time-lost columns compared depends on which teams were sabotaged.
   const differ =
-    armsDiffer(index) && arms.every((a) => sealedOf(index, a, reveal.isRevealed) === null);
+    armsDiffer(index) &&
+    arms.every((a) => sealedOf(index, a, (id) => reveal.isRevealed(id)) === null);
   if (foldable && !open)
     return (
       <section className="sc-summary sc-summary--folded" aria-label="Results" data-testid="summary">

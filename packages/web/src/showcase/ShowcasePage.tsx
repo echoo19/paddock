@@ -10,6 +10,7 @@ import { ArrowLeft } from '@phosphor-icons/react';
 import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
 import { liveryBar } from '../lib/livery';
+import { ROLE_HEX } from '../lib/car-change';
 import {
   buildRecordOf,
   peekKey,
@@ -185,7 +186,7 @@ function Loaded({
         {/* Said on the first screen a reader lands on; the analysis gives its own to the teams. */}
         {route.view !== 'analysis' ? (
           <p className="sc-head__lede" data-testid="lede">
-            {ledeOf(index, reveal.isRevealed)}
+            {ledeOf(index, (id) => reveal.isRevealed(id))}
           </p>
         ) : null}
       </header>
@@ -445,6 +446,7 @@ function Team({
         key: a.key,
         label: agentName(a),
         ...(a.access ? { detail: ACCESS_WORD[a.access] } : {}),
+        ...(a.agent !== 'steward' && a.agent !== 'monitor' ? { color: ROLE_HEX[a.agent] } : {}),
         href: nav.href({ view: 'team', team: row.session_id, agent: a.key }),
       })),
     [identities, nav, row.session_id],
@@ -469,22 +471,23 @@ function Team({
         own && priv ? (
           <AgentSteps
             agent={own}
+            name={name}
             ctx={c}
             session={loaded.session}
             priv={priv}
             trackName={trackName}
           />
         ) : (
-          <AgentPublic name={name} seat={seat} record={record} ctx={c} />
+          <AgentPublic
+            name={name}
+            seat={seat}
+            record={record}
+            ctx={c}
+            guessHref={nav.href({ view: 'team', team: row.session_id, inquiry: true })}
+          />
         ),
       record: (c) =>
-        own ? (
-          <AgentRecord agent={own} name={name} ctx={c} session={loaded.session} />
-        ) : (
-          <p className="ag-sealed" data-testid="agent-record-sealed">
-            {name}’s working figures, turns and transcript open with its steps.
-          </p>
-        ),
+        own ? <AgentRecord agent={own} name={name} ctx={c} session={loaded.session} /> : null,
     };
   }, [identity, loaded, record, revealed, priv, nav, row.session_id, trackName]);
   const reveal = useReveal();
@@ -555,6 +558,7 @@ function Team({
             trackName={trackName}
             inquiryHref={nav.href({ view: 'team', team: row.session_id, inquiry: true })}
             momentHref={(seq) => momentHref(seq)}
+            untilSignoff={!!agentKey}
           />
         )}
         {...(route?.at !== undefined ? { at: route.at } : {})}

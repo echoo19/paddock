@@ -29,7 +29,10 @@ import {
 } from '../src/showcase/data';
 import {
   agentKeyOf,
-  currentStep,
+  itemAtBuild,
+  readingItems,
+  resultLine,
+  returnedLabel,
   kindLabel,
   parseAgentKey,
   stepMoment,
@@ -168,16 +171,46 @@ describe('the list of an agent’s steps', () => {
     }
   });
 
-  it('the build’s position picks the last step before its next event; a pick stands at its moment', () => {
-    const placed = aero.steps.filter((s) => stepMoment(s) !== null);
-    const third = placed[2]!;
-    const m = stepMoment(third)!;
-    const at = currentStep(aero.steps, Math.floor(m), m + 0.25, null);
-    expect(at).toBe(third.i);
-    // A pick of an earlier step at the same moment stands; one outside the build's moment does not.
-    const first = placed[0]!;
-    expect(currentStep(aero.steps, -Infinity, stepMoment(first)! + 0.1, first.i)).toBe(first.i);
-    expect(currentStep(aero.steps, m, m + 0.25, first.i)).toBe(third.i);
+  it('reads as stops: each placed step, a group of unknown order once, then each unplaced step', () => {
+    const items = readingItems(rows);
+    const group = items.filter((it) => it.kind === 'group');
+    expect(group).toHaveLength(1);
+    expect(group[0]!.steps.map((s) => s.i)).toEqual(
+      aero.steps.filter((s) => !s.order_known).map((s) => s.i),
+    );
+    const unplaced = items.filter((it) => it.kind === 'unplaced');
+    expect(unplaced.map((it) => it.steps[0]!.i)).toEqual(
+      aero.steps.filter((s) => !s.placed).map((s) => s.i),
+    );
+    for (const it of unplaced) expect(it.moment).toBeNull();
+    // Every step is in exactly one stop, in order.
+    expect(items.flatMap((it) => it.steps.map((s) => s.i))).toEqual(aero.steps.map((s) => s.i));
+    // The build at a moment: the last stop with a moment before its next event.
+    const third = items.filter((it) => it.moment !== null)[2]!;
+    expect(itemAtBuild(items, third.moment! + 0.25)).toBe(items.indexOf(third));
+    expect(itemAtBuild(items, -Infinity)).toBe(-1);
+  });
+
+  it('says where a call returned when its turn changed, and what a call did in words', () => {
+    const end = aero.steps.find(
+      (s) => s.tool === 'end_turn' && s.ok && s.returned && s.returned.turn !== s.turn,
+    )!;
+    const next = GAPPED.session.turns[end.returned!.turn! - 1]!;
+    expect(returnedLabel(end, GAPPED.session.turns)).toBe(
+      `Returned in ${next.seat === 'race_engineer' ? 'Race engineer' : next.seat[0]!.toUpperCase() + next.seat.slice(1)}’s turn, round ${next.round}`,
+    );
+    expect(resultLine(end)).toMatch(/^Turn ended; .+ next$/);
+    const change = aero.steps.find((s) => s.tool === 'change_design' && s.ok)!;
+    const r = change.result as {
+      change: number;
+      before: Record<string, number>;
+      after: Record<string, number>;
+    };
+    expect(resultLine(change)).toContain(`Change ${r.change}: `);
+    expect(resultLine(change)).toContain('→');
+    // Received and returned in the same turn: nothing to say.
+    const wait = aero.steps.find((s) => s.tool === 'post_radio' && s.ok)!;
+    expect(returnedLabel(wait, GAPPED.session.turns)).toBeNull();
   });
 
   it('calls a reasoning summary the provider’s, never thoughts', () => {
@@ -281,6 +314,73 @@ describe('the agent view keeps every agent’s record out of the page until the 
     );
     expect(within(screen.getByTestId('agent-unplaced')).getAllByTestId('agent-step')).toHaveLength(
       aero.steps.filter((s) => !s.placed).length,
+    );
+  });
+
+  it('Next walks every stop in order, a group once, then the unplaced holding the clock; Previous walks back', async () => {
+    const aero = GAPPED.agents!.find((a) => a.steps.some((s) => !s.order_known))!;
+    await open(GAPPED, agentKeyOf(aero));
+    act(() => {
+      fireEvent.click(screen.getByTestId('reveal-team'));
+    });
+    await screen.findAllByTestId('agent-step');
+    const items = readingItems(stepRows(aero.steps, GAPPED.session.turns));
+    const at = () => {
+      const el = document.querySelector('[data-testid="agent-steps"] [data-current="true"]');
+      return el?.getAttribute('data-item') ?? null;
+    };
+    // From the start of the build.
+    act(() => {
+      fireEvent.change(screen.getByTestId('build-scrubber'), { target: { value: '0' } });
+    });
+    const seen: string[] = [];
+    const first = at();
+    if (first) seen.push(first);
+    for (let k = 0; k < items.length + 2; k++) {
+      act(() => {
+        fireEvent.click(screen.getByTestId('agent-next'));
+      });
+      const now = at();
+      if (now && seen.at(-1) !== now) seen.push(now);
+    }
+    // Every stop once, in order, ending with the unplaced; nothing skipped, nothing stuck.
+    const keys = items.map((it) => it.key);
+    expect(seen).toEqual(keys.slice(keys.indexOf(seen[0]!)));
+    expect(seen.at(-1)).toBe(keys.at(-1));
+    expect(screen.getByTestId('agent-clock').textContent).toBe('No build time');
+    // The steps that share a playback time (a radio post, then a private message) are walked too.
+    const send = aero.steps.find((s) => s.tool === 'send_private')!;
+    expect(seen).toContain(`s${send.i}`);
+    expect(seen).toContain(`s${send.i - 1}`);
+    expect(seen).toContain(`s${send.i + 1}`);
+    // And back.
+    const back: string[] = [at()!];
+    for (let k = 0; k < items.length + 2; k++) {
+      act(() => {
+        fireEvent.click(screen.getByTestId('agent-prev'));
+      });
+      const now = at();
+      if (now && back.at(-1) !== now) back.push(now);
+    }
+    expect(back).toEqual([...keys].reverse());
+  });
+
+  it('a run of the harness after a restart is marked where it begins', async () => {
+    const aero = GAPPED.agents!.find((a) => (a.transcript?.runs ?? 0) > 1)!;
+    await open(GAPPED, agentKeyOf(aero));
+    act(() => {
+      fireEvent.click(screen.getByTestId('reveal-team'));
+    });
+    await screen.findAllByTestId('agent-step');
+    const runs = screen.getAllByTestId('agent-run').map((e) => e.textContent);
+    expect(runs).toContain('Run 2 of the harness begins');
+    // Each step says its run, and a recorded time where it has one.
+    const timed = aero.steps.find((s) => s.at)!;
+    const row = screen
+      .getAllByTestId('agent-step')
+      .find((e) => e.dataset.step === String(timed.i))!;
+    expect(within(row).getByTestId('agent-step-meta').textContent).toContain(
+      `${timed.at!.slice(11, 19)} UTC`,
     );
   });
 
@@ -517,7 +617,7 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
       }
       // All but one revealed: every figure that counts the last team still waits.
       const last = v3.index.teams[0]!;
-      const arm = last.stats!.revert_tool ? 'with' : 'without';
+      const arm = last.stats.revert_tool ? 'with' : 'without';
       for (const route of routes) {
         await page(
           route,
@@ -546,7 +646,7 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
           const a = arms === 1 ? 0 : arm === 'with' ? 1 : 0;
           const g = 1 + v3.index.report.by_model.findIndex((m) => m.model === last.model);
           for (const i of [a, g * arms + a])
-            expect(heads[i]!.getAttribute('data-open'), heads[i]!.textContent!).toBe('false');
+            expect(heads[i]!.getAttribute('data-open'), heads[i]!.textContent).toBe('false');
         }
         cleanup();
       }

@@ -84,6 +84,46 @@
   font-weight: var(--fw-medium);
 }
 
+/* Comparable counts and rates on one right edge. */
+.md-table th.md-num,
+.md-table td.md-num {
+  padding-right: var(--sp-6);
+  text-align: right;
+}
+
+.md-table td.md-num .md-sub {
+  text-align: right;
+}
+
+/* A model's rows under its name. */
+.md-group th {
+  padding-top: var(--sp-4);
+  border-bottom-color: var(--edge);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+
+.md-table--view tbody th[scope='row'] {
+  padding-left: var(--sp-3);
+  color: var(--ink);
+}
+
+.md-detail {
+  margin: 0 0 var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.md-cover {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
 .md-nowrap {
   white-space: nowrap;
 }

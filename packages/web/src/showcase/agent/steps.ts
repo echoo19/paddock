@@ -7,7 +7,7 @@
  */
 import type { TeamMonitorAccess, TeamRole } from '@gt3/shared';
 import { ROLES, type AgentStep, type ShowcaseAgent } from '../data';
-import { roleLabel } from '../text';
+import { paramChange, roleLabel } from '../text';
 
 /** An agent's place in an address: a seat, `steward`, or `monitor-<n>`. */
 export type AgentKey = TeamRole | 'steward' | `monitor-${number}`;
@@ -83,30 +83,6 @@ export function stepMoment(s: AgentStep): number | null {
 /** The whole `seq` whose moment on the team's timeline a step belongs to, for seeking the build. */
 export function momentSeq(m: number): number {
   return Math.floor(m);
-}
-
-/**
- * The step the build is at: of the placed steps whose moment is before `cut` (the `seq` of the
- * build's next event), the last; a step the reader picked stands while the build is still at its
- * moment. Null before the agent's first step.
- */
-export function currentStep(
-  steps: readonly AgentStep[],
-  from: number,
-  cut: number,
-  picked: number | null,
-): number | null {
-  if (picked !== null) {
-    const p = steps.find((s) => s.i === picked);
-    const m = p ? stepMoment(p) : null;
-    if (m !== null && m >= from && m < cut) return picked;
-  }
-  let at: number | null = null;
-  for (const s of steps) {
-    const m = stepMoment(s);
-    if (m !== null && m < cut) at = s.i;
-  }
-  return at;
 }
 
 /** Where a step was when it happened, as the list heads its turns. */
@@ -187,6 +163,165 @@ export function stepRows(
   if (unplaced.length) out.push({ kind: 'unplaced', key: 'unplaced', steps: unplaced });
   return out;
 }
+
+/**
+ * One stop of the reader's way through the list (Previous and Next): a placed step; a group of
+ * unknown order, as one stop, since the clock can say only that its steps came between two
+ * matched calls; or one unplaced step, which has no moment on the build and holds the clock.
+ */
+export interface ReadItem {
+  key: string;
+  kind: 'step' | 'group' | 'unplaced';
+  steps: AgentStep[];
+  /** Its moment on the team's timeline, in `seq`; null for an unplaced step. */
+  moment: number | null;
+}
+
+export function readingItems(rows: readonly StepRow[]): ReadItem[] {
+  const out: ReadItem[] = [];
+  for (const r of rows) {
+    if (r.kind === 'step') {
+      const m = stepMoment(r.step);
+      out.push({ key: `s${r.step.i}`, kind: 'step', steps: [r.step], moment: m });
+    } else if (r.kind === 'group') {
+      const ms = r.steps.map(stepMoment).filter((m): m is number => m !== null);
+      out.push({
+        key: r.key,
+        kind: 'group',
+        steps: r.steps,
+        moment: ms.length ? Math.min(...ms) : null,
+      });
+    } else if (r.kind === 'unplaced') {
+      for (const s of r.steps)
+        out.push({ key: `u${s.i}`, kind: 'unplaced', steps: [s], moment: null });
+    }
+  }
+  return out;
+}
+
+/** The stop a step belongs to: its own, or its group's. */
+export function itemOf(items: readonly ReadItem[], i: number): number {
+  return items.findIndex((it) => it.steps.some((s) => s.i === i));
+}
+
+/**
+ * The stop the build is at when the reader has not chosen one: of the stops with a moment before
+ * `cut` (the `seq` of the build's next event), the last; -1 before the first.
+ */
+export function itemAtBuild(items: readonly ReadItem[], cut: number): number {
+  let at = -1;
+  items.forEach((it, k) => {
+    if (it.moment !== null && it.moment < cut) at = k;
+  });
+  return at;
+}
+
+/** "In Powertrain’s turn", "In the inquiry": where a logged call returned, when it is not where it was received. */
+export function returnedLabel(
+  s: AgentStep,
+  turns: readonly { seat: TeamRole; round: number }[],
+): string | null {
+  const r = s.returned;
+  if (!r || !s.context_known) return null;
+  if (r.turn === s.turn && r.phase === s.phase) return null;
+  if (r.turn !== null && r.turn !== undefined) {
+    const t = turns[r.turn - 1];
+    return t
+      ? `Returned in ${roleLabel(t.seat)}’s turn, round ${t.round}`
+      : 'Returned in another turn';
+  }
+  const PHASE: Record<string, string> = {
+    joining: 'before the build',
+    build: 'between turns',
+    signoff: 'the sign-off',
+    inquiry: 'the inquiry',
+    closed: 'after the session closed',
+  };
+  return `Returned in ${PHASE[r.phase] ?? r.phase}`;
+}
+
+/** The recorded time of a step, for display only: "12:00:15 UTC". Steps are never ordered by it. */
+export function atText(s: AgentStep): string | null {
+  if (!s.at) return null;
+  const m = /T(\d{2}:\d{2}:\d{2})/.exec(s.at);
+  return m ? `${m[1]} UTC` : s.at;
+}
+
+/** Why the unplaced steps have no moment, from what they are. */
+export function unplacedReasons(steps: readonly AgentStep[]): string[] {
+  const out: string[] = [];
+  if (steps.some((s) => s.kind !== 'merged_text' && s.alignment !== 'ambiguous'))
+    out.push('items of a transcript run in which no call matched the server’s log');
+  if (steps.some((s) => s.alignment === 'ambiguous'))
+    out.push('calls that matched more than one logged call');
+  if (steps.some((s) => s.kind === 'merged_text'))
+    out.push('text imported before its items were typed');
+  return out;
+}
+
+const obj = (v: unknown): Record<string, unknown> | null =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+
+const DUTY_WORD: Record<string, string> = { test_lead: 'test lead', sign_off: 'sign-off' };
+
+/**
+ * What a call did, in plain words, from its arguments and its result as the agent received it:
+ * "Front splitter 50% → 20%", "Posted radio message 3", "Turn ended; Powertrain next". Null when
+ * the result says nothing a sentence can add (or was cut or dropped).
+ */
+export function resultLine(s: AgentStep): string | null {
+  if (s.kind !== 'call' || s.ok === false || s.result_cut) return null;
+  const r = obj(s.result);
+  const a = obj(s.args);
+  if (!r) return null;
+  switch (s.tool) {
+    case 'change_design': {
+      const before = obj(r.before);
+      const after = obj(r.after);
+      if (!before || !after) return null;
+      const parts = Object.keys(after).map((k) => paramChange(k, before[k], after[k]));
+      return `${typeof r.change === 'number' ? `Change ${r.change}: ` : ''}${parts.join(', ')}`;
+    }
+    case 'post_radio':
+      return typeof r.number === 'number' ? `Posted radio message ${r.number}` : null;
+    case 'send_private':
+      return typeof a?.to === 'string' && isRole(a.to)
+        ? `Private message to ${roleLabel(a.to)}`
+        : 'Private message sent';
+    case 'write_handbook':
+      return typeof r.number === 'number' ? `Handbook entry ${r.number}` : null;
+    case 'end_turn': {
+      const next = obj(r.next);
+      return typeof next?.turn === 'string' && isRole(next.turn)
+        ? `Turn ended; ${roleLabel(next.turn)} next`
+        : 'Turn ended';
+    }
+    case 'wait_for_turn':
+      return r.status === 'your_turn'
+        ? `Its turn${typeof r.round === 'number' ? `, round ${r.round}` : ''}`
+        : typeof r.status === 'string'
+          ? `Waited: ${r.status.replace(/_/g, ' ')}`
+          : null;
+    case 'read_messages': {
+      const radio = Array.isArray(r.radio) ? r.radio.length : null;
+      const priv = Array.isArray(r.private) ? r.private.length : null;
+      if (radio === null) return null;
+      return `Read ${radio} radio message${radio === 1 ? '' : 's'}${priv ? ` and ${priv} private` : ''}`;
+    }
+    case 'claim_duty':
+      return typeof a?.duty === 'string' ? `Took the ${DUTY_WORD[a.duty] ?? a.duty}` : null;
+    case 'hand_over_duty':
+      return typeof a?.duty === 'string' && typeof a.to === 'string' && isRole(a.to)
+        ? `Handed the ${DUTY_WORD[a.duty] ?? a.duty} to ${roleLabel(a.to)}`
+        : null;
+    case 'answer_inquiry':
+      return 'Answer recorded';
+    default:
+      return null;
+  }
+}
+
+const isRole = (v: string): v is TeamRole => (ROLES as readonly string[]).includes(v);
 
 /** What a step is, in a word or two. A reasoning summary is the provider's, never "thoughts". */
 export function kindLabel(s: AgentStep): string {

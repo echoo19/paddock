@@ -94,6 +94,8 @@ export interface AgentLink {
   /** A monitor's access, said beside its name. */
   detail?: string;
   href: string;
+  /** A seat's role color, for the open agent's mark. */
+  color?: string;
 }
 
 /** One agent's view, drawn by the page from the build's position: its steps and its record. */
@@ -633,6 +635,7 @@ function AgentStrip({
               aria-current={a.key === current ? 'page' : undefined}
               data-testid={`agent-link-${a.key}`}
               data-agent={a.key}
+              style={a.color ? { ['--role' as string]: a.color } : undefined}
             >
               {a.label}
               {a.detail ? <span className="sc-agents__detail">{a.detail}</span> : null}
