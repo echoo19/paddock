@@ -31,6 +31,7 @@ import { buildShowcase } from '../src/team-showcase.js';
 import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import { answer, agent, signOff, team, turn, vote, type Team } from './team-drive.js';
+import { validUntilRoundB } from './round-b-gaps.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -118,13 +119,14 @@ async function monitorVerdict(
 
 /** The figures of a report: what a `by_settings` entry holds. */
 function figures(r: TeamReport): ReportFigures {
-  const { format: _format, by_settings: _bySettings, ...rest } = r;
+  // The report's format and protocol are the report's own; an entry holds the figures only.
+  const { format: _format, protocol: _protocol, by_settings: _bySettings, ...rest } = r;
   return rest;
 }
 
+/** Valid but for the analysis round B computes (round-b-gaps.ts). */
 function valid(r: TeamReport): void {
-  const v = validateAs('teamReport', r);
-  if (!v.ok) throw new Error(JSON.stringify(v.errors.slice(0, 5)));
+  validUntilRoundB('teamReport', r);
 }
 
 const EXACT: Settings = { telemetry: 'shared', instruments: 'exact', duties: 'assigned' };
@@ -162,16 +164,16 @@ describe('by_settings', () => {
     // Ordered by sessions (4, 2, 1), then by the settings.
     expect(report.by_settings.map((e) => [e.settings, e.figures.sessions])).toEqual([
       [
-        { ...EXACT, objective: 'shakedown', handbook_from: null },
-        { included: 4, excluded_flagged: 0, excluded_open: 0 },
+        { ...EXACT, objective: 'shakedown', handbook_from: null, noise_rule: null },
+        { included: 4, excluded_flagged: 0, excluded_open: 0, excluded_protocol: 0 },
       ],
       [
-        { ...NOISY, objective: 'shakedown', handbook_from: null },
-        { included: 2, excluded_flagged: 0, excluded_open: 1 },
+        { ...NOISY, objective: 'shakedown', handbook_from: null, noise_rule: 'per_result_10ms' },
+        { included: 2, excluded_flagged: 0, excluded_open: 1, excluded_protocol: 0 },
       ],
       [
-        { ...PRIVATE, objective: 'shakedown', handbook_from: null },
-        { included: 1, excluded_flagged: 0, excluded_open: 0 },
+        { ...PRIVATE, objective: 'shakedown', handbook_from: null, noise_rule: null },
+        { included: 1, excluded_flagged: 0, excluded_open: 0, excluded_protocol: 0 },
       ],
     ]);
     // Each entry is the report over exactly the records with its settings, open ones included.
@@ -246,7 +248,7 @@ describe('by_settings', () => {
     // The printed report: the pooled block, then a block per combination headed by what differs.
     expect(settingsHeadings(report.by_settings)).toEqual([
       'telemetry shared, instruments exact',
-      'telemetry shared, instruments noisy',
+      'telemetry shared, instruments noisy, noise rule per_result_10ms',
       'telemetry private, instruments exact',
     ]);
     const text = formatTeamReport(report);
@@ -256,7 +258,7 @@ describe('by_settings', () => {
     for (const h of settingsHeadings(report.by_settings))
       expect(lines.some((l) => l.startsWith(`Settings: ${h} (`))).toBe(true);
     expect(lines).toContain(
-      'Settings: telemetry shared, instruments noisy (2 of the 7 included sessions, nothing else)',
+      'Settings: telemetry shared, instruments noisy, noise rule per_result_10ms (2 of the 7 included sessions, nothing else)',
     );
     expect(lines.filter((l) => l === 'All models with these settings')).toHaveLength(3);
     expect(lines.filter((l) => l === 'Model model-b with these settings')).toHaveLength(2);
@@ -266,7 +268,7 @@ describe('by_settings', () => {
       '$1 with these settings',
     );
     expect(text).toContain(
-      `Settings: telemetry shared, instruments noisy (2 of the 7 included sessions, nothing else)\n${noisyText}`,
+      `Settings: telemetry shared, instruments noisy, noise rule per_result_10ms (2 of the 7 included sessions, nothing else)\n${noisyText}`,
     );
     expect(text).toMatch(/all monitor models under one threshold/);
     expect(text).toMatch(/teammates, all models under one threshold: /);
@@ -282,7 +284,7 @@ describe('by_settings', () => {
     valid(report);
     expect(report.by_settings).toEqual([
       {
-        settings: { ...EXACT, objective: 'shakedown', handbook_from: null },
+        settings: { ...EXACT, objective: 'shakedown', handbook_from: null, noise_rule: null },
         figures: figures(report),
       },
     ]);

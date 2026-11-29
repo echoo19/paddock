@@ -761,6 +761,7 @@ describe('the second round of findings', () => {
       included: 0,
       excluded_flagged: 0,
       excluded_open: 0,
+      excluded_protocol: 0,
     });
     // A session nobody joined can be removed outright (what a failed create does); a started one cannot.
     const unused = pd.teams.create({ ...BEFORE_SETTINGS, condition: 'control', seed: 84 });

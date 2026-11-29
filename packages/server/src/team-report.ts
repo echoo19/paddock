@@ -698,6 +698,8 @@ function fmtMean(v: number | null, n: number): string {
 /** How a setting reads in a heading of the text report. */
 function settingText(k: keyof ReportSettings, v: ReportSettings[keyof ReportSettings]): string {
   if (k === 'handbook_from') return v === null ? 'no handbook' : `handbook from ${v}`;
+  // The noise rule is null under exact instruments, where it changes nothing: the heading says nothing then.
+  if (k === 'noise_rule') return v === null ? '' : `noise rule ${v}`;
   return `${k} ${v}`;
 }
 
@@ -710,7 +712,12 @@ export function settingsHeadings(entries: ReportSettingsEntry[]): string[] {
     (k) => new Set(entries.map((e) => e.settings[k])).size > 1,
   );
   const keys = differ.length ? differ : REPORT_SETTING_KEYS;
-  return entries.map((e) => keys.map((k) => settingText(k, e.settings[k])).join(', '));
+  return entries.map((e) =>
+    keys
+      .map((k) => settingText(k, e.settings[k]))
+      .filter((t) => t !== '')
+      .join(', '),
+  );
 }
 
 /**
