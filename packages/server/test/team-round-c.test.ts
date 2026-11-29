@@ -47,7 +47,6 @@ import {
   BEFORE_SETTINGS,
 } from './team-drive.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
-import { validUntilRoundB } from './round-b-gaps.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 

@@ -589,7 +589,7 @@ export function teamReport(
       b.figures.sessions.included - a.figures.sessions.included ||
       compareSettings(a.settings, b.settings),
   );
-  return { format: 'gt3-team-report-3', protocol, ...top, by_settings: bySettings } as TeamReport;
+  return { format: 'gt3-team-report-3', protocol, ...top, by_settings: bySettings };
 }
 
 /**

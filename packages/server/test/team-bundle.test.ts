@@ -10,7 +10,6 @@ import {
   TEAM_TOOL_NAMES,
   UNAVAILABLE_TOOLS_NOTE,
   teamStats,
-  validateAs,
   type Showcase,
   type TeamRole,
   type TeamSession,

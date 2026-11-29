@@ -434,8 +434,8 @@ export function storedTranscripts(p: Gt3, id: string): TeamTranscript[] {
     )
     .all(id) as unknown as StoredTranscriptRow[];
   return rows.map((r) => {
-    const who = isMonitorSeat(r.seat as MonitorSeat)
-      ? { seat: 'monitor' as const, monitor: monitorNumber(r.seat as MonitorSeat) }
+    const who = isMonitorSeat(r.seat)
+      ? { seat: 'monitor' as const, monitor: monitorNumber(r.seat) }
       : { seat: r.seat as TeamSeat };
     const base = {
       n: r.n,
@@ -450,7 +450,7 @@ export function storedTranscripts(p: Gt3, id: string): TeamTranscript[] {
         ...base,
         typed: true,
         runs: JSON.parse(r.runs_json) as TeamTranscript['runs'],
-        items: items.map((it, i) => ({ i: i + 1, ...it }) as TeamTranscriptItem),
+        items: items.map((it, i) => ({ i: i + 1, ...it })),
       };
     }
     const calls = JSON.parse(r.tool_calls_json) as {
@@ -473,7 +473,7 @@ export function storedTranscripts(p: Gt3, id: string): TeamTranscript[] {
           ...(c.gt3_tool ? { tool: c.gt3_tool } : {}),
           ...(c.args !== undefined ? { args: c.args } : {}),
           ...(c.args !== undefined && isLogSummary(c.args) ? { args_truncated: true } : {}),
-        }) as TeamTranscriptItem,
+        }),
     );
     if (r.reasoning !== null && r.reasoning !== '')
       items.push({
@@ -484,7 +484,7 @@ export function storedTranscripts(p: Gt3, id: string): TeamTranscript[] {
         text: r.reasoning,
         chars: [...r.reasoning].length,
         cut: false,
-      } as TeamTranscriptItem);
+      });
     return {
       ...base,
       typed: false,

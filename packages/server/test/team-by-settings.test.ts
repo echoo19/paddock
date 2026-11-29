@@ -8,7 +8,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   TEAM_ROLES,
-  validateAs,
   type CreateTeamArgs,
   type TeamReport,
   type TeamRole,
