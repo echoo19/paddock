@@ -131,9 +131,7 @@ describe('GET /api/operator/team-analytics', () => {
       excluded_protocol: 0,
     });
     // Each row's analysis is over the sessions the report counts: here every row's.
-    const counted = body.teams.map((row) =>
-      teamSessionRecord(pd, row.session_id, { calls: false, transcripts: false }),
-    );
+    const counted = body.teams.map((row) => teamSessionRecord(pd, row.session_id));
     for (const [i, row] of body.teams.entries()) {
       const record = counted[i] as TeamSession;
       expect(row).toMatchObject({

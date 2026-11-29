@@ -76,7 +76,8 @@ export async function teamAnalytics(
         reason: `its decision costs could not be computed: ${err instanceof Error ? err.message : String(err)}`,
       });
     }
-    const record = teamSessionRecord(p, s.session_id, { calls: false, transcripts: false });
+    // With its calls and transcripts: the working figures and observed models of its analysis read them.
+    const record = teamSessionRecord(p, s.session_id);
     records.push(record);
     if (record.audit?.flagged && !opts.includeFlagged) {
       leftOut.push({

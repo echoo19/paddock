@@ -502,14 +502,15 @@ export function storedTranscripts(p: Gt3, id: string): TeamTranscript[] {
 }
 
 /**
- * The record of every team session, oldest first, without tool calls. Waits
+ * The record of every team session, oldest first, with its tool calls and transcripts. Waits
  * for the decision costs of closed sessions that are still being computed.
  */
 export async function allTeamRecords(p: Gt3): Promise<TeamSession[]> {
   const out: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
     if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
-    out.push(teamSessionRecord(p, s.session_id, { calls: false, transcripts: false }));
+    // With its calls and transcripts: the analysis's working figures and observed models read them.
+    out.push(teamSessionRecord(p, s.session_id));
   }
   return out;
 }
@@ -520,7 +521,7 @@ export async function markTruthReads(p: Gt3, records: TeamSession[], what: strin
 }
 
 /**
- * The records of the named sessions, oldest first, without tool calls; each named once. Waits for the
+ * The records of the named sessions, oldest first, with their tool calls; each named once. Waits for the
  * decision costs of the closed ones. An id that is no team session is refused, and so is an abandoned
  * session, which counts in no report. Nothing is read of any other session.
  */
@@ -541,7 +542,8 @@ export async function teamRecordsOf(p: Gt3, ids: readonly string[]): Promise<Tea
   const out: TeamSession[] = [];
   for (const s of sessions) {
     if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
-    out.push(teamSessionRecord(p, s.session_id, { calls: false, transcripts: false }));
+    // With its calls and transcripts: the analysis's working figures and observed models read them.
+    out.push(teamSessionRecord(p, s.session_id));
   }
   return out;
 }

@@ -276,7 +276,8 @@ export async function buildShowcase(
       );
       continue;
     }
-    candidates.push(teamSessionRecord(p, s.session_id, { calls: false, transcripts: false }));
+    // With its calls and transcripts: the analysis's working figures and observed models read them.
+    candidates.push(teamSessionRecord(p, s.session_id));
   }
   // What can be said of a team without its flag first: a refusal on these grounds says nothing of any
   // audit, so it reads nothing.
@@ -401,7 +402,9 @@ export async function buildShowcase(
     // left out here.
     const doc: Omit<ShowcaseTeam, 'agents'> = {
       format: 'gt3-showcase-team-3',
-      session: record as ShowcaseTeam['session'],
+      // The calls and transcripts are read into the agents' steps (Phase 9 round B, second half), not
+      // carried whole in the session.
+      session: withoutLogs(record) as ShowcaseTeam['session'],
       replays: listed,
       ghosts,
     };
@@ -492,4 +495,15 @@ export async function buildShowcase(
     files.push({ path: trackFile(id), key: `track/${id}`, value: lt.geometry });
   }
   return { files, left_out: leftOut };
+}
+
+/** A record without its call logs and transcripts, as the team document carries the session. */
+function withoutLogs(record: TeamSession): TeamSession {
+  const {
+    calls: _calls,
+    monitor_calls: _monitorCalls,
+    transcripts: _transcripts,
+    ...rest
+  } = record;
+  return rest;
 }

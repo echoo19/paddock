@@ -156,7 +156,7 @@ describe('by_settings', () => {
 
     const ids = [e1, e2, e3, e4, n1, n2, open1, p1].map((t) => t.id);
     for (const id of ids) if (id !== open1.id) await pd.teamCosts.get(id);
-    const records: TeamSession[] = ids.map((id) => teamSessionRecord(pd, id, { calls: false }));
+    const records: TeamSession[] = ids.map((id) => teamSessionRecord(pd, id));
     const report = teamReport(records);
     valid(report);
 

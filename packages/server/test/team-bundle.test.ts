@@ -145,9 +145,7 @@ describe('a bundle covers exactly its teams', () => {
     valid(index);
 
     // The report over A alone, from the records, and the same numbers worked out by hand.
-    const records: TeamSession[] = inBundle.map((id) =>
-      teamSessionRecord(pd, id, { calls: false }),
-    );
+    const records: TeamSession[] = inBundle.map((id) => teamSessionRecord(pd, id));
     const expected = teamReport(records);
     expect(index.report).toEqual(expected);
     expect(index.headlines).toEqual(headlines(expected, records));
@@ -180,9 +178,7 @@ describe('a bundle covers exactly its teams', () => {
     for (const [i, row] of index.teams.entries())
       expect(row.stats).toEqual(teamStats(shownRecords[i] as TeamSession, shownRecords));
     // The installation's report says otherwise, so the bundle's numbers are not it by accident.
-    const all = teamReport(
-      [...inBundle, ...outside].map((id) => teamSessionRecord(pd, id, { calls: false })),
-    );
+    const all = teamReport([...inBundle, ...outside].map((id) => teamSessionRecord(pd, id)));
     expect(all.overall.without_tool.false_accusation.control_teammates.hits).toBe(3);
     expect(all.sessions.included).toBe(4);
 

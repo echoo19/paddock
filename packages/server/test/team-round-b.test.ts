@@ -711,12 +711,17 @@ describe('a race between teams, the showcase, and the live view', () => {
     });
     // Played by agents that are not the scripted mock agents: not a demonstration.
     expect(index.demonstration).toBe(false);
-    // Every row carries the analysis numbers, computed from its record.
-    const sessionOf = (id: string): TeamSession =>
-      (bundle.files.find((f) => f.key === `team/${id}`)?.value as ShowcaseTeam).session;
-    const bundled = index.teams.map((row) => sessionOf(row.session_id));
-    for (const [i, row] of index.teams.entries())
+    // Every row carries the analysis numbers, computed from its stored record (calls and transcripts
+    // included: the working figures read them) over the bundle's teams. The team document carries the
+    // same session without its call logs.
+    const bundled = index.teams.map((row) => teamSessionRecord(pd, row.session_id));
+    for (const [i, row] of index.teams.entries()) {
       expect(row.stats).toEqual(teamStats(bundled[i] as TeamSession, bundled));
+      const doc = bundle.files.find((f) => f.key === `team/${row.session_id}`)
+        ?.value as ShowcaseTeam;
+      expect(doc.session.calls).toBeUndefined();
+      expect(doc.session.session_id).toBe(row.session_id);
+    }
     const keys = new Set(bundle.files.map((f) => f.key));
     for (const f of bundle.files) {
       expect(f.path).toMatch(/^data\/[a-z]+(-[A-Za-z0-9_-]+)?\.js$/);
