@@ -272,12 +272,12 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   // The fixture bundle is a scripted demonstration, and says so beside its title.
   await expect(page.getByTestId('demonstration')).toContainText('Scripted demonstration.');
   await expect(page.getByTestId('demonstration')).toContainText('written by hand');
-  // The headlines count the teams' conditions: hidden until every team they count is revealed.
-  await expect(
-    page
-      .locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-count"]')
-      .first(),
-  ).toContainText(/^Opens with its \d+ teams?, 0 revealed$/);
+  // The headlines count the teams' conditions: until their teams are revealed, the strip is its
+  // labels and one line.
+  await expect(page.getByTestId('summary-sealed')).toHaveText(
+    new RegExp(`^The five headline figures open as you reveal teams, 0 of ${n} teams revealed$`),
+  );
+  await expect(page.getByTestId('headline-count')).toHaveCount(0);
   await expect(page.getByTestId('headline-figure')).toHaveCount(0);
   await shot(page, 'hero-1440x900');
   await shot(page, 'hero-1440x900-full', true);
@@ -510,11 +510,16 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(await noSideways()).toBe(true);
   await firstScreen(page);
-  // The first headline is read first, whole; the other four open under it, stacked, and nothing
-  // scrolls sideways (review 28: the strip no longer scrolls or cuts a headline mid-word).
+  // Before any reveal the strip is its labels and one line, read whole on the first screen.
+  await expect(page.getByTestId('summary-sealed')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('summary-more')).toHaveCount(0);
+  // Revealed, the first headline is read first, whole; the other four open under it, stacked, and
+  // nothing scrolls sideways (review 28: the strip no longer scrolls or cuts a headline mid-word).
+  await page.getByTestId('reveal-all').check();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await expect(
-    page.locator('[data-testid="headline"][data-id="progress"] [data-testid="headline-single"]'),
-  ).toBeInViewport({ ratio: 1 });
+    page.locator('[data-testid="headline"][data-id="progress"] [data-testid="headline-of"]'),
+  ).toBeVisible();
   // What the headlines pool is said with them: folded with the four on a phone.
   await expect(page.getByTestId('headline-pooled')).toHaveCount(0);
   await page.getByTestId('summary-more').click();
@@ -532,9 +537,6 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     );
   expect(order[0]![0]).toBe('progress');
   for (let i = 1; i < order.length; i++) expect(order[i]![1]).toBeGreaterThan(order[i - 1]![1]);
-  // Before every team is revealed the headlines are hidden; once they are, the figures read whole.
-  await expect(page.getByTestId('headline-figure')).toHaveCount(0);
-  await page.getByTestId('reveal-all').check();
   await page.locator('[data-testid="headline"][data-id="time_lost"]').scrollIntoViewIfNeeded();
   // That the two time-lost figures come from different models is said whole beside them.
   await expect(

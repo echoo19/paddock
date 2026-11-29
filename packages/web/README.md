@@ -228,7 +228,7 @@ The agent view: `agent-strip` with `agent-link-<key>`; before the reveal `agent-
 `models-choose`, `models-unavailable` with `models-browse`, the blocks `models-<view|noticed|detectives|tactics|stealth|calibration|access|duties|mixed>`,
 `model-view` with its `model-group` heads and `model-row` (`data-key`) with `model-noticed`, `model-observed` and, open, `model-tactics`, `models-moved`, `models-evidence`,
 `detective-{record,cost}`, `tactics-table`, `stealth-coverage`, `stealth-chart`, `stealth-table` with
-`stealth-damage-waiting`, `calibration-table`, `access-table`, `duties-table` and `mixed-table`. A headline waiting for its teams carries `headline-sealed` (its figure `data-sealed`). Command rows carry `data-row-id` (`item:message:5`,
+`stealth-damage-waiting`, `calibration-table`, `access-table`, `duties-table` and `mixed-table`. A headline figure waiting for its teams is an empty place with `data-sealed`, and the strip says so once in `summary-sealed`. Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
 
 Keyboard on race stages, builds and the analysis: keys come from one registry

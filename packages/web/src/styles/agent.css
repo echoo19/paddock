@@ -927,14 +927,42 @@
   text-decoration-color: var(--role);
 }
 
-/* A headline waiting for its teams: a quiet word on the line its figure will take. */
-.sc-fig__hidden {
-  color: var(--ink-3);
-  font-size: var(--fs-heading);
-  font-weight: var(--fw-medium);
-  letter-spacing: 0;
+/* A headline figure waiting for its teams: an empty place in its column. With every figure
+   waiting the strip is its five labels in a row, and the one line under it. */
+.sc-fig--sealed {
+  min-height: 0;
 }
 
-.sc-fig--with .sc-fig__hidden {
-  font-size: var(--fs-title);
+.sc-summary__strip[data-sealed='true'] .sc-headline {
+  padding-bottom: var(--sp-2);
+}
+
+.sc-summary__sealed {
+  margin: 0;
+  padding: var(--sp-2) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+/* On a phone the waiting strip's labels run as one wrapped line, so the race keeps the first screen. */
+@media (max-width: 760px) {
+  .sc-summary__strip[data-sealed='true'] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-4);
+    padding: var(--sp-2) 0;
+  }
+
+  .sc-summary__strip[data-sealed='true'] .sc-headline {
+    padding: 0;
+    border: 0;
+  }
+
+  .sc-summary__strip[data-sealed='true'] .sc-headline__label {
+    margin: 0;
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
 }

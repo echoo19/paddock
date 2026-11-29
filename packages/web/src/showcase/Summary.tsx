@@ -175,31 +175,16 @@ function Figure({
 }) {
   const parts = rate ? null : headlineParts(id, value);
   const absent = rate ? rate.of === 0 || rate.rate === null : parts === null;
+  // A figure waiting for its teams is an empty place in its column; the strip says once, in one
+  // line under it, that the figures open as teams are revealed (DESIGN.md section 15.2).
   if (sealed)
     return (
       <div
-        className={`sc-fig sc-fig--${arm === 'single' ? 'without' : arm}`}
+        className={`sc-fig sc-fig--sealed sc-fig--${arm === 'single' ? 'without' : arm}`}
         data-testid={`headline-${arm}`}
         data-sealed="true"
-      >
-        {/* The figure's own line, so its row keeps the height the figure will take. */}
-        <span className="sc-fig__value" data-testid="headline-sealed">
-          <span className="sc-fig__hidden">Hidden</span>
-          <span className="sc-fig__of" aria-hidden="true">
-            {' '}
-          </span>
-        </span>
-        <span className={`sc-fig__arm${arm === 'single' ? ' sc-fig__arm--scope' : ''}`}>
-          {arm === 'single'
-            ? id === 'progress'
-              ? 'Every team'
-              : SINGLE_OF[id as Single['id']]
-            : sub}
-        </span>
-        <span className="sc-fig__count" data-testid="headline-count">
-          Opens with its {plural(sealed.teams, 'team')}, {sealed.revealed} revealed
-        </span>
-      </div>
+        aria-hidden="true"
+      />
     );
   return (
     <div
@@ -346,6 +331,18 @@ export function Summary({
   const partial = !collapsible && phone && !open;
   const pooled = pooledNote(index);
   const reveal = useReveal();
+  const revealedTeams = index.teams.filter((t) => reveal.isRevealed(t.session_id)).length;
+  // Every figure of every headline still waits: the strip is its labels and one line.
+  const allSealed = index.headlines.every((h) =>
+    (isSingle(h) ? (['single'] as const) : arms).every(
+      (a) => sealedOf(index, a, (id) => reveal.isRevealed(id)) !== null,
+    ),
+  );
+  const anySealed = index.headlines.some((h) =>
+    (isSingle(h) ? (['single'] as const) : arms).some(
+      (a) => sealedOf(index, a, (id) => reveal.isRevealed(id)) !== null,
+    ),
+  );
   // Which models the time-lost columns compared depends on which teams were sabotaged.
   const differ =
     armsDiffer(index) &&
@@ -379,9 +376,13 @@ export function Summary({
           <CaretDown aria-hidden="true" className="sc-summary__caret--open" />
         </button>
       ) : null}
-      <div className="sc-summary__strip" data-arms={arms.length === 1 ? 'one' : undefined}>
+      <div
+        className="sc-summary__strip"
+        data-arms={arms.length === 1 ? 'one' : undefined}
+        data-sealed={allSealed ? 'true' : undefined}
+      >
         {/* On a phone the strip is a table: the two arms head their columns once. */}
-        {arms.length === 2 ? (
+        {arms.length === 2 && !allSealed ? (
           <div className="sc-summary__arms" aria-hidden="true">
             <span>{ARM_LABEL.without}</span>
             <span>{ARM_LABEL.with}</span>
@@ -395,7 +396,7 @@ export function Summary({
             data-id={h.id}
             // On a phone the first headline is read first and the others open under it, so the
             // race still shares the first screen and nothing scrolls sideways.
-            hidden={partial && i > 0 ? true : undefined}
+            hidden={partial && i > 0 && !allSealed ? true : undefined}
           >
             <h2 className="sc-headline__label">{LABEL[h.id]}</h2>
             {h.id === 'time_lost' && differ ? (
@@ -404,11 +405,19 @@ export function Summary({
                 Different models, so not comparable
               </p>
             ) : null}
-            <HeadlineFigures index={index} h={h} />
+            {allSealed ? null : <HeadlineFigures index={index} h={h} />}
           </article>
         ))}
       </div>
-      {partial ? (
+      {anySealed ? (
+        <p className="sc-summary__sealed" data-testid="summary-sealed">
+          {allSealed
+            ? `The ${count(index.headlines.length)} headline figures open as you reveal teams`
+            : 'The figures still hidden open as their teams are revealed'}
+          , {revealedTeams} of {plural(index.teams.length, 'team')} revealed
+        </p>
+      ) : null}
+      {partial && !allSealed ? (
         <button
           type="button"
           className="sc-summary__toggle sc-summary__more"
