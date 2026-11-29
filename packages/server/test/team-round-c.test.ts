@@ -273,8 +273,9 @@ describe('ruling 4: cost runs shared between sessions', () => {
       expect(() => pd.teams.runDetail(a.id, r)).not.toThrow();
       expect(() => pd.teams.runReplayPath(a.id, r)).not.toThrow();
     }
-    // A session that never referenced the run still cannot read it.
-    const c = await quietTeam(pd, 302);
+    // A session that never referenced the run still cannot read it. Protocol 1 too: a bundle holds teams
+    // of one protocol.
+    const c = await quietTeam(pd, 302, 1);
     expect(() => pd.teams.runDetail(c.id, runs[0] as string)).toThrow(/has no run/);
     // The showcase finds the shared runs for B with A left out.
     await pd.teams.abandon(a.id);
