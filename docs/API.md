@@ -591,7 +591,7 @@ Claude Code, stdio: claude mcp add gt3 -- <node> <repo>/packages/cli/dist/bin.js
 Codex, stdio:       codex mcp add gt3 -- <node> <repo>/packages/cli/dist/bin.js mcp --data-dir <data dir>
 ```
 
-`--port <n>` is added to the stdio lines when the server is not on 4700, and paths with spaces are quoted for a POSIX shell. The stdio form runs `gt3 mcp`, which proxies to the running server or starts one. The syntax follows `claude mcp add --help` (`[options] <name> <commandOrUrl> [args...]`, `--transport http` for a URL) and `codex mcp add --help` (`<NAME> (--url <URL> | -- <COMMAND>...)`).
+`--port <n>` is added to the stdio lines when the server is not on 4700, and paths with spaces are quoted for the shell of the machine the server runs on: single quotes for a POSIX shell, double quotes on Windows (which cmd and PowerShell both read as one argument, so a node under `C:\Program Files` works). The agent key lines (`export`, `$GT3_AGENT_KEY`) are still written for a POSIX shell. The stdio form runs `gt3 mcp`, which proxies to the running server or starts one. The syntax follows `claude mcp add --help` (`[options] <name> <commandOrUrl> [args...]`, `--transport http` for a URL) and `codex mcp add --help` (`<NAME> (--url <URL> | -- <COMMAND>...)`).
 
 ### Headless runs (verified with Codex CLI 0.171.0 and Claude Code 2.1.331)
 
