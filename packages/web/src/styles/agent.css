@@ -34,6 +34,35 @@
   }
 }
 
+@media (max-width: 860px) {
+  .sc-team[data-agents][data-agent-open] {
+    grid-template-areas:
+      'head'
+      'agents'
+      'car'
+      'transport'
+      'radio'
+      'verdict'
+      'chart'
+      'agent';
+  }
+
+  /* The panel's title over its views, the views across the full width. */
+  .sc-team[data-agent-open] .sc-radio__head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sc-team[data-agent-open] .sc-radio__head .seg {
+    display: flex;
+  }
+
+  .sc-team[data-agent-open] .sc-radio__head .seg__btn {
+    flex: 1;
+    height: var(--h-target);
+  }
+}
+
 /* An agent open: its steps are what is read, so the panel takes the height of the build beside it. */
 .sc-team[data-agent-open] .sc-radio {
   min-height: 520px;
@@ -144,11 +173,43 @@
   border-bottom: var(--hairline) solid var(--rule);
 }
 
-.ag-steps__count {
+/* Where the reader is: the agent, the step, the build's clock and the turn, together. */
+.ag-pos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--sp-3);
+  min-width: 0;
   margin: 0;
-  color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
+}
+
+.ag-pos__name {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.ag-pos__step {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-pos__clock {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-pos__ctx {
+  color: var(--ink-3);
+}
+
+.ag-note__link {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
 }
 
 .ag-steps__nav {
@@ -162,12 +223,34 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-bottom: var(--sp-3);
+  /* A step brought into view clears the sticky turn head above it. */
+  scroll-padding-top: var(--h-control);
 }
 
 @media (max-width: 860px) {
   .ag-steps__list {
     max-height: min(70vh, 640px);
   }
+
+  .ag-nav {
+    width: var(--h-target);
+    height: var(--h-target);
+  }
+
+  .ag-steps__bar {
+    align-items: flex-start;
+    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  }
+}
+
+/* A new run of the harness: the agent was started again. */
+.ag-run {
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
 }
 
 .ag-list {
@@ -217,6 +300,7 @@
 }
 
 .ag-step {
+  position: relative;
   display: grid;
   grid-template-columns: 2.25rem minmax(0, 1fr);
   grid-template-areas:
@@ -228,8 +312,25 @@
   transition: background-color var(--dur-1) var(--ease);
 }
 
-.ag-step[data-current='true'] {
+.ag-step[data-current='true'],
+.ag-group[data-current='true'] {
   background: var(--raised);
+}
+
+/* The step the reader is at: a 2px bar in the seat's color (ink for the steward and monitors). */
+.ag-step[data-current='true']::before,
+.ag-group[data-current='true']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--role, var(--ink));
+}
+
+.ag-group {
+  position: relative;
 }
 
 .ag-step__main {
@@ -323,8 +424,8 @@
 .ag-text {
   margin: 0;
   color: var(--ink);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
+  font-size: var(--fs-prose);
+  line-height: var(--lh-prose);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -336,9 +437,21 @@
   color: var(--ink-2);
 }
 
+/* What a call did, in plain words: the first thing under its name. */
+.ag-result {
+  margin: 0 0 2px;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.ag-result strong {
+  font-weight: var(--fw-semibold);
+}
+
 .ag-args {
   margin: 0;
-  color: var(--ink-2);
+  color: var(--ink-3);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   overflow-wrap: anywhere;
@@ -374,7 +487,7 @@
 
 .ag-details__summary {
   display: inline-flex;
-  gap: var(--sp-1);
+  gap: 0;
   padding: 2px 0;
   border-radius: var(--r-1);
   color: var(--ink-2);
@@ -440,16 +553,41 @@
 }
 
 .ag-group__head {
+  display: block;
+  width: 100%;
   margin: 0;
   padding: var(--sp-2) var(--sp-4);
+  border: 0;
   border-bottom: var(--hairline) dashed var(--edge);
+  background: transparent;
   color: var(--ink);
+  font: inherit;
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
   font-weight: var(--fw-semibold);
+  text-align: left;
+  cursor: pointer;
 }
 
-.ag-group > .ag-list {
+.ag-group__head--static {
+  cursor: default;
+}
+
+.ag-group__head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ag-group__label {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-4) 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.ag-group .ag-list {
   margin-left: var(--sp-3);
   border-left: var(--hairline) dashed var(--edge);
 }
@@ -745,5 +883,86 @@
   .ag-table--beliefs {
     display: block;
     overflow-x: auto;
+  }
+}
+
+/* The verdict beside an agent's steps, folded until the build reaches its sign-off. */
+.sc-guess--folded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.sc-guess__folded {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.sc-guess__folded-label {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+}
+
+.sc-guess__folded-note {
+  color: var(--ink-3);
+}
+
+.ag-record__cols--two {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 860px) {
+  .ag-record__cols--two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The open agent's link carries its seat's color, as its current step does. */
+.sc-agents__link[aria-current='page'][style] {
+  text-decoration-color: var(--role);
+}
+
+/* A headline figure waiting for its teams: an empty place in its column. With every figure
+   waiting the strip is its five labels in a row, and the one line under it. */
+.sc-fig--sealed {
+  min-height: 0;
+}
+
+.sc-summary__strip[data-sealed='true'] .sc-headline {
+  padding-bottom: var(--sp-2);
+}
+
+.sc-summary__sealed {
+  margin: 0;
+  padding: var(--sp-2) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+/* On a phone the waiting strip's labels run as one wrapped line, so the race keeps the first screen. */
+@media (max-width: 760px) {
+  .sc-summary__strip[data-sealed='true'] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-1) var(--sp-4);
+    padding: var(--sp-2) 0;
+  }
+
+  .sc-summary__strip[data-sealed='true'] .sc-headline {
+    padding: 0;
+    border: 0;
+  }
+
+  .sc-summary__strip[data-sealed='true'] .sc-headline__label {
+    margin: 0;
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
   }
 }

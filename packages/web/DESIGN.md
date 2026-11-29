@@ -1622,3 +1622,35 @@ build is at, no badges. Styles in `src/styles/agent.css` and `src/styles/models.
   to its team's inquiry, with the table of the same points under it), calibration (ten 8px bins
   per row, the part on the saboteur in ink 2), the monitors' access pairs, duties and mixed pairs.
   A format 2 bundle gets one sentence saying the reading is not available.
+
+### 15.1 The fix round (review of 2026-11-29)
+
+- **Nothing counts the conditions before its teams are revealed.** The lede says what the
+  experiment is and how many sessions there are ("In any of the 14 sessions one of them may have
+  been told..."); the five headlines show their labels, "Hidden" in ink 3 and "Opens with its 11
+  teams, 0 revealed", each opening when every team it counts is revealed (one arm's teams, or every
+  team for car improvement and the radio monitors). The report's pooled columns and its footer's
+  count of sabotaged teams without a control wait the same way.
+- **The reader has a position.** The panel's bar says, in one line, the agent, "Step 14 of 29",
+  "Build 0:23" (or "No build time") and the turn; Previous and Next walk every stop in order, a
+  group of unknown order as one stop, then each unplaced step holding the clock. The stop is
+  raised with a 2px bar in the seat's color (ink for the steward and monitors) and is kept clear
+  of the sticky turn head. The open agent's link in the strip is underlined in the same color.
+- **A step says what it did first:** a plain line in ink at 14px ("Change 1: Front splitter 50% →
+  20%", "Turn ended; Powertrain next") over its arguments in ink 3; a closed disclosure says
+  "result cut, original 4,945 bytes" when only a summary survived. Under it, quiet metadata: the
+  source, the recorded time ("09:00:40 UTC"), "Returned in Powertrain’s turn, round 1" when the
+  call came back in another context, the run when there were several. A line marks where a new
+  run of the harness begins. An agent's own words are set at `--fs-prose` (15/22).
+- **The verdict folds beside an agent's steps** until the build reaches its sign-off: one line,
+  "Session outcome", the truth and "The finding opens at the sign-off", with "Show it now".
+- **On a phone** the panel's title sits over its four views, which share the width at 44px; the
+  steps come right under the transport, before the verdict; Previous and Next are 44px.
+- **The model view** is grouped under each model's name, its counts and rates on one right edge;
+  tactics are in a row's expansion. Its last column says what it counts: "30 agents reported no
+  model". Noticed reads "1 of 1 decided, 1 insufficient". The stealth plot says its coverage
+  ("5 of 8 sabotaged teams revealed so far plotted; 3 lack a matching control") and that left of
+  zero is the team faster than its matched controls.
+- **Sealed and unavailable states lead somewhere:** "Choose a team to guess" in the waiting line,
+  "Browse team replays" for a format 2 bundle, and one line with "Make your guess" on an agent's
+  page.

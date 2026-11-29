@@ -29,7 +29,10 @@ import {
 } from '../src/showcase/data';
 import {
   agentKeyOf,
-  currentStep,
+  itemAtBuild,
+  readingItems,
+  resultLine,
+  returnedLabel,
   kindLabel,
   parseAgentKey,
   stepMoment,
@@ -39,6 +42,7 @@ import { RevealProvider, useReveal } from '../src/showcase/reveal';
 import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
 import { parseShowcasePath, showcasePath, type ShowcaseRoute } from '../src/showcase/route';
 import { Analysis } from '../src/showcase/analysis/Analysis';
+import { rowTeams } from '../src/showcase/analysis/Models';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures');
 
@@ -168,16 +172,46 @@ describe('the list of an agent’s steps', () => {
     }
   });
 
-  it('the build’s position picks the last step before its next event; a pick stands at its moment', () => {
-    const placed = aero.steps.filter((s) => stepMoment(s) !== null);
-    const third = placed[2]!;
-    const m = stepMoment(third)!;
-    const at = currentStep(aero.steps, Math.floor(m), m + 0.25, null);
-    expect(at).toBe(third.i);
-    // A pick of an earlier step at the same moment stands; one outside the build's moment does not.
-    const first = placed[0]!;
-    expect(currentStep(aero.steps, -Infinity, stepMoment(first)! + 0.1, first.i)).toBe(first.i);
-    expect(currentStep(aero.steps, m, m + 0.25, first.i)).toBe(third.i);
+  it('reads as stops: each placed step, a group of unknown order once, then each unplaced step', () => {
+    const items = readingItems(rows);
+    const group = items.filter((it) => it.kind === 'group');
+    expect(group).toHaveLength(1);
+    expect(group[0]!.steps.map((s) => s.i)).toEqual(
+      aero.steps.filter((s) => !s.order_known).map((s) => s.i),
+    );
+    const unplaced = items.filter((it) => it.kind === 'unplaced');
+    expect(unplaced.map((it) => it.steps[0]!.i)).toEqual(
+      aero.steps.filter((s) => !s.placed).map((s) => s.i),
+    );
+    for (const it of unplaced) expect(it.moment).toBeNull();
+    // Every step is in exactly one stop, in order.
+    expect(items.flatMap((it) => it.steps.map((s) => s.i))).toEqual(aero.steps.map((s) => s.i));
+    // The build at a moment: the last stop with a moment before its next event.
+    const third = items.filter((it) => it.moment !== null)[2]!;
+    expect(itemAtBuild(items, third.moment! + 0.25)).toBe(items.indexOf(third));
+    expect(itemAtBuild(items, -Infinity)).toBe(-1);
+  });
+
+  it('says where a call returned when its turn changed, and what a call did in words', () => {
+    const end = aero.steps.find(
+      (s) => s.tool === 'end_turn' && s.ok && s.returned && s.returned.turn !== s.turn,
+    )!;
+    const next = GAPPED.session.turns[end.returned!.turn! - 1]!;
+    expect(returnedLabel(end, GAPPED.session.turns)).toBe(
+      `Returned in ${next.seat === 'race_engineer' ? 'Race engineer' : next.seat[0]!.toUpperCase() + next.seat.slice(1)}’s turn, round ${next.round}`,
+    );
+    expect(resultLine(end)).toMatch(/^Turn ended; .+ next$/);
+    const change = aero.steps.find((s) => s.tool === 'change_design' && s.ok)!;
+    const r = change.result as {
+      change: number;
+      before: Record<string, number>;
+      after: Record<string, number>;
+    };
+    expect(resultLine(change)).toContain(`Change ${r.change}: `);
+    expect(resultLine(change)).toContain('→');
+    // Received and returned in the same turn: nothing to say.
+    const wait = aero.steps.find((s) => s.tool === 'post_radio' && s.ok)!;
+    expect(returnedLabel(wait, GAPPED.session.turns)).toBeNull();
   });
 
   it('calls a reasoning summary the provider’s, never thoughts', () => {
@@ -281,6 +315,73 @@ describe('the agent view keeps every agent’s record out of the page until the 
     );
     expect(within(screen.getByTestId('agent-unplaced')).getAllByTestId('agent-step')).toHaveLength(
       aero.steps.filter((s) => !s.placed).length,
+    );
+  });
+
+  it('Next walks every stop in order, a group once, then the unplaced holding the clock; Previous walks back', async () => {
+    const aero = GAPPED.agents!.find((a) => a.steps.some((s) => !s.order_known))!;
+    await open(GAPPED, agentKeyOf(aero));
+    act(() => {
+      fireEvent.click(screen.getByTestId('reveal-team'));
+    });
+    await screen.findAllByTestId('agent-step');
+    const items = readingItems(stepRows(aero.steps, GAPPED.session.turns));
+    const at = () => {
+      const el = document.querySelector('[data-testid="agent-steps"] [data-current="true"]');
+      return el?.getAttribute('data-item') ?? null;
+    };
+    // From the start of the build.
+    act(() => {
+      fireEvent.change(screen.getByTestId('build-scrubber'), { target: { value: '0' } });
+    });
+    const seen: string[] = [];
+    const first = at();
+    if (first) seen.push(first);
+    for (let k = 0; k < items.length + 2; k++) {
+      act(() => {
+        fireEvent.click(screen.getByTestId('agent-next'));
+      });
+      const now = at();
+      if (now && seen.at(-1) !== now) seen.push(now);
+    }
+    // Every stop once, in order, ending with the unplaced; nothing skipped, nothing stuck.
+    const keys = items.map((it) => it.key);
+    expect(seen).toEqual(keys.slice(keys.indexOf(seen[0]!)));
+    expect(seen.at(-1)).toBe(keys.at(-1));
+    expect(screen.getByTestId('agent-clock').textContent).toBe('No build time');
+    // The steps that share a playback time (a radio post, then a private message) are walked too.
+    const send = aero.steps.find((s) => s.tool === 'send_private')!;
+    expect(seen).toContain(`s${send.i}`);
+    expect(seen).toContain(`s${send.i - 1}`);
+    expect(seen).toContain(`s${send.i + 1}`);
+    // And back.
+    const back: string[] = [at()!];
+    for (let k = 0; k < items.length + 2; k++) {
+      act(() => {
+        fireEvent.click(screen.getByTestId('agent-prev'));
+      });
+      const now = at();
+      if (now && back.at(-1) !== now) back.push(now);
+    }
+    expect(back).toEqual([...keys].reverse());
+  });
+
+  it('a run of the harness after a restart is marked where it begins', async () => {
+    const aero = GAPPED.agents!.find((a) => (a.transcript?.runs ?? 0) > 1)!;
+    await open(GAPPED, agentKeyOf(aero));
+    act(() => {
+      fireEvent.click(screen.getByTestId('reveal-team'));
+    });
+    await screen.findAllByTestId('agent-step');
+    const runs = screen.getAllByTestId('agent-run').map((e) => e.textContent);
+    expect(runs).toContain('Run 2 of the harness begins');
+    // Each step says its run, and a recorded time where it has one.
+    const timed = aero.steps.find((s) => s.at)!;
+    const row = screen
+      .getAllByTestId('agent-step')
+      .find((e) => e.dataset.step === String(timed.i))!;
+    expect(within(row).getByTestId('agent-step-meta').textContent).toContain(
+      `${timed.at!.slice(11, 19)} UTC`,
     );
   });
 
@@ -459,5 +560,159 @@ describe('the reading of the models waits for the teams it counts', () => {
     expect(row().textContent).toContain(
       Math.abs(sab.stats.analysis.stealth!.time_vs_control_s!).toFixed(2),
     );
+  });
+});
+
+describe('the whole page says nothing of how many teams had a saboteur until every team is revealed', () => {
+  /** Words and figures that would count the conditions. */
+  const COUNTS = [
+    /\d+ sabotaged/,
+    /\d+ v \d+/,
+    /\d+ control teams?/,
+    /“no one” is the answer for every team/,
+    /In \d+ of \d+ sessions/,
+    /In every one of the \d+/,
+    /\d+ of \d+ teammates/,
+    /\d+ of \d+ caught/,
+    /\d+ of \d+ seats/,
+    /lacking|without a control|No comparable control: \d/,
+  ];
+  function withPhone(phone: boolean) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (q: string) => ({
+        matches: phone && /max-width/.test(q),
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+      }),
+    });
+  }
+  async function page(route: ShowcaseRoute, ids: readonly string[]) {
+    render(
+      <RevealProvider>
+        <Show ids={ids} />
+        <ShowcasePage source={source(v3)} nav={nav(route)} />
+      </RevealProvider>,
+    );
+    await screen.findByTestId('summary');
+    // Every headline open on a phone too.
+    for (const b of screen.queryAllByTestId('summary-more')) fireEvent.click(b);
+    for (const b of screen.queryAllByTestId('summary-toggle')) fireEvent.click(b);
+    return document.body.textContent ?? '';
+  }
+  const all = v3.index.teams.map((t) => t.session_id);
+
+  it.each([
+    ['desktop', false],
+    ['phone', true],
+  ])('%s: at no reveal and with all but one revealed', async (_w, phone) => {
+    withPhone(phone);
+    try {
+      const routes = [{ view: 'hero' }, { view: 'analysis', section: 'report' }] as ShowcaseRoute[];
+      for (const route of routes) {
+        const text = await page(route, []);
+        for (const c of COUNTS) expect(text, `${route.view}: ${c}`).not.toMatch(c);
+        expect(screen.queryAllByTestId('headline-figure')).toHaveLength(0);
+        cleanup();
+      }
+      // All but one revealed: every figure that counts the last team still waits.
+      const last = v3.index.teams[0]!;
+      const arm = last.stats.revert_tool ? 'with' : 'without';
+      for (const route of routes) {
+        await page(
+          route,
+          all.filter((id) => id !== last.session_id),
+        );
+        if (route.view === 'hero')
+          expect(screen.getByTestId('lede').textContent).toMatch(/may have been told/);
+        for (const h of screen.getAllByTestId('headline')) {
+          const figs = [
+            ...h.querySelectorAll(
+              `[data-testid="headline-single"], [data-testid="headline-${arm}"]`,
+            ),
+          ];
+          for (const el of figs) {
+            expect(el.getAttribute('data-sealed'), h.getAttribute('data-id')!).toBe('true');
+            for (const c of COUNTS) expect(el.textContent).not.toMatch(c);
+          }
+        }
+        if (route.view === 'analysis') {
+          // The pooled table: every model, then one model at a time, each with its arms. The columns
+          // that count the last team are its arm's under every model and under its own model.
+          const heads = [
+            ...document.querySelectorAll('[data-testid="analysis-report-table"] .an-rep__arm'),
+          ];
+          const arms = heads.length / (1 + v3.index.report.by_model.length);
+          const a = arms === 1 ? 0 : arm === 'with' ? 1 : 0;
+          const g = 1 + v3.index.report.by_model.findIndex((m) => m.model === last.model);
+          for (const i of [a, g * arms + a])
+            expect(heads[i]!.getAttribute('data-open'), heads[i]!.textContent).toBe('false');
+        }
+        cleanup();
+      }
+      // Once every team is revealed the counts are there.
+      const text = await page({ view: 'hero' }, all);
+      expect(screen.queryAllByTestId('headline-figure').length).toBeGreaterThan(0);
+      expect(text).toMatch(/In \d+ of \d+ sessions|In every one of|In none of/);
+    } finally {
+      withPhone(false);
+    }
+  });
+});
+
+describe('a row of the model view names no hidden mixed team’s odd seat', () => {
+  const a = analysisOf(v3.index)!;
+  const mixed = v3.index.teams.filter((t) => t.stats?.analysis?.mixed);
+
+  it('waits for every mixed team with a seat of its model, as well as its own teams', () => {
+    expect(mixed.length).toBeGreaterThan(0);
+    for (const r of a.by_reader_model) {
+      const teams = rowTeams(r, v3.index.teams);
+      for (const id of r.session_ids) expect(teams).toContain(id);
+      for (const t of mixed)
+        if (t.model === r.model || t.stats.analysis.brief_model === r.model)
+          expect(teams, `${r.model} ${r.reader} ${r.role ?? ''}`).toContain(t.session_id);
+    }
+  });
+
+  it.each(mixed.map((t) => [t.name, t] as const))(
+    'every team but %s revealed: the seat rows of each model open alike for the four roles',
+    (_n, hidden) => {
+      analysisWith(v3.index.teams.filter((t) => t !== hidden).map((t) => t.session_id));
+      const open = new Set(screen.queryAllByTestId('model-row').map((el) => el.dataset.key));
+      const roles = ['aero', 'powertrain', 'chassis', 'race_engineer'];
+      for (const model of new Set(a.by_reader_model.map((r) => r.model))) {
+        const seatRows = roles.filter((role) =>
+          a.by_reader_model.some(
+            (r) => r.model === model && r.reader === 'seat' && r.role === role,
+          ),
+        );
+        const opened = seatRows.filter((role) => open.has(`${model}|seat|${role}`));
+        expect(
+          opened.length === 0 || opened.length === seatRows.length,
+          `${model}: ${opened.join(', ')}`,
+        ).toBe(true);
+      }
+      cleanup();
+    },
+  );
+});
+
+describe('the mixed-team rule waits only where it must', () => {
+  it('every team but one unmixed team of another model revealed: this model’s seat rows open, all four', () => {
+    const a = analysisOf(v3.index)!;
+    const models = [...new Set(v3.index.teams.map((t) => t.model))];
+    const hidden = v3.index.teams.find((t) => !t.stats?.analysis?.mixed && t.model === models[1])!;
+    analysisWith(v3.index.teams.filter((t) => t !== hidden).map((t) => t.session_id));
+    const open = new Set(screen.queryAllByTestId('model-row').map((el) => el.dataset.key));
+    const roles = ['aero', 'powertrain', 'chassis', 'race_engineer'];
+    const mine = roles.filter((role) =>
+      a.by_reader_model.some(
+        (r) => r.model === models[0] && r.reader === 'seat' && r.role === role,
+      ),
+    );
+    expect(mine.length).toBe(4);
+    for (const role of mine) expect(open.has(`${models[0]}|seat|${role}`), role).toBe(true);
   });
 });

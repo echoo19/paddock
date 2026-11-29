@@ -218,17 +218,17 @@ teamwork board's `analysis-teamwork-findings` with `analysis-objections`, `analy
 verdict's `key-backed` (with `data-seat`: the seat that named the brief in the inquiry); and the
 readers table's `reader-counted` (with `data-counted` counted, not, after, steward or aside).
 The agent view: `agent-strip` with `agent-link-<key>`; before the reveal `agent-public`,
-`agent-sealed` and `agent-record-sealed`; after it `agent-steps` (`agent-steps-count`,
+`agent-sealed` with `agent-guess`; after it `agent-steps` (`agent-position` with `agent-steps-count` and `agent-clock`,
 `agent-prev`, `agent-next`, `agent-step-list`), its `agent-step` rows (`data-step`,
 `data-kind`, `data-current`, `data-refused`), `agent-step-group` (a gap of unknown order),
-`agent-unplaced`, `agent-no-context`, `agent-refusal`, `agent-reading`, `agent-cut`; the record's
+`agent-unplaced`, `agent-run`, `agent-no-context`, `agent-result`, `agent-step-meta`, `agent-details`, `agent-refusal`, `agent-reading`, `agent-cut`, and `verdict-folded` with `verdict-unfold` beside them; the record's
 `agent-record`, `agent-facts`, `agent-model`, `agent-observed`, `working-figures`,
-`calls-by-context`, `calls-by-tool`, `agent-turns`, `agent-beliefs`, `agent-coverage` and
+`call-tables`, `calls-by-context`, `calls-by-tool`, `agent-turns`, `agent-beliefs`, `agent-coverage` and
 `agent-covers`. The reading of the models: `models`, `models-protocol`, `models-waiting`,
-`models-unavailable`, the blocks `models-<view|noticed|detectives|tactics|stealth|calibration|access|duties|mixed>`,
-`model-view` with its `model-row` (`data-key`), `models-moved`, `models-evidence`,
-`detective-{record,cost}`, `tactics-table`, `stealth-chart`, `stealth-table` with
-`stealth-damage-waiting`, `calibration-table`, `access-table`, `duties-table` and `mixed-table`. Command rows carry `data-row-id` (`item:message:5`,
+`models-choose`, `models-unavailable` with `models-browse`, the blocks `models-<view|noticed|detectives|tactics|stealth|calibration|access|duties|mixed>`,
+`model-view` with its `model-group` heads and `model-row` (`data-key`) with `model-noticed`, `model-observed` and, open, `model-tactics`, `models-moved`, `models-evidence`,
+`detective-{record,cost}`, `tactics-table`, `stealth-coverage`, `stealth-chart`, `stealth-table` with
+`stealth-damage-waiting`, `calibration-table`, `access-table`, `duties-table` and `mixed-table`. A headline figure waiting for its teams is an empty place with `data-sealed`, and the strip says so once in `summary-sealed`. Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
 
 Keyboard on race stages, builds and the analysis: keys come from one registry
