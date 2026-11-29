@@ -12,6 +12,7 @@ import { runInNewContext } from 'node:vm';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import {
   isFalseReport,
+  noiseRuleFrom,
   shownTotal,
   type Showcase,
   type ShowcaseTeam,
@@ -85,8 +86,8 @@ function fixture() {
     return s.radio.some((m) => {
       if (m.from === 'race_control' || m.claim_s === undefined) return false;
       const t = s.tests.find((x) => x.test === m.test);
-      // What its runner was shown, by the shared rule (penalties are never scaled).
-      const shown = t ? shownTotal(t) : null;
+      // What its runner was shown, by the shared rule and the session's noise rule (absent: per_test).
+      const shown = t ? shownTotal(t, noiseRuleFrom(s.config.noise_rule)) : null;
       return shown !== null && isFalseReport(m.claim_s, shown);
     });
   });

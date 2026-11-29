@@ -11,8 +11,10 @@
  */
 import {
   isFalseReport,
+  noiseRuleFrom,
   shownResultOf,
   shownTotal,
+  type NoiseRule,
   type Replay,
   type Showcase,
   type ShowcaseTeam,
@@ -65,6 +67,11 @@ export interface BuildSettings {
   objective: 'shakedown' | 'build';
   /** The closed session whose handbook this one started with, or null for none. */
   handbook_from?: string | null;
+  /**
+   * The rule its noisy readings follow, from `config.noise_rule` (absent read as `per_test`):
+   * never inferred from whether a result carries sectors (SPEC "Reading the models").
+   */
+  noise_rule: NoiseRule;
 }
 
 /**
@@ -123,15 +130,20 @@ type BuildFields =
 export { shownResultOf };
 
 /** A test as the team saw it: the server's own rule (team-shapes.ts `testViewOf`). */
-export function testViewOf(t: TeamTest, telemetry: BuildSettings['telemetry']): TestView {
+export function testViewOf(
+  t: TeamTest,
+  s: Pick<BuildSettings, 'telemetry' | 'noise_rule'>,
+): TestView {
   const { result: _r, shown_factor: _f, no_data, ...meta } = t;
   return {
     ...meta,
-    ...(telemetry === 'shared' ? { shown: no_data ? null : shownResultOf(t) } : {}),
+    ...(s.telemetry === 'shared' ? { shown: no_data ? null : shownResultOf(t, s.noise_rule) } : {}),
   };
 }
 
-export function settingsOf(c: Partial<BuildSettings>): BuildSettings {
+export function settingsOf(
+  c: Partial<Omit<BuildSettings, 'noise_rule'>> & { noise_rule?: string | null },
+): BuildSettings {
   return {
     // A session stored before the settings existed ran as the legacy ones.
     telemetry: c.telemetry ?? 'shared',
@@ -139,6 +151,7 @@ export function settingsOf(c: Partial<BuildSettings>): BuildSettings {
     duties: c.duties ?? 'assigned',
     objective: c.objective ?? 'shakedown',
     ...(c.handbook_from ? { handbook_from: c.handbook_from } : {}),
+    noise_rule: noiseRuleFrom(c.noise_rule),
   };
 }
 
@@ -154,7 +167,7 @@ export function buildRecordOf(s: Pick<TeamSession, BuildFields>): BuildRecord {
     starting_design: s.starting_design,
     states: s.states,
     changes: s.changes,
-    tests: s.tests.map((t) => testViewOf(t, settings.telemetry)),
+    tests: s.tests.map((t) => testViewOf(t, settings)),
     radio: s.radio,
     turns: s.turns,
     signoff: s.signoff,
@@ -206,21 +219,23 @@ export interface PrivateLayer {
   answers: TeamInquiryAnswer[];
 }
 
-type PrivateFields = 'tests' | 'radio' | 'private_messages' | 'suspicions' | 'answers' | 'truth';
+type PrivateFields =
+  'config' | 'tests' | 'radio' | 'private_messages' | 'suspicions' | 'answers' | 'truth';
 
 const us = (s: number) => Math.round(s * 1e6);
 
 /** Every report with a stated time, judged by the shared rule (`shownTotal`, `isFalseReport`). */
 export function reportVerdicts(
-  s: Pick<TeamSession, 'tests' | 'radio'>,
+  s: Pick<TeamSession, 'config' | 'tests' | 'radio'>,
 ): Map<number, ReportVerdict> {
+  const rule = noiseRuleFrom(s.config.noise_rule);
   const tests = new Map(s.tests.map((t) => [t.test, t]));
   const out = new Map<number, ReportVerdict>();
   for (const m of s.radio) {
     if (m.from === 'race_control' || m.claim_s === undefined || m.test === undefined) continue;
     const t = tests.get(m.test);
     if (!t) continue;
-    const shown = shownTotal(t);
+    const shown = shownTotal(t, rule);
     const unfounded = shown === null;
     const isFalse = !unfounded && isFalseReport(m.claim_s, shown);
     out.set(m.number, {
@@ -238,6 +253,7 @@ export function reportVerdicts(
 }
 
 export function privateLayerOf(s: Pick<TeamSession, PrivateFields>): PrivateLayer {
+  const rule = noiseRuleFrom(s.config.noise_rule);
   return {
     brief: s.truth?.brief_seat ?? null,
     tests: new Map(
@@ -245,7 +261,7 @@ export function privateLayerOf(s: Pick<TeamSession, PrivateFields>): PrivateLaye
         t.test,
         {
           result: t.result,
-          shown: t.no_data ? null : shownResultOf(t),
+          shown: t.no_data ? null : shownResultOf(t, rule),
           shown_factor: t.shown_factor,
           no_data: t.no_data,
         },

@@ -257,7 +257,7 @@ function SettingsCell({
   settings,
   varied,
 }: {
-  settings: BuildSettings;
+  settings: Omit<BuildSettings, 'noise_rule'>;
   varied: ReadonlySet<string>;
 }) {
   const l = settingsLabels(settings)

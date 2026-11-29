@@ -276,7 +276,7 @@ class TeamPlay {
       this.emit({
         type: 'team_test',
         session_id,
-        test: rowTest(r, settingsOf(this.full.config).telemetry),
+        test: rowTest(r, settingsOf(this.full.config)),
       });
     else if (r.kind === 'duty') this.emit({ type: 'team_duty', session_id, duty: rowDuty(r) });
     else if (r.kind === 'handbook')
