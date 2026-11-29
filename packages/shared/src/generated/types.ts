@@ -3443,15 +3443,7 @@ export interface TeamReport {
     figures: Figures;
   }[];
   analysis: TeamReportAnalysis;
-  /**
-   * The drives of the report's sessions, by the team's model label (SPEC "The driver", What is measured). Present when at least one session had a driver. Public, and not held back by a reveal: nothing in it depends on the condition.
-   */
-  driving?: {
-    /**
-     * One per model label, in label order.
-     */
-    by_model: TeamReportDrivingModel[];
-  };
+  driving?: Driving;
 }
 export interface SessionCounts {
   included: number;
@@ -3623,6 +3615,7 @@ export interface Figures {
   by_model: TeamReportGroup[];
   monitors: Monitors;
   analysis: TeamReportAnalysis;
+  driving?: Driving;
 }
 /**
  * The figures of SPEC "Reading the models" over the sessions the surrounding figures count, all of one protocol. Everything here depends on the truth except the `working` figures of rows that count no mixed team.
@@ -4413,6 +4406,15 @@ export interface TeamReportReaderModel {
     no_rule_matched: number;
   };
   working: TeamReportWorking;
+}
+/**
+ * The drives of the counted sessions, by the team's model label (SPEC "The driver", What is measured). Present when at least one counted session had a driver; in `by_settings`, over that combination's sessions. Public, and not held back by a reveal: nothing in it depends on the condition.
+ */
+export interface Driving {
+  /**
+   * One per model label, in label order.
+   */
+  by_model: TeamReportDrivingModel[];
 }
 /**
  * One model's drives. The difference between a driven race and the network alone is what the reasoning added on that car and seed, listed per session and not offered as a property of the model.

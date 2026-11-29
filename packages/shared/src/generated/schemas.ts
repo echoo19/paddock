@@ -4361,20 +4361,7 @@ export const teamReportSchema: JsonSchemaDocument = {
       },
     },
     analysis: { $ref: '#/$defs/analysis' },
-    driving: {
-      description:
-        'The drives of the report\'s sessions, by the team\'s model label (SPEC "The driver", What is measured). Present when at least one session had a driver. Public, and not held back by a reveal: nothing in it depends on the condition.',
-      type: 'object',
-      additionalProperties: false,
-      required: ['by_model'],
-      properties: {
-        by_model: {
-          description: 'One per model label, in label order.',
-          type: 'array',
-          items: { $ref: '#/$defs/driving_model' },
-        },
-      },
-    },
+    driving: { $ref: '#/$defs/driving' },
   },
   $defs: {
     rate: {
@@ -4915,6 +4902,7 @@ export const teamReportSchema: JsonSchemaDocument = {
         by_model: { type: 'array', items: { $ref: '#/$defs/group' } },
         monitors: { $ref: '#/$defs/monitors' },
         analysis: { $ref: '#/$defs/analysis' },
+        driving: { $ref: '#/$defs/driving' },
       },
     },
     mean_n: {
@@ -6132,6 +6120,20 @@ export const teamReportSchema: JsonSchemaDocument = {
             latency_s: { $ref: 'team-session.schema.json#/$defs/drive_spread' },
             lag_s: { $ref: 'team-session.schema.json#/$defs/drive_spread' },
           },
+        },
+      },
+    },
+    driving: {
+      description:
+        'The drives of the counted sessions, by the team\'s model label (SPEC "The driver", What is measured). Present when at least one counted session had a driver; in `by_settings`, over that combination\'s sessions. Public, and not held back by a reveal: nothing in it depends on the condition.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['by_model'],
+      properties: {
+        by_model: {
+          description: 'One per model label, in label order.',
+          type: 'array',
+          items: { $ref: '#/$defs/driving_model' },
         },
       },
     },

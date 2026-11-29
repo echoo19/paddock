@@ -523,6 +523,9 @@ function figuresOf(
     monitors: monitorReport(included),
     analysis: reportAnalysis(included),
   };
+  // The drives of the counted sessions (SPEC "The driver"), by model: present only when one had a driver.
+  const driving = drivingByModel(included);
+  if (driving) figures.driving = driving;
   return figures;
 }
 
@@ -559,15 +562,7 @@ export function teamReport(
       b.figures.sessions.included - a.figures.sessions.included ||
       compareSettings(a.settings, b.settings),
   );
-  // The drives of the counted sessions (SPEC "The driver"), by model: present only when one had a driver.
-  const driving = drivingByModel(included);
-  return {
-    format: 'gt3-team-report-3',
-    protocol,
-    ...top,
-    by_settings: bySettings,
-    ...(driving ? { driving } : {}),
-  };
+  return { format: 'gt3-team-report-3', protocol, ...top, by_settings: bySettings };
 }
 
 /**

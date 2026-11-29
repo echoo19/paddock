@@ -5,7 +5,7 @@
  * clock moved by the test instead of waited for.
  */
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PRIVATE_BRIEF,
   raceStatusOf,
@@ -595,5 +595,23 @@ describe('the tool lists', () => {
     expect(free.ok).toBe(false);
     if (!free.ok) expect(free.error.message).not.toMatch(/driver/);
     await d.client.close();
+  });
+});
+
+describe('the timer', () => {
+  it('finishes a race whose time has passed with nobody calling', async () => {
+    const { id, driverText } = await closedSession();
+    const d = await driver(driverText);
+    await d.call('start_race');
+    await d.client.close();
+    pd.drives.autoSettle = true;
+    now += 3_600_000;
+    // As after a restart: the timers of running races are armed from the clock.
+    pd.drives.resume();
+    await vi.waitFor(() => expect(pd.drives.drivingNow(id)?.state).toBe('finished'), {
+      timeout: 10_000,
+      interval: 100,
+    });
+    expect(pd.drives.drivingNow(id)?.radio).toEqual([]);
   });
 });

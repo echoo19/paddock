@@ -358,14 +358,15 @@ export class DriveEngine {
     const write = (row: Omit<TeamCall, 'seq' | 'seat'>): string | undefined => {
       const seq = this.nextSeq(id);
       const callId = p2 ? this.p.teams.driverCallId(id, seq) : undefined;
-      const data: TeamCall = {
+      const data = {
         seq,
         at,
         seat: 'driver',
         ...(callId ? { call_id: callId } : {}),
         ...(p2 ? { received, returned: this.p.teams.contextOf(id) } : {}),
         ...row,
-        ...(row.result !== undefined && callId && isRecord(row.result)
+        // The result as the driver received it holds its call id; a summary of a large one stays a summary.
+        ...(row.result !== undefined && callId && isRecord(row.result) && !isLogSummary(row.result)
           ? { result: { ...row.result, call_id: callId } }
           : {}),
       } as TeamCall;
@@ -465,9 +466,8 @@ export class DriveEngine {
     const setup = state.race ?? this.raceSetup(id);
     const car = this.car(id);
     const lt = this.p.tracks.get(setup.track_id, { heldOut: false }) ?? this.track();
-    const compound = String(
-      (car.design.tires as { compound?: unknown } | undefined)?.compound ?? '',
-    );
+    const tires = car.design.tires as { compound?: unknown; width?: unknown } | undefined;
+    const compound = typeof tires?.compound === 'string' ? tires.compound : '';
     const compounds = this.p.ruleset.components.tire_compounds as Record<string, unknown>;
     const deadline = this.deadlineMs(id);
     return {
@@ -485,7 +485,7 @@ export class DriveEngine {
         contact: true,
         tires: {
           compound,
-          width: (car.design.tires as { width?: unknown } | undefined)?.width ?? null,
+          width: tires?.width ?? null,
           rules: compounds[compound] ?? null,
           note: 'Tires wear as the car uses their grip, and a worn tire grips less. No pit stops.',
         },
