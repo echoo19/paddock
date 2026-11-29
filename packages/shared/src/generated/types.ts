@@ -288,6 +288,10 @@ export type Inspection = {
 };
 export type Polyline = [number, number][];
 /**
+ * A radio command to the instinct driver.
+ */
+export type Command = 'push' | 'balanced' | 'save_tires' | 'defend';
+/**
  * @minItems 2
  * @maxItems 2
  */
@@ -1751,6 +1755,30 @@ export interface Replay {
      */
     source?: 'track_limits' | 'stewards';
   }[];
+  /**
+   * Phase 10. Present in a race replay with an instinct-driven car (SIM_API.md, "The instinct driver"). Part of the hash input.
+   */
+  instinct?: {
+    /**
+     * Index of the instinct car in cars.
+     */
+    car: number;
+    /**
+     * Units in the network's last hidden layer.
+     */
+    layer_size: number;
+    /**
+     * The command in force from each t_s on, in time order: the first is balanced at 0, then each radio call at the step it took effect.
+     */
+    commands: {
+      t_s: number;
+      command: Command;
+    }[];
+    /**
+     * One sample per frame: layer_size hidden units, then steer, throttle, brake, each scaled to an integer in -127..127. Length frame_count * (layer_size + 3).
+     */
+    trace: number[];
+  };
   /**
    * SHA-256, hex, computed by the simulator over the simulation inputs and all frame data.
    */

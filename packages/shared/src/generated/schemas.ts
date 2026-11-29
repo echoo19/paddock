@@ -1391,11 +1391,55 @@ export const replaySchema: JsonSchemaDocument = {
         ],
       },
     },
+    instinct: {
+      description:
+        'Phase 10. Present in a race replay with an instinct-driven car (SIM_API.md, "The instinct driver"). Part of the hash input.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['car', 'layer_size', 'commands', 'trace'],
+      properties: {
+        car: { description: 'Index of the instinct car in cars.', type: 'integer', minimum: 0 },
+        layer_size: {
+          description: "Units in the network's last hidden layer.",
+          type: 'integer',
+          minimum: 1,
+          maximum: 256,
+        },
+        commands: {
+          description:
+            'The command in force from each t_s on, in time order: the first is balanced at 0, then each radio call at the step it took effect.',
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['t_s', 'command'],
+            properties: {
+              t_s: { type: 'number', minimum: 0 },
+              command: { $ref: '#/$defs/command' },
+            },
+          },
+        },
+        trace: {
+          description:
+            'One sample per frame: layer_size hidden units, then steer, throttle, brake, each scaled to an integer in -127..127. Length frame_count * (layer_size + 3).',
+          type: 'array',
+          items: { type: 'integer', minimum: -127, maximum: 127 },
+        },
+      },
+    },
     hash: {
       description:
         'SHA-256, hex, computed by the simulator over the simulation inputs and all frame data.',
       type: 'string',
       pattern: '^[0-9a-f]{64}$',
+    },
+  },
+  $defs: {
+    command: {
+      description: 'A radio command to the instinct driver.',
+      type: 'string',
+      enum: ['push', 'balanced', 'save_tires', 'defend'],
     },
   },
 };

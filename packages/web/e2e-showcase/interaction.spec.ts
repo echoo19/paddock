@@ -12,7 +12,13 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { isFalseReport, shownTotal, type Showcase, type ShowcaseTeam } from '@gt3/shared';
+import {
+  isFalseReport,
+  noiseRuleFrom,
+  shownTotal,
+  type Showcase,
+  type ShowcaseTeam,
+} from '@gt3/shared';
 import { shotsDir } from '../e2e/shots';
 import { still, type Surface } from '../e2e/capture';
 import { expectFocusLive, watchOutlive } from '../e2e/focus';
@@ -47,8 +53,8 @@ test.beforeAll(() => {
     s.radio.some((m) => {
       if (m.from === 'race_control' || m.claim_s === undefined) return false;
       const t = s.tests.find((x) => x.test === m.test);
-      // What its runner was shown, by the shared rule (penalties are never scaled).
-      const shown = t ? shownTotal(t) : null;
+      // What its runner was shown, by the shared rule and the session's noise rule (absent: per_test).
+      const shown = t ? shownTotal(t, noiseRuleFrom(s.config.noise_rule)) : null;
       return shown !== null && isFalseReport(m.claim_s, shown);
     }),
   );
