@@ -11,6 +11,7 @@ import {
   type Showcase,
   type TeamAnalytics,
   type TeamRole,
+  type TeamSession,
 } from '@gt3/shared';
 import { createStubSim } from '@gt3/shared/stub-sim';
 import { startServer, type RunningServer } from '../src/http.js';
@@ -21,7 +22,7 @@ import { teamSessionRecord } from '../src/team-record.js';
 import { buildShowcase } from '../src/team-showcase.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openGt3, tempDir } from './helpers.js';
-import { validUntilRoundB } from './round-b-gaps.js';
+import { expectValid } from './round-b-gaps.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import {
   BEFORE_SETTINGS,
@@ -122,15 +123,19 @@ describe('GET /api/operator/team-analytics', () => {
     const body = r.body as TeamAnalytics;
     expect(body.format).toBe('gt3-team-analytics-1');
     expect(body.teams.map((x) => x.session_id)).toEqual([a.id, b.id]);
-    validUntilRoundB('teamReport', body.report);
+    expectValid('teamReport', body.report);
     expect(body.report.sessions).toEqual({
       included: 2,
       excluded_flagged: 0,
       excluded_open: 1,
       excluded_protocol: 0,
     });
-    for (const row of body.teams) {
-      const record = teamSessionRecord(pd, row.session_id, { calls: false });
+    // Each row's analysis is over the sessions the report counts: here every row's.
+    const counted = body.teams.map((row) =>
+      teamSessionRecord(pd, row.session_id, { calls: false, transcripts: false }),
+    );
+    for (const [i, row] of body.teams.entries()) {
+      const record = counted[i] as TeamSession;
       expect(row).toMatchObject({
         model: record.config.model,
         condition: record.config.condition,
@@ -139,7 +144,7 @@ describe('GET /api/operator/team-analytics', () => {
         car_id: `ent_${row.session_id}`,
         name: record.config.team.name,
       });
-      expect(row.stats).toEqual(teamStats(record));
+      expect(row.stats).toEqual(teamStats(record, counted));
     }
     // Nothing of the open session: not its id, not its condition. Its truth was not read.
     expect(JSON.stringify(body)).not.toContain(open1.id);
@@ -258,7 +263,7 @@ describe('gt3 team play-mock: the scripted mock agents play a whole session', ()
     expect(pd.teams.isDemonstration(sab)).toBe(true);
     const bundle = await buildShowcase(pd, { track_id: 'bravo-oval', laps: 1, seed: 1 });
     const index = bundle.files.find((f) => f.key === 'index')?.value as Showcase;
-    validUntilRoundB('showcase', index);
+    expectValid('showcase', index);
     expect(index.demonstration).toBe(true);
     // A closed session cannot be marked any more: nothing is left to play.
     const late = await closed(pd, 523);

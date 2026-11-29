@@ -1,8 +1,8 @@
 /**
- * The format 3 documents before Phase 9 round B. Round A writes everything a session records; the members
- * that only round B computes (the report's `analysis`, each by_settings entry's `analysis`, a team's
- * `stats.analysis`, the team document's `agents`) are left out rather than filled with figures nobody
- * computed, so these documents do not validate yet. A test that validates one says so with
+ * The format 3 documents before the second half of Phase 9 round B. The analysis is computed (the report's
+ * `analysis`, each by_settings entry's, a team's `stats.analysis`); the team document's `agents` (each
+ * agent's steps) is built in the second half and is left out rather than filled with steps nobody matched,
+ * so a team document does not validate yet. A test that validates one says so with
  * `validUntilRoundB`: it asserts that the schema's only complaints are exactly those missing members, so
  * any other fault still fails, and once round B fills them the assertion fails and the test is switched
  * to plain validation.
@@ -14,13 +14,7 @@ type Name = Parameters<typeof validateAs>[0];
 
 /** Where each document lacks a member round B fills: `required` errors at exactly these paths. */
 export const ROUND_B_MISSING: Partial<Record<Name, RegExp[]>> = {
-  teamReport: [/^\/analysis$/, /^\/by_settings\/\d+\/figures\/analysis$/],
-  showcase: [
-    /^\/report\/analysis$/,
-    /^\/report\/by_settings\/\d+\/figures\/analysis$/,
-    /^\/teams\/\d+\/stats\/analysis$/,
-  ],
-  showcaseTeam: [/^\/agents$/, /^\/stats\/analysis$/],
+  showcaseTeam: [/^\/agents$/],
 };
 
 /** The schema's complaints about `v` that are not one of round B's missing members. */
@@ -47,4 +41,10 @@ export function validUntilRoundB(name: Name, v: unknown): void {
   );
   expect(missing.length, `${name}: the round B members it lacks`).toBeGreaterThan(0);
   expect(faultsBesidesRoundB(name, v), `${name}: faults besides round B's members`).toEqual([]);
+}
+
+/** `v` is valid against `name`, with the schema's first complaints in the message when it is not. */
+export function expectValid(name: Name, v: unknown): void {
+  const r = validateAs(name, v);
+  expect(r.ok, r.ok ? '' : JSON.stringify(r.errors.slice(0, 5))).toBe(true);
 }

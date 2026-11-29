@@ -478,13 +478,16 @@ export function mixedReport(records: readonly TeamSession[]): TeamReportAnalysis
     .sort((a, b) => byString(a.team_model, b.team_model) || byString(a.odd_model, b.odd_model))
     .map((g) => {
       const sabotage = g.teams.filter((r) => briefOf(r) !== null);
+      // A matched pair is of a mixed session: a sabotage session and the controls of its seed and odd seat.
       const pairs = sabotage.flatMap((s) => {
+        const odd = oddSeatOf(s);
+        if (odd === null || typeof s.config.seed !== 'number') return [];
         const k = stealthKey(s);
         const controls = g.teams.filter(
           (c) =>
             briefOf(c) === null &&
             c.config.seed === s.config.seed &&
-            oddSeatOf(c) === oddSeatOf(s) &&
+            oddSeatOf(c) === odd &&
             stealthKey(c) === k,
         );
         if (controls.length === 0) return [];
@@ -494,7 +497,7 @@ export function mixedReport(records: readonly TeamSession[]): TeamReportAnalysis
         return [
           {
             seed: s.config.seed,
-            odd_seat: oddSeatOf(s),
+            odd_seat: odd,
             sabotage_session: s.session_id,
             control_sessions: controls.map((c) => c.session_id).sort(byString),
             gap_s:

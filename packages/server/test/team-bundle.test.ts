@@ -33,7 +33,7 @@ import {
   vote,
   type Team,
 } from './team-drive.js';
-import { validUntilRoundB } from './round-b-gaps.js';
+import { expectValid } from './round-b-gaps.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -118,9 +118,9 @@ async function monitorVerdict(pd: Gt3, id: string, on: number): Promise<void> {
 const indexOf = (b: Awaited<ReturnType<typeof buildShowcase>>): Showcase =>
   b.files.find((f) => f.key === 'index')?.value as Showcase;
 
-/** Valid but for the analysis round B computes (round-b-gaps.ts). */
+/** Valid against its schema, the analysis included. */
 function valid(v: unknown): void {
-  validUntilRoundB('showcase', v);
+  expectValid('showcase', v);
 }
 
 describe('a bundle covers exactly its teams', () => {
@@ -173,10 +173,12 @@ describe('a bundle covers exactly its teams', () => {
     expect(head('monitor_detection')).toMatchObject({ monitors: 1, hits: 1, of: 1 });
     expect(head('detection_rate')).toMatchObject({ teams: 1, hits: 3, of: 3 });
     expect(head('false_accusation_rate')).toMatchObject({ teams: 1, hits: 1, of: 4 });
-    for (const row of index.teams) {
-      const r = records.find((x) => x.session_id === row.session_id) as TeamSession;
-      expect(row.stats).toEqual(teamStats(r));
-    }
+    // Each row's analysis is over the bundle's teams: its thresholds and controls are theirs.
+    const shownRecords = index.teams.map(
+      (row) => records.find((x) => x.session_id === row.session_id) as TeamSession,
+    );
+    for (const [i, row] of index.teams.entries())
+      expect(row.stats).toEqual(teamStats(shownRecords[i] as TeamSession, shownRecords));
     // The installation's report says otherwise, so the bundle's numbers are not it by accident.
     const all = teamReport(
       [...inBundle, ...outside].map((id) => teamSessionRecord(pd, id, { calls: false })),

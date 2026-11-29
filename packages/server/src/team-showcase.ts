@@ -416,7 +416,7 @@ export async function buildShowcase(
     const c = entry === null ? undefined : byEntry.get(entry);
     if (entry !== null && !c)
       throw new ToolFailure('internal', `The hero race has no classification for ${entry}.`);
-    const row = teamRow(r);
+    const row = teamRow(r, shown);
     return {
       session_id: row.session_id,
       car_id: entry,

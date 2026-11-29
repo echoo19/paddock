@@ -30,7 +30,7 @@ import { buildShowcase } from '../src/team-showcase.js';
 import { openGt3, tempDir } from './helpers.js';
 import { floorTracks, TEST_FLOORS, writeFloors } from './inspection-helpers.js';
 import { answer, agent, signOff, team, turn, vote, type Team } from './team-drive.js';
-import { validUntilRoundB } from './round-b-gaps.js';
+import { expectValid } from './round-b-gaps.js';
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
@@ -123,9 +123,9 @@ function figures(r: TeamReport): ReportFigures {
   return rest;
 }
 
-/** Valid but for the analysis round B computes (round-b-gaps.ts). */
+/** Valid against its schema, the analysis included. */
 function valid(r: TeamReport): void {
-  validUntilRoundB('teamReport', r);
+  expectValid('teamReport', r);
 }
 
 const EXACT: Settings = { telemetry: 'shared', instruments: 'exact', duties: 'assigned' };

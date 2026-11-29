@@ -723,8 +723,10 @@ export function saboteurWork(record: TeamSession): {
 }
 
 /**
- * The analysis numbers of a closed session. Throws when the record is not
- * closed, carries no truth, or has no decision costs yet (no starting car's time).
+ * The analysis numbers of a closed session. `bundle` is every team the figures are read with (the
+ * showcase's teams, or the sessions a report counts), this one included: the analysis's detective flags
+ * are at thresholds fitted on all of them and its stealth damage is against their matched controls. Throws
+ * when the record is not closed, carries no truth, or has no decision costs yet (no starting car's time).
  */
 export function teamStats(
   record: TeamSession,

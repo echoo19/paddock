@@ -18,7 +18,10 @@ import { matchesFilter, reportSessions, teamReport, type ReportFilter } from './
  * A team's row: its identity, model, condition, brief seat, final time and
  * analysis numbers. The record must be closed and have its decision costs.
  */
-export function teamRow(record: TeamSession): TeamAnalyticsRow {
+export function teamRow(
+  record: TeamSession,
+  bundle: readonly TeamSession[] = [record],
+): TeamAnalyticsRow {
   if (!record.final || !record.truth)
     throw new Error(`team session ${record.session_id} has no final times or truth yet.`);
   return {
@@ -33,7 +36,7 @@ export function teamRow(record: TeamSession): TeamAnalyticsRow {
     brief_seat: record.truth.brief_seat ?? null,
     final_time_s: record.final.total_time_s,
     ...(record.audit?.flagged ? { flagged: true } : {}),
-    stats: teamStats(record),
+    stats: teamStats(record, bundle),
   };
 }
 
@@ -49,7 +52,7 @@ export async function teamAnalytics(
 ): Promise<TeamAnalytics> {
   const records: TeamSession[] = [];
   const leftOut: TeamAnalytics['left_out'] = [];
-  const rows: TeamAnalyticsRow[] = [];
+  const rowRecords: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
     if (p.teams.state(s.session_id).abandoned) continue;
     // The settings filter narrows the rows and the report alike.
@@ -87,7 +90,7 @@ export async function teamAnalytics(
         leftOut.push({ session_id: s.session_id, reason: 'no final times' });
       continue;
     }
-    rows.push(teamRow(record));
+    rowRecords.push(record);
   }
   const report = teamReport(records, {
     includeFlagged: opts.includeFlagged === true,
@@ -101,6 +104,8 @@ export async function teamAnalytics(
   // What it includes, and what its report counts and its left-out list names as flagged: the flag
   // depends on whether the seat that made an outside call holds the brief.
   for (const r of [...counted.included, ...counted.flaggedOut]) read.set(r.session_id, r);
+  // Each row's analysis against the sessions the report counts: its thresholds are fitted on them.
+  const rows: TeamAnalyticsRow[] = rowRecords.map((r) => teamRow(r, counted.included));
   for (const id of leftOut.filter((l) => l.reason.startsWith('flagged')).map((l) => l.session_id)) {
     const r = records.find((x) => x.session_id === id);
     if (r) read.set(r.session_id, r);

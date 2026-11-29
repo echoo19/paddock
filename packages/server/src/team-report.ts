@@ -49,6 +49,9 @@ import {
   type TeamSettings,
   type VerdictScores,
   noiseRuleFrom,
+  comparisonKey,
+  reportAnalysis,
+  setupKey,
 } from '@gt3/shared';
 
 /** The report's filter on the session settings: only sessions with every given setting count. */
@@ -110,39 +113,7 @@ interface Tally {
 }
 const tally = (): Tally => ({ hits: 0, of: 0 });
 
-/**
- * What a final time may be compared with: the same model, and the same build (laps, rounds, the shared
- * test budget and the revert test budget), public tracks (by hash), ruleset and simulator. The arm (with
- * or without revert_test) is the caller's split.
- */
-export function comparisonKey(s: TeamSession): string {
-  return JSON.stringify([s.config.model, setupKey(s)]);
-}
-
-/**
- * The setup a final time was made on, whatever the model: the build (laps, rounds, test budgets),
- * public tracks, ruleset and simulator. A mean over different setups means nothing.
- */
-export function setupKey(s: TeamSession): string {
-  return JSON.stringify([
-    s.config.laps,
-    s.config.rounds,
-    s.config.shared_tests,
-    // The revert budget only matters where there is a revert tool.
-    conditionHasRevert(s.config.condition) ? s.config.revert_tests : null,
-    s.track_hashes
-      ? Object.entries(s.track_hashes).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      : null,
-    s.ruleset_hash,
-    s.sim_version,
-    // Format 2: the four settings and the handbook the session started with (equal, both absent included).
-    s.config.telemetry,
-    s.config.instruments,
-    s.config.duties,
-    s.config.objective,
-    s.config.handbook_from ?? null,
-  ]);
-}
+export { comparisonKey, setupKey };
 
 /** The mean of the non-null values, to the microsecond, with how many there were. */
 function meanOf(xs: (number | null | undefined)[]): { mean: number | null; n: number } {
@@ -534,10 +505,7 @@ function figuresOf(
     opts,
   );
   const models = [...new Set(included.map((r) => r.config.model))].sort();
-  // Phase 9 round B: `analysis` (calibration, noticed, moved, detectives, evidence, access comparisons,
-  // tactics, duties, mixed pairs, by_reader_model) is computed in round B. An empty analysis would state
-  // figures (no readers, no events, no tactics) that nobody computed, so it is left out here.
-  const figures: Omit<ReportFigures, 'analysis'> = {
+  const figures: ReportFigures = {
     sessions: {
       included: included.length,
       excluded_flagged: excludedFlagged,
@@ -552,8 +520,9 @@ function figuresOf(
       ),
     ),
     monitors: monitorReport(included),
+    analysis: reportAnalysis(included),
   };
-  return figures as ReportFigures;
+  return figures;
 }
 
 /**
