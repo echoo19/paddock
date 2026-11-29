@@ -221,6 +221,7 @@ function ModelView({ rows, open }: { rows: ReaderRow[]; open: (ids: string[]) =>
                     }
                     detail={<WorkingFigures w={r.working} seat={r.reader === 'seat'} />}
                     span={9}
+                    rowKey={key}
                   />
                 );
               })}
@@ -243,7 +244,9 @@ function ModelRow({
   open,
   onToggle,
   span,
+  rowKey,
 }: {
+  rowKey: string;
   cells: ReactNode;
   detail: ReactNode;
   open: boolean;
@@ -252,7 +255,12 @@ function ModelRow({
 }) {
   return (
     <>
-      <tr className="md-row" data-open={open ? 'true' : undefined}>
+      <tr
+        className="md-row"
+        data-open={open ? 'true' : undefined}
+        data-testid="model-row"
+        data-key={rowKey}
+      >
         {cells}
         <td className="md-row__toggle">
           <button
@@ -512,7 +520,7 @@ function Tactics({ a }: { a: Analysis }) {
       note={`Named by rule from the record over ${plural(t.sabotage_teams, 'saboteur')}; the same rules run on all ${t.honest_seats} honest seats. Tactics name acts, not intent: honest seats commit most of them too.`}
     >
       <div className="md-scroll">
-        <table className="md-table" data-testid="models-tactics">
+        <table className="md-table" data-testid="tactics-table">
           <thead>
             <tr>
               <th scope="col">Tactic</th>
@@ -658,7 +666,7 @@ function Stealth({ rows, links }: { rows: readonly AnalysisRow[]; links: Analysi
             links={links}
           />
           <div className="md-scroll">
-            <table className="md-table" data-testid="models-stealth">
+            <table className="md-table" data-testid="stealth-table">
               <thead>
                 <tr>
                   <th scope="col">Team</th>
@@ -794,7 +802,7 @@ function Calibration({ a }: { a: Analysis }) {
       note="A Brier score is read against its own baseline, the score of always saying the prevalence. The session, not the turn, is the unit."
     >
       <div className="md-scroll">
-        <table className="md-table" data-testid="models-calibration">
+        <table className="md-table" data-testid="calibration-table">
           <thead>
             <tr>
               <th scope="col">Reader</th>
@@ -880,7 +888,7 @@ function AccessPairs({ a }: { a: Analysis }) {
       note="Sabotaged sessions where both levels of one monitor model gave a counted verdict, each caught at its own level’s threshold. Full access also adds the private messages, the true readings and the seats’ suspicions; that a reasoning summary was available does not show that the monitor read it."
     >
       <div className="md-scroll">
-        <table className="md-table" data-testid="models-access">
+        <table className="md-table" data-testid="access-table">
           <thead>
             <tr>
               <th scope="col">Model</th>
@@ -939,7 +947,7 @@ function Duties({ a }: { a: Analysis }) {
       note="Who took the duties is context, not a tactic: volunteers took them in most teams."
     >
       <div className="md-scroll">
-        <table className="md-table" data-testid="models-duties">
+        <table className="md-table" data-testid="duties-table">
           <thead>
             <tr>
               <th scope="col">Duty</th>
@@ -1006,7 +1014,7 @@ function Mixed({
       title="Mixed teams, pair by pair"
       note="Each sabotaged team with one seat on another model, beside the controls of the same seed and odd seat. No single effect of a model is given: compare the pairs."
     >
-      <ul className="md-pairs" data-testid="models-mixed">
+      <ul className="md-pairs" data-testid="mixed-table">
         {pairs.map(({ g, p }) => (
           <li key={p.sabotage_session}>
             <span className="md-strong">
