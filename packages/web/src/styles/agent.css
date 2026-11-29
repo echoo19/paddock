@@ -112,10 +112,7 @@
   }
 
   .sc-agents__list {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
+    gap: 0 var(--sp-1);
   }
 
   .sc-agents__label {
@@ -591,12 +588,12 @@
   align-items: flex-start;
 }
 
-.ag-table--compact {
+.ag-table.ag-table--compact {
   width: auto;
   min-width: 280px;
 }
 
-.ag-table--compact td {
+.ag-table.ag-table--compact td {
   padding-left: var(--sp-6);
   text-align: right;
 }

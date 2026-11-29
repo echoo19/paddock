@@ -812,7 +812,7 @@ function Calibration({ a }: { a: Analysis }) {
               <th scope="col">Prevalence</th>
               <th scope="col">Brier</th>
               <th scope="col">Baseline</th>
-              <th scope="col">Mean score by bin</th>
+              <th scope="col">Scores by tenth, on the saboteur in ink</th>
             </tr>
           </thead>
           <tbody>

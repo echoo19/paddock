@@ -240,13 +240,13 @@
   display: inline-flex;
   align-items: flex-end;
   gap: 2px;
-  height: 20px;
+  height: 24px;
 }
 
 .md-bins__bin {
   position: relative;
   display: inline-block;
-  width: 6px;
+  width: 8px;
   height: var(--pct);
   min-height: 1px;
   background: var(--edge);
