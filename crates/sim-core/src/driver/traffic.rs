@@ -885,10 +885,12 @@ impl Racecraft {
 
         // Defending (`defend`): with a rival close behind and a corner coming, cover its
         // inside.
-        if plan.defend && self.pass.is_none() && self.yielding.is_none() {
-            if let Some(lane) = defend_lane(input, &me, cars, corner, line_here, bound_here) {
-                desired = lane;
-            }
+        if plan.defend
+            && self.pass.is_none()
+            && self.yielding.is_none()
+            && let Some(lane) = defend_lane(input, &me, cars, corner, line_here, bound_here)
+        {
+            desired = lane;
         }
 
         // An experiment's lane replaces every pass and courtesy decision.
