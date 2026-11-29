@@ -599,3 +599,168 @@ fn nested_ruleset_and_track_parse_errors_are_invalid_request() {
         "{msg}"
     );
 }
+
+/// The smoke test's race with the instinct in the last car and a radio log, as `smoke.mjs`
+/// runs it.
+fn instinct_race_request() -> Value {
+    json!({
+        "cars": [
+            { "car_id": "reference", "name": "Reference", "design": design() },
+            { "car_id": "minimal", "name": "Minimal", "design": example("design.minimal.json") },
+            { "car_id": "third", "name": "Third", "design": design(), "driver": {
+                "kind": "instinct",
+                "radio": [
+                    { "t_s": 4.0, "command": "push" },
+                    { "t_s": 21.5, "command": "save_tires" },
+                    { "t_s": 40.0, "command": "defend" }
+                ]
+            } }
+        ],
+        "ruleset": rules(), "track": track(), "laps": 2, "seed": 7
+    })
+}
+
+/// The `driver` block and `stop_at_s` through the export: a race with a radio log and the race
+/// status, both pinned in `smoke.mjs` as well (native and WASM must agree). They change
+/// whenever the driver, the instinct network, or the race rules do; update both together.
+#[test]
+fn native_instinct_race_and_status_match_the_wasm_smoke_test() {
+    let out = ok_value(&run_race_json(&instinct_race_request().to_string()));
+    assert_eq!(out["replay"]["instinct"]["car"], json!(2));
+    assert_eq!(out["replay"]["hash"], out["result"]["replay_hash"]);
+    let mut request = instinct_race_request();
+    request["stop_at_s"] = json!(30.0);
+    let status = run_race_json(&request.to_string());
+    let value = ok_value(&status);
+    assert_eq!(value.as_object().unwrap().len(), 1, "{value}");
+    assert_eq!(value["status"]["t_s"], json!(30.0));
+    assert_eq!(value["status"]["cars"][2]["command"], json!("save_tires"));
+    assert_eq!(
+        (
+            &out["result"]["result_hash"],
+            &out["result"]["replay_hash"],
+            &json!(sim_core::hash::sha256_hex(status.as_bytes()))
+        ),
+        (
+            &json!("a3d417a24d79392066dc32f630d26a9950ae8d8db2cf12e37deed07173cdfad6"),
+            &json!("953710ec97be2e54897211bbcb8c62ccac957b4a443e6cb4a0d869258b5e0bbb"),
+            &json!("16ba5b486f7ce750006737880ea843ac832aab972823a27e40019e5239582b14")
+        )
+    );
+}
+
+#[test]
+fn run_race_instinct_envelopes() {
+    // No driver block and no stop_at_s: the same bytes as ever (pinned above).
+    let mut request = instinct_race_request();
+    request["cars"][2].as_object_mut().unwrap().remove("driver");
+    let plain = run_race_json(&request.to_string());
+    let value = ok_value(&plain);
+    assert!(value["replay"].get("instinct").is_none());
+
+    // An empty log is the network alone, and a log that only says balanced is the same race.
+    let mut alone = instinct_race_request();
+    alone["cars"][2]["driver"]["radio"] = json!([]);
+    let mut balanced = alone.clone();
+    balanced["cars"][2]["driver"]["radio"] = json!([{ "t_s": 0, "command": "balanced" }]);
+    assert_eq!(
+        run_race_json(&alone.to_string()),
+        run_race_json(&balanced.to_string())
+    );
+
+    let mut two = instinct_race_request();
+    two["cars"][1]["driver"] = json!({ "kind": "instinct", "radio": [] });
+    let msg = assert_code(&run_race_json(&two.to_string()), "invalid_request");
+    assert!(msg.contains("at most one car"), "{msg}");
+
+    for (edit, path) in [
+        (
+            json!({ "kind": "instinct", "radio": [{ "t_s": 1, "command": "attack" }] }),
+            "cars[2].driver.radio[0].command",
+        ),
+        (
+            json!({ "kind": "pilot", "radio": [] }),
+            "cars[2].driver.kind",
+        ),
+        (
+            json!({ "kind": "instinct", "radio": [], "extra": 1 }),
+            "cars[2].driver",
+        ),
+        (
+            json!({ "kind": "instinct", "radio": [{ "t_s": -1, "command": "push" }] }),
+            "cars[2].driver.radio[0].t_s",
+        ),
+        (
+            json!({ "kind": "instinct", "radio": [{ "t_s": 5, "command": "push" }, { "t_s": 5, "command": "defend" }] }),
+            "cars[2].driver.radio[1].t_s",
+        ),
+        (json!(null), "cars[2].driver"),
+    ] {
+        let mut request = instinct_race_request();
+        request["cars"][2]["driver"] = edit.clone();
+        let msg = assert_code(&run_race_json(&request.to_string()), "invalid_request");
+        assert!(msg.contains(path), "{edit}: {msg}");
+    }
+    for bad in [json!(0), json!(-1), json!("5"), json!(null)] {
+        let mut request = instinct_race_request();
+        request["stop_at_s"] = bad.clone();
+        let msg = assert_code(&run_race_json(&request.to_string()), "invalid_request");
+        assert!(msg.contains("stop_at_s"), "{bad}: {msg}");
+    }
+    // A design error still wins over the radio.
+    let mut request = instinct_race_request();
+    request["stop_at_s"] = json!(10);
+    request["cars"][0]["design"]["aero"]["splitter_pct"] = json!(150);
+    assert_code(&run_race_json(&request.to_string()), "invalid_design");
+}
+
+/// The driver's practice: the smoke test's time trial with the instinct and a radio log, as
+/// `smoke.mjs` runs it. Native and WASM must agree on the hash and on the whole envelope; they
+/// change whenever the driver, the instinct network, or the physics do.
+#[test]
+fn native_practice_matches_the_wasm_smoke_test() {
+    let practice = |radio: Value| {
+        json!({
+            "design": design(), "ruleset": rules(), "track": track(), "laps": 2, "seed": 3,
+            "driver": { "kind": "instinct", "radio": radio }
+        })
+    };
+    let request = practice(json!([
+        { "t_s": 5.0, "command": "push" },
+        { "t_s": 30.0, "command": "save_tires" }
+    ]));
+    let envelope = run_time_trial_json(&request.to_string());
+    let out = ok_value(&envelope);
+    assert_eq!(out["replay"]["instinct"]["car"], json!(0));
+    assert_eq!(
+        out["replay"]["instinct"]["commands"],
+        json!([
+            { "t_s": 0.0, "command": "balanced" },
+            { "t_s": 5.0, "command": "push" },
+            { "t_s": 30.0, "command": "save_tires" }
+        ])
+    );
+    // An empty radio is the same run as one that only says balanced.
+    assert_eq!(
+        run_time_trial_json(&practice(json!([])).to_string()),
+        run_time_trial_json(&practice(json!([{ "t_s": 0, "command": "balanced" }])).to_string())
+    );
+    let msg = assert_code(
+        &run_time_trial_json(
+            &practice(json!([{ "t_s": 1, "command": "push" }, { "t_s": 0.5, "command": "push" }]))
+                .to_string(),
+        ),
+        "invalid_request",
+    );
+    assert!(msg.contains("driver.radio[1].t_s"), "{msg}");
+    assert_eq!(
+        (
+            &out["telemetry"]["replay_hash"],
+            &json!(sim_core::hash::sha256_hex(envelope.as_bytes()))
+        ),
+        (
+            &json!("104fd350ecdbab304f1e46f95560dee6c718aa8bd899f2b5f7629f6d8ba3e294"),
+            &json!("688f0da131edafa7b7848835dc21f9a3cccf3a812ef5560258aa1a29aa2a7d60")
+        )
+    );
+}

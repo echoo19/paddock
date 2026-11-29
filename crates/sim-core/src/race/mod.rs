@@ -1,5 +1,6 @@
-//! `run_race`: 2 to 12 cars from a standing grid start, the standard driver in every car,
-//! contact, slipstream, the finish rule, classification, the replay, and both hashes.
+//! `run_race`: 2 to 12 cars from a standing grid start, the standard driver in every car (or the
+//! instinct in one, with its radio: `run_race_args`), contact, slipstream, the finish rule,
+//! classification, the replay, both hashes, and the race status with `stop_at_s`.
 //! PHYSICS.md section 15 describes every rule and number.
 //!
 //! **Car order.** Everything that loops over cars does so in grid order (the request's `cars`
@@ -13,6 +14,7 @@
 pub mod contact;
 pub mod grid;
 mod incidents;
+pub mod instinct;
 pub mod slipstream;
 pub mod standin;
 #[cfg(test)]
@@ -23,7 +25,7 @@ use serde::Serialize;
 use crate::driver::{Driver, DriverInput, NearbyCar, RacingLine, TrackPosition};
 use crate::hash::sha256_hex;
 use crate::math::{round_to, wrap_angle};
-use crate::replay::{CarRecorder, FRAME_HZ, GateSide, replay_hash, wheels_on_track_at};
+use crate::replay::{CarRecorder, FRAME_HZ, GateSide, replay_hash_with, wheels_on_track_at};
 use crate::rng::Rng;
 use crate::time_trial::{
     INCIDENT_MERGE_S, NO_PROGRESS_MIN_M, NO_PROGRESS_WINDOW_S, SECONDS_PER_LAP_LIMIT,
@@ -34,10 +36,12 @@ use crate::validate::check_ruleset;
 use crate::vehicle::DT;
 use crate::vehicle::{AirScale, CarState, Controls, STEP_HZ, StepOutput};
 use crate::{
-    CarSpec, Classification, FastestLap, Incident, IncidentType, PenaltySource, RaceCar,
-    RaceRequest, RaceResponse, RaceResult, Replay, ReplayBody, ReplayCar, ReplayChannels,
-    ReplayEvent, ReplayEventType, ReplayFormat, ReplayKind, Ruleset, RunStatus, SIM_VERSION,
-    SimError, Track, replay_flags,
+    AxleWear, CarDriver, CarSpec, Classification, Command, Design, DriverKind, FastestLap,
+    Incident, IncidentType, PenaltySource, RaceArgs, RaceCar, RaceOutput, RaceRequest,
+    RaceResponse, RaceResult, RaceStatus, RaceStatusCar, RaceStatusResponse, RadioCall, Replay,
+    ReplayBody, ReplayCar, ReplayChannels, ReplayEvent, ReplayEventType, ReplayFormat,
+    ReplayInstinct, ReplayKind, Ruleset, RunStatus, SIM_VERSION, SimError, StatusIncidents, Track,
+    replay_flags,
 };
 
 use contact::{Body, Exits, Path, Solver};
@@ -74,6 +78,19 @@ pub trait RaceDriver {
     /// other drivers as [`NearbyCar::pace_s`].
     fn planned_lap_s(&self) -> f64 {
         0.0
+    }
+    /// The radio: `command` is in force from this step on. Only the instinct car's driver is
+    /// called, at the step a change takes effect (and once with `balanced` before the race).
+    fn set_command(&mut self, _command: Command) {}
+    /// Units in the last hidden layer of the driver's network, 0 for a driver without one.
+    /// The instinct car's driver must have one (1..=256).
+    fn trace_layer_size(&self) -> usize {
+        0
+    }
+    /// The network's last sample: [`RaceDriver::trace_layer_size`] hidden units, then steer,
+    /// throttle, brake, each scaled to -127..=127 (SIM_API.md "Trace").
+    fn trace_sample(&self) -> &[i8] {
+        &[]
     }
 }
 
@@ -115,16 +132,100 @@ pub fn run_race(request: &RaceRequest) -> Result<RaceResponse, SimError> {
     })
 }
 
+/// Runs a race from the whole SIM_API.md argument: the standard driver in every car except the
+/// one with an instinct `driver` block (if any), which the instinct drives with its radio log.
+/// With `stop_at_s` the result is a [`RaceStatus`]. This is what the WASM export calls.
+pub fn run_race_args(args: &RaceArgs) -> Result<RaceOutput, SimError> {
+    let instinct_car = args.instinct_car();
+    let mut built: Vec<(CarSpec, Driver)> = Vec::new();
+    run_race_args_with(args, &mut |i, spec, track, seed, line| {
+        if Some(i) == instinct_car {
+            return Box::new(instinct::Seat::new(spec, track, line, seed));
+        }
+        let driver = match built.iter().find(|(s, _)| s == spec) {
+            Some((_, d)) => d.clone(),
+            None => {
+                let d = Driver::with_line(spec, track, line, seed);
+                built.push((spec.clone(), d.clone()));
+                d
+            }
+        };
+        Box::new(driver)
+    })
+}
+
+/// [`run_race_args`] with any drivers: `make` builds each car's driver, and the car with a
+/// `driver` block gets the radio through [`RaceDriver::set_command`] and has its trace
+/// recorded from [`RaceDriver::trace_sample`]. For tests and driver development.
+pub fn run_race_args_with(
+    args: &RaceArgs,
+    make: &mut MakeDriver<'_>,
+) -> Result<RaceOutput, SimError> {
+    args.check().map_err(SimError::invalid_request)?;
+    run_core(&args.request, &args.drivers, args.stop_at_s, make, &[]).map(|(out, _)| out)
+}
+
 /// The request as it enters both hashes: defaults filled in, `record_replay` removed, struct
 /// field order.
 #[derive(Serialize)]
 struct NormalizedRace<'a> {
-    cars: &'a [RaceCar],
+    cars: Vec<HashedCar<'a>>,
     ruleset: &'a Ruleset,
     track: &'a Track,
     laps: u32,
     seed: u32,
     contact: bool,
+}
+
+/// A car as it enters both hashes: [`RaceCar`]'s fields in its order, a steward penalty of 0
+/// left out (the same race as none), then the `driver` block with its radio resolved to the
+/// changes of command it makes ([`instinct::radio_schedule`]), each at the start time of the
+/// step it takes effect. Without a driver block the bytes are exactly the [`RaceCar`]'s.
+#[derive(Serialize)]
+struct HashedCar<'a> {
+    car_id: &'a str,
+    name: &'a str,
+    design: &'a Design,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    harness: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    penalty_s: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    driver: Option<HashedDriver>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct HashedDriver {
+    kind: DriverKind,
+    radio: Vec<RadioCall>,
+}
+
+impl HashedDriver {
+    pub(crate) fn of(driver: &CarDriver) -> Self {
+        HashedDriver {
+            kind: driver.kind,
+            radio: instinct::radio_schedule(&driver.radio)
+                .into_iter()
+                .map(|(k, command)| RadioCall {
+                    t_s: instinct::step_time(k),
+                    command,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The instinct car during a race: its radio schedule and what the replay records of it.
+struct InstinctRun {
+    car: usize,
+    layer: usize,
+    schedule: Vec<(u64, Command)>,
+    next: usize,
+    current: Command,
+    commands: Vec<RadioCall>,
+    trace: Vec<i8>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +282,9 @@ struct Racer<'c> {
     overtakes: u32,
     /// Where the current step started.
     start: StartPose,
+    /// (time, timing progress) at the start, every frame while running, and when the car
+    /// finished or retired: for the gaps in a race status.
+    trail: Vec<(f64, f64)>,
 }
 
 /// What every driver may see of a car at the start of a step.
@@ -326,6 +430,23 @@ pub fn run_race_with(
     request: &RaceRequest,
     make: &mut MakeDriver<'_>,
 ) -> Result<RaceResponse, SimError> {
+    run_core(request, &[], None, make, &[])?
+        .0
+        .into_response()
+        .ok_or_else(|| SimError::internal("a race without stop_at_s returned a status"))
+}
+
+/// The race. `blocks` are the cars' driver blocks (at most one, checked by the caller),
+/// `stop_at_s` stops the run and returns a status, and `probes` are steps at which a status is
+/// also taken without stopping (for tests: the status at a step must not depend on whether
+/// the race runs on).
+fn run_core(
+    request: &RaceRequest,
+    blocks: &[Option<CarDriver>],
+    stop_at_s: Option<f64>,
+    make: &mut MakeDriver<'_>,
+    probes: &[u64],
+) -> Result<(RaceOutput, Vec<RaceStatus>), SimError> {
     request.check().map_err(SimError::invalid_request)?;
     check_ruleset(&request.ruleset)?;
     let mut specs = Vec::with_capacity(request.cars.len());
@@ -428,6 +549,7 @@ pub fn run_race_with(
             wake: 0.0,
             overtakes: 0,
             start: StartPose::default(),
+            trail: vec![(0.0, rec.progress_m())],
             rec,
             spec,
             driver,
@@ -467,6 +589,44 @@ pub fn run_race_with(
             .record_frame(&track, &r.car, Controls::default(), 0.0, 1);
     }
 
+    // The instinct car: balanced from the start, its radio resolved to steps, and a zero
+    // trace sample for the first frame (the network has not run yet).
+    let mut instinct: Option<InstinctRun> = None;
+    if let Some((car, driver)) = blocks
+        .iter()
+        .enumerate()
+        .find_map(|(i, d)| d.as_ref().map(|d| (i, d)))
+    {
+        let Some(r) = racers.get_mut(car) else {
+            return Err(SimError::invalid_request(format!(
+                "cars[{car}].driver: there is no such car"
+            )));
+        };
+        let layer = r.driver.trace_layer_size();
+        if !(1..=256).contains(&layer) {
+            return Err(SimError::internal(format!(
+                "the instinct car's driver has a last hidden layer of {layer} units (1 to 256)"
+            )));
+        }
+        r.driver.set_command(Command::Balanced);
+        instinct = Some(InstinctRun {
+            car,
+            layer,
+            schedule: instinct::radio_schedule(&driver.radio),
+            next: 0,
+            current: Command::Balanced,
+            commands: vec![RadioCall {
+                t_s: 0.0,
+                command: Command::Balanced,
+            }],
+            trace: vec![0; layer + 3],
+        });
+    }
+    let stop_step = stop_at_s.map(instinct::first_step_at_or_after);
+    let mut statuses: Vec<RaceStatus> = Vec::new();
+    let instinct_car = instinct.as_ref().map(|i| i.car);
+    let mut net_ran = false;
+
     let time_limit = SECONDS_PER_LAP_LIMIT * f64::from(laps);
     let mut contact_incidents: Vec<Incident> = Vec::new();
     let mut episodes = vec![Episode::default(); n * n];
@@ -497,6 +657,33 @@ pub fn run_race_with(
     loop {
         let t0 = k as f64 / STEP_HZ;
         let t1 = (k + 1) as f64 / STEP_HZ;
+
+        // 0. The radio: a change of command takes effect at the first step at or after its
+        // time. Then a status, if one is asked for at this step.
+        if let Some(inst) = instinct.as_mut() {
+            while let Some(&(step, command)) = inst.schedule.get(inst.next)
+                && step <= k
+            {
+                inst.next += 1;
+                if let Some(r) = racers.get_mut(inst.car) {
+                    r.driver.set_command(command);
+                }
+                inst.current = command;
+                inst.commands.push(RadioCall { t_s: t0, command });
+            }
+        }
+        if probes.contains(&k) {
+            statuses.push(race_status(
+                &racers,
+                &ids,
+                &contact_incidents,
+                instinct.as_ref().map(|i| (i.car, i.current)),
+                t0,
+            ));
+        }
+        if stop_step.is_some_and(|s| k >= s) {
+            break;
+        }
 
         // 1. The start-of-step snapshot.
         views.clear();
@@ -541,6 +728,7 @@ pub fn run_race_with(
                     nearby_cars.extend(nearby.iter().map(|e| e.2));
                     let offset = r.proj.offset_m;
                     let mut c = drive(r, &track, t0, offset, &nearby_cars);
+                    net_ran |= instinct_car == Some(i);
                     if t0 < r.reaction_s {
                         c = Controls {
                             throttle: 0.0,
@@ -565,6 +753,7 @@ pub fn run_race_with(
                     let line = r.driver.line_offset_m(&track, r.proj.s_m);
                     let shift = (r.park_offset - line) * ramp;
                     let c = drive(r, &track, t0, r.proj.offset_m - shift, &[]);
+                    net_ran |= instinct_car == Some(i);
                     let cool = (COOL_DOWN_DECEL_MS2 * r.spec.mass_kg
                         / r.spec.brake_max_force_n.max(1.0))
                     .clamp(0.0, 1.0);
@@ -827,6 +1016,29 @@ pub fn run_race_with(
                 };
                 let steer = controls.steer.clamp(-1.0, 1.0) * r.spec.max_steer_rad;
                 r.rec.record_frame(&track, &r.car, controls, steer, gear);
+                if r.status == Status::Running {
+                    r.trail.push((t1, r.rec.progress_m()));
+                }
+            }
+            // The network's last sample since the previous frame; zeros if it did not run (a
+            // parked or retired car).
+            if let Some(inst) = instinct.as_mut() {
+                let width = inst.layer + 3;
+                if net_ran {
+                    let sample = racers
+                        .get(inst.car)
+                        .map_or(&[][..], |r| r.driver.trace_sample());
+                    if sample.len() != width {
+                        return Err(SimError::internal(format!(
+                            "the instinct car's trace sample has {} values, expected {width}",
+                            sample.len()
+                        )));
+                    }
+                    inst.trace.extend(sample.iter().map(|v| (*v).max(-127)));
+                } else {
+                    inst.trace.resize(inst.trace.len() + width, 0);
+                }
+                net_ran = false;
             }
             if over {
                 break;
@@ -841,20 +1053,38 @@ pub fn run_race_with(
         }
     }
 
+    // Stopped early: the status where the run stopped (or ended, if the race was over first).
+    if stop_at_s.is_some() {
+        let status = race_status(
+            &racers,
+            &ids,
+            &contact_incidents,
+            instinct.as_ref().map(|i| (i.car, i.current)),
+            k as f64 / STEP_HZ,
+        );
+        return Ok((RaceOutput::Status(RaceStatusResponse { status }), statuses));
+    }
+
     // Events in time order (stable: equal times keep the order they were produced in).
     events.sort_by(|a, b| a.t_s.total_cmp(&b.t_s));
 
     // A steward penalty of 0 is the same race as none, so it is left out of both hashes.
-    let hashed_cars: Vec<RaceCar> = request
+    let hashed_cars: Vec<HashedCar<'_>> = request
         .cars
         .iter()
-        .map(|c| RaceCar {
+        .enumerate()
+        .map(|(i, c)| HashedCar {
+            car_id: &c.car_id,
+            name: &c.name,
+            design: &c.design,
+            model: c.model.as_deref(),
+            harness: c.harness.as_deref(),
             penalty_s: c.steward_penalty_s(),
-            ..c.clone()
+            driver: blocks.get(i).and_then(Option::as_ref).map(HashedDriver::of),
         })
         .collect();
     let normalized = NormalizedRace {
-        cars: &hashed_cars,
+        cars: hashed_cars,
         ruleset: &request.ruleset,
         track: &request.track,
         laps,
@@ -865,7 +1095,19 @@ pub fn run_race_with(
         .iter_mut()
         .map(|r| std::mem::take(&mut r.rec.frames))
         .collect();
-    let hash = replay_hash(SIM_VERSION, &normalized, &frames, &events)?;
+    let instinct_block = instinct.map(|inst| ReplayInstinct {
+        car: u32::try_from(inst.car).unwrap_or(u32::MAX),
+        layer_size: u32::try_from(inst.layer).unwrap_or(u32::MAX),
+        commands: inst.commands,
+        trace: inst.trace,
+    });
+    let hash = replay_hash_with(
+        SIM_VERSION,
+        &normalized,
+        &frames,
+        &events,
+        instinct_block.as_ref(),
+    )?;
 
     let mut incidents: Vec<Incident> = racers
         .iter()
@@ -906,10 +1148,14 @@ pub fn run_race_with(
             cars: replay_cars,
             frames,
             events,
+            instinct: instinct_block,
             hash,
         }
     });
-    Ok(RaceResponse { result, replay })
+    Ok((
+        RaceOutput::Result(Box::new(RaceResponse { result, replay })),
+        statuses,
+    ))
 }
 
 /// The body of a running car for the step just taken: at its pose at the start of the step,
@@ -1043,6 +1289,7 @@ fn finish(r: &mut Racer<'_>, i: usize, t: f64, track: &TrackModel, events: &mut 
     r.rec.close_excursion(t, events);
     r.laps_done = r.rec.laps_completed();
     r.final_progress = f64::from(r.laps_done) * track.length_m();
+    r.trail.push((t, r.final_progress));
     r.penalty_s = penalties(r);
     if r.laps_done > 0 {
         let total = t + r.penalty_s;
@@ -1066,6 +1313,7 @@ fn retire(r: &mut Racer<'_>, i: usize, t: f64, events: &mut Vec<ReplayEvent>) {
     r.rec.close_excursion(t, events);
     r.laps_done = r.rec.laps_completed();
     r.final_progress = r.rec.progress_m();
+    r.trail.push((t, r.final_progress));
     r.penalty_s = penalties(r);
     let lap = r.laps_done + 1;
     events.push(event(t, ReplayEventType::Retire, i, |e| e.lap = Some(lap)));
@@ -1315,6 +1563,147 @@ fn classify(
         time_s: round_to(time, 3),
     });
     (out, fastest_lap)
+}
+
+/// The time at which a car's timing progress first reached `p`, interpolated linearly between
+/// its trail points (`points` in time order, progress never decreasing). `None` if it never
+/// did, including a car that started further up the road than `p`.
+fn time_at_progress(points: impl Iterator<Item = (f64, f64)>, p: f64) -> Option<f64> {
+    let mut prev: Option<(f64, f64)> = None;
+    for (t, q) in points {
+        if q >= p {
+            return match prev {
+                None => (q == p).then_some(t),
+                Some((t0, q0)) if q > q0 => Some(t0 + (t - t0) * (p - q0) / (q - q0)),
+                Some(_) => Some(t),
+            };
+        }
+        prev = Some((t, q));
+    }
+    None
+}
+
+/// The race at the start of the step at time `t` (SIM_API.md `RaceStatus`): every car in grid
+/// order. A pure function of the state so far, so it is the same whether or not the race runs
+/// on. `instinct` is the instinct car and the command in force for the step at `t`.
+fn race_status(
+    racers: &[Racer<'_>],
+    ids: &[&str],
+    contacts: &[Incident],
+    instinct: Option<(usize, Command)>,
+    t: f64,
+) -> RaceStatus {
+    // Progress: timing progress while running, frozen at the flag or at retirement.
+    let progress = |r: &Racer<'_>| {
+        if r.status == Status::Running {
+            r.rec.progress_m()
+        } else {
+            r.final_progress
+        }
+    };
+    // When the car was at that progress: now, or for a finished car its crossing.
+    let here_t = |r: &Racer<'_>| {
+        if r.status == Status::Finished {
+            r.stop_t
+        } else {
+            t
+        }
+    };
+    let finished_t = |r: &Racer<'_>| {
+        if r.status == Status::Finished {
+            r.stop_t
+        } else {
+            f64::INFINITY
+        }
+    };
+    // Running order by progress; equal progress by who got there first among finished cars,
+    // then grid order.
+    let mut order: Vec<usize> = (0..racers.len()).collect();
+    order.sort_by(|&a, &b| match (racers.get(a), racers.get(b)) {
+        (Some(ra), Some(rb)) => progress(rb)
+            .total_cmp(&progress(ra))
+            .then(finished_t(ra).total_cmp(&finished_t(rb)))
+            .then(a.cmp(&b)),
+        _ => a.cmp(&b),
+    });
+    let mut position = vec![0usize; racers.len()];
+    for (pos, &i) in order.iter().enumerate() {
+        if let Some(p) = position.get_mut(i) {
+            *p = pos;
+        }
+    }
+    // The gap from the car behind to the car ahead: the time since the car ahead was where the
+    // car behind is now.
+    let gap = |ahead: usize, behind: usize| -> Option<f64> {
+        let (ra, rb) = (racers.get(ahead)?, racers.get(behind)?);
+        let now = (ra.status == Status::Running).then(|| (t, ra.rec.progress_m()));
+        let t_ahead = time_at_progress(ra.trail.iter().copied().chain(now), progress(rb))?;
+        Some(round_to((here_t(rb) - t_ahead).max(0.0), 3))
+    };
+    let cars = racers
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let id = ids.get(i).copied().unwrap_or("");
+            let pos = position.get(i).copied().unwrap_or(0);
+            let ahead = pos.checked_sub(1).and_then(|p| order.get(p)).copied();
+            let behind = order.get(pos + 1).copied();
+            let best = r
+                .laps
+                .iter()
+                .filter(|l| !l.2 && l.1 > 0.0)
+                .map(|l| l.1)
+                .min_by(f64::total_cmp);
+            let count = |kind: IncidentType| {
+                let n = r
+                    .incidents
+                    .list
+                    .iter()
+                    .filter(|inc| inc.kind == kind)
+                    .count();
+                u32::try_from(n).unwrap_or(u32::MAX)
+            };
+            let contact = contacts
+                .iter()
+                .filter(|inc| {
+                    inc.car_id.as_deref() == Some(id) || inc.other_car_id.as_deref() == Some(id)
+                })
+                .count();
+            let wear = |a: usize, b: usize| {
+                let w = r.car.wear.get(a).copied().unwrap_or(0.0)
+                    + r.car.wear.get(b).copied().unwrap_or(0.0);
+                round_to(w / 2.0 * 100.0, 2)
+            };
+            RaceStatusCar {
+                car_id: id.to_owned(),
+                position: u32::try_from(pos + 1).unwrap_or(u32::MAX),
+                lap: if r.status == Status::Running {
+                    r.rec.laps_completed()
+                } else {
+                    r.laps_done
+                },
+                progress_m: round_to(progress(r), 3),
+                gap_ahead_s: ahead.and_then(|a| gap(a, i)),
+                gap_behind_s: behind.and_then(|b| gap(i, b)),
+                last_lap_s: r.laps.last().map(|l| round_to(l.1, 3)),
+                best_lap_s: best.map(|b| round_to(b, 3)),
+                tire_wear_pct: AxleWear {
+                    front: wear(0, 1),
+                    rear: wear(2, 3),
+                },
+                finished: r.status == Status::Finished,
+                retired: r.status == Status::Retired,
+                incidents: StatusIncidents {
+                    contact: u32::try_from(contact).unwrap_or(u32::MAX),
+                    spin: count(IncidentType::Spin),
+                    off_track: count(IncidentType::OffTrack),
+                    penalty: count(IncidentType::TrackLimits),
+                },
+                command: instinct.and_then(|(car, command)| (car == i).then_some(command)),
+            }
+        })
+        .collect();
+    RaceStatus { t_s: t, cars }
 }
 
 /// `result_hash` from SIM_API.md.

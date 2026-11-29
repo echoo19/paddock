@@ -5,15 +5,18 @@ use serde::Serialize;
 
 use crate::driver::{self, Driver, DriverInput, NextGate, RacingLine, TrackPosition};
 use crate::math::{cos, round_to, sin, wrap_angle};
-use crate::replay::{CarRecorder, FRAME_HZ, GateSide, replay_hash};
+use crate::race::RaceDriver;
+use crate::race::instinct::{Seat, radio_schedule};
+use crate::replay::{CarRecorder, FRAME_HZ, GateSide, replay_hash_with};
 use crate::track::TrackModel;
 use crate::validate::check_ruleset;
 use crate::vehicle::{CarState, Controls, STEP_HZ, StepOutput};
 use crate::{
-    CarSpec, CornerTelemetry, Design, Incident, IncidentType, LapTelemetry, PeakG, PerWheel,
-    Replay, ReplayCar, ReplayChannels, ReplayEvent, ReplayEventType, ReplayFormat, ReplayKind,
-    Ruleset, RunStatus, SIM_VERSION, SimError, StartOffset, Telemetry, TimeTrialArgs,
-    TimeTrialRequest, TimeTrialResponse, Trace, Track, replay_flags,
+    CarDriver, CarSpec, Command, CornerTelemetry, Design, Incident, IncidentType, LapTelemetry,
+    PeakG, PerWheel, RadioCall, Replay, ReplayCar, ReplayChannels, ReplayEvent, ReplayEventType,
+    ReplayFormat, ReplayInstinct, ReplayKind, Ruleset, RunStatus, SIM_VERSION, SimError,
+    StartOffset, Telemetry, TimeTrialArgs, TimeTrialRequest, TimeTrialResponse, Trace, Track,
+    replay_flags,
 };
 
 /// A run stops after this many simulated seconds per lap requested.
@@ -46,6 +49,10 @@ struct NormalizedTimeTrial<'a> {
     name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     start_offset: Option<&'a StartOffset>,
+    /// The instinct's `driver` block, its radio resolved as in a race; absent for the standard
+    /// driver, so such a request hashes as before the field existed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    driver: Option<crate::race::HashedDriver>,
 }
 
 /// One distance sample of the run, taken each time timing progress passes a multiple of the
@@ -522,9 +529,17 @@ pub fn run_time_trial(request: &TimeTrialRequest) -> Result<TimeTrialResponse, S
     run_time_trial_offset(request, None)
 }
 
-/// [`run_time_trial`] for the whole SIM_API.md argument, `start_offset` included.
+/// [`run_time_trial`] for the whole SIM_API.md argument, `start_offset` and `driver` included:
+/// with a `driver` block the instinct drives, with its radio (the driver's practice).
 pub fn run_time_trial_args(args: &TimeTrialArgs) -> Result<TimeTrialResponse, SimError> {
-    run_time_trial_offset(&args.request, args.start_offset.as_ref())
+    let instinct = args.driver.is_some();
+    run_time_trial_with(args, &mut |spec, track, seed, line| {
+        if instinct {
+            Box::new(Seat::new(spec, track, line, seed))
+        } else {
+            Box::new(Driver::with_line(spec, track, line, seed))
+        }
+    })
 }
 
 fn run_time_trial_offset(
@@ -532,10 +547,59 @@ fn run_time_trial_offset(
     offset: Option<&StartOffset>,
 ) -> Result<TimeTrialResponse, SimError> {
     // One racing line serves both the driver and the theoretical lap.
-    run_with_line(request, offset, &mut |spec, track, seed, line| {
-        let mut driver = Driver::with_line(spec, track, line, seed);
-        Box::new(move |input: &DriverInput<'_>| driver.control(input))
+    run_with_line(request, offset, None, &mut |spec, track, seed, line| {
+        Box::new(Driver::with_line(spec, track, line, seed))
     })
+}
+
+/// [`run_time_trial_args`] with any race driver: `make` builds it from the car, the track, the
+/// seed and the car's racing line. With a `driver` block the radio reaches it through
+/// [`RaceDriver::set_command`] and its trace is recorded from [`RaceDriver::trace_sample`].
+/// For tests and driver development.
+pub fn run_time_trial_with<'c>(
+    args: &TimeTrialArgs,
+    make: &mut MakeSoloDriver<'c>,
+) -> Result<TimeTrialResponse, SimError> {
+    if let Some(driver) = &args.driver {
+        driver
+            .check()
+            .map_err(|err| SimError::invalid_request(format!("driver.{err}")))?;
+    }
+    run_with_line(
+        &args.request,
+        args.start_offset.as_ref(),
+        args.driver.as_ref(),
+        make,
+    )
+}
+
+/// Builds the driver of a time trial from the car, the track, the seed, and the car's racing
+/// line.
+pub type MakeSoloDriver<'c> =
+    dyn FnMut(&CarSpec, &TrackModel, u32, &RacingLine) -> Box<dyn RaceDriver + 'c> + 'c;
+
+/// A [`Controller`] closure as a race driver (it has no racing line to report).
+struct ControllerDriver<'c>(Controller<'c>);
+
+impl RaceDriver for ControllerDriver<'_> {
+    fn control(&mut self, input: &DriverInput<'_>) -> Controls {
+        (self.0)(input)
+    }
+
+    fn line_offset_m(&self, _track: &TrackModel, _s_m: f64) -> f64 {
+        0.0
+    }
+}
+
+/// The instinct in a time trial: its radio schedule and what the replay records of it.
+struct Net {
+    layer: usize,
+    schedule: Vec<(u64, Command)>,
+    next: usize,
+    commands: Vec<RadioCall>,
+    trace: Vec<i8>,
+    /// The network was evaluated since the last frame.
+    ran: bool,
 }
 
 /// A per-step controller: the [`Driver::control`] signature as a closure.
@@ -549,8 +613,8 @@ pub fn run_with_controller<'c>(
     request: &TimeTrialRequest,
     make: &mut dyn FnMut(&CarSpec, &TrackModel, u32) -> Controller<'c>,
 ) -> Result<TimeTrialResponse, SimError> {
-    run_with_line(request, None, &mut |spec, track, seed, _| {
-        make(spec, track, seed)
+    run_with_line(request, None, None, &mut |spec, track, seed, _| {
+        Box::new(ControllerDriver(make(spec, track, seed)))
     })
 }
 
@@ -562,7 +626,8 @@ pub fn run_args_with_controller<'c>(
     run_with_line(
         &args.request,
         args.start_offset.as_ref(),
-        &mut |spec, track, seed, _| make(spec, track, seed),
+        args.driver.as_ref(),
+        &mut |spec, track, seed, _| Box::new(ControllerDriver(make(spec, track, seed))),
     )
 }
 
@@ -595,7 +660,8 @@ fn offset_start(track: &TrackModel, offset: &StartOffset) -> (f64, f64, f64, f64
 fn run_with_line<'c>(
     request: &TimeTrialRequest,
     offset: Option<&StartOffset>,
-    make: &mut dyn FnMut(&CarSpec, &TrackModel, u32, &RacingLine) -> Controller<'c>,
+    instinct: Option<&CarDriver>,
+    make: &mut MakeSoloDriver<'c>,
 ) -> Result<TimeTrialResponse, SimError> {
     request.check().map_err(SimError::invalid_request)?;
     if let Some(offset) = offset {
@@ -611,6 +677,31 @@ fn run_with_line<'c>(
     let line = RacingLine::for_car(&spec, &track);
     let theoretical = driver::theoretical_lap_with_line(&spec, &track, &line).ok();
     let mut driver = make(&spec, &track, request.seed, &line);
+    // The instinct: balanced from the start, its radio resolved to steps as in a race, a zero
+    // trace sample for the first frame.
+    let mut net = match instinct {
+        None => None,
+        Some(block) => {
+            let layer = driver.trace_layer_size();
+            if !(1..=256).contains(&layer) {
+                return Err(SimError::internal(format!(
+                    "the instinct's driver has a last hidden layer of {layer} units (1 to 256)"
+                )));
+            }
+            driver.set_command(Command::Balanced);
+            Some(Net {
+                layer,
+                schedule: radio_schedule(&block.radio),
+                next: 0,
+                commands: vec![RadioCall {
+                    t_s: 0.0,
+                    command: Command::Balanced,
+                }],
+                trace: vec![0; layer + 3],
+                ran: false,
+            })
+        }
+    };
 
     let laps = request.laps;
     let (mut car, recorder) = match offset {
@@ -664,6 +755,16 @@ fn run_with_line<'c>(
         let t0 = k as f64 / STEP_HZ;
         let t1 = (k + 1) as f64 / STEP_HZ;
         if status.is_none() {
+            // The radio: each change takes effect at the first step at or after its time.
+            if let Some(net) = net.as_mut() {
+                while let Some(&(step, command)) = net.schedule.get(net.next)
+                    && step <= k
+                {
+                    net.next += 1;
+                    driver.set_command(command);
+                    net.commands.push(RadioCall { t_s: t0, command });
+                }
+            }
             let (proj, on_track) = recorder.track_view(&track, &spec, &car);
             let center = track.point_at(proj.s_m);
             let input = DriverInput {
@@ -683,7 +784,10 @@ fn run_with_line<'c>(
                 },
                 nearby: &[],
             };
-            controls = driver(&input);
+            controls = driver.control(&input);
+            if let Some(net) = net.as_mut() {
+                net.ran = true;
+            }
             let out = car.step_on(&spec, controls, on_track);
             if !car.is_finite() {
                 return Err(SimError::internal(format!(
@@ -808,6 +912,22 @@ fn run_with_line<'c>(
         if k.is_multiple_of(STEPS_PER_FRAME) {
             let steer = controls.steer.clamp(-1.0, 1.0) * spec.max_steer_rad;
             recorder.record_frame(&track, &car, controls, steer, last.gear.max(1));
+            if let Some(net) = net.as_mut() {
+                let width = net.layer + 3;
+                if net.ran {
+                    let sample = driver.trace_sample();
+                    if sample.len() != width {
+                        return Err(SimError::internal(format!(
+                            "the instinct's trace sample has {} values, expected {width}",
+                            sample.len()
+                        )));
+                    }
+                    net.trace.extend(sample.iter().map(|v| (*v).max(-127)));
+                } else {
+                    net.trace.resize(net.trace.len() + width, 0);
+                }
+                net.ran = false;
+            }
             if status.is_some() {
                 break;
             }
@@ -847,9 +967,22 @@ fn run_with_line<'c>(
         car_id,
         name,
         start_offset: offset,
+        driver: instinct.map(crate::race::HashedDriver::of),
     };
     let frames = vec![std::mem::take(&mut recorder.frames)];
-    let hash = replay_hash(SIM_VERSION, &normalized, &frames, &events)?;
+    let instinct_block = net.map(|net| ReplayInstinct {
+        car: 0,
+        layer_size: u32::try_from(net.layer).unwrap_or(u32::MAX),
+        commands: net.commands,
+        trace: net.trace,
+    });
+    let hash = replay_hash_with(
+        SIM_VERSION,
+        &normalized,
+        &frames,
+        &events,
+        instinct_block.as_ref(),
+    )?;
 
     let telemetry = assemble(
         &telemetry,
@@ -886,6 +1019,7 @@ fn run_with_line<'c>(
             }],
             frames,
             events,
+            instinct: instinct_block,
             hash: hash.clone(),
         }
     });
