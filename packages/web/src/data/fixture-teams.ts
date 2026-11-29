@@ -110,7 +110,8 @@ export class FixtureTeams {
         .map(({ best_lap_s: _b, position: _p, document: _d, car_id, ...row }) =>
           car_id ? { ...row, car_id } : row,
         ),
-      report: open ? null : index.report,
+      // The fixture bundle's report, of its own format: the analytics screen reads only what both carry.
+      report: open ? null : (index.report as AppAnalytics['report']),
       left_out: [],
     };
   }

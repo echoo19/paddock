@@ -574,6 +574,8 @@ export function teamDocOf(s: TeamSession): TeamDoc | null {
     },
     replays,
     ghosts,
+    // The operator's inquiry of a stored session reads its record; the agents' steps are the export's.
+    agents: null,
   };
 }
 
