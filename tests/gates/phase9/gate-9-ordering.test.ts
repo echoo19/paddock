@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-return -- records and team documents are read as untyped JSON on purpose: the tests share no types with the product */
+/* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- records and team documents are read as untyped JSON on purpose: the tests share no types with the product */
 /**
  * Phase 9 gate: "A transcript that drops, repeats or reorders calls (each case scripted on its own and
  * together) cannot put a message or a reasoning summary beside an action it did not follow: every such
@@ -493,13 +493,6 @@ describe('gate 9: a legacy transcript without call ids (protocol 1)', () => {
   it('is matched by tool and comparable arguments; the ambiguous read_radio is unplaced and listed last', () => {
     const a = agentOf(doc1, 'aero');
     const steps: Json[] = a.steps;
-    const byText = (m: string) =>
-      steps.find(
-        (s) =>
-          s.source !== 'server' &&
-          s.tool === 'post_radio' &&
-          s.transcript_view?.args?.message?.includes?.(m),
-      );
     const join = steps.find((s) => s.tool === 'join_team');
     expect([join.source, join.alignment, join.matched_by, join.call_id]).toEqual([
       'both',
