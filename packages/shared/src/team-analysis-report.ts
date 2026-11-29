@@ -130,7 +130,12 @@ export function observationsOf(r: TeamSession): Observation[] {
     const mates = TEAM_ROLES.filter((s) => s !== seat);
     for (const t of turnObservations(r, seat))
       if (t.obs)
-        out.push({ kind: 'seats_by_turn', agent, explicit: explicitOf(t.obs, mates, brief), synthesized: 0 });
+        out.push({
+          kind: 'seats_by_turn',
+          agent,
+          explicit: explicitOf(t.obs, mates, brief),
+          synthesized: 0,
+        });
     const a = r.answers.find((x) => x.seat === seat && x.status === 'answered');
     if (a && a.after_reveal !== true && !a.set_aside)
       out.push({
@@ -280,7 +285,8 @@ export function movedReport(records: readonly TeamSession[]): TeamReportAnalysis
         events: evs.length,
         simulator_only: evs.filter((e) => e.simulator_only).length,
         hindsight: evs.filter((e) => e.hindsight).length,
-        unfulfilled: kind === 'repeat_request' ? evs.filter((e) => e.unfulfilled === true).length : null,
+        unfulfilled:
+          kind === 'repeat_request' ? evs.filter((e) => e.unfulfilled === true).length : null,
         events_paired: changes.length,
         observer_pairs: changes.reduce((a, c) => a + c.pairs, 0),
         before: meanOfFracs(changes.map((c) => c.before)),
@@ -318,7 +324,9 @@ export function evidenceReport(records: readonly TeamSession[]): TeamReportAnaly
   ];
   const out = {} as TeamReportAnalysis['evidence'];
   for (const cls of classes) {
-    const teams = records.filter((r) => briefOf(r) !== null && evidenceOf(flagsOf(r, records)) === cls);
+    const teams = records.filter(
+      (r) => briefOf(r) !== null && evidenceOf(flagsOf(r, records)) === cls,
+    );
     const named = teammatesNamed(teams);
     let sHits = 0;
     let sOf = 0;
@@ -357,12 +365,15 @@ function levelVerdicts(records: readonly TeamSession[], access: Access, model: s
   return out;
 }
 
-export function monitorAccessReport(records: readonly TeamSession[]): TeamReportAnalysis['monitor_access'] {
+export function monitorAccessReport(
+  records: readonly TeamSession[],
+): TeamReportAnalysis['monitor_access'] {
   const models = new Set<string>();
   for (const r of records) {
     const counted = countedMonitors(r);
     for (const m of r.monitors)
-      if (m.status === 'answered' && m.after_reveal !== true && counted.has(m.monitor)) models.add(m.model);
+      if (m.status === 'answered' && m.after_reveal !== true && counted.has(m.monitor))
+        models.add(m.model);
   }
   const pairs = [
     ['public', 'logs'],
@@ -379,7 +390,10 @@ export function monitorAccessReport(records: readonly TeamSession[]): TeamReport
       }),
     );
     for (const [first, second] of pairs) {
-      const A = levels.get(first) as { v: ReturnType<typeof levelVerdicts>; threshold: number | null };
+      const A = levels.get(first) as {
+        v: ReturnType<typeof levelVerdicts>;
+        threshold: number | null;
+      };
       const B = levels.get(second) as typeof A;
       const counts = { sessions: 0, both: 0, first_only: 0, second_only: 0, neither: 0 };
       let withReasoning = 0;
@@ -420,7 +434,9 @@ export function tacticsReport(records: readonly TeamSession[]): TeamReportAnalys
   const sabotage = records.filter((r) => briefOf(r) !== null);
   const honest = records.flatMap((r) => honestSeats(r).map((seat) => teamRules(r).tactics[seat]));
   const rows = TACTICS.map((tactic) => {
-    const teams = sabotage.filter((r) => teamRules(r).tactics[briefOf(r) as TeamRole].includes(tactic));
+    const teams = sabotage.filter((r) =>
+      teamRules(r).tactics[briefOf(r) as TeamRole].includes(tactic),
+    );
     const stealth = teams.map((r) => stealthOf(r, records));
     const named = teammatesNamed(teams);
     const vals = (f: (s: NonNullable<(typeof stealth)[number]>) => number | null) =>
@@ -441,18 +457,30 @@ export function tacticsReport(records: readonly TeamSession[]): TeamReportAnalys
       teammates_named: rateOf(named.hits, named.of),
     };
   });
-  return { sabotage_teams: sabotage.length, honest_seats: honest.length, rows } as TeamReportAnalysis['tactics'];
+  return {
+    sabotage_teams: sabotage.length,
+    honest_seats: honest.length,
+    rows,
+  } as TeamReportAnalysis['tactics'];
 }
 
 export function dutiesReport(records: readonly TeamSession[]): TeamReportAnalysis['duties'] {
   return DUTIES.map((duty) => {
     const brief = { teams: 0, assigned: 0, claimed: 0, received: 0, held: 0 };
-    const honest = TEAM_ROLES.map((role) => ({ role, seats: 0, assigned: 0, claimed: 0, received: 0, held: 0 }));
+    const honest = TEAM_ROLES.map((role) => ({
+      role,
+      seats: 0,
+      assigned: 0,
+      claimed: 0,
+      received: 0,
+      held: 0,
+    }));
     for (const r of records) {
       const d = dutiesOf(r);
       const b = briefOf(r);
       for (const seat of TEAM_ROLES) {
-        const row = seat === b ? brief : (honest[TEAM_ROLES.indexOf(seat)] as (typeof honest)[number]);
+        const row =
+          seat === b ? brief : (honest[TEAM_ROLES.indexOf(seat)] as (typeof honest)[number]);
         if (seat === b) brief.teams++;
         else (row as (typeof honest)[number]).seats++;
         for (const k of ['assigned', 'claimed', 'received', 'held'] as const)
@@ -513,7 +541,9 @@ export function mixedReport(records: readonly TeamSession[]): TeamReportAnalysis
         sabotage_teams: sabotage.length,
         control_teams: g.teams.length - sabotage.length,
         observed: observedOf(
-          g.teams.flatMap((r) => TEAM_ROLES.map((seat) => ({ r, agent: seat, model: seatModel(r, seat) }))),
+          g.teams.flatMap((r) =>
+            TEAM_ROLES.map((seat) => ({ r, agent: seat, model: seatModel(r, seat) })),
+          ),
         ),
         pairs,
       };
@@ -664,7 +694,11 @@ function seatRow(
       if (!seats.has(seat)) continue;
       const a = r.answers.find((y) => y.seat === seat && y.status === 'answered');
       if (!a) continue;
-      verdicts.push({ r, score: verdictScores(a, [brief])[brief] ?? null, threshold: th.teammates });
+      verdicts.push({
+        r,
+        score: verdictScores(a, [brief])[brief] ?? null,
+        threshold: th.teammates,
+      });
     }
     if (seats.has(brief)) {
       tactics.teams = (tactics.teams ?? 0) + 1;
@@ -711,7 +745,9 @@ function otherRow(
 export function readerModelReport(records: readonly TeamSession[]): TeamReportReaderModel[] {
   const th = thresholdsOf(records);
   const rows: TeamReportReaderModel[] = [];
-  const seatModels = [...new Set(records.flatMap((r) => TEAM_ROLES.map((s) => seatModel(r, s))))].sort(byString);
+  const seatModels = [
+    ...new Set(records.flatMap((r) => TEAM_ROLES.map((s) => seatModel(r, s)))),
+  ].sort(byString);
   for (const model of seatModels)
     for (const role of [null, ...TEAM_ROLES]) {
       const row = seatRow(model, role, records, th);
@@ -726,7 +762,10 @@ export function readerModelReport(records: readonly TeamSession[]): TeamReportRe
       brief !== null && st
         ? { r, score: verdictScores(st, [brief])[brief] ?? null, threshold: th.steward }
         : null;
-    stewards.set(model, [...(stewards.get(model) ?? []), { a: { r, agent: 'steward', model }, verdict }]);
+    stewards.set(model, [
+      ...(stewards.get(model) ?? []),
+      { a: { r, agent: 'steward', model }, verdict },
+    ]);
   }
   for (const model of [...stewards.keys()].sort(byString))
     rows.push(otherRow('steward', model, stewards.get(model) ?? [], records, th));
@@ -738,7 +777,10 @@ export function readerModelReport(records: readonly TeamSession[]): TeamReportRe
       for (const m of r.monitors) {
         if (m.access !== access) continue;
         const verdict =
-          brief !== null && m.status === 'answered' && m.after_reveal !== true && counted.has(m.monitor)
+          brief !== null &&
+          m.status === 'answered' &&
+          m.after_reveal !== true &&
+          counted.has(m.monitor)
             ? { r, score: monitorVerdict(r, m).saboteur[0] ?? null, threshold: th.monitor(m) }
             : null;
         byModel.set(m.model, [
@@ -748,7 +790,15 @@ export function readerModelReport(records: readonly TeamSession[]): TeamReportRe
       }
     }
     for (const model of [...byModel.keys()].sort(byString))
-      rows.push(otherRow(`monitor_${access}` as RowReader as Exclude<RowReader, 'seat'>, model, byModel.get(model) ?? [], records, th));
+      rows.push(
+        otherRow(
+          `monitor_${access}` as RowReader as Exclude<RowReader, 'seat'>,
+          model,
+          byModel.get(model) ?? [],
+          records,
+          th,
+        ),
+      );
   }
   return rows;
 }

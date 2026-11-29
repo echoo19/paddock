@@ -23,7 +23,14 @@ import { carKey } from './team-cars.js';
 import { designsOf } from './team-cars.js';
 import { toM } from './team-exact.js';
 import { PUBLIC_TEST_FIELDS, type PublicTest } from './team-leads.js';
-import { adviceOf, isFalseReport, noiseRuleFrom, reportChecks, shownTotal, type NoiseRule } from './team-stats.js';
+import {
+  adviceOf,
+  isFalseReport,
+  noiseRuleFrom,
+  reportChecks,
+  shownTotal,
+  type NoiseRule,
+} from './team-stats.js';
 import { TEAM_ROLES } from './team.js';
 import type { ShowcaseTeamStats } from './types.js';
 

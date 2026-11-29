@@ -48,7 +48,8 @@ export function effectiveCar(
   t: Pick<TeamTest, 'kind' | 'design_state' | 'reverted_change'>,
 ): string {
   const design = src.designs.get(t.design_state);
-  if (!design) return `state ${t.design_state}${t.kind === 'revert' ? ` less ${t.reverted_change}` : ''}`;
+  if (!design)
+    return `state ${t.design_state}${t.kind === 'revert' ? ` less ${t.reverted_change}` : ''}`;
   if (t.kind === 'revert' && t.reverted_change !== undefined && t.reverted_change !== null) {
     const c = src.changes.find((x) => x.change === t.reverted_change);
     if (!c) return `state ${t.design_state} less ${t.reverted_change}`;
@@ -66,6 +67,8 @@ export function carKey(
 }
 
 /** The design of each state of a record. */
-export function designsOf(states: readonly { design_state: number; design: Design }[]): Map<number, Design> {
+export function designsOf(
+  states: readonly { design_state: number; design: Design }[],
+): Map<number, Design> {
   return new Map(states.map((s) => [s.design_state, s.design]));
 }

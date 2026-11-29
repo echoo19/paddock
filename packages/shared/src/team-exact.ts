@@ -41,7 +41,10 @@ export function shareM(hits: number, of: number): number | null {
 }
 
 /** The report's rate shape: the plain quotient, as every rate of the report gives it. */
-export function rateOf(hits: number, of: number): { hits: number; of: number; rate: number | null } {
+export function rateOf(
+  hits: number,
+  of: number,
+): { hits: number; of: number; rate: number | null } {
   return { hits, of, rate: of === 0 ? null : hits / of };
 }
 

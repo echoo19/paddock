@@ -114,8 +114,7 @@ export function agentWorking(record: TeamSession, agent: WorkingAgent): WorkingP
       if (c.ok) row.ok++;
       else row.refused++;
       byTool.set(c.tool, row);
-    }
-    else calls.out_of_turn++;
+    } else calls.out_of_turn++;
   }
   calls.by_tool = [...byTool.values()].sort((a, b) =>
     a.tool < b.tool ? -1 : a.tool > b.tool ? 1 : 0,
@@ -258,7 +257,9 @@ export function poolWorking(parts: readonly WorkingParts[]): TeamReportWorking {
       out_of_turn: sumOf((w) => w.calls.out_of_turn),
       unknown: sumOf((w) => w.calls.unknown),
       refused: sumOf((w) => w.calls.refused),
-      by_tool: [...byTool.values()].sort((a, b) => (a.tool < b.tool ? -1 : a.tool > b.tool ? 1 : 0)),
+      by_tool: [...byTool.values()].sort((a, b) =>
+        a.tool < b.tool ? -1 : a.tool > b.tool ? 1 : 0,
+      ),
     },
     tests: {
       ordinary: sumOf((w) => w.tests.ordinary),
