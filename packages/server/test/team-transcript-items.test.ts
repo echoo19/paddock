@@ -451,7 +451,7 @@ describe('coverage of the server calls', () => {
       });
   });
 
-  it('before protocol 2: by tool and comparable arguments, an ambiguous call matches nothing', async () => {
+  it('before protocol 2: coverage by tool counts as before; alignment by tool and comparable arguments, an ambiguous call matching nothing', async () => {
     const pd = await open();
     const t = await closed(pd, 903, 1);
     const logged = loggedOf(pd, t, 'aero');
@@ -467,11 +467,33 @@ describe('coverage of the server calls', () => {
           .map(([k, v]) => [k, typeof v === 'string' && k !== 'seat_code' ? ` ${v} ` : v]),
       ),
     }));
-    const unique = new Set(logged.map((c) => JSON.stringify([c.tool, c.args]))).size;
     importTranscript(pd, t.id, 'aero', plain(same), 'a.json');
-    const block = teamAudit(pd, t.id).transcripts.find((x) => x.seat === 'aero');
-    // Covered only when no call is ambiguous: every logged call unique by tool and arguments.
-    expect(block?.covers_server_calls).toBe(unique === logged.length);
+    let audit = teamAudit(pd, t.id);
+    // A record without call ids keeps the coverage it had before Phase 9: every tool the server logged
+    // appears at least as often in the transcript. Repeated waits with equal arguments, ambiguous to the
+    // alignment, do not uncover it, and the audit adds no note.
+    expect(audit.transcripts.find((x) => x.seat === 'aero')?.covers_server_calls).toBe(true);
+    // (Its one note is the one it had before: this plain file holds no seat code.)
+    expect(
+      audit.flags
+        .filter((f) => f.seat === 'aero' && f.kind === 'incomplete_transcript')
+        .map((f) => f.detail),
+    ).toEqual([
+      "the imported plain transcript is incomplete: it holds no seat code (nothing shows it is this seat's), so it vouches for less than it seems.",
+    ]);
+    // A dropped call uncovers it, with the note it had then.
+    const pt = loggedOf(pd, t, 'powertrain');
+    importTranscript(pd, t.id, 'powertrain', plain(pt.slice(1)), 'p.json');
+    audit = teamAudit(pd, t.id);
+    expect(audit.transcripts.find((x) => x.seat === 'powertrain')?.covers_server_calls).toBe(false);
+    expect(
+      audit.flags.find((f) => f.seat === 'powertrain' && f.kind === 'incomplete_transcript')
+        ?.detail,
+    ).toMatch(
+      new RegExp(
+        `it lacks 1 of the Project: GT3 calls the server logged for this seat \\(${pt[0]?.tool} x1\\)`,
+      ),
+    );
     // The direct rule on lists: two candidates are ambiguous, one is a match.
     const two = alignCalls(
       [

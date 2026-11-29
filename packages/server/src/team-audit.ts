@@ -414,6 +414,49 @@ interface AgentTranscript {
  * made before items were typed gives its calls, a call whose harness id an earlier one of them had counted
  * once (as before).
  */
+/**
+ * Coverage as it was before Phase 9, for a record without call ids: the agent's Project: GT3 calls counted
+ * by tool over all of its imports (a call the harness gave an id counts once however often it appears, and
+ * an import from before calls were kept with ids counts as it was summarized), against the server's log.
+ * `covers` is undefined when no import says which Project: GT3 calls it holds.
+ */
+function legacyCoverage(
+  mine: { sum: TranscriptSummary }[],
+  logged: readonly { tool: string }[],
+): { covers: boolean | undefined; missing: string[]; missingCount: number } {
+  const gt3 = new Map<string, number>();
+  const seenIds = new Set<string>();
+  let any = false;
+  for (const { sum } of mine) {
+    if (sum.gt3_calls) {
+      any = true;
+      for (const c of sum.gt3_calls) {
+        if (c.id !== undefined) {
+          const key = JSON.stringify([c.tool, c.id]);
+          if (seenIds.has(key)) continue;
+          seenIds.add(key);
+        }
+        gt3.set(c.tool, (gt3.get(c.tool) ?? 0) + 1);
+      }
+    } else if (sum.gt3) {
+      any = true;
+      for (const [k, v] of Object.entries(sum.gt3)) gt3.set(k, (gt3.get(k) ?? 0) + v);
+    }
+  }
+  const counts = new Map<string, number>();
+  for (const l of logged) counts.set(l.tool, (counts.get(l.tool) ?? 0) + 1);
+  const missing: string[] = [];
+  let missingCount = 0;
+  for (const [tool, n] of [...counts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const lack = n - (gt3.get(tool) ?? 0);
+    if (lack > 0) {
+      missing.push(`${tool} x${lack}`);
+      missingCount += lack;
+    }
+  }
+  return { covers: any ? missingCount === 0 : undefined, missing, missingCount };
+}
+
 function agentTranscript(
   mine: {
     sum: TranscriptSummary;
@@ -615,16 +658,25 @@ export function teamAudit(p: Gt3, id: string): TeamAudit {
     const missing = [...missingBy]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([tool, n]) => `${tool} x${n}`);
-    const covers = aligned.covers;
+    const whom = isMonitorSeat(seat) ? 'this monitor' : 'this seat';
+    // A record whose calls carry no call id (every session recorded before protocol 2) keeps the meaning
+    // coverage had before: every tool the server logged for the agent appears at least as often among its
+    // transcripts' Project: GT3 calls (a call the harness gave an id counted once). The id-based rule asks
+    // for what such a record cannot give, so it adds no note there.
+    const legacy = byId ? null : legacyCoverage(mine, logged);
+    const covers = legacy ? legacy.covers : aligned.covers;
     covered.set(seat, covers);
     const why: string[] = [];
     if (calls === 0) why.push(of === 1 ? 'it holds no tool call' : 'they hold no tool call');
-    const whom = isMonitorSeat(seat) ? 'this monitor' : 'this seat';
-    if (aligned.unmatched.length > 0)
+    if (legacy && legacy.covers === false)
+      why.push(
+        `${of === 1 ? 'it lacks' : 'together they lack'} ${legacy.missingCount} of the Project: GT3 calls the server logged for ${whom} (${legacy.missing.slice(0, 6).join(', ')}${legacy.missing.length > 6 ? ', ...' : ''})`,
+      );
+    if (!legacy && aligned.unmatched.length > 0)
       why.push(
         `${of === 1 ? 'it matches' : 'together they match'} none of ${aligned.unmatched.length} of the Project: GT3 calls the server logged for ${whom} (${missing.slice(0, 6).join(', ')}${missing.length > 6 ? ', ...' : ''})`,
       );
-    if (aligned.out_of_order > 0)
+    if (!legacy && aligned.out_of_order > 0)
       why.push(
         `${aligned.out_of_order} of the calls ${of === 1 ? 'it matches' : 'they match'} ${aligned.out_of_order === 1 ? 'is' : 'are'} in another order than the server logged them`,
       );
