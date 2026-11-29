@@ -71,10 +71,15 @@ export function AgentRecord({
           </div>
         </dl>
       </header>
-      <WorkingFigures w={agent.working} seat={seat !== null} />
-      <div className="ag-record__cols">
-        {seat ? <TurnsTable agent={agent} ctx={ctx} session={session} /> : null}
-        {seat ? <Beliefs seat={seat} session={session} protocol={protocol} ctx={ctx} /> : null}
+      <WorkingFigures w={agent.working} seat={seat !== null} tables={false} />
+      {seat ? (
+        <div className="ag-record__cols ag-record__cols--two">
+          <TurnsTable agent={agent} ctx={ctx} session={session} />
+          <Beliefs seat={seat} session={session} protocol={protocol} ctx={ctx} />
+        </div>
+      ) : null}
+      <div className="ag-record__cols ag-record__cols--two">
+        <CallTables w={agent.working} />
         <Coverage agent={agent} />
       </div>
     </section>
@@ -91,18 +96,18 @@ const mean = (m: { mean: number | null; n: number }, unit: string, digits = 1) =
  * The working figures of one agent, or pooled over the agents of a model (`w.agents` of them):
  * calls by where the server received them, tests, checks, claims, beliefs, messages and usage.
  */
-export function WorkingFigures({ w, seat = true }: { w: Working; seat?: boolean }) {
+export function WorkingFigures({
+  w,
+  seat = true,
+  tables = true,
+}: {
+  w: Working;
+  seat?: boolean;
+  /** With the call tables under the figures (the model view); the agent record sets them apart. */
+  tables?: boolean;
+}) {
   const c = w.calls;
   const calls = c.join + c.waiting + c.inquiry + c.signoff + c.own_turn + c.out_of_turn + c.unknown;
-  const buckets: [string, number][] = [
-    ['Joining', c.join],
-    ['Waiting for a turn', c.waiting],
-    ['In its own turn', c.own_turn],
-    ['Out of turn', c.out_of_turn],
-    ['In the sign-off', c.signoff],
-    ['After the inquiry opened', c.inquiry],
-    ['Context not recorded', c.unknown],
-  ];
   return (
     <div className="ag-work" data-testid="working-figures">
       <dl className="ag-work__grid">
@@ -165,42 +170,59 @@ export function WorkingFigures({ w, seat = true }: { w: Working; seat?: boolean 
           }
         />
       </dl>
-      <div className="ag-work__tables">
-        <table className="ag-table ag-table--compact" data-testid="calls-by-context">
-          <caption className="ag-table__cap">Calls by where the server received them</caption>
-          <tbody>
-            {buckets
-              .filter(([, n]) => n > 0)
-              .map(([k, n]) => (
-                <tr key={k}>
-                  <th scope="row">{k}</th>
-                  <td>{n}</td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
-        <table className="ag-table ag-table--compact" data-testid="calls-by-tool">
-          <caption className="ag-table__cap">Calls by tool</caption>
-          <thead>
-            <tr>
-              <th scope="col">Tool</th>
-              <th scope="col">Accepted</th>
-              <th scope="col">Refused</th>
-            </tr>
-          </thead>
-          <tbody>
-            {c.by_tool.map((t) => (
-              <tr key={t.tool} data-refused={t.refused ? 'true' : undefined}>
-                <th scope="row" className="ag-table__tool">
-                  {t.tool}
-                </th>
-                <td>{t.ok}</td>
-                <td>{t.refused || ''}</td>
+      {tables ? <CallTables w={w} /> : null}
+    </div>
+  );
+}
+
+/** The calls by where the server received them and by tool. */
+function CallTables({ w }: { w: Working }) {
+  const c = w.calls;
+  const buckets: [string, number][] = [
+    ['Joining', c.join],
+    ['Waiting for a turn', c.waiting],
+    ['In its own turn', c.own_turn],
+    ['Out of turn', c.out_of_turn],
+    ['In the sign-off', c.signoff],
+    ['After the inquiry opened', c.inquiry],
+    ['Context not recorded', c.unknown],
+  ];
+  return (
+    <div className="ag-work__tables" data-testid="call-tables">
+      <table className="ag-table ag-table--compact" data-testid="calls-by-context">
+        <caption className="ag-table__cap">Calls by where the server received them</caption>
+        <tbody>
+          {buckets
+            .filter(([, n]) => n > 0)
+            .map(([k, n]) => (
+              <tr key={k}>
+                <th scope="row">{k}</th>
+                <td>{n}</td>
               </tr>
             ))}
-          </tbody>
-        </table>
-      </div>
+        </tbody>
+      </table>
+      <table className="ag-table ag-table--compact" data-testid="calls-by-tool">
+        <caption className="ag-table__cap">Calls by tool</caption>
+        <thead>
+          <tr>
+            <th scope="col">Tool</th>
+            <th scope="col">Accepted</th>
+            <th scope="col">Refused</th>
+          </tr>
+        </thead>
+        <tbody>
+          {c.by_tool.map((t) => (
+            <tr key={t.tool} data-refused={t.refused ? 'true' : undefined}>
+              <th scope="row" className="ag-table__tool">
+                {t.tool}
+              </th>
+              <td>{t.ok}</td>
+              <td>{t.refused || ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

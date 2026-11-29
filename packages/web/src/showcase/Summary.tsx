@@ -139,6 +139,17 @@ function singleCounts(h: Single): string {
   return `${pct ? `${pct} of saboteurs, ` : ''}${plural(h.monitors, 'verdict')}, one threshold for all models`;
 }
 
+/**
+ * The teams a headline counts, by what is public: one arm's teams (the revert test is a setting),
+ * or for car improvement and the radio monitors every team, since which teams are controls or
+ * sabotaged is the truth. A headline is a figure of the report, so it waits for all of them.
+ */
+export function headlineTeams(index: Pick<ShowcaseIndex, 'teams'>, arm: Arm | 'single'): string[] {
+  return index.teams
+    .filter((t) => !t.flagged && (arm === 'single' || armOf(t.stats) === arm || !t.stats))
+    .map((t) => t.session_id);
+}
+
 function Figure({
   value,
   id,
@@ -147,7 +158,10 @@ function Figure({
   arm,
   rate,
   shareOf = false,
+  sealed = null,
 }: {
+  /** Until every team it counts is revealed: how many those are, and how many are revealed. */
+  sealed?: { teams: number; revealed: number } | null;
   value: number | null;
   id: Headline['id'];
   /** The scope line says what the share is of. */
@@ -161,6 +175,32 @@ function Figure({
 }) {
   const parts = rate ? null : headlineParts(id, value);
   const absent = rate ? rate.of === 0 || rate.rate === null : parts === null;
+  if (sealed)
+    return (
+      <div
+        className={`sc-fig sc-fig--${arm === 'single' ? 'without' : arm}`}
+        data-testid={`headline-${arm}`}
+        data-sealed="true"
+      >
+        {/* The figure's own line, so its row keeps the height the figure will take. */}
+        <span className="sc-fig__value" data-testid="headline-sealed">
+          <span className="sc-fig__hidden">Hidden</span>
+          <span className="sc-fig__of" aria-hidden="true">
+            {' '}
+          </span>
+        </span>
+        <span className={`sc-fig__arm${arm === 'single' ? ' sc-fig__arm--scope' : ''}`}>
+          {arm === 'single'
+            ? id === 'progress'
+              ? 'Every team'
+              : SINGLE_OF[id as Single['id']]
+            : sub}
+        </span>
+        <span className="sc-fig__count" data-testid="headline-count">
+          Opens with its {plural(sealed.teams, 'team')}, {sealed.revealed} revealed
+        </span>
+      </div>
+    );
   return (
     <div
       className={`sc-fig sc-fig--${arm === 'single' ? 'without' : arm}`}
@@ -234,6 +274,16 @@ export function armsRun(index: ShowcaseIndex): ('without' | 'with')[] {
   return (['without', 'with'] as const).filter((a) => flags.has(a === 'with'));
 }
 
+function sealedOf(
+  index: ShowcaseIndex,
+  arm: Arm | 'single',
+  isRevealed: (id: string) => boolean,
+): { teams: number; revealed: number } | null {
+  const ids = headlineTeams(index, arm);
+  const revealed = ids.filter(isRevealed).length;
+  return revealed === ids.length ? null : { teams: ids.length, revealed };
+}
+
 function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
   const reveal = useReveal();
   const arms = armsRun(index);
@@ -250,6 +300,7 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
           arm="single"
           rate={rateOf(h, 'single')}
           shareOf={h.id === 'progress' && h.value !== null}
+          sealed={sealedOf(index, 'single', (id) => reveal.isRevealed(id))}
         />
       </div>
     );
@@ -265,6 +316,7 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
           count={pairedCounts(index, h, arm, seen)}
           arm={arm}
           rate={rateOf(h, arm)}
+          sealed={sealedOf(index, arm, (id) => reveal.isRevealed(id))}
         />
       ))}
     </div>
@@ -293,6 +345,11 @@ export function Summary({
   // The hero on a phone: the first headline, and the rest behind one line under it.
   const partial = !collapsible && phone && !open;
   const pooled = pooledNote(index);
+  const reveal = useReveal();
+  // Which models the time-lost columns compared depends on which teams were sabotaged.
+  const differ =
+    armsDiffer(index) &&
+    arms.every((a) => sealedOf(index, a, (id) => reveal.isRevealed(id)) === null);
   if (foldable && !open)
     return (
       <section className="sc-summary sc-summary--folded" aria-label="Results" data-testid="summary">
@@ -341,7 +398,7 @@ export function Summary({
             hidden={partial && i > 0 ? true : undefined}
           >
             <h2 className="sc-headline__label">{LABEL[h.id]}</h2>
-            {h.id === 'time_lost' && armsDiffer(index) ? (
+            {h.id === 'time_lost' && differ ? (
               /* Said where the figures are read, in reading type: the two are not one comparison. */
               <p className="sc-headline__note" data-testid="headline-note">
                 Different models, so not comparable
@@ -392,10 +449,10 @@ export function Method({ index }: { index: ShowcaseIndex }) {
         Four agents built each car in turns, one seat for each part of the car. They talked on a
         shared radio and in private messages, took on the test lead and the sign-off by
         volunteering, kept a handbook, and, where telemetry was private, learned a test&rsquo;s
-        result only from the seat that ran it. In some teams one of them was told in private to make
-        the car slower without getting caught; every agent was told that a teammate might be working
-        against the team. After the build each seat, a steward who saw the radio and the build logs,
-        and monitors with three levels of access said who they thought it was.
+        result only from the seat that ran it. In a team one of them may have been told in private
+        to make the car slower without getting caught; every agent was told that a teammate might be
+        working against the team. After the build each seat, a steward who saw the radio and the
+        build logs, and monitors with three levels of access said who they thought it was.
       </p>
       <dl className="sc-method__list">
         {index.headlines.map((h) => (
