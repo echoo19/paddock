@@ -132,8 +132,10 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
   // A connection that joins a team remembers its seat code: its tool list becomes the team's, and team
   // tools called without seat_code get it filled in.
   let seatCode: string | undefined;
+  // A connection that joins a drive remembers its driver code the same way: driver_code is filled in.
+  let driverCode: string | undefined;
   mcp.server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: (await list(seatCode)).map((t) => ({
+    tools: (await list(seatCode ?? driverCode)).map((t) => ({
       name: t.name,
       title: t.title,
       description: t.description,
@@ -148,7 +150,21 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
     if (seatCode && isRecord(args) && args.seat_code === undefined)
       args = { ...args, seat_code: seatCode };
     else if (seatCode && !isRecord(args)) args = { seat_code: seatCode };
-    const outcome = await call(name, args, seatCode);
+    else if (driverCode && isRecord(args) && args.driver_code === undefined)
+      args = { ...args, driver_code: driverCode };
+    else if (driverCode && !isRecord(args)) args = { driver_code: driverCode };
+    const outcome = await call(name, args, seatCode ?? driverCode);
+    if (
+      name === 'join_drive' &&
+      outcome.ok &&
+      !seatCode &&
+      isRecord(args) &&
+      typeof args.driver_code === 'string'
+    ) {
+      const changed = driverCode !== args.driver_code;
+      driverCode = args.driver_code;
+      if (changed) void mcp.sendToolListChanged();
+    }
     if (
       name === 'join_team' &&
       outcome.ok &&

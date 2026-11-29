@@ -51,6 +51,7 @@ import {
   type ToolResultMap,
   type ValidationResult,
   isTeamToolName,
+  isDriverToolName,
 } from '@gt3/shared';
 import { ToolFailure, toToolError } from './errors.js';
 import { announcesInspection } from './settings.js';
@@ -127,6 +128,27 @@ export async function callTool(
         code: 'invalid_arguments',
         message: `Tool arguments are nested more than ${MAX_JSON_DEPTH} levels deep. A design is a few levels deep; check the argument you built.`,
       });
+    }
+    // The driver (SPEC "The driver"): a driver tool called with a driver code, or one of its own names with
+    // no seat code. A driver code sent to anything else is refused and logged against the drive.
+    const driverCode = args.driver_code;
+    if (
+      (typeof driverCode === 'string' && p.drives.isDriverCall(name, args)) ||
+      (isDriverToolName(name) && name !== 'start_race' && args.seat_code === undefined)
+    ) {
+      try {
+        return { ok: true, result: await p.drives.call(name as Parameters<typeof p.drives.call>[0], args) };
+      } catch (err) {
+        return { ok: false, error: toToolError(err) };
+      }
+    }
+    const drive = typeof driverCode === 'string' ? p.drives.sessionOf(driverCode) : undefined;
+    if (drive && args.seat_code === undefined) {
+      try {
+        return { ok: true, result: await p.drives.refuseNonDriverCall(drive, name, args) };
+      } catch (err) {
+        return { ok: false, error: toToolError(err) };
+      }
     }
     const seatCode = args.seat_code;
     const sent = typeof seatCode === 'string' ? p.teams.seatOf(seatCode) : undefined;

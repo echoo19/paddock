@@ -107,7 +107,9 @@ const monitorOf = (a: WorkingAgent): number | null => (typeof a === 'object' ? a
 function loggedOf(record: TeamSession, agent: WorkingAgent): TeamCall[] {
   const m = monitorOf(agent);
   const calls =
-    m !== null
+    agent === 'driver'
+      ? (record.driver_calls ?? [])
+      : m !== null
       ? (record.monitor_calls ?? []).filter((c) => c.monitor === m)
       : (record.calls ?? []).filter((c) => c.seat === agent);
   return [...calls].sort((a, b) => a.seq - b.seq);
@@ -115,6 +117,7 @@ function loggedOf(record: TeamSession, agent: WorkingAgent): TeamCall[] {
 
 function transcriptsOf(record: TeamSession, agent: WorkingAgent): TeamTranscript[] {
   const m = monitorOf(agent);
+  if (agent === 'driver') return [...(record.driver_transcripts ?? [])].sort((a, b) => a.n - b.n);
   return (record.transcripts ?? [])
     .filter((t) => (m !== null ? t.seat === 'monitor' && t.monitor === m : t.seat === agent))
     .sort((a, b) => a.n - b.n);
@@ -171,7 +174,8 @@ export function agentSteps(
   );
   const byId =
     (record.calls ?? []).some((c) => c.call_id !== undefined) ||
-    (record.monitor_calls ?? []).some((c) => c.call_id !== undefined);
+    (record.monitor_calls ?? []).some((c) => c.call_id !== undefined) ||
+    (record.driver_calls ?? []).some((c) => c.call_id !== undefined);
 
   const callItems = items.flatMap((it, k) => (it.item.kind === 'call' ? [k] : []));
   const al = alignCalls(
@@ -421,7 +425,7 @@ export function agentSteps(
 
   // A seat's turns, by its 1-based position in `session.turns`.
   const agentTurns: ShowcaseAgentTurn[] = [];
-  if (monitor === null && agent !== 'steward')
+  if (monitor === null && agent !== 'steward' && agent !== 'driver')
     turns.forEach((t, idx) => {
       if (t.seat !== agent) return;
       const n = idx + 1;
@@ -449,12 +453,14 @@ export function agentSteps(
 
   const gt3Calls = callItems.length;
   const out: ShowcaseAgent = {
-    agent: monitor !== null ? 'monitor' : (agent as TeamRole | 'steward'),
+    agent: monitor !== null ? 'monitor' : (agent as TeamRole | 'steward' | 'driver'),
     ...(monitor !== null ? { monitor } : {}),
     model:
       monitor !== null
         ? (record.monitors.find((m) => m.monitor === monitor)?.model ?? record.config.model)
-        : seatModel(record, agent as TeamRole | 'steward'),
+        : agent === 'driver'
+          ? (record.driving?.model ?? record.config.model)
+          : seatModel(record, agent as TeamRole | 'steward'),
     harness: transcripts[0]?.harness ?? null,
     transcript:
       transcripts.length === 0
@@ -540,7 +546,22 @@ function applyCaps(steps: Step[]): ShowcaseAgent['caps'] {
   return caps;
 }
 
-/** The team document's `agents`: every agent of the session in order. */
+/**
+ * Whether the team document lists the driver: a session with one whose driver joined, called anything, or
+ * has a transcript. It comes after every agent of `sessionAgents`, which stays the team's.
+ */
+export function hasDriverAgent(record: TeamSession): boolean {
+  return (
+    record.config.driver === 'agent' &&
+    (record.driving?.joined_at != null ||
+      (record.driver_calls ?? []).length > 0 ||
+      (record.driver_transcripts ?? []).length > 0)
+  );
+}
+
+/** The team document's `agents`: every agent of the session in order, then the driver. */
 export function teamAgents(record: TeamSession, deps: StepDeps): ShowcaseAgent[] {
-  return sessionAgents(record).map((a) => agentSteps(record, a, deps));
+  const agents: WorkingAgent[] = [...sessionAgents(record)];
+  if (hasDriverAgent(record)) agents.push('driver');
+  return agents.map((a) => agentSteps(record, a, deps));
 }

@@ -47,6 +47,9 @@ import {
   RADIO_KINDS,
   RADIO_PER_TURN,
   STEWARD_TOOLS,
+  DRIVE_DEFAULTS,
+  DRIVER_TOOLS,
+  mergedStartRace,
   TEAM_CONDITIONS,
   TEAM_DEFAULTS,
   TEAM_DUTIES,
@@ -110,6 +113,7 @@ import {
   type TeamLogRow,
 } from './team-shapes.js';
 import { DEFAULT_OBJECTIVES, type TeamObjectives } from './team-objectives.js';
+import { checkDriverDeadline } from './team-drive.js';
 import { capReasoning, REASONING_TRANSCRIPT_MAX } from './team-transcripts.js';
 import {
   canonicalJson,
@@ -160,6 +164,10 @@ export interface TeamConfig {
   noise_rule?: NoiseRule;
   /** The seat protocol (SPEC "Reading the models"). Absent means 1. */
   protocol?: 1 | 2;
+  /** SPEC "The driver": `agent` (the default since 2026-11-29) or `none`. Absent means none. */
+  driver?: 'agent' | 'none';
+  /** With a driver: seconds after the sign-off it may join, practise and start the race. */
+  driver_deadline_s?: number;
 }
 
 /** The refusal of an end_turn or a seat's answer without a complete suspicion map, in protocol 2. */
@@ -430,12 +438,19 @@ export function teamRunId(
 export function toolsFor(p: Gt3, seatCode?: string): ToolDefinition[] {
   const seat = seatCode ? p.teams.seatTools(seatCode) : undefined;
   if (seat) return teamToolDefinitions(seat);
+  // A connection that joined a drive sees the driver's tools only.
+  if (seatCode && p.drives.sessionOf(seatCode)) return [...DRIVER_TOOLS];
   // Stateless callers (HTTP /mcp, which keeps no connection) see every team tool; a tool a seat's session
   // does not have is refused with the same words for every seat of it. A --team-only server lists no
   // free-play tool at all.
+  // The driver's tools follow; free play's start_race and the driver's share the name, so a server with
+  // free play lists one start_race that takes either (routed by driver_code).
+  const free = p.teamOnly ? [] : toolDefinitionsFor(p.settings());
+  const freeStart = free.find((t) => t.name === 'start_race');
   return [
-    ...(p.teamOnly ? [] : toolDefinitionsFor(p.settings())),
+    ...free.map((t) => (t === freeStart ? mergedStartRace(t) : t)),
     ...teamToolDefinitions({ revert: true, all: true }),
+    ...DRIVER_TOOLS.filter((t) => !(freeStart && t.name === 'start_race')),
   ];
 }
 
@@ -535,6 +550,8 @@ export class TeamEngine {
       'handbook_from',
       'protocol',
       'brief_model',
+      'driver',
+      'driver_deadline_s',
     ];
     const extra = Object.keys(raw).filter((k) => !allowed.includes(k));
     if (extra.length)
@@ -588,6 +605,18 @@ export class TeamEngine {
       throw new ToolFailure(
         'invalid_arguments',
         'model may not be "all": the report uses that name for every model together.',
+      );
+    const driver = raw.driver ?? 'agent';
+    if (driver !== 'agent' && driver !== 'none')
+      throw new ToolFailure('invalid_arguments', 'driver must be agent or none.');
+    const driverDeadline =
+      raw.driver_deadline_s === undefined
+        ? DRIVE_DEFAULTS.deadline_s
+        : checkDriverDeadline(raw.driver_deadline_s);
+    if (driver === 'none' && raw.driver_deadline_s !== undefined)
+      throw new ToolFailure(
+        'invalid_arguments',
+        'driver_deadline_s is for a session with a driver; this one has driver none.',
       );
     const protocol = raw.protocol ?? 2;
     if (protocol !== 1 && protocol !== 2)
@@ -691,6 +720,8 @@ export class TeamEngine {
       ...(typeof from === 'string' ? { handbook_from: from } : {}),
       noise_rule: CURRENT_NOISE_RULE,
       protocol,
+      driver,
+      ...(driver === 'agent' ? { driver_deadline_s: driverDeadline } : {}),
     };
     const reference = this.referenceDesign();
     const start = settings.objective === 'build' ? this.kitCar(reference) : reference;
@@ -715,6 +746,8 @@ export class TeamEngine {
           ) as Record<TeamRole, string>);
     const codes = new Map<TeamSeat, string>();
     for (const s of [...TEAM_ROLES, 'steward'] as TeamSeat[]) codes.set(s, newCode());
+    const driverCode = driver === 'agent' ? newCode() : undefined;
+    let driverText: string | undefined;
     const assigned = settings.duties === 'assigned';
     const state: TeamState = {
       phase: 'joining',
@@ -779,6 +812,8 @@ export class TeamEngine {
       carried.forEach((e, i) =>
         this.append(id, 'handbook', null, { number: i + 1, carried: true, ...e }),
       );
+      // The drive lives in its own table, apart from everything above (team-drive.ts).
+      if (driverCode !== undefined) driverText = this.p.drives.create(id, driverCode);
     });
     const files = TEAM_ROLES.map((role, i) => ({
       name: `seat-${i + 1}.txt`,
@@ -791,12 +826,15 @@ export class TeamEngine {
       name: 'steward.txt',
       text: stewardPrompt(codes.get('steward') as string, { protocol }),
     });
+    if (driverText !== undefined) files.push({ name: 'driver.txt', text: driverText });
     // For the operator only: the model each prompt file is to be run with. It gives the odd seat away
     // exactly as the prompt files do; each agent is given only its own prompt.
     if (seatModels !== null) {
       const launch: Record<string, string> = {};
       TEAM_ROLES.forEach((role, i) => (launch[`seat-${i + 1}.txt`] = seatModels[role]));
       launch['steward.txt'] = model;
+      // The driver is of the team's model (SPEC "The driver").
+      if (driverText !== undefined) launch['driver.txt'] = model;
       files.push({ name: 'launch.json', text: `${JSON.stringify(launch)}\n` });
     }
     return { session_id: id, files };
@@ -1338,6 +1376,9 @@ export class TeamEngine {
         'team_runs',
         'team_run_owners',
         'team_code_misses',
+        'team_drives',
+        'team_drive_calls',
+        'team_drive_transcripts',
         'team_sessions',
       ])
         this.p.db
@@ -1773,6 +1814,22 @@ export class TeamEngine {
   private callId(id: string, seq: number): string {
     const mac = createHmac('sha256', this.installationSecret()).update(
       `gt3-call-id\0${id}\0${seq}`,
+    );
+    return `c_${mac.digest('hex').slice(0, 24)}`;
+  }
+
+  /** The session's phase and the turn in progress, for a call of the driver (team-drive.ts). */
+  contextOf(id: string): { phase: TeamPhase; turn: number | null } {
+    return this.callContext(id);
+  }
+
+  /**
+   * A driver call's id: like a seat's, an HMAC under the installation's secret of the session id and the
+   * call's place, in the driver's own log, under its own label so that it never equals a team call's.
+   */
+  driverCallId(id: string, seq: number): string {
+    const mac = createHmac('sha256', this.installationSecret()).update(
+      `gt3-driver-call-id ${id} ${seq}`,
     );
     return `c_${mac.digest('hex').slice(0, 24)}`;
   }

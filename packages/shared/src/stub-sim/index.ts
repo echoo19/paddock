@@ -325,7 +325,7 @@ export function createStubSim(): SimEngine {
       });
     },
 
-    runRace: ((req: RaceRequest): RaceResponse => {
+    runRace(req: RaceRequest): RaceResponse {
       return guard(() => {
         const r = requireRecord(req, 'request');
         const ruleset = checkRuleset(r.ruleset);
@@ -406,7 +406,7 @@ export function createStubSim(): SimEngine {
           ? { result: out.result, replay: out.replay }
           : { result: out.result };
       });
-    }) as SimEngine['runRace'],
+    },
 
     runScripted(_req: ScriptedRequest): ScriptedResponse {
       throw new SimError(

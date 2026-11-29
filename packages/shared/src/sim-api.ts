@@ -197,6 +197,20 @@ export interface RaceResponse {
   replay?: Replay;
 }
 
+/**
+ * A race stopped early: `run_race` with `stop_at_s` answers `{ status }` in place of a result, through the
+ * same export (SIM_API.md "Stopping early").
+ */
+export function raceStatusOf(sim: SimEngine, req: RaceRequest & { stop_at_s: number }): RaceStatus {
+  const out = sim.runRace(req) as unknown as Partial<RaceStatusResponse>;
+  if (!out || typeof out !== 'object' || !out.status || !Array.isArray(out.status.cars))
+    throw new SimError(
+      'not_implemented',
+      'This simulator build gives no race status for stop_at_s. Rebuild it with scripts/build-wasm.sh.',
+    );
+  return out.status;
+}
+
 /** Error codes of the envelope `{ ok: false, error: { code, message } }`. */
 export const simErrorCodes = [
   'invalid_request',
@@ -241,8 +255,7 @@ export interface SimEngine {
   generateTrack(seed: number): Track;
   theoreticalLap(req: TheoreticalLapRequest): TheoreticalLapResponse;
   runTimeTrial(req: TimeTrialRequest): TimeTrialResponse;
-  /** With `stop_at_s` the race stops early and the answer is its RaceStatus (SIM_API.md, "Stopping early"). */
-  runRace(req: RaceRequest & { stop_at_s: number }): RaceStatusResponse;
+  /** With `stop_at_s` the answer is `{ status }` instead (SIM_API.md, "Stopping early"): see raceStatusOf. */
   runRace(req: RaceRequest): RaceResponse;
   /** Driverless scripted run for physics tests. The stub throws `not_implemented`. */
   runScripted(req: ScriptedRequest): ScriptedResponse;

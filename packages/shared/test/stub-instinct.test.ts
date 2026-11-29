@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  raceStatusOf,
   SimError,
   validateAs,
   type Design,
@@ -79,14 +80,18 @@ describe('the stub instinct', () => {
     const again = sim.runRace(race([{ t_s: 20, command: 'push' }]));
     expect(again.replay!.hash).toBe(pushed.replay!.hash);
     // Before 20 s both races are the same.
-    const statusQuiet = sim.runRace({ ...race([]), stop_at_s: 19.5 });
-    const statusPushed = sim.runRace({ ...race([{ t_s: 20, command: 'push' }]), stop_at_s: 19.5 });
+    const statusQuiet = { status: raceStatusOf(sim, { ...race([]), stop_at_s: 19.5 }) };
+    const statusPushed = {
+      status: raceStatusOf(sim, { ...race([{ t_s: 20, command: 'push' }]), stop_at_s: 19.5 }),
+    };
     expect(statusPushed.status).toEqual(statusQuiet.status);
     expect(statusPushed.status.cars[2]!.command).toBe('balanced');
   });
 
   it('stops early with a status at the first step at or after stop_at_s', () => {
-    const out = sim.runRace({ ...race([{ t_s: 5, command: 'save_tires' }]), stop_at_s: 30.004 });
+    const out = {
+      status: raceStatusOf(sim, { ...race([{ t_s: 5, command: 'save_tires' }]), stop_at_s: 30.004 }),
+    };
     expect(out.status.t_s).toBeGreaterThanOrEqual(30.004);
     expect(out.status.t_s - 30.004).toBeLessThan(STUB_DT);
     expect(out.status.cars.map((c) => c.car_id)).toEqual(['a', 'b', 'me']);

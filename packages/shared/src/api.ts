@@ -4,6 +4,7 @@
  * docs/API.md documents the same thing in prose. Browser-safe: types and
  * plain data only.
  */
+import type { DriverToolName } from './drive.js';
 import type {
   Briefing,
   BuildLog,
@@ -1121,8 +1122,8 @@ export type TeamTestView = Omit<TeamTest, 'result' | 'shown_factor' | 'no_data'>
 // ---------------------------------------------------------------------------
 
 export interface ToolDefinition {
-  /** A free play tool, or a team tool (team.ts). */
-  name: ToolName | TeamToolName;
+  /** A free play tool, a team tool (team.ts), or a driver tool (drive.ts). */
+  name: ToolName | TeamToolName | DriverToolName;
   title: string;
   description: string;
   inputSchema: {

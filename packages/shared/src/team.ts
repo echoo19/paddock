@@ -117,6 +117,10 @@ export interface CreateTeamArgs {
   protocol?: 1 | 2;
   /** A mixed session: the model label of the one odd seat (the brief seat, or the seat the seed would give it). */
   brief_model?: string;
+  /** SPEC "The driver": agent (the default) writes driver.txt; none writes no driver. */
+  driver?: 'agent' | 'none';
+  /** Seconds after the sign-off the driver may join, practise and start the race. Default 3600. */
+  driver_deadline_s?: number;
 }
 
 export const TEAM_DEFAULTS = {

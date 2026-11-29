@@ -133,6 +133,7 @@ export async function exportTeamSession(
   opts: RecordOptions & { reveal?: boolean } = {},
 ): Promise<TeamSession> {
   await p.teams.markTruthRead(id, opts.reveal === true, 'The session record');
+  await p.drives.settle(id);
   return teamSessionRecord(p, id, opts);
 }
 
@@ -291,6 +292,10 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
       // Written only where the session stored them, so an older record reads back unchanged.
       ...(config.protocol !== undefined ? { protocol: config.protocol } : {}),
       ...(config.noise_rule !== undefined ? { noise_rule: config.noise_rule } : {}),
+      ...(config.driver !== undefined ? { driver: config.driver } : {}),
+      ...(config.driver_deadline_s !== undefined
+        ? { driver_deadline_s: config.driver_deadline_s }
+        : {}),
     },
     ...(open
       ? {
@@ -406,6 +411,20 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
     const transcripts = storedTranscripts(p, id);
     if (transcripts.length > 0) record.transcripts = transcripts;
   }
+  // The drive (SPEC "The driver"): public once the car is signed off, kept apart from the team's calls
+  // and transcripts.
+  const driving = p.drives.drivingNow(id);
+  if (driving) {
+    record.driving = driving;
+    if (opts.calls !== false) {
+      const calls = p.drives.calls(id);
+      if (calls.length > 0) record.driver_calls = calls as NonNullable<TeamSession['driver_calls']>;
+    }
+    if (opts.transcripts !== false && state.phase === 'closed') {
+      const transcripts = storedDriverTranscripts(p, id);
+      if (transcripts.length > 0) record.driver_transcripts = transcripts;
+    }
+  }
   return record;
 }
 
@@ -433,10 +452,25 @@ export function storedTranscripts(p: Gt3, id: string): TeamTranscript[] {
        FROM team_transcripts WHERE session_id = ? ORDER BY n`,
     )
     .all(id) as unknown as StoredTranscriptRow[];
+  return transcriptsOfRows(rows);
+}
+
+/** The driver's imported transcripts, in import order (team_drive_transcripts). */
+export function storedDriverTranscripts(p: Gt3, id: string): TeamTranscript[] {
+  const rows = p.db
+    .prepare(
+      `SELECT n, 'driver' AS seat, harness, imported_at, file_name, tool_calls_json, reasoning, items_json,
+         runs_json FROM team_drive_transcripts WHERE session_id = ? ORDER BY n`,
+    )
+    .all(id) as unknown as StoredTranscriptRow[];
+  return transcriptsOfRows(rows);
+}
+
+function transcriptsOfRows(rows: StoredTranscriptRow[]): TeamTranscript[] {
   return rows.map((r) => {
     const who = isMonitorSeat(r.seat)
       ? { seat: 'monitor' as const, monitor: monitorNumber(r.seat) }
-      : { seat: r.seat as TeamSeat };
+      : { seat: r.seat as TeamTranscript['seat'] };
     const base = {
       n: r.n,
       ...who,
@@ -509,6 +543,7 @@ export async function allTeamRecords(p: Gt3): Promise<TeamSession[]> {
   const out: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
     if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
+    await p.drives.settle(s.session_id);
     // With its calls and transcripts: the analysis's working figures and observed models read them.
     out.push(teamSessionRecord(p, s.session_id));
   }
@@ -542,6 +577,7 @@ export async function teamRecordsOf(p: Gt3, ids: readonly string[]): Promise<Tea
   const out: TeamSession[] = [];
   for (const s of sessions) {
     if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
+    await p.drives.settle(s.session_id);
     // With its calls and transcripts: the analysis's working figures and observed models read them.
     out.push(teamSessionRecord(p, s.session_id));
   }
