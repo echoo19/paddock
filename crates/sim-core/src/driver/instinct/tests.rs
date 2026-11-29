@@ -136,7 +136,7 @@ fn the_command_reaches_the_network_as_one_hot() {
             step += 1;
             let out = d.control(input);
             let x = d.inputs();
-            let hot: Vec<f64> = (0..4).map(|k| x[INPUTS - 24 - 4 + k]).collect();
+            let hot: Vec<f64> = (0..4).map(|k| x[INPUTS - 27 - 4 + k]).collect();
             seen.borrow_mut().push((c, hot));
             out
         })

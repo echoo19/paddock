@@ -153,6 +153,9 @@ const NOISE_TAU_S: f64 = 0.4;
 /// After the first iteration, the share of runs the teacher still drives: its own traffic,
 /// passes and recoveries, with its racecraft's plan always the one the car follows.
 const TEACHER_SHARE: f64 = 0.35;
+/// Share of race runs on the drive's own field (SPEC "The driver": the three baseline entries,
+/// this car from the back of the grid); the others draw a field of two to four cars.
+const DRIVE_FIELD_SHARE: f64 = 0.5;
 /// Mean time between steering kicks in a run with kicks, s.
 const KICK_EVERY_S: f64 = 15.0;
 /// Sample weights of the teacher recovering and of traffic close by (ahead within 45 m or
@@ -276,7 +279,8 @@ fn schedule(rng: &mut Rng, duration_s: f64) -> Vec<(f64, Command)> {
 
 fn plan_runs(cfg: &Config, iteration: usize, tracks: usize, rules: &Ruleset) -> Result<Vec<Run>, SimError> {
     let mut rng = Rng::new(cfg.seed.wrapping_add(7919 * iteration as u32));
-    let pool: Vec<Design> = fixtures::baseline_designs()?.into_iter().map(|(_, d)| d).collect();
+    let entries = fixtures::baseline_designs()?;
+    let pool: Vec<Design> = entries.iter().map(|(_, d)| d.clone()).collect();
     let pick = |rng: &mut Rng| -> Result<Design, SimError> {
         if rng.next_f64() < 0.3 {
             Ok(pool.get(rng.below(pool.len() as u32) as usize).cloned().unwrap_or(fixtures::reference()?))
@@ -296,7 +300,14 @@ fn plan_runs(cfg: &Config, iteration: usize, tracks: usize, rules: &Ruleset) -> 
         let solo = rng.next_f64() < 0.3;
         let mut field = Vec::new();
         let mut slot = 0;
-        if !solo {
+        if !solo && rng.next_f64() < DRIVE_FIELD_SHARE {
+            // The drive's own field: the three baseline entries ahead, this car last.
+            for id in super::eval::FIELD {
+                let d = entries.iter().find(|(i, _)| i == id).map(|(_, d)| d.clone());
+                field.push(d.map_or_else(fixtures::reference, Ok)?);
+            }
+            slot = field.len();
+        } else if !solo {
             let others = 2 + rng.below(3) as usize;
             for _ in 0..others {
                 field.push(pick(&mut rng)?);

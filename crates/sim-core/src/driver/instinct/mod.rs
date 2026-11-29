@@ -12,7 +12,8 @@
 //!   acceleration it asks for, also as pedal travel); the next corner and braking zone; the
 //!   nearest cars (two ahead, one behind: gap, lateral offset, speed difference, how fast the gap
 //!   closes, their speed against this car's plan, and the deceleration that would match their
-//!   speed before the gap is gone); the tire wear;
+//!   speed before the gap is gone, and their acceleration as measured from step to step); the
+//!   tire wear;
 //!   and the command in force, one-hot. The plan is the standard driver's own (`balanced`) racing
 //!   line and speed profile for this car on this track: the instinct knows the track the way the
 //!   standard driver does.
@@ -42,7 +43,7 @@ use crate::vehicle::Controls;
 use crate::{CarSpec, SimError};
 
 /// Inputs to the network.
-pub const INPUTS: usize = 75;
+pub const INPUTS: usize = 78;
 /// Units in the first hidden layer.
 pub const HIDDEN_1: usize = 64;
 /// Units in the last hidden layer: the layer the replay's trace shows.
@@ -251,7 +252,13 @@ const GAP_SCALE_M: f64 = 50.0;
 
 /// The network's inputs for one step, written into `x` (see the module docs). Every input is
 /// scaled to a range of about -1..1 and clamped.
-pub(crate) fn features(plan: &Plan, input: &DriverInput<'_>, command: Command, x: &mut [f64; INPUTS]) {
+pub(crate) fn features(
+    plan: &Plan,
+    input: &DriverInput<'_>,
+    command: Command,
+    seen: &Seen,
+    x: &mut [f64; INPUTS],
+) {
     let model = &plan.model;
     let spec = input.spec;
     let line = &plan.line;
@@ -428,6 +435,8 @@ pub(crate) fn features(plan: &Plan, input: &DriverInput<'_>, command: Command, x
                 let (fast, slow) = if j < 2 { (v, o.speed_ms) } else { (o.speed_ms, v) };
                 let need = (fast * fast - slow * slow).max(0.0) / (2.0 * (gap - 1.5).max(0.5));
                 put(need / g, 0.0, 3.0);
+                // Its acceleration along the track (measured from its speed over the last steps).
+                put(seen.accel(o.car_index) / g, -3.0, 3.0);
             }
             None => {
                 put(0.0, 0.0, 1.0);
@@ -438,6 +447,7 @@ pub(crate) fn features(plan: &Plan, input: &DriverInput<'_>, command: Command, x
                 put(0.0, -2.0, 3.0);
                 put(0.0, -3.0, 3.0);
                 put(0.0, 0.0, 3.0);
+                put(0.0, -3.0, 3.0);
             }
         }
     }
@@ -463,6 +473,52 @@ pub fn decode(y: &[f64; OUTPUTS]) -> Controls {
     }
 }
 
+/// Most cars a race has.
+const MAX_CARS: usize = 12;
+/// Smoothing of another car's measured acceleration per step.
+const ACCEL_SMOOTHING: f64 = 0.1;
+
+/// Other cars' speeds as last seen and their smoothed acceleration, by grid index.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct Seen {
+    t: [f64; MAX_CARS],
+    v: [f64; MAX_CARS],
+    a: [f64; MAX_CARS],
+    known: [bool; MAX_CARS],
+}
+
+impl Seen {
+    /// Takes in this step's view of the other cars.
+    fn update(&mut self, input: &DriverInput<'_>) {
+        for o in input.nearby {
+            let k = o.car_index;
+            let (Some(t), Some(v), Some(a), Some(known)) = (
+                self.t.get_mut(k),
+                self.v.get_mut(k),
+                self.a.get_mut(k),
+                self.known.get_mut(k),
+            ) else {
+                continue;
+            };
+            // Seen on the step before too: a measured change; else start afresh.
+            if *known && (input.t_s - *t - crate::DT).abs() < 1e-9 {
+                let raw = (o.speed_ms - *v) / crate::DT;
+                *a += ACCEL_SMOOTHING * (raw - *a);
+            } else {
+                *a = 0.0;
+            }
+            *t = input.t_s;
+            *v = o.speed_ms;
+            *known = true;
+        }
+    }
+
+    /// The smoothed acceleration of car `k`, m/s^2 (0 when unknown).
+    fn accel(&self, k: usize) -> f64 {
+        self.a.get(k).copied().unwrap_or(0.0)
+    }
+}
+
 /// Scales `x` in `-1..1` to an integer in -127..127.
 fn scale127(x: f64) -> i8 {
     let v = round_i32(clamp(x, -1.0, 1.0) * 127.0).clamp(-127, 127);
@@ -479,6 +535,7 @@ pub struct InstinctDriver {
     act: Activations,
     controls: Controls,
     worn: f64,
+    seen: Seen,
 }
 
 impl InstinctDriver {
@@ -512,6 +569,7 @@ impl InstinctDriver {
             act: Activations::default(),
             controls: Controls::default(),
             worn: 0.0,
+            seen: Seen::default(),
         }
     }
 
@@ -527,7 +585,8 @@ impl InstinctDriver {
 
     /// The controls for the next step: the network evaluated on this step's inputs.
     pub fn control(&mut self, input: &DriverInput<'_>) -> Controls {
-        features(&self.plan, input, self.command, &mut self.x);
+        self.seen.update(input);
+        features(&self.plan, input, self.command, &self.seen, &mut self.x);
         self.net.forward(&self.x, &mut self.act);
         self.worn = worn_share(&self.plan, input);
         self.controls = decode(&self.act.y);
