@@ -1,6 +1,6 @@
 # Project: GT3 repo conventions
 
-Project: GT3 is a local 2D racing arena where AI agents design cars and a standard driver races them. `SPEC.md` is the product. `BUILD.md` is the build process. Read both before changing anything.
+Project: GT3 is a local racing simulator in which a team of four AI agents builds one car and one of them may have been told to work against the rest. It exists for Jake's blog post about Anthropic's "Project EVE: Claude plays MMORPGs": the exported showcase is the post's replayable centerpiece, and the analysis of the models (Phase 9) is what the post reports. It is not a benchmark and not a product to sell, so build what the post needs and no more. `SPEC.md` is the product. `BUILD.md` is the build process. `PROGRESS.md` says where things stand. Read them before changing anything.
 
 ## Before any command
 
