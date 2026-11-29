@@ -22,6 +22,7 @@ import './styles/analysis.css';
 import './styles/collab.css';
 import './styles/interact.css';
 import './styles/agent.css';
+import './styles/models.css';
 
 ensureTestApi();
 ensureRegistry();

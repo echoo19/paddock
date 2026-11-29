@@ -22,6 +22,7 @@ import { RoleTag } from '../RoleTag';
 import { percent, roleLabel, signedSeconds } from '../text';
 import { ARM_NAME, Board } from './Board';
 import { MonitorsBoard, TeamworkBoard } from './Boards';
+import { Models } from './Models';
 import { Arrived, type AnalysisLinks } from './links';
 import { usePhone } from './parts';
 import {
@@ -81,6 +82,8 @@ export function Analysis({
     report: ShowcaseIndex['report'] | null;
     /** The headlines over the board, for a lead to say which figure it differs from. */
     headlines?: ShowcaseIndex['headlines'];
+    /** The bundle's format: the reading of the models needs format 3. Absent in the app. */
+    format?: ShowcaseIndex['format'];
   };
   links: AnalysisLinks;
   /** The section the address names: scrolled to when it changes. */
@@ -324,6 +327,15 @@ export function Analysis({
           </h3>
           <ClaimsSummary teams={teams} />
         </Section>
+        {index.report && index.format ? (
+          <Section id="models" title={SECTION_TITLE.models}>
+            <Models
+              index={{ format: index.format, report: index.report }}
+              rows={index.teams}
+              links={links}
+            />
+          </Section>
+        ) : null}
       </div>
     </Arrived.Provider>
   );

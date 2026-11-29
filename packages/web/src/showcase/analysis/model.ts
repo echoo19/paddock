@@ -20,7 +20,15 @@ export type Arm = 'without' | 'with';
  * The board first (every team on one screen), then the detail it leaves out:
  * the largest costs, the votes counted, the reasons counted, the report.
  */
-export const SECTIONS = ['board', 'teamwork', 'monitors', 'costs', 'votes', 'report'] as const;
+export const SECTIONS = [
+  'board',
+  'teamwork',
+  'monitors',
+  'costs',
+  'votes',
+  'report',
+  'models',
+] as const;
 export type AnalysisSection = (typeof SECTIONS)[number];
 
 /** Sections an older link may name, now on the board. */
@@ -51,6 +59,7 @@ export const SECTION_TITLE: Record<AnalysisSection, string> = {
   costs: 'What cost the most',
   votes: 'Who accused whom',
   report: 'The report',
+  models: 'Reading the models',
 };
 
 /** The short names of the section index. */
@@ -61,6 +70,7 @@ export const SECTION_SHORT: Record<AnalysisSection, string> = {
   costs: 'Costs',
   votes: 'Votes',
   report: 'Report',
+  models: 'Models',
 };
 
 export interface SeatUsage {
