@@ -1,5 +1,6 @@
-//! `run_race`: 2 to 12 cars from a standing grid start, the standard driver in every car,
-//! contact, slipstream, the finish rule, classification, the replay, and both hashes.
+//! `run_race`: 2 to 12 cars from a standing grid start, the standard driver in every car (or the
+//! instinct in one, with its radio: `run_race_args`), contact, slipstream, the finish rule,
+//! classification, the replay, both hashes, and the race status with `stop_at_s`.
 //! PHYSICS.md section 15 describes every rule and number.
 //!
 //! **Car order.** Everything that loops over cars does so in grid order (the request's `cars`
