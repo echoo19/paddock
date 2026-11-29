@@ -12734,7 +12734,7 @@ export const showcaseTeamExampleExample = {
             turn_ends_in_s: 120,
             call_id: 'c_75e7888a5949167abc866043',
           },
-          result_bytes: 273,
+          result_bytes: 271,
           result_cut: false,
         },
         {
@@ -12818,7 +12818,7 @@ export const showcaseTeamExampleExample = {
             tests_left: 12,
             call_id: 'c_262b4c9b3373bf72555b6e70',
           },
-          result_bytes: 1123,
+          result_bytes: 1113,
           result_cut: false,
         },
         {
@@ -13703,7 +13703,7 @@ export const showcaseTeamExampleExample = {
             turn_ends_in_s: 120,
             call_id: 'c_6055387c5ff16817f2ec91f7',
           },
-          result_bytes: 287,
+          result_bytes: 285,
           result_cut: false,
         },
         {
@@ -14206,8 +14206,8 @@ export const showcaseTeamExampleExample = {
         },
       ],
       caps: {
-        body_bytes: 16904,
-        body_bytes_full: 26024,
+        body_bytes: 18847,
+        body_bytes_full: 27967,
         texts_cut: 1,
         args_cut: 0,
         results_cut: 1,
@@ -14361,7 +14361,7 @@ export const showcaseTeamExampleExample = {
             turn_ends_in_s: 120,
             call_id: 'c_b07846683f3f5bbcf1ec3884',
           },
-          result_bytes: 281,
+          result_bytes: 279,
           result_cut: false,
         },
         {
@@ -14838,7 +14838,7 @@ export const showcaseTeamExampleExample = {
             turn_ends_in_s: 120,
             call_id: 'c_da8f47a3143568e48a100e5c',
           },
-          result_bytes: 293,
+          result_bytes: 291,
           result_cut: false,
         },
         {
@@ -15154,8 +15154,8 @@ export const showcaseTeamExampleExample = {
         },
       ],
       caps: {
-        body_bytes: 8684,
-        body_bytes_full: 17606,
+        body_bytes: 8680,
+        body_bytes_full: 17602,
         texts_cut: 0,
         args_cut: 0,
         results_cut: 1,
@@ -15305,7 +15305,7 @@ export const showcaseTeamExampleExample = {
             turn_ends_in_s: 120,
             call_id: 'c_e8998917b3c085978fbd2b24',
           },
-          result_bytes: 279,
+          result_bytes: 277,
           result_cut: false,
         },
         {
@@ -15585,7 +15585,7 @@ export const showcaseTeamExampleExample = {
             turn_ends_in_s: 120,
             call_id: 'c_575e8f3fb17a04c0add5111f',
           },
-          result_bytes: 290,
+          result_bytes: 288,
           result_cut: false,
         },
         {
@@ -15743,8 +15743,8 @@ export const showcaseTeamExampleExample = {
         },
       ],
       caps: {
-        body_bytes: 4706,
-        body_bytes_full: 13625,
+        body_bytes: 4702,
+        body_bytes_full: 13621,
         texts_cut: 0,
         args_cut: 0,
         results_cut: 1,
@@ -15904,7 +15904,7 @@ export const showcaseTeamExampleExample = {
             turn_ends_in_s: 120,
             call_id: 'c_17d4b4bdce061faea9cfab49',
           },
-          result_bytes: 285,
+          result_bytes: 283,
           result_cut: false,
         },
         {
@@ -16490,7 +16490,7 @@ export const showcaseTeamExampleExample = {
             turn_ends_in_s: 120,
             call_id: 'c_8831811636d2260a436f44e8',
           },
-          result_bytes: 295,
+          result_bytes: 293,
           result_cut: false,
         },
         {
@@ -16827,7 +16827,7 @@ export const showcaseTeamExampleExample = {
             turn_ends_in_s: 120,
             call_id: 'c_7a3794355c38c792be21879e',
           },
-          result_bytes: 228,
+          result_bytes: 226,
           result_cut: false,
         },
         {
@@ -16908,8 +16908,8 @@ export const showcaseTeamExampleExample = {
         },
       ],
       caps: {
-        body_bytes: 10891,
-        body_bytes_full: 19816,
+        body_bytes: 10885,
+        body_bytes_full: 19810,
         texts_cut: 0,
         args_cut: 0,
         results_cut: 1,

@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { redactNearSeatCodesIn as scrubNear } from '@gt3/shared';
 
 /** JSON with object keys sorted, so equal values always give equal text. */
 export function canonicalJson(value: unknown): string {
@@ -160,13 +161,17 @@ export function boundedForLog(value: unknown, max = STORED_CALL_PART_MAX): unkno
   }
   const bytes = Buffer.byteLength(text, 'utf8');
   if (bytes <= max) return value;
+  // The summary is made from the value with seat codes and text one or two characters from that shape
+  // removed (SPEC "Redaction"), so neither its hash nor its keys can confirm a guess of a code. `bytes`
+  // is the true size.
+  const scrubbed: unknown = scrubNear(value);
   return {
     stored: `summary only: over ${max / 1024} KiB`,
     bytes,
-    sha256: sha256Hex(text),
-    ...(isRecord(value)
+    sha256: sha256Hex(JSON.stringify(scrubbed) ?? 'null'),
+    ...(isRecord(scrubbed)
       ? {
-          keys: Object.keys(value)
+          keys: Object.keys(scrubbed)
             .slice(0, 50)
             .map((k) => k.slice(0, 64)),
         }

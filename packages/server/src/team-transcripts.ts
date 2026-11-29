@@ -186,11 +186,14 @@ function call(
 ): TranscriptCall {
   const srv = server ?? splitToolName(name).server;
   const tool = outside ? undefined : gt3ToolOf(name, srv, ctx.mcpServer);
-  const scrubbed = ctx.redact ? redactNearSeatCodesIn(args) : args;
+  // The depth first: the scrub walks the arguments by recursion, and a harness's arguments can be nested
+  // deeper than any stack.
+  const tooDeep = args !== undefined && jsonDepth(args, MAX_ARGS_DEPTH) > MAX_ARGS_DEPTH;
+  const scrubbed = tooDeep || !ctx.redact ? args : redactNearSeatCodesIn(args);
   const kept =
     scrubbed === undefined
       ? undefined
-      : jsonDepth(scrubbed, MAX_ARGS_DEPTH) > MAX_ARGS_DEPTH
+      : tooDeep
         ? '(arguments nested too deeply to keep)'
         : boundedForLog(scrubbed);
   return {

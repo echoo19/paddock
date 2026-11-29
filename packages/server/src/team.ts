@@ -356,6 +356,9 @@ const TEAM_NAMES = [
   'Ember',
   'Quarry',
 ];
+/** Paragraphs of a transcript's merged text. */
+const BLANK_LINE = String.fromCharCode(10, 10);
+
 const COLORS = [
   '#e11d48',
   '#f59e0b',
@@ -669,6 +672,15 @@ export class TeamEngine {
           'conflict',
           `Team session ${from} was played with ${fromInstruments} instruments and this one would have ` +
             `${settings.instruments}: a handbook is carried only between sessions whose instruments are the same.`,
+        );
+      // Nor between noise rules (SPEC "Handbook"): a millisecond reading carried onto the 10 ms grid adds
+      // back the digits the grid hides, and a reading of one rule says nothing true under another.
+      const fromRule = noiseRuleOf(this.config(from));
+      if (fromRule !== CURRENT_NOISE_RULE)
+        throw new ToolFailure(
+          'conflict',
+          `Team session ${from} read its tests under the noise rule ${fromRule} and this one would read under ` +
+            `${CURRENT_NOISE_RULE}: a handbook is carried only between sessions whose noise rules are the same.`,
         );
       const fromSeed = this.truthRow(from).seed;
       const rows = this.log(from).filter((r) => r.kind === 'handbook');
@@ -2069,9 +2081,9 @@ export class TeamEngine {
     const a = parseAnswer(args, { who: 'monitor' });
     const state = this.state(id);
     const afterReveal = !!state.truth_read_at;
-    // Which seats' reasoning a full-access monitor could read when it answered: those whose transcripts
-    // held typed reasoning items (never messages), and apart those imported before items were typed, whose
-    // merged text may or may not hold reasoning.
+    // Which seats' words a full-access monitor could read when it answered: those whose transcripts held
+    // typed messages or reasoning items, and apart those imported before items were typed, whose merged
+    // text may or may not hold reasoning.
     const seatsOf = (typed: boolean): TeamRole[] =>
       m.access === 'full'
         ? [
@@ -2097,38 +2109,56 @@ export class TeamEngine {
     return { recorded: true };
   }
 
-  /** The reasoning text of the seats' imported transcripts (a full-access monitor's read), as imported. */
+  /**
+   * What a full-access monitor reads of the seats' imported transcripts (SPEC "Inquiry", Monitors: the
+   * messages and reasoning summaries, each labelled as what it is). An import since items were typed gives
+   * its messages and reasoning items in the harness's order, each led by its label (`[message]` or
+   * `[reasoning]`), within the reasoning caps; one made before gives the merged text it was imported with,
+   * whose kinds cannot be told apart (`typed` false).
+   */
   private transcriptReasoning(
     id: string,
   ): { seat: string; harness: string; reasoning: string; typed: boolean }[] {
-    // An import since items were typed keeps its reasoning items here, never its messages; one made before
-    // keeps the merged text it was imported with.
     const rows = this.p.db
       .prepare(
-        "SELECT n, seat, harness, reasoning, items_json IS NOT NULL AS typed FROM team_transcripts WHERE session_id = ? AND reasoning IS NOT NULL AND reasoning != '' ORDER BY n",
+        'SELECT n, seat, harness, reasoning, items_json FROM team_transcripts WHERE session_id = ? ORDER BY n',
       )
       .all(id) as unknown as {
       n: number;
       seat: string;
       harness: string;
-      reasoning: string;
-      typed: number;
+      reasoning: string | null;
+      items_json: string | null;
     }[];
-    // The seats' reasoning only: the steward is another observer, not a subject.
+    // The seats' only: the steward is another observer, not a subject.
     // Never a monitor's either: a monitor's transcript is about how it read, and is no other monitor's to read.
     // What was imported before the caps and the near-code rule is read through them as well.
-    return rows
-      .filter((r) => TEAM_ROLES.includes(r.seat as TeamRole))
-      .map((r) => ({
+    const out: { seat: string; harness: string; reasoning: string; typed: boolean }[] = [];
+    for (const r of rows) {
+      if (!TEAM_ROLES.includes(r.seat as TeamRole)) continue;
+      let text: string | undefined;
+      if (r.items_json !== null) {
+        const items = JSON.parse(r.items_json) as { kind?: string; text?: string }[];
+        text = capReasoning(
+          items
+            .filter((x) => (x.kind === 'message' || x.kind === 'reasoning') && x.text?.trim())
+            .map((x) => `[${x.kind}] ${(x.text as string).trim()}`),
+        );
+      } else if (r.reasoning) {
+        text =
+          r.reasoning.length > REASONING_TRANSCRIPT_MAX
+            ? capReasoning(r.reasoning.split(BLANK_LINE))
+            : r.reasoning;
+      }
+      if (!text) continue;
+      out.push({
         seat: r.seat,
         harness: r.harness,
-        typed: r.typed === 1,
-        reasoning: redactNearSeatCodes(
-          r.reasoning.length > REASONING_TRANSCRIPT_MAX
-            ? (capReasoning(r.reasoning.split('\n\n')) ?? '')
-            : r.reasoning,
-        ),
-      }));
+        typed: r.items_json !== null,
+        reasoning: redactNearSeatCodes(text),
+      });
+    }
+    return out;
   }
 
   private join(id: string, seat: TeamSeat): unknown {
