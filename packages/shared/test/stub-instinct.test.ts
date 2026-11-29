@@ -90,7 +90,10 @@ describe('the stub instinct', () => {
 
   it('stops early with a status at the first step at or after stop_at_s', () => {
     const out = {
-      status: raceStatusOf(sim, { ...race([{ t_s: 5, command: 'save_tires' }]), stop_at_s: 30.004 }),
+      status: raceStatusOf(sim, {
+        ...race([{ t_s: 5, command: 'save_tires' }]),
+        stop_at_s: 30.004,
+      }),
     };
     expect(out.status.t_s).toBeGreaterThanOrEqual(30.004);
     expect(out.status.t_s - 30.004).toBeLessThan(STUB_DT);
