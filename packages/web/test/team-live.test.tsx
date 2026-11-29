@@ -120,7 +120,7 @@ function eventsOf(v: TeamLiveView): WsEvent[] {
           {
             type: 'team_test',
             session_id,
-            test: rowTest(r, settingsOf(v.config).telemetry),
+            test: rowTest(r, settingsOf(v.config)),
           },
         ];
       if (r.kind === 'duty') return [{ type: 'team_duty', session_id, duty: rowDuty(r) }];
@@ -208,7 +208,7 @@ describe('the round D live view and events', () => {
     for (const e of parsed.events)
       expect(Object.keys(e).sort()).toEqual(['at', 'data', 'kind', 'seat', 'seq']);
     const revert = parsed.events.find((e) => e.kind === 'test' && e.data.kind === 'revert');
-    if (revert) expect(rowTest(revert, settingsOf(v.config).telemetry).kind).toBe('revert');
+    if (revert) expect(rowTest(revert, settingsOf(v.config)).kind).toBe('revert');
     expect(build(liveTeamOf(parsed).record)).toEqual(build(liveTeamOf(v).record));
     // A row without its data is refused, not guessed at.
     expect(() =>

@@ -56,6 +56,7 @@ interface TimeTrialRequest {
     back_m?: number;       // 0..=5, how far behind its normal start position the car begins
     lateral_m?: number;    // -1..=1, sideways shift from its normal start position, positive to the right
   };
+  driver?: InstinctDriver; // Phase 10. A solo run of the instinct network (the driver's practice). Absent: the standard driver
 }
 
 interface RaceRequest {
@@ -179,11 +180,12 @@ interface RaceCar {
 
 **The instinct driver (Phase 10, SPEC "The driver")**
 
+- **Practice.** A time trial with `driver` is the same solo run with the instinct driving and the radio applied the same way; the replay carries the `instinct` block. Without `driver` a time trial gives exactly the bytes it gave before.
 - **Who.** A race car with `driver: { kind: "instinct", radio }` is driven by the instinct network; at most one such car per race (`invalid_request` otherwise). Every other car keeps the standard driver. A request without any `driver` block gives exactly the bytes it gave before the field existed.
-- **Radio.** `radio` is the list of commands, `t_s` strictly increasing and at least 0. `balanced` is in force from the start until the first call; a call takes effect at the first step whose start time is at or after its `t_s` and holds until the next. A radio list that is empty and a list that only says `balanced` give the same race. The radio is a simulation input: it is part of the hash input.
+- **Radio.** `radio` is the list of commands, `t_s` strictly increasing and at least 0. `balanced` is in force from the start until the first call; a call takes effect at the first step whose start time is at or after its `t_s` and holds until the next. A radio list that is empty and a list that only says `balanced` give the same race. The radio is a simulation input and is hashed as the changes of command it makes, each at the start time of its step: of several calls taking effect at one step the last wins, a call that repeats the command in force changes nothing, and two logs that make the same race hash alike. Calls timed after the end of the race are still hashed. In practice commands apply only while the car is running.
 - **The network.** Its weights are compiled into the simulator and versioned with `sim_version`. It is evaluated every step, in f64 with a deterministic activation, so native and WASM builds agree bit for bit. Its inputs see what the standard driver sees (the car, its line and speed profile, nearby cars, tire wear) plus the command in force.
 - **Trace.** A race replay with an instinct car carries `instinct`: the car index, the size of the network's last hidden layer, the command in force from each call on, and one sample per frame of that layer and the three outputs, each scaled to an integer in -127..127 (hidden units by the layer's activation range; steer -1..1; throttle and brake 0..1 to 0..127). It is part of the hash input.
-- **Stopping early.** With `stop_at_s` the race runs until the first step at or after that time and `run_race` returns `{ "status": RaceStatus }` instead of a result: no classification, no replay. The status at time t is identical whether or not the race would later run on, so the live drive can re-run the race from the start with the radio heard so far and read where it stands.
+- **Stopping early.** With `stop_at_s` the race runs until the first step at or after that time and `run_race` returns `{ "status": RaceStatus }` instead of a result: no classification, no replay. `t_s` is the start time of the step it stopped at. Positions are by progress, frozen at a car's flag or retirement. A gap is null for the leader and the last car, and also while it is undefined (on the grid). The `penalty` count is track-limits excursions; a steward penalty is not counted. `last_lap_s` counts a lap beyond track limits. The status at time t is identical whether or not the race would later run on, so the live drive can re-run the race from the start with the radio heard so far and read where it stands.
 
 **DNF**
 

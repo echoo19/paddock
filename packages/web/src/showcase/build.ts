@@ -30,7 +30,9 @@ export const STANDARD: Pick<BuildSettings, 'telemetry' | 'instruments' | 'duties
  * telemetry" and "Duties by volunteer" and not four labels of which two
  * change nothing.
  */
-export function notableSettings(s: BuildSettings): { key: string; label: string }[] {
+export function notableSettings(
+  s: Omit<BuildSettings, 'noise_rule'>,
+): { key: string; label: string }[] {
   const standard = STANDARD as Partial<Record<string, string>>;
   const value = s as unknown as Record<string, string | undefined>;
   return settingsLabels(s).filter(
@@ -39,7 +41,9 @@ export function notableSettings(s: BuildSettings): { key: string; label: string 
 }
 
 /** The settings as plain labels, in a fixed order. */
-export function settingsLabels(s: BuildSettings): { key: string; label: string }[] {
+export function settingsLabels(
+  s: Omit<BuildSettings, 'noise_rule'>,
+): { key: string; label: string }[] {
   return [
     {
       key: 'telemetry',
