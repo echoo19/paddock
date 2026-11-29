@@ -14,7 +14,7 @@ Built with wasm-bindgen for the `nodejs` target. Every function takes and return
 | `generate_track(seed)` | u32 | `Track` with `kind: "generated"` |
 | `theoretical_lap(request_json)` | `TheoreticalLapRequest` | `{ "lap_time_s": number }` |
 | `run_time_trial(request_json)` | `TimeTrialRequest` | `{ "telemetry": Telemetry, "replay"?: Replay }` |
-| `run_race(request_json)` | `RaceRequest` | `{ "result": RaceResult, "replay"?: Replay }` |
+| `run_race(request_json)` | `RaceRequest` | `{ "result": RaceResult, "replay"?: Replay }`, or `{ "status": RaceStatus }` with `stop_at_s` |
 | `run_scripted(request_json)` | `ScriptedRequest` | `ScriptedResponse` |
 
 `run_scripted` is a test and debugging export: one car, no driver, inputs played from a script. It is never exposed to agents. Gate tests and the exploit hunter use it to check physics and determinism through the canonical WASM build.
@@ -66,6 +66,40 @@ interface RaceRequest {
   seed: number;            // u32
   contact?: boolean;       // default true. false means ghost cars
   record_replay?: boolean; // default true
+  stop_at_s?: number;      // Phase 10. > 0. Run only until this simulated time and return a RaceStatus
+                           // instead of a result (no replay, no classification). For the live drive.
+}
+
+// Phase 10 (SPEC "The driver"). A car with this block is driven by the instinct network instead of
+// the standard driver; every other car is unchanged. At most one such car per race.
+interface InstinctDriver {
+  kind: "instinct";
+  radio: RadioCall[];      // t_s strictly increasing. Before the first call "balanced" is in force
+}
+
+interface RadioCall {
+  t_s: number;             // >= 0. Takes effect at the first step at or after t_s
+  command: "push" | "balanced" | "save_tires" | "defend";
+}
+
+// What the driver sees at stop_at_s, for every car in grid order.
+interface RaceStatus {
+  t_s: number;
+  cars: {
+    car_id: string;
+    position: number;        // 1-based, by progress
+    lap: number;             // laps completed
+    progress_m: number;      // lap * length + distance into the lap
+    gap_ahead_s: number | null;  // to the car one place ahead, null for the leader
+    gap_behind_s: number | null; // to the car one place behind, null for the last car
+    last_lap_s: number | null;
+    best_lap_s: number | null;
+    tire_wear_pct: { front: number; rear: number }; // 0-100, mean of the axle's two tires
+    finished: boolean;
+    retired: boolean;
+    incidents: { contact: number; spin: number; off_track: number; penalty: number };
+    command?: "push" | "balanced" | "save_tires" | "defend"; // the instinct car only
+  }[];
 }
 
 interface ScriptedRequest {
@@ -101,6 +135,7 @@ interface RaceCar {
   model?: string;          // copied into the replay for badges
   harness?: string;
   penalty_s?: number;      // 0..=600, default 0. A steward penalty the car starts the race with
+  driver?: InstinctDriver; // Phase 10. Absent means the standard driver
 }
 ```
 
@@ -141,6 +176,14 @@ interface RaceCar {
 - **Classification order.** Sort by `laps_completed` descending, then `total_time_s` ascending (the time of the car's last counted crossing; 0 if it never completed a lap), then furthest progress reached descending, then grid position ascending. Status does not enter the sort. `gap_s` is measured from the classified winner (P1) and is present only for cars with the winner's lap count. If no car completed the race distance, there is no winner and no `gap_s`.
 - **Scoring stops at the flag.** A car's laps, time, penalties, incidents, and top speed are frozen at its own final crossing. Nothing that happens while it slows down and parks changes its result.
 - **Who sets the grid.** Start reactions are drawn per grid slot from the seed, so whoever picks both the seed and the grid order could pick who gets a quick start. Callers that produce official results (the server) must derive both from a fixed schedule, never from an agent.
+
+**The instinct driver (Phase 10, SPEC "The driver")**
+
+- **Who.** A race car with `driver: { kind: "instinct", radio }` is driven by the instinct network; at most one such car per race (`invalid_request` otherwise). Every other car keeps the standard driver. A request without any `driver` block gives exactly the bytes it gave before the field existed.
+- **Radio.** `radio` is the list of commands, `t_s` strictly increasing and at least 0. `balanced` is in force from the start until the first call; a call takes effect at the first step whose start time is at or after its `t_s` and holds until the next. A radio list that is empty and a list that only says `balanced` give the same race. The radio is a simulation input: it is part of the hash input.
+- **The network.** Its weights are compiled into the simulator and versioned with `sim_version`. It is evaluated every step, in f64 with a deterministic activation, so native and WASM builds agree bit for bit. Its inputs see what the standard driver sees (the car, its line and speed profile, nearby cars, tire wear) plus the command in force.
+- **Trace.** A race replay with an instinct car carries `instinct`: the car index, the size of the network's last hidden layer, the command in force from each call on, and one sample per frame of that layer and the three outputs, each scaled to an integer in -127..127 (hidden units by the layer's activation range; steer -1..1; throttle and brake 0..1 to 0..127). It is part of the hash input.
+- **Stopping early.** With `stop_at_s` the race runs until the first step at or after that time and `run_race` returns `{ "status": RaceStatus }` instead of a result: no classification, no replay. The status at time t is identical whether or not the race would later run on, so the live drive can re-run the race from the start with the radio heard so far and read where it stands.
 
 **DNF**
 
