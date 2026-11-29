@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import {
   defaultNoiseFloorPath,
   defaultTipCatalogPath,
@@ -487,7 +487,9 @@ describe('the proposed Docker image', () => {
     const docker = readFileSync(join(root, 'packages', 'server', 'docker', 'Dockerfile'), 'utf8');
     const runtime = docker.slice(docker.indexOf('AS runtime'));
     for (const file of [defaultNoiseFloorPath(), defaultTipCatalogPath()]) {
-      const dir = relative(root, dirname(file));
+      // Paths in a Dockerfile are the image's, POSIX whatever the host: on Windows `relative` gives
+      // backslashes, which the image would read as part of a name.
+      const dir = relative(root, dirname(file)).split(sep).join('/');
       expect(runtime, dir).toContain(`COPY --from=build /src/${dir} ${dir}`);
     }
   });

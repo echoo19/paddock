@@ -27,6 +27,7 @@ import {
   type WsEvent,
 } from '@gt3/shared';
 import { startServer, type RunningServer } from '../src/http.js';
+import { shellQuote } from '../src/connect.js';
 import type { Gt3 } from '../src/gt3.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
 import { minimalDesign, openGt3, referenceDesign, tempDir } from './helpers.js';
@@ -170,13 +171,23 @@ describe('REST', () => {
     });
     const operator = (await api<ConnectInfo>('GET', '/api/connect')).body;
     expect(operator.stdio_note).toBeUndefined();
-    const tail = `mcp --data-dir ${dataDir} --port ${server.port}`;
+    // The node path and the data directory are quoted for this platform's shell when they need it (a
+    // Windows node under C:\Program Files does); each argument is one word or one quoted string.
+    const reEscape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const tail = reEscape(
+      ['mcp', '--data-dir', dataDir, '--port', String(server.port)]
+        .map((a) => shellQuote(a))
+        .join(' '),
+    );
+    const node = `(?:"[^"]+"|'[^']+'|\\S+)`;
+    const bin = `(?:"[^"]*bin\\.js"|'[^']*bin\\.js'|\\S+bin\\.js)`;
     expect(operator.claude_code.stdio).toMatch(
-      new RegExp(`^claude mcp add gt3 -- \\S+ \\S+bin\\.js ${tail}$`),
+      new RegExp(`^claude mcp add gt3 -- ${node} ${bin} ${tail}$`),
     );
     expect(operator.codex.stdio).toMatch(
-      new RegExp(`^codex mcp add gt3 -- \\S+ \\S+bin\\.js ${tail}$`),
+      new RegExp(`^codex mcp add gt3 -- ${node} ${bin} ${tail}$`),
     );
+    expect(operator.claude_code.stdio).toContain(shellQuote(process.execPath));
     expect(server.connectInfo()).toEqual(operator);
   });
 
