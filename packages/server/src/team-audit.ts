@@ -389,8 +389,7 @@ function importDriverTranscript(
   opts: TranscriptOptions,
 ): ReturnType<typeof importTranscript> {
   const driving = p.drives.drivingNow(sessionId);
-  if (!driving)
-    throw new ToolFailure('not_found', `Team session ${sessionId} has no driver.`);
+  if (!driving) throw new ToolFailure('not_found', `Team session ${sessionId} has no driver.`);
   if (Buffer.byteLength(text, 'utf8') > TRANSCRIPT_MAX_BYTES)
     throw new ToolFailure(
       'invalid_arguments',
@@ -401,7 +400,10 @@ function importDriverTranscript(
       'invalid_arguments',
       'The MCP server name must be 1 to 64 letters, digits, dots, dashes or underscores.',
     );
-  if (p.teams.state(sessionId).phase !== 'closed' || !['finished', 'not_driven'].includes(driving.state))
+  if (
+    p.teams.state(sessionId).phase !== 'closed' ||
+    !['finished', 'not_driven'].includes(driving.state)
+  )
     throw new ToolFailure(
       'conflict',
       `The drive of team session ${sessionId} is not over: a driver's transcript is imported once the session ` +

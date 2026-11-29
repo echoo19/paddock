@@ -20,6 +20,7 @@ import { STUB_DT } from '@gt3/shared/stub-sim';
 import type { Gt3 } from '../src/gt3.js';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from '../src/mcp.js';
 import { callTool } from '../src/tools.js';
+import { toolsFor } from '../src/team.js';
 import { playMockTeam, type Connectable } from '../src/team-play-mock.js';
 import { MockDriver, driverCodeFrom } from '../src/team-mock-driver.js';
 import { teamSessionRecord } from '../src/team-record.js';
@@ -573,5 +574,26 @@ describe('the export and the report', () => {
       },
     ]);
     expect(byModel[0]!.radio).toMatchObject({ calls: 2, mean_calls_per_lap: 0.4 });
+  });
+});
+
+describe('the tool lists', () => {
+  it('lists the driver tools to a connection that joined a drive, and one start_race to a stateless caller', async () => {
+    const { driverText } = await closedSession();
+    const d = await driver(driverText);
+    // MockDriver sends the code on every call; a connection that joined lists only the driver's tools.
+    await d.call('join_drive');
+    const names = (await d.client.listTools()).tools.map((t) => t.name).sort();
+    expect(names).toEqual(['join_drive', 'practice', 'race_status', 'radio', 'start_race']);
+    const all = toolsFor(pd).map((t) => t.name);
+    expect(all.filter((n) => n === 'start_race')).toHaveLength(1);
+    for (const n of ['join_drive', 'practice', 'race_status', 'radio']) expect(all).toContain(n);
+    // The merged start_race starts the drive with driver_code, and free play's race without it.
+    const started = await callTool(pd, 'start_race', { driver_code: driverCodeFrom(driverText) });
+    expect(started.ok).toBe(true);
+    const free = await callTool(pd, 'start_race', { entry_ids: [] });
+    expect(free.ok).toBe(false);
+    if (!free.ok) expect(free.error.message).not.toMatch(/driver/);
+    await d.client.close();
   });
 });

@@ -841,7 +841,9 @@ export class TeamEngine {
     return {
       session_id: id,
       files,
-      ...(driverText !== undefined ? { driver_file: { name: 'driver.txt', text: driverText } } : {}),
+      ...(driverText !== undefined
+        ? { driver_file: { name: 'driver.txt', text: driverText } }
+        : {}),
     };
   }
 

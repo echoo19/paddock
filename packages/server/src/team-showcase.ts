@@ -424,9 +424,13 @@ export async function buildShowcase(
     if (record.driving?.result) {
       const runId = DriveEngine.runId(record.session_id);
       const replay = readJsonGz<Replay>(p.drives.replayPath(record.session_id, 'driven'));
-      if (!replay) throw new ToolFailure('not_found', `The drive of ${record.session_id} has no replay.`);
+      if (!replay)
+        throw new ToolFailure('not_found', `The drive of ${record.session_id} has no replay.`);
       if (replay.hash !== record.driving.result.driven.replay_hash)
-        throw new ToolFailure('internal', `The drive of ${record.session_id} has a replay of another race.`);
+        throw new ToolFailure(
+          'internal',
+          `The drive of ${record.session_id} has a replay of another race.`,
+        );
       replays.set(runId, { track_id: record.driving.race?.track_id as string, replay });
       tracks.add(record.driving.race?.track_id as string);
       driveReplay = { run_id: runId, file: replayFile(runId) };
