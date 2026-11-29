@@ -7,9 +7,9 @@
 //! - **push** plans its speed profile at the full grip of the car model (the standard driver
 //!   keeps 2% back for tracking corrections) and lets drive and brake use 99% of each wheel's
 //!   remaining grip instead of 97%. Faster, and the tires work harder.
-//! - **save_tires** plans at 92% of the model's grip and lets drive and brake use 85% of each
-//!   wheel's remaining grip. Every corner, braking zone and exit is taken more gently, and the
-//!   tires slide less.
+//! - **save_tires** plans at 90% of the model's grip, lets drive and brake use 80% of each
+//!   wheel's remaining grip, and lifts off the throttle for the last 0.6 s before each braking
+//!   zone. Every corner, braking zone and exit is taken more gently, and the tires slide less.
 //! - **defend** drives the balanced plan, and while a rival is close behind (its nose within
 //!   [`DEFEND_BEHIND_M`] of this car's tail, not a car about to lap it) and a corner is coming
 //!   (within [`DEFEND_CORNER_M`]), holds a lane toward the inside of that corner, up to
@@ -69,9 +69,11 @@ pub(crate) const PUSH_GRIP: f64 = 1.0;
 /// Share of each wheel's remaining grip drive and brake may use under `push`.
 pub(crate) const PUSH_LONG_USE: f64 = 0.99;
 /// Planning grip of `save_tires`.
-pub(crate) const SAVE_GRIP: f64 = 0.92;
+pub(crate) const SAVE_GRIP: f64 = 0.90;
 /// Share of each wheel's remaining grip drive and brake may use under `save_tires`.
-pub(crate) const SAVE_LONG_USE: f64 = 0.85;
+pub(crate) const SAVE_LONG_USE: f64 = 0.80;
+/// `save_tires` lifts off the throttle this long before each braking zone, s.
+pub(crate) const SAVE_COAST_S: f64 = 0.6;
 
 /// `defend` covers the inside while a rival's nose is within this distance of the car's tail,
 /// m.
@@ -90,6 +92,8 @@ pub(crate) struct Manner {
     pub long_use: f64,
     /// Covers the inside against a car close behind.
     pub defend: bool,
+    /// Lifts off the throttle this long before each braking zone, s (0 for never).
+    pub coast_s: f64,
 }
 
 impl Manner {
@@ -100,21 +104,25 @@ impl Manner {
                 grip: plan_grip,
                 long_use,
                 defend: false,
+                coast_s: 0.0,
             },
             Command::Push => Manner {
                 grip: PUSH_GRIP,
                 long_use: PUSH_LONG_USE,
                 defend: false,
+                coast_s: 0.0,
             },
             Command::SaveTires => Manner {
                 grip: SAVE_GRIP,
                 long_use: SAVE_LONG_USE,
                 defend: false,
+                coast_s: SAVE_COAST_S,
             },
             Command::Defend => Manner {
                 grip: plan_grip,
                 long_use,
                 defend: true,
+                coast_s: 0.0,
             },
         }
     }

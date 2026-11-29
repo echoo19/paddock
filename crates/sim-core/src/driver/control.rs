@@ -782,6 +782,10 @@ fn race(
             .min((capped * capped - v * v) / (2.0 * reach))
             .min(a.accel_cap);
     }
+    // Saving the tires: lift and coast into each braking zone.
+    if plan.coast_s > 0.0 && accel > 0.0 && sample_at(&plan.brake_dist, ds, s) < v * plan.coast_s {
+        accel = accel.min(0.0);
+    }
     // The brake keeps room only for the lateral acceleration the plan needs here: at the
     // planned speed, not at an excess speed it is trying to shed.
     let v_plan = sample_at(&plan.speed, ds, s).min(v);

@@ -19,8 +19,11 @@
 
 mod control;
 pub mod generator;
+pub mod instinct;
 mod line;
 mod manner;
+#[cfg(test)]
+mod manner_tests;
 mod model;
 mod profile;
 #[cfg(test)]
@@ -30,6 +33,7 @@ mod rejoin;
 mod tests;
 mod traffic;
 
+pub use instinct::{InstinctDriver, LAYER_SIZE, TRACE_WIDTH};
 pub use line::LineGeometry;
 pub use manner::{Command, DEFEND_BEHIND_M, DEFEND_CORNER_M, DEFEND_SHIFT_M};
 pub use traffic::Courtesy;
@@ -196,6 +200,8 @@ pub(crate) struct Plan {
     pub long_use: f64,
     /// Covers the inside of the next corner against a car close behind (`defend`).
     pub defend: bool,
+    /// Lifts off the throttle this long before each braking zone, s (`save_tires`; 0 never).
+    pub coast_s: f64,
 }
 
 impl Plan {
@@ -241,6 +247,7 @@ impl Plan {
             lap_worn_s,
             long_use: m.long_use,
             defend: m.defend,
+            coast_s: m.coast_s,
         }
     }
 }
