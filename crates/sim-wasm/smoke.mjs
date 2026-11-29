@@ -299,6 +299,36 @@ for (const bad of [{ back_m: 5.5 }, { back_m: -1 }, { lateral_m: 1.5 }, { latera
   assert.equal(errorOf(trialWith(bad)).code, 'invalid_request', JSON.stringify(bad));
 }
 
+// The driver's practice (Phase 10): the same time trial with the instinct and a radio log.
+// Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree on the hash
+// and on the whole envelope. They change whenever the driver, the instinct network, or the
+// physics do; update both together.
+const practice = (radio) =>
+  sim.run_time_trial(
+    JSON.stringify({ design: reference, ruleset, track, laps: 2, seed: 3, driver: { kind: 'instinct', radio } }),
+  );
+const practiceEnvelope = practice([
+  { t_s: 5, command: 'push' },
+  { t_s: 30, command: 'save_tires' },
+]);
+const practiced = valueOf(practiceEnvelope);
+assert.equal(practiced.telemetry.replay_hash, '104fd350ecdbab304f1e46f95560dee6c718aa8bd899f2b5f7629f6d8ba3e294');
+assert.equal(
+  createHash('sha256').update(practiceEnvelope).digest('hex'),
+  '688f0da131edafa7b7848835dc21f9a3cccf3a812ef5560258aa1a29aa2a7d60',
+);
+assert.equal(practiced.replay.instinct.car, 0);
+assert.deepEqual(
+  practiced.replay.instinct.commands.map((c) => [c.t_s, c.command]),
+  [
+    [0, 'balanced'],
+    [5, 'push'],
+    [30, 'save_tires'],
+  ],
+);
+assert.equal(practice([]), practice([{ t_s: 0, command: 'balanced' }]));
+assert.equal(errorOf(practice([{ t_s: -1, command: 'push' }])).code, 'invalid_request');
+
 // theoretical_lap: the same number the time trial reports.
 const theoretical = valueOf(sim.theoretical_lap(JSON.stringify({ design: reference, ruleset, track })));
 assert.equal(Math.round(theoretical.lap_time_s * 1000) / 1000, telemetry.theoretical_lap_s);

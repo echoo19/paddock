@@ -108,7 +108,7 @@ impl TimeTrialRequest {
 }
 
 /// The whole argument of `run_time_trial` as SIM_API.md defines it: a [`TimeTrialRequest`]
-/// plus its optional `start_offset`.
+/// plus its optional `start_offset` and its optional instinct `driver` (the driver's practice).
 ///
 /// `start_offset` is kept out of `TimeTrialRequest` itself so that every existing struct
 /// literal of that type keeps compiling; the JSON is one flat object either way. The WASM
@@ -118,6 +118,8 @@ impl TimeTrialRequest {
 pub struct TimeTrialArgs {
     pub request: TimeTrialRequest,
     pub start_offset: Option<StartOffset>,
+    /// The instinct drives instead of the standard driver, with this radio log.
+    pub driver: Option<CarDriver>,
 }
 
 impl TimeTrialArgs {
@@ -128,6 +130,9 @@ impl TimeTrialArgs {
             offset
                 .check()
                 .map_err(|err| format!("start_offset.{err}"))?;
+        }
+        if let Some(driver) = &self.driver {
+            driver.check().map_err(|err| format!("driver.{err}"))?;
         }
         Ok(())
     }
@@ -143,6 +148,7 @@ impl From<TimeTrialRequest> for TimeTrialArgs {
         TimeTrialArgs {
             request,
             start_offset: None,
+            driver: None,
         }
     }
 }
@@ -168,9 +174,11 @@ struct TimeTrialRequestWire {
     name: Option<String>,
     #[serde(default, deserialize_with = "super::non_null")]
     start_offset: Option<StartOffset>,
+    #[serde(default, deserialize_with = "super::non_null")]
+    driver: Option<CarDriver>,
 }
 
-/// Field order and skipping as [`TimeTrialRequest`]'s, with `start_offset` last.
+/// Field order and skipping as [`TimeTrialRequest`]'s, then `start_offset` and `driver`.
 #[derive(Serialize)]
 struct TimeTrialArgsOut<'a> {
     design: &'a Design,
@@ -184,6 +192,8 @@ struct TimeTrialArgsOut<'a> {
     name: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     start_offset: Option<&'a StartOffset>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    driver: Option<&'a CarDriver>,
 }
 
 impl Serialize for TimeTrialArgs {
@@ -199,6 +209,7 @@ impl Serialize for TimeTrialArgs {
             car_id: &r.car_id,
             name: r.name.as_deref(),
             start_offset: self.start_offset.as_ref(),
+            driver: self.driver.as_ref(),
         }
         .serialize(serializer)
     }
@@ -236,6 +247,7 @@ impl<'de> Deserialize<'de> for TimeTrialArgs {
                 name: wire.name,
             },
             start_offset: wire.start_offset,
+            driver: wire.driver,
         })
     }
 }

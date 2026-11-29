@@ -197,13 +197,13 @@ struct HashedCar<'a> {
 }
 
 #[derive(Serialize)]
-struct HashedDriver {
+pub(crate) struct HashedDriver {
     kind: DriverKind,
     radio: Vec<RadioCall>,
 }
 
 impl HashedDriver {
-    fn of(driver: &CarDriver) -> Self {
+    pub(crate) fn of(driver: &CarDriver) -> Self {
         HashedDriver {
             kind: driver.kind,
             radio: instinct::radio_schedule(&driver.radio)

@@ -117,6 +117,7 @@ fn main() {
             let args = TimeTrialArgs {
                 request: request.clone(),
                 start_offset: Some(StartOffset { back_m, lateral_m }),
+                driver: None,
             };
             let out = run(&args);
             let (b1, b10) = *base.get_or_insert((out.launch_1, out.launch_10));

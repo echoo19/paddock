@@ -571,3 +571,140 @@ fn with_defaults(request: &Value) -> Value {
     r["record_replay"] = json!(true);
     r
 }
+
+// ------------------------------------------------------------------------------------------
+// Practice: a time trial with the instinct (`TimeTrialRequest.driver`).
+// ------------------------------------------------------------------------------------------
+
+fn practice_plain() -> Value {
+    json!({
+        "design": reference(),
+        "ruleset": read_repo_json("rules/gt3-v1.json"),
+        "track": read_repo_json("schemas/examples/track.example.json"),
+        "laps": 2,
+        "seed": 3
+    })
+}
+
+fn practice(radio: Value) -> Value {
+    let mut r = practice_plain();
+    r["driver"] = json!({ "kind": "instinct", "radio": radio });
+    r
+}
+
+fn trial(request: &Value) -> sim_core::TimeTrialResponse {
+    let args: sim_core::TimeTrialArgs = serde_json::from_value(request.clone()).unwrap();
+    api::run_time_trial_args(&args).unwrap()
+}
+
+fn trial_bytes(request: &Value) -> String {
+    serde_json::to_string(&trial(request)).unwrap()
+}
+
+#[test]
+fn a_time_trial_without_a_driver_gives_the_same_bytes() {
+    let request = practice_plain();
+    let bare: sim_core::TimeTrialRequest = serde_json::from_value(request.clone()).unwrap();
+    let old = serde_json::to_string(&api::run_time_trial(&bare).unwrap()).unwrap();
+    assert_eq!(trial_bytes(&request), old);
+    assert!(!old.contains("\"instinct\""));
+}
+
+#[test]
+fn practice_with_a_radio_log_re_simulates_and_carries_the_trace() {
+    let schemas = SchemaSet::load();
+    let request = practice(log());
+    let first = trial(&request);
+    assert_eq!(
+        trial_bytes(&request),
+        serde_json::to_string(&first).unwrap()
+    );
+    let replay = first.replay.as_ref().unwrap();
+    assert_eq!(replay.hash, first.telemetry.replay_hash);
+    schemas
+        .validate("replay", &serde_json::to_value(replay).unwrap())
+        .unwrap();
+    schemas
+        .validate(
+            "telemetry",
+            &serde_json::to_value(&first.telemetry).unwrap(),
+        )
+        .unwrap();
+    let block = replay.instinct.as_ref().unwrap();
+    assert_eq!(block.car, 0);
+    assert_eq!(
+        block.commands.iter().map(|c| c.command).collect::<Vec<_>>(),
+        [
+            Command::Balanced,
+            Command::Push,
+            Command::SaveTires,
+            Command::Defend,
+            Command::Balanced
+        ]
+    );
+    let step = |t: f64| first_step_at_or_after(t) as f64 / STEP_HZ;
+    assert_eq!(
+        block.commands.iter().map(|c| c.t_s).collect::<Vec<_>>(),
+        [0.0, 2.0, step(10.5001), 20.0, 30.25]
+    );
+    let width = block.layer_size as usize + 3;
+    assert_eq!(block.trace.len(), replay.frame_count as usize * width);
+    assert!(block.trace[..width].iter().all(|v| *v == 0));
+
+    // The radio changes the run and the hash; the network alone is a different run.
+    let silent = trial(&practice(json!([])));
+    assert_ne!(silent.replay.as_ref().unwrap().frames, replay.frames);
+    assert_ne!(silent.telemetry.replay_hash, first.telemetry.replay_hash);
+
+    // Without the replay the telemetry is the same.
+    let mut quiet = request.clone();
+    quiet["record_replay"] = json!(false);
+    let quiet = trial(&quiet);
+    assert!(quiet.replay.is_none());
+    assert_eq!(quiet.telemetry, first.telemetry);
+}
+
+#[test]
+fn practice_with_an_empty_log_is_a_balanced_log_and_the_network_alone() {
+    let empty = trial_bytes(&practice(json!([])));
+    for radio in [
+        json!([{ "t_s": 0.0, "command": "balanced" }]),
+        json!([{ "t_s": 2.0, "command": "balanced" }, { "t_s": 9.0, "command": "balanced" }]),
+        json!([{ "t_s": 3.0001, "command": "save_tires" }, { "t_s": 3.0002, "command": "balanced" }]),
+    ] {
+        assert_eq!(trial_bytes(&practice(radio.clone())), empty, "{radio}");
+    }
+    // The network alone, without a driver block: the same driving.
+    let args: sim_core::TimeTrialArgs = serde_json::from_value(practice_plain()).unwrap();
+    let alone = sim_core::time_trial::run_time_trial_with(&args, &mut |spec, track, seed, line| {
+        Box::new(Seat::new(spec, track, line, seed))
+    })
+    .unwrap();
+    let empty: sim_core::TimeTrialResponse = serde_json::from_str(&empty).unwrap();
+    let (re, ra) = (empty.replay.unwrap(), alone.replay.unwrap());
+    assert_eq!(re.frames, ra.frames);
+    assert_eq!(re.events, ra.events);
+    assert!(ra.instinct.is_none());
+}
+
+#[test]
+fn practice_rejects_a_bad_radio() {
+    for (radio, field) in [
+        (
+            json!([{ "t_s": -0.5, "command": "push" }]),
+            "driver.radio[0].t_s",
+        ),
+        (
+            json!([{ "t_s": 4.0, "command": "push" }, { "t_s": 4.0, "command": "defend" }]),
+            "driver.radio[1].t_s",
+        ),
+    ] {
+        let args: sim_core::TimeTrialArgs = serde_json::from_value(practice(radio)).unwrap();
+        let err = api::run_time_trial_args(&args).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidRequest);
+        assert!(err.message.contains(field), "{}", err.message);
+    }
+    let mut r = practice_plain();
+    r["driver"] = json!({ "kind": "instinct", "radio": [], "laps": 3 });
+    assert!(serde_json::from_value::<sim_core::TimeTrialArgs>(r).is_err());
+}

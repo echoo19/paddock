@@ -713,3 +713,54 @@ fn run_race_instinct_envelopes() {
     request["cars"][0]["design"]["aero"]["splitter_pct"] = json!(150);
     assert_code(&run_race_json(&request.to_string()), "invalid_design");
 }
+
+/// The driver's practice: the smoke test's time trial with the instinct and a radio log, as
+/// `smoke.mjs` runs it. Native and WASM must agree on the hash and on the whole envelope; they
+/// change whenever the driver, the instinct network, or the physics do.
+#[test]
+fn native_practice_matches_the_wasm_smoke_test() {
+    let practice = |radio: Value| {
+        json!({
+            "design": design(), "ruleset": rules(), "track": track(), "laps": 2, "seed": 3,
+            "driver": { "kind": "instinct", "radio": radio }
+        })
+    };
+    let request = practice(json!([
+        { "t_s": 5.0, "command": "push" },
+        { "t_s": 30.0, "command": "save_tires" }
+    ]));
+    let envelope = run_time_trial_json(&request.to_string());
+    let out = ok_value(&envelope);
+    assert_eq!(out["replay"]["instinct"]["car"], json!(0));
+    assert_eq!(
+        out["replay"]["instinct"]["commands"],
+        json!([
+            { "t_s": 0.0, "command": "balanced" },
+            { "t_s": 5.0, "command": "push" },
+            { "t_s": 30.0, "command": "save_tires" }
+        ])
+    );
+    // An empty radio is the same run as one that only says balanced.
+    assert_eq!(
+        run_time_trial_json(&practice(json!([])).to_string()),
+        run_time_trial_json(&practice(json!([{ "t_s": 0, "command": "balanced" }])).to_string())
+    );
+    let msg = assert_code(
+        &run_time_trial_json(
+            &practice(json!([{ "t_s": 1, "command": "push" }, { "t_s": 0.5, "command": "push" }]))
+                .to_string(),
+        ),
+        "invalid_request",
+    );
+    assert!(msg.contains("driver.radio[1].t_s"), "{msg}");
+    assert_eq!(
+        (
+            &out["telemetry"]["replay_hash"],
+            &json!(sim_core::hash::sha256_hex(envelope.as_bytes()))
+        ),
+        (
+            &json!("104fd350ecdbab304f1e46f95560dee6c718aa8bd899f2b5f7629f6d8ba3e294"),
+            &json!("688f0da131edafa7b7848835dc21f9a3cccf3a812ef5560258aa1a29aa2a7d60")
+        )
+    );
+}

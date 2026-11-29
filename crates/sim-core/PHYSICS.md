@@ -1066,3 +1066,9 @@ race hashes are unchanged.
   Incidents: `contact` counts contact incidents the car was in, `spin` and `off_track` its own,
   `penalty` its track-limits excursions (a steward penalty is not an incident). `command` is the
   instinct car's command in force for the step at `t_s` (a call exactly at `t_s` is included).
+- **Practice.** A time trial with `driver` (`TimeTrialArgs.driver`) is the same solo run with
+  the instinct (`instinct::Seat`) driving: the radio is resolved and applied exactly as in a
+  race (while the car is running), the replay carries the `instinct` block with `car: 0`, the
+  normalized request carries `driver` after `start_offset`, and the block is appended to the
+  replay hash input. Without `driver` a time trial gives the bytes it gave before.
+  `time_trial::run_time_trial_with(args, make)` takes any `RaceDriver`.
