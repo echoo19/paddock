@@ -17,6 +17,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import {
   ROLES,
@@ -588,9 +589,9 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
       const view = await offline.newPage();
       const outside: string[] = [];
       view.on('request', (r) => {
-        if (!r.url().startsWith(`file://${dir}/`)) outside.push(r.url());
+        if (!r.url().startsWith(`${pathToFileURL(dir).href}/`)) outside.push(r.url());
       });
-      await view.goto(`file://${join(dir, 'index.html')}`);
+      await view.goto(pathToFileURL(join(dir, 'index.html')).href);
       await view.waitForSelector('[data-testid="showcase"][data-state="ready"]');
       const rows = view.getByTestId('leaderboard-row');
       await expect(rows).toHaveCount(2);

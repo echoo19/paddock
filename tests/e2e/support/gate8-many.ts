@@ -27,6 +27,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   NO_ONE,
   ROLES,
@@ -154,7 +155,7 @@ export async function buildManyBundle(): Promise<ManyBundle> {
     const rows = index.teams as Json[];
     const bundle: ManyBundle = {
       dir,
-      url: `file://${join(dir, 'index.html')}`,
+      url: pathToFileURL(join(dir, 'index.html')).href,
       index,
       plain,
       early,

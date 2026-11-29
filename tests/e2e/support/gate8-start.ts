@@ -22,6 +22,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   ROLES,
   addMonitor,
@@ -271,7 +272,7 @@ export async function buildStartBundles(): Promise<StartBundles> {
         timeoutMs: 600_000,
       });
       if (r.code !== 0) throw new Error(`export ${name}: ${r.stdout}\n${r.stderr}`);
-      return { dir, url: `file://${join(dir, 'index.html')}`, ids };
+      return { dir, url: pathToFileURL(join(dir, 'index.html')).href, ids };
     };
     const D = disputed;
     const U = undisputed;
