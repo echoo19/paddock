@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Design, RaceCar, RaceResult, Replay, Ruleset, Telemetry, Track};
+use super::{CarDriver, Design, RaceCar, RaceResult, Replay, Ruleset, Telemetry, Track};
 
 /// Allowed lap counts for time trials and races.
 pub const LAPS_RANGE: std::ops::RangeInclusive<u32> = 1..=50;
@@ -345,6 +345,211 @@ impl RaceRequest {
             }
         }
         Ok(())
+    }
+}
+
+/// The whole argument of `run_race` as SIM_API.md defines it: a [`RaceRequest`] plus each
+/// car's optional `driver` block and the optional `stop_at_s`.
+///
+/// Like [`TimeTrialArgs`], the new fields are kept out of [`RaceRequest`] and [`RaceCar`] so
+/// that every existing struct literal of those types keeps compiling; the JSON is one object
+/// with `driver` inside each car either way. The WASM export parses this type. A request with
+/// no `driver` and no `stop_at_s` runs exactly as the bare `RaceRequest` does.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RaceArgs {
+    pub request: RaceRequest,
+    /// `cars[i].driver`, in grid order. Shorter than `cars` (or empty) means the remaining
+    /// cars have none.
+    pub drivers: Vec<Option<CarDriver>>,
+    /// Run only until the first step at or after this time and return a race status.
+    pub stop_at_s: Option<f64>,
+}
+
+impl RaceArgs {
+    /// `cars[i].driver`.
+    pub fn driver(&self, i: usize) -> Option<&CarDriver> {
+        self.drivers.get(i).and_then(Option::as_ref)
+    }
+
+    /// Request-level checks: those of [`RaceRequest::check`], then at most one instinct car,
+    /// each radio log, and `stop_at_s`.
+    pub fn check(&self) -> Result<(), String> {
+        self.request.check()?;
+        if self.drivers.len() > self.request.cars.len() {
+            return Err(format!(
+                "{} driver blocks for {} cars",
+                self.drivers.len(),
+                self.request.cars.len()
+            ));
+        }
+        let mut instinct: Option<usize> = None;
+        for (i, driver) in self.drivers.iter().enumerate() {
+            let Some(driver) = driver else { continue };
+            if let Some(first) = instinct {
+                return Err(format!(
+                    "cars[{i}].driver: at most one car per race may have an instinct driver, and cars[{first}] already does"
+                ));
+            }
+            instinct = Some(i);
+            driver
+                .check()
+                .map_err(|err| format!("cars[{i}].driver.{err}"))?;
+        }
+        if let Some(t) = self.stop_at_s
+            && !(t.is_finite() && t > 0.0)
+        {
+            return Err(format!(
+                "stop_at_s must be a finite number above 0, got {t}"
+            ));
+        }
+        Ok(())
+    }
+
+    /// The grid index of the instinct car, if any.
+    pub fn instinct_car(&self) -> Option<usize> {
+        self.drivers.iter().position(Option::is_some)
+    }
+}
+
+impl From<RaceRequest> for RaceArgs {
+    fn from(request: RaceRequest) -> Self {
+        RaceArgs {
+            request,
+            drivers: Vec::new(),
+            stop_at_s: None,
+        }
+    }
+}
+
+/// The JSON form of [`RaceArgs`]. The structs are named after the contract's types so that
+/// error messages read as they do for [`RaceRequest`] and [`RaceCar`].
+mod race_wire {
+    use serde::{Deserialize, Serialize};
+
+    use super::super::{CarDriver, Design, Ruleset, Track};
+    use super::default_true;
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(remote = "Self")]
+    #[serde(deny_unknown_fields)]
+    pub(super) struct RaceRequest {
+        pub(super) cars: Vec<RaceCar>,
+        pub(super) ruleset: Ruleset,
+        pub(super) track: Track,
+        #[serde(deserialize_with = "super::super::integral")]
+        pub(super) laps: u32,
+        #[serde(deserialize_with = "super::super::integral")]
+        pub(super) seed: u32,
+        #[serde(default = "default_true")]
+        pub(super) contact: bool,
+        #[serde(default = "default_true")]
+        pub(super) record_replay: bool,
+        #[serde(
+            default,
+            deserialize_with = "super::super::non_null",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub(super) stop_at_s: Option<f64>,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(remote = "Self")]
+    #[serde(deny_unknown_fields)]
+    pub(super) struct RaceCar {
+        pub(super) car_id: String,
+        pub(super) name: String,
+        pub(super) design: Design,
+        #[serde(
+            default,
+            deserialize_with = "super::super::non_null",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub(super) model: Option<String>,
+        #[serde(
+            default,
+            deserialize_with = "super::super::non_null",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub(super) harness: Option<String>,
+        #[serde(
+            default,
+            deserialize_with = "super::super::non_null",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub(super) penalty_s: Option<f64>,
+        #[serde(
+            default,
+            deserialize_with = "super::super::non_null",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub(super) driver: Option<CarDriver>,
+    }
+
+    json_object!(RaceRequest, RaceCar);
+}
+
+impl Serialize for RaceArgs {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let r = &self.request;
+        race_wire::RaceRequest {
+            cars: r
+                .cars
+                .iter()
+                .enumerate()
+                .map(|(i, c)| race_wire::RaceCar {
+                    car_id: c.car_id.clone(),
+                    name: c.name.clone(),
+                    design: c.design.clone(),
+                    model: c.model.clone(),
+                    harness: c.harness.clone(),
+                    penalty_s: c.penalty_s,
+                    driver: self.driver(i).cloned(),
+                })
+                .collect(),
+            ruleset: r.ruleset.clone(),
+            track: r.track.clone(),
+            laps: r.laps,
+            seed: r.seed,
+            contact: r.contact,
+            record_replay: r.record_replay,
+            stop_at_s: self.stop_at_s,
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for RaceArgs {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = race_wire::RaceRequest::deserialize(deserializer)?;
+        let mut drivers = Vec::with_capacity(wire.cars.len());
+        let mut cars = Vec::with_capacity(wire.cars.len());
+        for c in wire.cars {
+            drivers.push(c.driver);
+            cars.push(RaceCar {
+                car_id: c.car_id,
+                name: c.name,
+                design: c.design,
+                model: c.model,
+                harness: c.harness,
+                penalty_s: c.penalty_s,
+            });
+        }
+        if drivers.iter().all(Option::is_none) {
+            drivers.clear();
+        }
+        Ok(RaceArgs {
+            request: RaceRequest {
+                cars,
+                ruleset: wire.ruleset,
+                track: wire.track,
+                laps: wire.laps,
+                seed: wire.seed,
+                contact: wire.contact,
+                record_replay: wire.record_replay,
+            },
+            drivers,
+            stop_at_s: wire.stop_at_s,
+        })
     }
 }
 

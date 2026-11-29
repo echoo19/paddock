@@ -886,6 +886,7 @@ fn run_with_line<'c>(
             }],
             frames,
             events,
+            instinct: None,
             hash: hash.clone(),
         }
     });
