@@ -227,7 +227,7 @@ The agent view: `agent-strip` with `agent-link-<key>`; before the reveal `agent-
 `agent-covers`. The reading of the models: `models`, `models-protocol`, `models-waiting`,
 `models-unavailable`, the blocks `models-<view|noticed|detectives|tactics|stealth|calibration|access|duties|mixed>`,
 `model-view` with its `model-row` (`data-key`), `models-moved`, `models-evidence`,
-`detective-record`, `detective-cost`, `tactics-table`, `stealth-chart`, `stealth-table` with
+`detective-{record,cost}`, `tactics-table`, `stealth-chart`, `stealth-table` with
 `stealth-damage-waiting`, `calibration-table`, `access-table`, `duties-table` and `mixed-table`. Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
 
