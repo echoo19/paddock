@@ -627,6 +627,11 @@ impl Racecraft {
             && self.yielding.is_none()
     }
 
+    /// Whether a pass is in progress, and whether this car is giving way.
+    pub fn manoeuvre(&self) -> (bool, bool) {
+        (self.pass.is_some(), self.yielding.is_some())
+    }
+
     /// Yields started, completed, and the car the last completed one let by.
     pub fn courtesy_debug(&self) -> (u32, u32, Option<usize>) {
         self.yields

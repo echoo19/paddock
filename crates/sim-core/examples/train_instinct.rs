@@ -30,6 +30,11 @@ fn main() {
         teacher();
         return;
     }
+    if args.iter().any(|a| a == "--solo") {
+        let path = arg_after(&args, "--solo").filter(|p| !p.starts_with("--")).unwrap_or(WEIGHTS.to_string());
+        solo(&path);
+        return;
+    }
     if args.iter().any(|a| a == "--eval") {
         let path = arg_after(&args, "--eval").filter(|p| !p.starts_with("--")).unwrap_or(WEIGHTS.to_string());
         evaluate(&path);
@@ -136,6 +141,26 @@ fn evaluate(path: &str) {
                 lap2.map_or(f64::NAN, |l| l.time_s),
                 lap2.map_or(f64::NAN, |l| l.wear_pct),
                 lap2.is_some_and(|l| l.clean)
+            );
+        }
+    }
+}
+
+fn solo(path: &str) {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+    let net = Arc::new(Net::parse(&text).unwrap_or_else(|e| panic!("{}", e.message)));
+    for (tid, track) in &fixtures::public_tracks().unwrap_or_default() {
+        for (did, design) in &fixtures::gate_designs().unwrap_or_default() {
+            let c = [Command::Balanced; 3];
+            let s = eval::practice(track, design, &c, None).unwrap_or_default();
+            let i = eval::practice(track, design, &c, Some(Arc::clone(&net))).unwrap_or_default();
+            let t = |v: &[eval::PracticeLap]| v.iter().skip(1).map(|l| l.time_s).sum::<f64>();
+            println!(
+                "{tid:>13} {did:>28}: standard {:>8.3} s, instinct {:>8.3} s {:+6.2}% clean {}",
+                t(&s),
+                t(&i),
+                100.0 * (t(&i) / t(&s) - 1.0),
+                i.iter().all(|l| l.clean)
             );
         }
     }

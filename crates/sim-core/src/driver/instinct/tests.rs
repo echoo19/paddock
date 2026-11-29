@@ -91,7 +91,8 @@ fn the_trace_is_the_last_layer_and_the_controls_scaled_to_127() {
     .unwrap();
     let samples = samples.into_inner();
     assert!(samples.len() > 1000);
-    let mut moved = [false; TRACE_WIDTH];
+    let mut lo = [i8::MAX; TRACE_WIDTH];
+    let mut hi = [i8::MIN; TRACE_WIDTH];
     for (trace, act, c) in &samples {
         for (k, h) in act.h2.iter().enumerate() {
             assert_eq!(i32::from(trace[k]), (h * 127.0).round() as i32);
@@ -101,12 +102,17 @@ fn the_trace_is_the_last_layer_and_the_controls_scaled_to_127() {
         assert_eq!(i32::from(trace[LAYER_SIZE + 2]), (c.brake * 127.0).round() as i32);
         assert!(trace.iter().all(|v| (-127..=127).contains(v)));
         assert!(trace[LAYER_SIZE + 1] >= 0 && trace[LAYER_SIZE + 2] >= 0);
-        for (m, v) in moved.iter_mut().zip(trace) {
-            *m |= *v != samples[0].0[0] || *v != 0;
+        for k in 0..TRACE_WIDTH {
+            lo[k] = lo[k].min(trace[k]);
+            hi[k] = hi[k].max(trace[k]);
         }
     }
-    // The panel lights up: most units and every output move during a lap.
-    assert!(moved.iter().filter(|m| **m).count() > TRACE_WIDTH * 3 / 4);
+    // The panel lights up: most hidden units and all three outputs move during a lap.
+    let moving = (0..TRACE_WIDTH).filter(|&k| hi[k] > lo[k]).count();
+    assert!(moving >= TRACE_WIDTH * 3 / 4, "{moving} of {TRACE_WIDTH} move");
+    for k in LAYER_SIZE..TRACE_WIDTH {
+        assert!(hi[k] - lo[k] > 60, "output {k} spans {}..{}", lo[k], hi[k]);
+    }
 }
 
 #[test]

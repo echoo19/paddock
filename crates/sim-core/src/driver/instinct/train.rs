@@ -62,7 +62,7 @@ impl Config {
             seed: SEED,
             iterations: 10,
             runs: 48,
-            laps: 2,
+            laps: 3,
             epochs: 4,
             final_epochs: 6,
             record_every: 6,
@@ -152,9 +152,12 @@ struct Shadow<'a> {
 const NOISE_TAU_S: f64 = 0.4;
 /// Mean time between steering kicks in a run with kicks, s.
 const KICK_EVERY_S: f64 = 15.0;
-/// Sample weights of the teacher recovering and of traffic close by.
+/// Sample weights of the teacher recovering and of traffic close by (ahead within 45 m or
+/// behind within 8 m).
 const RECOVERY_WEIGHT: f64 = 3.0;
 const TRAFFIC_WEIGHT: f64 = 2.0;
+/// Sample weight of the teacher passing a car or giving way to one.
+const PASS_WEIGHT: f64 = 4.0;
 
 impl Shadow<'_> {
     fn drive(&mut self, input: &DriverInput<'_>) -> Controls {
@@ -178,8 +181,11 @@ impl Shadow<'_> {
                 .nearby
                 .iter()
                 .any(|o| o.body_width_m > 0.0 && o.ds_m > -8.0 && o.ds_m < 45.0);
+            let (passing, yielding) = self.teacher.manoeuvre();
             let w = if !self.teacher.is_racing() {
                 RECOVERY_WEIGHT
+            } else if passing || yielding {
+                PASS_WEIGHT
             } else if close {
                 TRAFFIC_WEIGHT
             } else {
@@ -292,7 +298,7 @@ fn plan_runs(cfg: &Config, iteration: usize, tracks: usize, rules: &Ruleset) -> 
             for _ in 0..others {
                 field.push(pick(&mut rng)?);
             }
-            slot = if rng.next_f64() < 0.5 {
+            slot = if rng.next_f64() < 0.75 {
                 others
             } else {
                 rng.below(others as u32 + 1) as usize

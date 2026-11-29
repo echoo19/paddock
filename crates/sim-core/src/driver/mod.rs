@@ -482,6 +482,12 @@ impl Driver {
         self.state.racecraft_debug()
     }
 
+    /// Whether racecraft is passing a car, and whether it is giving way to one. For diagnostics
+    /// and training.
+    pub fn manoeuvre(&self) -> (bool, bool) {
+        self.state.manoeuvre()
+    }
+
     /// Gap to the car ahead that racecraft follows, m (infinite for none). For diagnostics.
     pub fn racecraft_gap(&self) -> f64 {
         self.state.racecraft_gap()

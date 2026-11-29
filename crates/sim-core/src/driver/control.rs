@@ -186,6 +186,10 @@ impl State {
         self.racecraft.debug()
     }
 
+    pub(crate) fn manoeuvre(&self) -> (bool, bool) {
+        self.racecraft.manoeuvre()
+    }
+
     pub(crate) fn racecraft_gap(&self) -> f64 {
         self.racecraft.gap
     }
