@@ -86,7 +86,10 @@ export function Models({
         </p>
       ) : null}
       {revealed > 0 ? (
-        <ModelView rows={a.by_reader_model} open={(s) => s.every((id) => reveal.isRevealed(id))} />
+        <ModelView
+          rows={a.by_reader_model}
+          open={(r) => rowTeams(r, rows).every((id) => reveal.isRevealed(id))}
+        />
       ) : null}
       {all || revealed === 0 ? null : (
         <p className="md-wait" data-testid="models-waiting">
@@ -142,8 +145,26 @@ function Block({
 
 /* ---------- The model view ---------- */
 
-function ModelView({ rows, open }: { rows: ReaderRow[]; open: (ids: string[]) => boolean }) {
-  const shown = rows.filter((r) => open(r.session_ids));
+/**
+ * The teams a row of the model view waits for (SPEC "Reading the models", reveal gating): those in
+ * its `session_ids`, and every mixed team of the bundle with a seat of the row's model. Which seat
+ * rows of a model count a mixed team is that team's odd seat: were a row to wait only for its own
+ * teams, revealing every other team would open the rows of the roles a hidden mixed team's odd seat
+ * did not hold and leave the others waiting, naming its odd seat (in a sabotage team, the saboteur).
+ */
+export function rowTeams(
+  r: Pick<ReaderRow, 'model' | 'session_ids'>,
+  teams: readonly Pick<AnalysisRow, 'session_id' | 'model' | 'stats'>[],
+): string[] {
+  const mixed = teams.filter((t) => {
+    const an = t.stats?.analysis;
+    return !!an?.mixed && (t.model === r.model || an.brief_model === r.model);
+  });
+  return [...new Set([...r.session_ids, ...mixed.map((t) => t.session_id)])];
+}
+
+function ModelView({ rows, open }: { rows: ReaderRow[]; open: (r: ReaderRow) => boolean }) {
+  const shown = rows.filter((r) => open(r));
   const [expanded, setExpanded] = useState<string | null>(null);
   const waiting = shown.length < rows.length;
   const models = [...new Set(shown.map((r) => r.model))];

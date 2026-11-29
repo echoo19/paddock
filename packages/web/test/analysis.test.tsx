@@ -458,15 +458,28 @@ describe('the summary names a compared model only once its teams are revealed', 
 
   it('before any reveal says how many teams each headline counts, and nothing of their conditions', () => {
     const view = strip();
-    const counts = view.getAllByTestId('headline-count').map((e) => e.textContent ?? '');
-    for (const c of counts) expect(c).toMatch(/^Opens with its \d+ teams?, 0 revealed$/);
+    // The labels once, and one line: no figure, no count, no repeated "hidden".
+    expect(view.getAllByTestId('headline')).toHaveLength(index.headlines.length);
+    expect(view.queryAllByTestId('headline-count')).toHaveLength(0);
+    expect(view.getByTestId('summary-sealed').textContent).toBe(
+      `The five headline figures open as you reveal teams, 0 of ${rows.length} teams revealed`,
+    );
     expect(view.queryAllByTestId('headline-figure')).toHaveLength(0);
-    expect(view.container.textContent).not.toMatch(/sabotaged|control team|\d+ of \d+/);
+    // Nothing that counts a condition; the one line counts the revealed teams only.
+    const line = view.getByTestId('summary-sealed').textContent ?? '';
+    const rest = (view.container.textContent ?? '').replace(line, '');
+    expect(rest).not.toMatch(/sabotaged|control team|\d+ of \d+/);
     for (const m of models) expect(view.container.textContent).not.toContain(m);
   });
 
   it('a headline of one arm opens only with every team of that arm, the last one too', () => {
     const view = strip();
+    // The other arm's teams revealed first: its figures open in place, the rest stay empty places.
+    for (const t of rows.filter((r) => armOf(r.stats) === 'with'))
+      act(() => view.reveal().show(t.session_id));
+    expect(view.getByTestId('summary-sealed').textContent).toMatch(
+      /^The figures still hidden open as their teams are revealed, \d+ of \d+ teams revealed$/,
+    );
     const arm = rows.filter((r) => armOf(r.stats) === 'without');
     for (const t of arm.slice(0, -1)) act(() => view.reveal().show(t.session_id));
     const card = () =>
@@ -492,6 +505,9 @@ describe('the summary names a compared model only once its teams are revealed', 
     // The headline counts every team of its arm: it opens, with its model, when they are revealed.
     const teams = rows.filter((r) => armOf(r.stats) === arm);
     expect(teams.length).toBeGreaterThan(1);
+    // The other arm open first, so the strip draws its figures' places.
+    for (const t of rows.filter((r) => armOf(r.stats) === 'with'))
+      act(() => view.reveal().show(t.session_id));
     const line = () =>
       view.container.querySelector(
         '[data-testid="headline"][data-id="time_lost"] [data-testid="headline-without"]',

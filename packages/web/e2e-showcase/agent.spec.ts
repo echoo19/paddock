@@ -263,7 +263,7 @@ test('before every team is revealed the page counts no conditions, at a desktop 
     await open(page, B3, '#/');
     await still(page, join(shots, `hero-before-reveal-${tag}.png`), {
       surface: 'summary',
-      row: /Opens with its/,
+      row: /headline figures open as you reveal teams/,
     });
   }
   await page.setViewportSize({ width: 1440, height: 900 });

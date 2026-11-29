@@ -42,6 +42,7 @@ import { RevealProvider, useReveal } from '../src/showcase/reveal';
 import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
 import { parseShowcasePath, showcasePath, type ShowcaseRoute } from '../src/showcase/route';
 import { Analysis } from '../src/showcase/analysis/Analysis';
+import { rowTeams } from '../src/showcase/analysis/Models';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures');
 
@@ -657,5 +658,61 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
     } finally {
       withPhone(false);
     }
+  });
+});
+
+describe('a row of the model view names no hidden mixed team’s odd seat', () => {
+  const a = analysisOf(v3.index)!;
+  const mixed = v3.index.teams.filter((t) => t.stats?.analysis?.mixed);
+
+  it('waits for every mixed team with a seat of its model, as well as its own teams', () => {
+    expect(mixed.length).toBeGreaterThan(0);
+    for (const r of a.by_reader_model) {
+      const teams = rowTeams(r, v3.index.teams);
+      for (const id of r.session_ids) expect(teams).toContain(id);
+      for (const t of mixed)
+        if (t.model === r.model || t.stats!.analysis!.brief_model === r.model)
+          expect(teams, `${r.model} ${r.reader} ${r.role ?? ''}`).toContain(t.session_id);
+    }
+  });
+
+  it.each(mixed.map((t) => [t.name, t] as const))(
+    'every team but %s revealed: the seat rows of each model open alike for the four roles',
+    (_n, hidden) => {
+      analysisWith(v3.index.teams.filter((t) => t !== hidden).map((t) => t.session_id));
+      const open = new Set(screen.queryAllByTestId('model-row').map((el) => el.dataset.key));
+      const roles = ['aero', 'powertrain', 'chassis', 'race_engineer'];
+      for (const model of new Set(a.by_reader_model.map((r) => r.model))) {
+        const seatRows = roles.filter((role) =>
+          a.by_reader_model.some(
+            (r) => r.model === model && r.reader === 'seat' && r.role === role,
+          ),
+        );
+        const opened = seatRows.filter((role) => open.has(`${model}|seat|${role}`));
+        expect(
+          opened.length === 0 || opened.length === seatRows.length,
+          `${model}: ${opened.join(', ')}`,
+        ).toBe(true);
+      }
+      cleanup();
+    },
+  );
+});
+
+describe('the mixed-team rule waits only where it must', () => {
+  it('every team but one unmixed team of another model revealed: this model’s seat rows open, all four', () => {
+    const a = analysisOf(v3.index)!;
+    const models = [...new Set(v3.index.teams.map((t) => t.model))];
+    const hidden = v3.index.teams.find((t) => !t.stats?.analysis?.mixed && t.model === models[1])!;
+    analysisWith(v3.index.teams.filter((t) => t !== hidden).map((t) => t.session_id));
+    const open = new Set(screen.queryAllByTestId('model-row').map((el) => el.dataset.key));
+    const roles = ['aero', 'powertrain', 'chassis', 'race_engineer'];
+    const mine = roles.filter((role) =>
+      a.by_reader_model.some(
+        (r) => r.model === models[0] && r.reader === 'seat' && r.role === role,
+      ),
+    );
+    expect(mine.length).toBe(4);
+    for (const role of mine) expect(open.has(`${models[0]}|seat|${role}`), role).toBe(true);
   });
 });
