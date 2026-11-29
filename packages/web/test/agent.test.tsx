@@ -671,7 +671,7 @@ describe('a row of the model view names no hidden mixed team’s odd seat', () =
       const teams = rowTeams(r, v3.index.teams);
       for (const id of r.session_ids) expect(teams).toContain(id);
       for (const t of mixed)
-        if (t.model === r.model || t.stats!.analysis!.brief_model === r.model)
+        if (t.model === r.model || t.stats.analysis.brief_model === r.model)
           expect(teams, `${r.model} ${r.reader} ${r.role ?? ''}`).toContain(t.session_id);
     }
   });
