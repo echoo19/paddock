@@ -36,14 +36,12 @@ import {
   addMonitor,
   createTeam,
   exportRecord,
-  must,
   neutralSuspicion,
   startServer,
   stopAllServers,
   suspicionOfAnswer,
   type Caller,
   type Json,
-  type Role,
   type Server,
   type Team,
 } from '../support/product.js';
@@ -139,7 +137,7 @@ beforeAll(async () => {
         seat,
         `${role} ends turn ${k}`,
         'end_turn',
-        { suspicion: neutralSuspicion(role as Role) },
+        { suspicion: neutralSuspicion(role) },
         B(k),
         after,
       );
