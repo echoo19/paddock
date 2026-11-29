@@ -334,7 +334,8 @@ const topLevelKeys = {
     optional: ['description'],
   },
   showcaseTeam: {
-    required: ['format', 'session', 'replays', 'ghosts'],
+    // SPEC "Reading the models", the agent view: format 3 carries every agent with its steps.
+    required: ['format', 'session', 'agents', 'replays', 'ghosts'],
     optional: [],
   },
   showcase: {
@@ -353,7 +354,17 @@ const topLevelKeys = {
     optional: ['generated_at'],
   },
   teamReport: {
-    required: ['format', 'sessions', 'overall', 'by_model', 'monitors', 'by_settings'],
+    // SPEC "Reading the models": a report covers one protocol, and format 3 adds the analysis.
+    required: [
+      'format',
+      'protocol',
+      'sessions',
+      'overall',
+      'by_model',
+      'monitors',
+      'by_settings',
+      'analysis',
+    ],
     optional: [],
   },
   teamSession: {
@@ -390,6 +401,10 @@ const topLevelKeys = {
       'decisions',
       'audit',
       'calls',
+      // SPEC "Where the steps come from": monitors' calls are logged apart, and the imported
+      // transcripts are kept with their typed items.
+      'monitor_calls',
+      'transcripts',
       'track_hashes',
       'abandoned',
       'demonstration',
