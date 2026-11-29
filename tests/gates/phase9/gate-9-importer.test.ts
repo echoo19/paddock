@@ -31,7 +31,7 @@ import { PLANTED, jsonl, loggedCalls, mustImport } from './support-steps.js';
 let server: Server;
 let team: Team;
 let record: Json;
-let ids: Record<string, string>;
+let ids: Record<'aeroJoin' | 'aeroRadio' | 'ptJoin' | 'ptRadio' | 'chJoin' | 'chRadio', string>;
 let near: string;
 let nearTwo: string;
 
