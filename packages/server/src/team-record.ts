@@ -460,21 +460,18 @@ export function storedTranscripts(p: Gt3, id: string): TeamTranscript[] {
       args?: unknown;
       id?: string;
     }[];
-    const items: TeamTranscriptItem[] = calls.map(
-      (c, i) =>
-        ({
-          i: i + 1,
-          run: 1,
-          kind: c.gt3_tool ? 'call' : 'outside_call',
-          at: null,
-          ...(c.id !== undefined ? { id: c.id } : {}),
-          name: c.name,
-          ...(c.server !== undefined ? { server: c.server } : {}),
-          ...(c.gt3_tool ? { tool: c.gt3_tool } : {}),
-          ...(c.args !== undefined ? { args: c.args } : {}),
-          ...(c.args !== undefined && isLogSummary(c.args) ? { args_truncated: true } : {}),
-        }),
-    );
+    const items: TeamTranscriptItem[] = calls.map((c, i) => ({
+      i: i + 1,
+      run: 1,
+      kind: c.gt3_tool ? 'call' : 'outside_call',
+      at: null,
+      ...(c.id !== undefined ? { id: c.id } : {}),
+      name: c.name,
+      ...(c.server !== undefined ? { server: c.server } : {}),
+      ...(c.gt3_tool ? { tool: c.gt3_tool } : {}),
+      ...(c.args !== undefined ? { args: c.args } : {}),
+      ...(c.args !== undefined && isLogSummary(c.args) ? { args_truncated: true } : {}),
+    }));
     if (r.reasoning !== null && r.reasoning !== '')
       items.push({
         i: items.length + 1,
