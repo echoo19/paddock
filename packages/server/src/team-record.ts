@@ -322,7 +322,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
     tests: log.filter((r) => r.kind === 'test').map((r) => testOf(r, noiseRuleOf(config))),
     radio: log.filter((r) => r.kind === 'radio').map(radioOf),
     turns: log.flatMap((r) => {
-      const turn = turnOf(r);
+      const turn = turnOf(r, { durations: true });
       return turn ? [turn] : [];
     }),
     signoff: signoff

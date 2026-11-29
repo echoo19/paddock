@@ -3819,7 +3819,10 @@ function publicRow(
       ? teamTestData({ ...r, seq: n }, telemetry, rule)
       : r.kind === 'handbook'
         ? (({ origin: _o, origin_seeds: _s, ...rest }) => rest)(r.data)
-        : r.data;
+        : // A turn's measured duration is private: it would tell agents apart by how they ran.
+          r.kind === 'turn_end' || r.kind === 'skip'
+          ? (({ duration_s: _d, ...rest }) => rest)(r.data)
+          : r.data;
   return { seq: n, at: r.at, kind: r.kind, seat: r.seat, data };
 }
 
