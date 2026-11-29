@@ -42,7 +42,7 @@ use crate::vehicle::Controls;
 use crate::{CarSpec, SimError};
 
 /// Inputs to the network.
-pub const INPUTS: usize = 71;
+pub const INPUTS: usize = 75;
 /// Units in the first hidden layer.
 pub const HIDDEN_1: usize = 64;
 /// Units in the last hidden layer: the layer the replay's trace shows.
@@ -362,6 +362,22 @@ pub(crate) fn features(plan: &Plan, input: &DriverInput<'_>, command: Command, x
     put(pos.offset_m / half.max(1.0), -3.0, 3.0);
     put((half - pos.offset_m.abs()) / 2.0, -3.0, 3.0);
     put(f64::from(u8::from(pos.next_gate.side == GateSide::Past)), 0.0, 1.0);
+    // The next timing gate in the car's frame: where its middle is, and how its direction of
+    // travel lies against the car's heading (the way back after an excursion).
+    let gate = &pos.next_gate;
+    let (gx, gy) = (
+        0.5 * (gate.left[0] + gate.right[0]) - car.x,
+        0.5 * (gate.left[1] + gate.right[1]) - car.y,
+    );
+    let (ch, sh) = (cos(car.heading), sin(car.heading));
+    put((gx * ch + gy * sh) / 20.0, -3.0, 3.0);
+    put((-gx * sh + gy * ch) / 20.0, -3.0, 3.0);
+    // Across the gate, left end to right end, turned a quarter back: the direction of travel.
+    let (ax, ay) = (gate.right[0] - gate.left[0], gate.right[1] - gate.left[1]);
+    let (dx, dy) = (ay, -ax);
+    let dn = crate::math::hypot(dx, dy).max(1e-9);
+    put((dx * ch + dy * sh) / dn, -1.0, 1.0);
+    put((-dx * sh + dy * ch) / dn, -1.0, 1.0);
     put(sin(pos.heading_error_rad), -1.0, 1.0);
     put(cos(pos.heading_error_rad), -1.0, 1.0);
     let n = plan.corner_dir.len().max(1);

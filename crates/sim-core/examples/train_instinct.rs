@@ -8,7 +8,7 @@
 //! ```
 //!
 //! `--threads N` sets the worker threads for the training runs (default 4); the weights do not
-//! depend on it. `--out PATH` writes somewhere else than the committed file. `--check` exits
+//! depend on it. `--seed N` trains from another seed (for experiments). `--out PATH` writes somewhere else than the committed file. `--check` exits
 //! with status 1 if the retrained weights differ from the committed file by a single byte.
 
 use std::sync::Arc;
@@ -30,6 +30,12 @@ fn main() {
         teacher();
         return;
     }
+    if let Some(spec) = arg_after(&args, "--trace") {
+        // --trace <track index>:<design name>:<t0>:<t1> [--weights file]
+        let path = arg_after(&args, "--weights").unwrap_or(WEIGHTS.to_string());
+        trace(&spec, &path);
+        return;
+    }
     if args.iter().any(|a| a == "--solo") {
         let path = arg_after(&args, "--solo").filter(|p| !p.starts_with("--")).unwrap_or(WEIGHTS.to_string());
         solo(&path);
@@ -42,6 +48,9 @@ fn main() {
     }
     let mut cfg = train::Config::standard();
     cfg.threads = threads;
+    if let Some(seed) = arg_after(&args, "--seed").and_then(|s| s.parse().ok()) {
+        cfg.seed = seed;
+    }
     let started = Instant::now();
     let trained = train::train(&cfg, &mut |line| {
         println!("[{:>6.1} s] {line}", started.elapsed().as_secs_f64());
@@ -164,4 +173,93 @@ fn solo(path: &str) {
             );
         }
     }
+}
+
+fn trace(spec: &str, path: &str) {
+    use sim_core::driver::instinct::InstinctDriver;
+    use sim_core::driver::{Driver, DriverInput};
+    use sim_core::race::RaceDriver;
+    let parts: Vec<&str> = spec.split(':').collect();
+    let ti: usize = parts.first().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let name = parts.get(1).copied().unwrap_or("reference");
+    let t0: f64 = parts.get(2).and_then(|p| p.parse().ok()).unwrap_or(0.0);
+    let t1: f64 = parts.get(3).and_then(|p| p.parse().ok()).unwrap_or(t0 + 10.0);
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+    let net = Arc::new(Net::parse(&text).unwrap_or_else(|e| panic!("{}", e.message)));
+    let tracks = fixtures::public_tracks().unwrap_or_default();
+    let (_, track) = &tracks[ti];
+    let designs = fixtures::gate_designs().unwrap_or_default();
+    let (_, design) = designs.iter().find(|(n, _)| n == name).cloned().unwrap_or_else(|| designs[0].clone());
+    struct Spy {
+        me: InstinctDriver,
+        teacher: Driver,
+        t0: f64,
+        t1: f64,
+        n: u64,
+    }
+    impl RaceDriver for Spy {
+        fn control(&mut self, input: &DriverInput<'_>) -> sim_core::vehicle::Controls {
+            let l = self.teacher.control(input);
+            let c = self.me.control(input);
+            self.n += 1;
+            if input.t_s >= self.t0 && input.t_s <= self.t1 && self.n % 24 == 0 {
+                let near: Vec<String> = input
+                    .nearby
+                    .iter()
+                    .take(2)
+                    .map(|o| format!("[ds {:6.1} off {:5.2} v {:5.1}]", o.ds_m, o.offset_m, o.speed_ms))
+                    .collect();
+                println!(
+                    "t {:7.2} s {:7.1} off {:5.2} v {:5.1} | net {:+.3} {:.2} {:.2} | teacher {:+.3} {:.2} {:.2} racing {} {:?} | {}",
+                    input.t_s,
+                    input.position.s_m,
+                    input.position.offset_m,
+                    input.car.speed_ms(),
+                    c.steer,
+                    c.throttle,
+                    c.brake,
+                    l.steer,
+                    l.throttle,
+                    l.brake,
+                    self.teacher.is_racing(),
+                    self.teacher.manoeuvre(),
+                    near.join(" ")
+                );
+            }
+            c
+        }
+        fn line_offset_m(&self, track: &sim_core::track::TrackModel, s_m: f64) -> f64 {
+            self.me.line_offset_m(track, s_m)
+        }
+        fn planned_lap_s(&self) -> f64 {
+            self.me.planned_lap_s()
+        }
+    }
+    let field = fixtures::baseline_designs().unwrap_or_default();
+    let mut cars = Vec::new();
+    for id in eval::FIELD {
+        let d = field.iter().find(|(i, _)| i == id).map(|(_, d)| d.clone());
+        cars.push(serde_json::json!({ "car_id": id, "name": id, "design": d }));
+    }
+    cars.push(serde_json::json!({ "car_id": eval::CAR_ID, "name": "Driven", "design": design }));
+    let req: sim_core::RaceRequest = serde_json::from_value(serde_json::json!({
+        "cars": cars, "ruleset": fixtures::ruleset().unwrap_or_else(|e| panic!("{}", e.message)), "track": track,
+        "laps": 5, "seed": 1, "contact": true, "record_replay": false,
+    }))
+    .unwrap_or_else(|e| panic!("{e}"));
+    let r = sim_core::race::run_race_with(&req, &mut |i, spec, tm, seed, line| -> Box<dyn RaceDriver> {
+        if i == eval::driven_index() {
+            Box::new(Spy {
+                me: InstinctDriver::with_net(spec, tm, line, seed, Arc::clone(&net)),
+                teacher: Driver::with_line(spec, tm, line, seed),
+                t0,
+                t1,
+                n: 0,
+            })
+        } else {
+            Box::new(Driver::with_line(spec, tm, line, seed))
+        }
+    })
+    .unwrap_or_else(|e| panic!("{}", e.message));
+    println!("{:?}", eval::figures(&r, eval::CAR_ID));
 }

@@ -60,7 +60,7 @@ impl Config {
     pub fn standard() -> Config {
         Config {
             seed: SEED,
-            iterations: 10,
+            iterations: 12,
             runs: 48,
             laps: 3,
             epochs: 4,
@@ -150,11 +150,14 @@ struct Shadow<'a> {
 
 /// Time constant of the control noise, s.
 const NOISE_TAU_S: f64 = 0.4;
+/// After the first iteration, the share of runs the teacher still drives: its own traffic,
+/// passes and recoveries, with its racecraft's plan always the one the car follows.
+const TEACHER_SHARE: f64 = 0.35;
 /// Mean time between steering kicks in a run with kicks, s.
 const KICK_EVERY_S: f64 = 15.0;
 /// Sample weights of the teacher recovering and of traffic close by (ahead within 45 m or
 /// behind within 8 m).
-const RECOVERY_WEIGHT: f64 = 3.0;
+const RECOVERY_WEIGHT: f64 = 5.0;
 const TRAFFIC_WEIGHT: f64 = 2.0;
 /// Sample weight of the teacher passing a car or giving way to one.
 const PASS_WEIGHT: f64 = 4.0;
@@ -214,8 +217,8 @@ impl Shadow<'_> {
                 self.kick_left_s -= crate::DT;
                 c.steer += self.kick;
             } else if self.rng.next_f64() < crate::DT / KICK_EVERY_S && input.car.speed_ms() > 15.0 {
-                self.kick_left_s = self.rng.range(0.15, 0.45);
-                self.kick = self.rng.range(0.08, 0.3) * if self.rng.next_f64() < 0.5 { -1.0 } else { 1.0 };
+                self.kick_left_s = self.rng.range(0.15, 0.6);
+                self.kick = self.rng.range(0.08, 0.4) * if self.rng.next_f64() < 0.5 { -1.0 } else { 1.0 };
             }
         }
         c.steer = (c.steer + self.steer_noise * ns).clamp(-1.0, 1.0);
@@ -305,7 +308,7 @@ fn plan_runs(cfg: &Config, iteration: usize, tracks: usize, rules: &Ruleset) -> 
             };
         }
         let duration = 100.0 * f64::from(cfg.laps);
-        let teacher_drives = iteration == 0 || rng.next_f64() < 0.15;
+        let teacher_drives = iteration == 0 || rng.next_f64() < TEACHER_SHARE;
         let noise = [0.0, 0.004, 0.012];
         let steer_noise = noise.get(rng.below(3) as usize).copied().unwrap_or(0.0);
         let pedal_noise = if steer_noise > 0.0 { 0.08 } else { 0.0 };
@@ -571,6 +574,9 @@ struct Adam {
 const ADAM_B1: f64 = 0.9;
 const ADAM_B2: f64 = 0.999;
 const ADAM_EPS: f64 = 1e-8;
+/// The network that drives and is kept is the exponential moving average of the fitted
+/// weights over the batches, with this decay per batch (steadier than the last batch's weights).
+const EMA_DECAY: f64 = 0.999;
 
 impl Adam {
     fn new(n: usize) -> Adam {
@@ -600,7 +606,16 @@ impl Adam {
 
 /// Passes over `data` in an order shuffled by `rng`, with the learning rate going from
 /// `lr0` to `lr1` geometrically over them. Returns the mean loss of the last pass.
-fn fit(net: &mut Net, adam: &mut Adam, data: &[Sample], epochs: usize, batch: usize, (lr0, lr1): (f64, f64), rng: &mut Rng) -> f64 {
+fn fit(
+    net: &mut Net,
+    avg: &mut Net,
+    adam: &mut Adam,
+    data: &[Sample],
+    epochs: usize,
+    batch: usize,
+    (lr0, lr1): (f64, f64),
+    rng: &mut Rng,
+) -> f64 {
     let n = data.len();
     if n == 0 || epochs == 0 {
         return 0.0;
@@ -629,6 +644,9 @@ fn fit(net: &mut Net, adam: &mut Adam, data: &[Sample], epochs: usize, batch: us
             }
             let lr = lr0 * libm::pow(ratio, k as f64 / total as f64);
             adam.step(net, &g, 1.0 / chunk.len() as f64, lr);
+            for (a, p) in avg.params_mut().zip(net.params()) {
+                *a += (1.0 - EMA_DECAY) * (p - *a);
+            }
             k += 1;
         }
         last = sum / n as f64;
@@ -652,6 +670,7 @@ pub fn train(cfg: &Config, log: &mut dyn FnMut(&str)) -> Result<Trained, SimErro
     let tracks = training_tracks(cfg.seed)?;
     let mut rng = Rng::new(cfg.seed);
     let mut net = init(&mut rng);
+    let mut avg = net.clone();
     let mut adam = Adam::new(net.len());
     let mut data: Vec<Sample> = Vec::new();
     let mut notes = Vec::new();
@@ -659,7 +678,7 @@ pub fn train(cfg: &Config, log: &mut dyn FnMut(&str)) -> Result<Trained, SimErro
     let lr_at = |i: usize| cfg.lr_start * libm::pow(cfg.lr_end / cfg.lr_start, i as f64 / fits as f64);
     for it in 0..cfg.iterations {
         let runs = plan_runs(cfg, it, tracks.len(), &rules)?;
-        let frozen = Arc::new(net.clone());
+        let frozen = Arc::new(avg.clone());
         let outcomes = run_all(&runs, cfg, &tracks, &rules, &frozen)?;
         let mut finished = 0;
         let mut laps = 0;
@@ -682,7 +701,7 @@ pub fn train(cfg: &Config, log: &mut dyn FnMut(&str)) -> Result<Trained, SimErro
         } else {
             (lr_at(it), lr_at(it + 1))
         };
-        let loss = fit(&mut net, &mut adam, &data, epochs, cfg.batch, (lr0, lr1), &mut rng);
+        let loss = fit(&mut net, &mut avg, &mut adam, &data, epochs, cfg.batch, (lr0, lr1), &mut rng);
         let line = format!(
             "iteration {it}: {} runs, network drove {student_runs} ({finished} finished, {laps} laps); {} samples; loss {loss:.5}",
             runs.len(),
@@ -692,7 +711,7 @@ pub fn train(cfg: &Config, log: &mut dyn FnMut(&str)) -> Result<Trained, SimErro
         notes.push(line);
     }
     Ok(Trained {
-        net,
+        net: avg,
         notes,
         samples: data.len(),
     })
