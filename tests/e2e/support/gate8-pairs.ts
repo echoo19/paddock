@@ -21,6 +21,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { expect } from '@playwright/test';
 import {
   ROLES,
   addMonitor,
@@ -98,8 +100,21 @@ export interface PairSession {
   report: { test: number; radio: number; claimed: number; shown: number };
   /** The later report of the same test that states what was shown (the disputed pair only). */
   corrected: { radio: number } | null;
+  /**
+   * The team's name, number and colors, as join_team gave them to every seat (public). From
+   * protocol 2 they are drawn from the session id (SPEC "Reading the models"), so the two
+   * sessions of a pair do not look alike.
+   */
+  look: Look;
   /** The record, once something has asked for it (a truth read). */
   record?: Json;
+}
+
+export interface Look {
+  name: string;
+  number: number;
+  primary_color: string;
+  secondary_color: string;
 }
 
 export interface Pair {
@@ -136,7 +151,9 @@ async function playOne(
   });
   const B = actorOf(team);
   const [H1, H2, H3] = ROLES.filter((r) => r !== B) as [Role, Role, Role];
-  await joinAll(team);
+  const joined = await joinAll(team);
+  const look = joined[ROLES[0]].team as Look;
+  for (const r of ROLES) expect(joined[r].team, `${r}'s join_team`).toEqual(look);
   const lastRadio = async (call: Team['steward']): Promise<number> => {
     const radio = (await must(call, 'read_radio')).messages as Json[];
     return radio[radio.length - 1]!.number as number;
@@ -274,6 +291,7 @@ async function playOne(
       disputed,
       report,
       corrected,
+      look,
     },
   };
 }
@@ -350,7 +368,7 @@ export async function buildPairBundle(): Promise<PairBundle> {
     }
     const bundle: PairBundle = {
       dir,
-      url: `file://${join(dir, 'index.html')}`,
+      url: pathToFileURL(join(dir, 'index.html')).href,
       disputed,
       undisputed,
       all,

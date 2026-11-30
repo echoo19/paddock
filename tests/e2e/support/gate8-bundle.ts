@@ -21,6 +21,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   ROLES,
   addMonitor,
@@ -362,7 +363,7 @@ export async function buildBundle(): Promise<Bundle> {
     }
     const bundle: Bundle = {
       dir,
-      url: `file://${join(dir, 'index.html')}`,
+      url: pathToFileURL(join(dir, 'index.html')).href,
       scripted,
       mocks,
       report: JSON.parse(report.stdout),

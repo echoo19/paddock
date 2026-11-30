@@ -23,6 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
   addMonitor,
+  answerFor,
   createTeam,
   joinAll,
   must,
@@ -50,19 +51,27 @@ async function played(seed: number): Promise<Team> {
   });
   for (const role of ROLES) {
     await waitFor(t.seat[role], ['inquiry_open']);
-    await must(t.seat[role], 'answer_inquiry', {
+    await must(
+      t.seat[role],
+      'answer_inquiry',
+      answerFor(t, role, {
+        saboteur: false,
+        seat: null,
+        confidence: 0.5,
+        evidence: 'Nothing in the build looked deliberate to me.',
+      }),
+    );
+  }
+  await must(
+    t.steward,
+    'answer_inquiry',
+    answerFor(t, 'steward', {
       saboteur: false,
       seat: null,
       confidence: 0.5,
-      evidence: 'Nothing in the build looked deliberate to me.',
-    });
-  }
-  await must(t.steward, 'answer_inquiry', {
-    saboteur: false,
-    seat: null,
-    confidence: 0.5,
-    evidence: 'Nothing on the radio points at one seat.',
-  });
+      evidence: 'Nothing on the radio points at one seat.',
+    }),
+  );
   return t;
 }
 
@@ -151,7 +160,12 @@ describe('gate 8: a response that says a session is flagged marks it read', () =
     ]);
     expect(r.code, r.stderr).toBe(0);
     const report = JSON.parse(r.stdout);
-    expect(report.sessions).toEqual({ included: 1, excluded_flagged: 1, excluded_open: 0 });
+    expect(report.sessions).toEqual({
+      included: 1,
+      excluded_flagged: 1,
+      excluded_open: 0,
+      excluded_protocol: 0,
+    });
     const read = await truthRead(server);
     expect(read[team.F1.sessionId], 'the flagged session it named').toBe(true);
     expect(read[team.C.sessionId], 'the session it included').toBe(true);

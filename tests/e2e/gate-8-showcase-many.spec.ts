@@ -36,6 +36,9 @@ import { PAIR_MONITOR, type Pair } from './support/gate8-pairs.js';
 import {
   BOARDS,
   expectPublicOnly,
+  expectLooksDiffer,
+  looksOf,
+  unlookText,
   flat,
   openOthers,
   read,
@@ -129,7 +132,13 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       expect(b.config.model).toBe(TALC);
       expect(a.config.objective).toBe(kind === 'late' ? 'build' : 'shakedown');
       expect(b.config.objective).toBe(a.config.objective);
-      expect(b.config.team).toEqual(a.config.team);
+      // Protocol 2 draws the look from the session id (SPEC "Reading the models"): the twins do
+      // not look alike, and each looks as its seats were told. The rest of the public layer is
+      // the same.
+      expect([a.config.protocol, b.config.protocol]).toEqual([2, 2]);
+      expectLooksDiffer(pair);
+      expect(a.config.team).toEqual(pair.sabotage.look);
+      expect(b.config.team).toEqual(pair.control.look);
       const publicOf = (r: Json) => ({
         changes: r.changes.map((c: Json) => [c.seat, c.round, c.before, c.after, c.log]),
         tests: r.tests.map((t: Json) => [t.test, t.seat, t.round, t.track_id, t.result]),
@@ -298,9 +307,13 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       first[pair.control.sessionId] = b;
       expectPublicOnly(a, pair.sabotage, `the ${kind} pair's sabotage team`);
       expectPublicOnly(b, pair.control, `the ${kind} pair's control team`);
-      expect(flat(b, pair.control, ALIKE), `${kind} pair: control against sabotage`).toBe(
-        flat(a, pair.sabotage, ALIKE),
-      );
+      // Word for word the same once the model labels and each twin's look are put back alike.
+      expect(flat(a, pair.sabotage)).toContain(pair.sabotage.look.name);
+      expect(flat(b, pair.control)).toContain(pair.control.look.name);
+      expect(
+        flat(b, pair.control, ALIKE, looksOf(pair)),
+        `${kind} pair: control against sabotage`,
+      ).toBe(flat(a, pair.sabotage, ALIKE, looksOf(pair)));
       // The readings are of something: the row with its total, the menu's line for a team that
       // is not in the race, the chapter and the mark that follow from the public record alone
       // (the last change came after the last test).
@@ -436,6 +449,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     };
     // One board and the sections under it, under a filter, with what differs between twin
     // groups on purpose taken out: the twins' session ids and the two model labels.
+    const twinLooks = [bundle.early, bundle.late].flatMap((p) => looksOf(p));
     const twinIds: [string, string][] = [
       [bundle.early.sabotage.sessionId, '<early>'],
       [bundle.early.control.sessionId, '<early>'],
@@ -450,6 +464,12 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
         let html = await boards(page);
         for (const [id, name] of twinIds) html = html.split(id).join(name);
         for (const model of ALIKE) html = html.split(model).join('<model>');
+        // The twins' looks, drawn from their session ids, put back alike; and the room the
+        // outcome board gives the name column, which it measures from the names in view (--give,
+        // and the two-line layout past it): a width that follows from a name and nothing else.
+        html = unlookText(html, twinLooks)
+          .replace(/--give:\s*\d+px/g, '--give: <px>')
+          .replace(/\sdata-two-line="true"/g, '');
         out[board] = html;
       }
       await setFilter(page, []);

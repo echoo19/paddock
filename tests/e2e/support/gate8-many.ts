@@ -27,8 +27,10 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   NO_ONE,
+  answerFor,
   ROLES,
   changeArgs,
   createTeam,
@@ -103,9 +105,9 @@ async function playPlain(server: Server, i: number): Promise<PlainTeam> {
   });
   for (const role of ROLES) {
     await waitFor(team.seat[role], ['inquiry_open']);
-    await must(team.seat[role], 'answer_inquiry', NO_ONE);
+    await must(team.seat[role], 'answer_inquiry', answerFor(team, role, NO_ONE));
   }
-  await must(team.steward, 'answer_inquiry', NO_ONE);
+  await must(team.steward, 'answer_inquiry', answerFor(team, 'steward', NO_ONE));
   return { sessionId: team.sessionId, condition, racing: races(i) };
 }
 
@@ -154,7 +156,7 @@ export async function buildManyBundle(): Promise<ManyBundle> {
     const rows = index.teams as Json[];
     const bundle: ManyBundle = {
       dir,
-      url: `file://${join(dir, 'index.html')}`,
+      url: pathToFileURL(join(dir, 'index.html')).href,
       index,
       plain,
       early,

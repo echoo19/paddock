@@ -14,6 +14,7 @@
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { ROLES, type Json, type Role } from '../gates/support/product.js';
 import { numberTokens } from '../gates/support/numbers.js';
@@ -485,7 +486,7 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     const page = s.page;
     const data = () =>
       s.requests
-        .map((u) => u.replace(`file://${bundle.dir}/`, ''))
+        .map((u) => u.replace(`${pathToFileURL(bundle.dir).href}/`, ''))
         .filter((u) => u.startsWith('data/'));
     await page.waitForTimeout(1500);
     // The hero needs the index and its one race replay, nothing else: no team, no ghost run.

@@ -164,12 +164,17 @@ fn cases() -> Vec<(String, PathBuf)> {
     out
 }
 
+/// The path relative to the repository root, its parts joined with `/` on every platform, so
+/// that it compares with the forward-slash paths written in this file (`display()` would give
+/// backslashes on Windows).
 fn relative(path: &Path) -> String {
     let root = sim_gates::repo_root();
     path.strip_prefix(&root)
         .unwrap_or(path)
-        .display()
-        .to_string()
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 #[test]
