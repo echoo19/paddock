@@ -20,7 +20,11 @@ import {
   type TeamDoc,
 } from '../src/showcase/data';
 import { commandAt, decodeTrace, sampleAt } from '../src/showcase/drive/trace';
-import { DrivePanel, type DrivePanelHandle } from '../src/showcase/drive/DrivePanel';
+import {
+  DrivePanel,
+  heldThroughout,
+  type DrivePanelHandle,
+} from '../src/showcase/drive/DrivePanel';
 import { RevealProvider } from '../src/showcase/reveal';
 import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
 import { showcasePath, type ShowcaseRoute } from '../src/showcase/route';
@@ -147,6 +151,52 @@ const nav = (route: ShowcaseRoute): ShowcaseNav => ({
   href: (r) => `#${showcasePath(r)}`,
   go: () => undefined,
   mark: () => undefined,
+});
+
+describe('the panel’s key and its held command', () => {
+  it('says in a line what the grid’s colors and brightness mean', () => {
+    render(<DrivePanel replay={replayOf(doc)} calls={doc.driving!.radio.calls} />);
+    const key = screen.getByTestId('drive-layer-key');
+    expect(key.textContent).toMatch(/above zero/);
+    expect(key.textContent).toMatch(/below/);
+    expect(key.textContent).toMatch(/brighter is stronger/);
+  });
+
+  it('knows a race held one command from start to finish, and one that changed', () => {
+    expect(heldThroughout({ commands: [] })).toBe('balanced');
+    expect(heldThroughout({ commands: [{ t_s: 0, command: 'balanced' }] })).toBe('balanced');
+    expect(heldThroughout({ commands: [{ t_s: 0, command: 'push' }] })).toBe('push');
+    expect(heldThroughout({ commands: [{ t_s: 4, command: 'push' }] })).toBeNull();
+    expect(
+      heldThroughout({
+        commands: [
+          { t_s: 0, command: 'push' },
+          { t_s: 9, command: 'defend' },
+        ],
+      }),
+    ).toBeNull();
+    // The fixture's driven race with calls changed its command.
+    expect(heldThroughout(decodeTrace(replayOf(doc))!)).toBeNull();
+  });
+
+  it('with one command held all race: one line in place of the heading, label and paragraph', () => {
+    const replay = replayOf(doc);
+    // The same replay with no call in its trace: balanced held throughout.
+    const quiet: Replay = { ...replay, instinct: { ...replay.instinct!, commands: [] } };
+    render(<DrivePanel replay={quiet} calls={[]} held="The network drives; nobody calls." />);
+    const held = screen.getByTestId('drive-held');
+    expect(held.textContent).toBe('Balanced throughout');
+    expect(screen.getByTestId('drive-command').textContent).toBe('Balanced');
+    expect(screen.queryByText('In force')).toBeNull();
+    expect(screen.queryByText('The command')).toBeNull();
+    expect(screen.queryByText('The network drives; nobody calls.')).toBeNull();
+  });
+
+  it('held, but with the command changed: the heading, what is in force and the paragraph', () => {
+    render(<DrivePanel replay={replayOf(doc)} calls={[]} held="Held from the start." />);
+    expect(screen.getByText('In force')).toBeTruthy();
+    expect(screen.getByTestId('drive-held').textContent).toBe('Held from the start.');
+  });
 });
 
 describe('the drive view', () => {

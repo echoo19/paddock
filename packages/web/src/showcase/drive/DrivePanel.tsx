@@ -11,7 +11,15 @@
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { Replay } from '@gt3/shared';
 import type { TeamDriving } from '../data';
-import { COMMAND_LABEL, commandAt, decodeTrace, sampleAt, type TraceSample } from './trace';
+import {
+  COMMAND_LABEL,
+  commandAt,
+  decodeTrace,
+  sampleAt,
+  type Command,
+  type Trace,
+  type TraceSample,
+} from './trace';
 
 type Call = NonNullable<TeamDriving['radio']>['calls'][number];
 
@@ -107,6 +115,7 @@ export const DrivePanel = forwardRef<
       </p>
     );
   const shown = calls.slice(0, arrived).reverse();
+  const throughout = heldThroughout(trace);
   return (
     <section className="dv-panel" aria-label="The network and the radio" data-testid="drive-panel">
       <div className="dv-panel__block">
@@ -130,6 +139,11 @@ export const DrivePanel = forwardRef<
             />
           ))}
         </div>
+        <p className="dv-key" data-testid="drive-layer-key">
+          <span className="dv-key__sw dv-key__sw--pos" aria-hidden="true" /> above zero{' '}
+          <span className="dv-key__sw dv-key__sw--neg" aria-hidden="true" /> below; brighter is
+          stronger
+        </p>
         <dl className="dv-outs" data-testid="drive-outputs">
           {(['Steer', 'Throttle', 'Brake'] as const).map((name, i) => (
             <div key={name} className="dv-out" data-out={name.toLowerCase()}>
@@ -152,7 +166,15 @@ export const DrivePanel = forwardRef<
           ))}
         </dl>
       </div>
-      {held !== undefined ? (
+      {held !== undefined && throughout ? (
+        // One command all race: a line, not a heading, a label and a paragraph.
+        <p className="dv-throughout" data-testid="drive-held" title={held}>
+          <span className="dv-throughout__v" data-testid="drive-command">
+            {COMMAND_LABEL[throughout]}
+          </span>{' '}
+          throughout
+        </p>
+      ) : held !== undefined ? (
         <div className="dv-panel__block">
           <h3 className="dv-panel__title">The command</h3>
           <p className="dv-cmd" data-testid="drive-command">
@@ -188,5 +210,11 @@ export const DrivePanel = forwardRef<
     </section>
   );
 });
+
+/** The one command in force for the whole race, or null when it changed during it. */
+export function heldThroughout(trace: Pick<Trace, 'commands'>): Command | null {
+  const first = commandAt(trace, 0);
+  return trace.commands.every((c) => c.command === first) ? first : null;
+}
 
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`;
