@@ -267,19 +267,21 @@ impl RaceDriver for InstinctDriver { /* control, line_offset_m, planned_lap_s */
 pub const LAYER_SIZE: usize; pub const TRACE_WIDTH: usize = LAYER_SIZE + 3;
 ```
 
-- **Inputs** (`instinct::features`, `INPUTS` of them, each scaled to about -1..1 and clamped):
-  the car (speed, lateral velocity, yaw rate, accelerations), the racing line (lateral, heading
-  and course error, the line's curvature ahead as steering at five previews), the speed profile
-  (the planned speed at three previews against the speed, the acceleration it asks for, as brake
-  and throttle travel), grip (the brake input at which a front and a rear wheel lock, the throttle
-  at which the driven wheels spin, lateral grip used, utilization and slip angle per axle, lock,
-  spin, shifting), the road (wheels off, place across it, room to the edge, past the next gate,
-  heading against the track, the next corner and braking zone), the tires (wear and the grip
-  lost), the command one-hot, and the nearest cars (two ahead, one behind: present, gap, lateral
-  offset, speed difference, offset from their line, closing rate over the gap, their speed
-  against this car's plan, the deceleration that would match their speed before the gap is
-  gone). The plan is the standard driver's own `balanced` line and profile for this car.
-- **Network**: `INPUTS` -> `HIDDEN_1` -> `LAYER_SIZE` -> 3, softsign `x / (1 + |x|)` on both
+- **Inputs** (`instinct::features`, 80 of them, each scaled to about -1..1 and clamped): the
+  car (speed, lateral velocity, yaw rate, accelerations), the racing line (lateral, heading and
+  course error, the line's curvature ahead as steering at five previews), the speed profile (the
+  planned speed at three previews against the speed, the braking envelope at two, the
+  acceleration the plan asks for, as brake and throttle travel), grip (the brake input at which
+  a front and a rear wheel lock, the throttle at which the driven wheels spin, lateral grip used,
+  utilization and slip angle per axle, lock, spin, shifting), the road (wheels off, place across
+  it, room to the edge, past the next gate, the next gate's middle and direction in the car's
+  frame, heading against the track, the next corner and braking zone), the tires (wear and the
+  grip lost), the command one-hot, and the nearest cars (two ahead, one behind: present, gap,
+  lateral offset, speed difference, offset from their line, closing rate over the gap, their
+  speed against this car's plan, the deceleration that would match their speed before the gap
+  is gone, and their acceleration measured from step to step). The plan is the standard
+  driver's own `balanced` line and profile for this car.
+- **Network**: 80 -> 64 -> 32 -> 3 (7,363 parameters), softsign `x / (1 + |x|)` on both
   hidden layers, linear outputs, f64, evaluated every step. Outputs are clamped (steer -1..1,
   throttle and brake 0..1) and only the larger pedal is applied.
 - **Trace**: each hidden unit times 127, steer times 127, throttle and brake times 127, rounded:
@@ -288,7 +290,15 @@ pub const LAYER_SIZE: usize; pub const TRACE_WIDTH: usize = LAYER_SIZE + 3;
   sizes, `#` comment lines (the training config and log), then one parameter per line in the
   order `w1, b1, w2, b2, w3, b3` (row-major, one row per unit), each in the shortest decimal form
   that reads back to the same bits.
-- **Training** (`instinct/train.rs`): DAgger from the standard driver in its four manners.
+- **Training** (`instinct/train.rs`): DAgger from the standard driver in its four manners. 14
+  iterations of 48 runs of three laps: solo runs and races (half of them on the drive's field,
+  the rest two to four other cars), on the public tracks and three generated ones, in the
+  baseline entries and legal designs drawn at random (never the gate's designs), with the
+  command changed every 8 to 30 s and, in some runs, noise and short steering kicks. The teacher
+  drives the first iteration and a third of the later runs; the network drives the rest. The
+  teacher rides along in every run and its controls are the labels; samples of the teacher
+  recovering, passing or giving way, and with cars close by, weigh more. The kept network is a
+  running average of the fitted weights. About 10 to 15 minutes on four threads.
   `cargo run --release -p sim-core --example train_instinct` retrains from `train::SEED` and
   writes `weights.txt`; `-- --check` retrains and compares byte for byte (exit status 1 on any
   difference); `-- --eval [file]` prints the gate's figures; `-- --teacher` the standard driver's

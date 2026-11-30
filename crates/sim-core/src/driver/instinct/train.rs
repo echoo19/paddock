@@ -60,7 +60,7 @@ impl Config {
     pub fn standard() -> Config {
         Config {
             seed: SEED,
-            iterations: 12,
+            iterations: 14,
             runs: 48,
             laps: 3,
             epochs: 4,
@@ -199,7 +199,11 @@ impl Shadow<'_> {
             };
             self.out.borrow_mut().push(Sample {
                 x,
-                y: [label.steer as f32, label.throttle as f32, label.brake as f32],
+                y: [
+                    label.steer as f32,
+                    label.throttle as f32,
+                    label.brake as f32,
+                ],
                 w_steer: w_steer as f32,
                 w: w as f32,
             });
@@ -219,9 +223,11 @@ impl Shadow<'_> {
             if self.kick_left_s > 0.0 {
                 self.kick_left_s -= crate::DT;
                 c.steer += self.kick;
-            } else if self.rng.next_f64() < crate::DT / KICK_EVERY_S && input.car.speed_ms() > 15.0 {
+            } else if self.rng.next_f64() < crate::DT / KICK_EVERY_S && input.car.speed_ms() > 15.0
+            {
                 self.kick_left_s = self.rng.range(0.15, 0.6);
-                self.kick = self.rng.range(0.08, 0.4) * if self.rng.next_f64() < 0.5 { -1.0 } else { 1.0 };
+                self.kick =
+                    self.rng.range(0.08, 0.4) * if self.rng.next_f64() < 0.5 { -1.0 } else { 1.0 };
             }
         }
         c.steer = (c.steer + self.steer_noise * ns).clamp(-1.0, 1.0);
@@ -247,7 +253,10 @@ impl RaceDriver for ShadowRacer<'_> {
 
 /// The tracks training drives: the public ones and a few generated ones.
 fn training_tracks(seed: u32) -> Result<Vec<Track>, SimError> {
-    let mut tracks: Vec<Track> = fixtures::public_tracks()?.into_iter().map(|(_, t)| t).collect();
+    let mut tracks: Vec<Track> = fixtures::public_tracks()?
+        .into_iter()
+        .map(|(_, t)| t)
+        .collect();
     let mut rng = Rng::new(seed ^ 0x7472_6b73);
     for _ in 0..3 {
         tracks.push(generate_track((rng.next_u64() >> 32) as u32)?);
@@ -277,13 +286,21 @@ fn schedule(rng: &mut Rng, duration_s: f64) -> Vec<(f64, Command)> {
     out
 }
 
-fn plan_runs(cfg: &Config, iteration: usize, tracks: usize, rules: &Ruleset) -> Result<Vec<Run>, SimError> {
+fn plan_runs(
+    cfg: &Config,
+    iteration: usize,
+    tracks: usize,
+    rules: &Ruleset,
+) -> Result<Vec<Run>, SimError> {
     let mut rng = Rng::new(cfg.seed.wrapping_add(7919 * iteration as u32));
     let entries = fixtures::baseline_designs()?;
     let pool: Vec<Design> = entries.iter().map(|(_, d)| d.clone()).collect();
     let pick = |rng: &mut Rng| -> Result<Design, SimError> {
         if rng.next_f64() < 0.3 {
-            Ok(pool.get(rng.below(pool.len() as u32) as usize).cloned().unwrap_or(fixtures::reference()?))
+            Ok(pool
+                .get(rng.below(pool.len() as u32) as usize)
+                .cloned()
+                .unwrap_or(fixtures::reference()?))
         } else {
             fixtures::random_design(rng, rules)
         }
@@ -303,7 +320,10 @@ fn plan_runs(cfg: &Config, iteration: usize, tracks: usize, rules: &Ruleset) -> 
         if !solo && rng.next_f64() < DRIVE_FIELD_SHARE {
             // The drive's own field: the three baseline entries ahead, this car last.
             for id in super::eval::FIELD {
-                let d = entries.iter().find(|(i, _)| i == id).map(|(_, d)| d.clone());
+                let d = entries
+                    .iter()
+                    .find(|(i, _)| i == id)
+                    .map(|(_, d)| d.clone());
                 field.push(d.map_or_else(fixtures::reference, Ok)?);
             }
             slot = field.len();
@@ -340,25 +360,32 @@ fn plan_runs(cfg: &Config, iteration: usize, tracks: usize, rules: &Ruleset) -> 
     Ok(runs)
 }
 
-fn run_one(run: &Run, cfg: &Config, track: &Track, rules: &Ruleset, net: &Arc<Net>) -> Result<Outcome, SimError> {
+fn run_one(
+    run: &Run,
+    cfg: &Config,
+    track: &Track,
+    rules: &Ruleset,
+    net: &Arc<Net>,
+) -> Result<Outcome, SimError> {
     let out = RefCell::new(Vec::new());
-    let make_shadow = |spec: &crate::CarSpec, tm: &TrackModel, seed: u32, line: &RacingLine| Shadow {
-        student: InstinctDriver::with_net(spec, tm, line, seed, Arc::clone(net)),
-        teacher: Driver::with_line(spec, tm, line, seed),
-        schedule: run.schedule.clone(),
-        next: 0,
-        teacher_drives: run.teacher_drives,
-        rng: Rng::new(run.seed ^ 0x6e6f_6973),
-        steer_noise: run.steer_noise,
-        pedal_noise: run.pedal_noise,
-        noise: [0.0; 3],
-        kicks: run.kicks,
-        kick: 0.0,
-        kick_left_s: 0.0,
-        step: 0,
-        record_every: cfg.record_every,
-        out: &out,
-    };
+    let make_shadow =
+        |spec: &crate::CarSpec, tm: &TrackModel, seed: u32, line: &RacingLine| Shadow {
+            student: InstinctDriver::with_net(spec, tm, line, seed, Arc::clone(net)),
+            teacher: Driver::with_line(spec, tm, line, seed),
+            schedule: run.schedule.clone(),
+            next: 0,
+            teacher_drives: run.teacher_drives,
+            rng: Rng::new(run.seed ^ 0x6e6f_6973),
+            steer_noise: run.steer_noise,
+            pedal_noise: run.pedal_noise,
+            noise: [0.0; 3],
+            kicks: run.kicks,
+            kick: 0.0,
+            kick_left_s: 0.0,
+            step: 0,
+            record_every: cfg.record_every,
+            out: &out,
+        };
     let (laps, time_s, finished) = if run.field.is_empty() {
         let req: TimeTrialRequest = serde_json::from_value(json!({
             "design": run.design,
@@ -375,7 +402,11 @@ fn run_one(run: &Run, cfg: &Config, track: &Track, rules: &Ruleset, net: &Arc<Ne
             Box::new(move |input| s.drive(input))
         })?;
         let t = &r.telemetry;
-        (t.laps_completed, t.total_time_s, t.status == crate::RunStatus::Finished)
+        (
+            t.laps_completed,
+            t.total_time_s,
+            t.status == crate::RunStatus::Finished,
+        )
     } else {
         let mut cars: Vec<Value> = Vec::new();
         let mut others = run.field.iter();
@@ -385,7 +416,9 @@ fn run_one(run: &Run, cfg: &Config, track: &Track, rules: &Ruleset, net: &Arc<Ne
             } else {
                 others.next().cloned().unwrap_or(run.design.clone())
             };
-            cars.push(json!({ "car_id": format!("car{i}"), "name": format!("Car {i}"), "design": d }));
+            cars.push(
+                json!({ "car_id": format!("car{i}"), "name": format!("Car {i}"), "design": d }),
+            );
         }
         let req: RaceRequest = serde_json::from_value(json!({
             "cars": cars,
@@ -397,7 +430,12 @@ fn run_one(run: &Run, cfg: &Config, track: &Track, rules: &Ruleset, net: &Arc<Ne
             "record_replay": false,
         }))
         .map_err(|e| SimError::internal(format!("training run: {e}")))?;
-        let r = run_race_with(&req, &mut |i, spec, tm, seed, line| -> Box<dyn RaceDriver + '_> {
+        let r = run_race_with(&req, &mut |i,
+                                          spec,
+                                          tm,
+                                          seed,
+                                          line|
+         -> Box<dyn RaceDriver + '_> {
             if i == run.slot {
                 Box::new(ShadowRacer(make_shadow(spec, tm, seed, line)))
             } else {
@@ -422,7 +460,13 @@ fn run_one(run: &Run, cfg: &Config, track: &Track, rules: &Ruleset, net: &Arc<Ne
 
 /// Runs every run of an iteration over `threads` workers (run `i` on worker `i % threads`),
 /// gathered in run order.
-fn run_all(runs: &[Run], cfg: &Config, tracks: &[Track], rules: &Ruleset, net: &Arc<Net>) -> Result<Vec<Outcome>, SimError> {
+fn run_all(
+    runs: &[Run],
+    cfg: &Config,
+    tracks: &[Track],
+    rules: &Ruleset,
+    net: &Arc<Net>,
+) -> Result<Vec<Outcome>, SimError> {
     let threads = cfg.threads.max(1);
     let mut slots: Vec<Option<Result<Outcome, SimError>>> = (0..runs.len()).map(|_| None).collect();
     std::thread::scope(|scope| {
@@ -566,7 +610,9 @@ fn backprop(net: &Net, s: &Sample, g: &mut Net) -> f64 {
         if let Some(b) = g.b1.get_mut(j) {
             *b += dz;
         }
-        let grow = g.w1.get_mut(j * INPUTS..(j + 1) * INPUTS).unwrap_or(&mut []);
+        let grow =
+            g.w1.get_mut(j * INPUTS..(j + 1) * INPUTS)
+                .unwrap_or(&mut []);
         for (gw, xi) in grow.iter_mut().zip(&x) {
             *gw += dz * xi;
         }
@@ -604,7 +650,12 @@ impl Adam {
         self.b2t *= ADAM_B2;
         let c1 = 1.0 - self.b1t;
         let c2 = 1.0 - self.b2t;
-        for (((p, gr), m), v) in net.params_mut().zip(g.params()).zip(self.m.iter_mut()).zip(self.v.iter_mut()) {
+        for (((p, gr), m), v) in net
+            .params_mut()
+            .zip(g.params())
+            .zip(self.m.iter_mut())
+            .zip(self.v.iter_mut())
+        {
             let gr = gr * scale;
             *m = ADAM_B1 * *m + (1.0 - ADAM_B1) * gr;
             *v = ADAM_B2 * *v + (1.0 - ADAM_B2) * gr * gr;
@@ -686,7 +737,8 @@ pub fn train(cfg: &Config, log: &mut dyn FnMut(&str)) -> Result<Trained, SimErro
     let mut data: Vec<Sample> = Vec::new();
     let mut notes = Vec::new();
     let fits = cfg.iterations.max(1);
-    let lr_at = |i: usize| cfg.lr_start * libm::pow(cfg.lr_end / cfg.lr_start, i as f64 / fits as f64);
+    let lr_at =
+        |i: usize| cfg.lr_start * libm::pow(cfg.lr_end / cfg.lr_start, i as f64 / fits as f64);
     for it in 0..cfg.iterations {
         let runs = plan_runs(cfg, it, tracks.len(), &rules)?;
         let frozen = Arc::new(avg.clone());
@@ -712,7 +764,16 @@ pub fn train(cfg: &Config, log: &mut dyn FnMut(&str)) -> Result<Trained, SimErro
         } else {
             (lr_at(it), lr_at(it + 1))
         };
-        let loss = fit(&mut net, &mut avg, &mut adam, &data, epochs, cfg.batch, (lr0, lr1), &mut rng);
+        let loss = fit(
+            &mut net,
+            &mut avg,
+            &mut adam,
+            &data,
+            epochs,
+            cfg.batch,
+            (lr0, lr1),
+            &mut rng,
+        );
         let line = format!(
             "iteration {it}: {} runs, network drove {student_runs} ({finished} finished, {laps} laps); {} samples; loss {loss:.5}",
             runs.len(),

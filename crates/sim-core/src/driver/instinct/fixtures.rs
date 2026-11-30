@@ -48,7 +48,11 @@ pub fn public_tracks() -> Result<Vec<(String, Track)>, SimError> {
         .iter()
         .map(|text| {
             let v: Value = serde_json::from_str(text).map_err(|e| bad("track", e))?;
-            let id = v.get("id").and_then(Value::as_str).unwrap_or("track").to_string();
+            let id = v
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("track")
+                .to_string();
             let track: Track = serde_json::from_value(v).map_err(|e| bad("track", e))?;
             Ok((id, track))
         })
@@ -102,13 +106,38 @@ pub fn random_design(rng: &mut Rng, rules: &Ruleset) -> Result<Design, SimError>
     let base = reference_value()?;
     for _ in 0..200 {
         let mut d = base.clone();
-        set(&mut d, "chassis", "wheelbase_m", json!(round3(rng.range(2.35, 3.1))));
-        set(&mut d, "chassis", "track_width_m", json!(round3(rng.range(1.55, 2.0))));
-        set(&mut d, "chassis", "weight_dist_front_pct", json!(round3(rng.range(42.0, 58.0))));
-        set(&mut d, "chassis", "roll_stiffness_front_pct", json!(round3(rng.range(35.0, 65.0))));
+        set(
+            &mut d,
+            "chassis",
+            "wheelbase_m",
+            json!(round3(rng.range(2.35, 3.1))),
+        );
+        set(
+            &mut d,
+            "chassis",
+            "track_width_m",
+            json!(round3(rng.range(1.55, 2.0))),
+        );
+        set(
+            &mut d,
+            "chassis",
+            "weight_dist_front_pct",
+            json!(round3(rng.range(42.0, 58.0))),
+        );
+        set(
+            &mut d,
+            "chassis",
+            "roll_stiffness_front_pct",
+            json!(round3(rng.range(35.0, 65.0))),
+        );
         set(&mut d, "powertrain", "engine_tier", json!(1 + rng.below(5)));
         let drive = ["RWD", "RWD", "AWD", "FWD"];
-        set(&mut d, "powertrain", "drivetrain", json!(drive.get(rng.below(4) as usize).copied().unwrap_or("RWD")));
+        set(
+            &mut d,
+            "powertrain",
+            "drivetrain",
+            json!(drive.get(rng.below(4) as usize).copied().unwrap_or("RWD")),
+        );
         let gears = 4 + rng.below(3) as usize;
         let first = rng.range(2.4, 3.6);
         let top = rng.range(0.75, 1.15);
@@ -119,15 +148,55 @@ pub fn random_design(rng: &mut Rng, rules: &Ruleset) -> Result<Design, SimError>
             })
             .collect();
         set(&mut d, "powertrain", "gear_ratios", json!(ratios));
-        set(&mut d, "powertrain", "final_drive", json!(round3(rng.range(3.0, 4.4))));
-        set(&mut d, "aero", "splitter_pct", json!(round3(rng.range(5.0, 95.0))));
-        set(&mut d, "aero", "rear_wing_pct", json!(round3(rng.range(5.0, 95.0))));
+        set(
+            &mut d,
+            "powertrain",
+            "final_drive",
+            json!(round3(rng.range(3.0, 4.4))),
+        );
+        set(
+            &mut d,
+            "aero",
+            "splitter_pct",
+            json!(round3(rng.range(5.0, 95.0))),
+        );
+        set(
+            &mut d,
+            "aero",
+            "rear_wing_pct",
+            json!(round3(rng.range(5.0, 95.0))),
+        );
         let compound = ["soft", "medium", "hard"];
-        set(&mut d, "tires", "compound", json!(compound.get(rng.below(3) as usize).copied().unwrap_or("medium")));
+        set(
+            &mut d,
+            "tires",
+            "compound",
+            json!(
+                compound
+                    .get(rng.below(3) as usize)
+                    .copied()
+                    .unwrap_or("medium")
+            ),
+        );
         let width = ["narrow", "standard", "wide"];
-        set(&mut d, "tires", "width", json!(width.get(rng.below(3) as usize).copied().unwrap_or("standard")));
+        set(
+            &mut d,
+            "tires",
+            "width",
+            json!(
+                width
+                    .get(rng.below(3) as usize)
+                    .copied()
+                    .unwrap_or("standard")
+            ),
+        );
         set(&mut d, "brakes", "size_tier", json!(1 + rng.below(3)));
-        set(&mut d, "brakes", "bias_front_pct", json!(round3(rng.range(52.0, 72.0))));
+        set(
+            &mut d,
+            "brakes",
+            "bias_front_pct",
+            json!(round3(rng.range(52.0, 72.0))),
+        );
         let Ok(design) = serde_json::from_value::<Design>(d) else {
             continue;
         };
@@ -155,15 +224,58 @@ pub fn gate_designs() -> Result<Vec<(String, Design)>, SimError> {
     }
     let variants: [Variant; 10] = [
         ("tier1", &[("powertrain", "engine_tier", json!(1))]),
-        ("tier5-hard", &[("powertrain", "engine_tier", json!(5)), ("tires", "compound", json!("hard"))]),
-        ("soft-wide", &[("tires", "compound", json!("soft")), ("tires", "width", json!("wide"))]),
-        ("hard-narrow", &[("tires", "compound", json!("hard")), ("tires", "width", json!("narrow"))]),
+        (
+            "tier5-hard",
+            &[
+                ("powertrain", "engine_tier", json!(5)),
+                ("tires", "compound", json!("hard")),
+            ],
+        ),
+        (
+            "soft-wide",
+            &[
+                ("tires", "compound", json!("soft")),
+                ("tires", "width", json!("wide")),
+            ],
+        ),
+        (
+            "hard-narrow",
+            &[
+                ("tires", "compound", json!("hard")),
+                ("tires", "width", json!("narrow")),
+            ],
+        ),
         ("awd", &[("powertrain", "drivetrain", json!("AWD"))]),
         ("fwd", &[("powertrain", "drivetrain", json!("FWD"))]),
-        ("low-drag", &[("aero", "splitter_pct", json!(15)), ("aero", "rear_wing_pct", json!(20))]),
-        ("high-downforce", &[("aero", "splitter_pct", json!(85)), ("aero", "rear_wing_pct", json!(90))]),
-        ("big-brakes-rear-bias", &[("brakes", "size_tier", json!(3)), ("brakes", "bias_front_pct", json!(54))]),
-        ("long-narrow", &[("chassis", "wheelbase_m", json!(3.05)), ("chassis", "track_width_m", json!(1.6)), ("chassis", "weight_dist_front_pct", json!(44))]),
+        (
+            "low-drag",
+            &[
+                ("aero", "splitter_pct", json!(15)),
+                ("aero", "rear_wing_pct", json!(20)),
+            ],
+        ),
+        (
+            "high-downforce",
+            &[
+                ("aero", "splitter_pct", json!(85)),
+                ("aero", "rear_wing_pct", json!(90)),
+            ],
+        ),
+        (
+            "big-brakes-rear-bias",
+            &[
+                ("brakes", "size_tier", json!(3)),
+                ("brakes", "bias_front_pct", json!(54)),
+            ],
+        ),
+        (
+            "long-narrow",
+            &[
+                ("chassis", "wheelbase_m", json!(3.05)),
+                ("chassis", "track_width_m", json!(1.6)),
+                ("chassis", "weight_dist_front_pct", json!(44)),
+            ],
+        ),
     ];
     for (name, changes) in variants {
         let mut d = base.clone();

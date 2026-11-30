@@ -5,18 +5,17 @@
 //! driver sees into steering, throttle and brake, carrying out the radio command in force
 //! ([`Command`]) until the next one.
 //!
-//! - **Inputs** ([`INPUTS`], [`features`]): the car's state (speed, sideslip, yaw rate,
+//! - **Inputs** ([`INPUTS`], `features`): the car's state (speed, sideslip, yaw rate,
 //!   accelerations, the grip each axle has and uses, lock and spin, wheels off the road); its
 //!   place against the planned racing line (lateral and heading error) and the line's curvature
 //!   ahead, as the steering it needs; the speed profile ahead (the planned speed and the
-//!   acceleration it asks for, also as pedal travel); the next corner and braking zone; the
-//!   nearest cars (two ahead, one behind: gap, lateral offset, speed difference, how fast the gap
-//!   closes, their speed against this car's plan, and the deceleration that would match their
-//!   speed before the gap is gone, and their acceleration as measured from step to step); the
-//!   tire wear;
-//!   and the command in force, one-hot. The plan is the standard driver's own (`balanced`) racing
-//!   line and speed profile for this car on this track: the instinct knows the track the way the
-//!   standard driver does.
+//!   acceleration it asks for, also as pedal travel, and the braking envelope); the next corner,
+//!   braking zone and timing gate; the nearest cars (two ahead, one behind: gap, lateral offset,
+//!   speed difference, how fast the gap closes, their speed against this car's plan, the
+//!   deceleration that would match their speed before the gap is gone, and their acceleration as
+//!   measured from step to step); the tire wear; and the command in force, one-hot. The plan is
+//!   the standard driver's own (`balanced`) racing line and speed profile for this car on this
+//!   track: the instinct knows the track the way the standard driver does.
 //! - **Network** ([`Net`]): two hidden layers of [`HIDDEN_1`] and [`LAYER_SIZE`] units with the
 //!   softsign activation `x / (1 + |x|)` (no transcendental function, so native and WASM agree
 //!   bit for bit), and a linear output layer, in f64.
@@ -43,7 +42,7 @@ use crate::vehicle::Controls;
 use crate::{CarSpec, SimError};
 
 /// Inputs to the network.
-pub const INPUTS: usize = 78;
+pub const INPUTS: usize = 80;
 /// Units in the first hidden layer.
 pub const HIDDEN_1: usize = 64;
 /// Units in the last hidden layer: the layer the replay's trace shows.
@@ -53,8 +52,12 @@ pub const OUTPUTS: usize = 3;
 /// Values in one trace sample: the last hidden layer, then steer, throttle, brake.
 pub const TRACE_WIDTH: usize = LAYER_SIZE + OUTPUTS;
 /// Every weight and bias.
-pub const PARAMETERS: usize =
-    INPUTS * HIDDEN_1 + HIDDEN_1 + HIDDEN_1 * LAYER_SIZE + LAYER_SIZE + LAYER_SIZE * OUTPUTS + OUTPUTS;
+pub const PARAMETERS: usize = INPUTS * HIDDEN_1
+    + HIDDEN_1
+    + HIDDEN_1 * LAYER_SIZE
+    + LAYER_SIZE
+    + LAYER_SIZE * OUTPUTS
+    + OUTPUTS;
 
 /// The first line of a weights file.
 pub const WEIGHTS_FORMAT: &str = "gt3-instinct-1";
@@ -175,7 +178,10 @@ impl Net {
             }
         }
         for j in 0..OUTPUTS {
-            let row = self.w3.get(j * LAYER_SIZE..(j + 1) * LAYER_SIZE).unwrap_or(&[]);
+            let row = self
+                .w3
+                .get(j * LAYER_SIZE..(j + 1) * LAYER_SIZE)
+                .unwrap_or(&[]);
             let mut z = get(&self.b3, j);
             for (w, h) in row.iter().zip(&act.h2) {
                 z += w * h;
@@ -227,7 +233,9 @@ impl Net {
                 .and_then(|l| l.parse().ok())
                 .ok_or_else(|| SimError::internal("instinct weights: too few parameters"))?;
             if !v.is_finite() {
-                return Err(SimError::internal("instinct weights: a parameter is not finite"));
+                return Err(SimError::internal(
+                    "instinct weights: a parameter is not finite",
+                ));
             }
             *p = v;
         }
@@ -285,7 +293,11 @@ pub(crate) fn features(
     let mut k = 0;
     let mut put = |value: f64, lo: f64, hi: f64| {
         if let Some(slot) = f.get_mut(k) {
-            *slot = if value.is_finite() { clamp(value, lo, hi) } else { 0.0 };
+            *slot = if value.is_finite() {
+                clamp(value, lo, hi)
+            } else {
+                0.0
+            };
         }
         k += 1;
     };
@@ -304,7 +316,11 @@ pub(crate) fn features(
     let to_steer = model.wb / model.max_steer.max(1e-3);
     for (t, m) in STEER_LOOK_S.iter().zip(STEER_LOOK_MIN_M) {
         let d = (v * t).max(m);
-        put(3.0 * to_steer * sample_at(&line.curvature, ds, s + d), -3.0, 3.0);
+        put(
+            3.0 * to_steer * sample_at(&line.curvature, ds, s + d),
+            -3.0,
+            3.0,
+        );
     }
 
     // The speed profile, between fresh and worn by the grip the tires have lost.
@@ -315,7 +331,26 @@ pub(crate) fn features(
         fresh + (w - fresh) * worn
     };
     for t in SPEED_LOOK_S {
-        put((planned((v * t).max(SPEED_LOOK_MIN_M)) - v) / 10.0, -3.0, 3.0);
+        put(
+            (planned((v * t).max(SPEED_LOOK_MIN_M)) - v) / 10.0,
+            -3.0,
+            3.0,
+        );
+    }
+    // The braking envelope (the speed from which the car can still brake for every corner
+    // ahead): on a straight in another car's tow the car has more drive than its clean-air plan
+    // and may run up to it.
+    let envelope = |d: f64| {
+        let fresh = sample_at(&plan.envelope, ds, s + d);
+        let w = sample_at(&plan.envelope_worn, ds, s + d);
+        fresh + (w - fresh) * worn
+    };
+    for t in [SPEED_LOOK_S[0], SPEED_LOOK_S[1]] {
+        put(
+            (envelope((v * t).max(SPEED_LOOK_MIN_M)) - v) / 10.0,
+            -3.0,
+            3.0,
+        );
     }
     let reach = (v * SPEED_LOOK_S[0]).max(SPEED_LOOK_MIN_M);
     let target = planned(reach);
@@ -348,7 +383,11 @@ pub(crate) fn features(
     }
     put(drive_cap / full, 0.0, 3.0);
     let cap_sum: f64 = caps.iter().sum();
-    put(model.m * last.ay_body_ms2.abs() / cap_sum.max(1.0), 0.0, 2.0);
+    put(
+        model.m * last.ay_body_ms2.abs() / cap_sum.max(1.0),
+        0.0,
+        2.0,
+    );
     let w = &last.wheels;
     let pair = |a: usize, f: &dyn Fn(&crate::vehicle::WheelOutput) -> f64| {
         0.5 * (w.get(a).map_or(0.0, f) + w.get(a + 1).map_or(0.0, f))
@@ -368,7 +407,11 @@ pub(crate) fn features(
     put(off as f64 / 4.0, 0.0, 1.0);
     put(pos.offset_m / half.max(1.0), -3.0, 3.0);
     put((half - pos.offset_m.abs()) / 2.0, -3.0, 3.0);
-    put(f64::from(u8::from(pos.next_gate.side == GateSide::Past)), 0.0, 1.0);
+    put(
+        f64::from(u8::from(pos.next_gate.side == GateSide::Past)),
+        0.0,
+        1.0,
+    );
     // The next timing gate in the car's frame: where its middle is, and how its direction of
     // travel lies against the car's heading (the way back after an excursion).
     let gate = &pos.next_gate;
@@ -428,11 +471,19 @@ pub(crate) fn features(
                 put((o.offset_m - their_line) / 3.0, -3.0, 3.0);
                 // How fast the gap closes over how big it is (an inverse time to contact), and
                 // the other car's speed against this car's plan where it is.
-                let closing = if j < 2 { v - o.speed_ms } else { o.speed_ms - v };
+                let closing = if j < 2 {
+                    v - o.speed_ms
+                } else {
+                    o.speed_ms - v
+                };
                 put(closing / gap.max(1.0) / 2.0, -2.0, 3.0);
                 put((o.speed_ms - planned(o.ds_m.max(0.0))) / 10.0, -3.0, 3.0);
                 // The deceleration that matches its speed before the gap is gone, in g.
-                let (fast, slow) = if j < 2 { (v, o.speed_ms) } else { (o.speed_ms, v) };
+                let (fast, slow) = if j < 2 {
+                    (v, o.speed_ms)
+                } else {
+                    (o.speed_ms, v)
+                };
                 let need = (fast * fast - slow * slow).max(0.0) / (2.0 * (gap - 1.5).max(0.5));
                 put(need / g, 0.0, 3.0);
                 // Its acceleration along the track (measured from its speed over the last steps).

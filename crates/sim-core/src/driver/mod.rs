@@ -206,7 +206,12 @@ pub(crate) struct Plan {
 
 impl Plan {
     /// The plan for `model` on `line` at `manner`'s planning grip.
-    fn build(spec: &CarSpec, model: model::CarModel, line: Arc<line::Line>, m: manner::Manner) -> Plan {
+    fn build(
+        spec: &CarSpec,
+        model: model::CarModel,
+        line: Arc<line::Line>,
+        m: manner::Manner,
+    ) -> Plan {
         let limits = profile::Limits::new(&model, m.grip);
         let fresh = profile::Profile::build(&model, &limits, &line);
         let worn_loss = spec.tire_grip_loss_at_full_wear.clamp(0.0, 0.9);

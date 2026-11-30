@@ -10,7 +10,9 @@ use super::{InstinctDriver, Net, fixtures};
 use crate::driver::{Command, Driver};
 use crate::race::{RaceDriver, run_race_with};
 use crate::time_trial::run_with_controller;
-use crate::{Design, IncidentType, RaceRequest, RaceResponse, RunStatus, SimError, TimeTrialRequest, Track};
+use crate::{
+    Design, IncidentType, RaceRequest, RaceResponse, RunStatus, SimError, TimeTrialRequest, Track,
+};
 
 /// The car the instinct drives in a gate race.
 pub const CAR_ID: &str = "driven";
@@ -30,7 +32,12 @@ pub struct RaceFigures {
     pub contacts: usize,
 }
 
-fn race_request(track: &Track, design: &Design, laps: u32, seed: u32) -> Result<RaceRequest, SimError> {
+fn race_request(
+    track: &Track,
+    design: &Design,
+    laps: u32,
+    seed: u32,
+) -> Result<RaceRequest, SimError> {
     let field = fixtures::baseline_designs()?;
     let mut cars: Vec<Value> = Vec::new();
     for id in FIELD {

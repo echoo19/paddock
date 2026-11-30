@@ -66,7 +66,12 @@ fn balanced_is_the_standard_driver_byte_for_byte() {
         let field = fixtures::baseline_designs().unwrap();
         let race = two_car_race(&track, &field[1].1, &reference, 2);
         let plain = run_race(&race).unwrap();
-        let switched = run_race_with(&race, &mut |_, spec, tm, seed, line| -> Box<dyn RaceDriver> {
+        let switched = run_race_with(&race, &mut |_,
+                                                  spec,
+                                                  tm,
+                                                  seed,
+                                                  line|
+         -> Box<dyn RaceDriver> {
             Box::new(
                 Driver::with_line(spec, tm, line, seed)
                     .with_command(Command::Defend)
@@ -74,8 +79,14 @@ fn balanced_is_the_standard_driver_byte_for_byte() {
             )
         })
         .unwrap();
-        assert_eq!(plain.result.result_hash, switched.result.result_hash, "{id}");
-        assert_eq!(plain.result.replay_hash, switched.result.replay_hash, "{id}");
+        assert_eq!(
+            plain.result.result_hash, switched.result.result_hash,
+            "{id}"
+        );
+        assert_eq!(
+            plain.result.replay_hash, switched.result.replay_hash,
+            "{id}"
+        );
     }
 }
 
@@ -87,8 +98,14 @@ fn push_is_faster_than_save_tires_and_wears_the_tires_more() {
             let save = eval::practice(&track, &design, &[Command::SaveTires; 2], None).unwrap();
             let bal = eval::practice(&track, &design, &[Command::Balanced; 2], None).unwrap();
             let (p, s, b) = (push[1], save[1], bal[1]);
-            assert!(p.clean && s.clean && b.clean, "{tid} {id}: a lap was not clean");
-            assert!(p.time_s < b.time_s && b.time_s < s.time_s, "{tid} {id}: {p:?} {b:?} {s:?}");
+            assert!(
+                p.clean && s.clean && b.clean,
+                "{tid} {id}: a lap was not clean"
+            );
+            assert!(
+                p.time_s < b.time_s && b.time_s < s.time_s,
+                "{tid} {id}: {p:?} {b:?} {s:?}"
+            );
             assert!(p.wear_pct > s.wear_pct, "{tid} {id}: {p:?} {s:?}");
             assert!(b.wear_pct > s.wear_pct, "{tid} {id}: {b:?} {s:?}");
         }
@@ -104,7 +121,9 @@ struct Probe {
 impl RaceDriver for Probe {
     fn control(&mut self, input: &super::DriverInput<'_>) -> crate::vehicle::Controls {
         let c = self.driver.control(input);
-        self.shifts.borrow_mut().push(self.driver.racecraft_debug().0);
+        self.shifts
+            .borrow_mut()
+            .push(self.driver.racecraft_debug().0);
         c
     }
     fn line_offset_m(&self, track: &TrackModel, s_m: f64) -> f64 {
@@ -136,7 +155,12 @@ fn defend_is_balanced_alone_and_covers_the_inside_with_a_rival_behind() {
     let race = two_car_race(&track, &reference, &reference, 2);
     let run = |command: Command| {
         let shifts = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-        let r = run_race_with(&race, &mut |i, spec, tm, seed, line| -> Box<dyn RaceDriver> {
+        let r = run_race_with(&race, &mut |i,
+                                           spec,
+                                           tm,
+                                           seed,
+                                           line|
+         -> Box<dyn RaceDriver> {
             let d = Driver::with_line(spec, tm, line, seed);
             if i == 0 {
                 Box::new(Probe {
