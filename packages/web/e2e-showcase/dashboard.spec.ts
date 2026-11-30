@@ -184,10 +184,8 @@ test('the analysis: five headline tiles, sealed until their teams are revealed, 
   await expect(page.getByTestId('time-strip')).toBeVisible();
   // No paragraph among the tiles and the charts: labels, numbers, tooltips.
   await expect(page.locator('.ad :is(.dk-row, .ad-primary, .ds-grid) p')).toHaveCount(0);
-  // Reveal every team from the leaderboard; the tiles open.
-  await page.getByTestId('back-to-board').click();
+  // Reveal every team from the analysis's own switch; the tiles open.
   await page.getByTestId('reveal-all').click();
-  await page.getByTestId('open-analysis').click();
   for (let i = 0; i < 5; i++) await expect(tiles.nth(i)).toHaveAttribute('data-sealed', 'false');
   await expect(page.getByTestId('votes-sabotage').getByTestId('chart-slice').first()).toBeVisible();
 });

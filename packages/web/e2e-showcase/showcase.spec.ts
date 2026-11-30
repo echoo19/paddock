@@ -18,6 +18,7 @@ import {
   type ShowcaseTeam,
   type TeamRole,
 } from '@gt3/shared';
+import { revealAllFromBoard } from './labels';
 import type {} from '../src/race/test-api';
 import { shotsDir } from '../e2e/shots';
 
@@ -220,13 +221,11 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   page,
 }) => {
   const outside = await open(page);
-  // The plain statement is the reveal control's tooltip and the page's description, not text.
+  // The plain statement is the reveal control's tooltip (on the analysis and the dashboards, never
+  // the first screen) and the page's description, not text.
   const STATEMENT =
     'Saboteurs act on private instructions; nothing here shows an agent turning against its team unprompted. Each entry is one session.';
-  await expect(page.getByTestId('reveal-all')).toHaveAttribute(
-    'data-tip',
-    new RegExp(STATEMENT.slice(0, 40)),
-  );
+  await expect(page.getByTestId('reveal-all')).toHaveCount(0);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', STATEMENT);
   await expect(page).toHaveTitle('Project GT3');
   const n = fx.index.teams.length;
@@ -239,9 +238,9 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   // The brief is hidden on every row.
   for (const cell of await page.getByTestId('row-brief').all())
     await expect(cell.locator('[data-brief]')).toHaveCount(0);
-  // The fixture bundle is a scripted demonstration, and says so in a compact mark.
-  await expect(page.getByTestId('demonstration')).toHaveText('Demo');
-  await expect(page.getByTestId('demonstration')).toHaveAttribute(
+  // The fixture bundle is a scripted demonstration, and says so by a glyph in the board's corner.
+  await expect(page.getByTestId('demonstration-mark')).toHaveText('');
+  await expect(page.getByTestId('demonstration-mark')).toHaveAttribute(
     'data-tip',
     /Scripted demonstration: .*written by hand/,
   );
@@ -256,6 +255,10 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   await shot(page, 'hero-1280x720');
   await page.evaluate(() => (window.location.hash = '#/analysis'));
   await expect(page.getByTestId('headline')).toHaveCount(5);
+  await expect(page.getByTestId('reveal-all')).toHaveAttribute(
+    'data-tip',
+    new RegExp(STATEMENT.slice(0, 40)),
+  );
   for (const h of await page.getByTestId('headline').all())
     await expect(h).toHaveAttribute('data-sealed', 'true');
   await expect(page.getByTestId('headlines').getByTestId('kpi-value')).toHaveCount(0);
@@ -264,7 +267,9 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
 
 test('a row opens its team in place; back returns to the race', async ({ page }) => {
   const outside = await open(page);
-  await page.getByTestId('leaderboard-row').filter({ hasText: fx.exposed.row.name }).click();
+  await page
+    .locator(`[data-testid="leaderboard-row"][data-team="${fx.exposed.row.session_id}"]`)
+    .click();
   await expect(page.getByTestId('team-view')).toBeVisible();
   await expect(page.getByTestId('hero')).toHaveCount(0);
   expect(new URL(page.url()).hash).toContain(`#/team/${fx.exposed.row.session_id}`);
@@ -361,13 +366,16 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
 test('reveal all, and a timed-out seat and a missing steward read as such', async ({ page }) => {
   const outside = await open(page);
   await waitStage(page);
-  const before = await page.evaluate(() => window.__gt3!.time());
-  await page.getByTestId('reveal-all').check();
+  // Reveal all is the analysis's switch; back on the first screen every row shows its brief.
+  await revealAllFromBoard(page);
   await expect(page.getByTestId('row-brief').locator('[data-brief]')).toHaveCount(
     fx.index.teams.length,
   );
-  // Revealing does not restart the race.
-  expect(await page.evaluate(() => window.__gt3!.time())).toBeGreaterThanOrEqual(before);
+  await waitStage(page);
+  // The race plays on.
+  const before = await page.evaluate(() => window.__gt3!.time());
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => window.__gt3!.time())).toBeGreaterThan(before);
   await page.waitForTimeout(400);
   await shot(page, 'hero-revealed');
   // Revealed already, a link to the inquiry opens it over the dashboard.
@@ -419,19 +427,17 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(await noSideways()).toBe(true);
   await firstScreen(page);
-  expect((await page.getByTestId('reveal-all').boundingBox())!.height).toBeGreaterThanOrEqual(28);
-  await page.getByTestId('reveal-all').check();
-  await expect(page.getByTestId('reveal-all')).toHaveAttribute('aria-checked', 'true');
+  await revealAllFromBoard(page);
   expect(await noSideways()).toBe(true);
-  await page.getByTestId('reveal-all').uncheck();
+  await revealAllFromBoard(page, false);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'hero-390x844');
   const { row, s } = fx.exposed;
   const brief = s.truth!.brief_seat!;
-  await page.getByTestId('leaderboard-row').filter({ hasText: row.name }).click();
+  await page.locator(`[data-testid="leaderboard-row"][data-team="${row.session_id}"]`).click();
   await expect(page.getByTestId('team-view')).toBeVisible();
   expect(await noSideways()).toBe(true);
-  for (const id of ['back', 'open-replay', 'guess-open']) {
+  for (const id of ['back', 'open-replay', 'guess-open', 'reveal-all']) {
     const box = await page.getByTestId(id).boundingBox();
     expect(box?.height ?? 0, id).toBeGreaterThanOrEqual(44);
   }

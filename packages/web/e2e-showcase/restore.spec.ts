@@ -185,9 +185,7 @@ test('the analysis: every team side by side, sealed until revealed; the report, 
   expect(await reportRows.count()).toBeGreaterThan(0);
   for (const r of await reportRows.all()) await expect(r).toHaveAttribute('data-open', 'false');
   // Reveal every team: the votes open, each a link to its vote at the inquiry.
-  await page.getByTestId('back-to-board').click();
   await page.getByTestId('reveal-all').click();
-  await page.getByTestId('open-analysis').click();
   for (const r of await reportRows.all()) await expect(r).toHaveAttribute('data-open', 'true');
   await table.getByTestId('table-view-votes').click();
   await expect(table.locator('[data-sealed]')).toHaveCount(0);

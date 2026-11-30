@@ -7,13 +7,13 @@
  * the race opens like any other; and the click-to-paint and frame-time budgets
  * hold with 48 rows on the boards and the leaderboard opened.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import type { Showcase } from '@gt3/shared';
 import { composeMany } from '../scripts/fixture-many';
 import { clickToPaint } from './paint';
+import { labelsOf } from './labels';
 import { still } from '../e2e/capture';
 import { shotsDir } from '../e2e/shots';
 
@@ -24,21 +24,12 @@ const page0 = pathToFileURL(join(dir, 'index.html')).href;
 const shots = shotsDir('many');
 
 let index: Showcase;
-/** A name as long as real ones get, on one team of the index (the boards read the index). */
-const LONG = 'Northwindward';
+/** A team as the page calls it: its model, with an ordinal where teams share one (names.ts). */
+let label: (id: string) => string;
 test.beforeAll(() => {
   index = composeMany(from, dir, 48);
-  const file = join(dir, 'data', 'index.js');
-  const text = readFileSync(file, 'utf8');
-  const t = index.teams[20]!;
-  writeFileSync(
-    file,
-    text.replace(
-      `"name":${JSON.stringify(t.name)},"number":${t.number}`,
-      `"name":"${LONG}","number":${t.number}`,
-    ),
-  );
-  t.name = LONG;
+  const labels = labelsOf(index);
+  label = (id) => labels.get(id)!;
 });
 
 async function open(page: Page, hash: string) {
@@ -103,14 +94,16 @@ test('a team not in the race shows its total and opens its team view like any ot
   await row.click();
   await expect(page.getByTestId('team-view')).toHaveAttribute(
     'aria-label',
-    `${other.name}'s build`,
+    `${label(other.session_id)}'s build`,
   );
-  // The command menu holds every team, in or out of the race.
+  // The command menu holds every team, in or out of the race, by its label.
   await page.keyboard.press('ControlOrMeta+k');
-  await page.keyboard.type(other.name);
-  await expect(page.locator('[data-row-id^="item:team:"]').first()).toContainText(other.name);
+  await page.keyboard.type(label(other.session_id));
   await expect(page.locator('[data-row-id^="item:team:"]').first()).toContainText(
-    'not in the race',
+    label(other.session_id),
+  );
+  await expect(page.locator('[data-row-id^="item:team:"]').first()).toContainText(
+    'Not in the race',
   );
 });
 
@@ -130,7 +123,10 @@ test('back from a team opened from the other teams returns to the list open, at 
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await page.waitForTimeout(100);
   await row.click();
-  await expect(page.getByTestId('team-view')).toHaveAttribute('aria-label', `${far.name}'s build`);
+  await expect(page.getByTestId('team-view')).toHaveAttribute(
+    'aria-label',
+    `${label(far.session_id)}'s build`,
+  );
   await page.goBack();
   await expect(page.getByTestId('board-others-toggle')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('leaderboard-row')).toHaveCount(48);
@@ -160,7 +156,7 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
   await measure(
     'the last row to its team',
     page.locator(`[data-testid="leaderboard-row"][data-team="${last.session_id}"]`),
-    `[data-testid="team-view"][aria-label="${last.name}'s build"]`,
+    `[data-testid="team-view"][aria-label="${label(last.session_id)}'s build"]`,
   );
   await measure('team back to the race', page.getByTestId('back'), '[data-testid="leaderboard"]');
   await measure(
@@ -197,13 +193,14 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
     await new Promise((r) => setTimeout(r, 3000));
     return p.frameTimes().slice(n0);
   });
-  // The reveal of all 48 on the first screen, then the analysis with 48 rows while it scrolls.
+  // The reveal of all 48 from the analysis's switch, then the analysis with 48 rows while it
+  // scrolls.
+  await page.getByTestId('open-analysis').click();
   const filter = await clickToPaint(
     page,
     page.getByTestId('reveal-all'),
-    '[data-testid="row-brief"] [data-brief]',
+    '[data-testid="reveal-all"][aria-checked="true"]',
   );
-  await page.getByTestId('open-analysis').click();
   await expect(page.getByTestId('time-strip').getByTestId('chart-strip-row')).toHaveCount(48);
   const scroll = await page.evaluate(
     () =>
