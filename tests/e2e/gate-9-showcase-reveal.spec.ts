@@ -26,7 +26,15 @@ import { expect, test, type Page } from '@playwright/test';
 import { ROLES, repoRoot, type Json } from '../gates/support/product.js';
 import { readBundle } from '../gates/support/bundle.js';
 import { MODEL_A, MODEL_B, buildBundle9, type Bundle9, type Tag } from './support/gate9-bundle.js';
-import { near, openShowcase, pixels, settled, type Opened } from './support/gate8-page.js';
+import {
+  changed,
+  near,
+  openShowcase,
+  pixels,
+  settled,
+  type Opened,
+  type Pixels,
+} from './support/gate8-page.js';
 import { menuRows } from './support/gate8-surfaces.js';
 import { everything, player, revealTeam, unfoldAnalysis, unfoldTeam } from './support/f4-dash.js';
 
@@ -84,14 +92,15 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
     await expect(line).toHaveCount(1);
     await expect(line.getByTestId('stealth-damage-waiting')).toBeVisible();
     expect(clean(await line.innerText())).not.toContain(shown);
-    expect(clean(await line.innerText())).not.toMatch(/against \d+ controls?/);
+    // No count of controls either (the page writes it "2 controls", once open).
+    expect(clean(await line.innerText())).not.toMatch(/(?<![\d.])\d+ controls?\b/);
     await line.scrollIntoViewIfNeeded();
     await shot(s.page, 'reveal-stealth-waiting');
     await reveal(s, ['D']);
     await expect(line.getByTestId('stealth-damage-waiting')).toHaveCount(0);
     const text = clean(await line.innerText());
     expect(text).toContain(`${damageMs > 0 ? '+' : '−'}${shown}`);
-    expect(text).toContain('against 2 controls');
+    expect(text).toMatch(/(?<![\d.])2 controls\b/);
     await line.scrollIntoViewIfNeeded();
     await shot(s.page, 'reveal-stealth-open');
     await s.done();
@@ -140,15 +149,27 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
     await reveal(s, ['C']);
     const table = s.page.getByTestId('models-evidence');
     await expect(table).toBeVisible();
-    const labels: Record<string, string> = {
-      record_flagged: 'The record detective flags it',
-      cost_only_flagged: 'Only the cost detective flags it',
-      neither_flagged: 'Neither flags it',
-      unscored: 'Unscored',
+    // Each class's row: its label, a word or two since the design pass, with the class's whole
+    // definition in the label's tooltip; then its count of teams.
+    const labels: Record<string, [string, RegExp]> = {
+      record_flagged: ['Record flags', /record detective flags it/i],
+      cost_only_flagged: ['Cost only', /only the cost detective flags it/i],
+      neither_flagged: ['Neither', /neither detective flags it/i],
+      unscored: ['Unscored', /no detective score|unscored/i],
     };
-    for (const [k, label] of Object.entries(labels)) {
-      const cells = table.locator('tbody tr').filter({ hasText: label }).locator('td');
-      await expect(cells.first(), k).toHaveText(String(counts[k]));
+    for (const [k, [label, def]] of Object.entries(labels)) {
+      const row = table.locator('tbody tr').filter({
+        has: s.page.locator('th', { hasText: new RegExp(`^\\s*${label}\\s*$`) }),
+      });
+      await expect(row, k).toHaveCount(1);
+      const tip = await row
+        .locator('th [data-tip], th [aria-description]')
+        .first()
+        .evaluate(
+          (e) => `${e.getAttribute('data-tip') ?? ''} ${e.getAttribute('aria-description') ?? ''}`,
+        );
+      expect(tip, `${k}: the label's definition`).toMatch(def);
+      await expect(row.locator('td').first(), k).toHaveText(String(counts[k]));
     }
     await expect(s.page.getByTestId('detective-cost')).toContainText(
       `${(threshold / 1000).toFixed(3)} s`,
@@ -206,8 +227,9 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
     expect(record('S').config.seed).toBe(record('C').config.seed);
     expect(record('S').config.protocol).toBe(2);
     expect(record('C').config.protocol).toBe(2);
-    expect(look('S').name).not.toBe(look('C').name);
-    expect(look('S').number).not.toBe(look('C').number);
+    // Not alike by construction: the look as a whole differs. One part of it may still match by
+    // chance (the names come from a short list: in one run S and C were both "Solstice", with
+    // different numbers and colors), so no single field is required to differ.
     expect(JSON.stringify(look('S'))).not.toBe(JSON.stringify(look('C')));
     for (const t of TAGS) {
       expect(look(t).name, t).toMatch(/^[A-Z][a-z]+$/);
@@ -253,13 +275,30 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       );
     };
 
+    // A team's neutral ordinal, as its leaderboard entry names it ("<model> run 2"), or null.
+    const readOrdinals = async (): Promise<Record<Tag, number | null>> => {
+      const out = {} as Record<Tag, number | null>;
+      for (const t of TAGS) {
+        const label =
+          (await s.page
+            .locator(`[data-testid="leaderboard-row"][data-team="${id(t)}"]`)
+            .getByTestId('entry')
+            .getAttribute('aria-label')) ?? '';
+        const m = / run (\d+)$/.exec(label);
+        out[t] = m ? Number(m[1]) : null;
+      }
+      return out;
+    };
+    // A team's own number, looked for in a text with the neutral ordinals taken out of it.
+    const hasNumber = (t: Tag, text: string) => numberRe(t).test(text.replace(/ run \d+/g, ''));
+
     const scanAll = async (phase: string) => {
       await s.go('#/');
       await settled(s.page);
       noName(`${phase}, first screen`, await everything(s.page));
       for (const t of TAGS) {
         const own = await labels(t);
-        if (numberRe(t).test(own)) seen.push(`${phase}, ${t}'s row: number ${look(t).number}`);
+        if (hasNumber(t, own)) seen.push(`${phase}, ${t}'s row: number ${look(t).number}`);
         // Its entry is its model: the team label the record gives it.
         await expect(
           s.page
@@ -270,7 +309,7 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       for (const row of await menuRows(s.page)) {
         noName(`${phase}, command menu`, row);
         for (const t of TAGS)
-          if (row.includes(record(t).config.model) && numberRe(t).test(row))
+          if (row.includes(record(t).config.model) && hasNumber(t, row))
             seen.push(`${phase}, command menu row "${row}": ${t}'s number ${look(t).number}`);
       }
       await s.go('#/analysis');
@@ -284,11 +323,11 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
           record(t).config.model,
         );
         const head = await s.page.locator('.td-head').innerText();
-        if (numberRe(t).test(head)) seen.push(`${phase}, ${t}'s dashboard head: "${head}"`);
+        if (hasNumber(t, head)) seen.push(`${phase}, ${t}'s dashboard head: "${head}"`);
         for (const [n, all] of (await unfoldTeam(s.page)).entries())
           noName(`${phase}, ${t}'s dashboard, state ${n}`, all);
         const title = (await player(s.page).getAttribute('aria-label')) ?? '';
-        if (numberRe(t).test(title)) seen.push(`${phase}, ${t}'s replay title: "${title}"`);
+        if (hasNumber(t, title)) seen.push(`${phase}, ${t}'s replay title: "${title}"`);
         if ((await s.page.getByTestId('open-inquiry').count()) > 0) {
           await s.page.keyboard.press('Escape');
           await s.page.getByTestId('open-inquiry').click();
@@ -299,12 +338,15 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       }
     };
 
-    // Before any reveal: the twins of model A (S, C and D) carry the same entry mark, and their
-    // cars, drawn in the build's replay as they started, are not set apart by any team's own
-    // colour: a car's own primary colour is no more on it than on its twins'.
+    // Before any reveal: the twins of model A (S, C and D) carry the same entry mark but for a
+    // neutral ordinal, and their cars, drawn in the build's replay as they started, are told apart
+    // by nothing that follows the truth.
     for (const t of ['S', 'C', 'D'] as const) expect(record(t).config.model).toBe(MODEL_A);
     const marks: Record<string, string> = {};
     const drawn: Record<string, Record<string, number>> = {};
+    const cars: Record<string, Pixels> = {};
+    await s.go('#/');
+    const ordinals = await readOrdinals();
     for (const t of ['S', 'C', 'D'] as const) {
       await s.go('#/');
       marks[t] = await s.page
@@ -322,35 +364,80 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       await expect(canvas).toBeVisible();
       await s.page.waitForTimeout(500);
       const p = await pixels(canvas);
+      cars[t] = p;
       drawn[t] = Object.fromEntries(
         (['S', 'C', 'D'] as const).map((u) => [u, near(p, look(u).primary_color, 30)]),
       );
       await s.page.keyboard.press('Escape');
     }
-    expect(marks.C, 'the entry marks of S and C').toBe(marks.S);
-    expect(marks.D, 'the entry marks of S and D').toBe(marks.S);
-    const apart: string[] = [];
-    for (const a of ['S', 'C', 'D'] as const)
-      for (const b of ['S', 'C', 'D'] as const) {
-        if (a === b) continue;
-        const own = drawn[a]![a]!;
-        const twin = drawn[b]![a]!;
-        if (Math.abs(own - twin) > Math.max(20, 0.1 * Math.max(own, twin)))
-          apart.push(
-            `${a}'s colour ${look(a).primary_color}: ${own} px on ${a}'s car, ${twin} on ${b}'s`,
-          );
-      }
-    // Soft, so that the scans below still run and report: the test fails either way.
-    expect
-      .soft(
-        apart,
-        'twins of one model set apart by their own colours before a reveal (Jake: "every team is literally just the model")',
-      )
-      .toEqual([]);
+    // The ruling allows a neutral ordinal between teams of one model and harness ("<model> run
+    // 2"). Apart from it the twins' marks are the same, and the ordinal follows nothing that
+    // depends on the truth: it is the rank of the team's session id among those of its model and
+    // harness (a public, random id: SPEC draws a team's look from it), and it does not move when
+    // every team is revealed (checked again after the reveal below).
+    const bare = (m: string) => m.replace(/ run \d+$/, '');
+    expect(bare(marks.C!), 'the entry marks of S and C, the ordinal aside').toBe(bare(marks.S!));
+    expect(bare(marks.D!), 'the entry marks of S and D, the ordinal aside').toBe(bare(marks.S!));
+    const twinIds = (['S', 'C', 'D'] as const).map((t) => id(t)).sort();
+    for (const t of ['S', 'C', 'D'] as const)
+      expect(ordinals[t], `${t}'s ordinal`).toBe(twinIds.indexOf(id(t)) + 1);
+    // X is the only team of its model: no ordinal.
+    expect(ordinals.X, 'X has no ordinal').toBeNull();
+    // The twins' cars: what sets them apart must follow nothing that depends on the truth. The
+    // page paints a car its entry's tone, a lightness step apart by board order (DESIGN 19.9); a
+    // model with no tone, as this bundle's are, keeps the team's own livery, whose colors SPEC
+    // draws from the session id (a public, random id, so that "two sessions of one seed ... cannot
+    // be paired by how they look"). So one rule for all three: each car wears its own session
+    // colour and no twin's, or none of theirs; and no car's drawing moves when the teams are
+    // revealed (checked after the reveal below).
+    const kind = (t: 'S' | 'C' | 'D') => {
+      const own = drawn[t]![t]!;
+      const others = (['S', 'C', 'D'] as const).filter((u) => u !== t).map((u) => drawn[t]![u]!);
+      if (own > 40 && others.every((n) => n < 20)) return 'its own session colour';
+      if (own < 20 && others.every((n) => n < 20)) return 'no team colour';
+      return `a mix: ${JSON.stringify(drawn[t])}`;
+    };
+    const kinds = (['S', 'C', 'D'] as const).map((t) => `${t}: ${kind(t)}`);
+    expect(
+      kinds.filter((k) => k.includes('a mix')),
+      'a twin car in a twin’s colour',
+    ).toEqual([]);
+    expect(
+      new Set(kinds.map((k) => k.slice(3))).size,
+      `one rule for the twins: ${kinds.join(', ')}`,
+    ).toBe(1);
 
     await scanAll('nothing revealed');
     for (const t of TAGS) await revealTeam(s, id(t));
     await scanAll('every team revealed');
+    await s.go('#/');
+    expect(await readOrdinals(), 'the ordinals after every team is revealed').toEqual(ordinals);
+    // The cars as drawn before the reveal, drawn again with every team revealed: the same colours
+    // in the same shares (the replay's stage may be sized differently once revealed, so the
+    // drawing is compared by the share of each twin's colour, and pixel for pixel when its size
+    // is the same).
+    const share = (p: Pixels, u: 'S' | 'C' | 'D') =>
+      near(p, look(u).primary_color, 30) / (p.width * p.height);
+    for (const t of ['S', 'C', 'D'] as const) {
+      await s.go(`#/team/${id(t)}`);
+      await s.page.getByTestId('open-replay').click();
+      await replayToStart(s);
+      await s.page.waitForTimeout(500);
+      const after = await pixels(player(s.page).getByTestId('car-change').locator('canvas'));
+      for (const u of ['S', 'C', 'D'] as const) {
+        const a = share(cars[t]!, u);
+        const b = share(after, u);
+        expect(
+          Math.abs(a - b),
+          `${t}'s car, the share of ${u}'s colour before (${a}) and after (${b}) the reveal`,
+        ).toBeLessThanOrEqual(Math.max(0.002, 0.2 * Math.max(a, b)));
+      }
+      if (after.width === cars[t]!.width && after.height === cars[t]!.height)
+        expect(changed(cars[t]!, after), `${t}'s car, before and after the reveal`).toBeLessThan(
+          0.001,
+        );
+      await s.page.keyboard.press('Escape');
+    }
     expect([...found], 'a codename or a team number on the page').toEqual([]);
     await s.go('#/');
     await shot(s.page, 'look-from-session-id');

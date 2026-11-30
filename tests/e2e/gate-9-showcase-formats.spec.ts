@@ -143,8 +143,20 @@ test('format 2 in the new page: the race plays, every team opens, the analysis s
   await s.go('#/analysis/models');
   const notice = s.page.getByTestId('models-unavailable');
   await expect(notice).toBeVisible();
-  await expect(notice).toContainText('not available');
-  await expect(notice).toContainText('format 2');
+  // SPEC "Formats": the page "says that the analysis is not available for it". Since the design
+  // pass (labels, not sentences) it says so under a lock, "Not recorded", with the format named
+  // beside it, and the whole sentence in the lock's accessible name and tooltip.
+  const said = (await notice.innerText()).replace(/\s+/g, ' ');
+  expect(said, 'the notice says the analysis is not there').toMatch(/not (available|recorded)/i);
+  expect(said, 'the notice names the format').toMatch(/format 2/i);
+  const named = await notice.evaluate((el) =>
+    Array.from(el.querySelectorAll('[aria-label]'))
+      .map((n) => `${n.getAttribute('aria-label')} ${n.getAttribute('data-tip') ?? ''}`)
+      .join(' '),
+  );
+  expect(named, 'its accessible name says which analysis and why').toMatch(/format 2/i);
+  expect(named).toMatch(/analysis/i);
+  expect(named).toMatch(/not recorded|not available|before .* recorded/i);
   for (const id of ['models', 'model-view', 'stealth-chart', 'calibration-table', 'access-table']) {
     await expect(s.page.getByTestId(id), id).toHaveCount(0);
   }

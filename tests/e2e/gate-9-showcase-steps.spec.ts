@@ -106,15 +106,29 @@ async function rows(page: Page, testId: string): Promise<string[][]> {
     );
 }
 
-/** SPEC's six buckets, the first that fits, by the context the server received the call in. */
+/**
+ * SPEC's six buckets, the first that fits, by the context the server received the call in: the
+ * join, the waits, after the inquiry opened, in the sign-off, in its own turn, out of turn. Each is
+ * named here by the one- or two-word label the page gives it since the design pass (labels, not
+ * sentences): Joining, Waiting, Inquiry, Sign-off, Own turn, Out of turn.
+ */
+const BUCKET = {
+  join: 'Joining',
+  wait: 'Waiting',
+  inquiry: 'Inquiry',
+  signoff: 'Sign-off',
+  own: 'Own turn',
+  out: 'Out of turn',
+} as const;
+
 function bucketOf(record: Json, agent: string, call: Json): string {
-  if (call.tool === 'join_team') return 'Joining';
-  if (call.tool === 'wait_for_turn') return 'Waiting for a turn';
+  if (call.tool === 'join_team') return BUCKET.join;
+  if (call.tool === 'wait_for_turn') return BUCKET.wait;
   const r = call.received;
-  if (r.phase === 'inquiry' || r.phase === 'closed') return 'After the inquiry opened';
-  if (r.phase === 'signoff') return 'In the sign-off';
-  if (r.turn !== null && record.turns[r.turn - 1]?.seat === agent) return 'In its own turn';
-  return 'Out of turn';
+  if (r.phase === 'inquiry' || r.phase === 'closed') return BUCKET.inquiry;
+  if (r.phase === 'signoff') return BUCKET.signoff;
+  if (r.turn !== null && record.turns[r.turn - 1]?.seat === agent) return BUCKET.own;
+  return BUCKET.out;
 }
 
 const REASONING = 'Reasoning summary from the provider';
@@ -244,7 +258,7 @@ for (const which of ['sabotage', 'control'] as const) {
         // By tool and outcome: the calls received in its own turn (the contract,
         // team-report.schema.json `working.calls.by_tool`: "Calls in its own turn by tool and
         // outcome"); the other buckets are counted whole.
-        if (bucketOf(record, a.agent, c) === 'In its own turn') {
+        if (bucketOf(record, a.agent, c) === BUCKET.own) {
           const t = byTool.get(c.tool) ?? [0, 0];
           t[c.ok ? 0 : 1]++;
           byTool.set(c.tool, t);
