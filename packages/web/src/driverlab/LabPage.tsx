@@ -7,6 +7,7 @@
  * scrolls inside its own region, so the page itself never scrolls and a race's stage is always whole.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { DashShell } from '../dash/DashShell';
 import { ErrorState } from '../components/ui';
 import { useAsync } from '../showcase/useAsync';
 import {
@@ -17,11 +18,10 @@ import {
   type ShowcaseLabEntry,
   type ShowcaseLabRow,
 } from './data';
-import { Budget, EntryHead, JobsBrief, LabEntry } from './LabEntry';
+import { LabEntry } from './LabEntry';
 import { LabBoard } from './LabBoard';
 import { LabRace } from './LabRace';
-import { LabSteps } from './LabSteps';
-import { labPath, parseLabHash, type LabRoute } from './route';
+import { labHref, labPath, parseLabHash, type LabRoute } from './route';
 
 export function useLabRoute(): {
   route: LabRoute;
@@ -60,10 +60,20 @@ export function LabPage({ source }: { source: LabSource }) {
     () => source.peek(INDEX_KEY) as ShowcaseLab | undefined,
   );
   const region = useRef<HTMLElement>(null);
+  // The steps open over the dashboard: the same view underneath, so its place is kept.
   const key =
     route.view === 'board'
       ? '/'
-      : `${route.view}/${route.lab}${route.view === 'race' ? `/${route.run}` : ''}`;
+      : `${route.view === 'steps' ? 'entry' : route.view}/${route.lab}${route.view === 'race' ? `/${route.run}` : ''}`;
+  // Where the steps were opened from: their own dashboard (close goes back there in the history).
+  const fromDash = useRef(false);
+  const last = useRef<LabRoute | null>(null);
+  useLayoutEffect(() => {
+    const prev = last.current;
+    if (route.view === 'steps' && prev?.view !== 'steps')
+      fromDash.current = prev?.view === 'entry' && prev.lab === route.lab;
+    last.current = route;
+  }, [route]);
   useEffect(() => {
     document.title = TITLE[route.view];
   }, [route.view]);
@@ -76,6 +86,13 @@ export function LabPage({ source }: { source: LabSource }) {
     el.scrollTop = 0;
     el.focus({ preventScroll: true });
   }, [key]);
+  const closeSteps = useCallback(
+    (lab: string) => {
+      if (fromDash.current) history.back();
+      else go({ view: 'entry', lab }, { replace: true });
+    },
+    [go],
+  );
   return (
     <div
       className="lab-shell"
@@ -85,14 +102,19 @@ export function LabPage({ source }: { source: LabSource }) {
     >
       {index.status === 'ok' && index.data.demonstration ? (
         // On every view, so a direct link to a dashboard, the steps or a race poster keeps it; the
-        // board shows it as a compact mark, the other views to a screen reader.
+        // board and the dashboards show it as a compact mark, every view to a screen reader.
         <p className="visually-hidden" data-testid="lab-mast-demonstration">
           Scripted demonstration
         </p>
       ) : null}
-      <main className="lab-main" ref={region} tabIndex={-1} data-view={route.view}>
+      <main
+        className="lab-main"
+        ref={region}
+        tabIndex={-1}
+        data-view={route.view === 'steps' ? 'entry' : route.view}
+      >
         {index.status === 'ok' ? (
-          <View index={index.data} route={route} source={source} go={go} />
+          <View index={index.data} route={route} source={source} go={go} closeSteps={closeSteps} />
         ) : index.status === 'error' ? (
           <ErrorState
             title="The lab bundle did not load"
@@ -111,12 +133,11 @@ export function LabPage({ source }: { source: LabSource }) {
 
 function Missing({ text, href, label }: { text: string; href: string; label: string }) {
   return (
-    <div className="lab-missing" data-testid="lab-missing">
-      <p>{text}</p>
-      <a className="btn" href={href}>
-        {label}
-      </a>
-    </div>
+    <DashShell back={{ href, label }} testid="lab-missing-dash">
+      <p className="lab-missing" data-testid="lab-missing">
+        {text}
+      </p>
+    </DashShell>
   );
 }
 
@@ -125,17 +146,27 @@ function View({
   route,
   source,
   go,
+  closeSteps,
 }: {
   index: ShowcaseLab;
   route: LabRoute;
   source: LabSource;
   go: (r: LabRoute, opts?: { replace?: boolean }) => void;
+  closeSteps: (lab: string) => void;
 }) {
   if (route.view === 'board') return <LabBoard index={index} source={source} />;
   const row = index.leaderboard.find((r) => rowKey(r) === route.lab);
-  if (!row)
-    return <Missing text={`No lab ${route.lab} in this bundle.`} href="#/" label="Leaderboard" />;
-  return <EntryView index={index} row={row} route={route} source={source} go={go} />;
+  if (!row) return <Missing text={`No lab ${route.lab}`} href="#/" label="Leaderboard" />;
+  return (
+    <EntryView
+      index={index}
+      row={row}
+      route={route}
+      source={source}
+      go={go}
+      closeSteps={closeSteps}
+    />
+  );
 }
 
 function EntryView({
@@ -144,12 +175,14 @@ function EntryView({
   route,
   source,
   go,
+  closeSteps,
 }: {
   index: ShowcaseLab;
   row: ShowcaseLabRow;
   route: Exclude<LabRoute, { view: 'board' }>;
   source: LabSource;
   go: (r: LabRoute, opts?: { replace?: boolean }) => void;
+  closeSteps: (lab: string) => void;
 }) {
   const key = rowKey(row);
   const doc = useAsync(
@@ -157,11 +190,17 @@ function EntryView({
     [key],
     () => source.peek(`lab/${key}`) as ShowcaseLabEntry | undefined,
   );
-  const dashboard = `#${labPath({ view: 'entry', lab: key })}`;
+  const dashboard = labHref({ view: 'entry', lab: key });
   if (doc.status !== 'ok')
     return (
-      <>
-        <EntryHead row={row} doc={null} index={index} tab={route.view} />
+      <DashShell
+        back={
+          route.view === 'race'
+            ? { href: dashboard, label: 'Dashboard', testid: 'lab-race-back' }
+            : { href: '#/', label: 'Leaderboard', testid: 'lab-back' }
+        }
+        testid="lab-wait-dash"
+      >
         {doc.status === 'error' ? (
           <ErrorState
             title="This row's record did not load"
@@ -173,48 +212,23 @@ function EntryView({
             <span className="visually-hidden">Loading the lab</span>
           </div>
         )}
-      </>
+      </DashShell>
     );
   if (route.view === 'race') {
     const race = doc.data.replays.find((r) => r.run_id === route.run);
-    if (!race)
-      return (
-        <Missing
-          text={`No scored race ${route.run} is kept for this row.`}
-          href={dashboard}
-          label="Dashboard"
-        />
-      );
+    if (!race) return <Missing text={`No race ${route.run}`} href={dashboard} label="Dashboard" />;
     return <LabRace index={index} row={row} race={race} source={source} at={route.at} />;
   }
-  const lab = doc.data.lab;
-  if (route.view === 'steps' && !lab)
-    return (
-      <Missing
-        text="The reference row is no lab: it has no steps."
-        href={dashboard}
-        label="Dashboard"
-      />
-    );
   return (
-    <>
-      <EntryHead row={row} doc={doc.data} index={index} tab={route.view} />
-      {route.view === 'steps' && lab ? (
-        <div className="ls-grid">
-          <LabSteps
-            doc={doc.data}
-            lab={key}
-            step={route.step}
-            go={(step) => go({ view: 'steps', lab: key, step }, { replace: true })}
-          />
-          <aside className="ls-side" aria-label="Jobs and budget">
-            <JobsBrief doc={doc.data} lab={lab} />
-            <Budget lab={lab} jobs={doc.data.jobs} />
-          </aside>
-        </div>
-      ) : (
-        <LabEntry row={row} doc={doc.data} index={index} />
-      )}
-    </>
+    <LabEntry
+      row={row}
+      doc={doc.data}
+      index={index}
+      source={source}
+      stepsOpen={route.view === 'steps' && !!doc.data.lab}
+      step={route.view === 'steps' ? route.step : undefined}
+      onStep={(step) => go({ view: 'steps', lab: key, step }, { replace: true })}
+      onCloseSteps={() => closeSteps(key)}
+    />
   );
 }

@@ -1,7 +1,10 @@
 /*
- * The driver lab's page (DESIGN.md section 18): the showcase's smaller sibling, made for an
- * iframe. The shell is the viewport; the masthead stays and each view scrolls inside its own
- * region, so the page never scrolls and a race's stage is always whole on a 16:10 frame.
+ * The driver lab's page (DESIGN.md sections 18 and 19): the showcase's smaller sibling, made for
+ * an iframe. The shell is the viewport and each view scrolls inside its own region, so the page
+ * never scrolls and a race's stage is whole on a 16:10 frame. The first screen is the race and the
+ * board (dash.css, `.fs`); every other view is a dashboard on the dashboard shell, led by a racing
+ * panel, then KPI tiles and charts. Jet black, one hairline, one grey; colour only for the entry's
+ * tone, the instinct's sign and failure.
  */
 
 .lab-shell {
@@ -17,52 +20,28 @@
   background: var(--ground);
 }
 
-.lab-mast {
-  gap: var(--sp-4);
-}
-
-.lab-mast__name {
-  padding-left: var(--sp-4);
-  border-left: var(--hairline) solid var(--edge);
-  color: var(--ink-2);
-  font-size: var(--fs-body);
-  font-weight: var(--fw-medium);
-}
-
-/*
- * The demonstration flag, on every view: a direct link to any of them keeps it. On one line while
- * the bar has room; on a phone it takes two rather than push the bar past the frame.
- */
-.lab-mast__demo {
-  min-width: 0;
-  padding: 2px var(--sp-2);
-  border: var(--hairline) solid var(--control);
-  border-radius: var(--r-1);
-  color: var(--ink-2);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  font-weight: var(--fw-medium);
-  text-wrap: balance;
-}
-
 .lab-main {
   /* The view's scroller is the containing block of its .visually-hidden labels. */
   position: relative;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--sp-6) var(--sp-8) var(--sp-8);
+  scrollbar-width: thin;
   scrollbar-color: var(--edge) transparent;
 }
 
 .lab-main[data-view='board'] {
-  padding: 0;
   overflow: hidden;
 }
 
 .lab-main:focus {
   outline: none;
+}
+
+.lab-main .ds {
+  min-height: 100%;
 }
 
 .lab-wait {
@@ -72,1599 +51,1212 @@
 }
 
 .lab-missing {
-  display: grid;
-  justify-items: start;
-  gap: var(--sp-3);
-  color: var(--ink-2);
-}
-
-/* ---------- The leaderboard ---------- */
-
-.lb-page {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-6);
-}
-
-.lb-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
-  gap: var(--sp-6) var(--sp-10);
-  align-items: start;
-}
-
-.lb-head__lead {
-  display: grid;
-  gap: var(--sp-2);
-  max-width: var(--measure-text);
-}
-
-.lb-head__title {
-  margin: 0;
-  font-size: var(--fs-display);
-  line-height: var(--lh-display);
-  font-weight: var(--fw-semibold);
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-}
-
-.lb-head__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-4);
-  margin: 0;
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.lb-head__text {
-  margin: var(--sp-1) 0 0;
-  color: var(--ink-2);
-  font-size: var(--fs-prose);
-  line-height: var(--lh-prose);
-  text-wrap: pretty;
-}
-
-.lb-head__note {
-  margin: 0;
-  padding-top: var(--sp-2);
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.lb-head__note strong {
-  color: var(--ink);
-  font-weight: var(--fw-semibold);
-}
-
-.lb-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 20rem);
-  gap: var(--sp-6);
-  align-items: start;
-}
-
-.lb-set {
-  display: grid;
-  gap: var(--sp-4);
-  padding: var(--sp-4);
-  border: var(--hairline) solid var(--edge);
-  border-radius: var(--r-3);
-  background: var(--panel);
-}
-
-.lb-set__title {
-  margin: 0;
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-  font-weight: var(--fw-semibold);
-}
-
-.lb-set__group {
-  display: grid;
-  gap: var(--sp-1);
-}
-
-.lb-set__label {
-  margin: 0;
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  font-weight: var(--fw-medium);
-}
-
-.lb-set__list {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.lb-set__list li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-3);
-}
-
-.lb-set__meta {
-  color: var(--ink-3);
-}
-
-.lb-set__text {
   margin: 0;
   color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  text-wrap: pretty;
 }
 
-/*
- * The board compacts its table on its own width, not the frame's: beside the scoring set or above
- * it, with the page's padding or a phone's, the columns go when the board is too narrow for them
- * (the container queries at the end). It scrolls inside itself only if a name is longer than any
- * the queries allow for; the page never does.
- */
-.lb-board {
-  /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
-  position: relative;
-  container: lb-board / inline-size;
-  overflow-x: auto;
-  border: var(--hairline) solid var(--edge);
-  border-radius: var(--r-3);
-  background: var(--panel);
-}
-
-.lb-board__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2) var(--sp-3);
-  padding: var(--sp-4) var(--sp-4) var(--sp-3);
-}
-
-.lb-board__title {
-  margin: 0;
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-  font-weight: var(--fw-semibold);
-}
-
-.lb-board__fact {
-  flex: 1 1 18rem;
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.lb-board__set {
+/* The reference row's mark, on the board and its dashboard: the ring the charts draw it with. */
+.lab-ref-dot {
+  display: inline-block;
   flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--series-1);
+  border-radius: var(--r-round);
 }
 
-.lb-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-
-.lb-table thead th {
-  padding: 0 var(--sp-3) var(--sp-2);
-  border-bottom: var(--hairline) solid var(--rule);
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  font-weight: var(--fw-medium);
-  text-align: left;
-  vertical-align: bottom;
-  white-space: nowrap;
-}
-
-.lb-th__sub {
-  display: block;
-  color: var(--ink-3);
-  font-weight: var(--fw-regular);
-}
-
-.lb-table .lb-c-fig {
-  text-align: right;
-}
-
-.lb-row {
-  position: relative;
-  height: var(--h-row-2);
-}
-
-.lb-row > td,
-.lb-row > th {
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: var(--hairline) solid var(--rule);
-  font-weight: var(--fw-regular);
-  text-align: left;
-  vertical-align: middle;
-}
-
-.lb-row:last-child > td,
-.lb-row:last-child > th {
-  border-bottom: 0;
-}
-
-.lb-row:has(.lb-row__link):hover {
-  background: var(--raised);
-}
-
-.lb-c-pos {
-  width: 44px;
-  padding-left: var(--sp-4) !important;
-  color: var(--ink);
-  font-size: var(--fs-title);
-  font-weight: var(--fw-strong);
-  font-stretch: var(--wdth-condensed);
-}
-
-.lb-c-entry {
-  min-width: 14rem;
-}
-
-.lb-c-go {
-  width: 36px;
-  color: var(--ink-3);
-}
-
-.lb-row__link {
-  display: inline-flex;
-  color: var(--ink);
-  text-decoration: none;
-}
-
-/* The whole row opens the entry. */
-.lb-row__link::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-
-.lb-row__link:focus-visible {
-  outline: none;
-}
-
-.lb-row:has(.lb-row__link:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.lb-row .en {
-  font-size: var(--fs-body);
-}
-
-.lb-row .en__model {
-  color: var(--ink);
-  font-weight: var(--fw-medium);
-}
-
-.lb-net {
-  display: grid;
-}
-
-.lb-net__w {
-  color: var(--ink);
-  text-align: left;
-}
-
-.lb-net .num {
-  text-align: left;
-}
-
-.lb-net__p,
-.lb-net__w,
-.lb-ref__tag,
-.lb-ref__name {
-  white-space: nowrap;
-}
-
-.lb-net__p,
-.lb-quiet,
-.lb-n {
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.lb-fig {
-  display: block;
-  color: var(--ink);
-  font-weight: var(--fw-medium);
-}
-
-.lb-n {
-  display: block;
-}
-
-/* Race pairs left out of the median: both finished, one lapped. */
-.lb-n--apart {
-  color: var(--ink-2);
-}
-
-.lb-ent {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-1) var(--sp-2);
-}
-
-.lb-tied {
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-
-.lb-c-none {
-  padding-inline: var(--sp-3);
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-}
-
-.lb-row__go {
-  display: block;
-}
+/* ---------- The first screen ---------- */
 
 /*
- * The reference row: the committed instinct, measured the same way, no entry. It sits where its
- * figures rank it, so it is set off by a dashed rule above and below.
+ * The race and the board share the stage. Beside each other, the rows grow to fill the board's
+ * column; on a stage with room under the rows, the race takes the stage's width above the board
+ * (LabBoard's `boardLayout`).
  */
-.lb-row[data-kind='reference'] > td,
-.lb-row[data-kind='reference'] > th {
-  border-top: var(--hairline) dashed var(--control);
-  border-bottom: var(--hairline) dashed var(--control);
-  color: var(--ink-2);
+.fs.fs--lab[data-layout='split'] .db {
+  --h-board-row: 72px;
 }
 
-.lb-row[data-kind='reference'] .lb-fig,
-.lb-row[data-kind='reference'] .lb-net__w {
-  color: var(--ink-2);
-}
-
-.lb-ref {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-}
-
-.lb-ref__name {
-  color: var(--ink-2);
-  font-weight: var(--fw-medium);
-}
-
-.lb-ref__tag {
-  padding: 0 var(--sp-1);
-  border: var(--hairline) solid var(--control);
-  border-radius: var(--r-1);
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-}
-
-.lb-row[data-state='not_submitted'] .en__model {
-  color: var(--ink-2);
-}
-
-.lb-board__foot {
-  margin: 0;
-  padding: var(--sp-3) var(--sp-4) var(--sp-4);
-  border-top: var(--hairline) solid var(--rule);
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  text-wrap: pretty;
-}
-
-/* ---------- An entry ---------- */
-
-.le-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas:
-    'back back'
-    'id id'
-    'tabs tabs';
-  gap: var(--sp-2) var(--sp-4);
-  margin-bottom: var(--sp-5);
-}
-
-.le-head__back {
-  grid-area: back;
-  justify-self: start;
-  margin-left: calc(-1 * var(--sp-3));
-}
-
-.le-head__id {
-  grid-area: id;
-  display: grid;
-  gap: var(--sp-1);
-}
-
-.le-head__title {
-  margin: 0;
-  font-size: var(--fs-heading);
-  line-height: var(--lh-heading);
-  font-weight: var(--fw-semibold);
-}
-
-.le-head__entry {
-  gap: var(--sp-2);
-  font-size: var(--fs-heading);
-}
-
-.le-head__entry .en__mark {
-  width: 20px;
-  height: 20px;
-}
-
-.le-head__entry .en__model {
-  color: var(--ink);
-  font-weight: var(--fw-semibold);
-}
-
-.le-head__entry .en__harness {
-  font-size: var(--fs-title);
-  font-weight: var(--fw-regular);
-}
-
-.le-head__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-4);
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.le-head__unsub {
-  color: var(--ink);
-  font-weight: var(--fw-medium);
-}
-
-.le-head__tabs {
-  grid-area: tabs;
-  margin-top: var(--sp-2);
-}
-
-.le-head__n {
-  margin-left: var(--sp-1);
-  color: var(--ink-3);
-}
-
-.le-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 22rem);
-  gap: var(--sp-6) var(--sp-8);
-  align-items: start;
-}
-
-/*
- * One column that may shrink below its content: a chart sized to its plot's measured width must not
- * hold the column at the width it measured, or a frame made narrower scrolls sideways.
- */
-.le-main,
-.le-side,
-.le-wide {
-  display: grid;
+.fs.fs--lab[data-layout='stack'] {
+  grid-template-rows: minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
+}
+
+.fs.fs--lab[data-layout='stack'] .fs-race {
+  border-right: 0;
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.fs.fs--lab[data-layout='stack'] .db-rows {
+  flex: none;
+  max-height: none;
+}
+
+.fs.fs--lab[data-layout='stack'] .db-li {
+  flex: none;
+  height: var(--h-board-row);
+  max-height: none;
+}
+
+/* The figures read across a wide board: the name column gives up what it does not need. */
+.fs.fs--lab[data-layout='stack'] .db-head,
+.fs.fs--lab[data-layout='stack'] .db-row {
+  padding: 0 var(--sp-6);
+}
+
+.fs--lab .db-row .en__model {
+  font-size: var(--fs-title);
+}
+
+/* A long name takes two lines rather than lose its end; a row is tall enough for two. */
+.fs--lab .db-cell[data-col='entry'] .en,
+.fs--lab .db-cell[data-col='entry'] .fs-ref {
+  white-space: normal;
+}
+
+.fs--lab .db-cell[data-col='entry'] .en__model,
+.fs--lab .db-cell[data-col='entry'] .fs-ref {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.fs--lab .fs-fig {
+  font-size: var(--fs-title);
+  font-weight: var(--fw-medium);
+}
+
+/* The reference row reads as one: its ring for a rank, dashed rules above and below, in the grey. */
+.fs-pos--ref {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.fs--lab .db-row[data-kind='reference'] {
+  border-bottom-style: dashed;
+  border-bottom-color: var(--control);
+}
+
+.fs--lab .db-li:has(+ .db-li > .db-row[data-kind='reference']) > .db-row {
+  border-bottom-style: dashed;
+  border-bottom-color: var(--control);
+}
+
+.fs--lab .db-row[data-kind='reference'] .fs-fig {
+  color: var(--ink-2);
+}
+
+/* ---------- A dashboard ---------- */
+
+.le-dash .ds-body {
+  max-width: 1520px;
+  padding: var(--sp-4) var(--sp-6) var(--sp-8);
+}
+
+.le {
+  display: grid;
   gap: var(--sp-4);
   min-width: 0;
 }
 
-.le-wide {
-  grid-column: 1 / -1;
-  padding-top: var(--sp-4);
-  border-top: var(--hairline) solid var(--rule);
-}
-
-/* After the result and the tracks, the training: set off by a rule, as the tracks are. */
-.le-main,
-.le-side {
-  padding-top: var(--sp-4);
-  border-top: var(--hairline) solid var(--rule);
-}
-
-/* The reference row's dashboard has no jobs: its network card follows, at a card's measure. */
-.le-side--wide {
-  grid-column: 1 / -1;
-  max-width: 44rem;
-}
-
-/* ---------- The result, first ---------- */
-
-.le-result {
-  grid-column: 1 / -1;
+.le-top {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--sp-4) var(--sp-8);
-  padding: var(--sp-4) var(--sp-5);
+  gap: var(--sp-4);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.le-lead {
+  min-width: 0;
+}
+
+.le-n {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The KPI tiles of a dashboard: a row of five on a 736 stage, figures tight. */
+.le-dash .dk-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+  gap: var(--sp-2);
+}
+
+.le-dash .dk-tile {
+  gap: var(--sp-1);
+  min-height: 0;
+  padding: var(--sp-3);
+}
+
+.le-dash .dk-sub {
+  white-space: nowrap;
+}
+
+.le-dash .dk-foot .dk-spark {
+  flex: 0 1 auto;
+  width: 72px;
+  min-width: 0;
+}
+
+/* ---------- The racing panel ---------- */
+
+/*
+ * The stage at 16:9 of what the instinct leaves, and never taller than the frame leaves above the
+ * KPI tiles: the race and the tiles are the first screen.
+ */
+.lp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(168px, 24cqw, 300px);
+  min-width: 0;
+  overflow: hidden;
+  background: var(--ground);
   border: var(--hairline) solid var(--edge);
   border-radius: var(--r-3);
-  background: var(--panel);
 }
 
-.le-result--closed {
-  grid-template-columns: auto minmax(0, 1fr);
+.lp--hero {
+  height: max(
+    200px,
+    min(
+      calc((100cqw - clamp(168px, 24cqw, 300px)) * 0.5625),
+      calc(100dvh - var(--h-dash-back) - 144px)
+    )
+  );
 }
 
-.le-result__rank {
-  display: grid;
-  min-width: 8.5rem;
-  padding-right: var(--sp-6);
+.lp--full {
+  height: max(240px, calc(100dvh - var(--h-dash-back) - var(--sp-4) * 2));
+}
+
+.lp-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--sunk);
   border-right: var(--hairline) solid var(--rule);
 }
 
-.le-result__k {
-  margin: 0;
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  font-weight: var(--fw-medium);
+.lp-stage > .stage,
+.lp-stage > .lp-wait,
+.lp-stage > .state {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
 }
 
-.le-result__big {
-  color: var(--ink);
-  font-size: var(--fs-display);
-  line-height: var(--lh-display);
-  font-weight: var(--fw-strong);
-  font-stretch: var(--wdth-condensed);
-  white-space: nowrap;
-}
-
-.le-result--closed .le-result__big {
-  font-size: var(--fs-heading);
-  line-height: var(--lh-heading);
-}
-
-.le-result__of {
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.le-result__figs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--sp-3) var(--sp-5);
-  margin: 0;
-}
-
-.le-fig dt {
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  font-weight: var(--fw-medium);
-}
-
-.le-fig dd {
-  display: grid;
-  margin: 0;
-}
-
-.le-fig__v {
-  color: var(--ink);
-  font-size: var(--fs-figure);
-  line-height: var(--lh-figure);
-  font-weight: var(--fw-medium);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.le-fig__n {
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.le-result__watch {
-  display: grid;
-  justify-items: start;
-  gap: var(--sp-2);
-  max-width: 17rem;
-}
-
-.le-result__race {
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  text-wrap: pretty;
-}
-
-.le-result__closed {
-  max-width: var(--measure-text);
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--fs-prose);
-  line-height: var(--lh-prose);
-  text-wrap: pretty;
-}
-
-.le-sec__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-1) var(--sp-3);
-}
-
-.le-sec__title {
-  margin: 0;
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-  font-weight: var(--fw-semibold);
-}
-
-.le-sec__fact {
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.le-sub {
-  margin: var(--sp-2) 0 0;
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semibold);
-}
-
-.le-empty,
-.le-card__none {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  text-wrap: pretty;
-}
-
-.le-jobs {
-  display: grid;
-  gap: var(--sp-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.le-job {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4);
-  border: var(--hairline) solid var(--edge);
-  border-radius: var(--r-3);
-  background: var(--panel);
-}
-
-.le-job[data-submitted='true'] {
-  border-color: var(--control);
-}
-
-.le-job__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-1) var(--sp-3);
-}
-
-.le-job__n {
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-  font-weight: var(--fw-semibold);
-}
-
-.le-job__state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-}
-
-.le-job__state[data-state='failed'] {
-  color: var(--danger);
-}
-
-.le-job__state[data-state='stopped'] {
-  color: var(--caution);
-}
-
-.le-job__sub {
-  padding: 0 var(--sp-1);
-  border-radius: var(--r-1);
-  background: var(--ink);
-  color: var(--sunk);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  font-weight: var(--fw-semibold);
-}
-
-.le-job__laps {
-  margin-left: auto;
-  color: var(--ink);
-  font-size: var(--fs-small);
-}
-
-.le-job__time {
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-}
-
-.le-note {
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.le-job__error {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.le-job__code {
-  color: var(--danger);
-  font-weight: var(--fw-semibold);
-}
-
-.le-job[data-state='stopped'] .le-job__code {
-  color: var(--caution);
-}
-
-.le-config {
-  display: grid;
-  gap: 2px;
-  margin: 0;
-}
-
-/* A job's configuration, folded to its network's line until opened. */
-.le-cfg__lead {
-  margin-left: var(--sp-2);
-  color: var(--ink-3);
-}
-
-.le-config__row {
-  display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1fr);
-  gap: var(--sp-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.le-config dt {
-  color: var(--ink-3);
-}
-
-.le-config dd {
-  margin: 0;
-  color: var(--ink);
-  text-wrap: pretty;
-}
-
-.le-iters summary {
-  cursor: pointer;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.le-iters summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.le-iters[open] summary {
-  margin-bottom: var(--sp-2);
-}
-
-.le-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.le-table th,
-.le-table td {
-  padding: var(--sp-1) var(--sp-2);
-  border-bottom: var(--hairline) solid var(--rule);
-  text-align: left;
-  font-weight: var(--fw-regular);
-  white-space: nowrap;
-}
-
-.le-table thead th {
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  font-weight: var(--fw-medium);
-  vertical-align: bottom;
-}
-
-.le-table .num-col,
-.le-table td.num {
-  text-align: right;
-}
-
-.le-table tbody th {
-  color: var(--ink);
-  font-weight: var(--fw-medium);
-}
-
-.le-table__set {
-  margin-left: var(--sp-2);
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-regular);
-}
-
-.le-table tr[data-set='public'] td {
-  color: var(--ink-2);
-}
-
-/* A median's count, beside it. */
-.le-table__n {
-  margin-left: var(--sp-2);
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-}
-
-.le-table-wrap {
-  /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
-  position: relative;
-  min-width: 0;
-  overflow-x: auto;
-}
-
-.le-table--tracks {
-  width: auto;
-  min-width: 100%;
-}
-
-.le-table__group th {
-  padding-top: 0;
-  color: var(--ink-2);
-  text-align: left;
-}
-
-.le-table__group td {
-  border-bottom: 0;
-}
-
-/* Each group of columns starts a little apart from the last. */
-.le-table--tracks .le-g {
-  padding-left: var(--sp-5);
-}
-
-.le-card {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-4);
-  border: var(--hairline) solid var(--edge);
-  border-radius: var(--r-3);
-  background: var(--panel);
-}
-
-.le-card__title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin: 0;
-  font-size: var(--fs-title);
-  line-height: var(--lh-title);
-  font-weight: var(--fw-semibold);
-}
-
-.le-card__count {
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-regular);
-}
-
-.le-card__fact {
-  margin: 0;
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  text-wrap: pretty;
-}
-
-.le-budget__fig {
-  margin: 0;
-}
-
-.le-budget__used {
-  font-size: var(--fs-figure);
-  line-height: var(--lh-figure);
-  font-weight: var(--fw-medium);
-}
-
-.le-budget__of {
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-}
-
-.le-budget__bar {
-  display: flex;
-  gap: 2px;
-  height: 6px;
-  border-radius: var(--r-1);
+.lp-wait {
   background: var(--sunk);
+}
+
+.lp-corner {
+  position: absolute;
+  top: var(--sp-3);
+  right: var(--sp-3);
+  z-index: var(--z-stage-overlay);
+}
+
+.lp-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-4);
   overflow: hidden;
 }
 
-.le-budget__seg {
-  background: var(--ink-2);
+/* Beside the stage the column is the stage's height, so what it shows can ask how tall it is. */
+@media (min-aspect-ratio: 1/1) {
+  .lp > .lp-side {
+    container: side / size;
+  }
 }
 
-.le-netd {
+/* The pedals' trace only where the column has room for it under the outputs. */
+@container side (max-height: 500px) {
+  .lp-side .li-trace {
+    display: none;
+  }
+}
+
+/* The race's own column holds its result too. */
+@container side (max-height: 640px) {
+  .lp--full .lp-side .li-trace {
+    display: none;
+  }
+}
+
+.le-head {
   display: grid;
-  gap: var(--sp-3);
-}
-
-.le-netd__inputs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px var(--sp-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.le-netd__inputs li {
-  display: flex;
-  align-items: center;
   gap: var(--sp-2);
-  color: var(--ink);
-}
-
-.le-netd__inputs li::before {
-  content: '';
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-1);
-  background: var(--ink-2);
-}
-
-.le-netd__inputs li[data-on='false'] {
-  color: var(--ink-3);
-  text-decoration: line-through;
-  text-decoration-color: var(--ink-3);
-}
-
-.le-netd__inputs li[data-on='false']::before {
-  border: var(--hairline) solid var(--control);
-  background: transparent;
-}
-
-.le-netd__always {
-  grid-column: 1 / -1;
-  color: var(--ink-3) !important;
-}
-
-/* How many inputs a group it reads gives the network. */
-.le-netd__u {
-  margin-left: auto;
-  color: var(--ink-3);
-}
-
-.le-netd__layers {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.le-netd__layer {
-  display: grid;
-  flex: 1 1 0;
-  justify-items: center;
-  align-content: center;
   min-width: 0;
-  min-height: 64px;
-  padding: var(--sp-2) var(--sp-1);
-  border: var(--hairline) solid var(--control);
-  border-radius: var(--r-2);
-  background: var(--sunk);
 }
 
-.le-netd__layer--in {
-  border-style: dashed;
-  background: transparent;
+.le-id {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
 }
 
-.le-netd__layer--out {
-  flex-grow: 1.4;
-}
-
-.le-netd__w {
+.le-id__entry {
   font-size: var(--fs-title);
-  font-weight: var(--fw-strong);
-  font-stretch: var(--wdth-condensed);
+  line-height: var(--lh-title);
 }
 
-.le-netd__k {
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  text-align: center;
-}
-
-.le-prac {
-  display: grid;
+.le-id__ref {
+  display: inline-flex;
+  align-items: center;
   gap: var(--sp-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-medium);
 }
 
-.le-prac__row {
-  display: grid;
-  gap: 2px;
+.le-rank {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+  color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
 }
 
-.le-prac__what {
-  color: var(--ink-2);
-}
-
-.le-prac__fig {
+.le-rank__v {
   color: var(--ink);
-  text-align: left;
+  font-size: var(--fs-kpi);
+  line-height: var(--lh-kpi);
+  font-weight: var(--fw-semibold);
+  font-stretch: var(--wdth-condensed);
+  letter-spacing: var(--track-figure);
+  white-space: nowrap;
 }
 
-.le-prac__vs {
-  color: var(--ink-3);
-}
-
-.le-prac__inc {
-  color: var(--caution);
-  font-size: var(--fs-micro);
-}
-
-.le-tracks__lede {
-  max-width: var(--measure-text);
-  margin: 0;
+.le-rank__v--none {
   color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  text-wrap: pretty;
-}
-
-/* Race and solo side by side, each on its own axis. */
-.le-gaps {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-4) var(--sp-8);
-  align-items: start;
-}
-
-.le-races {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
-  gap: var(--sp-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
 }
 
 .le-race {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas:
-    'icon what go'
-    'icon fig go';
-  align-items: center;
-  gap: 0 var(--sp-3);
-  min-height: var(--h-row);
-  padding: var(--sp-2) var(--sp-3);
-  border: var(--hairline) solid var(--edge);
-  border-radius: var(--r-3);
-  background: var(--panel);
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.le-race,
+.le-race__d {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.le-facts {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+}
+
+.le-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-width: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.le-facts dt {
+  color: var(--ink-2);
+}
+
+.le-facts dd {
+  display: grid;
+  justify-items: end;
+  margin: 0;
   color: var(--ink);
-  text-decoration: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.le-facts__t {
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.le-facts__k {
+  display: block;
+  margin-bottom: var(--sp-1);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.le-result {
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+/* ---------- The instinct ---------- */
+
+.li {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.li--wait {
+  border-top-color: transparent;
+}
+
+.li-k {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+}
+
+.li-n {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The last hidden layer: a square per unit, lit by its activation; below zero in series 2. */
+.li-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 3px;
+}
+
+.li-cell {
+  aspect-ratio: 1;
+  border-radius: var(--r-1);
+  background: var(--ink);
+  opacity: 0.1;
+}
+
+.li-cell[data-sign='neg'] {
+  background: var(--series-2);
+}
+
+.li-none {
+  margin: 0;
+  color: var(--ink-2);
   font-size: var(--fs-small);
 }
 
-.le-race:hover {
+.li-outs {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.li-out {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'k v'
+    'bar bar';
+  align-items: baseline;
+  gap: 2px var(--sp-2);
+}
+
+.li-out dt {
+  grid-area: k;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.li-out dd {
+  margin: 0;
+}
+
+.li-out__v {
+  grid-area: v;
+  color: var(--ink);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.li-out__track {
+  position: relative;
+  grid-area: bar;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--r-1);
   background: var(--raised);
 }
 
-.le-race:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.li-out[data-out='steer'] .li-out__track::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  content: '';
+  background: var(--control);
 }
 
-.le-race__icon,
-.le-race__go {
-  color: var(--ink-3);
-}
-
-.le-race__icon {
-  grid-area: icon;
-}
-
-.le-race__go {
-  grid-area: go;
-}
-
-.le-race__what {
-  grid-area: what;
-  color: var(--ink);
-  font-weight: var(--fw-medium);
-}
-
-.le-race__fig {
-  grid-area: fig;
-  color: var(--ink-2);
-  text-align: left;
-}
-
-/* ---------- Charts ---------- */
-
-.lab-chart {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-2);
-  min-width: 0;
-  margin: 0;
-}
-
-.lab-chart__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-1) var(--sp-3);
-}
-
-.lab-chart__title {
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semibold);
-}
-
-.lab-chart__fact {
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-}
-
-.lab-chart__plot svg {
-  display: block;
-  overflow: visible;
-}
-
-.lab-chart__empty {
-  margin: 0;
-  padding: var(--sp-4) 0;
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-}
-
-.lab-chart__tick {
-  fill: var(--ink-3);
-  font-size: var(--fs-micro);
-  font-variant-numeric: tabular-nums;
-}
-
-.lab-loss polyline {
-  fill: none;
-  stroke: var(--ink-3);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-
-.lab-loss--lead polyline {
-  stroke: var(--ink);
-  stroke-width: 2;
-}
-
-.lab-loss__end {
-  fill: var(--ink-3);
-}
-
-.lab-loss--lead .lab-loss__end {
-  fill: var(--ink);
-}
-
-.lab-loss__x {
-  stroke: var(--danger);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-}
-
-.lab-loss--ended polyline {
-  stroke-dasharray: 3 3;
-}
-
-.lab-loss__label {
-  fill: var(--ink-2);
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-}
-
-.lab-loss--lead .lab-loss__label {
-  fill: var(--ink);
-}
-
-.lab-loss__state {
-  fill: var(--ink-3);
-  font-weight: var(--fw-regular);
-  font-variant-numeric: tabular-nums;
-}
-
-.lab-gap__name {
-  fill: var(--ink);
-  font-size: var(--fs-small);
-}
-
-.lab-gap__set {
-  fill: var(--ink-3);
-  font-size: var(--fs-micro);
-}
-
-.lab-gap__own {
-  fill: var(--ink);
-}
-
-.lab-gap__ref {
-  fill: var(--ground);
-  stroke: var(--ink-2);
-  stroke-width: 1.5;
-}
-
-.lab-gap__val {
-  fill: var(--ink-2);
-  font-size: var(--fs-micro);
-  font-variant-numeric: tabular-nums;
-}
-
-.lab-gap__none {
-  fill: var(--ink-3);
-  font-size: var(--fs-micro);
-}
-
-.lab-dot {
-  display: inline-block;
-  box-sizing: border-box;
-  width: 9px;
-  height: 9px;
-  margin-left: var(--sp-1);
-  border-radius: var(--r-round);
-  vertical-align: 0;
-}
-
-.lab-dot--own {
+.li-out__bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
   background: var(--ink);
 }
 
-.lab-dot--ref {
-  border: 1.5px solid var(--ink-2);
+/* Each pedal keyed by the colour its bar and its trace are drawn in. */
+.li-out[data-out='throttle'] dt::before,
+.li-out[data-out='brake'] dt::before {
+  display: inline-block;
+  width: 8px;
+  height: 2px;
+  margin-right: 6px;
+  vertical-align: middle;
+  content: '';
+  background: var(--ink);
 }
 
-/* ---------- Steps ---------- */
-
-.ls-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(280px, 20rem);
-  gap: var(--sp-6) var(--sp-8);
-  align-items: start;
+.li-out[data-out='brake'] dt::before,
+.li-out[data-out='brake'] .li-out__bar {
+  background: var(--series-2);
 }
 
-.ls-side {
-  position: sticky;
-  top: 0;
-  display: grid;
-  gap: var(--sp-4);
+.li-trace {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-height: 0;
+  overflow: hidden;
 }
 
-.ls-jobs {
+.li-trace__k {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.li-trace__t {
+  font-variant-numeric: tabular-nums;
+}
+
+.li-trace__plot {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  max-height: 180px;
+}
+
+.li-trace__base {
+  stroke: var(--rule);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.li-trace__line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.li-trace__line--brake {
+  stroke: var(--series-2);
+}
+
+.li-ghost {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: auto;
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.li-ghost__who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ink-2);
+}
+
+/* The ghost's swatch: the outline it is drawn in on the stage. */
+.li-ghost__swatch {
+  width: 10px;
+  height: 10px;
+  border: 1px dashed var(--ink);
+  border-radius: var(--r-1);
+}
+
+.li-ghost__v {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- A lab that never submitted ---------- */
+
+.le-closed {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(168px, 24cqw, 300px);
+  min-height: 260px;
+  overflow: hidden;
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+}
+
+.le-closed__stage {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding: var(--sp-4);
+  border-right: var(--hairline) solid var(--rule);
+}
+
+.le-closed__side .le-facts {
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.le-lead--none {
+  padding: var(--sp-4);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+}
+
+/* ---------- The charts ---------- */
+
+/*
+ * A chart's table view is visually hidden, but a table keeps its width: held in its frame and
+ * clipped there, so it never widens the view on a narrow frame. Tooltips stay inside their plot.
+ */
+.le .dc-frame {
+  position: relative;
+  overflow-x: clip;
+}
+
+.lc-gap__plot {
+  position: relative;
+}
+
+.lc-gap__row {
+  cursor: default;
+  outline: none;
+}
+
+.lc-gap__row.is-link {
+  cursor: pointer;
+}
+
+.lc-gap__row > .dc-hit {
+  fill: transparent;
+  transition: fill var(--dur-1) var(--ease);
+}
+
+.lc-gap__row.is-hover > .dc-hit {
+  fill: var(--raised);
+}
+
+.lc-gap__row:focus-visible > .dc-hit {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+
+.lc-gap__set {
+  fill: var(--ink-2);
+}
+
+.lc-gap__own {
+  fill: var(--c);
+  stroke: var(--ground);
+  stroke-width: 2px;
+}
+
+.lc-gap__ref {
+  fill: var(--ground);
+  stroke: var(--series-1);
+  stroke-width: 1.5px;
+}
+
+.lc-gap__none {
+  fill: var(--ink-2);
+  font-size: var(--fs-micro);
+}
+
+.lc-net__body {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.lc-net__groups {
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-1);
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
 }
 
-.ls-jobs li {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-3);
-}
-
-.ls-jobs [data-state='failed'] {
-  color: var(--danger);
-}
-
-.ls-jobs [data-state='stopped'] {
-  color: var(--caution);
-}
-
-.ls-jobs__meta {
-  color: var(--ink-3);
-}
-
-.ls-list {
-  margin: 0;
-  padding: 0;
-}
-
-.ls-wrap .ag-step__main {
-  color: inherit;
-  text-decoration: none;
-}
-
-/* ---------- A scored race ---------- */
-
-.lab-main[data-view='race'] {
-  padding-block: var(--sp-4);
-}
-
-.lr {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-4);
-}
-
-.lr-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1) var(--sp-4);
-}
-
-.lr-head__back {
-  margin-left: calc(-1 * var(--sp-3));
-}
-
-.lr-head__title {
-  margin: 0;
-  font-size: var(--fs-heading);
-  line-height: var(--lh-heading);
-  font-weight: var(--fw-semibold);
-}
-
-.lr-head__facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1) var(--sp-4);
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.lr-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 24rem);
-  gap: var(--sp-5);
-  align-items: start;
-}
-
-/*
- * The stage at 16:9, as wide as the column allows and no taller than the frame leaves below its
- * top (--stage-top, showcase/fit.ts), less the note under it.
- */
-.lr-stage {
-  display: grid;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-
-.lr-stage > .stage,
-.lr-stage > .dv-wait {
-  width: min(100%, calc((100dvh - var(--stage-top, 0px) - 64px) * 16 / 9));
-  aspect-ratio: 16 / 9;
-}
-
-/* The final result, named so: the tower beside it is the running order. */
-.lr-head__final {
+.lc-net__groups li {
   display: inline-flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  color: var(--ink);
-}
-
-.lr-head__k {
-  color: var(--ink-3);
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--sp-2);
+  color: var(--ink-2);
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
-  font-weight: var(--fw-medium);
-}
-
-.lr-ghost {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  max-width: var(--measure-text);
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.lr-ghost__text {
-  margin: 0;
-}
-
-/* Where the ghost is now, from the two cars' recorded progress. */
-.lr-ghost__live {
-  margin-right: var(--sp-2);
-  color: var(--ink);
-  font-weight: var(--fw-medium);
-  font-variant-numeric: tabular-nums;
-}
-
-.lr-ghost__live:empty {
-  display: none;
-}
-
-.lr-ghost__swatch {
-  flex: none;
-  width: 14px;
-  height: 8px;
-  border: var(--hairline) dashed var(--ink-2);
+  border: var(--hairline) solid var(--rule);
   border-radius: var(--r-1);
 }
 
-.dv-held {
+.lc-net__groups li::before {
+  width: 6px;
+  height: 6px;
+  content: '';
+  border: 1px solid var(--control);
+  border-radius: var(--r-1);
+}
+
+.lc-net__groups li[data-on='true'] {
+  color: var(--ink);
+  border-color: var(--edge);
+}
+
+.lc-net__groups li[data-on='true']::before {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.lc-job {
+  display: grid;
+  gap: var(--sp-2);
+  padding-top: var(--sp-2);
+}
+
+.lc-job__error {
   margin: 0;
-  color: var(--ink-3);
+  color: var(--danger);
+}
+
+.lc-job__note {
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+.lc-cfg {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+}
+
+.lc-cfg__row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: var(--sp-2);
+}
+
+.lc-cfg dt {
+  color: var(--ink-2);
+}
+
+.lc-cfg dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- The session's timeline ---------- */
+
+.lss {
+  position: relative;
+  min-width: 0;
+}
+
+.lss g[tabindex] {
+  outline: none;
+}
+
+.lss-burn__line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+}
+
+.lss-burn > .dc-hit,
+.lss-job > .dc-hit,
+.lss-prac > .dc-hit,
+.lss-sub > .dc-hit {
+  fill: transparent;
+}
+
+.lss-job__bar {
+  fill: var(--series-1);
+  opacity: 0.7;
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+.lss-job--lead .lss-job__bar {
+  fill: var(--c);
+  opacity: 1;
+}
+
+.lss-job--ended .lss-job__bar {
+  fill: transparent;
+  stroke: var(--control);
+  stroke-dasharray: 3 2;
+  opacity: 1;
+}
+
+.lss-job.is-live .lss-job__bar,
+.lss-job.is-hover .lss-job__bar,
+.lss-job:focus-visible .lss-job__bar {
+  opacity: 1;
+}
+
+.lss-job:focus-visible .lss-job__bar {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+
+.lss-job__x {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 1.5px;
+}
+
+.lss-prac__mark {
+  fill: var(--ink-2);
+}
+
+.lss-prac.is-hover .lss-prac__mark,
+.lss-prac:focus-visible .lss-prac__mark {
+  fill: var(--ink);
+}
+
+.lss-sub line {
+  stroke: var(--c);
+  stroke-width: 1px;
+  stroke-dasharray: 2 3;
+}
+
+.lss-sub__flag {
+  fill: var(--c);
+}
+
+.lss-head {
+  stroke: var(--ink);
+  stroke-width: 1.5px;
+}
+
+/* ---------- The steps, in the popup player ---------- */
+
+.lsp-stage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--sp-4);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--sp-4);
+  overflow: hidden;
+  background: var(--ground);
+}
+
+.lsp-card {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-3);
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--sp-4);
+  overflow-y: auto;
+  border-top: var(--hairline) solid var(--rule);
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.lsp-card--none {
+  border-top-color: transparent;
+}
+
+.lsp-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2) var(--sp-3);
+  min-width: 0;
+}
+
+.lsp-card__n {
+  color: var(--ink-2);
   font-size: var(--fs-small);
-  line-height: var(--lh-small);
+  font-variant-numeric: tabular-nums;
 }
 
-/* ---------- Narrow frames ---------- */
+.lsp-card__kind {
+  color: var(--ink);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
 
-@media (max-width: 1100px) {
-  .lb-head,
-  .lb-body {
-    grid-template-columns: minmax(0, 1fr);
+.lsp-card__ok {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.lsp-card__ok[data-ok='false'] {
+  color: var(--danger);
+}
+
+.lsp-card__t {
+  display: inline-flex;
+  gap: var(--sp-2);
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.lsp-card__result {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.lsp-card__refusal {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+}
+
+.lsp-card__code {
+  color: var(--danger);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+
+.lsp-card__text {
+  max-width: var(--measure-text);
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lsp-card__text[data-kind='reasoning'] {
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+.lsp-card__json {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.lsp-json {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.lsp-json__k {
+  display: flex;
+  gap: var(--sp-2);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.lsp-json__b {
+  font-variant-numeric: tabular-nums;
+}
+
+.lsp-json pre {
+  max-height: none;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  overflow: auto;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  background: var(--panel);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+/* On a landscape stage of the inline embed's size the steps stay beside the timeline. */
+@media (min-width: 600px) and (max-width: 899px) and (min-aspect-ratio: 1/1) {
+  [data-testid='lab-steps-player'] .dp-body {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 264px;
   }
 
-  .le-grid,
-  .le-gaps,
-  .lr-grid,
-  .ls-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .le-result {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .le-result__watch {
-    grid-column: 1 / -1;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    max-width: none;
+  [data-testid='lab-steps-player'] .dp-side {
+    border-top: 0;
+    border-left: var(--hairline) solid var(--rule);
   }
 }
 
-@media (max-width: 760px) {
-  .lab-main {
-    padding: var(--sp-4) var(--sp-4) var(--sp-6);
-  }
+[data-testid='lab-steps-player'] .da-text {
+  color: var(--ink-2);
+}
 
-  .lab-mast__name {
+[data-testid='lab-steps-player'] .da-item.is-current .da-text {
+  color: var(--ink);
+}
+
+/* ---------- The race, full size ---------- */
+
+.le-dash--race .ds-body {
+  max-width: none;
+  padding: var(--sp-4);
+}
+
+/* The race's own view: its column scrolls rather than lose the instinct on a short stage. */
+.lp--full .lp-side {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+@media (max-height: 560px) {
+  .lp--full .le-race {
     display: none;
   }
 
-  .le-result,
-  .le-result--closed {
-    grid-template-columns: minmax(0, 1fr);
+  .lp--full .li-trace {
+    display: none;
+  }
+}
+
+.lr {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* ---------- Narrow, portrait and the phone stage ---------- */
+
+@media (max-width: 759px) {
+  .le-dash .ds-body {
+    padding: var(--sp-3) var(--sp-4) var(--sp-6);
   }
 
-  .le-result__rank {
-    padding: 0 0 var(--sp-3);
-    border-right: 0;
-    border-bottom: var(--hairline) solid var(--rule);
+  .lp-side {
+    gap: var(--sp-3);
+    padding: var(--sp-3);
   }
 
-  .le-result__figs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .le-result__watch {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .lb-head__title {
+  .le-rank__v {
     font-size: var(--fs-heading);
     line-height: var(--lh-heading);
   }
 }
 
+/* Portrait: the stage above at 16:10, the instinct under it in a row. */
+@media (max-aspect-ratio: 1/1) {
+  .lp,
+  .le-closed {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .lp-stage {
+    aspect-ratio: 16 / 10;
+    border-right: 0;
+    border-bottom: var(--hairline) solid var(--rule);
+  }
+
+  .lp--full .lp-stage {
+    aspect-ratio: 16 / 10;
+  }
+
+  .le-closed__stage {
+    border-right: 0;
+    border-bottom: var(--hairline) solid var(--rule);
+  }
+
+  .lp-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  }
+
+  .li {
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
 /*
- * The board's table, on the board's width. Every column needs about 790px; without the network,
- * the excursions and the harness, about 590px; below that the solo gap goes and the cells close up,
- * and on a phone the names and the headings wrap. Each step keeps some room for longer names.
+ * A short landscape stage (the inline embed, 736x460): the panel's column keeps who it is, the
+ * grid and the three outputs; the race's name and the trace give up their room.
  */
-@container lb-board (max-width: 819.98px) {
-  .lb-table .lb-c-net,
-  .lb-table .lb-c-exc {
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+  .lp--hero .le-race,
+  .lp--hero .li-k,
+  .lp--hero .li-trace {
     display: none;
   }
 
-  .lb-row .en__harness {
+  .lp--hero .li-ghost {
+    padding-top: var(--sp-2);
+  }
+
+  .lp--hero .le-head {
+    gap: 0;
+  }
+
+  .lp--hero .li {
+    gap: var(--sp-2);
+  }
+
+  .lp--hero .li-outs {
+    gap: var(--sp-1);
+  }
+}
+
+/* The phone stage (327x204): the race and its instinct are the whole frame under the bar. */
+@media (max-height: 360px) and (min-aspect-ratio: 1/1) {
+  .fs.fs--lab[data-layout='split'] .db {
+    --h-board-row: 44px;
+  }
+
+  .fs--lab .db-row .en__model,
+  .fs--lab .fs-fig {
+    font-size: var(--fs-micro);
+  }
+
+  .le-dash .ds-bar {
+    height: 36px;
+    padding: 0 var(--sp-2);
+  }
+
+  .le-dash .ds-body {
+    padding: var(--sp-2);
+  }
+
+  .lp {
+    grid-template-columns: minmax(0, 1fr) 116px;
+  }
+
+  .lp--hero,
+  .lp--full {
+    height: max(120px, calc(100dvh - 36px - var(--sp-2) * 2));
+  }
+
+  .lp-side {
+    gap: var(--sp-2);
+    padding: var(--sp-2);
+  }
+
+  /* A lab that never submitted keeps the words that say so. */
+  .le-rank:not(:has(.le-rank__v--none)),
+  .le-race,
+  .li-k,
+  .li-ghost,
+  .le-result {
     display: none;
   }
-}
 
-@container lb-board (max-width: 619.98px) {
-  .lb-table .lb-c-solo {
+  .le-rank__v--none {
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+
+  .le-id__entry,
+  .le-id__ref {
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+
+  .li {
+    gap: var(--sp-2);
+    padding-top: var(--sp-2);
+  }
+
+  .li-grid {
+    gap: 2px;
+  }
+
+  .li-outs {
+    gap: var(--sp-1);
+  }
+
+  .li-out__v {
+    font-size: var(--fs-micro);
+    line-height: var(--lh-micro);
+  }
+
+  .lp-corner {
+    top: var(--sp-2);
+    right: var(--sp-2);
+  }
+
+  .li-trace {
     display: none;
   }
 
-  .lb-table thead th,
-  .lb-row > td,
-  .lb-row > th {
-    padding-inline: var(--sp-2);
+  /* The steps' popup is its list: the timeline and the step in full need a larger stage. */
+  [data-testid='lab-steps-player'] .dp-body {
+    grid-template-rows: minmax(0, 1fr);
   }
 
-  .lb-c-pos {
-    width: 28px;
-    padding-left: var(--sp-3) !important;
+  [data-testid='lab-steps-player'] .dp-stage {
+    display: none;
   }
 
-  .lb-c-go {
-    width: 24px;
+  [data-testid='lab-steps-player'] .dp-side {
+    border-top: 0;
   }
 
-  .lb-c-entry {
-    min-width: 0;
-  }
-}
-
-@container lb-board (max-width: 479.98px) {
-  .lb-table thead th,
-  .lb-row .en,
-  .lb-ref__name,
-  .lb-tied {
-    white-space: normal;
+  .lsp-stage {
+    padding: var(--sp-2);
   }
 
-  /* A figure stays whole; its count's note may wrap under it. */
-  .lb-row > td.lb-c-fig {
-    white-space: nowrap;
-  }
-
-  .lb-row .lb-n {
-    white-space: normal;
-  }
-
-  .lb-ref {
-    flex-wrap: wrap;
-    row-gap: var(--sp-1);
-  }
-
-  .lb-c-go {
-    width: 16px;
-    padding-left: 0 !important;
+  .lsp-card {
+    padding-top: 0;
+    border-top: 0;
   }
 }
 
-@media (max-width: 560px) {
-  .lr-stage > .stage,
-  .lr-stage > .dv-wait {
-    width: 100%;
-  }
-
-  .le-table {
-    /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
-    position: relative;
-    display: block;
-    overflow-x: auto;
+@media (prefers-reduced-motion: reduce) {
+  .lc-gap__row > .dc-hit,
+  .lss-job__bar {
+    transition: none;
   }
 }

@@ -22,6 +22,8 @@ export interface ActivityItem {
   tone?: 'danger' | 'muted';
   /** Shown under the line while the item is current. */
   detail?: ReactNode;
+  /** Data attributes the item carries for tests and the page (`{ 'data-step': '3' }`). */
+  attrs?: Readonly<Record<string, string | undefined>>;
 }
 
 export function ActivityList({
@@ -93,6 +95,7 @@ export function ActivityList({
             data-testid="activity-item"
             data-current={on ? 'true' : undefined}
             aria-current={on ? 'step' : undefined}
+            {...it.attrs}
           >
             {onPick ? (
               <button type="button" className="da-line" onClick={() => onPick(it.id)}>
