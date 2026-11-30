@@ -579,3 +579,94 @@ fn a_network_of_another_shape_drives_a_race_and_the_committed_one_as_data_is_no_
     );
     let _ = Command::Balanced;
 }
+
+/// The committed network's evaluation as it was before shapes existed (fixed arrays), for a
+/// comparison with the general one: the same bits, and how long each takes.
+fn forward_fixed(net: &Net, x: &[f64; INPUTS]) -> [f64; OUTPUTS] {
+    let l = net.layers();
+    let (w1, b1, w2, b2, w3, b3) = (&l[0].w, &l[0].b, &l[1].w, &l[1].b, &l[2].w, &l[2].b);
+    let mut h1 = [0.0; HIDDEN_1];
+    let mut h2 = [0.0; LAYER_SIZE];
+    let mut y = [0.0; OUTPUTS];
+    for j in 0..HIDDEN_1 {
+        let row = &w1[j * INPUTS..(j + 1) * INPUTS];
+        let mut z = b1[j];
+        for (w, xi) in row.iter().zip(x) {
+            z += w * xi;
+        }
+        h1[j] = softsign(z);
+    }
+    for j in 0..LAYER_SIZE {
+        let row = &w2[j * HIDDEN_1..(j + 1) * HIDDEN_1];
+        let mut z = b2[j];
+        for (w, h) in row.iter().zip(&h1) {
+            z += w * h;
+        }
+        h2[j] = softsign(z);
+    }
+    for j in 0..OUTPUTS {
+        let row = &w3[j * LAYER_SIZE..(j + 1) * LAYER_SIZE];
+        let mut z = b3[j];
+        for (w, h) in row.iter().zip(&h2) {
+            z += w * h;
+        }
+        y[j] = z;
+    }
+    y
+}
+
+#[test]
+fn every_evaluation_path_gives_the_old_bits_and_the_times_are_printed() {
+    let net = Net::compiled().unwrap();
+    let mut rng = crate::rng::Rng::new(5);
+    let inputs: Vec<[f64; INPUTS]> = (0..2000)
+        .map(|_| std::array::from_fn(|_| rng.range(-2.0, 2.0)))
+        .collect();
+    let mut act = Activations::for_net(&net);
+    let mut general = Activations::for_net(&net);
+    for x in &inputs {
+        net.forward(x, &mut act);
+        net.forward_general(x, &mut general);
+        let fixed = forward_fixed(&net, x);
+        assert!(
+            act.y
+                .iter()
+                .zip(&fixed)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
+        assert!(
+            general
+                .y
+                .iter()
+                .zip(&fixed)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+        );
+        assert_eq!(act, general);
+    }
+    // Timing, printed only (a busy machine makes any bound flaky).
+    let rounds = 50;
+    let n = (rounds * inputs.len()) as f64;
+    let mut sink = 0.0;
+    let mut time = |f: &mut dyn FnMut(&[f64; INPUTS]) -> f64| {
+        let t = std::time::Instant::now();
+        for _ in 0..rounds {
+            for x in &inputs {
+                sink += f(x);
+            }
+        }
+        1e6 * t.elapsed().as_secs_f64() / n
+    };
+    let fast = time(&mut |x| {
+        net.forward(x, &mut act);
+        act.y[0]
+    });
+    let gen_us = time(&mut |x| {
+        net.forward_general(x, &mut general);
+        general.y[0]
+    });
+    let old = time(&mut |x| forward_fixed(&net, x)[0]);
+    eprintln!(
+        "forward per evaluation: committed fast path {fast:.3} us, general {gen_us:.3} us, \
+         the code before shapes {old:.3} us ({sink:.1})"
+    );
+}

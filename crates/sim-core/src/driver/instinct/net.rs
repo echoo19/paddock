@@ -310,6 +310,8 @@ pub struct Net {
     shape: Shape,
     read: Vec<usize>,
     layers: Vec<Layer>,
+    /// The committed shape, evaluated by the fixed-size path.
+    committed: bool,
 }
 
 /// One evaluation's activations.
@@ -349,6 +351,7 @@ impl Net {
             fan_in = w;
         }
         Net {
+            committed: *shape == Shape::committed(),
             shape: shape.clone(),
             read,
             layers,
@@ -399,6 +402,60 @@ impl Net {
 
     /// Evaluates the network on this step's features `x`.
     pub fn forward(&self, x: &[f64; INPUTS], act: &mut Activations) {
+        if !(self.committed && self.forward_committed(x, act)) {
+            self.forward_general(x, act);
+        }
+    }
+
+    /// The committed shape's evaluation with every length known at compile time: the same
+    /// sums in the same order as [`Net::forward_general`], so the same bits. False (and nothing
+    /// written) if the layers or activations are not of that shape.
+    fn forward_committed(&self, x: &[f64; INPUTS], act: &mut Activations) -> bool {
+        let [l1, l2, l3] = self.layers.as_slice() else {
+            return false;
+        };
+        let [h1, h2] = act.hidden.as_mut_slice() else {
+            return false;
+        };
+        let (Ok(h1), Ok(h2)) = (
+            <&mut [f64; HIDDEN_1]>::try_from(h1.as_mut_slice()),
+            <&mut [f64; LAYER_SIZE]>::try_from(h2.as_mut_slice()),
+        ) else {
+            return false;
+        };
+        let (Some(w1), Some(w2), Some(w3)) = (
+            l1.w.as_chunks::<INPUTS>().0.get(..HIDDEN_1),
+            l2.w.as_chunks::<HIDDEN_1>().0.get(..LAYER_SIZE),
+            l3.w.as_chunks::<LAYER_SIZE>().0.get(..OUTPUTS),
+        ) else {
+            return false;
+        };
+        for ((h, row), b) in h1.iter_mut().zip(w1).zip(&l1.b) {
+            let mut z = *b;
+            for (w, xi) in row.iter().zip(x) {
+                z += w * xi;
+            }
+            *h = softsign(z);
+        }
+        for ((h, row), b) in h2.iter_mut().zip(w2).zip(&l2.b) {
+            let mut z = *b;
+            for (w, hi) in row.iter().zip(h1.iter()) {
+                z += w * hi;
+            }
+            *h = softsign(z);
+        }
+        for ((y, row), b) in act.y.iter_mut().zip(w3).zip(&l3.b) {
+            let mut z = *b;
+            for (w, hi) in row.iter().zip(h2.iter()) {
+                z += w * hi;
+            }
+            *y = z;
+        }
+        true
+    }
+
+    /// Evaluates a network of any shape.
+    pub(crate) fn forward_general(&self, x: &[f64; INPUTS], act: &mut Activations) {
         let Activations { input, hidden, y } = act;
         let all = self.read.len() == INPUTS;
         if !all {
