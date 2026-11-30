@@ -62,10 +62,7 @@ const rawIndex = data('lab-index.js').value;
 const index = narrowLabIndex(rawIndex);
 const file = (path: string) => path.replace(/^data\//, '');
 const doc = (key: string): ShowcaseLabEntry =>
-  narrowLabEntry(
-    data(file(index.leaderboard.find((r) => rowKey(r) === key)!.document)).value,
-    key,
-  );
+  narrowLabEntry(data(file(index.leaderboard.find((r) => rowKey(r) === key)!.document)).value, key);
 const replay = (path: string) => data(file(path)).value as Replay;
 const entries = index.leaderboard.filter((r) => r.kind === 'entry');
 const scored = entries.filter((r) => r.submitted);
@@ -162,8 +159,7 @@ describe('the leaderboard', () => {
     expect(rows.map((r) => r.dataset.lab)).toEqual(index.leaderboard.map(rowKey));
     const top = scored[0]!;
     expect(
-      within(rows.find((r) => r.dataset.lab === top.lab_id)!).getByTestId('lab-races')
-        .textContent,
+      within(rows.find((r) => r.dataset.lab === top.lab_id)!).getByTestId('lab-races').textContent,
     ).toBe(`${top.public!.races_finished} of ${top.public!.races}`);
   });
 
@@ -218,9 +214,11 @@ describe('a dashboard', () => {
     );
     // Its configuration, in the record's own words, one line per setting.
     const config = screen.getAllByTestId('lab-job-config')[0]!;
-    expect(within(config).getAllByRole('term').map((t) => t.textContent)).toEqual(
-      d.jobs[0]!.config_words.map((l) => configLine(l).k),
-    );
+    expect(
+      within(config)
+        .getAllByRole('term')
+        .map((t) => t.textContent),
+    ).toEqual(d.jobs[0]!.config_words.map((l) => configLine(l).k));
   });
 
   it('of the reference row: its network, its figures by track and its races, and no jobs', () => {
@@ -251,8 +249,9 @@ describe('the steps', () => {
       expect.arrayContaining(['join_lab', 'train', 'job_status', 'practice', 'submit']),
     );
     expect(screen.getByTestId('lab-steps-position').textContent).toContain(
-      'no transcript imported',
+      `${steps.filter((s) => s.kind === 'call').length} calls`,
     );
+    expect(screen.getByText(/No transcript was imported/)).toBeTruthy();
   });
 
   it('says what each lab call returned in a line', () => {
@@ -284,9 +283,7 @@ describe('the steps', () => {
     expect(screen.getByTestId('lab-step-next').getAttribute('aria-keyshortcuts')).toBe(
       'ArrowRight',
     );
-    expect(screen.getByTestId('lab-step-prev').getAttribute('aria-keyshortcuts')).toBe(
-      'ArrowLeft',
-    );
+    expect(screen.getByTestId('lab-step-prev').getAttribute('aria-keyshortcuts')).toBe('ArrowLeft');
     act(() => {
       fireEvent.keyDown(window, { key: 'ArrowRight' });
     });
@@ -300,7 +297,7 @@ describe('the steps', () => {
       fireEvent.keyDown(window, { key: 'ArrowLeft' });
     });
     expect(moves).toEqual([4, 2]);
-    expect((screen.getByTestId('lab-step-prev') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId<HTMLButtonElement>('lab-step-prev').disabled).toBe(true);
   });
 });
 

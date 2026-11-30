@@ -268,16 +268,12 @@ export function LabEntry({
                       {t.name}
                       <span className="le-table__set">{t.set}</span>
                     </th>
-                    <td className="num">
-                      {ofN(t.network.races_finished, t.network.races)}
-                    </td>
+                    <td className="num">{ofN(t.network.races_finished, t.network.races)}</td>
                     <td className="num">{signedPct(t.network.median_race_gap_pct)}</td>
                     {row.kind === 'entry' ? (
                       <td className="num">{signedPts(t.vs_reference?.race_gap_pts)}</td>
                     ) : null}
-                    <td className="num">
-                      {ofN(t.network.solo_finished, t.network.solo_runs)}
-                    </td>
+                    <td className="num">{ofN(t.network.solo_finished, t.network.solo_runs)}</td>
                     <td className="num">{signedPct(t.network.median_solo_gap_pct)}</td>
                     <td className="num">{t.network.excursions}</td>
                   </tr>
@@ -356,7 +352,13 @@ export function JobsBrief({ doc, lab }: { doc: ShowcaseLabEntry; lab: Lab }) {
   );
 }
 
-function JobCard({ job: { job, config_words }, submitted }: { job: ShowcaseLabJob; submitted: boolean }) {
+function JobCard({
+  job: { job, config_words },
+  submitted,
+}: {
+  job: ShowcaseLabJob;
+  submitted: boolean;
+}) {
   const last = job.progress.at(-1);
   return (
     <li
@@ -491,13 +493,7 @@ export function Budget({ lab, jobs }: { lab: Lab; jobs: readonly ShowcaseLabJob[
 const isGroup = (g: string): g is InputGroup => g in GROUP_LABEL;
 
 /** The network as its layers: the groups it reads, each hidden width, the three outputs. */
-function NetworkDiagram({
-  net,
-  layers,
-}: {
-  net: LabNetwork;
-  layers: readonly ShowcaseLabLayer[];
-}) {
+function NetworkDiagram({ net, layers }: { net: LabNetwork; layers: readonly ShowcaseLabLayer[] }) {
   const input = layers.find((l) => l.kind === 'input');
   const read = new Map((input?.groups ?? []).map((g) => [g.group, g.units] as const));
   const always = (input?.groups ?? []).filter((g) => !isGroup(g.group));
@@ -511,7 +507,11 @@ function NetworkDiagram({
           >
             <span className="le-netd__w num">{l.units}</span>
             <span className="le-netd__k">
-              {l.kind === 'input' ? 'inputs' : l.kind === 'hidden' ? 'hidden' : 'steer, throttle, brake'}
+              {l.kind === 'input'
+                ? 'inputs'
+                : l.kind === 'hidden'
+                  ? 'hidden'
+                  : 'steer, throttle, brake'}
             </span>
           </li>
         ))}

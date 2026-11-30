@@ -116,6 +116,8 @@ export function LabRace({
         <div className="lr-stage" ref={stageRef}>
           {merged?.replay && ghostCar !== null ? (
             <RaceStage
+              // A new moment from the hash opens the race there afresh, paused.
+              key={at ?? 'live'}
               replay={merged.replay}
               variant="compact"
               autoplay={at === undefined}

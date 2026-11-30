@@ -155,7 +155,12 @@ export function GapChart({
   const lo = Math.min(0, ...vals);
   const hi = Math.max(0.5, ...vals);
   const ticks = niceTicks(lo, hi, 4);
-  const L = 132;
+  // The name column fits the longest name and its set at the label's size (about 7px a character):
+  // a generated track's name is long.
+  const L = Math.max(
+    132,
+    ...rows.map((r) => Math.ceil((r.name.length + (r.t.set === 'public' ? 7 : 0)) * 7) + 20),
+  );
   const R = 24;
   const w = Math.max(280, width);
   const span = (ticks.at(-1) ?? hi) - Math.min(lo, ticks[0] ?? 0);

@@ -175,6 +175,20 @@ test('?at= opens the race paused at that moment, a poster frame', async ({ page 
   const s = await page.evaluate(() => window.__gt3!.state()!);
   expect(s.playing).toBe(false);
   expect(s.t).toBeCloseTo(40, 1);
+  // Another moment from the hash opens the race there, still paused.
+  await go(page, `#/lab/${key(top())}/race/${keptRace().run_id}?at=12`);
+  await expect.poll(() => page.evaluate(() => window.__gt3?.time())).toBeCloseTo(12, 1);
+  expect(await page.evaluate(() => window.__gt3!.state()!.playing)).toBe(false);
+});
+
+test('the poster frame: the reference row’s race, the network with its ghost', async ({ page }) => {
+  await open(page, `#/lab/reference/race/${doc(reference()).replays[0]!.run_id}?at=12`);
+  await raceReady(page);
+  const s = await page.evaluate(() => window.__gt3!.state()!);
+  expect(s.playing).toBe(false);
+  expect(s.t).toBeCloseTo(12, 1);
+  await expect(page.locator('.car-label.is-ghost')).toBeVisible();
+  await expect(page.getByTestId('lab-race-facts')).toContainText('The committed instinct');
 });
 
 test('a hidden page pauses the replay, and it does not resume by itself', async ({ page }) => {
@@ -251,15 +265,16 @@ test('the keyboard alone reaches the leaderboard, an entry, its steps and a repl
   page,
 }) => {
   await open(page);
-  const tabTo = async (testId: string, max = 40) => {
+  const tabTo = async (testId: string, max = 40, within = '') => {
+    const sel = `${within} [data-testid="${testId}"]`.trim();
     for (let i = 0; i < max; i++) {
       await page.keyboard.press('Tab');
-      const id = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
-      if (id === testId) return;
+      if (await page.evaluate((s) => !!document.activeElement?.matches(s), sel)) return;
     }
-    throw new Error(`Tab never reached ${testId}`);
+    throw new Error(`Tab never reached ${sel}`);
   };
-  await tabTo('lab-row-link');
+  // The first entry: the reference row may rank above it.
+  await tabTo('lab-row-link', 40, '[data-testid="lab-row"][data-kind="entry"]');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('lab-dashboard')).toBeVisible();
   // The steps: Right and Left move the reader's step, as in the showcase's agent view.
@@ -335,4 +350,11 @@ for (const [w, h] of [
     await go(page, `#/lab/${lab}/race/${keptRace().run_id}?at=40`);
     await raceReady(page);
     await still(page, join(shots, `lab-race-${sz}.png`), { surface: 'lab-race', row: /ghost/ });
+    await go(page, `#/lab/reference/race/${doc(reference()).replays[0]!.run_id}?at=12`);
+    await raceReady(page);
+    await expect.poll(() => page.evaluate(() => window.__gt3?.time())).toBeCloseTo(12, 1);
+    await still(page, join(shots, `lab-race-poster-${sz}.png`), {
+      surface: 'lab-race',
+      row: /ghost/,
+    });
   });

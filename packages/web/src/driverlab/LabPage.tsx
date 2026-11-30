@@ -131,7 +131,8 @@ function View({
 }) {
   if (route.view === 'board') return <LabBoard index={index} />;
   const row = index.leaderboard.find((r) => rowKey(r) === route.lab);
-  if (!row) return <Missing text={`No lab ${route.lab} in this bundle.`} href="#/" label="Leaderboard" />;
+  if (!row)
+    return <Missing text={`No lab ${route.lab} in this bundle.`} href="#/" label="Leaderboard" />;
   return <EntryView index={index} row={row} route={route} source={source} go={go} />;
 }
 

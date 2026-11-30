@@ -21,8 +21,8 @@ import { still } from '../e2e/capture';
 const repo = join(import.meta.dirname, '..', '..', '..');
 const B = join(repo, '.tmp', 'showcase-fixture-five');
 const shots = shotsDir('phase11');
-/** The hero's poster frame: the pack through the first corners after the start. */
-const HERO_POSTER_AT = 8;
+/** The hero's poster frame: the whole field strung through the first corner after the start. */
+const HERO_POSTER_AT = 9;
 
 function readData<T>(file: string): T {
   let out: unknown;
@@ -216,6 +216,14 @@ for (const [w, h] of [
     const sz = `${w}x${h}`;
     await still(page, join(shots, `showcase-leaderboard-${sz}.png`), {
       surface: 'leaderboard',
+      row: 'Final classification',
+    });
+    await go(page, `#/?at=${HERO_POSTER_AT}`);
+    await expect
+      .poll(() => page.evaluate(() => window.__gt3?.time()))
+      .toBeCloseTo(HERO_POSTER_AT, 1);
+    await still(page, join(shots, `showcase-hero-poster-${sz}.png`), {
+      surface: 'hero',
       row: 'Final classification',
     });
     await go(page, `#/team/${driven().session_id}/drive`);

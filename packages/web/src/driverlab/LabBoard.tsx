@@ -114,9 +114,9 @@ export function LabBoard({ index }: { index: ShowcaseLab }) {
             {set === 'scoring'
               ? `Scoring set: ${s.designs.length} legal designs on ${s.tracks.map((t) => t.name).join(', ')}, drawn from the installation’s secret and shown here once every lab was scored.`
               : `Public tracks, reported apart and not ranked: ${s.public_tracks.map((t) => t.name).join(', ')}. Every agent could practise on them.`}{' '}
-            Gaps are against the standard driver in the same car on the same run, over the runs
-            both finished (the count under each); a negative gap is faster. A measurement on these
-            cars and tracks, not a property of a model.
+            Gaps are against the standard driver in the same car on the same run, over the runs both
+            finished (the count under each); a negative gap is faster. A measurement on these cars
+            and tracks, not a property of a model.
           </p>
         </section>
         <ScoringSet index={index} />

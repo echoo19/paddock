@@ -131,8 +131,8 @@ export function LabSteps({
             {current !== null ? `Step ${current} of ${steps.length}` : count(steps.length, 'step')}
           </span>
           <span className="ag-pos__ctx">
-            {count(calls, 'call')}, {steps.length - calls} from the transcript
-            {doc.agent?.transcript ? '' : '; no transcript imported'}
+            {count(calls, 'call')}
+            {doc.agent?.transcript ? `, ${steps.length - calls} from the transcript` : ''}
           </span>
         </p>
         <span className="ag-steps__nav">
@@ -258,7 +258,9 @@ function StepRow({
                 {s.result !== undefined ? (
                   <div className="ag-body">
                     <p className="ag-body__label">
-                      {s.result_cut ? 'Result, too long to keep: its summary' : 'Result, as the agent received it'}
+                      {s.result_cut
+                        ? 'Result, too long to keep: its summary'
+                        : 'Result, as the agent received it'}
                     </p>
                     <pre className="ag-json">{prettyJson(s.result)}</pre>
                   </div>

@@ -919,9 +919,10 @@
   font-size: var(--fs-micro);
 }
 
+/* The table at its own width (generated tracks have long names), the chart in what is left. */
 .le-tracks {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: max-content minmax(280px, 1fr);
   gap: var(--sp-6);
   align-items: start;
 }

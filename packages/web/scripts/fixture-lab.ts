@@ -27,7 +27,6 @@
  * lab.html from disk, offline, until the leaderboard is up, with no request outside its folder).
  */
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -315,7 +314,10 @@ async function generate(): Promise<void> {
     await p.close();
   }
   for (const lab of [fable, opus, astra, sol]) await gt3(['lab', 'status', lab.id]);
-  writeFileSync(join(work, 'labs.json'), JSON.stringify([fable, opus, astra, sol].map((l) => l.id)));
+  writeFileSync(
+    join(work, 'labs.json'),
+    JSON.stringify([fable, opus, astra, sol].map((l) => l.id)),
+  );
 }
 
 /**
@@ -359,8 +361,17 @@ async function exportBundle(): Promise<void> {
     if (!same) throw new Error(`data/${f} differs from what gt3 lab export wrote`);
   }
   rmSync(fixture, { recursive: true, force: true });
-  cpSync(join(exported, 'data'), fixture, { recursive: true });
+  mkdirSync(fixture, { recursive: true });
+  // Each file as exported, with one comment line first for the repository's lint, which does not
+  // leave this folder alone as it does the showcase fixtures' data.
+  for (const f of files)
+    writeFileSync(
+      join(fixture, f),
+      `${LINT_HEADER}${readFileSync(join(exported, 'data', f), 'utf8')}`,
+    );
 }
+
+const LINT_HEADER = '/* global __gt3Showcase */\n';
 
 /** The value a bundle data file puts. */
 function readPut(file: string): unknown {
@@ -374,7 +385,8 @@ function readPut(file: string): unknown {
 /** Opens the exported bundle's lab.html from disk with the network off, and waits for the board. */
 async function openBundle(): Promise<void> {
   const page = join(bundleDir, 'lab.html');
-  if (!existsSync(page)) throw new Error(`${page} is missing: the export did not copy the lab page`);
+  if (!existsSync(page))
+    throw new Error(`${page} is missing: the export did not copy the lab page`);
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
