@@ -46,10 +46,13 @@ export function Hero({
   index,
   source,
   hrefOf,
+  at,
 }: {
   index: ShowcaseIndex;
   source: ShowcaseSource;
   hrefOf: (r: ShowcaseRoute) => string;
+  /** Open the race paused at this moment, in seconds (`#/?at=`, a poster frame). */
+  at?: number | undefined;
 }) {
   const replay = useAsync(
     () => source.replay(heroRunId(index.hero), index.hero.replay),
@@ -71,12 +74,16 @@ export function Hero({
       <div className="sc-hero__stage" ref={stageRef}>
         {ready ? (
           <RaceStage
+            // A new moment from the hash opens the race there afresh, paused.
+            key={at ?? 'live'}
             replay={ready}
             variant="preview"
             loop
             hideTower
             testHooks
             initialMode={{ kind: 'pack' }}
+            autoplay={at === undefined}
+            {...(at !== undefined ? { initialTime: at } : {})}
           />
         ) : replay.status === 'error' ? (
           <div className="sc-hero__fail">

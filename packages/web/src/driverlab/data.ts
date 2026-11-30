@@ -1,12 +1,63 @@
 /**
- * The lab bundle's data, read at one boundary as the showcase's is (src/showcase/data.ts): each
- * document is checked for the shape the page relies on and narrowed once, through script tags only,
- * so the page runs from disk with no request beyond its own folder.
+ * The lab bundle's data, read at one boundary as the showcase's is (src/showcase/data.ts): exactly
+ * what `gt3 lab export` writes (schemas/showcase-lab.schema.json and showcase-lab-entry.schema.json,
+ * their types generated into @gt3/shared). Each document is checked for the shape the page relies on
+ * and narrowed once, through script tags only, so the page runs from disk with no request beyond its
+ * own folder:
+ *
+ *   data/lab-index.js         put('lab-index', ShowcaseLab)
+ *   data/lab-<lab_id>.js      put('lab/<lab_id>', ShowcaseLabEntry)
+ *   data/lab-reference.js     put('lab/reference', ShowcaseLabEntry), the reference row's
+ *   data/replay-<run_id>.js   put('replay/<run_id>', Replay)
  */
-import type { Replay } from '@gt3/shared';
+import type {
+  LabSummary,
+  Replay,
+  ShowcaseLab,
+  ShowcaseLabEntry,
+  ShowcaseLabRow,
+} from '@gt3/shared';
 import { ensureRegistry, loadKey } from '../showcase/registry';
 import { narrowReplay, ShowcaseDataError } from '../showcase/data';
-import type { LabDoc, LabIndex, LabRow } from './types';
+
+export type {
+  LabJob,
+  LabNetwork,
+  LabPractice,
+  LabProgress,
+  LabRun,
+  LabSummary,
+  ShowcaseAgentStep,
+  ShowcaseLab,
+  ShowcaseLabEntry,
+  ShowcaseLabJob,
+  ShowcaseLabLayer,
+  ShowcaseLabReplay,
+  ShowcaseLabRow,
+  ShowcaseLabTrackRow,
+} from '@gt3/shared';
+
+/** The page's name for a row and its document: the lab's id, or `reference` for the reference row. */
+export type RowKey = string;
+export const REFERENCE_KEY = 'reference';
+export const rowKey = (row: Pick<ShowcaseLabRow, 'lab_id'>): RowKey => row.lab_id ?? REFERENCE_KEY;
+
+/** Which figures a view shows: the scoring set's, or the public tracks' (reported apart). */
+export type FigureSet = 'scoring' | 'public';
+
+/** A row's figures on one set, with the number of runs under each median. */
+export interface SetFigures {
+  summary: LabSummary;
+  raceGapN: number;
+  soloGapN: number;
+}
+
+export function figuresOf(row: ShowcaseLabRow, set: FigureSet): SetFigures | null {
+  const summary = set === 'scoring' ? row.scoring : row.public;
+  if (!summary || !row.gap_counts) return null;
+  const n = row.gap_counts[set];
+  return { summary, raceGapN: n.race, soloGapN: n.solo };
+}
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -15,60 +66,75 @@ function need(cond: unknown, what: string, reason: string): asserts cond {
   if (!cond) throw new ShowcaseDataError(what, reason);
 }
 
-function narrowRow(raw: unknown, what: string): LabRow {
+function narrowRow(raw: unknown, what: string): ShowcaseLabRow {
   need(isObj(raw), what, 'has a row that is not a document');
   need(
     raw.kind === 'entry' || raw.kind === 'reference',
     what,
     `has a row of kind ${String(raw.kind)}`,
   );
-  need(typeof raw.model === 'string', what, 'has a row without its model');
-  need(
-    raw.state === 'scored' || raw.state === 'not_submitted',
-    what,
-    `has a row in state ${String(raw.state)}`,
-  );
+  const name = typeof raw.lab_id === 'string' ? raw.lab_id : REFERENCE_KEY;
   if (raw.kind === 'entry') {
     need(typeof raw.lab_id === 'string', what, 'has an entry without a lab id');
-    need(typeof raw.document === 'string', what, `entry ${String(raw.lab_id)} has no document`);
-  }
-  if (raw.state === 'scored')
+    need(typeof raw.model === 'string', what, `entry ${name} has no model`);
+  } else need(raw.lab_id === null, what, 'has a reference row with a lab id');
+  need(typeof raw.document === 'string', what, `row ${name} has no document`);
+  need(typeof raw.submitted === 'boolean', what, `row ${name} does not say if it submitted`);
+  if (raw.submitted)
     need(
-      isObj(raw.scoring),
+      isObj(raw.scoring) && isObj(raw.public) && isObj(raw.gap_counts),
       what,
-      `row ${typeof raw.lab_id === 'string' ? raw.lab_id : 'reference'} is scored without its figures`,
+      `row ${name} is scored without its figures`,
     );
-  return raw as unknown as LabRow;
+  return raw as unknown as ShowcaseLabRow;
 }
 
-export function narrowLabIndex(raw: unknown): LabIndex {
+export function narrowLabIndex(raw: unknown): ShowcaseLab {
   const what = 'The lab index';
   need(isObj(raw), what, 'is not a document');
   need(raw.format === 'gt3-showcase-lab-1', what, `has format ${String(raw.format)}`);
-  need(Array.isArray(raw.rows), what, 'has no leaderboard rows');
-  need(isObj(raw.scoring) && Array.isArray(raw.scoring.tracks), what, 'has no scoring set');
-  for (const r of raw.rows as unknown[]) narrowRow(r, what);
-  need(narrowRow(raw.reference, what).kind === 'reference', what, 'has no reference row');
-  return raw as unknown as LabIndex;
+  need(Array.isArray(raw.leaderboard), what, 'has no leaderboard');
+  need(
+    isObj(raw.scoring_set) &&
+      Array.isArray(raw.scoring_set.tracks) &&
+      Array.isArray(raw.scoring_set.designs),
+    what,
+    'has no scoring set',
+  );
+  need(Array.isArray(raw.field), what, 'has no race field');
+  const rows = (raw.leaderboard as unknown[]).map((r) => narrowRow(r, what));
+  need(
+    rows.filter((r) => r.kind === 'reference').length === 1,
+    what,
+    'has no single reference row',
+  );
+  return raw as unknown as ShowcaseLab;
 }
 
-export function narrowLabDoc(raw: unknown, labId: string): LabDoc {
-  const what = `Lab ${labId}`;
+export function narrowLabEntry(raw: unknown, key: RowKey): ShowcaseLabEntry {
+  const what = key === REFERENCE_KEY ? 'The reference row' : `Lab ${key}`;
   need(isObj(raw), what, 'is not a document');
   need(raw.format === 'gt3-showcase-lab-entry-1', what, `has format ${String(raw.format)}`);
-  need(raw.lab_id === labId, what, `holds lab ${String(raw.lab_id)}`);
-  for (const k of ['jobs', 'practices', 'steps'])
+  for (const k of ['jobs', 'layers', 'tracks', 'replays'])
     need(Array.isArray(raw[k]), what, `${k} is missing`);
-  return raw as unknown as LabDoc;
+  if (key === REFERENCE_KEY) need(raw.kind === 'reference', what, `is of kind ${String(raw.kind)}`);
+  else {
+    need(raw.kind === 'entry', what, `is of kind ${String(raw.kind)}`);
+    need(isObj(raw.lab) && raw.lab.lab_id === key, what, 'holds another lab');
+    need(isObj(raw.agent) && Array.isArray(raw.agent.steps), what, 'has no steps');
+  }
+  return raw as unknown as ShowcaseLabEntry;
 }
 
 export interface LabSource {
-  index(): Promise<LabIndex>;
-  lab(row: LabRow): Promise<LabDoc>;
+  index(): Promise<ShowcaseLab>;
+  entry(row: ShowcaseLabRow): Promise<ShowcaseLabEntry>;
   replay(runId: string, file: string): Promise<Replay>;
-  /** What is already in memory: `index`, `lab/<id>`, `replay/<run>`. */
+  /** What is already in memory: `lab-index`, `lab/<key>`, `replay/<run>`. */
   peek(key: string): unknown;
 }
+
+export const INDEX_KEY = 'lab-index';
 
 /** Reads the lab bundle whose root is at `base`, relative to the page. */
 export function labSource(base = ''): LabSource {
@@ -89,11 +155,12 @@ export function labSource(base = ''): LabSource {
   return {
     peek: (key) => {
       if (settled.has(key)) return settled.get(key);
-      if (key === 'index') {
+      if (key === INDEX_KEY) {
+        // The page's HTML loads the index before the app, so the first render has it.
         const reg = ensureRegistry();
-        if (!('index' in reg.d)) return undefined;
+        if (!(INDEX_KEY in reg.d)) return undefined;
         try {
-          const v = narrowLabIndex(reg.d.index);
+          const v = narrowLabIndex(reg.d[INDEX_KEY]);
           settled.set(key, v);
           memo.set(key, Promise.resolve(v));
           return v;
@@ -103,15 +170,20 @@ export function labSource(base = ''): LabSource {
       }
       return undefined;
     },
-    index: () => once('index', 'data/index.js', narrowLabIndex),
-    lab: (row) => {
-      if (!row.lab_id || !row.document)
-        return Promise.reject(new Error('The reference row has no record'));
-      const id = row.lab_id;
-      return once(`lab/${id}`, row.document, (raw) => narrowLabDoc(raw, id));
+    index: () => once(INDEX_KEY, 'data/lab-index.js', narrowLabIndex),
+    entry: (row) => {
+      const key = rowKey(row);
+      return once(`lab/${key}`, row.document, (raw) => narrowLabEntry(raw, key));
     },
     replay: (runId, file) => once(`replay/${runId}`, file, (raw) => narrowReplay(raw, runId)),
   };
+}
+
+/** A car's index in a replay by its id. */
+export function carIndex(replay: Replay, carId: string, what: string): number {
+  const i = replay.cars.findIndex((c) => c.car_id === carId);
+  need(i >= 0, what, `has no car ${carId}`);
+  return i;
 }
 
 /**

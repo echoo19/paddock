@@ -306,6 +306,9 @@ describe('hash routes', () => {
   const cases: [string, ShowcaseRoute][] = [
     ['#/', { view: 'hero' }],
     ['', { view: 'hero' }],
+    // The hero race paused at a moment: a poster frame.
+    ['#/?at=42.5', { view: 'hero', at: 42.5 }],
+    ['#/?at=12', { view: 'hero', at: 12 }],
     ['#/team/team_fx0000000016', { view: 'team', team: 'team_fx0000000016' }],
     ['#/team/team_fx0000000016?at=42', { view: 'team', team: 'team_fx0000000016', at: 42 }],
     [
@@ -325,6 +328,8 @@ describe('hash routes', () => {
     expect(parseStandaloneHash('#/team')).toEqual({ view: 'hero' });
     expect(parseStandaloneHash('#/team/x/votes')).toEqual({ view: 'hero' });
     expect(parseStandaloneHash('#/team/x?at=-1')).toEqual({ view: 'team', team: 'x' });
+    expect(parseStandaloneHash('#/?at=soon')).toEqual({ view: 'hero' });
+    expect(parseStandaloneHash('#/?at=-3')).toEqual({ view: 'hero' });
     expect(parseShowcasePath(['team', 'x', 'inquiry', 'more'], new URLSearchParams())).toBeNull();
   });
 

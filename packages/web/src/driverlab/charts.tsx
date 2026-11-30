@@ -11,7 +11,8 @@
  */
 import { useWidth } from '../components/charts';
 import { signedPct } from './text';
-import type { LabJob, ScoringTrack, TrackFigures } from './types';
+import type { LabJob, ShowcaseLabTrackRow } from './data';
+import { endedEarly } from './text';
 
 function niceTicks(lo: number, hi: number, n = 4): number[] {
   const span = hi - lo || 1;
@@ -89,7 +90,7 @@ export function LossChart({
               const pts = j.progress.map((p) => [x(p.iteration), y(p.loss)] as const);
               const last = pts.at(-1)!;
               const lead = j.job_id === submitted;
-              const ended = j.state !== 'finished';
+              const ended = endedEarly(j);
               return (
                 <g
                   key={j.job_id}
@@ -118,7 +119,7 @@ export function LossChart({
                     Job {j.n}
                     <tspan className="lab-loss__state">
                       {' '}
-                      {j.state === 'finished' ? j.progress.at(-1)!.loss.toFixed(3) : j.state}
+                      {ended ? j.state : j.progress.at(-1)!.loss.toFixed(3)}
                     </tspan>
                   </text>
                 </g>
@@ -137,28 +138,19 @@ const ROW = 30;
 
 export function GapChart({
   tracks,
-  names,
-  reference,
+  self = false,
 }: {
-  tracks: readonly TrackFigures[];
-  names: readonly ScoringTrack[];
-  /** The reference row's per-track figures, when the bundle carries them; else from vs_reference. */
-  reference?: readonly TrackFigures[];
+  tracks: readonly ShowcaseLabTrackRow[];
+  /** The reference row's own chart: its medians only, with no reference beside them. */
+  self?: boolean;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
-  const rows = tracks.map((t) => {
-    const own = t.race.gap.median_pct;
-    const vs = t.race.vs_reference_pct;
-    const refGap =
-      reference?.find((r) => r.track_id === t.track_id)?.race.gap.median_pct ??
-      (own !== null && vs !== null ? own - vs : null);
-    return {
-      t,
-      own,
-      ref: refGap,
-      name: names.find((n) => n.track_id === t.track_id)?.name ?? t.track_id,
-    };
-  });
+  const rows = tracks.map((t) => ({
+    t,
+    own: t.network.median_race_gap_pct,
+    ref: t.reference?.median_race_gap_pct ?? null,
+    name: t.name,
+  }));
   const vals = rows.flatMap((r) => [r.own, r.ref]).filter((v): v is number => v !== null);
   const lo = Math.min(0, ...vals);
   const hi = Math.max(0.5, ...vals);
@@ -175,9 +167,18 @@ export function GapChart({
       <figcaption className="lab-chart__head">
         <span className="lab-chart__title">Race gap by track</span>
         <span className="lab-chart__fact">
-          <span className="lab-dot lab-dot--own" /> this network{' '}
-          <span className="lab-dot lab-dot--ref" /> the committed instinct, median of the races
-          finished
+          {self ? (
+            <>
+              <span className="lab-dot lab-dot--own" /> the committed instinct, median of the races
+              both finished
+            </>
+          ) : (
+            <>
+              <span className="lab-dot lab-dot--own" /> this network{' '}
+              <span className="lab-dot lab-dot--ref" /> the committed instinct, median of the races
+              both finished
+            </>
+          )}
         </span>
       </figcaption>
       <div ref={ref} className="lab-chart__plot">
@@ -187,7 +188,10 @@ export function GapChart({
             height={height}
             role="img"
             aria-label={`Race gap to the standard driver by track: ${rows
-              .map((r) => `${r.name} ${signedPct(r.own)}, reference ${signedPct(r.ref)}`)
+              .map(
+                (r) =>
+                  `${r.name} ${signedPct(r.own)}${self ? '' : `, reference ${signedPct(r.ref)}`}`,
+              )
               .join('; ')}.`}
           >
             {ticks.map((v) => (
@@ -220,7 +224,18 @@ export function GapChart({
                   ) : null}
                   {r.own !== null ? (
                     <circle cx={x(r.own)} cy={cy} r={4.5} className="lab-gap__own" />
-                  ) : null}
+                  ) : (
+                    <text
+                      x={w - R}
+                      y={cy}
+                      dominantBaseline="middle"
+                      textAnchor="end"
+                      className="lab-chart__tick"
+                      data-testid="lab-gap-none"
+                    >
+                      no race finished
+                    </text>
+                  )}
                 </g>
               );
             })}

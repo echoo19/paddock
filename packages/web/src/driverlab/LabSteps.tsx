@@ -1,18 +1,21 @@
 /**
- * A lab agent's steps (SPEC "The driver lab", The record): every call in order with its arguments
- * and its result as the agent received it, and the reasoning summary, message or plan before it, as
- * the agent view shows a team agent's (src/showcase/agent/AgentSteps.tsx, the same rows and marks).
- * A lab has no build clock, so a step's place is its order; Previous and Next move the reader's
- * position, which the hash keeps (`?step=`).
+ * A lab agent's steps (SPEC "The driver lab", The record): the bundle's `agent.steps`, every call in
+ * order with its arguments and its result as the agent received it, and the reasoning summary,
+ * message or plan before it, as the agent view shows a team agent's
+ * (src/showcase/agent/AgentSteps.tsx, the same rows and marks). A lab has no build clock, so a step's
+ * place is its order; Previous and Next (the buttons, or Left and Right as in the showcase's agent
+ * view) move the reader's position, which the hash keeps (`?step=`).
  */
 import { useEffect, useRef } from 'react';
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
+import { ariaKeys, useActions, useKeys } from '../interact/actions';
+import { tip } from '../interact/Tooltip';
 import { argsLine, bytesText, prettyJson } from '../showcase/agent/steps';
+import type { ShowcaseAgentStep, ShowcaseLabEntry } from './data';
 import { labHref } from './route';
 import { clockUtc, count, int } from './text';
-import type { LabDoc, LabStep } from './types';
 
-const KIND: Record<LabStep['kind'], string> = {
+const KIND: Record<ShowcaseAgentStep['kind'], string> = {
   call: 'Call',
   outside_call: 'Other tool',
   message: 'Message',
@@ -25,37 +28,43 @@ const KIND: Record<LabStep['kind'], string> = {
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : null;
+const jobWord = (id: unknown) => (typeof id === 'string' ? id.replace('job_', 'job ') : 'a job');
+const cap = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}`;
 
 /** A lab call's result in a line, where the tool's result says something a reader wants at a glance. */
-export function labResultLine(s: LabStep): string | null {
+export function labResultLine(s: ShowcaseAgentStep): string | null {
   if (s.kind !== 'call' || s.ok === false || s.result_cut) return null;
   const r = obj(s.result);
   if (!r) return null;
+  const budget = obj(r.budget);
   switch (s.tool) {
     case 'join_lab':
-      return typeof r.budget_laps === 'number'
-        ? `Joined: ${int(r.budget_laps)} laps${typeof r.practices === 'number' ? `, ${r.practices} practices` : ''}`
+      return budget && typeof budget.laps === 'number'
+        ? `Joined: ${int(budget.laps)} training laps`
         : 'Joined';
     case 'train':
       return typeof r.job_id === 'string'
-        ? `Started ${r.job_id.replace('job_', 'job ')}${typeof r.budget_left_laps === 'number' ? `; ${int(r.budget_left_laps)} laps left` : ''}`
+        ? `Started ${jobWord(r.job_id)}${typeof r.laps_charged === 'number' ? `, ${int(r.laps_charged)} laps charged` : ''}${budget && typeof budget.left === 'number' ? `; ${int(budget.left)} left` : ''}`
         : null;
-    case 'job_status':
-      return typeof r.state === 'string'
-        ? `${r.state[0]!.toUpperCase()}${r.state.slice(1)}${typeof r.iteration === 'number' ? `, iteration ${r.iteration}${typeof r.of === 'number' ? ` of ${r.of}` : ''}` : ''}`
-        : null;
+    case 'job_status': {
+      const job = obj(r.job);
+      if (!job || typeof job.state !== 'string') return null;
+      const done = typeof job.iterations_done === 'number' ? job.iterations_done : null;
+      const of = typeof job.of === 'number' ? job.of : null;
+      return `${cap(jobWord(job.job_id))} ${job.state}${done !== null && of !== null ? `, iteration ${done} of ${of}` : ''}`;
+    }
     case 'practice': {
       const n = obj(r.network);
       const st = obj(r.standard);
       if (!n || !st) return null;
       const t = (x: Obj) =>
-        typeof x.total_time_s === 'number' ? `${x.total_time_s.toFixed(2)} s` : 'no time';
-      return `Network ${t(n)}, standard driver ${t(st)}`;
+        x.status === 'finished' && typeof x.total_time_s === 'number'
+          ? `${x.total_time_s.toFixed(2)} s`
+          : 'retired';
+      return `${typeof r.kind === 'string' ? cap(r.kind) : 'Practice'}: network ${t(n)}, standard driver ${t(st)}`;
     }
     case 'submit':
-      return typeof r.submitted === 'string'
-        ? `Submitted ${r.submitted.replace('job_', 'job ')}; the lab closed`
-        : null;
+      return r.submitted === true ? `Submitted ${jobWord(r.job_id)}; the lab closed` : null;
     default:
       return null;
   }
@@ -63,14 +72,16 @@ export function labResultLine(s: LabStep): string | null {
 
 export function LabSteps({
   doc,
+  lab,
   step,
   go,
 }: {
-  doc: LabDoc;
+  doc: ShowcaseLabEntry;
+  lab: string;
   step: number | undefined;
   go: (step: number) => void;
 }) {
-  const steps = doc.steps;
+  const steps = doc.agent?.steps ?? [];
   const current = step !== undefined ? Math.min(Math.max(1, step), steps.length) : null;
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -78,7 +89,10 @@ export function LabSteps({
     const el = list.current?.querySelector<HTMLElement>(`[data-step="${current}"]`);
     el?.scrollIntoView?.({ block: 'nearest' });
   }, [current]);
+  const canBack = steps.length > 0 && (current === null || current > 1);
+  const canOn = steps.length > 0 && (current === null || current < steps.length);
   const move = (dir: -1 | 1) => {
+    if (!steps.length) return;
     const next = Math.min(steps.length, Math.max(1, (current ?? 0) + dir));
     go(next);
     requestAnimationFrame(() =>
@@ -87,9 +101,30 @@ export function LabSteps({
         ?.focus({ preventScroll: true }),
     );
   };
+  useActions([
+    {
+      id: 'steps.prev',
+      label: 'Previous step',
+      group: 'Steps',
+      keys: ['ArrowLeft'],
+      enabled: canBack,
+      run: () => move(-1),
+      menu: false,
+    },
+    {
+      id: 'steps.next',
+      label: 'Next step',
+      group: 'Steps',
+      keys: ['ArrowRight'],
+      enabled: canOn,
+      run: () => move(1),
+      menu: false,
+    },
+  ]);
+  const keysOf = useKeys();
   const calls = steps.filter((s) => s.kind === 'call').length;
   return (
-    <div className="ls-wrap ag-steps" data-testid="lab-steps" data-lab={doc.lab_id}>
+    <div className="ls-wrap ag-steps" data-testid="lab-steps" data-lab={lab}>
       <div className="ag-steps__bar">
         <p className="ag-pos" aria-live="polite" data-testid="lab-steps-position">
           <span className="ag-pos__step">
@@ -97,7 +132,7 @@ export function LabSteps({
           </span>
           <span className="ag-pos__ctx">
             {count(calls, 'call')}, {steps.length - calls} from the transcript
-            {doc.transcript ? '' : '; no transcript imported'}
+            {doc.agent?.transcript ? '' : '; no transcript imported'}
           </span>
         </p>
         <span className="ag-steps__nav">
@@ -105,9 +140,11 @@ export function LabSteps({
             type="button"
             className="icon-btn icon-btn--ghost ag-nav"
             onClick={() => move(-1)}
-            disabled={current !== null && current <= 1}
+            disabled={!canBack}
             aria-label="Previous step"
+            aria-keyshortcuts={ariaKeys(keysOf('steps.prev'))}
             data-testid="lab-step-prev"
+            {...tip('Previous step', { keys: keysOf('steps.prev') })}
           >
             <CaretLeft aria-hidden="true" />
           </button>
@@ -115,27 +152,49 @@ export function LabSteps({
             type="button"
             className="icon-btn icon-btn--ghost ag-nav"
             onClick={() => move(1)}
-            disabled={current !== null && current >= steps.length}
+            disabled={!canOn}
             aria-label="Next step"
+            aria-keyshortcuts={ariaKeys(keysOf('steps.next'))}
             data-testid="lab-step-next"
+            {...tip('Next step', { keys: keysOf('steps.next') })}
           >
             <CaretRight aria-hidden="true" />
           </button>
         </span>
       </div>
+      {doc.agent?.transcript === null ? (
+        <p className="ag-note">No transcript was imported: these are the server’s log alone.</p>
+      ) : null}
       {steps.length === 0 ? (
         <p className="ag-note">No steps: this agent made no call the server logged.</p>
       ) : null}
       <ol className="ag-list ls-list" ref={list}>
         {steps.map((s) => (
-          <StepRow key={s.i} s={s} here={s.i === current} lab={doc.lab_id} />
+          <StepRow
+            key={s.i}
+            s={s}
+            here={s.i === current}
+            lab={lab}
+            transcript={!!doc.agent?.transcript}
+          />
         ))}
       </ol>
     </div>
   );
 }
 
-function StepRow({ s, here, lab }: { s: LabStep; here: boolean; lab: string }) {
+function StepRow({
+  s,
+  here,
+  lab,
+  transcript,
+}: {
+  s: ShowcaseAgentStep;
+  here: boolean;
+  lab: string;
+  /** Whether a transcript was imported, so a call from the log alone is worth saying. */
+  transcript: boolean;
+}) {
   const isText = s.kind !== 'call' && s.kind !== 'outside_call';
   const refused = s.kind === 'call' && s.ok === false;
   const result = labResultLine(s);
@@ -198,7 +257,9 @@ function StepRow({ s, here, lab }: { s: LabStep; here: boolean; lab: string }) {
                 ) : null}
                 {s.result !== undefined ? (
                   <div className="ag-body">
-                    <p className="ag-body__label">Result, as the agent received it</p>
+                    <p className="ag-body__label">
+                      {s.result_cut ? 'Result, too long to keep: its summary' : 'Result, as the agent received it'}
+                    </p>
                     <pre className="ag-json">{prettyJson(s.result)}</pre>
                   </div>
                 ) : null}
@@ -207,7 +268,9 @@ function StepRow({ s, here, lab }: { s: LabStep; here: boolean; lab: string }) {
           </>
         )}
         <p className="ag-step__meta">
-          {s.source === 'server' ? <span>In the server log only</span> : null}
+          {transcript && s.source === 'server' && s.kind === 'call' ? (
+            <span>In the server log only</span>
+          ) : null}
           {s.source === 'transcript' && s.kind === 'call' ? (
             <span>In the transcript only</span>
           ) : null}

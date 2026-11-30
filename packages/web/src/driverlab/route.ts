@@ -3,8 +3,8 @@
  * every view has one, so a poster frame can be named:
  *
  *   #/                              the leaderboard (the first view)
- *   #/lab/<lab_id>                  an entry's dashboard
- *   #/lab/<lab_id>/steps            its steps
+ *   #/lab/<lab_id>                  an entry's dashboard (`reference` for the reference row's)
+ *   #/lab/<lab_id>/steps            its steps (an entry's), `?step=<n>` at one of them
  *   #/lab/<lab_id>/race/<run_id>    a scored race, with the ghost and the network panel
  *   ...?at=<seconds>                the race opened paused at that moment of it
  */

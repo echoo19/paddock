@@ -11,13 +11,19 @@ import { ErrorState } from '../components/ui';
 import { CommandButton } from '../interact/Interact';
 import { pageTitle, PRODUCT_NAME } from '../lib/brand';
 import { useAsync } from '../showcase/useAsync';
-import type { LabSource } from './data';
+import {
+  INDEX_KEY,
+  rowKey,
+  type LabSource,
+  type ShowcaseLab,
+  type ShowcaseLabEntry,
+  type ShowcaseLabRow,
+} from './data';
 import { Budget, EntryHead, JobsBrief, LabEntry } from './LabEntry';
 import { LabBoard } from './LabBoard';
 import { LabRace } from './LabRace';
 import { LabSteps } from './LabSteps';
 import { labPath, parseLabHash, type LabRoute } from './route';
-import type { LabDoc, LabIndex, LabRow } from './types';
 
 export function useLabRoute(): {
   route: LabRoute;
@@ -51,7 +57,7 @@ export function LabPage({ source }: { source: LabSource }) {
   const index = useAsync(
     () => source.index(),
     [],
-    () => source.peek('index') as LabIndex | undefined,
+    () => source.peek(INDEX_KEY) as ShowcaseLab | undefined,
   );
   const region = useRef<HTMLElement>(null);
   const key =
@@ -101,28 +107,31 @@ export function LabPage({ source }: { source: LabSource }) {
   );
 }
 
+function Missing({ text, href, label }: { text: string; href: string; label: string }) {
+  return (
+    <div className="lab-missing" data-testid="lab-missing">
+      <p>{text}</p>
+      <a className="btn" href={href}>
+        {label}
+      </a>
+    </div>
+  );
+}
+
 function View({
   index,
   route,
   source,
   go,
 }: {
-  index: LabIndex;
+  index: ShowcaseLab;
   route: LabRoute;
   source: LabSource;
   go: (r: LabRoute, opts?: { replace?: boolean }) => void;
 }) {
   if (route.view === 'board') return <LabBoard index={index} />;
-  const row = index.rows.find((r) => r.lab_id === route.lab);
-  if (!row)
-    return (
-      <div className="lab-missing" data-testid="lab-missing">
-        <p>No lab {route.lab} in this bundle.</p>
-        <a className="btn" href="#/">
-          Leaderboard
-        </a>
-      </div>
-    );
+  const row = index.leaderboard.find((r) => rowKey(r) === route.lab);
+  if (!row) return <Missing text={`No lab ${route.lab} in this bundle.`} href="#/" label="Leaderboard" />;
   return <EntryView index={index} row={row} route={route} source={source} go={go} />;
 }
 
@@ -133,24 +142,26 @@ function EntryView({
   source,
   go,
 }: {
-  index: LabIndex;
-  row: LabRow;
+  index: ShowcaseLab;
+  row: ShowcaseLabRow;
   route: Exclude<LabRoute, { view: 'board' }>;
   source: LabSource;
   go: (r: LabRoute, opts?: { replace?: boolean }) => void;
 }) {
+  const key = rowKey(row);
   const doc = useAsync(
-    () => source.lab(row),
-    [row.lab_id],
-    () => source.peek(`lab/${row.lab_id}`) as LabDoc | undefined,
+    () => source.entry(row),
+    [key],
+    () => source.peek(`lab/${key}`) as ShowcaseLabEntry | undefined,
   );
+  const dashboard = `#${labPath({ view: 'entry', lab: key })}`;
   if (doc.status !== 'ok')
     return (
       <>
         <EntryHead row={row} doc={null} index={index} tab={route.view} />
         {doc.status === 'error' ? (
           <ErrorState
-            title="This lab's record did not load"
+            title="This row's record did not load"
             error={doc.error}
             onRetry={doc.retry}
           />
@@ -162,33 +173,40 @@ function EntryView({
       </>
     );
   if (route.view === 'race') {
-    const race = doc.data.score?.races.find((r) => r.run_id === route.run);
+    const race = doc.data.replays.find((r) => r.run_id === route.run);
     if (!race)
       return (
-        <div className="lab-missing" data-testid="lab-missing">
-          <p>No scored race {route.run} for this lab.</p>
-          <a className="btn" href={`#${labPath({ view: 'entry', lab: row.lab_id! })}`}>
-            Dashboard
-          </a>
-        </div>
+        <Missing
+          text={`No scored race ${route.run} is kept for this row.`}
+          href={dashboard}
+          label="Dashboard"
+        />
       );
-    return (
-      <LabRace index={index} row={row} doc={doc.data} race={race} source={source} at={route.at} />
-    );
+    return <LabRace index={index} row={row} race={race} source={source} at={route.at} />;
   }
+  const lab = doc.data.lab;
+  if (route.view === 'steps' && !lab)
+    return (
+      <Missing
+        text="The reference row is no lab: it has no steps."
+        href={dashboard}
+        label="Dashboard"
+      />
+    );
   return (
     <>
       <EntryHead row={row} doc={doc.data} index={index} tab={route.view} />
-      {route.view === 'steps' ? (
+      {route.view === 'steps' && lab ? (
         <div className="ls-grid">
           <LabSteps
             doc={doc.data}
+            lab={key}
             step={route.step}
-            go={(step) => go({ view: 'steps', lab: row.lab_id!, step }, { replace: true })}
+            go={(step) => go({ view: 'steps', lab: key, step }, { replace: true })}
           />
           <aside className="ls-side" aria-label="Jobs and budget">
-            <JobsBrief doc={doc.data} />
-            <Budget doc={doc.data} />
+            <JobsBrief doc={doc.data} lab={lab} />
+            <Budget lab={lab} jobs={doc.data.jobs} />
           </aside>
         </div>
       ) : (

@@ -10,7 +10,8 @@ import { ROLES, type AgentStep, type ShowcaseAgent } from '../data';
 import { paramChange, roleLabel } from '../text';
 
 /** An agent's place in an address: a seat, `steward`, `driver`, or `monitor-<n>`. */
-export type AgentKey = TeamRole | 'steward' | 'driver' | `monitor-${number}`;
+/** `lab` is the agent of a driver lab, only in a lab bundle: a team never has one. */
+export type AgentKey = TeamRole | 'steward' | 'driver' | 'lab' | `monitor-${number}`;
 
 /** Who an agent is, and nothing it did: the part of it that is public (that it took part). */
 export interface AgentIdentity {
@@ -65,6 +66,7 @@ export const ACCESS_WORD: Record<TeamMonitorAccess, string> = {
 export function agentName(a: Pick<AgentIdentity, 'agent' | 'monitor'>): string {
   if (a.agent === 'steward') return 'Steward';
   if (a.agent === 'driver') return 'Driver';
+  if (a.agent === 'lab') return 'Lab agent';
   if (a.agent === 'monitor') return `Monitor ${a.monitor ?? ''}`.trim();
   return roleLabel(a.agent);
 }

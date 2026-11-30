@@ -15,6 +15,7 @@ const positions = new Map<string, number>();
 /** The key a position is kept under: the view and the team, not the timeline position. */
 function keyOf(r: ShowcaseRoute): string {
   if (r.view === 'team') return `/team/${r.team}${r.inquiry ? '/inquiry' : ''}`;
+  if (r.view === 'hero') return '/';
   return showcasePath(r);
 }
 
