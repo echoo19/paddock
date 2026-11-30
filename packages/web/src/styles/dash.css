@@ -184,10 +184,15 @@
 }
 
 @container board (max-width: 260px) {
+  /* No gap beside the tracks that have no width: each cell after the first keeps its own. */
   .db-head,
   .db-row {
     grid-template-columns: var(--db-cols-tiny);
-    column-gap: var(--sp-2);
+    column-gap: 0;
+  }
+
+  .db-cell + .db-cell:not(.db-wide) {
+    padding-left: var(--sp-2);
   }
 
   .db-go,
