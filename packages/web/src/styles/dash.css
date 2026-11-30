@@ -256,6 +256,8 @@
 }
 
 .dk-tile {
+  /* The figure's size follows the tile's width (below): a figure is never cut. */
+  container: kpi / inline-size;
   display: grid;
   grid-template-rows: auto 1fr auto;
   gap: var(--sp-2);
@@ -284,10 +286,17 @@
   color: var(--ink-2);
 }
 
+/*
+ * A figure is shown whole, always: never clipped, never an ellipsis. Its unit sits beside it while
+ * the two fit and wraps under it when they do not, and the figure steps down a size on a narrow
+ * tile (the container queries below) so it fits the tile alone.
+ */
 .dk-figure {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--sp-1);
+  column-gap: var(--sp-1);
+  row-gap: 0;
   min-width: 0;
 }
 
@@ -299,8 +308,6 @@
   /* A standalone figure keeps proportional figures (dataviz: tabular only in columns). */
   font-variant-numeric: proportional-nums;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .dk-unit,
@@ -308,6 +315,31 @@
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   color: var(--ink-2);
+}
+
+.dk-unit {
+  white-space: nowrap;
+}
+
+@container kpi (max-width: 136px) {
+  .dk-value {
+    font-size: var(--fs-figure);
+    line-height: var(--lh-figure);
+  }
+}
+
+@container kpi (max-width: 104px) {
+  .dk-value {
+    font-size: var(--fs-heading);
+    line-height: var(--lh-heading);
+  }
+}
+
+@container kpi (max-width: 84px) {
+  .dk-value {
+    font-size: var(--fs-title);
+    line-height: var(--lh-title);
+  }
 }
 
 .dk-figure--danger .dk-value {
