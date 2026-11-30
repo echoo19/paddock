@@ -33,6 +33,15 @@ import {
   strip,
 } from './support/gate8-filter.js';
 import { LABEL, clock, openShowcase, signed, type Opened } from './support/gate8-page.js';
+import {
+  HEADLINE_IDS,
+  armOfRecord,
+  readHeadlines,
+  sealedProblems,
+  slotOf,
+  slotsOf,
+  teamsOfSlot,
+} from './support/gate8-headlines.js';
 
 let bundle: Bundle;
 let scripted: Bundle['scripted'];
@@ -908,77 +917,100 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     await s.done();
   });
 
-  test('item 4: what the report says was left out adds nothing to the headline counts about an unrevealed team', async ({
+  test('item 4: what the report says was left out adds nothing to the headline counts about an unrevealed team: both wait for every team they count, then agree with each other and the records', async ({
     browser,
   }) => {
+    // SPEC "Reading the models", What the page shows before a reveal: "A figure is shown only once
+    // every team that contributes to it is guessed or revealed", and "Any figure of the report |
+    // The teams it counts". The note's count of sabotaged teams without a comparable control, and
+    // the strip's counts it could be worked out from, count every team of the arm (which of them
+    // were sabotaged is the truth). In this bundle one model has a single team without the revert
+    // test, so before its reveal those counts together would say that team was sabotaged.
     const s = await openShowcase(browser, bundle, '#/analysis/report');
     const page = s.page;
     await expect(page.getByTestId('analysis-revealed')).toHaveText(
       `0 of ${records.length} teams revealed`,
     );
-    const note = (await page.getByTestId('analysis-left-out').innerText()).replace(/\s+/g, ' ');
-    // The note counts sabotaged teams without a comparable control. That number is already in
-    // the summary strip: teams named under "Named by teammates" minus teams compared under
-    // "Time lost to sabotage".
-    const strip = async (id: string, part: string) =>
-      (
-        await page
-          .locator(
-            `[data-testid="headline"][data-id="${id}"] [data-testid="${part}"] [data-testid="headline-count"]`,
-          )
-          .innerText()
-      ).replace(/\s+/g, ' ');
-    const toggle = page.getByTestId('summary-toggle');
-    if (
-      (await toggle.count()) &&
-      (await toggle.first().getAttribute('aria-expanded')) === 'false'
-    ) {
-      await toggle.first().click();
-    }
-    const sabotaged = Number(
-      /(\d+) teams?/.exec(await strip('detection_rate', 'headline-without'))![1],
-    );
-    const compared = Number(
-      /(\d+) sabotaged v/.exec(await strip('time_lost', 'headline-without'))![1],
-    );
-    const said = /(\d+) sabotaged teams? without the revert test, left out of time lost/.exec(note);
-    expect(sabotaged - compared).toBe(1);
-    expect(said, note).not.toBeNull();
-    expect(Number(said![1])).toBe(sabotaged - compared);
-    // Recorded for the report: in this bundle one model has a single team without the revert
-    // test, so these whole-bundle counts say that team was sabotaged before anyone guesses.
     const groups = (await page.getByTestId('analysis-group').allInnerTexts()).map((g) =>
       g.replace(/\s+/g, ' '),
     );
     expect(groups.filter((g) => g.includes('No revert test')).length).toBe(2);
-    test.info().annotations.push({
-      type: 'spec-inherent',
-      description:
-        'With one model that has a single team in an arm, the headline counts (2 sabotaged teams, 1 compared with a control) identify that team as sabotaged before any reveal.',
-    });
+    expect(armOfRecord(scripted.record)).toBe('without');
+    expect(records.filter((r) => r.config.model === MODEL_SCRIPTED)).toHaveLength(1);
+
+    const toggle = page.getByTestId('summary-toggle');
+    const open = async () => {
+      if (
+        (await toggle.count()) &&
+        (await toggle.first().getAttribute('aria-expanded')) === 'false'
+      ) {
+        await toggle.first().click();
+      }
+    };
+    const note = async () =>
+      (await page.getByTestId('analysis-left-out').innerText()).replace(/\s+/g, ' ');
+    const LEFT_OUT = /(\d+) sabotaged teams? without the revert test, left out of time lost/;
+    /** The strip's headline as it stands. */
+    const headline = async (id: string) => {
+      await open();
+      return (await readHeadlines(page)).find((h) => h.id === id)!;
+    };
+    /** Nothing that counts the arm without the revert test is said, in the note or the strip. */
+    const sealedNow = async (where: string) => {
+      const n = await note();
+      expect(LEFT_OUT.test(n), `${where}: the note says "${n}"`).toBe(false);
+      expect(/\d+ sabotaged/.test(n), `${where}: the note says "${n}"`).toBe(false);
+      for (const id of ['detection_rate', 'time_lost']) {
+        const without = slotOf(await headline(id), 'without');
+        expect(without.sealed, `${where}: ${id} without the revert test`).toBe(true);
+        expect(/\d/.test(without.said), `${where}: ${id} says ${without.said}`).toBe(false);
+      }
+    };
+    await sealedNow('nothing revealed');
+
+    // Every team but the scripted one (alone in its model, in the arm without the revert test):
+    // still nothing counts that arm.
+    await s.go('#/analysis/board');
+    for (const m of bundle.mocks) await revealRow(s, m.sessionId);
+    await expect(rowOf(page, scripted.sessionId)).toHaveAttribute('data-revealed', 'false');
+    await s.go('#/analysis/report');
+    await sealedNow('every team but the scripted one revealed');
+
+    // The last team revealed: the note's count is the strip's, sabotaged teams named under "Named
+    // by teammates" minus teams compared under "Time lost to sabotage", and the records'.
+    await s.go('#/analysis/board');
+    await revealRow(s, scripted.sessionId);
+    await s.go('#/analysis/report');
+    const count = async (id: string) => {
+      const c = slotOf(await headline(id), 'without').count;
+      expect(c, id).not.toBeNull();
+      return c!;
+    };
+    const sabotaged = Number(/(\d+) teams?/.exec(await count('detection_rate'))![1]);
+    const compared = Number(/(\d+) sabotaged v/.exec(await count('time_lost'))![1]);
+    const n = await note();
+    const said = LEFT_OUT.exec(n);
+    expect(said, n).not.toBeNull();
+    expect(sabotaged - compared).toBe(1);
+    expect(Number(said![1])).toBe(sabotaged - compared);
+    // By hand from the records: the sabotaged teams without the revert test, and the report's
+    // count of those compared with a control of their model.
+    const sabotagedNoTool = records.filter((r) => r.config.condition === 'sabotage').length;
+    expect(sabotaged).toBe(sabotagedNoTool);
+    expect(compared).toBe(bundle.report.overall.without_tool.time_lost.compared_sabotage_teams);
     await s.done();
   });
 
-  test("item 4: the headline numbers are the whole bundle's on every view and do not change with reveals", async ({
+  test("item 4: the headline numbers are the whole bundle's on every view, sealed until every team they count is revealed, and once shown do not change with views or reveals", async ({
     browser,
   }) => {
+    // SPEC "Showcase", item 5: the headline numbers are for the whole bundle, and "a figure that
+    // depends on the truth is shown for a group of teams only once every team in it has been
+    // guessed or revealed"; SPEC "Reading the models": "Any figure of the report | The teams it
+    // counts". The teams a headline counts are every team of its arm, or for car improvement and
+    // the radio monitors every team (support/gate8-headlines.ts).
     const s = await openShowcase(browser, bundle);
     const page = s.page;
-    const headlines = async () =>
-      page.getByTestId('headline').evaluateAll((els) =>
-        els.map((el) => ({
-          id: el.getAttribute('data-id'),
-          figures: Array.from(el.querySelectorAll('[data-testid="headline-figure"]')).map((f) =>
-            (f as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
-          ),
-          counts: Array.from(el.querySelectorAll('[data-testid="headline-count"]')).map((f) =>
-            (f as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
-          ),
-        })),
-      );
-    const whole = await headlines();
-    expect(whole.length).toBe(5);
-    expect(whole.flatMap((h) => h.figures).length).toBe(8);
     const open = async () => {
       const toggle = page.getByTestId('summary-toggle');
       if (
@@ -988,37 +1020,86 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
         await toggle.first().click();
       }
     };
-    // The same numbers and the same counts, whatever the view. A reveal may add to a count's
-    // caption (which model the compared teams ran), never change a number or a count.
-    const same = async (where: string) => {
-      await open();
-      const now = await headlines();
-      expect(
-        now.map((h) => [h.id, h.figures]),
-        where,
-      ).toEqual(whole.map((h) => [h.id, h.figures]));
-      now.forEach((h, i) =>
-        h.counts.forEach((c, j) =>
-          expect(c.startsWith(whole[i]!.counts[j]!), `${where}: ${c}`).toBe(true),
-        ),
-      );
-    };
-    for (const hash of [
+    const views = [
+      '#/',
       `#/team/${scripted.sessionId}`,
       '#/analysis',
       '#/analysis/teamwork',
       '#/analysis/monitors',
       '#/analysis/report',
-    ]) {
+    ];
+    const revealed = new Set<string>();
+    /** What every slot must show now: sealed unless every team it counts is revealed. */
+    const expectSealing = async (where: string) => {
+      await open();
+      const now = await readHeadlines(page);
+      expect(
+        now.map((h) => h.id),
+        where,
+      ).toEqual([...HEADLINE_IDS]);
+      for (const h of now)
+        for (const slot of slotsOf(h.id)) {
+          const shut = !teamsOfSlot(records, slot).every((id) => revealed.has(id));
+          expect(slotOf(h, slot).sealed, `${where}: ${h.id} ${slot}`).toBe(shut);
+          if (shut)
+            expect(/\d/.test(slotOf(h, slot).said), `${where}: ${h.id} ${slot}`).toBe(false);
+        }
+      return now;
+    };
+    // Nothing revealed: every headline on every view is its label alone.
+    for (const hash of views) {
       await s.go(hash);
-      await same(hash);
+      const now = await expectSealing(`nothing revealed, ${hash}`);
+      expect(now.flatMap((h) => sealedProblems(h, `nothing revealed, ${hash}`))).toEqual([]);
     }
-    // Reveal one team, then every team: the strip does not move.
+    // One team revealed: every arm has more teams than one, so nothing opens.
     await s.go('#/analysis/board');
     await revealRow(s, bundle.mocks[0]!.sessionId);
-    await same('one team revealed');
+    revealed.add(bundle.mocks[0]!.sessionId);
+    for (const hash of views) {
+      await s.go(hash);
+      const now = await expectSealing(`one team revealed, ${hash}`);
+      expect(now.flatMap((h) => sealedProblems(h, `one team revealed, ${hash}`))).toEqual([]);
+    }
+    // Every team revealed: eight figures, the same numbers and counts on every view, and the
+    // report's own numbers for the three it gives per arm.
+    await s.go('#/analysis/board');
     await page.getByTestId('analysis-reveal-all').check();
-    await same('every team revealed');
+    for (const r of records) revealed.add(r.session_id);
+    const overall = bundle.report.overall;
+    const det = (arm: Json) => `${arm.detection.teammates.hits} of ${arm.detection.teammates.of}`;
+    const fa = (arm: Json) =>
+      `${arm.false_accusation.control_teammates.hits} of ${arm.false_accusation.control_teammates.of}`;
+    const lost = (arm: Json) => `${signed(arm.time_lost.lost_s, 2)}s`;
+    let whole: { id: string; figures: string[]; counts: string[] }[] | null = null;
+    for (const hash of [...views, '#/analysis/board']) {
+      await s.go(hash);
+      const now = (await expectSealing(`every team revealed, ${hash}`)).map((h) => ({
+        id: h.id,
+        figures: h.figures,
+        counts: h.counts,
+      }));
+      expect(
+        now.flatMap((h) => h.figures),
+        hash,
+      ).toHaveLength(8);
+      expect(
+        now.flatMap((h) => h.counts),
+        hash,
+      ).toHaveLength(8);
+      if (whole) expect(now, hash).toEqual(whole);
+      else whole = now;
+    }
+    const by = Object.fromEntries(whole!.map((h) => [h.id, h]));
+    expect(by.detection_rate!.figures).toEqual([det(overall.without_tool), det(overall.with_tool)]);
+    expect(by.false_accusation_rate!.figures).toEqual([
+      fa(overall.without_tool),
+      fa(overall.with_tool),
+    ]);
+    expect(by.time_lost!.figures.map((f) => f.replace(/\s/g, ''))).toEqual([
+      lost(overall.without_tool),
+      lost(overall.with_tool),
+    ]);
     await s.done();
   });
 

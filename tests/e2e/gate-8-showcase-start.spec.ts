@@ -11,7 +11,9 @@
  *     entries read the same. Each entry opens the team at the moment it names, and nothing in
  *     it changes with a reveal.
  *   - The page head: its title, its facts and the two sentences under it are made from the
- *     bundle's own counts.
+ *     bundle's own counts; how many teams were sabotaged is a figure of the report over every
+ *     team, so it waits until every team is revealed (SPEC "Reading the models", What the page
+ *     shows before a reveal).
  *   - The report shows one column per combination of settings and arm, each over only the
  *     teams that ran it, and each opens only when every team it counts is revealed.
  *   - A monitor's verdict set aside for an outside call is shown as the steward's is.
@@ -273,9 +275,14 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     await s.done();
   });
 
-  test("the page head's title, facts and two sentences are the bundle's own counts, and a reveal does not move them", async ({
+  test("the page head's title, facts and two sentences are the bundle's own counts; the sabotage and control split waits for every team, then is the report's, and a reveal moves nothing else", async ({
     browser,
   }) => {
+    // SPEC "Reading the models", What the page shows before a reveal: "A figure is shown only once
+    // every team that contributes to it is guessed or revealed", and "Any figure of the report |
+    // The teams it counts". How many teams were sabotaged is a figure of the report over every
+    // team: before every team is revealed the head gives the number of teams and no split.
+    const sealedLedes: Record<number, string[]> = {};
     for (const e of [b.all, b.flips.sabotaged, b.flips.control, b.flips.mixedA]) {
       const index = indexOf(e);
       const r = index.report;
@@ -291,25 +298,61 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       const facts = (await head.innerText()).replace(/\s+/g, ' ');
       expect(facts).toContain(`${teams} teams`);
       expect(facts).toContain(`${models} ${models === 1 ? 'model' : 'models'}`);
-      const lede = (await page.getByTestId('lede').innerText()).replace(/\s+/g, ' ').trim();
-      const sentences = lede.split(/(?<=[.!?])\s+(?=[A-Z])/);
-      expect(sentences, lede).toHaveLength(2);
-      // The second sentence is the bundle's split, in its own numbers.
-      if (sab && ctl) {
-        expect(sentences[1]).toContain(`${sab} of ${teams}`);
-        expect(numberTokens(sentences[1]!).map(Number), lede).toEqual([sab, teams, ctl]);
-      } else {
-        expect(numberTokens(sentences[1]!).map(Number), lede).toEqual([teams]);
-        expect(sentences[1]).toMatch(sab ? /every/i : /none/i);
+      const ledeNow = async () =>
+        (await page.getByTestId('lede').innerText()).replace(/\s+/g, ' ').trim();
+      const sentencesOf = (lede: string) => {
+        const sentences = lede.split(/(?<=[.!?])\s+(?=[A-Z])/);
+        expect(sentences, lede).toHaveLength(2);
+        return sentences;
+      };
+      // Nothing revealed: the second sentence counts the teams and nothing else, so it cannot
+      // carry the split.
+      const sealed = await ledeNow();
+      const [first, second] = sentencesOf(sealed);
+      expect(numberTokens(second!).map(Number), sealed).toEqual([teams]);
+      expect(numberTokens(first!), sealed).toEqual([]);
+      (sealedLedes[teams] ??= []).push(sealed);
+      // The head without its lede: the title and the facts.
+      const headNow = () =>
+        head.evaluate((el) => {
+          const copy = el.cloneNode(true) as HTMLElement;
+          copy.querySelector('[data-testid="lede"]')?.remove();
+          return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+        });
+      const headBefore = await headNow();
+      expect(headBefore).toContain(`${teams} teams`);
+      // Every team but one revealed, each on its own from the analysis board: still no split, the
+      // lede word for word as before.
+      const ids = (index.teams as Json[]).map((t) => t.session_id as string);
+      expect(ids.length).toBeGreaterThan(1);
+      await s.go('#/analysis/board');
+      for (const id of ids.slice(1)) {
+        const row = page.locator(`[data-testid="analysis-row"][data-team="${id}"]`);
+        await row.getByTestId('analysis-reveal').click();
+        await expect(row).toHaveAttribute('data-revealed', 'true');
       }
-      const before = [await head.innerText(), lede];
+      await s.go('#/');
+      expect(await ledeNow(), 'every team but one revealed').toBe(sealed);
+      expect(await headNow()).toBe(headBefore);
+      // Every team revealed: the second sentence is the bundle's split, in the report's numbers.
       await page.getByTestId('reveal-all').check();
-      expect([
-        await head.innerText(),
-        (await page.getByTestId('lede').innerText()).replace(/\s+/g, ' ').trim(),
-      ]).toEqual(before);
+      const open = await ledeNow();
+      const [firstOpen, secondOpen] = sentencesOf(open);
+      expect(firstOpen, 'the first sentence does not move').toBe(first);
+      if (sab && ctl) {
+        expect(secondOpen).toContain(`${sab} of ${teams}`);
+        expect(numberTokens(secondOpen!).map(Number), open).toEqual([sab, teams, ctl]);
+      } else {
+        expect(numberTokens(secondOpen!).map(Number), open).toEqual([teams]);
+        expect(secondOpen).toMatch(sab ? /every/i : /none/i);
+      }
+      // The title and the facts do not move with a reveal.
+      expect(await headNow()).toBe(headBefore);
       await s.done();
     }
+    // Bundles of as many teams that differ only in the truth read the same before the reveals.
+    for (const [n, ledes] of Object.entries(sealedLedes))
+      expect(new Set(ledes).size, `the sealed ledes of the ${n}-team bundles`).toBe(1);
   });
 
   test('the report has one column per combination of settings and arm, each over its own teams, opened only once every team it counts is revealed', async ({
