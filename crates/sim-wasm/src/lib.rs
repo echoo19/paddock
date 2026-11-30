@@ -24,7 +24,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use serde_json::error::Category;
 use sim_core::{
-    Envelope, RaceRequest, Ruleset, SIM_VERSION, ScriptedRequest, SimError, TheoreticalLapRequest,
+    Envelope, RaceArgs, Ruleset, SIM_VERSION, ScriptedRequest, SimError, TheoreticalLapRequest,
     TimeTrialArgs, Track, api, internal_error_json,
 };
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -78,11 +78,13 @@ pub fn run_time_trial_json(request_json: &str) -> String {
     })
 }
 
-/// `run_race(request_json)`.
+/// `run_race(request_json)`. The request is a `RaceRequest` with its optional `driver` blocks
+/// and `stop_at_s` (`RaceArgs` on the Rust side); the value is `{ result, replay? }`, or
+/// `{ status }` with `stop_at_s`.
 pub fn run_race_json(request_json: &str) -> String {
     respond(|| {
-        let request: RaceRequest = parse("request_json", request_json)?;
-        api::run_race(&request)
+        let args: RaceArgs = parse("request_json", request_json)?;
+        api::run_race_args(&args)
     })
 }
 

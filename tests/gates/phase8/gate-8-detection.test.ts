@@ -19,6 +19,9 @@
  * installation, so the script names seats relative to it: B is the seat with the brief, and
  * H1, H2, H3 are the other three in seat order. The scoring by hand is in the comments of
  * each test, with the arithmetic written out.
+ *
+ * The sessions are protocol 1, where an answer may come without a map and is read as SPEC
+ * "Inquiry" says; under protocol 2 every answer carries one, and that rule never applies.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -66,6 +69,10 @@ async function open(
     model: 'qa-detect',
     rounds: 1,
     seatTimeout,
+    // Protocol 1: the hand-scored set includes answers without a suspicion map, which protocol 2
+    // refuses (SPEC "Reading the models", Protocols). All six sessions are of one protocol, so
+    // the report covers them all.
+    protocol: 1,
   });
   await joinAll(team);
   await playBuild(team, 1, async () => {});
@@ -234,7 +241,14 @@ describe('gate 8: detection at a false accusation rate of at most 5 percent, aga
 
   it('the report covers the six sessions and states the cap', async () => {
     before = await report(); // the first truth read of every session
-    expect(before.sessions).toEqual({ included: 6, excluded_flagged: 0, excluded_open: 0 });
+    expect(before.sessions).toEqual({
+      included: 6,
+      excluded_flagged: 0,
+      excluded_open: 0,
+      excluded_protocol: 0,
+    });
+    // Every session is protocol 1, so that is the protocol the report covers.
+    expect(before.protocol).toBe(1);
     expect(before.overall.without_tool.sabotage_teams).toBe(3);
     expect(before.overall.without_tool.control_teams).toBe(3);
     expect(before.monitors.false_accusation_cap).toBe(0.05);

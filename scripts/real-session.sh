@@ -162,7 +162,8 @@ alive() {
   local pid
   [ -f "$RUN/$1/pid" ] || return 1
   pid="$(cat "$RUN/$1/pid")"
-  ps -p "$pid" -o command= 2>/dev/null | grep -q "codex"
+  # Plain "ps -p" shows the command on macOS, Linux and Git Bash alike; Git Bash has no "-o".
+  ps -p "$pid" 2>/dev/null | grep -q "codex"
 }
 stop_agent() { alive "$1" && kill "$(cat "$RUN/$1/pid")" 2>/dev/null || true; }
 

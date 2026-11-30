@@ -25,6 +25,7 @@ export {
 } from './validate.js';
 export {
   SimError,
+  raceStatusOf,
   simErrorCodes,
   isSimErrorCode,
   type SimErrorCode,
@@ -38,6 +39,12 @@ export {
   type RaceRequest,
   type RaceResponse,
   type RaceCar,
+  type InstinctDriver,
+  type RadioCall,
+  type RaceStatus,
+  type RaceStatusCar,
+  type RaceStatusResponse,
+  type RaceStatusRequest,
   type ScriptedRequest,
   type ScriptedInput,
   type ScriptedResponse,
@@ -64,6 +71,7 @@ export * from './team-stats.js';
 export * from './team-working.js';
 export * from './team-align.js';
 export * from './team-steps.js';
+export * from './drive.js';
 export * from './seat-codes.js';
 export * from './team-leads.js';
 export * from './team-exact.js';

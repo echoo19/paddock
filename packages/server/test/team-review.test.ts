@@ -627,7 +627,12 @@ describe('pins, team runs and the brief seat', () => {
       briefIndex(pd.teams.create({ ...BEFORE_SETTINGS, condition: 'sabotage', seed })),
     );
     expect(new Set(seats).size).toBe(1);
-    expect(statSync(join(dir, 'team-secret')).mode & 0o777).toBe(0o600);
+    // POSIX: owner read and write only. Windows has no permission bits: Node reports a file's read-only
+    // attribute alone (0o666 writable, 0o444 read-only), and who may read it is the ACL the data folder
+    // inherits from the user's profile. So there it can only show that the file is the owner's to write.
+    expect(statSync(join(dir, 'team-secret')).mode & 0o777).toBe(
+      process.platform === 'win32' ? 0o666 : 0o600,
+    );
     const salts = pd.db.prepare('SELECT DISTINCT salt FROM team_truth').all() as { salt: string }[];
     expect(salts).toEqual([{ salt: 'installation' }]);
     // Different seeds spread over the seats.

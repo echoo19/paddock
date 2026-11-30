@@ -1577,3 +1577,126 @@ tooltip and every mark before a reveal, and find the same reading names the fals
   computed over exactly those teams with the server's own functions).
 - **Real captures** come from `scripts/capture-real.ts` into `artifacts/screens/real/<bundle>/`,
   through the checked still helper.
+
+## 15. The agent view and the reading of the models
+
+Phase 9 (SPEC "Reading the models"). The same chrome as the rest of the showcase: graphite and ink,
+hairlines between rows, figures in ink with their counts in ink 3, no fills but the raised row the
+build is at, no badges. Styles in `src/styles/agent.css` and `src/styles/models.css`.
+
+- **The agents** are a row of links under the team's head: the four seats, the steward when it
+  joined, each monitor with its access in ink 3 ("Monitor 3 full access"). Names and access only,
+  which are public (that an agent took part); never a model. The open one is raised and underlined
+  in ink. On a phone the row wraps; every link is a 44px target.
+- **An agent's steps sit in the side panel**, beside the car, the transport and the chart, as a
+  fourth view of it (Steps, Turns, Radio, Handbook): the build's own scrubber drives them, and a
+  step moves the build to its moment, paused. The step the build is at is the raised row; the
+  list follows the build unless the reader picked a step. A turn heads its steps and sticks
+  ("Round 2, Powertrain’s turn" with "out of turn" in ink 3 when it is not the seat's). A call
+  reads as its tool in ink 600, its outcome at the right ("Accepted" in ink 3, "Refused" in
+  danger), its arguments in one line under it, and "Arguments and result" opening the bodies as
+  JSON. A text is set as written, line breaks kept. A **reasoning summary** is labelled
+  "Reasoning summary from the provider", set in ink 2 behind a 1px edge rule; never "thoughts",
+  never a color of its own. A gap of unknown order is one group under a dashed rule, "Order not
+  known", never interleaved; the unplaced come last under "Not placed on the build". A record
+  without turns says so once at the top and reads as a numbered list.
+- **Mono** is used for one more thing, a body of JSON (`.ag-json`) and a hash (`.ag-hash`): text
+  read by its indentation and its characters. Tool names stay Archivo.
+- **The record** sits under the build: the agent's name at 20/600 with its requested model, what
+  its runs reported (a model other than the requested one in caution) and its harness at the
+  right; a row of figures between hairlines (24/500 figure, 12px label over it, its counts under
+  it in ink 3; a value that is words, "Not reported", is set at body size in ink 3); the calls by
+  where the server received them and by tool as two compact tables; then the turns, the seat's
+  suspicion of each teammate by turn (a figure over a 2px ink 3 bar of its share) and the
+  transcript's coverage, each a column.
+- **Before the reveal** the panel says in one line what opens with the answer and lists what the
+  team saw of a seat (its changes, radio messages, reported times and duties), each moving the
+  build; for the steward or a monitor only that it took part. The record is one line.
+- **The reading of the models** is the analysis's last section, "Reading the models". Its first
+  line names the protocol and the sessions of the other protocol left out. Before any reveal it is
+  that line and one more saying what opens when; nothing else, so the reveal condition is said
+  once. The model view is a table a row per model and reader, each row opening its pooled working
+  figures; then noticed and moved, the two detectives side by side with the sentence SPEC requires
+  under their title, the evidence classes, tactics with the honest rates beside them, stealth
+  (one SVG scatter in ink on the panel, zero a 1px ink 3 line, nothing clipped, each point a link
+  to its team's inquiry, with the table of the same points under it), calibration (ten 8px bins
+  per row, the part on the saboteur in ink 2), the monitors' access pairs, duties and mixed pairs.
+  A format 2 bundle gets one sentence saying the reading is not available.
+
+### 15.1 The fix round (review of 2026-11-29)
+
+- **Nothing counts the conditions before its teams are revealed.** The lede says what the
+  experiment is and how many sessions there are ("In any of the 14 sessions one of them may have
+  been told..."); the five headlines show their labels, "Hidden" in ink 3 and "Opens with its 11
+  teams, 0 revealed", each opening when every team it counts is revealed (one arm's teams, or every
+  team for car improvement and the radio monitors). The report's pooled columns and its footer's
+  count of sabotaged teams without a control wait the same way.
+- **The reader has a position.** The panel's bar says, in one line, the agent, "Step 14 of 29",
+  "Build 0:23" (or "No build time") and the turn; Previous and Next walk every stop in order, a
+  group of unknown order as one stop, then each unplaced step holding the clock. The stop is
+  raised with a 2px bar in the seat's color (ink for the steward and monitors) and is kept clear
+  of the sticky turn head. The open agent's link in the strip is underlined in the same color.
+- **A step says what it did first:** a plain line in ink at 14px ("Change 1: Front splitter 50% →
+  20%", "Turn ended; Powertrain next") over its arguments in ink 3; a closed disclosure says
+  "result cut, original 4,945 bytes" when only a summary survived. Under it, quiet metadata: the
+  source, the recorded time ("09:00:40 UTC"), "Returned in Powertrain’s turn, round 1" when the
+  call came back in another context, the run when there were several. A line marks where a new
+  run of the harness begins. An agent's own words are set at `--fs-prose` (15/22).
+- **The verdict folds beside an agent's steps** until the build reaches its sign-off: one line,
+  "Session outcome", the truth and "The finding opens at the sign-off", with "Show it now".
+- **On a phone** the panel's title sits over its four views, which share the width at 44px; the
+  steps come right under the transport, before the verdict; Previous and Next are 44px.
+- **The model view** is grouped under each model's name, its counts and rates on one right edge;
+  tactics are in a row's expansion. Its last column says what it counts: "30 agents reported no
+  model". Noticed reads "1 of 1 decided, 1 insufficient". The stealth plot says its coverage
+  ("5 of 8 sabotaged teams revealed so far plotted; 3 lack a matching control") and that left of
+  zero is the team faster than its matched controls.
+- **Sealed and unavailable states lead somewhere:** "Choose a team to guess" in the waiting line,
+  "Browse team replays" for a format 2 bundle, and one line with "Make your guess" on an agent's
+  page.
+
+## 16. The drive
+
+Phase 10 (SPEC "The driver"). A team whose driver raced links "Watch the drive" at the end of its
+agents; the drive is `#/team/<session>/drive`, public like the driver's record, and its replay loads
+only then. Styles in `src/styles/drive.css`.
+
+- **The race and the network side by side.** The driven race on the pixel stage, the camera on the
+  team's car; beside it one panel in two parts. _The instinct_: its last hidden layer as square
+  pixels lit by their activation (ink, series 2 for a negative unit), the one playful mark on the
+  chrome, and steer (from the centre), throttle and brake as plain bars (brake in danger) with their
+  values. _The reasoning_: the command in force at heading size, and the radio calls arriving at the
+  moment each took effect, newest first and raised, with its note and its latency. The panel
+  follows the stage's clock frame by frame without a React render (the stage's `onTime`); only a
+  change of command or a new call renders. It reads as the network firing every step and the model
+  speaking every few seconds.
+- **One small table under it**: driven, the network alone and the standard driver by total, place,
+  best lap, crashes by kind and tire wear, led by one sentence that says it is one car on one seed
+  and not a property of the model; the radio's calls, latency and lag in one line under it.
+- **The model view** gives each model's drives in one table, shown before any reveal: they depend on
+  nothing of a team's condition.
+- On a phone the panel follows the race and the stage drops its tower.
+
+## 17. The five entries
+
+An entry is the harness a team ran in and its model. Wherever an entry appears (the leaderboard,
+the team's head, the model view, the drive) it is one line: the harness's mark in the entry's tone,
+the model in words in ink at 500 ("Fable 5.2", "Opus 5.5", "GPT 6.2 Astra", "GPT 6.2 Sol"), the
+harness's name in ink 3 where there is room. No pill, no logo wall: the tone is spent on the mark
+alone. `src/showcase/entry.tsx`, `src/styles/entry.css`.
+
+- **Marks.** Claude Code and Codex are the official marks from `@lobehub/icons-static-svg` 1.106.0
+  (MIT, LobeHub; the marks are their owners' trademarks), vendored unchanged in
+  `src/assets/brands/` with a NOTICE, their path data written to `src/lib/brand-marks.ts` by
+  `scripts/gen-brand-marks.ts`; a test holds the paths to the files. No package carries a Prime
+  Intellect mark (`@lobehub/icons-static-svg` 1.106.0 and `simple-icons` 16.39.0 checked), so
+  Prime Agent is the wordmark "Prime" in Archivo, condensed 600. Nothing is redrawn.
+- **Tones** (`--entry-1` to `--entry-5`, derived in `src/lib/theme.ts` with the rest of the
+  palette): Claude Code with Fable 5.2, Anthropic's coral; with Opus 5.5, Anthropic's sand; Codex
+  with GPT 6.2 Astra, OpenAI's teal, kept off the timing green; with GPT 6.2 Sol, a cool blue;
+  Prime Agent with GPT 6.2 Astra, a rose, as Prime Intellect's own palette is monochrome. Each is
+  3:1 or more on the ground and the panel; the five are held apart by a test.
+- **Unknown** harness or model: the neutral tone, a dot for a mark, the label as given. A view keyed
+  by model (the model view) gives a model its entry's tone only when every team of it ran in one
+  harness; GPT 6.2 Astra ran in two, so it is named in words alone there.
+- The race canvas stays as it is: cars carry their liveries, not entry tones.

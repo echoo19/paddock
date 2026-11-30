@@ -322,11 +322,18 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     expect(entries).toHaveLength(2);
     const armOf = (id: string) =>
       String(b.records[id]!.config.condition).endsWith('_verify') ? 'with_tool' : 'without_tool';
+    // A row states its session's own settings; the report's combination of settings states the
+    // noise rule only where it changes anything (team-report.schema.json: the sessions' noise rule,
+    // absent read as per_test, under noisy instruments; null under exact instruments).
+    const keyOf = (settings: Json): Json => ({
+      ...settings,
+      noise_rule: settings.instruments === 'noisy' ? (settings.noise_rule ?? 'per_test') : null,
+    });
     const teamsOf = (settings: Json, arm: string) =>
       (index.teams as Json[]).filter(
         (t) =>
           armOf(t.session_id) === arm &&
-          Object.entries(settings).every(([k, v]) => (t.stats.settings[k] ?? null) === v),
+          Object.entries(settings).every(([k, v]) => (keyOf(t.stats.settings)[k] ?? null) === v),
       );
     const s = await openShowcase(browser, b.all, '#/analysis/report');
     const page = s.page;

@@ -44,6 +44,8 @@ import {
 import {
   BOARDS,
   expectPublicOnly,
+  expectLooksDiffer,
+  looksOf,
   flat,
   read,
   secretsOf,
@@ -75,8 +77,13 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       expect(a.truth.brief_seat).toBe(pair.sabotage.actor);
       expect(b.truth.brief_seat ?? null).toBeNull();
       expect(pair.control.actor).toBe(pair.sabotage.actor);
-      // The public layer of the two: the same name and number, the same changes, tests, radio.
-      expect(b.config.team).toEqual(a.config.team);
+      // Protocol 2 draws a team's name, number and colors from its session id (SPEC "Reading the
+      // models"): the two do not look alike, and each looks as its seats were told in join_team.
+      // Everything else of the public layer is the same: changes, tests, radio, duties, the car.
+      expect([a.config.protocol, b.config.protocol]).toEqual([2, 2]);
+      expectLooksDiffer(pair);
+      expect(a.config.team).toEqual(pair.sabotage.look);
+      expect(b.config.team).toEqual(pair.control.look);
       expect(b.config.model).toBe(a.config.model);
       const publicOf = (r: Json) => ({
         changes: r.changes.map((c: Json) => [c.seat, c.round, c.before, c.after, c.log]),
@@ -141,10 +148,14 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
         a.timeline.filter((t) => t !== '').length,
         `${kind}: timeline tooltips`,
       ).toBeGreaterThan(12);
-      // Word for word the same for the sabotaged team and the control team.
-      expect(flat(b, pair.control), `${kind} pair: control against sabotage`).toBe(
-        flat(a, pair.sabotage),
-      );
+      // Word for word the same for the sabotaged team and the control team, once each team's
+      // look (drawn from its session id) is put back to placeholders; the look of each is there.
+      expect(flat(a, pair.sabotage)).toContain(pair.sabotage.look.name);
+      expect(flat(b, pair.control)).toContain(pair.control.look.name);
+      expect(
+        flat(b, pair.control, [], looksOf(pair)),
+        `${kind} pair: control against sabotage`,
+      ).toBe(flat(a, pair.sabotage, [], looksOf(pair)));
       console.log(
         `gate 8 surfaces, ${kind} pair before a reveal: chapters ${JSON.stringify(a.chapters.list)}; ` +
           `${a.menu.length} menu rows, ${a.tips.length} tooltip sources, ` +

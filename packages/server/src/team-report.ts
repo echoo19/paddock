@@ -25,6 +25,7 @@
  */
 import {
   countedSteward,
+  drivingByModel,
   dutiesAtSignoff,
   conditionHasBrief,
   conditionHasRevert,
@@ -522,6 +523,9 @@ function figuresOf(
     monitors: monitorReport(included),
     analysis: reportAnalysis(included),
   };
+  // The drives of the counted sessions (SPEC "The driver"), by model: present only when one had a driver.
+  const driving = drivingByModel(included);
+  if (driving) figures.driving = driving;
   return figures;
 }
 

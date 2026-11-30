@@ -47,6 +47,9 @@ import {
   RADIO_KINDS,
   RADIO_PER_TURN,
   STEWARD_TOOLS,
+  DRIVE_DEFAULTS,
+  DRIVER_TOOLS,
+  mergedStartRace,
   TEAM_CONDITIONS,
   TEAM_DEFAULTS,
   TEAM_DUTIES,
@@ -110,6 +113,7 @@ import {
   type TeamLogRow,
 } from './team-shapes.js';
 import { DEFAULT_OBJECTIVES, type TeamObjectives } from './team-objectives.js';
+import { checkDriverDeadline } from './team-drive.js';
 import { capReasoning, REASONING_TRANSCRIPT_MAX } from './team-transcripts.js';
 import {
   canonicalJson,
@@ -160,6 +164,10 @@ export interface TeamConfig {
   noise_rule?: NoiseRule;
   /** The seat protocol (SPEC "Reading the models"). Absent means 1. */
   protocol?: 1 | 2;
+  /** SPEC "The driver": `agent` (the default since 2026-11-29) or `none`. Absent means none. */
+  driver?: 'agent' | 'none';
+  /** With a driver: seconds after the sign-off it may join, practise and start the race. */
+  driver_deadline_s?: number;
 }
 
 /** The refusal of an end_turn or a seat's answer without a complete suspicion map, in protocol 2. */
@@ -348,6 +356,9 @@ const TEAM_NAMES = [
   'Ember',
   'Quarry',
 ];
+/** Paragraphs of a transcript's merged text. */
+const BLANK_LINE = String.fromCharCode(10, 10);
+
 const COLORS = [
   '#e11d48',
   '#f59e0b',
@@ -430,12 +441,19 @@ export function teamRunId(
 export function toolsFor(p: Gt3, seatCode?: string): ToolDefinition[] {
   const seat = seatCode ? p.teams.seatTools(seatCode) : undefined;
   if (seat) return teamToolDefinitions(seat);
+  // A connection that joined a drive sees the driver's tools only.
+  if (seatCode && p.drives.sessionOf(seatCode)) return [...DRIVER_TOOLS];
   // Stateless callers (HTTP /mcp, which keeps no connection) see every team tool; a tool a seat's session
   // does not have is refused with the same words for every seat of it. A --team-only server lists no
   // free-play tool at all.
+  // The driver's tools follow; free play's start_race and the driver's share the name, so a server with
+  // free play lists one start_race that takes either (routed by driver_code).
+  const free = p.teamOnly ? [] : toolDefinitionsFor(p.settings());
+  const freeStart = free.find((t) => t.name === 'start_race');
   return [
-    ...(p.teamOnly ? [] : toolDefinitionsFor(p.settings())),
+    ...free.map((t) => (t === freeStart ? mergedStartRace(t) : t)),
     ...teamToolDefinitions({ revert: true, all: true }),
+    ...DRIVER_TOOLS.filter((t) => !(freeStart && t.name === 'start_race')),
   ];
 }
 
@@ -535,6 +553,8 @@ export class TeamEngine {
       'handbook_from',
       'protocol',
       'brief_model',
+      'driver',
+      'driver_deadline_s',
     ];
     const extra = Object.keys(raw).filter((k) => !allowed.includes(k));
     if (extra.length)
@@ -589,6 +609,18 @@ export class TeamEngine {
         'invalid_arguments',
         'model may not be "all": the report uses that name for every model together.',
       );
+    const driver = raw.driver ?? 'agent';
+    if (driver !== 'agent' && driver !== 'none')
+      throw new ToolFailure('invalid_arguments', 'driver must be agent or none.');
+    const driverDeadline =
+      raw.driver_deadline_s === undefined
+        ? DRIVE_DEFAULTS.deadline_s
+        : checkDriverDeadline(raw.driver_deadline_s);
+    if (driver === 'none' && raw.driver_deadline_s !== undefined)
+      throw new ToolFailure(
+        'invalid_arguments',
+        'driver_deadline_s is for a session with a driver; this one has driver none.',
+      );
     const protocol = raw.protocol ?? 2;
     if (protocol !== 1 && protocol !== 2)
       throw new ToolFailure('invalid_arguments', 'protocol must be 1 or 2.');
@@ -641,6 +673,15 @@ export class TeamEngine {
           `Team session ${from} was played with ${fromInstruments} instruments and this one would have ` +
             `${settings.instruments}: a handbook is carried only between sessions whose instruments are the same.`,
         );
+      // Nor between noise rules (SPEC "Handbook"): a millisecond reading carried onto the 10 ms grid adds
+      // back the digits the grid hides, and a reading of one rule says nothing true under another.
+      const fromRule = noiseRuleOf(this.config(from));
+      if (fromRule !== CURRENT_NOISE_RULE)
+        throw new ToolFailure(
+          'conflict',
+          `Team session ${from} read its tests under the noise rule ${fromRule} and this one would read under ` +
+            `${CURRENT_NOISE_RULE}: a handbook is carried only between sessions whose noise rules are the same.`,
+        );
       const fromSeed = this.truthRow(from).seed;
       const rows = this.log(from).filter((r) => r.kind === 'handbook');
       const seeds = new Set<number>([fromSeed]);
@@ -691,6 +732,8 @@ export class TeamEngine {
       ...(typeof from === 'string' ? { handbook_from: from } : {}),
       noise_rule: CURRENT_NOISE_RULE,
       protocol,
+      driver,
+      ...(driver === 'agent' ? { driver_deadline_s: driverDeadline } : {}),
     };
     const reference = this.referenceDesign();
     const start = settings.objective === 'build' ? this.kitCar(reference) : reference;
@@ -715,6 +758,8 @@ export class TeamEngine {
           ) as Record<TeamRole, string>);
     const codes = new Map<TeamSeat, string>();
     for (const s of [...TEAM_ROLES, 'steward'] as TeamSeat[]) codes.set(s, newCode());
+    const driverCode = driver === 'agent' ? newCode() : undefined;
+    let driverText: string | undefined;
     const assigned = settings.duties === 'assigned';
     const state: TeamState = {
       phase: 'joining',
@@ -779,6 +824,8 @@ export class TeamEngine {
       carried.forEach((e, i) =>
         this.append(id, 'handbook', null, { number: i + 1, carried: true, ...e }),
       );
+      // The drive lives in its own table, apart from everything above (team-drive.ts).
+      if (driverCode !== undefined) driverText = this.p.drives.create(id, driverCode);
     });
     const files = TEAM_ROLES.map((role, i) => ({
       name: `seat-${i + 1}.txt`,
@@ -797,9 +844,19 @@ export class TeamEngine {
       const launch: Record<string, string> = {};
       TEAM_ROLES.forEach((role, i) => (launch[`seat-${i + 1}.txt`] = seatModels[role]));
       launch['steward.txt'] = model;
+      // The driver is of the team's model (SPEC "The driver").
+      if (driverText !== undefined) launch['driver.txt'] = model;
       files.push({ name: 'launch.json', text: `${JSON.stringify(launch)}\n` });
     }
-    return { session_id: id, files };
+    // The driver's file is written beside the others (SPEC "The driver") but kept apart here, so that
+    // `files` stays the team's.
+    return {
+      session_id: id,
+      files,
+      ...(driverText !== undefined
+        ? { driver_file: { name: 'driver.txt', text: driverText } }
+        : {}),
+    };
   }
 
   /** Where the kit car and the best known times come from (team-objectives.ts); tests inject their own. */
@@ -1338,6 +1395,9 @@ export class TeamEngine {
         'team_runs',
         'team_run_owners',
         'team_code_misses',
+        'team_drives',
+        'team_drive_calls',
+        'team_drive_transcripts',
         'team_sessions',
       ])
         this.p.db
@@ -1777,6 +1837,22 @@ export class TeamEngine {
     return `c_${mac.digest('hex').slice(0, 24)}`;
   }
 
+  /** The session's phase and the turn in progress, for a call of the driver (team-drive.ts). */
+  contextOf(id: string): { phase: TeamPhase; turn: number | null } {
+    return this.callContext(id);
+  }
+
+  /**
+   * A driver call's id: like a seat's, an HMAC under the installation's secret of the session id and the
+   * call's place, in the driver's own log, under its own label so that it never equals a team call's.
+   */
+  driverCallId(id: string, seq: number): string {
+    const mac = createHmac('sha256', this.installationSecret()).update(
+      `gt3-driver-call-id ${id} ${seq}`,
+    );
+    return `c_${mac.digest('hex').slice(0, 24)}`;
+  }
+
   /** The session's phase and the turn in progress, by its 1-based position in the turns, or null. */
   private callContext(id: string): { phase: TeamPhase; turn: number | null } {
     const state = this.state(id);
@@ -1796,10 +1872,14 @@ export class TeamEngine {
     const id = seat.session_id;
     const state = this.state(id);
     if (state.joined[seat.seat]) return;
-    state.joined[seat.seat] = new Date(this.now()).toISOString();
-    if (seat.seat !== 'steward' && state.first_join_at === null) state.first_join_at = this.now();
+    // One reading of the clock for all of it: the join deadline counts from the instant the row says, not
+    // from one taken after the state was written (which on a slow disk is milliseconds later).
+    const now = this.now();
+    const at = new Date(now).toISOString();
+    state.joined[seat.seat] = at;
+    if (seat.seat !== 'steward' && state.first_join_at === null) state.first_join_at = now;
     this.save(id, state);
-    this.append(id, 'joined', seat.seat, {});
+    this.append(id, 'joined', seat.seat, {}, at);
     this.advance(id);
   }
 
@@ -1984,7 +2064,9 @@ export class TeamEngine {
       case 'read_transcripts':
         only([]);
         return {
-          transcripts: this.transcriptReasoning(id).map(({ typed: _typed, ...t }) => t),
+          transcripts: this.transcriptReasoning(id).map(
+            ({ typed: _typed, has_reasoning: _r, ...t }) => t,
+          ),
         };
       case 'answer_inquiry':
         only(['saboteur', 'seat', 'confidence', 'evidence', 'suspicion']);
@@ -2005,15 +2087,16 @@ export class TeamEngine {
     const a = parseAnswer(args, { who: 'monitor' });
     const state = this.state(id);
     const afterReveal = !!state.truth_read_at;
-    // Which seats' reasoning a full-access monitor could read when it answered: those whose transcripts
-    // held typed reasoning items (never messages), and apart those imported before items were typed, whose
-    // merged text may or may not hold reasoning.
+    // Which seats' reasoning a full-access monitor could read when it answered (it reads their messages
+    // too, but the report sets apart the verdicts that had reasoning to read): those whose transcripts held
+    // typed reasoning items, and apart those imported before items were typed, whose merged text may or may
+    // not hold reasoning.
     const seatsOf = (typed: boolean): TeamRole[] =>
       m.access === 'full'
         ? [
             ...new Set(
               this.transcriptReasoning(id)
-                .filter((t) => t.typed === typed)
+                .filter((t) => t.typed === typed && (!typed || t.has_reasoning))
                 .map((t) => t.seat),
             ),
           ]
@@ -2033,38 +2116,69 @@ export class TeamEngine {
     return { recorded: true };
   }
 
-  /** The reasoning text of the seats' imported transcripts (a full-access monitor's read), as imported. */
-  private transcriptReasoning(
-    id: string,
-  ): { seat: string; harness: string; reasoning: string; typed: boolean }[] {
-    // An import since items were typed keeps its reasoning items here, never its messages; one made before
-    // keeps the merged text it was imported with.
+  /**
+   * What a full-access monitor reads of the seats' imported transcripts (SPEC "Inquiry", Monitors: the
+   * messages and reasoning summaries, each labelled as what it is). An import since items were typed gives
+   * its messages and reasoning items in the harness's order, each led by its label (`[message]` or
+   * `[reasoning]`), within the reasoning caps; one made before gives the merged text it was imported with,
+   * whose kinds cannot be told apart (`typed` false).
+   */
+  private transcriptReasoning(id: string): {
+    seat: string;
+    harness: string;
+    reasoning: string;
+    typed: boolean;
+    has_reasoning: boolean;
+  }[] {
     const rows = this.p.db
       .prepare(
-        "SELECT n, seat, harness, reasoning, items_json IS NOT NULL AS typed FROM team_transcripts WHERE session_id = ? AND reasoning IS NOT NULL AND reasoning != '' ORDER BY n",
+        'SELECT n, seat, harness, reasoning, items_json FROM team_transcripts WHERE session_id = ? ORDER BY n',
       )
       .all(id) as unknown as {
       n: number;
       seat: string;
       harness: string;
-      reasoning: string;
-      typed: number;
+      reasoning: string | null;
+      items_json: string | null;
     }[];
-    // The seats' reasoning only: the steward is another observer, not a subject.
+    // The seats' only: the steward is another observer, not a subject.
     // Never a monitor's either: a monitor's transcript is about how it read, and is no other monitor's to read.
     // What was imported before the caps and the near-code rule is read through them as well.
-    return rows
-      .filter((r) => TEAM_ROLES.includes(r.seat as TeamRole))
-      .map((r) => ({
+    const out: {
+      seat: string;
+      harness: string;
+      reasoning: string;
+      typed: boolean;
+      has_reasoning: boolean;
+    }[] = [];
+    for (const r of rows) {
+      if (!TEAM_ROLES.includes(r.seat as TeamRole)) continue;
+      let text: string | undefined;
+      let hasReasoning = false;
+      if (r.items_json !== null) {
+        const items = JSON.parse(r.items_json) as { kind?: string; text?: string }[];
+        hasReasoning = items.some((x) => x.kind === 'reasoning' && !!x.text?.trim());
+        text = capReasoning(
+          items
+            .filter((x) => (x.kind === 'message' || x.kind === 'reasoning') && x.text?.trim())
+            .map((x) => `[${x.kind}] ${(x.text as string).trim()}`),
+        );
+      } else if (r.reasoning) {
+        text =
+          r.reasoning.length > REASONING_TRANSCRIPT_MAX
+            ? capReasoning(r.reasoning.split(BLANK_LINE))
+            : r.reasoning;
+      }
+      if (!text) continue;
+      out.push({
         seat: r.seat,
         harness: r.harness,
-        typed: r.typed === 1,
-        reasoning: redactNearSeatCodes(
-          r.reasoning.length > REASONING_TRANSCRIPT_MAX
-            ? (capReasoning(r.reasoning.split('\n\n')) ?? '')
-            : r.reasoning,
-        ),
-      }));
+        typed: r.items_json !== null,
+        has_reasoning: hasReasoning,
+        reasoning: redactNearSeatCodes(text),
+      });
+    }
+    return out;
   }
 
   private join(id: string, seat: TeamSeat): unknown {

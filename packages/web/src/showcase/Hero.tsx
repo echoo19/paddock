@@ -20,6 +20,7 @@ import { roleLabel, trackTitle } from './text';
 import { useAsync } from './useAsync';
 import { analysisTeams } from './analysis/model';
 import { TeamMarks, teamMarks } from './marks';
+import { EntryTag, entryOf, rowHarness } from './entry';
 import { focusTip } from '../interact/Tooltip';
 import { usePhone } from './analysis/parts';
 
@@ -312,8 +313,8 @@ function TeamRowLink({
         ) : null}
         <TeamMarks marks={marks} />
       </span>
-      <span className="sc-row__model" title={t.model}>
-        {t.model}
+      <span className="sc-row__model">
+        <EntryTag entry={entryOf(t.model, rowHarness(t))} />
       </span>
       <span className="sc-row__lap">
         {racing ? (

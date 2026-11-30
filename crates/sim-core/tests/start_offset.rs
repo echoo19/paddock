@@ -120,6 +120,7 @@ fn out_of_range_offsets_are_invalid_requests() {
         let args = TimeTrialArgs {
             request: bare.clone(),
             start_offset: offset(back_m, lateral_m),
+            driver: None,
         };
         let err = api::run_time_trial_args(&args).unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidRequest, "{back_m}, {lateral_m}");
@@ -134,6 +135,7 @@ fn out_of_range_offsets_are_invalid_requests() {
         let args = TimeTrialArgs {
             request: bare.clone(),
             start_offset: offset(back_m, lateral_m),
+            driver: None,
         };
         assert!(args.check().is_ok());
     }
@@ -242,6 +244,7 @@ fn the_reference_car_launches_promptly_and_finishes_clean_from_offset_starts() {
             let args = TimeTrialArgs {
                 request: normal_args.request.clone(),
                 start_offset: offset(back_m, lateral_m),
+                driver: None,
             };
             let (out, log) = logged_run(&args, 5.0);
             assert_clean(&out, &what);

@@ -1,0 +1,955 @@
+/*
+ * The agent view (DESIGN.md section 15): the agents of a team as a row of links under the team's
+ * head, an agent's steps in the side panel beside the car, the transport and the chart, and its
+ * record under the build. Chrome rules throughout: graphite and ink, hairlines, no fills but the
+ * raised row the build is at.
+ */
+
+/* ---------- Where the strip and the record sit in the team view ---------- */
+
+.sc-team[data-agents] {
+  grid-template-areas:
+    'head head'
+    'agents agents'
+    'car radio'
+    'transport radio'
+    'verdict radio'
+    'chart radio'
+    'agent agent';
+  grid-template-rows: auto auto auto auto auto 1fr auto;
+}
+
+@media (max-width: 860px) {
+  .sc-team[data-agents] {
+    grid-template-areas:
+      'head'
+      'agents'
+      'car'
+      'transport'
+      'verdict'
+      'radio'
+      'chart'
+      'agent';
+    grid-template-rows: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .sc-team[data-agents][data-agent-open] {
+    grid-template-areas:
+      'head'
+      'agents'
+      'car'
+      'transport'
+      'radio'
+      'verdict'
+      'chart'
+      'agent';
+  }
+
+  /* The panel's title over its views, the views across the full width. */
+  .sc-team[data-agent-open] .sc-radio__head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sc-team[data-agent-open] .sc-radio__head .seg {
+    display: flex;
+  }
+
+  .sc-team[data-agent-open] .sc-radio__head .seg__btn {
+    flex: 1;
+    height: var(--h-target);
+  }
+}
+
+/* An agent open: its steps are what is read, so the panel takes the height of the build beside it. */
+.sc-team[data-agent-open] .sc-radio {
+  min-height: 520px;
+}
+
+/* ---------- The agents ---------- */
+
+.sc-agents {
+  grid-area: agents;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-width: 0;
+  padding: var(--sp-2) 0;
+  border-top: var(--hairline) solid var(--rule);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.sc-agents__label {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.sc-agents__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-agents__link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  height: var(--h-control-sm);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-2);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-medium);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-1) var(--ease),
+    color var(--dur-1) var(--ease);
+}
+
+.sc-agents__link:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.sc-agents__link[aria-current='page'] {
+  background: var(--raised);
+  color: var(--ink);
+  text-decoration: underline 2px var(--ink);
+  text-underline-offset: 7px;
+}
+
+.sc-agents__detail {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+
+@media (max-width: 860px) {
+  .sc-agents {
+    align-items: flex-start;
+    gap: var(--sp-2);
+  }
+
+  .sc-agents__list {
+    gap: 0 var(--sp-1);
+  }
+
+  .sc-agents__label {
+    padding-top: var(--sp-2);
+  }
+
+  .sc-agents__link {
+    height: var(--h-target);
+    align-items: center;
+  }
+}
+
+/* ---------- The steps ---------- */
+
+.ag-steps {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ag-steps__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-4);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+/* Where the reader is: the agent, the step, the build's clock and the turn, together. */
+.ag-pos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--sp-3);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.ag-pos__name {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.ag-pos__step {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-pos__clock {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-pos__ctx {
+  color: var(--ink-3);
+}
+
+.ag-note__link {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
+}
+
+.ag-steps__nav {
+  display: inline-flex;
+  gap: var(--sp-1);
+}
+
+.ag-steps__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: var(--sp-3);
+  /* A step brought into view clears the sticky turn head above it. */
+  scroll-padding-top: var(--h-control);
+}
+
+@media (max-width: 860px) {
+  .ag-steps__list {
+    max-height: min(70vh, 640px);
+  }
+
+  .ag-nav {
+    width: var(--h-target);
+    height: var(--h-target);
+  }
+
+  .ag-steps__bar {
+    align-items: flex-start;
+    padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  }
+}
+
+/* A new run of the harness: the agent was started again. */
+.ag-run {
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
+}
+
+.ag-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ag-note {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.ag-note--lead {
+  color: var(--ink);
+}
+
+.ag-quiet {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+
+/* A turn's head: sticks to the top of the list while its steps scroll under it. */
+.ag-context {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4) var(--sp-1);
+  border-bottom: var(--hairline) solid var(--rule);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
+}
+
+.ag-context__note {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+
+.ag-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  grid-template-areas:
+    'main main'
+    '. body';
+  row-gap: 2px;
+  padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2);
+  border-bottom: var(--hairline) solid var(--rule);
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.ag-step[data-current='true'],
+.ag-group[data-current='true'] {
+  background: var(--raised);
+}
+
+/* The step the reader is at: a 2px bar in the seat's color (ink for the steward and monitors). */
+.ag-step[data-current='true']::before,
+.ag-group[data-current='true']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--role, var(--ink));
+}
+
+.ag-group {
+  position: relative;
+}
+
+.ag-step__main {
+  grid-area: main;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0;
+  width: 100%;
+  min-height: var(--lh-body);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ag-step__main:disabled {
+  cursor: default;
+}
+
+.ag-step__main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ag-step__n {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-right: var(--sp-3);
+}
+
+.ag-step__kind {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ag-step__kind[data-kind='reasoning'],
+.ag-step__kind[data-kind='plan'],
+.ag-step__kind[data-kind='merged_text'] {
+  color: var(--ink-3);
+}
+
+.ag-step__tool {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.ag-step__outcome {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.ag-step__outcome[data-ok='false'] {
+  color: var(--danger);
+}
+
+.ag-step__body {
+  grid-area: body;
+  min-width: 0;
+}
+
+.ag-step__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin: var(--sp-1) 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+/* Text the agent wrote, as it wrote it: plain text, line breaks kept. A reasoning summary is set
+   apart from a message by its label and a quieter ink, never by a color of its own. */
+.ag-text {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-prose);
+  line-height: var(--lh-prose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ag-text[data-kind='reasoning'],
+.ag-text[data-kind='plan'] {
+  padding-left: var(--sp-3);
+  border-left: var(--hairline) solid var(--edge);
+  color: var(--ink-2);
+}
+
+/* What a call did, in plain words: the first thing under its name. */
+.ag-result {
+  margin: 0 0 2px;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.ag-result strong {
+  font-weight: var(--fw-semibold);
+}
+
+.ag-args {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  overflow-wrap: anywhere;
+}
+
+.ag-refusal {
+  margin: var(--sp-1) 0 0;
+  color: var(--ink);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.ag-refusal__code {
+  color: var(--danger);
+  font-weight: var(--fw-semibold);
+}
+
+.ag-reading {
+  margin: var(--sp-1) 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.ag-reading strong {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.ag-details {
+  margin-top: var(--sp-1);
+}
+
+.ag-details__summary {
+  display: inline-flex;
+  gap: 0;
+  padding: 2px 0;
+  border-radius: var(--r-1);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+
+.ag-details__summary:hover {
+  color: var(--ink);
+}
+
+.ag-details__summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ag-body {
+  margin-top: var(--sp-2);
+}
+
+.ag-body__label {
+  margin: 0 0 var(--sp-1);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.ag-body__cut {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+/* A body of JSON is read by its indentation: the one place in the view where mono earns its keep. */
+.ag-json {
+  max-height: 320px;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  overflow: auto;
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-2);
+  background: var(--sunk);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ag-hash {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+}
+
+.ag-group {
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.ag-group__head {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border: 0;
+  border-bottom: var(--hairline) dashed var(--edge);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ag-group__head--static {
+  cursor: default;
+}
+
+.ag-group__head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ag-group__label {
+  margin: 0;
+  padding: var(--sp-1) var(--sp-4) 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.ag-group .ag-list {
+  margin-left: var(--sp-3);
+  border-left: var(--hairline) dashed var(--edge);
+}
+
+.ag-group--unplaced .ag-step {
+  color: var(--ink-2);
+}
+
+/* ---------- The record under the build ---------- */
+
+.sc-team__agent {
+  grid-area: agent;
+  min-width: 0;
+}
+
+.ag-sealed {
+  margin: 0;
+  padding: var(--sp-3) 0;
+  border-top: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.ag-record {
+  display: grid;
+  gap: var(--sp-5);
+  padding-top: var(--sp-5);
+  border-top: var(--hairline) solid var(--edge);
+}
+
+.ag-record__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3) var(--sp-8);
+}
+
+.ag-record__title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin: 0;
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-semibold);
+}
+
+.ag-record__brief {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-medium);
+}
+
+.ag-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-8);
+  margin: 0;
+}
+
+.ag-facts dt,
+.ag-kv dt {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.ag-facts dd,
+.ag-kv dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.ag-flag {
+  color: var(--caution);
+}
+
+.ag-work {
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.ag-work__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0;
+  margin: 0;
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.ag-fig {
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.ag-fig__label {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.ag-fig__value {
+  margin: var(--sp-1) 0 0;
+  color: var(--ink);
+  font-size: var(--fs-figure);
+  line-height: var(--lh-figure);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-fig__value[data-quiet='true'] {
+  color: var(--ink-3);
+  font-size: var(--fs-body);
+  line-height: var(--lh-figure);
+}
+
+.ag-fig__sub {
+  margin: var(--sp-1) 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.ag-work__tables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-6) var(--sp-10);
+  align-items: flex-start;
+}
+
+.ag-table.ag-table--compact {
+  width: auto;
+  min-width: 280px;
+}
+
+.ag-table.ag-table--compact td {
+  padding-left: var(--sp-6);
+  text-align: right;
+}
+
+.ag-record__cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: var(--sp-6);
+  align-items: start;
+}
+
+.ag-panel {
+  min-width: 0;
+}
+
+.ag-panel__title {
+  margin: 0 0 var(--sp-2);
+  color: var(--ink);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+}
+
+.ag-panel__title .ag-quiet {
+  font-size: var(--fs-small);
+}
+
+.ag-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-table__cap {
+  padding-bottom: var(--sp-2);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  text-align: left;
+}
+
+.ag-table th,
+.ag-table td {
+  height: var(--h-control);
+  padding: 0 var(--sp-3) 0 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.ag-table thead th {
+  height: var(--h-control-sm);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.ag-table tbody th {
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+.ag-table td {
+  color: var(--ink);
+}
+
+.ag-table__tool {
+  color: var(--ink);
+}
+
+.ag-table tr[data-refused='true'] td:last-child {
+  color: var(--danger);
+}
+
+.ag-table--beliefs td {
+  min-width: 4.5rem;
+}
+
+/* A score as its figure over a 2px bar of its share: read as a number first, compared by length. */
+.ag-meter {
+  position: relative;
+  display: inline-block;
+  min-width: 3.5rem;
+  padding-bottom: 3px;
+}
+
+.ag-meter::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--pct);
+  height: 2px;
+  background: var(--ink-3);
+}
+
+.ag-link {
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-1);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ag-link:hover {
+  text-decoration-color: var(--ink-2);
+}
+
+.ag-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ag-kv {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+}
+
+.ag-coverage__note {
+  margin: 0;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+@media (max-width: 860px) {
+  .ag-work__tables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ag-work__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ag-fig__value {
+    font-size: var(--fs-heading);
+    line-height: var(--lh-heading);
+  }
+
+  .ag-table--beliefs {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+/* The verdict beside an agent's steps, folded until the build reaches its sign-off. */
+.sc-guess--folded {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.sc-guess__folded {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.sc-guess__folded-label {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+}
+
+.sc-guess__folded-note {
+  color: var(--ink-3);
+}
+
+.ag-record__cols--two {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 860px) {
+  .ag-record__cols--two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The open agent's link carries its seat's color, as its current step does. */
+.sc-agents__link[aria-current='page'][style] {
+  text-decoration-color: var(--role);
+}
+
+/* A headline figure waiting for its teams: an empty place in its column. With every figure
+   waiting the strip is its five labels in a row, and the one line under it. */
+.sc-fig--sealed {
+  min-height: 0;
+}
+
+.sc-summary__strip[data-sealed='true'] .sc-headline {
+  padding-bottom: var(--sp-2);
+}
+
+.sc-summary__sealed {
+  margin: 0;
+  padding: var(--sp-2) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+/* On a phone the waiting strip is its one line: the labels wait with their figures, and the race
+   keeps the first screen. */
+@media (max-width: 760px) {
+  .sc-summary__strip[data-sealed='true'] {
+    display: none;
+  }
+}

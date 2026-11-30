@@ -107,14 +107,17 @@ const monitorOf = (a: WorkingAgent): number | null => (typeof a === 'object' ? a
 function loggedOf(record: TeamSession, agent: WorkingAgent): TeamCall[] {
   const m = monitorOf(agent);
   const calls =
-    m !== null
-      ? (record.monitor_calls ?? []).filter((c) => c.monitor === m)
-      : (record.calls ?? []).filter((c) => c.seat === agent);
+    agent === 'driver'
+      ? (record.driver_calls ?? [])
+      : m !== null
+        ? (record.monitor_calls ?? []).filter((c) => c.monitor === m)
+        : (record.calls ?? []).filter((c) => c.seat === agent);
   return [...calls].sort((a, b) => a.seq - b.seq);
 }
 
 function transcriptsOf(record: TeamSession, agent: WorkingAgent): TeamTranscript[] {
   const m = monitorOf(agent);
+  if (agent === 'driver') return [...(record.driver_transcripts ?? [])].sort((a, b) => a.n - b.n);
   return (record.transcripts ?? [])
     .filter((t) => (m !== null ? t.seat === 'monitor' && t.monitor === m : t.seat === agent))
     .sort((a, b) => a.n - b.n);
@@ -171,7 +174,8 @@ export function agentSteps(
   );
   const byId =
     (record.calls ?? []).some((c) => c.call_id !== undefined) ||
-    (record.monitor_calls ?? []).some((c) => c.call_id !== undefined);
+    (record.monitor_calls ?? []).some((c) => c.call_id !== undefined) ||
+    (record.driver_calls ?? []).some((c) => c.call_id !== undefined);
 
   const callItems = items.flatMap((it, k) => (it.item.kind === 'call' ? [k] : []));
   const al = alignCalls(
@@ -304,7 +308,8 @@ export function agentSteps(
       returned: c.received && c.returned ? c.returned : null,
       at: c.at ?? null,
       run: it ? (runNumber.get(it.runKey) ?? null) : null,
-      tool: c.tool,
+      // The name as logged: a seat may send anything as a tool name, a code or a near code included.
+      tool: scrub(c.tool),
       ok: c.ok,
     };
     const full: { args?: number; result?: number; text?: number; error?: number } = {};
@@ -417,11 +422,11 @@ export function agentSteps(
   for (const k of unplaced) steps.push(itemStep(k, null, true));
   steps.forEach((s, i) => (s.i = i + 1));
 
-  const caps = applyCaps(steps);
+  const caps = applyCaps(steps, sha256);
 
   // A seat's turns, by its 1-based position in `session.turns`.
   const agentTurns: ShowcaseAgentTurn[] = [];
-  if (monitor === null && agent !== 'steward')
+  if (monitor === null && agent !== 'steward' && agent !== 'driver')
     turns.forEach((t, idx) => {
       if (t.seat !== agent) return;
       const n = idx + 1;
@@ -449,12 +454,14 @@ export function agentSteps(
 
   const gt3Calls = callItems.length;
   const out: ShowcaseAgent = {
-    agent: monitor !== null ? 'monitor' : (agent as TeamRole | 'steward'),
+    agent: monitor !== null ? 'monitor' : (agent as TeamRole | 'steward' | 'driver'),
     ...(monitor !== null ? { monitor } : {}),
     model:
       monitor !== null
         ? (record.monitors.find((m) => m.monitor === monitor)?.model ?? record.config.model)
-        : seatModel(record, agent as TeamRole | 'steward'),
+        : agent === 'driver'
+          ? (record.driving?.model ?? record.config.model)
+          : seatModel(record, agent as TeamRole | 'steward'),
     harness: transcripts[0]?.harness ?? null,
     transcript:
       transcripts.length === 0
@@ -479,12 +486,21 @@ export function agentSteps(
   return out;
 }
 
+interface View {
+  name: string;
+  args: unknown;
+  args_bytes: number;
+  args_cut: boolean;
+}
+const viewOf = (s: Step): View | null =>
+  isObj(s.transcript_view) && 'args' in s.transcript_view ? s.transcript_view : null;
+
 /**
  * The caps on an agent's step bodies, applied in place: the allowances spent in step order, what they
  * left offered in step order to the parts they could not keep, a part kept only whole, the rest dropped.
  * Refusal messages are always kept and count toward the total.
  */
-function applyCaps(steps: Step[]): ShowcaseAgent['caps'] {
+function applyCaps(steps: Step[], sha256: (t: string) => string): ShowcaseAgent['caps'] {
   const caps: ShowcaseAgent['caps'] = {
     body_bytes: 0,
     body_bytes_full: 0,
@@ -499,7 +515,7 @@ function applyCaps(steps: Step[]): ShowcaseAgent['caps'] {
     args: STEP_ALLOWANCE.args,
     results: STEP_ALLOWANCE.results,
   };
-  const pending: { s: Step; part: Part; bytes: number }[] = [];
+  const pending: { s: Step; part: Part | 'view'; bytes: number }[] = [];
   let kept = 0;
   const allowanceOf = (p: Part): keyof typeof left =>
     p === 'args' ? 'args' : p === 'result' ? 'results' : 'texts';
@@ -523,12 +539,53 @@ function applyCaps(steps: Step[]): ShowcaseAgent['caps'] {
         kept += bytes;
       } else pending.push({ s, part, bytes });
     }
+    // The transcript's view of a matched call's arguments is a body like the step's own, from the
+    // arguments' allowance (SPEC "Caps").
+    const view = viewOf(s);
+    if (view) {
+      const bytes = bytesOf(view.args);
+      caps.body_bytes_full += view.args_bytes;
+      if (view.args_cut) caps.args_cut++;
+      if (bytes <= left.args) {
+        left.args -= bytes;
+        kept += bytes;
+      } else pending.push({ s, part: 'view', bytes });
+    }
   }
-  let pool = Math.max(0, STEP_BODY_MAX - kept);
+  // A view's arguments are required, so the least one can keep is `null`: that much is set aside for
+  // each pending view, so that even then the bodies stay within the total.
+  const NULL_BYTES = bytesOf(null);
+  let pool = Math.max(
+    0,
+    STEP_BODY_MAX - kept - NULL_BYTES * pending.filter((p) => p.part === 'view').length,
+  );
   for (const p of pending) {
+    if (p.part === 'view') pool += NULL_BYTES;
     if (p.bytes <= pool) {
       pool -= p.bytes;
       kept += p.bytes;
+      continue;
+    }
+    if (p.part === 'view') {
+      // Required in the view, so never removed: cut to its summary when that fits, else to nothing.
+      const view = viewOf(p.s) as View;
+      const summary = {
+        ...(summaryOf(view.args, STEP_BODY_MAX, sha256) as Record<string, unknown>),
+        stored: 'summary only: over the 64 KiB of the agent’s steps',
+      };
+      const bytes = bytesOf(summary);
+      if (!view.args_cut) caps.args_cut++;
+      view.args_cut = true;
+      if (bytes <= pool) {
+        view.args = summary;
+        pool -= bytes;
+        kept += bytes;
+      } else {
+        view.args = null;
+        pool -= NULL_BYTES;
+        kept += NULL_BYTES;
+        caps.parts_dropped++;
+      }
       continue;
     }
     delete p.s[p.part];
@@ -540,7 +597,22 @@ function applyCaps(steps: Step[]): ShowcaseAgent['caps'] {
   return caps;
 }
 
-/** The team document's `agents`: every agent of the session in order. */
+/**
+ * Whether the team document lists the driver: a session with one whose driver joined, called anything, or
+ * has a transcript. It comes after every agent of `sessionAgents`, which stays the team's.
+ */
+export function hasDriverAgent(record: TeamSession): boolean {
+  return (
+    record.config.driver === 'agent' &&
+    (record.driving?.joined_at != null ||
+      (record.driver_calls ?? []).length > 0 ||
+      (record.driver_transcripts ?? []).length > 0)
+  );
+}
+
+/** The team document's `agents`: every agent of the session in order, then the driver. */
 export function teamAgents(record: TeamSession, deps: StepDeps): ShowcaseAgent[] {
-  return sessionAgents(record).map((a) => agentSteps(record, a, deps));
+  const agents: WorkingAgent[] = [...sessionAgents(record)];
+  if (hasDriverAgent(record)) agents.push('driver');
+  return agents.map((a) => agentSteps(record, a, deps));
 }

@@ -71,3 +71,9 @@ pub fn run_race(request: &RaceRequest) -> Result<RaceResponse, SimError> {
 pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimError> {
     crate::scripted::run_scripted(request)
 }
+
+/// Runs a multi-car race from the whole SIM_API.md argument: the `driver` blocks (the
+/// instinct car and its radio) and `stop_at_s` included. This is what the WASM export calls.
+pub fn run_race_args(args: &crate::RaceArgs) -> Result<crate::RaceOutput, SimError> {
+    crate::race::run_race_args(args)
+}

@@ -18,7 +18,7 @@ import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import type { ShowcaseTeam, TeamSession } from '@gt3/shared';
-import { testViewOf } from '../src/showcase/data';
+import { settingsOf, testViewOf } from '../src/showcase/data';
 
 export const showcaseDataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 
@@ -74,9 +74,9 @@ export function liveEventsOf(s: TeamSession): Row[] {
   // before the close carries each test as the team saw it (the server's
   // `testViewOf`): with private telemetry no reading at all, with shared the
   // readings as shown, null for no data.
-  const telemetry = s.config.telemetry;
+  const settings = settingsOf(s.config);
   for (const t of s.tests) {
-    const { seq, ...data } = testViewOf(t, telemetry);
+    const { seq, ...data } = testViewOf(t, settings);
     row(seq, 'test', t.seat, data);
   }
   for (const d of s.duty_log) {

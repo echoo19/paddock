@@ -8,7 +8,8 @@ use crate::math::{atan2, cos, round_i32, sin, wrap_angle};
 use crate::track::{Gate, GateKind, Projection, TrackModel};
 use crate::vehicle::{CarState, Controls, StepOutput};
 use crate::{
-    REPLAY_CHANNEL_COUNT, ReplayEvent, ReplayEventType, SimError, hash::hex, replay_flags,
+    REPLAY_CHANNEL_COUNT, ReplayEvent, ReplayEventType, ReplayInstinct, SimError, hash::hex,
+    replay_flags,
 };
 use sha2::{Digest, Sha256};
 
@@ -33,6 +34,22 @@ pub fn replay_hash<R: Serialize>(
     frames: &[Vec<i32>],
     events: &[ReplayEvent],
 ) -> Result<String, SimError> {
+    replay_hash_with(sim_version, normalized_request, frames, events, None)
+}
+
+/// [`replay_hash`] of a race replay that may carry an instinct block: with one, a newline and
+/// the block as JSON follow the events. Without one the bytes are exactly [`replay_hash`]'s.
+pub fn replay_hash_with<R: Serialize>(
+    sim_version: &str,
+    normalized_request: &R,
+    frames: &[Vec<i32>],
+    events: &[ReplayEvent],
+    instinct: Option<&ReplayInstinct>,
+) -> Result<String, SimError> {
+    let instinct = instinct
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|err| SimError::internal(format!("cannot serialize the instinct block: {err}")))?;
     let request = serde_json::to_string(normalized_request)
         .map_err(|err| SimError::internal(format!("cannot serialize request: {err}")))?;
     let events = serde_json::to_string(events)
@@ -56,6 +73,10 @@ pub fn replay_hash<R: Serialize>(
         }
     }
     hasher.update(events.as_bytes());
+    if let Some(instinct) = instinct {
+        hasher.update(b"\n");
+        hasher.update(instinct.as_bytes());
+    }
     Ok(hex(&hasher.finalize()))
 }
 

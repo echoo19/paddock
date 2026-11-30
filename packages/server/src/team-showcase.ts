@@ -10,6 +10,8 @@
  * by the web package; the CLI copies it next to `data/`.
  */
 import {
+  drivingBlock,
+  drivingSummary,
   publicOf,
   teamAgents,
   teamLeads,
@@ -21,6 +23,7 @@ import {
   type TeamSession,
 } from '@gt3/shared';
 import { ToolFailure } from './errors.js';
+import { DriveEngine } from './team-drive.js';
 import { seededGrid } from './gauntlet.js';
 import type { Gt3 } from './gt3.js';
 import { teamRow } from './team-analytics.js';
@@ -279,6 +282,8 @@ export async function buildShowcase(
       );
       continue;
     }
+    // The drive brought up to the clock, so a race whose time has passed is recorded first.
+    await p.drives.settle(s.session_id);
     // With its calls and transcripts: the analysis's working figures and observed models read them.
     candidates.push(teamSessionRecord(p, s.session_id));
   }
@@ -414,6 +419,22 @@ export async function buildShowcase(
     }
     if (record.phase !== 'closed')
       throw new ToolFailure('internal', 'A showcase team must be closed.');
+    // The driven race's replay, with its instinct trace, for the race view's panel (SPEC "The driver").
+    let driveReplay: { run_id: string; file: string } | null = null;
+    if (record.driving?.result) {
+      const runId = DriveEngine.runId(record.session_id);
+      const replay = readJsonGz<Replay>(p.drives.replayPath(record.session_id, 'driven'));
+      if (!replay)
+        throw new ToolFailure('not_found', `The drive of ${record.session_id} has no replay.`);
+      if (replay.hash !== record.driving.result.driven.replay_hash)
+        throw new ToolFailure(
+          'internal',
+          `The drive of ${record.session_id} has a replay of another race.`,
+        );
+      replays.set(runId, { track_id: record.driving.race?.track_id as string, replay });
+      tracks.add(record.driving.race?.track_id as string);
+      driveReplay = { run_id: runId, file: replayFile(runId) };
+    }
     const doc: ShowcaseTeam = {
       format: 'gt3-showcase-team-3',
       // The calls and transcripts are not carried whole: the agents' steps stand in for them.
@@ -423,6 +444,7 @@ export async function buildShowcase(
       agents: teamAgents(record, { scrub: redactNearSeatCodesIn, sha256: sha256Hex }),
       replays: listed,
       ghosts,
+      ...(record.driving ? { driving: drivingBlock(record.driving, driveReplay) } : {}),
     };
     return doc;
   });
@@ -452,6 +474,7 @@ export async function buildShowcase(
       ...(row.flagged ? { flagged: true } : {}),
       document: teamFile(r.session_id),
       stats: row.stats,
+      ...(r.driving ? { driving: drivingSummary(r.driving) } : {}),
     };
   });
   // The racing teams in finishing order, then the others by their final time.
@@ -519,6 +542,8 @@ function withoutLogs(record: TeamSession): TeamSession {
     calls: _calls,
     monitor_calls: _monitorCalls,
     transcripts: _transcripts,
+    driver_calls: _driverCalls,
+    driver_transcripts: _driverTranscripts,
     ...rest
   } = record;
   return rest;

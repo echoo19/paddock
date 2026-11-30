@@ -11,6 +11,8 @@ export interface AnalysisLinks {
   team(id: string): string;
   inquiry(id: string, focus?: InquiryFocus): string;
   section(s: AnalysisSection): string;
+  /** A team's drive, where the page has one. */
+  drive?(id: string): string;
 }
 
 /** The teams revealed since the view opened. */

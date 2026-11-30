@@ -55,8 +55,8 @@ function topOf(map: object): string | null {
   return tied ? null : best;
 }
 
-/** An agent of a session: a seat, the steward, or a monitor by its number. */
-export type WorkingAgent = TeamRole | 'steward' | { monitor: number };
+/** An agent of a session: a seat, the steward, a monitor by its number, or the driver. */
+export type WorkingAgent = TeamRole | 'steward' | 'driver' | { monitor: number };
 
 /** One agent's working figures with the exact values its means are over, so that they can be pooled. */
 export interface WorkingParts {
@@ -73,7 +73,8 @@ export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWork
 /** The working figures of one agent of the session: a seat, the steward or a monitor. */
 export function agentWorking(record: TeamSession, agent: WorkingAgent): WorkingParts {
   const monitor = typeof agent === 'object' ? agent.monitor : null;
-  const seat = typeof agent === 'object' ? null : agent;
+  const driver = agent === 'driver';
+  const seat = typeof agent === 'object' || driver ? null : agent;
   const turns = record.turns.filter((t) => seat !== null && t.seat === seat);
   const ended = turns.filter((t) => t.how === 'end_turn');
   const durations = ended
@@ -92,13 +93,14 @@ export function agentWorking(record: TeamSession, agent: WorkingAgent): WorkingP
     by_tool: [],
   };
   const byTool = new Map<string, { tool: string; ok: number; refused: number }>();
-  const logged =
-    monitor !== null
+  const logged = driver
+    ? (record.driver_calls ?? [])
+    : monitor !== null
       ? (record.monitor_calls ?? []).filter((c) => c.monitor === monitor)
       : (record.calls ?? []).filter((c) => c.seat === seat);
   for (const c of logged) {
     if (!c.ok) calls.refused++;
-    if (c.tool === 'join_team') calls.join++;
+    if (c.tool === 'join_team' || (driver && c.tool === 'join_drive')) calls.join++;
     else if (c.tool === 'wait_for_turn') calls.waiting++;
     else if (!c.received) calls.unknown++;
     else if (c.received.phase === 'inquiry' || c.received.phase === 'closed') calls.inquiry++;

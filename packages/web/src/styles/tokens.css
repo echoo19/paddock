@@ -45,6 +45,12 @@
   --timing-personal: oklch(0.79 0.17 152);
   --series-1: oklch(0.82 0.0049 165);
   --series-2: oklch(0.8 0.1 215);
+  /* The five entries. */
+  --entry-1: oklch(0.72 0.13 42);
+  --entry-2: oklch(0.85 0.08 78);
+  --entry-3: oklch(0.76 0.11 190);
+  --entry-4: oklch(0.78 0.1 250);
+  --entry-5: oklch(0.8 0.11 350);
   /* Elevation: floating layers only. */
   --shadow-float: 0 8px 24px oklch(0.08 0.004 165 / 0.5);
   --shadow-overlay: 0 24px 56px oklch(0.08 0.004 165 / 0.6);
@@ -64,6 +70,11 @@
     --timing-personal: oklch(0.834 0.17 152);
     --series-1: oklch(0.887 0.0045 165);
     --series-2: oklch(0.842 0.1 215);
+    --entry-1: oklch(0.779 0.13 42);
+    --entry-2: oklch(0.881 0.08 78);
+    --entry-3: oklch(0.81 0.11 190);
+    --entry-4: oklch(0.826 0.09 250);
+    --entry-5: oklch(0.842 0.1 350);
   }
 }
 /* @end generated theme */
@@ -148,6 +159,9 @@
      the truth arriving once, by a wipe. */
   --fs-lede: 16px;
   --lh-lede: 26px;
+  /* An agent's own words in its replay (DESIGN.md section 15): read, not scanned. */
+  --fs-prose: 15px;
+  --lh-prose: 22px;
   --dur-reveal: 360ms; /* the truth line and the cost bars, once per reveal */
   --delay-reveal: 240ms; /* what follows the truth line waits for most of its wipe */
   --h-target: 44px; /* touch targets on the showcase's controls */

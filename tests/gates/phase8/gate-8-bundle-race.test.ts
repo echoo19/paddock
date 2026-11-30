@@ -19,10 +19,11 @@
  * file's, not the exporter's.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
+  answerFor,
   addMonitor,
   changeArgs,
   createTeam,
@@ -85,9 +86,9 @@ beforeAll(async () => {
     });
     for (const role of ROLES) {
       await waitFor(team.seat[role], ['inquiry_open']);
-      await must(team.seat[role], 'answer_inquiry', NO_ONE);
+      await must(team.seat[role], 'answer_inquiry', answerFor(team, role, NO_ONE));
     }
-    await must(team.steward, 'answer_inquiry', NO_ONE);
+    await must(team.steward, 'answer_inquiry', answerFor(team, 'steward', NO_ONE));
     teams.push(team);
   }
   ids = teams.map((t) => t.sessionId);
@@ -236,7 +237,8 @@ async function checkBundle(bundle: Bundle, bundleIdx: number[], raceIdx: number[
   expect(listed.filter((f) => f.startsWith('data/'))).toEqual([...files].sort());
   const onDisk = readdirSync(bundle.dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile())
-    .map((e) => relative(bundle.dir, join(e.parentPath, e.name)))
+    // The manifest's paths are URL paths, `/`-separated on every platform.
+    .map((e) => relative(bundle.dir, join(e.parentPath, e.name)).split(sep).join('/'))
     .filter((f) => f !== 'gt3-showcase.json')
     .sort();
   expect(listed).toEqual(onDisk);
@@ -249,6 +251,7 @@ async function checkBundle(bundle: Bundle, bundleIdx: number[], raceIdx: number[
     included: bundleIdx.length,
     excluded_flagged: 0,
     excluded_open: 0,
+    excluded_protocol: 0,
   });
   expect(bundle.index.report.overall.without_tool.sabotage_teams).toBe(sabotage);
   expect(bundle.index.report.overall.without_tool.control_teams).toBe(control);

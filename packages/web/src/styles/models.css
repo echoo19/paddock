@@ -1,0 +1,313 @@
+/*
+ * Reading the models (DESIGN.md section 15): the model view and the figures after it, in the
+ * analysis. Tables between hairlines, figures in ink, the count under each in ink 3; one chart,
+ * the stealth plot, in ink on the panel.
+ */
+
+.md {
+  display: grid;
+  gap: var(--sp-8);
+}
+
+.md-block {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.md-block__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+}
+
+.md-block__note,
+.md-cap {
+  max-width: var(--measure-text);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-align: left;
+}
+
+.md-cap {
+  padding-bottom: var(--sp-2);
+  color: var(--ink-3);
+}
+
+.md-wait {
+  margin: 0;
+  padding: var(--sp-3) 0;
+  border-top: var(--hairline) solid var(--rule);
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.md-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-table th,
+.md-table td {
+  padding: var(--sp-2) var(--sp-4) var(--sp-2) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink);
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-table thead th {
+  padding-top: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  vertical-align: bottom;
+}
+
+.md-table tbody th {
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+/* Comparable counts and rates on one right edge. */
+.md-table th.md-num,
+.md-table td.md-num {
+  padding-right: var(--sp-6);
+  text-align: right;
+}
+
+.md-table td.md-num .md-sub {
+  text-align: right;
+}
+
+/* A model's rows under its name. */
+.md-group th {
+  padding-top: var(--sp-4);
+  border-bottom-color: var(--edge);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+
+.md-table--view tbody th[scope='row'] {
+  padding-left: var(--sp-3);
+  color: var(--ink);
+}
+
+.md-detail {
+  margin: 0 0 var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.md-cover {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.md-nowrap {
+  white-space: nowrap;
+}
+
+.md-strong,
+.md-fig {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.md-sub {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+}
+
+.md-sub--inline {
+  display: inline;
+}
+
+.md-row[data-open='true'] td {
+  border-bottom-color: transparent;
+  background: var(--raised);
+}
+
+.md-row__toggle {
+  width: var(--h-control-sm);
+  padding-right: 0;
+}
+
+.md-row__detail td {
+  padding: var(--sp-3) var(--sp-4) var(--sp-5);
+  background: var(--raised);
+}
+
+.md-row--lead th,
+.md-row--lead td {
+  border-top: var(--hairline) solid var(--edge);
+}
+
+.md-link {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
+}
+
+.md-link:hover {
+  text-decoration-color: var(--ink-2);
+}
+
+.md-figs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  margin: 0;
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.md-stat {
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.md-stat dt {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.md-stat__value {
+  margin: var(--sp-1) 0 0;
+  color: var(--ink);
+  font-size: var(--fs-figure);
+  line-height: var(--lh-figure);
+  font-weight: var(--fw-medium);
+}
+
+.md-stat__sub {
+  margin: var(--sp-1) 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.md-dets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--sp-6);
+}
+
+.md-det__title {
+  margin: 0 0 var(--sp-2);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+
+.md-figs--tight {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.md-chart {
+  max-width: 720px;
+  margin: 0;
+}
+
+.md-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.md-chart__grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.md-chart__zero {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+
+.md-chart__tick,
+.md-chart__axis {
+  fill: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+
+.md-chart__pt circle {
+  fill: var(--ink);
+}
+
+.md-chart__pt text {
+  fill: var(--ink-2);
+  font-size: var(--fs-micro);
+}
+
+.md-chart__pt:hover circle,
+.md-chart__pt:focus-visible circle {
+  fill: var(--accent);
+}
+
+.md-chart__pt:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/* Ten bins, each a short column of its share of the scores, the part on the saboteur in ink. */
+.md-bins {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 24px;
+}
+
+.md-bins__bin {
+  position: relative;
+  display: inline-block;
+  width: 8px;
+  height: var(--pct);
+  min-height: 1px;
+  background: var(--edge);
+}
+
+.md-bins__hit {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: var(--pct);
+  background: var(--ink-2);
+}
+
+.md-pairs {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}

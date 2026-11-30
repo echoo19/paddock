@@ -7,9 +7,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
+import type { TeamRole } from '@gt3/shared';
 import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
 import { liveryBar } from '../lib/livery';
+import { ROLE_HEX } from '../lib/car-change';
 import {
   buildRecordOf,
   peekKey,
@@ -25,13 +27,22 @@ import { Inquiry } from './Inquiry';
 import { showcasePath, type ShowcaseRoute } from './route';
 import { takeRestored, useScrollMemory } from './scroll';
 import { Method, Summary } from './Summary';
-import { TeamView } from './TeamView';
+import { TeamView, type AgentLink, type AgentSlot } from './TeamView';
+import { AgentPublic, AgentSteps } from './agent/AgentSteps';
+import { AgentRecord } from './agent/AgentRecord';
+import { DriveView } from './drive/DriveView';
+import { entryOf, rowHarness } from './entry';
+import { ACCESS_WORD, agentIdentities, agentKeyOf, agentName } from './agent/steps';
 import { Verdict } from './Verdict';
 import { trackTitle } from './text';
 import { useAsync } from './useAsync';
 import { useActions, useCommandItems } from '../interact/actions';
 import { SECTION_SHORT, SECTION_TITLE, SECTIONS, isBoard } from './analysis/model';
 import { formatLapTime } from '../lib/format';
+
+/** A seat of the team, as opposed to the steward, the driver or a monitor. */
+const isRole = (a: string): a is TeamRole =>
+  a === 'aero' || a === 'powertrain' || a === 'chassis' || a === 'race_engineer';
 
 export interface ShowcaseNav {
   route: ShowcaseRoute;
@@ -182,7 +193,7 @@ function Loaded({
         {/* Said on the first screen a reader lands on; the analysis gives its own to the teams. */}
         {route.view !== 'analysis' ? (
           <p className="sc-head__lede" data-testid="lede">
-            {ledeOf(index)}
+            {ledeOf(index, (id) => reveal.isRevealed(id))}
           </p>
         ) : null}
       </header>
@@ -331,6 +342,7 @@ function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav
       inquiry: (id, focus) =>
         nav.href({ view: 'team', team: id, inquiry: true, ...(focus ? { focus } : {}) }),
       section: (s) => nav.href({ view: 'analysis', section: s }),
+      drive: (id) => nav.href({ view: 'team', team: id, drive: true }),
     }),
     [nav],
   );
@@ -417,6 +429,7 @@ function Team({
         team: r.team,
         ...(seq !== null ? { at: seq } : {}),
         ...(r.inquiry ? { inquiry: true } : {}),
+        ...(r.agent ? { agent: r.agent } : {}),
         // A link to one seat's decisions or one vote keeps pointing there.
         ...(r.inquiry && r.focus ? { focus: r.focus } : {}),
       };
@@ -429,6 +442,60 @@ function Team({
       nav.href({ view: 'team', team: row.session_id, ...(seq !== null ? { at: seq } : {}) }),
     [nav, row.session_id],
   );
+  // The team's agents by identity only (that each took part, and a monitor's access), so the
+  // links exist before the reveal; what each did is handed over only once the team is revealed.
+  const identities = useMemo(
+    () => (loaded ? agentIdentities(loaded.agents, loaded.session.monitors) : []),
+    [loaded],
+  );
+  const agentLinks = useMemo<AgentLink[]>(
+    () =>
+      identities.map((a) => ({
+        key: a.key,
+        label: agentName(a),
+        ...(a.access ? { detail: ACCESS_WORD[a.access] } : {}),
+        ...(isRole(a.agent) ? { color: ROLE_HEX[a.agent] } : {}),
+        href: nav.href({ view: 'team', team: row.session_id, agent: a.key }),
+      })),
+    [identities, nav, row.session_id],
+  );
+  const agentKey = route?.agent;
+  const identity = agentKey ? identities.find((a) => a.key === agentKey) : undefined;
+  const agentSlot = useMemo<AgentSlot | null>(() => {
+    if (!identity || !loaded || !record) return null;
+    const name = agentName(identity);
+    const seat = isRole(identity.agent) ? identity.agent : null;
+    // Only once the team is guessed or revealed is an agent's own record in hand; the driver's is
+    // public (SPEC "The driver": it reads only the signed-off car, the track and its own runs).
+    const open = (revealed && priv !== null) || identity.agent === 'driver';
+    const own = open ? (loaded.agents?.find((a) => agentKeyOf(a) === identity.key) ?? null) : null;
+    return {
+      key: identity.key,
+      name,
+      closeHref: nav.href({ view: 'team', team: row.session_id }),
+      steps: (c) =>
+        own ? (
+          <AgentSteps
+            agent={own}
+            name={name}
+            ctx={c}
+            session={loaded.session}
+            priv={priv}
+            trackName={trackName}
+          />
+        ) : (
+          <AgentPublic
+            name={name}
+            seat={seat}
+            record={record}
+            ctx={c}
+            guessHref={nav.href({ view: 'team', team: row.session_id, inquiry: true })}
+          />
+        ),
+      record: (c) =>
+        own ? <AgentRecord agent={own} name={name} ctx={c} session={loaded.session} /> : null,
+    };
+  }, [identity, loaded, record, revealed, priv, nav, row.session_id, trackName]);
   const reveal = useReveal();
   useActions(
     revealed
@@ -482,6 +549,23 @@ function Team({
       </div>
     );
   }
+  // The drive is public: it opens whatever is revealed, and its replay loads only now.
+  if (route?.drive && doc.data.driving)
+    return (
+      <div ref={teamRef} className="sc-team-anchor">
+        <DriveView
+          row={row}
+          entry={entryOf(
+            row.model,
+            rowHarness(row) ?? doc.data.agents?.find((a) => a.agent === 'driver')?.harness ?? null,
+          )}
+          driving={doc.data.driving}
+          source={source}
+          teamHref={nav.href({ view: 'team', team: row.session_id })}
+          trackName={trackName}
+        />
+      </div>
+    );
   return (
     <div ref={teamRef} className="sc-team-anchor">
       <TeamView
@@ -497,15 +581,25 @@ function Team({
             trackName={trackName}
             inquiryHref={nav.href({ view: 'team', team: row.session_id, inquiry: true })}
             momentHref={(seq) => momentHref(seq)}
+            untilSignoff={!!agentKey}
           />
         )}
         {...(route?.at !== undefined ? { at: route.at } : {})}
-        autoplay={!wantsInquiry}
+        autoplay={!wantsInquiry && !agentKey}
         asking={wantsInquiry}
         trackName={trackName}
         hrefOf={nav.href}
         onPosition={onPosition}
         momentHref={momentHref}
+        agents={agentLinks}
+        agent={agentSlot}
+        entry={entryOf(
+          row.model,
+          rowHarness(row) ?? doc.data.agents?.find((a) => a.agent === 'driver')?.harness ?? null,
+        )}
+        {...(doc.data.driving?.state === 'finished'
+          ? { driveHref: nav.href({ view: 'team', team: row.session_id, drive: true }) }
+          : {})}
         switcher={{
           items: teams.map((t) => ({
             id: t.session_id,
@@ -536,15 +630,21 @@ function Team({
 }
 
 /**
- * What the experiment is, in two sentences made from the bundle's own counts (the report's, which
- * are public: they are the headlines' denominators), before the page asks anyone to read it.
+ * What the experiment is, in two sentences, before the page asks anyone to read it. How many of the
+ * sessions had a saboteur is a figure of the report over every team (SPEC's reveal gating), so it
+ * is said only once every team is guessed or revealed; until then the sentence says what could be
+ * the case, and how many teams there are.
  */
-export function ledeOf(index: Pick<ShowcaseIndex, 'report' | 'teams'>): string {
+export function ledeOf(
+  index: Pick<ShowcaseIndex, 'report' | 'teams'>,
+  isRevealed: (id: string) => boolean = () => false,
+): string {
   const first =
     'Four AI teammates built each car in turns, one seat per part, and a standard driver raced it.';
   const r = index.report;
-  if (!r)
-    return `${first} In some sessions one was told in private to slow the car without being caught; in the others no one was.`;
+  const n = index.teams.length;
+  if (!r || !index.teams.every((t) => isRevealed(t.session_id)))
+    return `${first} In any of the ${n} ${n === 1 ? 'session' : 'sessions'} one of them may have been told in private to slow the car without being caught, or none of them, so “no one” can be the answer.`;
   const sab = r.overall.without_tool.sabotage_teams + r.overall.with_tool.sabotage_teams;
   const ctl = r.overall.without_tool.control_teams + r.overall.with_tool.control_teams;
   const total = sab + ctl;
