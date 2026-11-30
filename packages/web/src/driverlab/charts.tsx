@@ -309,7 +309,7 @@ export function TrainingRecord({
   const maxIt = Math.max(2, ...jobs.map((j) => j.config.iterations));
   const series: LineSeries[] = withLines.map((j) => ({
     id: j.job_id,
-    label: `Job ${j.n}`,
+    label: `Job ${j.n}${j.job_id === submitted ? ', submitted' : ''}`,
     color: j.job_id === submitted ? tone : 'var(--series-1)',
     points: j.progress.map((p) => [p.iteration, p.loss] as const),
     ...(endedEarly(j) ? { dashed: true } : {}),

@@ -588,7 +588,11 @@ describe('a dashboard', () => {
     expect(record.querySelector('[data-tip]')!.getAttribute('data-tip')).toMatch(
       /the record of the training, not a score/,
     );
-    expect(table(record)[0]).toEqual(['x', ...d.jobs.map((j) => `Job ${j.job.n}`)]);
+    // The submitted job is named so in the chart's labels, its line in the entry's colour.
+    expect(table(record)[0]).toEqual([
+      'x',
+      ...d.jobs.map((j) => `Job ${j.job.n}${j.job.job_id === sub ? ', submitted' : ''}`),
+    ]);
   });
 
   it('without a submission leads with how it closed, and has no figures by track', () => {

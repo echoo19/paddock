@@ -405,7 +405,7 @@ test('the phone stage: long names fit the board, and the dashboard is its race',
   // Every name is whole: a long one takes a second line rather than lose its end.
   const cut = await page.evaluate(() =>
     [...document.querySelectorAll('[data-testid="lab-row"] [data-col="entry"]')]
-      .map((c) => c.querySelector('.en__model, .fs-ref') as HTMLElement | null)
+      .map((c) => c.querySelector<HTMLElement>('.en__model, .fs-ref'))
       .filter((el): el is HTMLElement => !!el && el.scrollHeight > el.clientHeight + 1)
       .map((el) => el.textContent),
   );
