@@ -15,19 +15,26 @@
 //!   deceleration that would match their speed before the gap is gone, and their acceleration as
 //!   measured from step to step); the tire wear; and the command in force, one-hot. The plan is
 //!   the standard driver's own (`balanced`) racing line and speed profile for this car on this
-//!   track: the instinct knows the track the way the standard driver does.
-//! - **Network** ([`Net`]): two hidden layers of [`HIDDEN_1`] and [`LAYER_SIZE`] units with the
-//!   softsign activation `x / (1 + |x|)` (no transcendental function, so native and WASM agree
-//!   bit for bit), and a linear output layer, in f64.
+//!   track: the instinct knows the track the way the standard driver does. Each feature belongs
+//!   to an input group ([`InputGroup`], [`feature_group`]) or is read by every network.
+//! - **Network** ([`Net`], `net.rs`): one or two hidden layers with the softsign activation
+//!   `x / (1 + |x|)` (no transcendental function, so native and WASM agree bit for bit), and a
+//!   linear output layer, in f64. The committed network reads every group through hidden layers
+//!   of [`HIDDEN_1`] and [`LAYER_SIZE`] units; a network given as data (`gt3-instinct-2`) may
+//!   read fewer groups through other widths.
 //! - **Outputs**: steering (-1..1), throttle and brake (0..1), each clamped. When both pedals
 //!   come out above zero only the larger is applied.
 //!
 //! The weights (`weights.txt`) are trained by imitation of the standard driver in its four
-//! manners with DAgger (`train.rs`, `cargo run --release -p sim-core --example train_instinct`)
-//! from a fixed seed, and compiled in. The instinct does not learn during a race.
+//! manners with DAgger (`train.rs`, `cargo run --release -p sim-core --example train_instinct`
+//! or `gt3-train` with `schemas/examples/lab-train-config.committed.json`) from a fixed seed, and
+//! compiled in. The instinct does not learn during a race.
 
+pub mod config;
 pub mod eval;
 pub mod fixtures;
+pub mod net;
+pub mod seat;
 pub mod train;
 
 use std::sync::Arc;
@@ -41,17 +48,20 @@ use crate::track::TrackModel;
 use crate::vehicle::Controls;
 use crate::{CarSpec, SimError};
 
-/// Inputs to the network.
-pub const INPUTS: usize = 78;
-/// Units in the first hidden layer.
+pub use net::{
+    Activations, INPUTS, InputGroup, Layer, MAX_PARAMETERS, Net, OUTPUTS, Shape, ShapeError,
+    feature_group, parameter_count, softsign,
+};
+pub use seat::NetSeat;
+
+/// Units in the committed network's first hidden layer.
 pub const HIDDEN_1: usize = 64;
-/// Units in the last hidden layer: the layer the replay's trace shows.
+/// Units in the committed network's last hidden layer: the layer the replay's trace shows.
 pub const LAYER_SIZE: usize = 32;
-/// Outputs: steer, throttle, brake.
-pub const OUTPUTS: usize = 3;
-/// Values in one trace sample: the last hidden layer, then steer, throttle, brake.
+/// Values in one trace sample of the committed network: the last hidden layer, then steer,
+/// throttle, brake.
 pub const TRACE_WIDTH: usize = LAYER_SIZE + OUTPUTS;
-/// Every weight and bias.
+/// Every weight and bias of the committed network.
 pub const PARAMETERS: usize = INPUTS * HIDDEN_1
     + HIDDEN_1
     + HIDDEN_1 * LAYER_SIZE
@@ -59,190 +69,20 @@ pub const PARAMETERS: usize = INPUTS * HIDDEN_1
     + LAYER_SIZE * OUTPUTS
     + OUTPUTS;
 
-/// The first line of a weights file.
-pub const WEIGHTS_FORMAT: &str = "gt3-instinct-1";
+/// The first line of the committed weights file.
+pub const WEIGHTS_FORMAT: &str = net::FORMAT_1;
 
 /// The committed weights.
 const WEIGHTS: &str = include_str!("weights.txt");
-
-/// The activation: softsign, `x / (1 + |x|)`, in (-1, 1).
-#[inline]
-pub fn softsign(x: f64) -> f64 {
-    x / (1.0 + x.abs())
-}
-
-/// The network's weights. Row-major: `w1[j * INPUTS + i]` is the weight from input `i` to
-/// first-layer unit `j`, and so on.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Net {
-    pub w1: Vec<f64>,
-    pub b1: Vec<f64>,
-    pub w2: Vec<f64>,
-    pub b2: Vec<f64>,
-    pub w3: Vec<f64>,
-    pub b3: Vec<f64>,
-}
-
-/// One evaluation's activations.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Activations {
-    pub h1: [f64; HIDDEN_1],
-    pub h2: [f64; LAYER_SIZE],
-    pub y: [f64; OUTPUTS],
-}
-
-impl Default for Activations {
-    fn default() -> Self {
-        Activations {
-            h1: [0.0; HIDDEN_1],
-            h2: [0.0; LAYER_SIZE],
-            y: [0.0; OUTPUTS],
-        }
-    }
-}
 
 fn get(v: &[f64], i: usize) -> f64 {
     v.get(i).copied().unwrap_or(0.0)
 }
 
 impl Net {
-    /// A network with every weight zero.
-    pub fn zeros() -> Net {
-        Net {
-            w1: vec![0.0; INPUTS * HIDDEN_1],
-            b1: vec![0.0; HIDDEN_1],
-            w2: vec![0.0; HIDDEN_1 * LAYER_SIZE],
-            b2: vec![0.0; LAYER_SIZE],
-            w3: vec![0.0; LAYER_SIZE * OUTPUTS],
-            b3: vec![0.0; OUTPUTS],
-        }
-    }
-
     /// The weights compiled into the simulator.
     pub fn compiled() -> Result<Net, SimError> {
-        Net::parse(WEIGHTS)
-    }
-
-    /// Every parameter in file order: `w1`, `b1`, `w2`, `b2`, `w3`, `b3`.
-    pub fn params(&self) -> impl Iterator<Item = &f64> {
-        self.w1
-            .iter()
-            .chain(&self.b1)
-            .chain(&self.w2)
-            .chain(&self.b2)
-            .chain(&self.w3)
-            .chain(&self.b3)
-    }
-
-    /// Every parameter in file order, mutably.
-    pub fn params_mut(&mut self) -> impl Iterator<Item = &mut f64> {
-        self.w1
-            .iter_mut()
-            .chain(self.b1.iter_mut())
-            .chain(self.w2.iter_mut())
-            .chain(self.b2.iter_mut())
-            .chain(self.w3.iter_mut())
-            .chain(self.b3.iter_mut())
-    }
-
-    /// Number of parameters.
-    pub fn len(&self) -> usize {
-        self.params().count()
-    }
-
-    /// Whether the network has no parameters (never, for a well-formed one).
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-
-    /// Evaluates the network on `x`.
-    pub fn forward(&self, x: &[f64; INPUTS], act: &mut Activations) {
-        for j in 0..HIDDEN_1 {
-            let row = self.w1.get(j * INPUTS..(j + 1) * INPUTS).unwrap_or(&[]);
-            let mut z = get(&self.b1, j);
-            for (w, xi) in row.iter().zip(x) {
-                z += w * xi;
-            }
-            if let Some(h) = act.h1.get_mut(j) {
-                *h = softsign(z);
-            }
-        }
-        for j in 0..LAYER_SIZE {
-            let row = self.w2.get(j * HIDDEN_1..(j + 1) * HIDDEN_1).unwrap_or(&[]);
-            let mut z = get(&self.b2, j);
-            for (w, h) in row.iter().zip(&act.h1) {
-                z += w * h;
-            }
-            if let Some(h) = act.h2.get_mut(j) {
-                *h = softsign(z);
-            }
-        }
-        for j in 0..OUTPUTS {
-            let row = self
-                .w3
-                .get(j * LAYER_SIZE..(j + 1) * LAYER_SIZE)
-                .unwrap_or(&[]);
-            let mut z = get(&self.b3, j);
-            for (w, h) in row.iter().zip(&act.h2) {
-                z += w * h;
-            }
-            if let Some(y) = act.y.get_mut(j) {
-                *y = z;
-            }
-        }
-    }
-
-    /// The weights file: a format line, a line of layer sizes, comment lines starting with
-    /// `#`, then one parameter per line in [`Net::params`] order, each written in the shortest
-    /// decimal form that reads back to the same bits.
-    pub fn to_text(&self, comments: &[String]) -> String {
-        let mut out = String::with_capacity(self.len() * 24);
-        out.push_str(WEIGHTS_FORMAT);
-        out.push('\n');
-        out.push_str(&format!("{INPUTS} {HIDDEN_1} {LAYER_SIZE} {OUTPUTS}\n"));
-        for c in comments {
-            out.push_str("# ");
-            out.push_str(c);
-            out.push('\n');
-        }
-        for p in self.params() {
-            // Never write a negative zero (it reads back as zero only by value).
-            let p = if *p == 0.0 { 0.0 } else { *p };
-            out.push_str(&format!("{p:?}\n"));
-        }
-        out
-    }
-
-    /// Reads a weights file ([`Net::to_text`]).
-    pub fn parse(text: &str) -> Result<Net, SimError> {
-        let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
-        if lines.next() != Some(WEIGHTS_FORMAT) {
-            return Err(SimError::internal("instinct weights: unknown format"));
-        }
-        let sizes = format!("{INPUTS} {HIDDEN_1} {LAYER_SIZE} {OUTPUTS}");
-        if lines.next() != Some(sizes.as_str()) {
-            return Err(SimError::internal(
-                "instinct weights: layer sizes do not match this simulator",
-            ));
-        }
-        let mut net = Net::zeros();
-        let mut values = lines.filter(|l| !l.starts_with('#'));
-        for p in net.params_mut() {
-            let v: f64 = values
-                .next()
-                .and_then(|l| l.parse().ok())
-                .ok_or_else(|| SimError::internal("instinct weights: too few parameters"))?;
-            if !v.is_finite() {
-                return Err(SimError::internal(
-                    "instinct weights: a parameter is not finite",
-                ));
-            }
-            *p = v;
-        }
-        if values.next().is_some() {
-            return Err(SimError::internal("instinct weights: too many parameters"));
-        }
-        Ok(net)
+        Net::parse(WEIGHTS).map_err(|e| SimError::internal(format!("instinct weights: {e}")))
     }
 }
 
@@ -598,7 +438,7 @@ impl InstinctDriver {
     pub fn new(spec: &CarSpec, track: &TrackModel, line: &RacingLine, seed: u32) -> InstinctDriver {
         // The compiled weights always parse (a test checks it); a zero network, which never
         // moves the car, is the fallback that cannot panic.
-        let net = Net::compiled().unwrap_or_else(|_| Net::zeros());
+        let net = Net::compiled().unwrap_or_else(|_| Net::zeros(&Shape::committed()));
         InstinctDriver::with_net(spec, track, line, seed, Arc::new(net))
     }
 
@@ -616,10 +456,10 @@ impl InstinctDriver {
         let balanced = manner::Manner::of(Command::Balanced, PLAN_GRIP, super::control::LONG_USE);
         InstinctDriver {
             plan: Plan::build(spec, model, line, balanced),
+            act: Activations::for_net(&net),
             net,
             command: Command::Balanced,
             x: [0.0; INPUTS],
-            act: Activations::default(),
             controls: Controls::default(),
             worn: 0.0,
             seen: Seen::default(),
@@ -667,13 +507,24 @@ impl InstinctDriver {
         self.controls
     }
 
-    /// The last step as one trace sample (SIM_API.md, "The instinct driver"): the
-    /// [`LAYER_SIZE`] units of the last hidden layer (softsign, -1..1), then steer (-1..1),
-    /// throttle and brake (0..1), each scaled to an integer in -127..127 (throttle and brake to
-    /// 0..127). All zero before the first step.
+    /// The network it drives with.
+    pub fn net(&self) -> &Net {
+        &self.net
+    }
+
+    /// Units in the network's last hidden layer.
+    pub fn layer_size(&self) -> usize {
+        self.net.shape().last_width()
+    }
+
+    /// The last step as one trace sample of the committed shape (SIM_API.md, "The instinct
+    /// driver"): the [`LAYER_SIZE`] units of the last hidden layer (softsign, -1..1), then steer
+    /// (-1..1), throttle and brake (0..1), each scaled to an integer in -127..127 (throttle and
+    /// brake to 0..127). All zero before the first step. For a network of another shape use
+    /// [`InstinctDriver::trace_into`].
     pub fn trace(&self) -> [i8; TRACE_WIDTH] {
         let mut out = [0i8; TRACE_WIDTH];
-        for (o, h) in out.iter_mut().zip(&self.act.h2) {
+        for (o, h) in out.iter_mut().zip(self.act.last_hidden()) {
             *o = scale127(*h);
         }
         let c = self.controls;
@@ -683,6 +534,17 @@ impl InstinctDriver {
             }
         }
         out
+    }
+
+    /// The last step as one trace sample of any shape, written over `out`:
+    /// [`InstinctDriver::layer_size`] hidden units, then steer, throttle and brake, scaled as in
+    /// [`InstinctDriver::trace`]. All zero before the first step.
+    pub fn trace_into(&self, out: &mut Vec<i8>) {
+        out.clear();
+        out.extend(self.act.last_hidden().iter().map(|h| scale127(*h)));
+        out.resize(self.layer_size(), 0);
+        let c = self.controls;
+        out.extend([c.steer, c.throttle, c.brake].map(scale127));
     }
 
     /// The flying lap this car's plan expects at the tires' wear as of the last step, s (the

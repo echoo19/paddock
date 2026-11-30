@@ -24,9 +24,13 @@ fn the_network_has_two_hidden_layers_and_at_most_ten_thousand_parameters() {
     let net = Net::compiled().unwrap();
     assert_eq!(net.len(), PARAMETERS);
     const { assert!(PARAMETERS <= 10_000) };
-    assert_eq!(net.w1.len(), INPUTS * HIDDEN_1);
-    assert_eq!(net.w2.len(), HIDDEN_1 * LAYER_SIZE);
-    assert_eq!(net.w3.len(), LAYER_SIZE * OUTPUTS);
+    assert_eq!(net.shape(), &Shape::committed());
+    assert_eq!(net.shape().parameters(), PARAMETERS);
+    let layers = net.layers();
+    assert_eq!(layers.len(), 3);
+    assert_eq!(layers[0].w.len(), INPUTS * HIDDEN_1);
+    assert_eq!(layers[1].w.len(), HIDDEN_1 * LAYER_SIZE);
+    assert_eq!(layers[2].w.len(), LAYER_SIZE * OUTPUTS);
     // Trained, not a placeholder.
     assert!(net.params().filter(|p| **p != 0.0).count() > PARAMETERS / 2);
     eprintln!(
@@ -37,18 +41,22 @@ fn the_network_has_two_hidden_layers_and_at_most_ten_thousand_parameters() {
 #[test]
 fn the_weights_file_reads_back_bit_for_bit() {
     let net = Net::compiled().unwrap();
-    let text = net.to_text(&["a note".to_string()]);
+    let text = net.to_text_v1(&["a note".to_string()]).unwrap();
     let again = Net::parse(&text).unwrap();
     assert!(
         net.params()
             .zip(again.params())
             .all(|(a, b)| a.to_bits() == b.to_bits())
     );
-    assert_eq!(again.to_text(&["a note".to_string()]), text);
+    assert_eq!(again.to_text_v1(&["a note".to_string()]).unwrap(), text);
     assert!(Net::parse("gt3-instinct-1\n1 2 3 4\n").is_err());
     assert!(Net::parse(&text.replace("gt3-instinct-1", "other")).is_err());
     let short: String = text.lines().take(10).collect::<Vec<_>>().join("\n");
     assert!(Net::parse(&short).is_err());
+    // The committed file is that network in that format: its parameters line for line.
+    let committed: Vec<&str> = WEIGHTS.lines().filter(|l| !l.starts_with('#')).collect();
+    let written: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+    assert_eq!(committed, written);
 }
 
 #[test]
@@ -91,7 +99,9 @@ fn the_trace_is_the_last_layer_and_the_controls_scaled_to_127() {
         let samples = &samples;
         Box::new(move |input| {
             let c = d.control(input);
-            samples.borrow_mut().push((d.trace(), *d.activations(), c));
+            samples
+                .borrow_mut()
+                .push((d.trace(), d.activations().clone(), c));
             c
         })
     })
@@ -101,7 +111,7 @@ fn the_trace_is_the_last_layer_and_the_controls_scaled_to_127() {
     let mut lo = [i8::MAX; TRACE_WIDTH];
     let mut hi = [i8::MIN; TRACE_WIDTH];
     for (trace, act, c) in &samples {
-        for (k, h) in act.h2.iter().enumerate() {
+        for (k, h) in act.last_hidden().iter().enumerate() {
             assert_eq!(i32::from(trace[k]), (h * 127.0).round() as i32);
         }
         assert_eq!(
