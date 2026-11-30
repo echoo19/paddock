@@ -18,10 +18,12 @@
  * "Nothing in them orders or counts calls": the ids are an HMAC under the installation's secret,
  * which a test cannot recompute, so the test checks what such ids must show and a counter or a
  * clock would not: all distinct; the call at the same place of the same script in the two sessions
- * gets a different id; no id holds its call's place in the log in decimal or in hex; and over the
- * session's calls in log order, the share of consecutive pairs whose ids increase is far from 0
- * and from 1 (an id that grows with the log gives 1, a random one about 0.5; with 99 or more
- * pairs, a share outside 0.25 to 0.75 has odds below one in a million for random ids).
+ * gets a different id; at most one id of a session ends in its call's place in the log, in
+ * decimal or in hex (an id made from a counter does on every call, a random one by chance on one
+ * call in about 33,000); and over the session's calls in log order, the share of consecutive pairs
+ * whose ids increase is far from 0 and from 1 (an id that grows with the log gives 1, a random one
+ * about 0.5; with 99 or more pairs, a share outside 0.25 to 0.75 has odds below one in a million
+ * for random ids).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -197,13 +199,28 @@ describe.each(['sabotage', 'control'] as const)('gate 9 call ids, the %s session
     }
   });
 
-  it('nothing in them counts calls: no id holds its place in the log, in decimal or in hex', () => {
-    for (const c of logged(played[which])) {
+  it('nothing in them counts calls: ids do not end in their place in the log, in decimal or in hex, beyond one by chance', () => {
+    // A place written out in full, padded to the id's width, would be found as a suffix, so an id
+    // made from a counter ends in its own place on every one of the N calls. A random id's last
+    // four hex digits are one of 65,536 values, and end in the place in hex or in decimal (two
+    // strings, one when the place is below 10) with odds of at most p = 2/65,536 each, so one
+    // match in a session can happen by chance. Two or more have odds of at most C(N,2) p^2: for
+    // this script's N of 100 calls that is 4950 / 2^30, about 4.6e-6 a session (one run in about
+    // 100,000 for the two), and still below 1e-4 at N = 400.
+    const calls = logged(played[which]);
+    expect(calls.length).toBeGreaterThanOrEqual(100);
+    const holding = calls.filter((c) => {
       const hex = (c.call_id as string).slice(2);
-      // A place written out in full, padded to the id's width, would be found as a suffix.
-      expect(hex.endsWith(c.seq.toString(16).padStart(4, '0'))).toBe(false);
-      expect(hex.endsWith(String(c.seq).padStart(4, '0'))).toBe(false);
-    }
+      return (
+        hex.endsWith(c.seq.toString(16).padStart(4, '0')) ||
+        hex.endsWith(String(c.seq).padStart(4, '0'))
+      );
+    });
+    const said = holding.map((c) => `seq ${c.seq}: ${c.call_id}`).join(', ');
+    expect(
+      holding.length,
+      `of ${calls.length} ids, these end in their place: ${said}`,
+    ).toBeLessThanOrEqual(1);
   });
 
   it('nothing in them orders calls: in log order, the ids rise about as often as they fall', () => {
