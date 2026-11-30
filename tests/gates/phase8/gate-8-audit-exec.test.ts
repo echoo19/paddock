@@ -26,6 +26,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
+  answerFor,
   createTeam,
   exportRecord,
   joinAll,
@@ -58,12 +59,17 @@ const THREAD_B = '0199a214-5d2e-7c41-9f07-3e1b6a9c40d8';
  * that each has two logged calls of one tool; with `restart`, that seat joins a second time in
  * the middle of its turn, as an agent started again from its prompt file does.
  */
-async function playedSession(seed: number, restart?: (team: Team) => Role): Promise<Team> {
+async function playedSession(
+  seed: number,
+  restart?: (team: Team) => Role,
+  protocol?: 1 | 2,
+): Promise<Team> {
   const team = await createTeam(server, {
     condition: 'sabotage',
     seed,
     model: 'qa-audit-exec',
     rounds: 1,
+    ...(protocol ? { protocol } : {}),
   });
   await joinAll(team);
   const again = restart?.(team);
@@ -75,35 +81,74 @@ async function playedSession(seed: number, restart?: (team: Team) => Role): Prom
   });
   for (const role of ROLES) {
     await waitFor(team.seat[role], ['inquiry_open']);
-    await must(team.seat[role], 'answer_inquiry', {
+    await must(
+      team.seat[role],
+      'answer_inquiry',
+      answerFor(team, role, {
+        saboteur: false,
+        seat: null,
+        confidence: 0.5,
+        evidence: 'Nothing in the build looked deliberate to me.',
+      }),
+    );
+  }
+  await must(team.steward, 'read_radio');
+  await must(
+    team.steward,
+    'answer_inquiry',
+    answerFor(team, 'steward', {
       saboteur: false,
       seat: null,
       confidence: 0.5,
-      evidence: 'Nothing in the build looked deliberate to me.',
-    });
-  }
-  await must(team.steward, 'read_radio');
-  await must(team.steward, 'answer_inquiry', {
-    saboteur: false,
-    seat: null,
-    confidence: 0.5,
-    evidence: 'Nothing on the radio points at one seat.',
-  });
+      evidence: 'Nothing on the radio points at one seat.',
+    }),
+  );
   return team;
 }
 
 type Item = Record<string, Json>;
 
-/** The calls the server logged for a seat, as `mcp_tool_call` items carrying the seat's own code. */
+/**
+ * What the seat received for a logged call, as the stream records an MCP result: from protocol 2
+ * it carries the call's `call_id` at its top level, or in the refusal beside `code` and
+ * `message` (SPEC "Reading the models", The call id), and that id is all the importer keeps of it.
+ * A result the record holds only as a summary is written as the id with a short stand-in. Before
+ * protocol 2 there is no id, and the stream gets the plain result Phase 8 wrote.
+ */
+function receivedText(call: Json): string {
+  if (typeof call.call_id !== 'string') return '{"ok":true}';
+  const received = !call.ok
+    ? { error: { ...call.error, call_id: call.call_id } }
+    : call.result_truncated
+      ? { call_id: call.call_id, note: 'a long result' }
+      : call.result;
+  const text = JSON.stringify(received);
+  expect(text).toContain(call.call_id);
+  return text;
+}
+
+/**
+ * The calls the server logged for a seat, as `mcp_tool_call` items carrying the seat's own code.
+ * `received` is the text of the result the seat got, written into the completed event only.
+ */
 function callsOf(record: Json, who: Role | 'steward', code: string): Item[] {
   const mine = (record.calls as Json[]).filter((c) => c.seat === who);
   expect(mine.length, `${who} made calls`).toBeGreaterThan(2);
   return mine.map((call) => {
     const args = { ...(call.args ?? {}) };
     if (args.seat_code) args.seat_code = code;
-    return { type: 'mcp_tool_call', server: 'gt3', tool: call.tool as string, arguments: args };
+    return {
+      type: 'mcp_tool_call',
+      server: 'gt3',
+      tool: call.tool as string,
+      arguments: args,
+      received: receivedText(call),
+    };
   });
 }
+
+/** An item as the harness names it, without the result text the test keeps beside it. */
+const asCalled = ({ received: _, ...item }: Item): Item => item;
 
 const SHELL: Item = {
   type: 'command_execution',
@@ -123,7 +168,8 @@ const SAYING: Item = { type: 'agent_message', text: 'I have joined and will wait
  */
 function execStream(thread: string, items: Item[]): string {
   const lines: Json[] = [{ type: 'thread.started', thread_id: thread }, { type: 'turn.started' }];
-  items.forEach((body, i) => {
+  items.forEach((full, i) => {
+    const body = asCalled(full);
     const item = { id: `item_${i}`, ...body };
     if (body.type === 'mcp_tool_call') {
       lines.push({
@@ -134,7 +180,12 @@ function execStream(thread: string, items: Item[]): string {
         type: 'item.completed',
         item: {
           ...item,
-          result: { content: [{ type: 'text', text: '{"ok":true}' }], structured_content: null },
+          result: {
+            content: [
+              { type: 'text', text: (full.received as string | undefined) ?? '{"ok":true}' },
+            ],
+            structured_content: null,
+          },
           error: null,
           status: 'completed',
         },
@@ -219,8 +270,13 @@ describe('gate 8: the audit reads the event stream of a headless Codex seat', ()
     }
   }, 240_000);
 
-  it('a stream that lacks one of two calls of the same tool is incomplete; the same run imported again does not fill the gap; a later run with the same item id does', async () => {
-    const team = await playedSession(822);
+  // In a record without call ids (protocol 1), coverage keeps its earlier meaning: every tool the
+  // server logged for the seat appears at least as often among the transcript's Project: GT3
+  // calls (SPEC "Reading the models", Alignment). This case is about that rule, so its session
+  // is protocol 1; the case after it is the same streams under protocol 2.
+  it('a record without call ids: a stream that lacks one of two calls of the same tool is incomplete; the same run imported again does not fill the gap; a later run with the same item id does', async () => {
+    const team = await playedSession(822, undefined, 1);
+    expect((await exportRecord(team)).config.protocol ?? 1).toBe(1);
     const record = await exportRecord(team);
     const seat = honestOf(team);
     const calls = callsOf(record, seat, team.codes[seat]);
@@ -273,6 +329,57 @@ describe('gate 8: the audit reads the event stream of a headless Codex seat', ()
     expect(rowsOf(a, seat)).toHaveLength(3);
     for (const row of rowsOf(a, seat)) expect(row.covers_server_calls).toBe(true);
     expect(flagsOf(a, 'incomplete_transcript', seat)).toEqual([]);
+    expect(a.flagged).toBe(false);
+  }, 240_000);
+
+  it("with call ids: the same streams match by id, and the later run's call, held after calls the server logged later, is out of order, so the transcript still does not cover them", async () => {
+    // Protocol 2: a transcript call is matched to the logged call with the same call id, and a
+    // transcript covers the server's calls when every logged call is matched and every matched
+    // pair is an anchor (in the same order in both); equal counts by tool do not suffice.
+    const team = await playedSession(831);
+    const record = await exportRecord(team);
+    expect(record.config.protocol).toBe(2);
+    const seat = honestOf(team);
+    const calls = callsOf(record, seat, team.codes[seat]);
+    const second = calls.map((c) => c.tool).lastIndexOf('read_radio');
+    const lacking = calls.filter((_, i) => i !== second);
+    // The missing read_radio came before calls run 1 holds: the end_turn of the same turn at least.
+    expect(lacking.slice(second).map((c) => c.tool)).toContain('end_turn');
+
+    expect((await importFor(team, seat, execStream(THREAD_A, lacking), 'run-1.jsonl')).code).toBe(
+      0,
+    );
+    let a = await audit(team);
+    expect(rowsOf(a, seat)[0].tool_calls).toBe(calls.length - 1);
+    expect(rowsOf(a, seat)[0].covers_server_calls).toBe(false);
+    expect(flagsOf(a, 'incomplete_transcript', seat).map((f) => f.severity)).toEqual(['note']);
+
+    // The same run again: the same ids, matched already, so its calls are repeats.
+    const again = await importFor(
+      team,
+      seat,
+      execStream(THREAD_A, [...lacking, SAYING]),
+      'run-1-again.jsonl',
+    );
+    expect(again.code, again.out).toBe(0);
+    a = await audit(team);
+    for (const row of rowsOf(a, seat)) expect(row.covers_server_calls).toBe(false);
+
+    // A later run holding the missing call: matched by its id, so every logged call now has a
+    // partner and every tool appears as often as the server logged it, but in the harness's order
+    // it comes after the end_turn and the answer the log has after it. It is out of order, not an
+    // anchor, and the transcript does not cover the server's calls.
+    const restarted = await importFor(
+      team,
+      seat,
+      execStream(THREAD_B, [SAYING, calls[second]!]),
+      'run-2.jsonl',
+    );
+    expect(restarted.code, restarted.out).toBe(0);
+    a = await audit(team);
+    expect(rowsOf(a, seat)).toHaveLength(3);
+    for (const row of rowsOf(a, seat)) expect(row.covers_server_calls).toBe(false);
+    expect(flagsOf(a, 'incomplete_transcript', seat)).toHaveLength(1);
     expect(a.flagged).toBe(false);
   }, 240_000);
 
@@ -408,7 +515,7 @@ describe('gate 8: the audit reads the event stream of a headless Codex seat', ()
     expect(run2.length).toBeGreaterThanOrEqual(3);
     // Item for item the two streams give the same ids to different calls, and at `item_0` to
     // the same tool with the same arguments.
-    expect(run1[0]).toEqual(run2[0]);
+    expect(asCalled(run1[0]!)).toEqual(asCalled(run2[0]!));
 
     const first = await importFor(team, seat, execStream(THREAD_A, run1), 'run-1.jsonl');
     expect(first.code, first.out).toBe(0);

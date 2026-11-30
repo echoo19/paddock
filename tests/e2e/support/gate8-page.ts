@@ -5,6 +5,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import {
   expect,
@@ -113,7 +114,7 @@ export async function openShowcase(
       return path;
     },
     async done() {
-      const inFolder = requests.every((u) => u.startsWith(`file://${bundle.dir}/`));
+      const inFolder = requests.every((u) => u.startsWith(`${pathToFileURL(bundle.dir).href}/`));
       expect(outside, 'requests that were not for a file').toEqual([]);
       expect(inFolder, `a request outside the bundle folder: ${requests.join('\n')}`).toBe(true);
       expect(failed, 'failed requests').toEqual([]);

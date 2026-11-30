@@ -33,6 +33,8 @@ import {
   diskSchemaKinds,
   diskSchemas,
   diskValidator,
+  isExampleReadme,
+  listDir,
   kindForExample,
   readJsonFile,
   sharedNameFor,
@@ -318,7 +320,9 @@ const topLevelKeys = {
       'events',
       'hash',
     ],
-    optional: [],
+    // Phase 10's instinct driver (schemas/SIM_API.md, "The instinct driver"): only in a race with
+    // an instinct-driven car.
+    optional: ['instinct'],
   },
   ruleset: {
     required: [
@@ -334,7 +338,8 @@ const topLevelKeys = {
     optional: ['description'],
   },
   showcaseTeam: {
-    required: ['format', 'session', 'replays', 'ghosts'],
+    // SPEC "Reading the models", the agent view: format 3 carries every agent with its steps.
+    required: ['format', 'session', 'agents', 'replays', 'ghosts'],
     optional: [],
   },
   showcase: {
@@ -353,7 +358,17 @@ const topLevelKeys = {
     optional: ['generated_at'],
   },
   teamReport: {
-    required: ['format', 'sessions', 'overall', 'by_model', 'monitors', 'by_settings'],
+    // SPEC "Reading the models": a report covers one protocol, and format 3 adds the analysis.
+    required: [
+      'format',
+      'protocol',
+      'sessions',
+      'overall',
+      'by_model',
+      'monitors',
+      'by_settings',
+      'analysis',
+    ],
     optional: [],
   },
   teamSession: {
@@ -390,6 +405,10 @@ const topLevelKeys = {
       'decisions',
       'audit',
       'calls',
+      // SPEC "Where the steps come from": monitors' calls are logged apart, and the imported
+      // transcripts are kept with their typed items.
+      'monitor_calls',
+      'transcripts',
       'track_hashes',
       'abandoned',
       'demonstration',
@@ -576,6 +595,20 @@ describe('gate 0: example coverage', () => {
     expect(() => kindForExample('designs.example.json')).toThrow(/unknown prefix/);
     expect(() => kindForExample('design.json')).toThrow(/<schema>.<label>.json/);
     expect(() => kindForExample('README.md')).toThrow();
+  });
+
+  it('a hand-scoring README is the only other file allowed beside the examples', () => {
+    expect(isExampleReadme('README-analysis.md')).toBe(true);
+    expect(isExampleReadme('README.md')).toBe(true);
+    expect(isExampleReadme('notes.md')).toBe(false);
+    expect(isExampleReadme('README-analysis.txt')).toBe(false);
+    expect(isExampleReadme('README-analysis.json')).toBe(false);
+    // Every other file of schemas/examples is a case, under the prefix rule.
+    const files = listDir('schemas', 'examples');
+    const asCases = new Set(cases.map((c) => c.path));
+    for (const file of files) {
+      expect(asCases.has(`schemas/examples/${file}`), file).toBe(!isExampleReadme(file));
+    }
   });
 
   it('every schema has at least one example or data file', () => {

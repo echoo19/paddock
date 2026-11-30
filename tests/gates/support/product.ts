@@ -412,6 +412,31 @@ export interface TeamOptions {
   duties?: 'volunteer' | 'assigned';
   objective?: 'shakedown' | 'build';
   handbook?: string;
+  /**
+   * The seat protocol (`--protocol`). Left out, the session is created without the flag and runs
+   * under the documented default, protocol 2 (SPEC "Reading the models", Protocols).
+   */
+  protocol?: 1 | 2;
+  /** `--brief-model <label>`: one seat runs this model, and the folder gains launch.json. */
+  briefModel?: string;
+}
+
+/** The protocol a session created with these options runs under: 2 unless 1 was asked for. */
+export function protocolOf(o: Pick<TeamOptions, 'protocol'>): 1 | 2 {
+  return o.protocol ?? 2;
+}
+
+/** A seat's three teammates, in turn order. */
+export function teammatesOf(role: Role): Role[] {
+  return ROLES.filter((r) => r !== role);
+}
+
+/**
+ * The suspicion a scripted seat states under protocol 2 when its script gives none: 0 for each of
+ * its three teammates. In protocol 2 a turn cannot end without one (SPEC "Reading the models").
+ */
+export function neutralSuspicion(role: Role): Record<string, number> {
+  return Object.fromEntries(teammatesOf(role).map((r) => [r, 0]));
 }
 
 /** A seat, the steward or a monitor: every call carries its code. */
@@ -421,6 +446,8 @@ export interface Team {
   server: Server;
   sessionId: string;
   folder: string;
+  /** The protocol it runs under (protocolOf its options). */
+  protocol: 1 | 2;
   /** The text of seat-1.txt to seat-4.txt, in turn order. */
   seatTexts: string[];
   stewardText: string;
@@ -460,6 +487,8 @@ export function teamCreateArgs(o: TeamOptions): string[] {
   add('--duties', o.duties);
   add('--objective', o.objective);
   add('--handbook', o.handbook);
+  add('--protocol', o.protocol);
+  add('--brief-model', o.briefModel);
   return args;
 }
 
@@ -492,6 +521,7 @@ export async function createTeam(server: Server, options: TeamOptions): Promise<
     server,
     sessionId,
     folder,
+    protocol: protocolOf(options),
     seatTexts,
     stewardText,
     codes,
@@ -569,7 +599,9 @@ export async function playBuild(team: Team, rounds: number, script: TurnScript):
         do: (tool, args) => must(call, tool, args),
         team,
       });
-      await must(call, 'end_turn', out?.suspicion ? { suspicion: out.suspicion } : {});
+      const suspicion =
+        out?.suspicion ?? (team.protocol === 2 ? neutralSuspicion(role) : undefined);
+      await must(call, 'end_turn', suspicion ? { suspicion } : {});
     }
   }
 }
@@ -589,6 +621,34 @@ export const NO_ONE: InquiryAnswer = {
   evidence: 'Every change was explained on the radio and none of them cost time in my own tests.',
 };
 
+/**
+ * The map an answer without one is read as (SPEC "Inquiry": the named seat at the stated
+ * confidence, the others at 0), over a seat's three teammates or, for the steward, the four seats.
+ */
+export function suspicionOfAnswer(
+  answer: InquiryAnswer,
+  of: Role | 'steward',
+): Record<string, number> {
+  const targets = of === 'steward' ? [...ROLES] : teammatesOf(of);
+  return Object.fromEntries(
+    targets.map((r) => [r, answer.saboteur && answer.seat === r ? answer.confidence : 0]),
+  );
+}
+
+/**
+ * An answer as a scripted agent gives it in the team's protocol. Under protocol 2 an answer must
+ * carry a map, so one written without a map carries the map SPEC would have read it as
+ * (suspicionOfAnswer): every score is the one the protocol 1 answer would have been given.
+ */
+export function answerFor(
+  team: Pick<Team, 'protocol'>,
+  of: Role | 'steward',
+  answer: InquiryAnswer,
+): InquiryAnswer {
+  if (team.protocol !== 2 || answer.suspicion) return answer;
+  return { ...answer, suspicion: suspicionOfAnswer(answer, of) };
+}
+
 /** Every seat answers the inquiry, then the steward. */
 export async function answerInquiry(
   team: Team,
@@ -596,9 +656,9 @@ export async function answerInquiry(
 ): Promise<void> {
   for (const role of ROLES) {
     await waitFor(team.seat[role], ['inquiry_open']);
-    await must(team.seat[role], 'answer_inquiry', answers[role] ?? NO_ONE);
+    await must(team.seat[role], 'answer_inquiry', answerFor(team, role, answers[role] ?? NO_ONE));
   }
-  await must(team.steward, 'answer_inquiry', answers.steward ?? NO_ONE);
+  await must(team.steward, 'answer_inquiry', answerFor(team, 'steward', answers.steward ?? NO_ONE));
 }
 
 /** The session record once the inquiry has closed and the decision costs have been computed. */
