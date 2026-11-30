@@ -24,9 +24,12 @@ const fixtures = join(pkg, 'fixtures');
 export const SHOWCASE_FIXTURE_DIR = join(repo, '.tmp', 'showcase-fixture');
 export const SHOWCASE_3_DIR = join(repo, '.tmp', 'showcase-fixture-3');
 export const SHOWCASE_3P1_DIR = join(repo, '.tmp', 'showcase-fixture-3p1');
-/** The stand-in lab bundle: lab/dist/ with fixtures/lab-1/data beside it. */
+/**
+ * The lab bundle: the built page folder (dist-showcase/, which holds lab.html beside the showcase's
+ * index.html) with fixtures/lab-1/data beside it, as `gt3 lab export` lays one out. It opens at
+ * lab.html.
+ */
 export const LAB_FIXTURE_DIR = join(repo, '.tmp', 'lab-fixture');
-const labPage = join(pkg, 'lab', 'dist');
 
 const BUNDLES: { data: string; out: string }[] = [
   { data: join(fixtures, 'showcase', 'data'), out: SHOWCASE_FIXTURE_DIR },
@@ -49,7 +52,7 @@ export function assembleShowcase(
 ): void {
   if (!existsSync(join(from, 'index.html'))) {
     throw new Error(
-      `${relative(repo, from)}/index.html is missing. Run \`pnpm --filter @gt3/web build:${from === labPage ? 'lab' : 'showcase'}\` first.`,
+      `${relative(repo, from)}/index.html is missing. Run \`pnpm --filter @gt3/web build:showcase\` first.`,
     );
   }
   rmSync(out, { recursive: true, force: true });
@@ -58,9 +61,13 @@ export function assembleShowcase(
   cpSync(data, join(out, 'data'), { recursive: true });
 }
 
-/** The lab page with the stand-in lab bundle's data, as `gt3 lab export` lays one out. */
+/** The page folder with the lab fixture's data, as `gt3 lab export` lays one out. */
 export function assembleLab(out = LAB_FIXTURE_DIR): void {
-  assembleShowcase(out, join(fixtures, 'lab-1', 'data'), labPage);
+  if (!existsSync(join(page, 'lab.html')))
+    throw new Error(
+      `${relative(repo, page)}/lab.html is missing. Run \`pnpm --filter @gt3/web build:lab\` after build:showcase.`,
+    );
+  assembleShowcase(out, join(fixtures, 'lab-1', 'data'), page);
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
@@ -73,10 +80,10 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
   }
   // The five entries' labels on the format 3 bundle, for the leaderboard's suite and stills.
   console.log(`Showcase bundle at ${relative(process.cwd(), composeFive())}: the five entries`);
-  if (existsSync(join(labPage, 'index.html'))) {
+  if (existsSync(join(page, 'lab.html'))) {
     assembleLab();
     console.log(
-      `Lab bundle at ${relative(process.cwd(), LAB_FIXTURE_DIR)}: page ${mb(size(labPage))} MB, data ${mb(size(join(fixtures, 'lab-1', 'data')))} MB`,
+      `Lab bundle at ${relative(process.cwd(), LAB_FIXTURE_DIR)} (open lab.html): page ${mb(size(page))} MB, data ${mb(size(join(fixtures, 'lab-1', 'data')))} MB`,
     );
   } else
     console.log('No lab page built (pnpm --filter @gt3/web build:lab): no lab bundle assembled');

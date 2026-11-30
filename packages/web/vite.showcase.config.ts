@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import react from '@vitejs/plugin-react';
 import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
@@ -7,8 +7,11 @@ import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
  * The showcase bundle (`pnpm --filter @gt3/web build:showcase`): a static
  * page in dist-showcase/ that `gt3 export-showcase` copies next to a
  * data/ folder (docs/API.md, "Showcase bundle"). The driver lab's page is
- * the same kind of page from lab/index.html into lab/dist/ (vite.lab.config.ts),
- * for `gt3 lab export`.
+ * the same kind of page, lab.html, built into the same folder after it
+ * (vite.lab.config.ts): `gt3 lab export` copies dist-showcase/ beside the lab
+ * bundle's data/, and the bundle opens at lab.html. The showcase's build
+ * empties the folder; the lab's replaces only its own files, so build the
+ * showcase first (`pnpm --filter @gt3/web build` does).
  *
  * It must open straight from disk. A page on `file://` cannot load ES modules
  * or anything marked `crossorigin` (both are CORS requests from an opaque
@@ -56,23 +59,46 @@ function devData(fixtureData: string): Plugin {
   };
 }
 
-/** A static page of the package: the showcase's or the driver lab's. */
+/** Where both pages are built: a folder git, prettier and eslint leave alone, the server never serves. */
+export const STATIC_PAGE_DIR = join(pkg, 'dist-showcase');
+
+/**
+ * The lab's build goes into the showcase's folder without emptying it, so it first removes what an
+ * earlier lab build left there (lab.html and its own assets), and nothing of the showcase's.
+ */
+function replaceOwnFiles(page: 'lab'): Plugin {
+  return {
+    name: 'gt3-static-page-own-files',
+    apply: 'build',
+    buildStart() {
+      rmSync(join(STATIC_PAGE_DIR, `${page}.html`), { force: true });
+      const assets = join(STATIC_PAGE_DIR, 'assets');
+      if (!existsSync(assets)) return;
+      for (const f of readdirSync(assets))
+        if (f.startsWith(`${page}-`)) rmSync(join(assets, f), { force: true });
+    },
+  };
+}
+
+/**
+ * A static page of the package: the showcase's (showcase/index.html, built to index.html) or the
+ * driver lab's (lab.html, built to lab.html), both in STATIC_PAGE_DIR.
+ */
 export function staticPage(page: 'showcase' | 'lab') {
   return defineConfig({
-    root: join(pkg, page),
+    root: page === 'lab' ? pkg : join(pkg, 'showcase'),
     base: './',
     publicDir: false,
     plugins: [
       react(),
       classicScripts(),
       devData(join(pkg, 'fixtures', page === 'lab' ? 'lab-1' : 'showcase', 'data')),
+      ...(page === 'lab' ? [replaceOwnFiles('lab')] : []),
     ],
     resolve: { conditions: ['@gt3/source', ...defaultClientConditions] },
     build: {
-      // The lab page builds inside its own root: a `dist/` folder that git, prettier and eslint
-      // already leave alone, and that the server (which serves packages/web/dist) never sees.
-      outDir: page === 'lab' ? join(pkg, 'lab', 'dist') : join(pkg, 'dist-showcase'),
-      emptyOutDir: true,
+      outDir: STATIC_PAGE_DIR,
+      emptyOutDir: page === 'showcase',
       target: 'es2023',
       sourcemap: false,
       // Fonts and images stay files beside the page, not data: URLs.
@@ -81,11 +107,17 @@ export function staticPage(page: 'showcase' | 'lab') {
       cssCodeSplit: false,
       chunkSizeWarningLimit: 2500,
       rollupOptions: {
+        ...(page === 'lab' ? { input: join(pkg, 'lab.html') } : {}),
         output: {
           format: 'iife',
           inlineDynamicImports: true,
           entryFileNames: `assets/${page}-[hash].js`,
-          assetFileNames: 'assets/[name]-[hash][extname]',
+          // The page's stylesheet carries its name, so the lab's build replaces only its own; fonts are
+          // the same files for both pages.
+          assetFileNames: (info) =>
+            info.names.some((n) => n.endsWith('.css'))
+              ? `assets/${page}-[hash][extname]`
+              : 'assets/[name]-[hash][extname]',
         },
       },
     },
