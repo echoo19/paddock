@@ -180,18 +180,21 @@ for (const [setting, contrast] of SETTINGS)
       }
     });
 
-    it('surfaces step up by elevation: sunk, ground, panel, raised, pressed', () => {
-      const order = ['--sunk', '--ground', '--panel', '--raised', '--pressed'];
+    it('surfaces step up by elevation from jet black: sunk is the ground, then panel, raised, pressed', () => {
+      // Nothing is darker than black (the design pass), so the wells are the ground itself.
+      expect(lum(get('--sunk'))).toBe(lum(get('--ground')));
+      expect(lum(get('--ground'))).toBe(0);
+      const order = ['--ground', '--panel', '--raised', '--pressed'];
       for (let i = 1; i < order.length; i++)
         expect(lum(get(order[i]!)), order[i]).toBeGreaterThan(lum(get(order[i - 1]!)));
     });
 
-    it('the hierarchy steps are distinct: ink over ink 2 over ink 3', () => {
-      // More contrast lifts every ink toward white, so its steps are closer; they stay ordered.
+    it('two text levels: ink, and one grey for everything secondary (ink 3 is the same grey)', () => {
+      // More contrast lifts every ink toward white, so its step is closer; it stays ordered.
       const step = contrast === THEME.contrast ? 1.3 : 1.1;
       const g = get('--panel');
       expect(ratio(get('--ink'), g)).toBeGreaterThan(ratio(get('--ink-2'), g) * step);
-      expect(ratio(get('--ink-2'), g)).toBeGreaterThan(ratio(get('--ink-3'), g) * step);
+      expect(ratio(get('--ink-3'), g)).toBe(ratio(get('--ink-2'), g));
     });
   });
 
