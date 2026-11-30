@@ -979,6 +979,20 @@
   background-color: var(--raised);
 }
 
+/* The head of a group of rows (the report's combinations of settings): a word in the grey. */
+.at-row--group:hover {
+  background-color: transparent;
+}
+
+.at-group {
+  padding: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+  text-align: left;
+}
+
 .at-team {
   height: 36px;
   padding: 0 var(--sp-3) 0 0;

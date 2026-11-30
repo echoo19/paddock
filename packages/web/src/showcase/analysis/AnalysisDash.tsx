@@ -37,7 +37,7 @@ import { entryOf, rowHarness } from '../entry';
 import { ACCESS_SHORT } from '../Readers';
 import type { AnalysisLinks } from './links';
 import { Models } from './Models';
-import { ReportGrid } from './ReportGrid';
+import { ReportGrid, pooledOver } from './ReportGrid';
 import { TeamTable, type TableView } from './TeamTable';
 import {
   CLAIM_KINDS,
@@ -224,10 +224,11 @@ export const SAMPLE_ID = 'analysis-sample';
  * says so"): `n 5` at the analysis bar's end, the sentence in its tooltip and its name, and the
  * headline row described by it. The count of teams and models in the bundle is public.
  */
-export function SampleMark({ index }: { index: Pick<ShowcaseIndex, 'teams'> }) {
+export function SampleMark({ index }: { index: Pick<ShowcaseIndex, 'teams' | 'report'> }) {
   const n = index.teams.length;
   const models = new Set(index.teams.map((t) => t.model)).size;
-  const said = `Small sample: ${n} ${n === 1 ? 'team' : 'teams'} over ${models} ${models === 1 ? 'model' : 'models'}, one session each`;
+  const pooled = pooledOver(index);
+  const said = `Small sample: ${n} ${n === 1 ? 'team' : 'teams'} over ${models} ${models === 1 ? 'model' : 'models'}, one session each${pooled ? `; the headlines pool ${pooled}` : ''}`;
   return (
     <span
       id={SAMPLE_ID}
@@ -258,7 +259,9 @@ function HeadlineTile({
 }) {
   const arms = isSingle(h) ? (['single'] as const) : armsRun(index);
   const label = HEADLINE_LABEL[h.id];
-  const def = definition(h, index.tracks.length);
+  // A headline pools every combination of settings the teams ran: its definition says over what.
+  const pooled = pooledOver(index);
+  const def = `${definition(h, index.tracks.length)}${pooled ? `. Pooled over ${pooled}; the report gives each combination on its own` : ''}`;
   const waiting = arms
     .map((a) => sealedOf(index, a, seen))
     .filter((x): x is { teams: number; revealed: number } => x !== null);
