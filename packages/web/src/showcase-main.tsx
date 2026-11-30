@@ -25,6 +25,7 @@ import './styles/agent.css';
 import './styles/models.css';
 import './styles/drive.css';
 import './styles/entry.css';
+import './styles/dash.css';
 
 ensureTestApi();
 ensureRegistry();

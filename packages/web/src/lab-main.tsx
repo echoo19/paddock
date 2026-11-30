@@ -23,6 +23,7 @@ import './styles/agent.css';
 import './styles/drive.css';
 import './styles/entry.css';
 import './styles/lab.css';
+import './styles/dash.css';
 
 ensureTestApi();
 ensureRegistry();
