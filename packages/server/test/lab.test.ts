@@ -310,6 +310,17 @@ describe('the tools', () => {
     if (!again.ok) expect(again.error.code).toBe('session_closed');
     const train = await call('train', { lab_code: code, config: smallConfig() });
     expect(train.ok).toBe(false);
+    // job_status is the agent's own record and keeps answering once the lab has closed.
+    const status = await call('job_status', { lab_code: code, job_id: t.job_id });
+    expect(status.ok).toBe(true);
+    if (status.ok)
+      expect(status.result).toMatchObject({
+        lab_state: 'closed',
+        job: { job_id: t.job_id, state: 'done' },
+      });
+    const all = await call('job_status', { lab_code: code });
+    expect(all.ok).toBe(true);
+    if (all.ok) expect((all.result as { jobs: unknown[] }).jobs.length).toBe(1);
     await p.settle();
     const rec = p.labs.record(id);
     expect(rec.closed_by).toBe('submission');
@@ -372,6 +383,21 @@ describe('the tools', () => {
     const rec = p.labs.record(three.id);
     expect(rec.jobs[0]).toMatchObject({ state: 'stopped', refunded: true });
     expect(rec.budget.used).toBe(0);
+    // Closed by the operator: job_status still answers, the rest are refused.
+    const status = await ok('job_status', { lab_code: three.code, job_id: d.job_id });
+    expect(status).toMatchObject({
+      lab_state: 'closed',
+      job: { state: 'stopped', refunded: true },
+    });
+    const practice = await call('practice', {
+      lab_code: three.code,
+      job_id: d.job_id,
+      track_id: 'copper-quay',
+      design: 'reference',
+      kind: 'solo',
+    });
+    expect(practice.ok).toBe(false);
+    if (!practice.ok) expect(practice.error.code).toBe('session_closed');
     await waitJob(one.code, c.job_id as string);
   });
 

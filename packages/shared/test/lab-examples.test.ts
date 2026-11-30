@@ -174,6 +174,18 @@ describe('the limits', () => {
     );
     expect(w[1]).toBe('DAgger: 4 iterations of 16 runs of 2 laps (128 training laps)');
   });
+
+  it('says every run is solo when the race share is 0, and the races otherwise', () => {
+    const runs = (over: Partial<LabTrainConfig>) =>
+      labConfigWords({ ...config, ...over }).find((l) => l.startsWith('Runs: '));
+    expect(runs({ race_share: 0 })).toBe('Runs: every run solo; noise on, kicks on');
+    expect(runs({ race_share: 0.25, race_cars: { min: 2, max: 2 } })).toBe(
+      'Runs: 25% races with 2 other cars; noise on, kicks on',
+    );
+    expect(runs({ race_share: 1, noise: false, kicks: false })).toBe(
+      'Runs: 100% races with 1 to 3 other cars; noise off, kicks off',
+    );
+  });
 });
 
 describe('the prompt and the tools', () => {

@@ -677,7 +677,11 @@ export class LabEngine {
     }
   }
 
-  /** Every tool but join_lab needs an open lab: joined, not submitted, before the deadline. */
+  /**
+   * train, practice and submit need an open lab: joined, not submitted, before the deadline. join_lab and
+   * job_status do not call this: job_status needs only the join, and keeps answering once the lab has
+   * closed (it reads the agent's own jobs and changes nothing).
+   */
   private requireOpen(s: LabStore): void {
     if (s.state === 'waiting')
       throw new ToolFailure('conflict', 'Join the lab first: call join_lab with your lab code.');

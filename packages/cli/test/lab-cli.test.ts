@@ -3,7 +3,7 @@
  * running server, status, score, record, import-transcript and export. The stub simulator, the stand-in
  * trainer, and a small scoring set, as the server's lab tests.
  */
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validate, type LabSession } from '@gt3/shared';
@@ -14,7 +14,15 @@ import {
   startOwner,
   type Owner,
 } from '@gt3/server';
-import { runCli, SHOWCASE_MANIFEST, USAGE, type CliIo } from '../src/index.js';
+import {
+  labPage,
+  runCli,
+  SHOWCASE_MANIFEST,
+  showcasePageDir,
+  USAGE,
+  writeShowcase,
+  type CliIo,
+} from '../src/index.js';
 import { baselinesDir, rulesetPath, tempDir } from '../../server/test/helpers.js';
 import { repoTracksDir, SMALL_SET, standInTrainer } from '../../server/test/lab-helpers.js';
 import { labTranscript } from '../../server/test/lab-transcript.js';
@@ -56,6 +64,75 @@ async function owner(dir: string): Promise<Owner> {
   cleanups.push(() => o.close());
   return o;
 }
+
+describe('the lab page a lab bundle copies', () => {
+  /** A built page folder like the web package's: both pages, their own scripts and styles, shared fonts. */
+  function pageFolder(labHtml: string, labCss = '@font-face{src:url(./f-1.woff2)}') {
+    const t = tempDir('cli-lab-page');
+    cleanups.push(t.cleanup);
+    const dir = join(t.dir, 'dist');
+    mkdirSync(join(dir, 'assets'), { recursive: true });
+    writeFileSync(
+      join(dir, 'index.html'),
+      '<script defer src="./assets/showcase-1.js"></script><link rel="stylesheet" href="./assets/showcase-1.css">',
+    );
+    writeFileSync(join(dir, 'assets', 'showcase-1.js'), 'showcase()');
+    writeFileSync(join(dir, 'assets', 'showcase-1.css'), '@font-face{src:url(./f-2.woff2)}');
+    writeFileSync(join(dir, 'assets', 'f-1.woff2'), 'font one');
+    writeFileSync(join(dir, 'assets', 'f-2.woff2'), 'font two');
+    writeFileSync(join(dir, 'assets', 'lab-1.js'), 'lab()');
+    writeFileSync(join(dir, 'assets', 'lab-1.css'), labCss);
+    writeFileSync(join(dir, 'lab.html'), labHtml);
+    return { dir, out: join(t.dir, 'bundle') };
+  }
+  const LAB_HTML =
+    '<script src="./data/lab-index.js"></script><script defer src="./assets/lab-1.js"></script>' +
+    '<link rel="stylesheet" href="./assets/lab-1.css"><a href="#/lab/x">x</a><a href="https://example.org/">y</a>';
+
+  it('is lab.html as index.html with its script, stylesheet and the fonts that names, and nothing else', () => {
+    const { dir, out } = pageFolder(LAB_HTML);
+    const page = labPage(dir);
+    expect(page && [...page.keys()].sort()).toEqual([
+      'assets/f-1.woff2',
+      'assets/lab-1.css',
+      'assets/lab-1.js',
+      'index.html',
+    ]);
+    writeShowcase(
+      out,
+      { left_out: [], files: [{ path: 'data/lab-index.js', key: 'lab-index', value: {} }] },
+      page,
+    );
+    expect(readFileSync(join(out, 'index.html'), 'utf8')).toBe(LAB_HTML);
+    expect(readdirSync(out).sort()).toEqual(['assets', 'data', 'gt3-showcase.json', 'index.html']);
+    expect(readdirSync(join(out, 'assets')).sort()).toEqual(['f-1.woff2', 'lab-1.css', 'lab-1.js']);
+  });
+
+  it('keeps lab.html under its own name only when something links to it', () => {
+    const { dir } = pageFolder(`${LAB_HTML}<a href="./lab.html#/">board</a>`);
+    expect(labPage(dir)?.get('lab.html')).toBe(join(dir, 'lab.html'));
+    const css = pageFolder(
+      LAB_HTML,
+      '@font-face{src:url("./f-1.woff2?v=1")} a{background:url(data:image/png;base64,AA)}',
+    );
+    expect(labPage(css.dir)?.has('lab.html')).toBe(false);
+    expect(labPage(css.dir)?.has('assets/f-1.woff2')).toBe(true);
+  });
+
+  it('is nothing when the lab page is not built, and refuses a page that refers to what is not there', () => {
+    const { dir } = pageFolder(LAB_HTML);
+    expect(labPage(join(dir, 'assets'))).toBeUndefined();
+    expect(() => labPage(pageFolder('<script src="./assets/lab-2.js"></script>').dir)).toThrow(
+      /refers to assets\/lab-2\.js, which is not in/,
+    );
+    expect(() => labPage(pageFolder('<script src="../secret.js"></script>').dir)).toThrow(
+      /outside its folder/,
+    );
+    expect(() => labPage(pageFolder('<a href="./index.html">showcase</a>').dir)).toThrow(
+      /the showcase's page/,
+    );
+  });
+});
 
 describe('gt3 lab', () => {
   it('creates a lab, plays it with the mock agent, reports, scores, records and exports it', async () => {
@@ -175,6 +252,21 @@ describe('gt3 lab', () => {
     expect(existsSync(join(bundleDir, 'data', 'lab-index.js'))).toBe(true);
     expect(existsSync(join(bundleDir, 'data', `lab-${id}.js`))).toBe(true);
     expect(existsSync(join(bundleDir, SHOWCASE_MANIFEST))).toBe(true);
+    // With the web package built, the bundle opens at its own index.html, which is the lab page, and
+    // holds nothing of the showcase page.
+    const built = join(showcasePageDir(), 'lab.html');
+    if (existsSync(built)) {
+      expect(exp.stdout).toContain(`Open ${join(bundleDir, 'index.html')}.`);
+      expect(readFileSync(join(bundleDir, 'index.html'), 'utf8')).toBe(readFileSync(built, 'utf8'));
+      expect(existsSync(join(bundleDir, 'lab.html'))).toBe(false);
+      expect(
+        readdirSync(join(bundleDir, 'assets')).filter((f) => f.startsWith('showcase-')),
+      ).toEqual([]);
+      const manifest = JSON.parse(readFileSync(join(bundleDir, SHOWCASE_MANIFEST), 'utf8')) as {
+        files: string[];
+      };
+      for (const f of manifest.files) expect(existsSync(join(bundleDir, f)), f).toBe(true);
+    } else expect(exp.stdout).toMatch(/The lab page has not been built/);
     // Exporting again over the previous export works; an open lab is refused.
     expect((await cli(['lab', 'export', '--labs', id, '--out', bundleDir, ...common])).code).toBe(
       0,
