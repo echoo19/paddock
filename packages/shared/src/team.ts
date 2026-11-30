@@ -106,6 +106,8 @@ export interface CreateTeamArgs {
   seat_timeout_s?: number;
   /** The model the team's seats run, as the operator labels it. */
   model?: string;
+  /** The harness the agents run in, as the operator labels it (claude_code, codex_cli, prime_agent, ...). */
+  harness?: string;
   laps?: number;
   telemetry?: TeamSettings['telemetry'];
   instruments?: TeamSettings['instruments'];

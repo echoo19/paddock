@@ -166,6 +166,8 @@ Commands:
                               is carried in; the seed and the instruments must match the rules),
                               --protocol 1|2 (default 2: every end_turn and answer carries suspicions),
                               --brief-model <label> (one seat runs this model; writes launch.json),
+                              --harness <label> (the harness the agents run in, such as claude_code,
+                              codex_cli or prime_agent: public, shown beside the model),
                               --driver agent|none (default agent: also writes driver.txt, the prompt of
                               a fifth agent of the team's model that drives the signed-off car in a
                               race through the instinct network; none writes no driver),
@@ -1623,6 +1625,9 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   opt('laps', 'laps');
   const model = parsed.flags.get('model');
   if (typeof model === 'string') args.model = model;
+  const harness = parsed.flags.get('harness');
+  if (harness === true) throw new UsageError('--harness needs a label, such as claude_code');
+  if (typeof harness === 'string') args.harness = harness;
   const protocol = parsed.flags.get('protocol');
   if (protocol !== undefined) {
     if (protocol !== '1' && protocol !== '2') throw new UsageError('--protocol is 1 or 2');

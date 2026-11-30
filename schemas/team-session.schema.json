@@ -1122,6 +1122,10 @@
           "description": "The model the seats ran, as the operator labelled it. Project: GT3 does not check it.",
           "type": "string"
         },
+        "harness": {
+          "description": "The harness the agents ran in, as the operator labelled it (claude_code, codex_cli, prime_agent, ...). Project: GT3 does not check it. Public, like the model; it says nothing about any seat. Absent when not recorded.",
+          "type": "string"
+        },
         "team": {
           "type": "object",
           "additionalProperties": false,

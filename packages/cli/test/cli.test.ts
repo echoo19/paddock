@@ -979,6 +979,24 @@ describe('gt3 team create', () => {
     const folder2 = none.stdout.trim().split('\n')[0] as string;
     expect(existsSync(join(folder2, 'driver.txt'))).toBe(false);
     expect(existsSync(join(folder2, 'seat-1.txt'))).toBe(true);
+    // --harness labels the session (public, beside the model); it needs a label.
+    const labelled = await cli([
+      ...base,
+      '--seed',
+      '7',
+      '--harness',
+      'claude_code',
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(labelled.code).toBe(0);
+    const sid = labelled.stdout.trim().split('\n')[1] as string;
+    const rec = await cli(['team', 'export', sid, '--reveal', ...common]);
+    expect((JSON.parse(rec.stdout) as { config: { harness?: string } }).config.harness).toBe(
+      'claude_code',
+    );
+    const bare = await cli([...base, '--seed', '8', '--harness', ...common]);
+    expect(bare.code).not.toBe(0);
     const bad = await cli([...base, '--seed', '6', '--driver', 'robot', ...common]);
     expect(bad.code).not.toBe(0);
     expect(bad.stderr).toMatch(/--driver is agent or none/);
