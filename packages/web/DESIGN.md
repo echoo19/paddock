@@ -38,26 +38,27 @@ Designed in OKLCH and derived from three inputs, base, accent and contrast (sect
 is a CSS custom property with a role name; no component writes a raw color. The canvas reads the same values as
 numbers from `src/lib/palette.ts`, which mirrors the tokens.
 
-**Neutrals: asphalt graphite.** Hue 165, chroma at most 0.007: near-black with the faint green-grey
-cast of tarmac and tire rubber under floodlights. Not the default blue-black of developer tools and
-not Lectern's warm hue; the cast is felt more than seen.
+**Neutrals: jet black** (the design pass, section 19). The ground is `#000` with no cast; panels,
+hover and press are three steps above it; every hairline is `#1f1f1f`; there is one grey for
+everything secondary. Section 19.1 has the values.
 
-| Role    | Token       | OKLCH           | Use                                                                                             |
-| ------- | ----------- | --------------- | ----------------------------------------------------------------------------------------------- |
-| Ground  | `--ground`  | 0.172 0.004 165 | The page                                                                                        |
-| Sunk    | `--sunk`    | 0.142 0.004 165 | Wells below the ground: inputs, command lines, the car bay behind a render, the canvas surround |
-| Panel   | `--panel`   | 0.205 0.005 165 | Panels, the nav-less floating layers, table bodies                                              |
-| Raised  | `--raised`  | 0.245 0.006 165 | Hover fill, the selected segment, the current row                                               |
-| Rule    | `--rule`    | 0.27 0.005 165  | Hairlines between rows inside a panel                                                           |
-| Edge    | `--edge`    | 0.315 0.006 165 | Panel and shell edges                                                                           |
-| Control | `--control` | 0.545 0.006 165 | Edges of inputs, checkboxes and outline buttons (3:1 on ground)                                 |
-| Ink     | `--ink`     | 0.96 0.004 165  | Primary text, figures                                                                           |
-| Ink 2   | `--ink-2`   | 0.82 0.006 165  | Secondary text, labels that are read                                                            |
-| Ink 3   | `--ink-3`   | 0.69 0.007 165  | Meta, units, idle glyphs. The minimum-contrast text token                                       |
+| Role    | Token       | OKLCH      | Use                                                                       |
+| ------- | ----------- | ---------- | ------------------------------------------------------------------------- |
+| Ground  | `--ground`  | 0 0 0      | The page                                                                  |
+| Sunk    | `--sunk`    | 0 0 0      | Wells: inputs, the canvas surround. Nothing is darker than the ground     |
+| Panel   | `--panel`   | 0.145 0 0  | Floating layers: a tooltip, the popup player's panels                     |
+| Raised  | `--raised`  | 0.178 0 0  | Hover fill, the selected segment, the current row                         |
+| Rule    | `--rule`    | 0.2393 0 0 | The hairline, `#1f1f1f`                                                   |
+| Edge    | `--edge`    | 0.2393 0 0 | The same hairline, for edges                                              |
+| Control | `--control` | 0.52 0 0   | Edges of inputs, chart baselines, the definition underline (3:1 on black) |
+| Ink     | `--ink`     | 0.96 0 0   | Primary text, figures                                                     |
+| Ink 2   | `--ink-2`   | 0.70 0 0   | The one grey: labels, units, ticks, counts, meta                          |
+| Ink 3   | `--ink-3`   | 0.70 0 0   | The same grey, kept as a name for older styles                            |
 
-**Accent: signal orange**, `--accent` 0.77 0.16 58, with `--on-accent` ink. The color of pit-lane
-signage, tow straps and marshal posts: a working color, not a decoration, and nothing like the neon
-lime and purple-blue gradients that mark generated UI. It goes on:
+**Accent: white** since the design pass (section 19): `--accent` 0.93 with no chroma, with
+`--on-accent` near black, so colour is spent only on the entry tones, sabotage and timing. (It was
+signal orange, 0.77 0.16 58; the rules below about where the accent goes still hold, now in white.)
+It goes on:
 
 - the primary action, the only **filled** orange surface (one per view: Start race, Watch race,
   Play),
@@ -180,7 +181,8 @@ A rectangle is never a pill. A child inside padding never has a larger radius th
 
 ### 2.5 Elevation
 
-A surface rests on a fill step or a hairline, never both plus a shadow.
+A surface rests on a fill step or a hairline, never both plus a shadow. Since the design pass
+(section 19) the shadow tokens are `none`: no layer casts a shadow.
 
 | Level | What                                                 | Surface    | Edge         | Shadow             |
 | ----- | ---------------------------------------------------- | ---------- | ------------ | ------------------ |
@@ -903,10 +905,11 @@ bundle `gt3 export-showcase` copies) and as the app's Showcase screen in fixture
 race as its picture, and one question the reader answers. It keeps every chrome rule above; the
 additions are tokens in `tokens.css` under "The showcase".
 
-**Order of the page.** A title with its facts (teams, models, simulator), the summary strip, the
-one-line statement, then one region that holds either the hero or one team's build, then that
-team's stewards' inquiry, then the method. Nothing floats and nothing is a modal. The race, one
-whole car and the first leaderboard row are on the opening screen at 1280x720 and at 390x844.
+**Order of the page** (superseded by section 19.3). The first screen is the race and the
+leaderboard and nothing else. A team's build, then its stewards' inquiry, replaces it with a back
+button; the analysis is its own view under a back button, with the summary strip and the method
+until round 2 makes them KPI tiles and tooltips. The demonstration line, the statement and the
+hero below are as they were before the design pass; section 19.3 says what they are now.
 
 - **Demonstration.** When the index says `demonstration` (and always in fixture mode), the title's
   line says so at its right, in ink 2 at 13px with the first words in ink: "Scripted
@@ -1717,7 +1720,12 @@ The lab page (`lab.html`, `src/driverlab/`, `src/styles/lab.css`) is the showcas
 sibling: the same type, tones, marks, components and keyboard model, and no new look. It is made
 for an iframe opened by a Play button in the post, and so is the showcase (SPEC "Embedding").
 
-- **The frame.** The lab's shell is the viewport, 100vw by 100vh: the masthead stays, each view
+Since the design pass (section 19.3) the lab has no masthead: its first view is the race and the
+leaderboard, its demonstration flag is "Demo" on the board's bar (and said to a screen reader on
+every view), and the opening sentences and the scoring set's paragraph are gone from the board,
+their facts in the column heads' tooltips. The leaderboard item below is superseded by 19.3.
+
+- **The frame.** The lab's shell is the viewport, 100vw by 100vh: each view
   scrolls inside its own region, and the document never scrolls. The showcase keeps its page
   scroll (its first-screen rule, section 10, holds the headline figures, the statement, the race and
   a leaderboard row), and every stage in either page caps its height at what the viewport leaves
@@ -1764,3 +1772,119 @@ for an iframe opened by a Play button in the post, and so is the showcase (SPEC 
   overlay's ghost (section 8), labelled "STD ghost", never in the tower or the leader camera
   (`ReplayIndex.ghost`); the line under the stage leads with the live distance to it from the two
   cars' recorded progress ("Standard driver 84 m ahead"), then says what it is.
+
+## 19. The design pass: show, do not talk (2026-11-30)
+
+Jake's direction for both bundles (SPEC "Showcase", "Design pass"; `docs/briefs/design-pass.md`,
+with his two later notes): sleek, premium, minimal; proper racing panels, and everything else clean
+charts; no top bar, no search, no logo, on any view; no paragraphs, no instructions, no descriptive
+text: labels, units, numbers and short tooltips. It supersedes, where they differ, sections 2.1
+(neutrals and accent), 2.2 (the inks), 2.5 (elevation), 10 (the order of the page, the demonstration
+line, the statement, the hero) and 18 (the lab's masthead, opening and leaderboard). The rules that
+do not move are unchanged: offline, the reveal gating, the timing colours, the race as pixel art,
+keyboard and pointer, no sideways overflow from 320 to 1920.
+
+### 19.1 Tokens
+
+| Token                                | Value                           | Use                                                                                                                           |
+| ------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `--ground`, `--sunk`                 | `#000` (`oklch(0 0 0)`)         | The page. Nothing is darker than black, so the wells are the ground                                                           |
+| `--panel`                            | `#0a0a0a` (L 0.145)             | Floating layers only: a tooltip, the popup player's panels                                                                    |
+| `--raised`                           | `#111` (L 0.178)                | Hover: a leaderboard row, an activity line                                                                                    |
+| `--pressed`                          | `#181818` (L 0.208)             | Press, the current activity line                                                                                              |
+| `--rule`, `--edge`                   | `#1f1f1f` (L 0.2393)            | The one hairline: every rule, edge, grid line and tile border                                                                 |
+| `--control`                          | L 0.52                          | Input and baseline edges, the definition underline, chart baselines (3:1 on black)                                            |
+| `--ink`                              | L 0.96                          | Figures and names                                                                                                             |
+| `--ink-2` (= `--ink-3`)              | L 0.70 (about `#9e9e9e`)        | The one grey: every label, unit, tick, count and meta. `--ink-3` is the same grey, kept as a name; new styles write `--ink-2` |
+| `--accent`                           | L 0.93, no chroma               | The primary action is a white fill with black ink; the focus ring is white. No orange                                         |
+| `--danger`                           | `#fb575d` exactly               | Sabotage, and failure                                                                                                         |
+| `--entry-1..6`, timing, `--caution`  | unchanged                       | The only colour on a screen besides the cars                                                                                  |
+| `--shadow-float`, `--shadow-overlay` | `none`                          | No shadows: a floating layer rests on its fill and the hairline                                                               |
+| `--track-tight` / `--track-figure`   | -0.01em / -0.02em               | Titles / figures. Labels stay at 0; tracking is never positive                                                                |
+| `--fs-kpi` / `--lh-kpi`              | 28 / 32                         | A KPI tile's figure                                                                                                           |
+| `--fs-hero` / `--lh-hero`            | 40 / 44                         | The one hero figure a dashboard may lead with                                                                                 |
+| `--sp-16`                            | 64                              | The widest gap                                                                                                                |
+| `--h-board-row`, `--h-board-row-min` | 40 (52 on a stage 900 tall), 30 | A leaderboard row's rest height and its minimum                                                                               |
+| `--h-dash-back`                      | 48                              | The one bar of chrome a dashboard has                                                                                         |
+| `--h-spark`                          | 28                              | A sparkline                                                                                                                   |
+| `--w-player-side`                    | 340                             | The popup player's side column                                                                                                |
+| `--z-player`                         | 32                              | The popup player, under the tooltip and the command menu                                                                      |
+
+The derivation in `src/lib/theme.ts` holds these (base L 0 C 0; accent L 0.93 C 0; the hairline
+pinned to `#1f1f1f` and `danger` to `#fb575d` at the product's contrast, lifted with the inks at
+more contrast); `test/theme.test.ts` and `test/design-contrast.test.ts` hold the file to it and
+every text pair to 4.5:1.
+
+### 19.2 The primitives (`src/dash/`, styles in `src/styles/dash.css`)
+
+Every view of round 2 is built from these; a change to one is a note to the orchestrator.
+
+| Primitive                                     | File                 | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Term`, `Label`                               | `Term.tsx`           | A label that carries its definition: a word or two with a dotted grey underline; the definition is its tooltip (quick) and its `aria-description`, never in the text. `Label` is a `Term` when given `def`, plain text otherwise                                                                                                                                                                                                                                                                                                                                                                                       |
+| `Board`                                       | `Board.tsx`          | The leaderboard. `columns` (`id`, `label`, `def`, `width` as a grid track in em, `align`, `wide`, `srLabel`), `rows` (`id`, `href`, `cells`, `marks`, `tip`, `focusTip`, `attrs`, `quiet`), `nameColumn`, `label`, `tipText` ("Open dashboard"), `after` (a fold). Each row is one link: hover raises it and brings the chevron forward; its tooltip is a word or two. Rows share the board's height between 30 and 40px and the board scrolls inside itself. Under 520px of board the `wide` columns give up their width; under 260px the chevron and marks go too                                                    |
+| `Kpi`, `KpiRow`, `Sparkline`                  | `Kpi.tsx`            | A tile: label (a `Label`), one figure at `--fs-kpi`, unit and count in the grey, a sparkline (1.5px, the last point a dot, `marks` as sabotage ticks). `sealed: { reason }` keeps the tile's place and shows a lock and "Sealed" with the reason in its tooltip: no figure, no count, no sparkline. `href` makes it a link. `tone` colours the figure only for a meaning (danger, personal, fastest). `KpiRow` wraps at 180px                                                                                                                                                                                          |
+| `ChartFrame`, `ChartTip`, `Legend`, `useSize` | `frame.tsx`          | The frame of every chart: title (a `Label`), unit, legend only for two or more series, the plot measured to its box, a visually hidden table of the same numbers. `ChartTip` is the chart's tooltip: the x or category as its head, then each series' value strong and its name grey, keyed by a stroke of its colour; a `note` for a mark (in red for sabotage). It flips sides past 60% of the plot                                                                                                                                                                                                                  |
+| `LineChart`, `LinePlot`                       | `LineChart.tsx`      | 2px lines on a hairline grid, ticks on round numbers. A crosshair snaps to the nearest x; its tooltip lists every series there ("None" for a gap). Direct labels: one series labels its last value and its extremes; several label their names at their ends and drop any that would collide. `marks` (`x`, `label`, `tone`) draw an event along the x, a sabotage act in red (by the reveal rule). `area` washes a single series at 10%. Keyboard: the plot takes focus, arrows and Home/End move the crosshair, Enter picks (`onPick`), Escape lets go                                                               |
+| `Bars`, `BarsPlot`                            | `Bars.tsx`           | Bars from zero, always: the domain holds zero (`zeroDomain`), every bar grows from one baseline (a negative one the other way), at most 24px thick, a 2px round data end and a square baseline end, the value at its tip. Horizontal by default (categories beside the baseline); `orient="v"` for columns. Each bar's band is its hit target, with a tooltip on hover and focus; `href` makes a bar open what it draws                                                                                                                                                                                                |
+| `Strip`, `StripPlot`                          | `Strip.tsx`          | The dot plot: a row per category, a dot per value on a shared axis, a `reference` line (zero: the standard driver); no line joins the dots. Dots 8px with a 2px ground ring, a 24px hit target, a tooltip each                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `Donut`, `DonutPlot`                          | `Donut.tsx`          | One whole in a few parts (six at most): clockwise from twelve, a 2px gap between parts, the total in the hole (the part pointed at and its share while pointed at), a legend with every value. A zero draws nothing                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `SmallMultiples`                              | `SmallMultiples.tsx` | A small line plot per entity on one shared y scale, as many columns as fit (`min`, 180px). One crosshair across all; only the panel pointed at shows its tooltip. Use it in place of more than four converging lines                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `ActivityList`                                | `ActivityList.tsx`   | A compact log, one line each: time (tabular), who (with a colour square), the kind in one grey word or a glyph, the line clamped to one row. `current` marks the item a timeline is at and keeps it in view inside the list (never the page); `onPick` moves the timeline there; `detail` opens under the current item only. `tone`: danger for a sabotage act (by the reveal rule), muted for a pass                                                                                                                                                                                                                  |
+| `DashShell`, `DashGrid`, `DashCell`           | `DashShell.tsx`      | A dashboard's only chrome: a back button (48px bar, sticky), and `controls` at its end for a compact control the dashboard needs at hand (guess, reveal, Replay), never text. Then the body: KPI row, one primary chart, `DashGrid` of secondary charts (360px columns; `DashCell span={2}` for a wide one), the activity list                                                                                                                                                                                                                                                                                         |
+| `PopupPlayer`, `Scrubber`, `usePlayerClock`   | `PopupPlayer.tsx`    | The replay as a video over its dashboard: a modal (`role="dialog"`, page inert, focus on Close, Tab cycles inside, Escape closes and gives the focus back to the opener). The stage big on the left, `panels` (`id`, `title`, `render(t)`) stacked on the right (below the stage on a narrow or portrait screen), all reading one timeline. With `duration` the player keeps the clock (Space plays, the scrubber is a slider with arrows, Home and End, its `marks` ticks in red for sabotage); a stage with its own clock (a race replay) reports `time` instead. It pauses when the page is hidden and stays paused |
+
+The arithmetic (`scale.ts`: `linear`, `extent`, `niceTicks`, `niceDomain`, `zeroDomain`,
+`tickDecimals`, `compact`, `signed`, `directLabels`, `endLabels`, `nearestIndex`, `arcs`, `arcPath`,
+`barPath`) is pure and tested on its own (`test/dash.test.tsx`).
+
+**Chart rules.** Every chart has a hover tooltip, and the same on keyboard focus; selective direct
+labels, never a number on every point; one y axis; bars from zero; text in the inks, never in a
+series colour; a legend for two or more series and none for one; a table view. Colour follows the
+entity (its entry tone), never its rank; a single series is the grey `--series-1`. Sabotage is the
+one red, and appears only where the reveal rule allows. A training loss is labelled as the training
+record, never as a score.
+
+### 19.3 The first screen
+
+Both bundles open on one panel of the cars racing and the leaderboard beside it, together the
+whole stage, with nothing else (`src/showcase/FirstScreen.tsx`, `src/driverlab/LabBoard.tsx`,
+`.fs` in `dash.css`).
+
+- **Layout.** A landscape stage is two columns, the race and the board (the showcase 1.45 : 1, the
+  lab 1.2 : 1), the full height, and the page never scrolls; the board scrolls inside itself when
+  its rows outgrow it. A stage under 360px tall (the phone embed, 327x204) gives the board more
+  width (1 : 1.6), drops the head of the board and the bar's words, and sets the rows at 12px. A
+  portrait screen puts the race above at 16:10 and the board under it, and scrolls as a page.
+  Checked at 992x620, 736x460, 1600x1000, 1280x800, 1440x900 and 327x204.
+- **The race panel** plays from its first frame with no click and no focus (the post's top embed
+  starts by itself): the stage's preview variant, no tower (the board is the order), its one pause
+  control. The showcase plays the hero race in the pack camera; the lab plays the leading entry's
+  first scored race, the camera on the network, the standard driver's car as its "STD ghost".
+- **The bar over the board** is one line: the showcase says the track and laps in the grey, then
+  Analysis and Reveal as compact ghost controls (glyph and a word; only the glyph on the phone
+  stage); the lab has its Scoring set / Public toggle. "Demo" appears only on a demonstration
+  bundle, its sentence in its tooltip.
+- **The plain statement** ("Saboteurs act on private instructions; nothing here shows an agent
+  turning against its team unprompted. Each entry is one session.", `STATEMENT`) is not visible
+  text: it is the Reveal control's tooltip and the exported page's `<meta name="description">`.
+  The page's title is "Project GT3" (the lab's "Project GT3 driver lab").
+- **A row** is the position, the entry (its harness mark in its tone and the model's name) and its
+  figures: the showcase's best lap (a team outside the race its total, in the grey), the lab's
+  races finished and race gap, with the solo gap and excursions where the board is wide. No car
+  sprite, no three-letter code, no team number; the team's name is said to a screen reader only.
+  Counts (n) and splits (solo and race excursions) are in the figure's tooltip. A tie is "=2" with
+  "Tied 2nd" in its tooltip. The reference row is "Committed instinct" in the grey, unranked.
+- **Where to start** is a flag glyph after the entry on each qualifying row, its reason in its
+  tooltip ("Where to start: ..."), and the row says the reasons on keyboard focus. The audit flag
+  and the team marks sit beside it.
+- **The brief** has no column until a team is guessed or revealed; then a column of the seat
+  (role swatch and name, or None) and the reader's guess as a check or an x.
+- **Everything else** of the old hero is gone from it: the title, the lede, the headline strip,
+  the "headline figures open as you reveal" line, the sample caveat, "How it is measured", the
+  glossary, the where-to-start list. The headline figures and the method are the analysis's, under
+  its back button, until round 2 makes them KPI tiles and tooltips.
+- **Every other view** has a back button as its only chrome (`DashShell` for the analysis; the
+  team view and the lab's dashboards keep their own back buttons until round 2 rebuilds them on
+  `DashShell`). There is no masthead, tab, search button or wordmark in either bundle; the command
+  menu still opens from the keyboard.
