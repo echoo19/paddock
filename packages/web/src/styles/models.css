@@ -49,6 +49,8 @@
 }
 
 .md-scroll {
+  /* The containing block of the .visually-hidden header labels inside, so they cannot widen the page. */
+  position: relative;
   min-width: 0;
   overflow-x: auto;
 }

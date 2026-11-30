@@ -8,10 +8,12 @@
  * GT3_SCREENS=1 (e2e/shots.ts).
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname, join, normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type Frame, type Locator, type Page, type TestInfo } from '@playwright/test';
 import {
   isFalseReport,
   noiseRuleFrom,
@@ -435,6 +437,135 @@ test('every build shortcut, the sheet, and the command menu', async ({ page }) =
   await page.getByTestId('command-open').click();
   await expect(menu).toBeVisible();
   await page.keyboard.press('Escape');
+});
+
+/**
+ * The bundle served over http, as a static host serves it, and a page that embeds it in an
+ * iframe, as the post does (SPEC "Embedding"). Local to the machine; stopped by the caller.
+ */
+async function serveEmbedded(): Promise<{ url: string; close: () => Promise<void> }> {
+  const types: Record<string, string> = {
+    '.html': 'text/html',
+    '.js': 'text/javascript',
+    '.css': 'text/css',
+    '.woff2': 'font/woff2',
+    '.png': 'image/png',
+    '.svg': 'image/svg+xml',
+    '.json': 'application/json',
+  };
+  const server = createServer((req, res) => {
+    const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+    if (path === '/post.html') {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(
+        '<!doctype html><title>Post</title><p>Above the showcase.</p>' +
+          '<iframe id="sc" src="/index.html" style="width:1200px;height:680px;border:0"></iframe>' +
+          '<p style="height:1400px">Below the showcase.</p>',
+      );
+      return;
+    }
+    const file = normalize(join(bundle, path === '/' ? 'index.html' : path));
+    if (!file.startsWith(normalize(bundle)) || !existsSync(file)) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
+    res.end(readFileSync(file));
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () => new Promise<void>((ok) => server.close(() => ok())),
+  };
+}
+
+/**
+ * The first key after a team opens is the team's: Space plays or pauses its build at once (the
+ * button's state and its label change, and the page does not scroll), because the focus moved to
+ * the new view with the row that opened it gone. A field keeps its typing all the same.
+ */
+async function firstSpacePlays(page: Page, view: Page | Frame, where: string) {
+  const toggle = view.getByTestId('build-toggle');
+  await expect(view.getByTestId('team-view')).toBeVisible();
+  await expect(
+    view.locator('#showcase-region'),
+    `${where}: the new view has the focus`,
+  ).toBeFocused();
+  const state = await toggle.getAttribute('data-state');
+  const label = await toggle.getAttribute('aria-label');
+  const y = await view.evaluate(() => window.scrollY);
+  // In an iframe, the page around it (the post) does not scroll either.
+  const outer = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press(' ');
+  await expect(toggle, `${where}: the first Space`).not.toHaveAttribute('data-state', state!);
+  expect(await toggle.getAttribute('aria-label'), `${where}: the button's label`).not.toBe(label);
+  expect(await view.evaluate(() => window.scrollY), `${where}: the page did not scroll`).toBe(y);
+  expect(await page.evaluate(() => window.scrollY), `${where}: the post did not scroll`).toBe(
+    outer,
+  );
+  await page.keyboard.press(' ');
+  await expect(toggle, `${where}: the second Space`).toHaveAttribute('data-state', state!);
+}
+
+test('the first Space after opening a team plays its build: by a click, by Enter, in the post’s iframe over http', async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // From disk, a click on a row of the classification.
+  await open(page);
+  await page.getByTestId('leaderboard-row').nth(1).click();
+  await firstSpacePlays(page, page, 'a clicked row');
+  // A field still keeps its typing: a space typed into the team switcher's filter is the filter's.
+  const state = await page.getByTestId('build-toggle').getAttribute('data-state');
+  await page.getByTestId('team-switch').click();
+  await expect(page.getByTestId('team-switcher-filter')).toBeFocused();
+  await page.keyboard.type('a b');
+  await expect(page.getByTestId('team-switcher-filter')).toHaveValue('a b');
+  await expect(page.getByTestId('build-toggle')).toHaveAttribute('data-state', state!);
+  await page.keyboard.press('Escape');
+  // A team picked in the switcher is opened the same way.
+  await page.getByTestId('team-switch').click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await firstSpacePlays(page, page, 'a team from the switcher');
+  // From the keyboard alone: Tab to a row, Enter.
+  await page.goto(page0);
+  await expect(page.getByTestId('showcase')).toHaveAttribute('data-state', 'ready');
+  const row = page.getByTestId('leaderboard-row').nth(2);
+  for (let i = 0; i < 80 && !(await row.evaluate((el) => el === document.activeElement)); i++)
+    await page.keyboard.press('Tab');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Enter');
+  await firstSpacePlays(page, page, 'a row opened with Enter');
+  // Back to the classification and into a team again, the build's own keys at once.
+  await page.goBack();
+  await expect(page.getByTestId('hero')).toBeVisible();
+  await page.getByTestId('leaderboard-row').first().click();
+  await firstSpacePlays(page, page, 'a row clicked after going back');
+
+  // Over http, inside the post's iframe, cold: the team's data is fetched only when asked for.
+  const served = await serveEmbedded();
+  try {
+    // A context of its own: the one above is offline, and this one reads a local server.
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const embedded = await ctx.newPage();
+    await embedded.goto(`${served.url}/post.html`);
+    const sc = await (await embedded.locator('#sc').elementHandle()).contentFrame();
+    if (!sc) throw new Error('the post has no showcase frame');
+    await expect(sc.getByTestId('showcase')).toHaveAttribute('data-state', 'ready');
+    await sc.getByTestId('leaderboard-row').nth(1).click();
+    await firstSpacePlays(embedded, sc, 'in the iframe, a clicked row');
+    await sc.evaluate(() => history.back());
+    await expect(sc.getByTestId('hero')).toBeVisible();
+    await sc.getByTestId('leaderboard-row').nth(2).focus();
+    await embedded.keyboard.press('Enter');
+    await firstSpacePlays(embedded, sc, 'in the iframe, a row opened with Enter');
+    await ctx.close();
+  } finally {
+    await served.close();
+  }
 });
 
 test('analysis boards have one key each', async ({ page }) => {

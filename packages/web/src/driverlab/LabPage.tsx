@@ -5,7 +5,7 @@
  * (100vw by 100vh): the masthead stays, and a view taller than the frame scrolls inside its own
  * region, so the page itself never scrolls and a race's stage is always whole.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Wordmark } from '../components/Wordmark';
 import { ErrorState } from '../components/ui';
 import { CommandButton } from '../interact/Interact';
@@ -67,8 +67,10 @@ export function LabPage({ source }: { source: LabSource }) {
   useEffect(() => {
     document.title = pageTitle(TITLE[route.view]);
   }, [route.view]);
-  // A new view opens at the top of its region, and focus moves there for a keyboard reader.
-  useEffect(() => {
+  // A new view opens at the top of its region, and focus moves there for a keyboard reader, in
+  // the same commit that took the old view (and the link that opened this one) off the page: the
+  // view's keys work at once, and the focus guard never parks it on the view's first control.
+  useLayoutEffect(() => {
     const el = region.current;
     if (!el) return;
     el.scrollTop = 0;
