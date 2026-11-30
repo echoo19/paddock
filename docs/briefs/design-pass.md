@@ -46,3 +46,29 @@ Offline and relative paths; no request outside the folder; no em or en dashes in
 - **Round 2, two engineers in parallel on top of round 1:** the showcase (leaderboard first screen, team dashboard, inquiry, analysis with the KPI tiles, the race and drive replays) and the lab (board, entry dashboard, steps as the activity list, race replay). Each owns its views' files; shared primitives change only by a note to the orchestrator.
 
 Tests: the web package's unit and browser suites, updated where they assert the old first screen (the e2e tests in `tests/e2e` are QA's and will be brought to the new design after you, so list in your report every QA test you expect to break and why). Screenshots at 992 x 620, 736 x 460, 1600 x 1000 and 1280 x 800 of every changed view, looked at.
+
+### No codenames (Jake, 2026-11-30)
+
+> lets also make sure not to use codenames every team is literally just the model.
+
+No team name, codename, number or three-letter code anywhere in either bundle. A team is its model, with its harness mark in its tone. Teams sharing a model and harness are told apart by their revealed condition or a neutral ordinal ("Opus 5.5 · 2"), the same in every view.
+
+### Autostart and focus (from the post, 2026-11-30)
+
+- Both bundles autostart when scrolled near, with no click and no focus: each first screen animates on its own (the showcase's race; the lab's race against the ghost).
+- Neither bundle takes focus on load: no `autofocus`, no `element.focus()`, no `window.focus()` until the reader has interacted inside the page. Keys go to the embed only after the reader clicks into it.
+
+### Only the replay and the board (Jake, 2026-11-30)
+
+> yeah should literally just be the replay and the leaderboard next to it in a clean manner. also make sure its optimized for the smaller viewport that it is on the blog post
+
+Each first screen is the race replay playing and the leaderboard beside it, nothing else: no header text, no text buttons, no tabs. Analysis is one small icon on the board's header corner (or reached from a dashboard); reveal-all lives on the dashboards and the analysis; the demonstration flag is a tiny icon with a tooltip, on demonstration bundles only. Designed first for the post's embed sizes (about 992 x 620 and 736 x 460; 327 x 204 on phones; exact sizes from the post's session).
+
+### Exact embed sizes (measured on the post, 2026-11-30)
+
+Iframe viewport (`innerWidth` x `innerHeight`, inside a 1px #222 border, 12px radius, overflow hidden, on #000):
+
+- Showcase (top, autostarts): 990 x 618 from about a 1120 px window up; below, 16:10 at the column width: 911 x 569 (1024), 674 x 421 (768), 380 x 237 (430 phone), 340 x 212 (390), 325 x 202 (375), about 310 x 194 (360), about 270 x 169 (320).
+- Driver lab (inline, autostarts): 734 x 458 from about a 900 px window up; phones as above.
+- Always 16:10 by CSS aspect-ratio, never scaled: the page lays out at the real viewport and must respond to resize. Phones are DPR 3 (iPhone) or about 2.6: size the canvas by `devicePixelRatio`, capped near 2. Keep anything clickable or legible about 12 px clear of the corners.
+- Full screen: the bare screen at its own shape on desktop (1920 x 1080, 1440 x 900, 2560 x 1440); on iPhone the bundle as a plain page (about 390 x 660 portrait, 844 x 340 landscape).
