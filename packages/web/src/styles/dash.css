@@ -319,6 +319,12 @@
 /* ---------- The chart frame ---------- */
 
 .dc-frame {
+  /*
+   * A chart's table view is visually hidden, but a table keeps its width: held in its frame and
+   * clipped there, so it never widens the view on a narrow frame. Tooltips stay inside their plot.
+   */
+  position: relative;
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);

@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { IconContext } from '@phosphor-icons/react';
 import { ensureTestApi } from './race/test-api';
+import { RaceLook } from './race/RaceStage';
 import { bundleSource } from './showcase/data';
 import { ensureRegistry } from './showcase/registry';
 import { RevealProvider } from './showcase/reveal';
@@ -38,9 +39,11 @@ createRoot(root).render(
   <StrictMode>
     <IconContext.Provider value={{ weight: 'regular', size: 16 }}>
       <InteractionRoot>
-        <RevealProvider>
-          <ShowcaseStandalone source={bundleSource('')} />
-        </RevealProvider>
+        <RaceLook.Provider value="minimal">
+          <RevealProvider>
+            <ShowcaseStandalone source={bundleSource('')} />
+          </RevealProvider>
+        </RaceLook.Provider>
       </InteractionRoot>
     </IconContext.Provider>
   </StrictMode>,

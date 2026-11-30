@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { IconContext } from '@phosphor-icons/react';
 import { ensureTestApi } from './race/test-api';
+import { RaceLook } from './race/RaceStage';
 import { labSource } from './driverlab/data';
 import { LabPage } from './driverlab/LabPage';
 import { ensureRegistry } from './showcase/registry';
@@ -35,7 +36,9 @@ createRoot(root).render(
   <StrictMode>
     <IconContext.Provider value={{ weight: 'regular', size: 16 }}>
       <InteractionRoot>
-        <LabPage source={labSource('')} />
+        <RaceLook.Provider value="minimal">
+          <LabPage source={labSource('')} />
+        </RaceLook.Provider>
       </InteractionRoot>
     </IconContext.Provider>
   </StrictMode>,

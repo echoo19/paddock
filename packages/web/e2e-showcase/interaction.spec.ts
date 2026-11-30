@@ -115,6 +115,8 @@ for (const how of ['warm', 'cold'] as const)
       return t;
     };
     await measure('hero row to its team', row, '[data-testid="team-view"]');
+    // A row to start with opens the replay at its moment: closed, the dashboard is there.
+    if (await page.getByTestId('build-player').count()) await page.keyboard.press('Escape');
     await measure(
       'team back to all teams',
       page.getByTestId('back'),

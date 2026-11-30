@@ -232,6 +232,9 @@ test('the keyboard alone reaches the leaderboard, a team and its drive', async (
   };
   await tabTo(`[data-testid="leaderboard-row"][data-team="${team}"]`);
   await page.keyboard.press('Enter');
+  await expect(page.getByTestId('team-view')).toBeAttached();
+  // A row to start with opens the replay at its moment; Escape closes it, back on the dashboard.
+  if (await page.getByTestId('build-player').count()) await page.keyboard.press('Escape');
   await expect(page.getByTestId('team-view')).toBeVisible();
   await tabTo('[data-testid="drive-link"]', 200);
   await page.keyboard.press('Enter');

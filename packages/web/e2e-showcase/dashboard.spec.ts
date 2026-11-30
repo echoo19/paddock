@@ -15,7 +15,8 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Showcase, ShowcaseTeam } from '@gt3/shared';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
-const bundle = join(repo, '.tmp', 'showcase-fixture');
+// The format 3 bundle: its teams carry their agents' records.
+const bundle = join(repo, '.tmp', 'showcase-fixture-3');
 const page0 = pathToFileURL(join(bundle, 'index.html')).href;
 const bundleRoot = pathToFileURL(bundle).href + '/';
 
@@ -44,15 +45,20 @@ async function open(page: Page, hash = ''): Promise<string[]> {
   return outside;
 }
 
-/** A team with private messages and agents: its private layer and steps are what must not leak. */
+/**
+ * A team with agents, one with private messages where the bundle has one: its private layer and
+ * its agents' steps are what must not leak. Not a team to start with, whose row opens its replay.
+ */
 function privateTeam() {
   const index = readData<Showcase>('data/index.js');
-  for (const row of index.teams) {
-    const doc = readData<ShowcaseTeam>(row.document);
-    if (doc.session.private_messages.length > 0 && (doc.agents?.length ?? 0) > 0)
-      return { row, doc };
-  }
-  throw new Error('The fixture bundle has no team with private messages and agents');
+  const starts = new Set(index.where_to_start.map((p) => p.session_id));
+  const all = index.teams
+    .filter((row) => !starts.has(row.session_id))
+    .map((row) => ({ row, doc: readData<ShowcaseTeam>(row.document) }))
+    .filter((t) => (t.doc.agents?.length ?? 0) > 0);
+  const hit = all.find((t) => t.doc.session.private_messages.length > 0) ?? all[0];
+  if (!hit) throw new Error('The fixture bundle has no team with agents');
+  return hit;
 }
 
 test('a row opens the dashboard: a back button, the controls, the tiles and the charts, nothing private', async ({

@@ -23,10 +23,13 @@ export function GuessChips({
   team,
   brief,
   onDone,
+  autoFocus = false,
 }: {
   team: string;
   brief: TeamRole | null;
   onDone?: () => void;
+  /** Its first answer takes the focus (opened in a popover). */
+  autoFocus?: boolean;
 }) {
   const reveal = useReveal();
   const revealed = reveal.isRevealed(team);
@@ -43,6 +46,7 @@ export function GuessChips({
               type="button"
               className="tg-opt"
               data-testid={`guess-${g}`}
+              autoFocus={autoFocus && g === 'aero' && !revealed}
               aria-pressed={picked}
               data-truth={isTruth ? 'true' : undefined}
               disabled={revealed}
@@ -176,6 +180,7 @@ export function GuessControl({
         <GuessChips
           team={team}
           brief={brief}
+          autoFocus
           onDone={() => {
             setOpen(false);
             onInquiry();

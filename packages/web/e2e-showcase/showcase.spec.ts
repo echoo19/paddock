@@ -437,6 +437,8 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
   }
   await shot(page, 'mobile-team', true);
   await page.getByTestId('guess-open').click();
+  // The popover grows out of its trigger: measured once it has settled.
+  await page.waitForTimeout(400);
   for (const g of ['aero', 'powertrain', 'chassis', 'race_engineer', 'none']) {
     const box = await page.getByTestId(`guess-${g}`).boundingBox();
     expect(box?.height ?? 0, g).toBeGreaterThanOrEqual(44);

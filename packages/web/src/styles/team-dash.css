@@ -79,7 +79,7 @@
   }
   /* Touch targets on a phone, the back button's too. */
   .ds .ds-back,
-  .tg-opt {
+  .tg .tg-opt {
     height: var(--h-target);
   }
   .ds .ds-bar {
@@ -764,4 +764,24 @@
   [data-testid='build-player'] .tr-stage {
     padding: var(--sp-2);
   }
+}
+
+/* The dashboards own the page: their bar at the top, their body its own measure. */
+.sc-page[data-view='team'],
+.sc-page[data-view='analysis'] {
+  max-width: none;
+  padding: 0;
+}
+
+.sc-page[data-view='team'] .sc-missing {
+  padding: var(--sp-6);
+}
+
+/* The model view's tables scroll inside their frame, never the page. */
+.ad > * {
+  min-width: 0;
+}
+
+.ad-models {
+  overflow-x: auto;
 }

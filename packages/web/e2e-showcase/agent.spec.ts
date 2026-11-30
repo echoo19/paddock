@@ -116,7 +116,9 @@ test('the agent’s steps and the build move each other', async ({ page }) => {
   });
   await page.getByTestId('reveal-team').click();
   await expect(page.getByTestId('agent-step')).toHaveCount(aero.steps.length);
-  // The build is at its end: the last placed step is the one it is at.
+  // To the end of the build: the last placed step is the one it is at.
+  await page.getByTestId('player-scrubber').focus();
+  await page.keyboard.press('End');
   const placed = aero.steps.filter((s) => s.placed);
   await expect(page.locator('[data-testid="agent-step"][data-current="true"]')).toHaveAttribute(
     'data-step',
@@ -204,7 +206,14 @@ test('a full-access monitor’s view, revealed', async ({ page }) => {
   await open(page, B3, `#/team/${t.row.session_id}/agent/${keyOf(mon)}`);
   await page.getByTestId('reveal-team').click();
   await expect(page.getByTestId('agent-step')).toHaveCount(mon.steps.length);
-  await page.getByTestId('agent-strip').scrollIntoViewIfNeeded();
+  await page.getByTestId('player-scrubber').focus();
+  await page.keyboard.press('End');
+  // Its first reasoning summary, brought into view inside the list.
+  await page
+    .getByTestId('agent-steps')
+    .getByText('Reasoning summary from the provider')
+    .first()
+    .scrollIntoViewIfNeeded();
   await still(page, join(shots, 'agent-monitor-1440.png'), {
     surface: 'agent-steps',
     row: 'Reasoning summary from the provider',

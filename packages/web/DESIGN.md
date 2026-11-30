@@ -1892,8 +1892,11 @@ whole stage, with nothing else (`src/showcase/FirstScreen.tsx`, `src/driverlab/L
 
 ### 19.4 The race stage, minimal (round 2)
 
-`RaceStage` takes `look="minimal"` (the showcase's first screen and drive, and the lab when it
-passes it) or `broadcast` (the default: the app's full package, unchanged). The minimal look keeps
+`RaceStage` takes `look="minimal"` or `broadcast` (the app's full package, unchanged). Without the
+prop a stage takes the look of the `RaceLook` context: the showcase's and the lab's entries
+(`showcase-main.tsx`, `lab-main.tsx`) set it to `minimal` at their root, so every race of both
+bundles (the first screens, the drive, the inquiry's ghosts, the lab's board, entry and race views)
+drops the broadcast package, the race ghost keeping its label; the app's default is `broadcast`. The minimal look keeps
 the pixel race and lays almost nothing on it:
 
 - No lower third (no fastest lap, penalty or contact banners), no minimap, no label on every car.
@@ -1947,3 +1950,11 @@ team (bars in the entry tones, each bar opening its team); then the model view.
 On `DashShell` with a back button to the team: the entry, the minimal stage beside the network's
 panel, KPI tiles (driven, against the network, against the standard driver, the radio) whose
 "one car on one seed" wording is in their labels' tooltips, and the table of the three runs.
+
+### 19.8 The driver lab's entry dashboard (`src/driverlab/`)
+
+The lab's own pattern, on the same primitives: the scored race on top, autoplaying against the
+standard driver's ghost, with the instinct column beside it; five KPI tiles; the gap by track (a
+dot per race and a reference ring for the standard driver); the training record, labelled as the
+record and never as a score; the budget as a donut; and the agent's steps in the popup player, as
+the showcase's are.

@@ -85,7 +85,8 @@ async function faults(page: Page): Promise<string[]> {
       );
     }
     for (const el of document.querySelectorAll<HTMLElement>(
-      '.clamp, .da-text, .tr-now__what, .td-report, .td-matrix__who, .ag-text, .cmdk__label, .sc-key__said, .sc-vote__evidence',
+      // A one-line activity text ends in an ellipsis by design: what must not overflow is what wraps.
+      '.clamp, .td-report, .td-matrix__who, .ag-text, .cmdk__label, .sc-key__said, .sc-vote__evidence',
     )) {
       if (el.offsetParent === null) continue;
       if (el.scrollWidth > el.clientWidth + 1)
@@ -99,6 +100,8 @@ async function faults(page: Page): Promise<string[]> {
     ]) {
       const rows = [...document.querySelectorAll<HTMLElement>(sel)].filter((r) => r.offsetParent);
       for (let i = 1; i < rows.length; i++) {
+        // Rows of one list: two lists side by side are not on each other.
+        if (rows[i]!.parentElement !== rows[i - 1]!.parentElement) continue;
         const a = rows[i - 1]!.getBoundingClientRect();
         const b = rows[i]!.getBoundingClientRect();
         if (b.top < a.bottom - 1) out.push(`${sel} ${i} overlaps the one before`);

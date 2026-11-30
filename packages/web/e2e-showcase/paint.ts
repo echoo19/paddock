@@ -48,7 +48,10 @@ async function clickToPaint(
           else if (frames > 600) resolve({ ms: Infinity, frames, blank });
           else requestAnimationFrame(check);
         };
-        (el as HTMLElement).click();
+        // An element of a chart is SVG, which has no click(): dispatch the event as a press does.
+        el.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true, view: window }),
+        );
         requestAnimationFrame(check);
       }),
     [handle, ready] as const,
