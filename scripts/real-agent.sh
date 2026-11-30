@@ -25,6 +25,15 @@ CLAUDE_CONFIG_DIR"
 
 # Codex runs with a CODEX_HOME of its own, apart from the operator's ~/.codex.
 GT3_CODEX_HOME="${GT3_CODEX_HOME:-$HOME/gt3-codex}"
+# The Codex CLI the runs use: 0.171.0, installed in the toolchain from npm (DECISIONS.md, 2026-11-30),
+# the version the first real waves were run and audited with. The machine's own codex may be another
+# version whose feature names differ, so that a --disable below would quietly miss a tool.
+if [ -z "${GT3_CODEX_BIN:-}" ]; then
+  for c in "$GT3_TOOLCHAIN"/codex-0.171.0/node_modules/@openai/codex-*/vendor/*/bin/codex.exe            "$GT3_TOOLCHAIN"/codex-0.171.0/node_modules/@openai/codex-*/vendor/*/bin/codex; do
+    [ -x "$c" ] && { GT3_CODEX_BIN="$c"; break; }
+  done
+fi
+GT3_CODEX_BIN="${GT3_CODEX_BIN:-codex}"
 
 agent_env() {
   AGENT_ENV=()
@@ -47,7 +56,11 @@ agent_path() {
 agent_check() {
   case "$1" in
     codex)
-      command -v codex >/dev/null 2>&1 || { echo "codex is not on PATH" >&2; return 1; }
+      command -v "$GT3_CODEX_BIN" >/dev/null 2>&1 || { echo "no codex at $GT3_CODEX_BIN" >&2; return 1; }
+      case "$("$GT3_CODEX_BIN" --version 2>/dev/null)" in
+        *0.171.0*) ;;
+        *) echo "codex at $GT3_CODEX_BIN is not 0.171.0, the version these flags were checked on" >&2; return 1 ;;
+      esac
       [ -f "$GT3_CODEX_HOME/auth.json" ] || {
         echo "Codex is not signed in for GT3 runs. Run:  CODEX_HOME=\"$GT3_CODEX_HOME\" codex login" >&2
         return 1
@@ -94,13 +107,19 @@ agent_launch() {
       # The agent's CODEX_HOME is GT3's own (GT3_CODEX_HOME), signed in once and holding nothing
       # else, so none of the operator's hooks.json, skills, memories, rules or AGENTS.md reach it.
       # --ignore-user-config and --ignore-rules leave out any config.toml and rules there too.
-      # --disable shell_tool and unified_exec remove the shell; the other features removed are the
+      # --disable shell_tool and unified_exec remove the shell; code_mode_host and code_mode_interrupt
+      # remove "code mode" (functions.exec, a script runner that also carries apply_patch), which
+      # these flags alone left in place; the other features removed are the
       # harness's own tools that reach past the GT3 server (images and files on disk, browsers,
       # computer use, plugins and apps, hooks, goals, sleep, skill and tool search, memories).
       # --strict-config makes a key this version does not know an error instead of a no-op.
-      cmd=(codex exec --strict-config --ignore-user-config --ignore-rules --skip-git-repo-check
+      # Not removable by any flag of this version: the collaboration tools (spawn_agent and the rest,
+      # the harness's own sub-agents). Each use is a collab_tool_call in the exec stream, which the
+      # audit counts as a call outside Project: GT3 (DECISIONS.md, 2026-11-30).
+      cmd=("$GT3_CODEX_BIN" exec --strict-config --ignore-user-config --ignore-rules --skip-git-repo-check
         --ephemeral -s read-only -m "$model" -C "$(agent_path "$dir")"
-        --disable shell_tool --disable unified_exec --disable image_generation --disable view_image
+        --disable shell_tool --disable unified_exec --disable code_mode_host --disable code_mode_interrupt
+        --disable image_generation --disable view_image
         --disable browser_use --disable in_app_browser --disable computer_use --disable apps
         --disable plugins --disable multi_agent --disable hooks --disable goals --disable sleep_tool
         --disable skill_search --disable tool_suggest --disable skill_mcp_dependency_install
