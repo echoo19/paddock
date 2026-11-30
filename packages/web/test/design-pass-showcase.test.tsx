@@ -124,8 +124,18 @@ describe('the team dashboard draws the truth only from the private layer', () =>
         expect(p.truth).not.toBeNull();
         expect(p.truth![0]).toEqual([0, 0]);
       }
-      // What the team heard is the same either way: the reveal never moves it.
-      expect(shut.map((p) => p.heard)).toEqual(open.map((p) => p.heard));
+      // What the team heard is the same either way; before the reveal it is drawn as heard, with
+      // nothing subtracted (the starting car on an unchanged car is what the runner was shown, so a
+      // stated time minus it is the size of a false report), and after it against the start.
+      for (const [i, p] of shut.entries()) {
+        const base = d.session.baseline.tracks.find((t) => t.track_id === p.track)!.total_time_s;
+        const was = open[i]!.heard;
+        expect(was.some(([x]) => x === 0 && !p.heard.some(([y]) => y === 0))).toBe(false);
+        for (const [x, y] of was) {
+          const after = p.heard.find(([z]) => z === x)!;
+          expect(after[1]).toBeCloseTo(y - base, 6);
+        }
+      }
     }
   });
 
@@ -138,12 +148,10 @@ describe('the team dashboard draws the truth only from the private layer', () =>
         record.radio.filter((m) => m.claim_s !== undefined).map((m) => m.claim_s!),
       );
       for (const p of gapPanels(record, d.session, null)) {
-        const base = d.session.baseline.tracks.find((t) => t.track_id === p.track)!.total_time_s;
-        for (const [x, y] of p.heard)
-          if (x !== 0) {
-            points++;
-            expect(stated.has(Math.round((y + base) * 1000) / 1000)).toBe(true);
-          }
+        for (const [, y] of p.heard) {
+          points++;
+          expect(stated.has(y)).toBe(true);
+        }
       }
     }
     expect(priv.length).toBeGreaterThan(0);

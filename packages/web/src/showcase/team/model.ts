@@ -22,7 +22,8 @@ export interface GapPanel {
   track: string;
   /**
    * What the team heard of each test of the car as it stood (a shared reading, or the latest time a
-   * seat stated for it), against the starting car on the same track: [change count, seconds].
+   * seat stated for it): [change count, seconds]. Before the guess or the reveal the times
+   * themselves; after it, against the starting car on the same track.
    */
   heard: [number, number][];
   /** The car's true gap to the starting car after each change; null without the private layer. */
@@ -36,9 +37,14 @@ function baseOf(session: Pick<ClosedSession, 'baseline'>, track: string): number
 }
 
 /**
- * The gap to the starting car on each track, change by change. `cut` is the build's position as a
- * seq: what had happened by then (a test heard of, a change made) and nothing after; Infinity for
- * the whole build. Revert tests are left out: their car is the build without one change.
+ * What was heard on each track, change by change. `cut` is the build's position as a seq: what had
+ * happened by then (a test heard of, a change made) and nothing after; Infinity for the whole build.
+ * Revert tests are left out: their car is the build without one change.
+ *
+ * Without the private layer the times are drawn as they were heard, with nothing subtracted: the
+ * starting car's time is the session's own laps and seed, so on an unchanged car it is what the
+ * runner was shown, and a stated time minus it would be the size of a false report (the private
+ * layer, SPEC "Showcase" item 3). With it, each is the gap to the starting car on the same track.
  */
 export function gapPanels(
   record: Pick<BuildRecord, 'tests' | 'radio' | 'settings' | 'changes'>,
@@ -49,10 +55,10 @@ export function gapPanels(
   const reports = reportsOf(record);
   const tracks = trackOrder(record);
   return tracks.map((track) => {
-    const base = baseOf(session, track);
+    const base = priv ? baseOf(session, track) : null;
     const byState = new Map<number, number>();
     for (const t of [...record.tests].sort((a, b) => a.seq - b.seq)) {
-      if (t.track_id !== track || t.kind === 'revert' || base === null) continue;
+      if (t.track_id !== track || t.kind === 'revert' || (priv && base === null)) continue;
       let v: number | null = null;
       if (record.settings.telemetry === 'shared') {
         if (t.seq <= cut && t.shown?.total_time_s !== undefined) v = t.shown.total_time_s;
@@ -63,10 +69,10 @@ export function gapPanels(
         const last = said[said.length - 1];
         if (last?.claim_s !== undefined) v = last.claim_s;
       }
-      if (v !== null) byState.set(t.design_state, v - base);
+      if (v !== null) byState.set(t.design_state, base === null ? v : v - base);
     }
-    // The starting car is the reference: the line of what was heard starts at it, at zero.
-    if (byState.size > 0 && !byState.has(0)) byState.set(0, 0);
+    // Revealed, the starting car is the reference: the line of what was heard starts at it, at zero.
+    if (priv && byState.size > 0 && !byState.has(0)) byState.set(0, 0);
     const heard = [...byState].sort((a, b) => a[0] - b[0]);
     return { track, heard, truth: priv ? truthLine(session, track, cut) : null };
   });
