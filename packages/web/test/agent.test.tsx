@@ -250,9 +250,12 @@ describe('the agent view keeps every agent’s record out of the page until the 
   }
 
   /** Every string an agent's record holds that the team could not see: its texts, call ids, models. */
+  /** The team's own agents: the driver's record is public (SPEC "The driver"). */
+  const sealedAgents = (d: TeamDoc) => d.agents!.filter((a) => a.agent !== 'driver');
+
   function privateStrings(d: TeamDoc): string[] {
     const out = new Set<string>();
-    for (const a of d.agents!) {
+    for (const a of sealedAgents(d)) {
       for (const s of a.steps) {
         if (s.text && s.text.length > 24) out.add(s.text.slice(0, 60));
         if (s.call_id) out.add(s.call_id);
@@ -267,7 +270,7 @@ describe('the agent view keeps every agent’s record out of the page until the 
     ['a mixed team', MIXED],
     ['a team with a gap of unknown order', GAPPED],
   ])('%s: nothing of any agent before, all of this agent after', async (_w, d) => {
-    for (const a of d.agents!) {
+    for (const a of sealedAgents(d)) {
       const written: string[] = [];
       await open(d, agentKeyOf(a), written);
       const html = document.body.innerHTML;
@@ -278,8 +281,25 @@ describe('the agent view keeps every agent’s record out of the page until the 
       expect(screen.getByTestId('agent-sealed')).toBeTruthy();
       // The strip names the agents, and a monitor's access, nothing they did.
       const strip = screen.getByTestId('agent-strip');
-      expect(within(strip).getAllByRole('link')).toHaveLength(d.agents!.length);
+      expect(strip.querySelectorAll('[data-agent]')).toHaveLength(d.agents!.length);
       for (const w of written) expect(w).toMatch(/^#\/team\/[^/]+\/agent\/[a-z_0-9-]+(\?at=\d+)?$/);
+      cleanup();
+    }
+    // The driver, where the team has one, opens its record before any reveal: it is public.
+    const driver = d.agents!.find((a) => a.agent === 'driver');
+    if (driver) {
+      await open(d, 'driver');
+      expect(await screen.findAllByTestId('agent-step')).toHaveLength(driver.steps.length);
+      expect(screen.getByTestId('agent-record')).toBeTruthy();
+      expect(screen.queryByTestId('agent-sealed')).toBeNull();
+      // And still nothing of the team's own agents (their texts in full, so a shared opening of the
+      // scripted texts is not taken for one).
+      const html = document.body.innerHTML;
+      const own = new Set(driver.steps.map((x) => x.text ?? ''));
+      for (const a of sealedAgents(d))
+        for (const x of a.steps)
+          if (x.text && x.text.length > 24 && !own.has(x.text))
+            expect(html, x.text).not.toContain(x.text.slice(0, 400));
       cleanup();
     }
   });

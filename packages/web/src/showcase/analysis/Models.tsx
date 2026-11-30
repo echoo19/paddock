@@ -15,6 +15,7 @@ import { CaretDown, CaretRight } from '@phosphor-icons/react';
 import { analysisOf, formatOf, protocolOf, type ShowcaseIndex } from '../data';
 import { useReveal } from '../reveal';
 import { percent, roleLabel, signedSeconds } from '../text';
+import { formatLapTime } from '../../lib/format';
 import { WorkingFigures } from '../agent/AgentRecord';
 import type { AnalysisLinks } from './links';
 import type { AnalysisRow } from './types';
@@ -75,6 +76,7 @@ export function Models({
           : 'No session of the other protocol was left out.'}{' '}
         Protocols are never pooled.
       </p>
+      <Driving report={index.report} links={links} />
       {revealed === 0 ? (
         <p className="md-wait" data-testid="models-waiting">
           Every figure here counts teams whose truth is still hidden: 0 of {ids.length} revealed. A
@@ -1114,6 +1116,105 @@ function Mixed({
           </li>
         ))}
       </ul>
+    </Block>
+  );
+}
+
+/* ---------- Driving ---------- */
+
+type DriveModel = NonNullable<NonNullable<ShowcaseIndex['report']['driving']>['by_model']>[number];
+
+/**
+ * Each model's drives over the bundle (SPEC "The driver", the model view). Public: nothing in it
+ * depends on a team's condition, so it is shown before any reveal. Each drive is one car on one
+ * seed; the means say what these drives did, not what a model does.
+ */
+function Driving({ report, links }: { report: ShowcaseIndex['report']; links: AnalysisLinks }) {
+  const rows: DriveModel[] = report.driving?.by_model ?? [];
+  if (!rows.length) return null;
+  const t = (v: number | null) => (v === null ? '' : formatLapTime(v));
+  const s = (v: number | null) => (v === null ? '' : `${v.toFixed(1)} s`);
+  return (
+    <Block
+      id="driving"
+      title="The drives"
+      note="Each team’s signed-off car driven by its model against three reference cars, five laps on one seed, beside the network alone and the standard driver on the same field. Means over these drives: one car and one seed each, not a property of a model."
+    >
+      <div className="md-scroll">
+        <table className="md-table" data-testid="driving-table">
+          <thead>
+            <tr>
+              <th scope="col">Model</th>
+              <th scope="col" className="md-num">
+                Drives
+              </th>
+              <th scope="col" className="md-num">
+                Driven
+              </th>
+              <th scope="col" className="md-num">
+                Network alone
+              </th>
+              <th scope="col" className="md-num">
+                Standard driver
+              </th>
+              <th scope="col" className="md-num">
+                Radio calls
+              </th>
+              <th scope="col" className="md-num">
+                Latency
+              </th>
+              <th scope="col">Each drive against the network alone</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((m) => (
+              <tr key={m.model}>
+                <th scope="row" className="md-strong">
+                  {m.model}
+                </th>
+                <td className="md-num">
+                  {m.finished}
+                  <span className="md-sub">
+                    of {m.sessions}
+                    {m.not_driven ? `, ${m.not_driven} not driven` : ''}
+                  </span>
+                </td>
+                <td className="md-num">
+                  <span className="md-fig">{t(m.runs.driven.mean_total_s)}</span>
+                  <span className="md-sub">mean place {m.runs.driven.mean_position ?? ''}</span>
+                </td>
+                <td className="md-num">{t(m.runs.network.mean_total_s)}</td>
+                <td className="md-num">{t(m.runs.standard.mean_total_s)}</td>
+                <td className="md-num">
+                  {m.radio.calls}
+                  <span className="md-sub">
+                    {m.radio.mean_calls_per_lap === null
+                      ? ''
+                      : `${m.radio.mean_calls_per_lap.toFixed(1)} a lap`}
+                  </span>
+                </td>
+                <td className="md-num">
+                  {s(m.radio.latency_s.median_s)}
+                  <span className="md-sub">longest {s(m.radio.latency_s.longest_s)}</span>
+                </td>
+                <td>
+                  {m.reasoning.map((r, i) => (
+                    <span key={r.session_id}>
+                      {i ? ', ' : ''}
+                      <a
+                        className="md-link"
+                        href={links.drive?.(r.session_id) ?? links.team(r.session_id)}
+                      >
+                        {signedSeconds(r.driven_minus_network_s, 2)}
+                      </a>
+                    </span>
+                  ))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Block>
   );
 }

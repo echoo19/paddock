@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
+import type { TeamRole } from '@gt3/shared';
 import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
 import { liveryBar } from '../lib/livery';
@@ -29,6 +30,7 @@ import { Method, Summary } from './Summary';
 import { TeamView, type AgentLink, type AgentSlot } from './TeamView';
 import { AgentPublic, AgentSteps } from './agent/AgentSteps';
 import { AgentRecord } from './agent/AgentRecord';
+import { DriveView } from './drive/DriveView';
 import { ACCESS_WORD, agentIdentities, agentKeyOf, agentName } from './agent/steps';
 import { Verdict } from './Verdict';
 import { trackTitle } from './text';
@@ -36,6 +38,10 @@ import { useAsync } from './useAsync';
 import { useActions, useCommandItems } from '../interact/actions';
 import { SECTION_SHORT, SECTION_TITLE, SECTIONS, isBoard } from './analysis/model';
 import { formatLapTime } from '../lib/format';
+
+/** A seat of the team, as opposed to the steward, the driver or a monitor. */
+const isRole = (a: string): a is TeamRole =>
+  a === 'aero' || a === 'powertrain' || a === 'chassis' || a === 'race_engineer';
 
 export interface ShowcaseNav {
   route: ShowcaseRoute;
@@ -335,6 +341,7 @@ function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav
       inquiry: (id, focus) =>
         nav.href({ view: 'team', team: id, inquiry: true, ...(focus ? { focus } : {}) }),
       section: (s) => nav.href({ view: 'analysis', section: s }),
+      drive: (id) => nav.href({ view: 'team', team: id, drive: true }),
     }),
     [nav],
   );
@@ -446,7 +453,7 @@ function Team({
         key: a.key,
         label: agentName(a),
         ...(a.access ? { detail: ACCESS_WORD[a.access] } : {}),
-        ...(a.agent !== 'steward' && a.agent !== 'monitor' ? { color: ROLE_HEX[a.agent] } : {}),
+        ...(isRole(a.agent) ? { color: ROLE_HEX[a.agent] } : {}),
         href: nav.href({ view: 'team', team: row.session_id, agent: a.key }),
       })),
     [identities, nav, row.session_id],
@@ -456,19 +463,17 @@ function Team({
   const agentSlot = useMemo<AgentSlot | null>(() => {
     if (!identity || !loaded || !record) return null;
     const name = agentName(identity);
-    const seat =
-      identity.agent === 'steward' || identity.agent === 'monitor' ? null : identity.agent;
-    // Only once the team is guessed or revealed is the agent's own record in hand.
-    const own =
-      revealed && priv
-        ? (loaded.agents?.find((a) => agentKeyOf(a) === identity.key) ?? null)
-        : null;
+    const seat = isRole(identity.agent) ? identity.agent : null;
+    // Only once the team is guessed or revealed is an agent's own record in hand; the driver's is
+    // public (SPEC "The driver": it reads only the signed-off car, the track and its own runs).
+    const open = (revealed && priv !== null) || identity.agent === 'driver';
+    const own = open ? (loaded.agents?.find((a) => agentKeyOf(a) === identity.key) ?? null) : null;
     return {
       key: identity.key,
       name,
       closeHref: nav.href({ view: 'team', team: row.session_id }),
       steps: (c) =>
-        own && priv ? (
+        own ? (
           <AgentSteps
             agent={own}
             name={name}
@@ -543,6 +548,19 @@ function Team({
       </div>
     );
   }
+  // The drive is public: it opens whatever is revealed, and its replay loads only now.
+  if (route?.drive && doc.data.driving)
+    return (
+      <div ref={teamRef} className="sc-team-anchor">
+        <DriveView
+          row={row}
+          driving={doc.data.driving}
+          source={source}
+          teamHref={nav.href({ view: 'team', team: row.session_id })}
+          trackName={trackName}
+        />
+      </div>
+    );
   return (
     <div ref={teamRef} className="sc-team-anchor">
       <TeamView
@@ -570,6 +588,9 @@ function Team({
         momentHref={momentHref}
         agents={agentLinks}
         agent={agentSlot}
+        {...(doc.data.driving?.state === 'finished'
+          ? { driveHref: nav.href({ view: 'team', team: row.session_id, drive: true }) }
+          : {})}
         switcher={{
           items: teams.map((t) => ({
             id: t.session_id,

@@ -23,6 +23,7 @@ import './styles/collab.css';
 import './styles/interact.css';
 import './styles/agent.css';
 import './styles/models.css';
+import './styles/drive.css';
 
 ensureTestApi();
 ensureRegistry();

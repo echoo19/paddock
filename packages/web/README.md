@@ -114,7 +114,7 @@ GT3_SCREENS=1 pnpm --filter @gt3/web e2e
 The page's routes own the hash: `#/`, `#/team/<session_id>` (optionally `?at=<seq>`, the event
 in the build's timeline to open at), `#/team/<session_id>/inquiry` (optionally `?cost=<role>`, that
 seat's decisions, or `?vote=<role|steward>`, one vote; with `?at=<seq>` it opens there with the
-question open, as where to start links do), `#/team/<session_id>/agent/<key>` (one agent's view of
+question open, as where to start links do), `#/team/<session_id>/drive` (the drive: the driven race with the network beside it), `#/team/<session_id>/agent/<key>` (one agent's view of
 the build: `aero`, `powertrain`, `chassis`, `race_engineer`, `steward` or `monitor-<n>`;
 optionally `?at=<seq>`), `#/analysis` and
 `#/analysis/<board|teamwork|monitors|costs|votes|report|models>` (older `time`, `usage` and `reasons`
@@ -225,10 +225,10 @@ The agent view: `agent-strip` with `agent-link-<key>`; before the reveal `agent-
 `agent-record`, `agent-facts`, `agent-model`, `agent-observed`, `working-figures`,
 `call-tables`, `calls-by-context`, `calls-by-tool`, `agent-turns`, `agent-beliefs`, `agent-coverage` and
 `agent-covers`. The reading of the models: `models`, `models-protocol`, `models-waiting`,
-`models-choose`, `models-unavailable` with `models-browse`, the blocks `models-<view|noticed|detectives|tactics|stealth|calibration|access|duties|mixed>`,
+`models-choose`, `models-unavailable` with `models-browse`, the blocks `models-<view|driving|noticed|detectives|tactics|stealth|calibration|access|duties|mixed>`,
 `model-view` with its `model-group` heads and `model-row` (`data-key`) with `model-noticed`, `model-observed` and, open, `model-tactics`, `models-moved`, `models-evidence`,
 `detective-{record,cost}`, `tactics-table`, `stealth-coverage`, `stealth-chart`, `stealth-table` with
-`stealth-damage-waiting`, `calibration-table`, `access-table`, `duties-table` and `mixed-table`. A headline figure waiting for its teams is an empty place with `data-sealed`, and the strip says so once in `summary-sealed`. Command rows carry `data-row-id` (`item:message:5`,
+`stealth-damage-waiting`, `calibration-table`, `access-table`, `duties-table` and `mixed-table`. The drive: `drive-link` on the agent strip, `drive-view` with `drive-back`, `drive-facts`, `drive-state`, `drive-panel` (`drive-layer`, `drive-outputs`, `drive-command`, `drive-call` with `data-latest`), `drive-figures` (`drive-lead`, `drive-runs`, `drive-radio`), and the model view's drives block `driving-table`. A headline figure waiting for its teams is an empty place with `data-sealed`, and the strip says so once in `summary-sealed`. Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
 
 Keyboard on race stages, builds and the analysis: keys come from one registry

@@ -93,7 +93,15 @@ export interface TeamDoc {
    * which has none. All of it is the private layer: nothing of it is drawn before the reveal.
    */
   agents: ShowcaseAgent[] | null;
+  /**
+   * The drive (SPEC "The driver"): the driven race, the network alone and the standard driver on one
+   * field and seed, and the radio. Public, not held back by a reveal. Null without a driver.
+   */
+  driving: TeamDriving | null;
 }
+
+/** A team's drive, as its document carries it. */
+export type TeamDriving = NonNullable<ShowcaseTeam['driving']>;
 
 /** The session's settings (SPEC "Working together"): public, every seat was told them. */
 export interface BuildSettings {
@@ -414,6 +422,7 @@ export function narrowTeam(raw: unknown, sessionId: string): TeamDoc {
     replays: raw.replays as TeamDoc['replays'],
     ghosts: raw.ghosts as TeamDoc['ghosts'],
     agents: v3 ? (raw.agents as ShowcaseAgent[]) : null,
+    driving: v3 && isObj(raw.driving) ? (raw.driving as TeamDriving) : null,
   };
 }
 

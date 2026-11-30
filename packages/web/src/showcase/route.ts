@@ -26,6 +26,8 @@ export type ShowcaseRoute =
       focus?: InquiryFocus;
       /** One agent's view of the build. */
       agent?: AgentKey;
+      /** The team's drive: the driven race with the network beside it (SPEC "The driver"). */
+      drive?: boolean;
     };
 
 const ROLE_SET = new Set<string>(['aero', 'powertrain', 'chassis', 'race_engineer']);
@@ -54,6 +56,7 @@ export function parseShowcasePath(
   if (head !== 'team' || !team) return null;
   const atRaw = query.get('at');
   const at = atRaw !== null && /^\d+$/.test(atRaw) ? Number(atRaw) : undefined;
+  if (tail === 'drive') return parts.length === 3 ? { view: 'team', team, drive: true } : null;
   if (tail === 'agent') {
     const agent = parts.length === 4 ? parseAgentKey(parts[3]) : undefined;
     if (!agent) return null;
@@ -94,7 +97,7 @@ export function showcasePath(r: ShowcaseRoute): string {
   if (r.inquiry && r.focus) q.set(r.focus.kind, r.focus.seat);
   if (r.at !== undefined) q.set('at', String(r.at));
   const qs = q.toString();
-  const tail = r.agent ? `/agent/${r.agent}` : r.inquiry ? '/inquiry' : '';
+  const tail = r.drive ? '/drive' : r.agent ? `/agent/${r.agent}` : r.inquiry ? '/inquiry' : '';
   return `/team/${encodeURIComponent(r.team)}${tail}${qs ? `?${qs}` : ''}`;
 }
 

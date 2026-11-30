@@ -128,6 +128,7 @@ export function TeamView({
   switcher,
   agents,
   agent,
+  driveHref,
 }: {
   record: BuildRecord;
   /**
@@ -177,6 +178,8 @@ export function TeamView({
   agents?: readonly AgentLink[];
   /** The agent open, when one is. */
   agent?: AgentSlot | null;
+  /** The team's drive, when its driver raced: the driven race with the network beside it. */
+  driveHref?: string;
 }) {
   const tl = useMemo(() => buildTimeline(record, priv), [record, priv]);
   const isLive = live !== undefined && live.phase !== 'closed';
@@ -583,7 +586,12 @@ export function TeamView({
         ) : null}
       </div>
       {agents && agents.length ? (
-        <AgentStrip agents={agents} current={agent?.key ?? null} closeHref={agent?.closeHref} />
+        <AgentStrip
+          agents={agents}
+          current={agent?.key ?? null}
+          closeHref={agent?.closeHref}
+          driveHref={driveHref}
+        />
       ) : null}
       <SidePanelView
         tl={tl}
@@ -616,10 +624,12 @@ function AgentStrip({
   agents,
   current,
   closeHref,
+  driveHref,
 }: {
   agents: readonly AgentLink[];
   current: string | null;
   closeHref?: string | undefined;
+  driveHref?: string | undefined;
 }) {
   return (
     <nav className="sc-agents" aria-label="Agents" data-testid="agent-strip">
@@ -643,6 +653,11 @@ function AgentStrip({
           </li>
         ))}
       </ul>
+      {driveHref ? (
+        <a className="sc-agents__drive" href={driveHref} data-testid="drive-link">
+          Watch the drive
+        </a>
+      ) : null}
     </nav>
   );
 }
