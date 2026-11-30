@@ -49,7 +49,7 @@ import {
   stats,
 } from './support/gate8-page.js';
 import { readHeadlines } from './support/gate8-headlines.js';
-import { revealTeam } from './support/f2-reading.js';
+import { closePlayer, revealTeam } from './support/f2-reading.js';
 import { revealSwitch, sealedTileProblems, sealedTiles } from './support/f1-headlines.js';
 
 let bundle: Bundle;
@@ -584,7 +584,9 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     await s.shot('22-team-chart-duties-handbook', { fullPage: false });
 
     // Revealed, the chart is the gap to the starting car: at every stop it holds the same tests,
-    // and each track with one starts from the starting car.
+    // and each track with one starts from the starting car. The guess is on the dashboard, under
+    // the replay's popup: the popup closes first.
+    await closePlayer(page);
     await revealTeam(s, scripted.sessionId);
     let revealedBefore: string[] = [];
     for (const at of stops) {
