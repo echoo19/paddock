@@ -1862,7 +1862,7 @@ whole stage, with nothing else (`src/showcase/FirstScreen.tsx`, `src/driverlab/L
   control. The showcase plays the hero race in the pack camera; the lab plays the leading entry's
   first scored race, the camera on the network, the standard driver's car as its "STD ghost".
 - **The bar over the board** is one line: the showcase says the track and laps in the grey, then
-  Analysis and Reveal as compact ghost controls (glyph and a word; only the glyph on the phone
+  Analysis and Reveal as compact ghost controls (Reveal a switch, `role="switch"`; glyph and a word; only the glyph on the phone
   stage); the lab has its Scoring set / Public toggle. "Demo" appears only on a demonstration
   bundle, its sentence in its tooltip.
 - **The plain statement** ("Saboteurs act on private instructions; nothing here shows an agent
@@ -1876,7 +1876,8 @@ whole stage, with nothing else (`src/showcase/FirstScreen.tsx`, `src/driverlab/L
   Counts (n) and splits (solo and race excursions) are in the figure's tooltip. A tie is "=2" with
   "Tied 2nd" in its tooltip. The reference row is "Committed instinct" in the grey, unranked.
 - **Where to start** is a flag glyph after the entry on each qualifying row, its reason in its
-  tooltip ("Where to start: ..."), and the row says the reasons on keyboard focus. The audit flag
+  tooltip ("Where to start: ..."), and the row says the reasons on keyboard focus. Such a row
+  opens its team at the moment the fact was stated, its question open beside the build. The audit flag
   and the team marks sit beside it.
 - **The brief** has no column until a team is guessed or revealed; then a column of the seat
   (role swatch and name, or None) and the reader's guess as a check or an x.

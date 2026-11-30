@@ -657,7 +657,7 @@ test('before a reveal no new surface gives the truth away: menu rows, chapters, 
   );
   await expect(mark).toHaveCount(1);
   await expect(mark).toHaveAttribute('aria-label', /false report/i);
-  await shot(page, 'leaderboard-marks-1280x720', { surface: 'leaderboard', row: falseTeam.name });
+  await shot(page, 'leaderboard-marks-1280x720', { surface: 'leaderboard', row: 'Best lap' });
 });
 
 test('the chapters and the menu at phone width', async ({ page }) => {

@@ -225,7 +225,8 @@ test('where to start: a mark on each qualifying row, its public fact in its tool
     // Pointing at the mark shows its reason in the page's tooltip.
     await mark.hover();
     await expect(page.getByTestId('tooltip')).toContainText(p.text, { timeout: 2000 });
-    // Press one: the team, its question beside the build.
+    // Press one: the team at the moment that states the fact, its question beside the build.
+    await expect(row).toHaveAttribute('href', `#/team/${p.session_id}/inquiry?at=${p.seq}`);
     await row.click();
     await expect(page.getByTestId('team-view')).toBeVisible();
     await expect(page.getByTestId('reveal-team')).toBeVisible();
@@ -455,7 +456,7 @@ test('reveal all, and a timed-out seat and a missing steward read as such', asyn
   const outside = await open(page);
   await waitStage(page);
   const before = await page.evaluate(() => window.__gt3!.time());
-  await page.getByTestId('reveal-all').click();
+  await page.getByTestId('reveal-all').check();
   await expect(page.getByTestId('row-brief').locator('[data-brief]')).toHaveCount(
     fx.index.teams.length,
   );
@@ -510,10 +511,10 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
   await firstScreen(page);
   // The reveal is one compact control, a 44px target on a phone.
   expect((await page.getByTestId('reveal-all').boundingBox())!.height).toBeGreaterThanOrEqual(28);
-  await page.getByTestId('reveal-all').click();
-  await expect(page.getByTestId('reveal-all')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('reveal-all').check();
+  await expect(page.getByTestId('reveal-all')).toHaveAttribute('aria-checked', 'true');
   expect(await noSideways()).toBe(true);
-  await page.getByTestId('reveal-all').click();
+  await page.getByTestId('reveal-all').uncheck();
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'hero-390x844');
   await shot(page, 'mobile-hero', true);

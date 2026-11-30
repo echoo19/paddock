@@ -138,7 +138,9 @@ function RevealControl() {
       type="button"
       className="fs-ctl"
       aria-label="Reveal"
-      aria-pressed={reveal.all}
+      // A switch: on, every team's brief is shown.
+      role="switch"
+      aria-checked={reveal.all}
       onClick={() => reveal.setAll(!reveal.all)}
       data-testid="reveal-all"
       {...tip(`${reveal.all ? 'Hide' : 'Reveal'} every team's brief. ${STATEMENT}`, {
@@ -215,7 +217,11 @@ function Leaderboard({
     const racingRow = t.car_id !== null;
     return {
       id: t.session_id,
-      href: hrefOf({ view: 'team', team: t.session_id }),
+      // A team to start with opens at the moment its fact was stated, its question beside the
+      // build, as the where-to-start list did; any other at the end of its build.
+      href: start
+        ? hrefOf({ view: 'team', team: t.session_id, inquiry: true, at: start.seq })
+        : hrefOf({ view: 'team', team: t.session_id }),
       attrs: {
         'data-team': t.session_id,
         'data-racing': racingRow ? 'true' : 'false',

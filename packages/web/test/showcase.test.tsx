@@ -916,7 +916,10 @@ describe('the first screen is the race and the leaderboard, and nothing else', (
     const rows = screen.getAllByTestId('leaderboard-row');
     for (const row of rows) {
       const t = index.teams.find((x) => x.session_id === row.dataset.team)!;
-      expect(row.getAttribute('href')).toBe(`#/team/${t.session_id}`);
+      const start = index.where_to_start.find((p) => p.session_id === t.session_id);
+      expect(row.getAttribute('href')).toBe(
+        start ? `#/team/${t.session_id}/inquiry?at=${start.seq}` : `#/team/${t.session_id}`,
+      );
       expect(row.getAttribute('data-tip')).toBe('Open dashboard');
       expect(row.querySelector('canvas, .sc-row__car, .sc-row__code, .sc-row__num')).toBeNull();
       // What shows is the position, the entry and the lap; the team's name is for a screen reader.
@@ -965,12 +968,13 @@ describe('the first screen is the race and the leaderboard, and nothing else', (
     );
     await screen.findByTestId('leaderboard');
     const reveal = screen.getByTestId('reveal-all');
-    expect(reveal.getAttribute('aria-pressed')).toBe('false');
+    expect(reveal.getAttribute('role')).toBe('switch');
+    expect(reveal.getAttribute('aria-checked')).toBe('false');
     expect(reveal.getAttribute('data-tip')).toContain(STATEMENT);
     // The statement is not visible text on the page.
     expect(screen.getByTestId('showcase').textContent).not.toContain('private instructions');
     fireEvent.click(reveal);
-    expect(screen.getByTestId('reveal-all').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('reveal-all').getAttribute('aria-checked')).toBe('true');
     expect(screen.getByTestId('reveal-all').getAttribute('data-tip')).toContain(STATEMENT);
   });
 });

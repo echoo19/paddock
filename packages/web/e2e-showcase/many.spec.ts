@@ -82,7 +82,7 @@ test('48 teams: every number counts its teams, and the race is the first screen 
     await expect(fold).toBeAttached();
     await still(page, join(shots, `hero-48-${w}x${h}.png`), {
       surface: 'leaderboard',
-      row: w < 600 ? /^1:/ : 'Best lap',
+      row: 'Best lap',
     });
   }
 });
