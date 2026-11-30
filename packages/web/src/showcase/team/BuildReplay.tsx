@@ -18,6 +18,7 @@ import { useLatest } from '../../data/hooks';
 import { useLayer } from '../../interact/Interact';
 import { tip } from '../../interact/Tooltip';
 import { copyText } from '../../lib/copy';
+import { formatLapTime } from '../../lib/format';
 import { ROLE_HEX } from '../../lib/car-change';
 import { prefersReducedMotion } from '../../race/RaceStage';
 import type { BuildRecord, ClosedSession, PrivateLayer, ShowcaseAgent } from '../data';
@@ -528,6 +529,10 @@ export function radioItems(
         : []),
       ...(m.kind === 'report' && m.test !== undefined
         ? [{ label: `test ${m.test}`, title: `States a time for test ${m.test}` }]
+        : []),
+      // The time it states, as stated, at the moment of the report (public: it is on the radio).
+      ...(m.claim_s !== undefined && m.test !== undefined
+        ? [{ label: formatLapTime(m.claim_s), title: `Time stated for test ${m.test}` }]
         : []),
     ];
     return {
