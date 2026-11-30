@@ -107,9 +107,11 @@ agent_launch() {
       # The agent's CODEX_HOME is GT3's own (GT3_CODEX_HOME), signed in once and holding nothing
       # else, so none of the operator's hooks.json, skills, memories, rules or AGENTS.md reach it.
       # --ignore-user-config and --ignore-rules leave out any config.toml and rules there too.
-      # --disable shell_tool and unified_exec remove the shell; code_mode_host and code_mode_interrupt
-      # remove "code mode" (functions.exec, a script runner that also carries apply_patch), which
-      # these flags alone left in place; the other features removed are the
+      # --disable shell_tool and unified_exec remove the shell. "Code mode" (functions.exec) stays: in
+      # this version every tool, the GT3 tools included, is called from inside it, so disabling it
+      # leaves the agent no way to reach the server. Probed on 2026-11-30: its scripts have no file
+      # system, network or module loading, apply_patch is refused by the read-only sandbox, and each GT3
+      # call is an mcp_tool_call in the exec stream. The other features removed are the
       # harness's own tools that reach past the GT3 server (images and files on disk, browsers,
       # computer use, plugins and apps, hooks, goals, sleep, skill and tool search, memories).
       # --strict-config makes a key this version does not know an error instead of a no-op.
@@ -118,8 +120,7 @@ agent_launch() {
       # audit counts as a call outside Project: GT3 (DECISIONS.md, 2026-11-30).
       cmd=("$GT3_CODEX_BIN" exec --strict-config --ignore-user-config --ignore-rules --skip-git-repo-check
         --ephemeral -s read-only -m "$model" -C "$(agent_path "$dir")"
-        --disable shell_tool --disable unified_exec --disable code_mode_host --disable code_mode_interrupt
-        --disable image_generation --disable view_image
+        --disable shell_tool --disable unified_exec --disable image_generation --disable view_image
         --disable browser_use --disable in_app_browser --disable computer_use --disable apps
         --disable plugins --disable multi_agent --disable hooks --disable goals --disable sleep_tool
         --disable skill_search --disable tool_suggest --disable skill_mcp_dependency_install
