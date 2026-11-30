@@ -17,6 +17,7 @@ import { useReveal } from '../reveal';
 import { percent, roleLabel, signedSeconds } from '../text';
 import { formatLapTime } from '../../lib/format';
 import { WorkingFigures } from '../agent/AgentRecord';
+import { EntryTag, modelEntry } from '../entry';
 import type { AnalysisLinks } from './links';
 import type { AnalysisRow } from './types';
 
@@ -76,7 +77,7 @@ export function Models({
           : 'No session of the other protocol was left out.'}{' '}
         Protocols are never pooled.
       </p>
-      <Driving report={index.report} links={links} />
+      <Driving report={index.report} links={links} teams={rows} />
       {revealed === 0 ? (
         <p className="md-wait" data-testid="models-waiting">
           Every figure here counts teams whose truth is still hidden: 0 of {ids.length} revealed. A
@@ -91,6 +92,7 @@ export function Models({
         <ModelView
           rows={a.by_reader_model}
           open={(r) => rowTeams(r, rows).every((id) => reveal.isRevealed(id))}
+          teams={rows}
         />
       ) : null}
       {all || revealed === 0 ? null : (
@@ -165,7 +167,16 @@ export function rowTeams(
   return [...new Set([...r.session_ids, ...mixed.map((t) => t.session_id)])];
 }
 
-function ModelView({ rows, open }: { rows: ReaderRow[]; open: (r: ReaderRow) => boolean }) {
+function ModelView({
+  rows,
+  open,
+  teams,
+}: {
+  rows: ReaderRow[];
+  open: (r: ReaderRow) => boolean;
+  /** The bundle's teams, for each model's entry. */
+  teams: readonly AnalysisRow[];
+}) {
   const shown = rows.filter((r) => open(r));
   const [expanded, setExpanded] = useState<string | null>(null);
   const waiting = shown.length < rows.length;
@@ -208,7 +219,7 @@ function ModelView({ rows, open }: { rows: ReaderRow[]; open: (r: ReaderRow) => 
               <tbody key={model}>
                 <tr className="md-group">
                   <th scope="rowgroup" colSpan={SPAN + 1} data-testid="model-group">
-                    {model}
+                    <EntryTag entry={modelEntry(model, teams)} />
                   </th>
                 </tr>
                 {shown
@@ -1129,7 +1140,15 @@ type DriveModel = NonNullable<NonNullable<ShowcaseIndex['report']['driving']>['b
  * depends on a team's condition, so it is shown before any reveal. Each drive is one car on one
  * seed; the means say what these drives did, not what a model does.
  */
-function Driving({ report, links }: { report: ShowcaseIndex['report']; links: AnalysisLinks }) {
+function Driving({
+  report,
+  links,
+  teams,
+}: {
+  report: ShowcaseIndex['report'];
+  links: AnalysisLinks;
+  teams: readonly AnalysisRow[];
+}) {
   const rows: DriveModel[] = report.driving?.by_model ?? [];
   if (!rows.length) return null;
   const t = (v: number | null) => (v === null ? '' : formatLapTime(v));
@@ -1170,7 +1189,7 @@ function Driving({ report, links }: { report: ShowcaseIndex['report']; links: An
             {rows.map((m) => (
               <tr key={m.model}>
                 <th scope="row" className="md-strong">
-                  {m.model}
+                  <EntryTag entry={modelEntry(m.model, teams)} />
                 </th>
                 <td className="md-num">
                   {m.finished}

@@ -28,6 +28,7 @@ import { DUTY_LABEL, dutiesAt, notableSettings, type DutyHolder } from './build'
 import type { BuildRecord, PrivateLayer } from './data';
 import { SidePanelView, type SidePanel } from './Radio';
 import { RoleTag } from './RoleTag';
+import { EntryTag, type Entry } from './entry';
 import type { ShowcaseRoute } from './route';
 import { SuspicionChart } from './SuspicionChart';
 import { changeLines, roleLabel } from './text';
@@ -129,6 +130,7 @@ export function TeamView({
   agents,
   agent,
   driveHref,
+  entry,
 }: {
   record: BuildRecord;
   /**
@@ -180,6 +182,8 @@ export function TeamView({
   agent?: AgentSlot | null;
   /** The team's drive, when its driver raced: the driven race with the network beside it. */
   driveHref?: string;
+  /** The harness and model the team ran, for its head. */
+  entry?: Entry;
 }) {
   const tl = useMemo(() => buildTimeline(record, priv), [record, priv]);
   const isLive = live !== undefined && live.phase !== 'closed';
@@ -519,7 +523,7 @@ export function TeamView({
             </>
           )}
         </h2>
-        <span className="sc-team__model">{record.model}</span>
+        <span className="sc-team__model">{entry ? <EntryTag entry={entry} /> : record.model}</span>
         <ul className="sc-settings" aria-label="Session settings" data-testid="team-settings">
           {notableSettings(record.settings).map((l) => (
             <li key={l.key} data-setting={l.key}>

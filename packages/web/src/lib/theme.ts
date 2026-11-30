@@ -110,6 +110,21 @@ function neutral(base: Lch, l: number): Lch {
   return { l, c: base.c * (1 + 0.6 * mid), h: base.h };
 }
 
+/**
+ * The five entries' tones (DESIGN.md section 17), for each one's harness mark: Claude Code with
+ * Fable 5.2, Anthropic's coral; Claude Code with Opus 5.5, Anthropic's sand; Codex with GPT 6.2
+ * Astra, OpenAI's teal, kept off the timing green; Codex with GPT 6.2 Sol, a cool blue beside it;
+ * Prime Agent with GPT 6.2 Astra, a rose, as Prime Intellect's own palette is monochrome. Each is
+ * 3:1 or more on the ground and the panel, and none sits on a timing color.
+ */
+export const ENTRY_TONES: readonly Lch[] = [
+  { l: 0.72, c: 0.13, h: 42 },
+  { l: 0.85, c: 0.08, h: 78 },
+  { l: 0.76, c: 0.11, h: 190 },
+  { l: 0.78, c: 0.1, h: 250 },
+  { l: 0.8, c: 0.11, h: 350 },
+];
+
 export function deriveTheme(input: ThemeInputs = THEME): ThemeTokens {
   const { base, accent } = input;
   const k = Math.max(1, input.contrast);
@@ -151,6 +166,7 @@ export function deriveTheme(input: ThemeInputs = THEME): ThemeTokens {
   t['timing-personal'] = lift(SEMANTIC.personal);
   t['series-1'] = { ...t['ink-2']! };
   t['series-2'] = lift(SEMANTIC.series2);
+  ENTRY_TONES.forEach((e, i) => (t[`entry-${i + 1}`] = lift(e)));
   // The shadow under the floating layers is the ground's hue, near black.
   t.shade = { l: 0.08, c: base.c, h: base.h };
   return t;
@@ -199,6 +215,7 @@ const GROUPS: [string, string[]][] = [
       'series-2',
     ],
   ],
+  ['The five entries', ['entry-1', 'entry-2', 'entry-3', 'entry-4', 'entry-5']],
 ];
 
 function declarations(t: ThemeTokens, indent: string): string[] {
