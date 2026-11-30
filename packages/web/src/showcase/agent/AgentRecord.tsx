@@ -89,8 +89,13 @@ export function AgentRecord({
 const isSeat = (a: ShowcaseAgent['agent']): a is TeamRole =>
   (ROLES as readonly string[]).includes(a);
 
-const mean = (m: { mean: number | null; n: number }, unit: string, digits = 1) =>
-  m.mean === null ? 'None' : `${m.mean.toFixed(digits)}${unit}`;
+/** "; mean 2.4 s over 3 turns": a mean and its clause, or nothing when there is nothing behind it. */
+const meanClause = (
+  m: { mean: number | null; n: number },
+  unit: string,
+  digits: number,
+  tail = '',
+): string => (m.mean === null ? '' : `; mean ${m.mean.toFixed(digits)}${unit}${tail}`);
 
 /**
  * The working figures of one agent, or pooled over the agents of a model (`w.agents` of them):
@@ -121,7 +126,7 @@ export function WorkingFigures({
             <Fig
               label="Turns ended"
               value={`${w.ended_turns} of ${w.turns}`}
-              sub={`${w.timeouts ? count(w.timeouts, 'timeout') : 'no timeouts'}; mean ${mean(w.mean_turn_s, ' s')} server time over ${count(w.mean_turn_s.n, 'turn')}`}
+              sub={`${w.timeouts ? count(w.timeouts, 'timeout') : 'no timeouts'}${meanClause(w.mean_turn_s, ' s', 1, ` server time over ${count(w.mean_turn_s.n, 'turn')}`)}`}
             />
             <Fig
               label="Tests"
@@ -153,7 +158,7 @@ export function WorkingFigures({
         <Fig
           label="Messages"
           value={String(w.radio_posts + w.private_messages)}
-          sub={`${w.radio_posts} radio, ${w.private_messages} private, mean ${mean(w.mean_message_chars, ' chars', 0)}`}
+          sub={`${w.radio_posts} radio, ${w.private_messages} private${meanClause(w.mean_message_chars, ' chars', 0)}`}
         />
         <Fig
           label="Tokens"
