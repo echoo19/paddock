@@ -29,7 +29,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PORT,
@@ -261,8 +261,8 @@ Commands:
   lab export --labs <id,...> --out <dir>
                               Write the static lab bundle: the leaderboard of the labs and the reference
                               row, each lab's dashboard and steps, and its scored races with the standard
-                              driver's as a ghost, beside the web package's lab page. Every lab named
-                              must be closed (scored, or closed with no submission)
+                              driver's as a ghost, with the web package's lab page as its index.html.
+                              Every lab named must be closed (scored, or closed with no submission)
   export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --race
                               <id,...>, --track, --laps, --seed) into an empty folder or over a previous
                               export, whose data/ is cleared first. A bundle holds 2 to 48 teams (--teams
@@ -2519,14 +2519,102 @@ async function cmdLabPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<nu
   }
 }
 
-/** The lab page of the built web package, if it has one. */
-export function labPageFile(pageDir: string): string | undefined {
-  for (const name of ['lab.html', 'lab/index.html'])
-    if (existsSync(join(pageDir, name))) return name;
-  return undefined;
+/** The lab page's file in the built web package's page folder (vite.lab.config.ts). */
+export const LAB_PAGE = 'lab.html';
+
+/**
+ * The files of a built page a bundle copies: each path in the bundle and the file it is copied from.
+ * export-showcase copies the whole page folder (wholePage); lab export only the lab page (labPage).
+ */
+export type PageCopy = ReadonlyMap<string, string>;
+
+/** A page folder (copied whole) or the files to copy. */
+function pageCopy(page: string | PageCopy): PageCopy {
+  return typeof page === 'string' ? wholePage(page) : page;
 }
 
-/** gt3 lab export: the static lab bundle, beside the web package's built page. */
+/** Every file of a built page folder, each at its own path. */
+export function wholePage(dir: string): PageCopy {
+  return new Map(pageFiles(dir).map((rel) => [rel, join(dir, rel)] as const));
+}
+
+/** The relative URLs a page file refers to: an HTML file's src and href, a stylesheet's url() and @import. */
+function pageRefs(rel: string, text: string): string[] {
+  const out: string[] = [];
+  const res = rel.endsWith('.html')
+    ? [/\b(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi]
+    : rel.endsWith('.css')
+      ? [
+          /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s]*))\s*\)/gi,
+          /@import\s+(?:"([^"]*)"|'([^']*)')/gi,
+        ]
+      : [];
+  for (const re of res)
+    for (const m of text.matchAll(re)) {
+      const ref = m.slice(1).find((x) => x !== undefined);
+      if (ref) out.push(ref);
+    }
+  return out;
+}
+
+/**
+ * The driver lab's page as a lab bundle copies it, or undefined when the web package has not built it:
+ * `lab.html` written as the bundle's `index.html` (so the bundle opens, and embeds, from its folder's
+ * own index), with the files it uses (its script, its stylesheet and the fonts that names), followed
+ * from its references, and nothing else of the folder (the showcase's page and its script and styles).
+ * A reference to `data/` is the bundle's own data, not the page's. `lab.html` is copied under its own
+ * name too only when one of those files links to it. A reference that leaves the folder, or names a
+ * file the folder does not hold, is refused: the bundle would not open whole.
+ */
+export function labPage(dir: string): PageCopy | undefined {
+  const html = join(dir, LAB_PAGE);
+  if (!existsSync(html)) return undefined;
+  const out = new Map<string, string>([['index.html', html]]);
+  const seen = new Set<string>([LAB_PAGE]);
+  const queue = [LAB_PAGE];
+  for (let rel = queue.shift(); rel !== undefined; rel = queue.shift()) {
+    const text = readFileSync(join(dir, rel), 'utf8');
+    for (const raw of pageRefs(rel, text)) {
+      const ref = raw.trim().split(/[?#]/)[0] ?? '';
+      // Hash links, absolute URLs (data:, http: and the like) and root paths are not files of the page.
+      if (ref === '' || /^[a-z][a-z0-9+.-]*:/i.test(ref) || ref.startsWith('/')) continue;
+      let target: string;
+      try {
+        target = posix.normalize(posix.join(posix.dirname(rel), decodeURIComponent(ref)));
+      } catch {
+        throw new CliFailure(
+          `the built lab page ${rel} refers to ${raw}, which is not a file name`,
+        );
+      }
+      if (target.startsWith('data/')) continue;
+      if (target === '..' || target.startsWith('../') || !bundlePath(target))
+        throw new CliFailure(
+          `the built lab page ${rel} refers to ${raw}, outside its folder ${dir}`,
+        );
+      if (target === 'index.html')
+        throw new CliFailure(
+          `the built lab page ${rel} refers to index.html, the showcase's page, which a lab bundle does not hold`,
+        );
+      // A link to the lab page itself: copied under its own name too, so the link still opens it.
+      if (target === LAB_PAGE) {
+        out.set(LAB_PAGE, html);
+        continue;
+      }
+      if (seen.has(target)) continue;
+      seen.add(target);
+      const st = lstatOrUndefined(join(dir, target));
+      if (!st?.isFile())
+        throw new CliFailure(
+          `the built lab page ${rel} refers to ${target}, which is not in ${dir}: build the web package again`,
+        );
+      out.set(target, join(dir, target));
+      queue.push(target);
+    }
+  }
+  return out;
+}
+
+/** gt3 lab export: the static lab bundle, with the web package's built lab page as its index.html. */
 async function cmdLabExport(parsed: Parsed, io: CliIo): Promise<number> {
   const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
   const labsFlag = need(flag(parsed, 'labs'), '--labs <id,...>');
@@ -2535,26 +2623,20 @@ async function cmdLabExport(parsed: Parsed, io: CliIo): Promise<number> {
     .map((x) => x.trim())
     .filter((x) => x.length > 0);
   if (ids.length === 0) throw new UsageError('--labs needs lab ids, separated by commas');
-  const page = showcasePageDir();
-  const built = existsSync(join(page, 'index.html'));
-  checkShowcaseFolder(out, undefined, built ? page : undefined);
+  const dir = showcasePageDir();
+  const page = labPage(dir);
+  checkShowcaseFolder(out, undefined, page);
   return withGarage(parsed, io, async (g) => {
     const bundle = await g.labBundle(ids);
-    const written = writeShowcase(
-      out,
-      { files: bundle.files, left_out: [] },
-      built ? page : undefined,
-    );
-    const lab = built ? labPageFile(page) : undefined;
+    const written = writeShowcase(out, { files: bundle.files, left_out: [] }, page);
     io.stdout(
       `Wrote ${bundle.files.length} data files (${(written.data_bytes / 1024 / 1024).toFixed(2)} MiB, of which ` +
         `replays ${(bundle.replay_bytes / 1024 / 1024).toFixed(2)} MiB) to ${join(out, 'data')}.\n` +
         `${bundle.thinned}\n` +
-        (built
-          ? lab
-            ? `Copied the page from ${page}. Open ${join(out, lab)}.\n`
-            : `Copied the page from ${page}, which has no lab page yet (no lab.html): the data is in place for it.\n`
-          : `The web page has not been built (no ${join(page, 'index.html')}), so only data/ was written.\n`) +
+        (page
+          ? `Copied the lab page from ${join(dir, LAB_PAGE)} as index.html, with the ${[...page.keys()].filter((k) => k !== 'index.html' && k !== LAB_PAGE).length} files it uses. ` +
+            `Open ${join(out, 'index.html')}.\n`
+          : `The lab page has not been built (no ${join(dir, LAB_PAGE)}), so only data/ was written.\n`) +
         `Listed the ${written.files} files written in ${join(out, SHOWCASE_MANIFEST)}.\n`,
     );
     return 0;
@@ -2737,7 +2819,7 @@ function checkFolderCanBeMade(out: string): void {
 export function checkShowcaseFolder(
   out: string,
   teams?: readonly string[],
-  pageDir?: string,
+  page?: string | PageCopy,
 ): void {
   const dest = showcaseDestination(out);
   if (!lstatOrUndefined(out)) {
@@ -2747,7 +2829,7 @@ export function checkShowcaseFolder(
   checkWritable(out);
   const old = new Set(dest.kind === 'previous' ? dest.files : []);
   const paths = new Set<string>(['data/index.js']);
-  if (pageDir) for (const rel of pageFiles(pageDir)) if (bundlePath(rel)) paths.add(rel);
+  if (page) for (const rel of pageCopy(page).keys()) if (bundlePath(rel)) paths.add(rel);
   for (const id of teams ?? [])
     if (bundlePath(`data/team-${id}.js`)) paths.add(`data/team-${id}.js`);
   const data = lstatOrUndefined(join(out, 'data'));
@@ -2762,8 +2844,9 @@ export function checkShowcaseFolder(
 }
 
 /**
- * Writes a bundle's files (and the built page from `pageDir`, if given) under
- * `out`, with the manifest listing them. Over a previous export it first
+ * Writes a bundle's files (and the built page, if given: a page folder copied
+ * whole, or the files a PageCopy names) under `out`, with the manifest
+ * listing them. Over a previous export it first
  * removes the files the old manifest lists and nothing else. It refuses,
  * before writing anything, when a file it needs to write exists and is not in
  * the old manifest, or when a folder on the way is a symbolic link or a file.
@@ -2771,7 +2854,7 @@ export function checkShowcaseFolder(
 export function writeShowcase(
   out: string,
   bundle: ShowcaseBundle,
-  pageDir?: string,
+  page?: string | PageCopy,
 ): { files: number; data_bytes: number } {
   const dest = showcaseDestination(out);
   const old = new Set(dest.kind === 'previous' ? dest.files : []);
@@ -2780,12 +2863,12 @@ export function writeShowcase(
     if (!bundlePath(f.path)) throw new CliFailure(`the bundle names an unsafe path: ${f.path}`);
     planned.set(f.path, showcaseFileText(f));
   }
-  if (pageDir)
-    for (const rel of pageFiles(pageDir)) {
+  if (page)
+    for (const [rel, from] of pageCopy(page)) {
       if (!bundlePath(rel) || rel === SHOWCASE_MANIFEST)
-        throw new CliFailure(`the built showcase page holds a file that is not copied: ${rel}`);
+        throw new CliFailure(`the built page holds a file that is not copied: ${rel}`);
       // The data files are the bundle's; a page file of the same name is not copied over them.
-      if (!planned.has(rel)) planned.set(rel, readFileSync(join(pageDir, rel)));
+      if (!planned.has(rel)) planned.set(rel, readFileSync(from));
     }
   // Refuse before anything changes: no file the export did not write is replaced, and no link is followed.
   refuseClashes(out, old, planned.keys());
