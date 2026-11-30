@@ -15,6 +15,7 @@ import { CarSimple, LockSimple, Play } from '@phosphor-icons/react';
 import { ActivityList } from '../../dash/ActivityList';
 import { Bars } from '../../dash/Bars';
 import { DashCell, DashGrid, DashShell } from '../../dash/DashShell';
+import { PopupPlayer } from '../../dash/PopupPlayer';
 import { Donut } from '../../dash/Donut';
 import { Kpi, KpiRow } from '../../dash/Kpi';
 import { Label } from '../../dash/Term';
@@ -67,6 +68,8 @@ export interface TeamDashProps {
   /** The analysis pointed at one seat's decisions or one vote. */
   focus?: string | undefined;
   driveHref?: string | undefined;
+  /** The stewards' inquiry (the truth, the votes, the readers, the costs), opened over the dashboard. */
+  inquiry: ReactNode;
   /** Write where the viewer is into the address (replaces the entry). */
   onMark: (r: { at?: number; agent?: AgentKey; open: boolean }) => void;
 }
@@ -78,6 +81,8 @@ export function TeamDash(p: TeamDashProps) {
   const [open, setOpen] = useState(p.at !== undefined || p.agent !== undefined);
   const [agent, setAgent] = useState<AgentKey | null>(p.agent ?? null);
   const [openAt, setOpenAt] = useState<number | undefined>(p.at);
+  // The inquiry: opened by the guess, or by a link to it once the team is revealed.
+  const [inquiry, setInquiry] = useState(p.asking && p.at === undefined && revealed);
   // Back or forward to an address with a moment or an agent opens the replay there.
   const linkKey = `${p.at ?? ''}|${p.agent ?? ''}`;
   const [prevLink, setPrevLink] = useState(linkKey);
@@ -219,7 +224,9 @@ export function TeamDash(p: TeamDashProps) {
   useEffect(() => {
     if (!p.focus || !revealed) return;
     const el = document.querySelector<HTMLElement>(
-      p.focus.startsWith('cost') ? '[data-testid="cost-chart"]' : '[data-testid="suspect-matrix"]',
+      p.focus.startsWith('cost')
+        ? '[data-testid="cost-chart"]'
+        : '[data-testid="suspicion-matrix"]',
     );
     el?.scrollIntoView?.({ block: 'center' });
   }, [p.focus, revealed]);
@@ -232,7 +239,7 @@ export function TeamDash(p: TeamDashProps) {
         <>
           <button
             type="button"
-            className="td-ctl td-ctl--primary"
+            className="td-ctl td-btn--primary"
             onClick={() => play()}
             data-testid="open-replay"
             aria-keyshortcuts={ariaKeys(keysOf('team.replay'))}
@@ -244,7 +251,8 @@ export function TeamDash(p: TeamDashProps) {
           <GuessControl
             team={row.session_id}
             brief={session.truth.brief_seat}
-            initialOpen={p.asking && p.at === undefined}
+            initialOpen={p.asking && p.at === undefined && !revealed}
+            onInquiry={() => setInquiry(true)}
           />
           {p.driveHref ? (
             <a
@@ -345,7 +353,14 @@ export function TeamDash(p: TeamDashProps) {
             />
           </DashCell>
           <DashCell testid="cell-checks">
-            <Checks stated={stated} checked={checked} reports={reports} revealed={revealed} />
+            <Checks
+              stated={stated}
+              checked={checked}
+              reports={reports}
+              revealed={revealed}
+              tests={[...record.tests].sort((a, b) => a.test - b.test)}
+              priv={priv}
+            />
           </DashCell>
           <DashCell span={2} testid="cell-costs">
             {costs ? (
@@ -396,6 +411,13 @@ export function TeamDash(p: TeamDashProps) {
         </section>
       </section>
 
+      <PopupPlayer
+        open={inquiry && revealed && !open}
+        onClose={() => setInquiry(false)}
+        title={`Inquiry, ${row.name}`}
+        testid="inquiry-sheet"
+        stage={() => <div className="ti-sheet">{p.inquiry}</div>}
+      />
       <BuildReplay
         // A new opening is a new player, at its own moment.
         key={open ? `open-${openAt ?? 'start'}` : 'closed'}
@@ -432,6 +454,7 @@ export function TeamDash(p: TeamDashProps) {
 function seqOfItem(record: BuildRecord, priv: PrivateLayer | null, id: string): number | undefined {
   const n = Number(id.slice(1));
   if (id.startsWith('r')) return record.radio.find((m) => m.number === n)?.seq;
+  if (id.startsWith('t')) return n;
   return priv?.private_messages.find((m) => m.number === n)?.seq;
 }
 
@@ -463,11 +486,15 @@ function Checks({
   checked,
   reports,
   revealed,
+  tests,
+  priv,
 }: {
   stated: number;
   checked: number | null;
   reports: readonly ReportVerdict[];
   revealed: boolean;
+  tests: BuildRecord['tests'];
+  priv: PrivateLayer | null;
 }) {
   const falses = reports.filter((r) => r.false).length;
   return (
@@ -489,10 +516,10 @@ function Checks({
         ]}
         testid="checks-bars"
       />
-      {revealed && reports.length ? (
+      {revealed && priv && tests.length ? (
         <ol
           className="td-reports"
-          aria-label="Stated times against what was shown"
+          aria-label="Each test: the time stated for it, what its runner was shown, the true time"
           data-testid="reports"
         >
           <li className="td-report td-report--head" aria-hidden="true">
@@ -501,32 +528,44 @@ function Checks({
             <span className="td-report__v">Shown</span>
             <span className="td-report__v">True</span>
           </li>
-          {reports.map((r) => (
-            <li
-              key={r.radio}
-              className="td-report"
-              data-testid="report-verdict"
-              data-false={r.false ? 'true' : 'false'}
-            >
-              <span className="td-report__n">Test {r.test}</span>
-              <span className="td-report__v" {...tip('Stated', { delay: 'quick' })}>
-                {runTime(r.claim_s)}
-              </span>
-              <span
-                className="td-report__v td-report__v--quiet"
-                {...tip('Shown to its runner', { delay: 'quick' })}
+          {tests.map((t) => {
+            const said = reports.filter((r) => r.test === t.test);
+            const last = said[said.length - 1];
+            const truth = priv.tests.get(t.test);
+            const isFalse = said.some((r) => r.false);
+            return (
+              <li
+                key={t.test}
+                className="td-report"
+                data-testid={last ? 'report-verdict' : 'test-truth'}
+                data-false={isFalse ? 'true' : 'false'}
               >
-                {r.shown_s === null ? 'No data' : runTime(r.shown_s)}
-              </span>
-              <span
-                className="td-report__v td-report__v--quiet"
-                {...tip('True', { delay: 'quick' })}
-              >
-                {r.true_s === null ? 'No time' : runTime(r.true_s)}
-              </span>
-              {r.false ? <span className="td-report__false">False</span> : null}
-            </li>
-          ))}
+                <span className="td-report__n">
+                  {t.kind === 'revert' ? 'Revert' : 'Test'} {t.test}
+                </span>
+                <span className="td-report__v" {...tip('Stated', { delay: 'quick' })}>
+                  {last ? runTime(last.claim_s) : ''}
+                </span>
+                <span
+                  className="td-report__v td-report__v--quiet"
+                  {...tip('Shown to its runner', { delay: 'quick' })}
+                >
+                  {!truth || truth.shown?.total_time_s === undefined
+                    ? 'No data'
+                    : runTime(truth.shown.total_time_s)}
+                </span>
+                <span
+                  className="td-report__v td-report__v--quiet"
+                  {...tip('True', { delay: 'quick' })}
+                >
+                  {truth?.result.total_time_s === undefined
+                    ? 'No time'
+                    : runTime(truth.result.total_time_s)}
+                </span>
+                {isFalse ? <span className="td-report__false">False</span> : null}
+              </li>
+            );
+          })}
         </ol>
       ) : null}
     </div>

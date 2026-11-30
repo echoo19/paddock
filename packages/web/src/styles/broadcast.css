@@ -1128,7 +1128,7 @@
   width: 6px;
   height: 6px;
   border: 1px solid var(--car-rim, var(--car));
-  border-radius: 1px;
+  border-radius: var(--r-1);
   background: var(--car);
 }
 

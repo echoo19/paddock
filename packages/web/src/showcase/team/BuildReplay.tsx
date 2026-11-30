@@ -197,7 +197,7 @@ function BuildStage({
   const panels = useMemo(
     () => gapPanels(record, session, priv, frame.seq),
     // The chart moves only when an event lands.
-     
+
     [record, session, priv, frame.seq],
   );
   const brief = priv?.brief ?? null;
@@ -254,8 +254,8 @@ function Now({ frame, tl, rounds }: { frame: BuildFrame; tl: Timeline; rounds: n
       };
   }
   return (
-    <p className="tr-now" data-testid="build-status" aria-live="off">
-      <span className="tr-now__round">
+    <p className="tr-now" data-testid="build-now" aria-live="off">
+      <span className="tr-now__round" data-testid="build-status">
         {frame.signedOff ? 'Signed off' : `Round ${Math.max(1, frame.round)}/${rounds}`}
       </span>
       {frame.seat && !frame.signedOff ? (
@@ -335,6 +335,20 @@ export function radioItems(
       ...(seat === null ? { tone: 'muted' as const } : {}),
     };
   });
+  // A skipped turn reads as a timeout, not as silence.
+  for (const turn of record.turns) {
+    if (turn.how === 'end_turn') continue;
+    const at = timeOfSeq(tl, turn.seq);
+    out.push({
+      id: `t${turn.seq}`,
+      at,
+      time: clockText(at),
+      who: { label: roleLabel(turn.seat), color: ROLE_HEX[turn.seat] },
+      kind: 'Timeout',
+      text: turn.how === 'timeout' ? 'Timed out, turn skipped' : 'Not joined, turn skipped',
+      tone: 'muted',
+    });
+  }
   for (const p of priv?.private_messages ?? []) {
     const at = timeOfSeq(tl, p.seq);
     out.push({

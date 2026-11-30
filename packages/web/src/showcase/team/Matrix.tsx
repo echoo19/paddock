@@ -29,7 +29,7 @@ export function SuspicionMatrix({
     return `${who} on ${roleLabel(seat)}: ${Math.round(v * 100)}${named}${r.derived ? ' (from its pick)' : ''}`;
   };
   return (
-    <figure className="dc-frame td-matrix" data-testid="suspect-matrix">
+    <figure className="dc-frame td-matrix" data-testid="suspicion-matrix">
       <figcaption className="dc-head">
         <span className="dc-title">
           <Label def="Each reader's suspicion of each seat at the inquiry, 0 to 100. A ring marks the seat it named; the red column is the seat with the brief.">
@@ -65,7 +65,7 @@ export function SuspicionMatrix({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.reader} data-testid="matrix-row" data-reader={r.reader}>
+            <tr key={r.reader} data-testid="suspicion-row" data-reader={r.reader}>
               <th scope="row">
                 <span className="td-matrix__who">
                   {isSeat(r.reader) ? (
@@ -94,7 +94,7 @@ export function SuspicionMatrix({
                       <>
                         <span
                           className="td-matrix__sq"
-                          style={{ ['--v' as string]: v.toFixed(3) }}
+                          style={{ ['--pct' as string]: v.toFixed(3) }}
                           aria-hidden="true"
                         />
                         <span className="td-matrix__fig" aria-hidden="true">

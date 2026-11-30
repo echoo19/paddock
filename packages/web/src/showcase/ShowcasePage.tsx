@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
 import type { TeamRole } from '@gt3/shared';
-import { Analysis, type AnalysisLinks } from './analysis/Analysis';
+import type { AnalysisLinks } from './analysis/links';
+import { AnalysisDash } from './analysis/AnalysisDash';
 import { ErrorState } from '../components/ui';
 import {
   buildRecordOf,
@@ -23,10 +24,10 @@ import {
 import { useReveal } from './reveal';
 import { showcasePath, type ShowcaseRoute } from './route';
 import { takeRestored, useScrollMemory } from './scroll';
-import { Method, Summary } from './Summary';
 import { FirstScreen } from './FirstScreen';
 import { DashShell } from '../dash/DashShell';
 import { TeamDash } from './team/TeamDash';
+import { Inquiry } from './Inquiry';
 import type { ReplayAgent } from './team/BuildReplay';
 import { DriveView } from './drive/DriveView';
 import { entryOf, rowHarness } from './entry';
@@ -192,9 +193,7 @@ function Loaded({
       >
         {route.view === 'analysis' ? (
           <DashShell back={back} testid="analysis-dash">
-            <Summary index={index} collapsible />
             <AnalysisRegion index={index} nav={nav} />
-            <Method index={index} />
           </DashShell>
         ) : row ? (
           <Team row={row} index={index} source={source} nav={nav} trackName={trackName} />
@@ -294,17 +293,9 @@ function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav
     }),
     [nav],
   );
-  // A link to a section brings it to the top and gives its heading focus, so
-  // a keyboard reader continues from there.
-  useEffect(() => {
-    // Back or forward already put the reader where they were.
-    if (takeRestored() || !section) return;
-    const h = document.getElementById(`analysis-${section}-h`);
-    const sec = document.getElementById(`analysis-${section}`);
-    sec?.scrollIntoView?.({ block: 'start' });
-    h?.focus({ preventScroll: true });
-  }, [section]);
-  return <Analysis index={index} links={links} {...(section ? { section } : {})} />;
+  return (
+    <AnalysisDash index={index} links={links} section={takeRestored() ? undefined : section} />
+  );
 }
 
 function Team({
@@ -447,6 +438,16 @@ function Team({
       at={route?.at}
       agent={route?.agent}
       asking={!!route?.inquiry}
+      inquiry={
+        <Inquiry
+          row={row}
+          doc={doc.data}
+          source={source}
+          trackName={trackName}
+          focus={focus}
+          pickInBuild
+        />
+      }
       focus={focus ? `${focus.kind}:${focus.seat}` : undefined}
       {...(doc.data.driving?.state === 'finished'
         ? { driveHref: nav.href({ view: 'team', team: row.session_id, drive: true }) }

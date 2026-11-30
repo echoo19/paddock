@@ -46,13 +46,13 @@
 }
 
 /* The one primary action: a white fill with black ink. */
-.td-ctl--primary {
+.td-btn--primary {
   color: var(--on-accent);
   background-color: var(--accent);
   border-color: var(--accent);
 }
 
-.td-ctl--primary:hover {
+.td-btn--primary:hover {
   color: var(--on-accent);
   background-color: var(--accent-hover);
   border-color: var(--accent-hover);
@@ -60,11 +60,6 @@
 
 .td-ctl--answer {
   color: var(--ink);
-  cursor: default;
-}
-
-.td-ctl--answer:hover {
-  background: none;
 }
 
 /* A seat's colour, a small square. */
@@ -366,8 +361,8 @@
   inset: 1px;
   content: '';
   background-color: var(--ink);
-  border-radius: 1px;
-  opacity: var(--v);
+  border-radius: var(--r-1);
+  opacity: var(--pct);
 }
 
 .td-matrix__cell[data-brief='true'] .td-matrix__sq {
@@ -686,4 +681,31 @@
 
 .dp .ag-record__cols--two {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- The analysis ---------- */
+
+.ad {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.ad .ds-grid {
+  align-items: start;
+}
+
+/* The inquiry, opened over the dashboard: the findings scroll inside the sheet. */
+.ti-sheet {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-4) var(--sp-6);
+  overscroll-behavior: contain;
+}
+
+.ti-sheet .sc-inquiry {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
 }

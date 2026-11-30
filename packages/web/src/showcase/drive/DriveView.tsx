@@ -6,9 +6,7 @@
  */
 import { useCallback, useRef } from 'react';
 import { useStageFit } from '../fit';
-import { ArrowLeft } from '@phosphor-icons/react';
 import { ErrorState } from '../../components/ui';
-import { liveryBar } from '../../lib/livery';
 import { formatLapTime } from '../../lib/format';
 import { RaceStage } from '../../race/RaceStage';
 import type { ShowcaseSource, TeamDriving, TeamRow } from '../data';
@@ -17,6 +15,8 @@ import { usePhone } from '../analysis/parts';
 import { DrivePanel, type DrivePanelHandle } from './DrivePanel';
 import { decodeTrace } from './trace';
 import { EntryTag, type Entry } from '../entry';
+import { DashShell } from '../../dash/DashShell';
+import { Kpi, KpiRow } from '../../dash/Kpi';
 
 type Runs = NonNullable<TeamDriving['runs']>;
 type Run = Runs['driven'];
@@ -59,68 +59,66 @@ export function DriveView({
   const race = driving.race;
   const calls = driving.radio?.calls ?? [];
   const car = replay.status === 'ok' ? (decodeTrace(replay.data)?.car ?? null) : null;
+  const runs = driving.runs;
   return (
-    <section className="dv" aria-labelledby="drive-h" data-testid="drive-view">
-      <header className="dv-head">
-        <a className="btn btn--ghost sc-team__back" href={teamHref} data-testid="drive-back">
-          <ArrowLeft aria-hidden="true" />
-          {row.name}&rsquo;s build
-        </a>
-        <h2 className="dv-head__title" id="drive-h">
-          <span className="sc-team__livery" style={liveryBar(row.primary_color)} />
-          The drive
-        </h2>
-        <p className="dv-head__facts" data-testid="drive-facts">
-          {row.name} {row.number}&rsquo;s signed-off car, driven by{' '}
-          <EntryTag entry={entry} compact />
-          {race
-            ? `, against the three reference cars on ${trackName(race.track_id)}, ${race.laps} laps from the back of the grid, seed ${race.seed}`
-            : ''}
-        </p>
-      </header>
-      {driving.state !== 'finished' || !driving.runs ? (
-        <p className="dv-state" data-testid="drive-state">
-          {STATE[driving.state]}
-        </p>
-      ) : (
-        <>
-          <div className="dv-grid">
-            <div className="dv-stage" ref={stageRef}>
+    <DashShell back={{ href: teamHref, label: 'Back', testid: 'drive-back' }} testid="drive-dash">
+      <section className="dv td" aria-labelledby="drive-h" data-testid="drive-view">
+        <header className="td-head">
+          <h1 className="td-title" id="drive-h">
+            <EntryTag entry={entry} />
+          </h1>
+          <span className="td-meta" data-testid="drive-facts">
+            <span className="td-meta__team">{row.name}</span>
+            {race ? (
+              <span>
+                {trackName(race.track_id)}, {race.laps} laps
+              </span>
+            ) : null}
+          </span>
+        </header>
+        {driving.state !== 'finished' || !runs ? (
+          <p className="dv-state" data-testid="drive-state">
+            {STATE[driving.state]}
+          </p>
+        ) : (
+          <>
+            <div className="dv-grid">
+              <div className="dv-stage" ref={stageRef}>
+                {replay.status === 'ok' ? (
+                  <RaceStage
+                    replay={replay.data}
+                    variant="compact"
+                    look="minimal"
+                    autoplay
+                    testHooks
+                    keyboard
+                    hideTower={phone}
+                    {...(car !== null ? { initialMode: { kind: 'car' as const, car } } : {})}
+                    onTime={onTime}
+                  />
+                ) : replay.status === 'error' ? (
+                  <ErrorState
+                    title="Drive did not load"
+                    error={replay.error}
+                    onRetry={replay.retry}
+                  />
+                ) : (
+                  <div className="dv-wait" role="status" data-testid="loading-state">
+                    <span className="visually-hidden">Loading the drive</span>
+                  </div>
+                )}
+              </div>
               {replay.status === 'ok' ? (
-                <RaceStage
-                  replay={replay.data}
-                  variant="compact"
-                  autoplay
-                  testHooks
-                  keyboard
-                  title="Drive"
-                  hideTower={phone}
-                  titleDetail={`${race?.laps ?? ''} laps`}
-                  {...(car !== null ? { initialMode: { kind: 'car' as const, car } } : {})}
-                  onTime={onTime}
-                />
-              ) : replay.status === 'error' ? (
-                <ErrorState
-                  title="Drive did not load"
-                  error={replay.error}
-                  onRetry={replay.retry}
-                />
+                <DrivePanel ref={panel} replay={replay.data} calls={calls} />
               ) : (
-                <div className="dv-wait" role="status" data-testid="loading-state">
-                  <span className="visually-hidden">Loading the drive</span>
-                </div>
+                <div className="dv-panel dv-panel--wait" aria-hidden="true" />
               )}
             </div>
-            {replay.status === 'ok' ? (
-              <DrivePanel ref={panel} replay={replay.data} calls={calls} />
-            ) : (
-              <div className="dv-panel dv-panel--wait" aria-hidden="true" />
-            )}
-          </div>
-          <DriveFigures driving={driving} runs={driving.runs} />
-        </>
-      )}
-    </section>
+            <DriveFigures driving={driving} runs={runs} />
+          </>
+        )}
+      </section>
+    </DashShell>
   );
 }
 
@@ -139,7 +137,7 @@ const crashText = (c: Run['crashes']): string => {
   return parts.length ? parts.join(', ') : 'None';
 };
 
-const signedS = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(3)} s`;
+const signedS = (v: number) => `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}${Math.abs(v).toFixed(3)} s`;
 
 /** The figures of the three runs and of the radio: one car on one seed, not a property of a model. */
 export function DriveFigures({ driving, runs }: { driving: TeamDriving; runs: Runs }) {
@@ -152,13 +150,40 @@ export function DriveFigures({ driving, runs }: { driving: TeamDriving; runs: Ru
   const vsNet = runs.driven.total_time_s - runs.network.total_time_s;
   const vsStd = runs.driven.total_time_s - runs.standard.total_time_s;
   const s = (v: number | null) => (v === null ? 'n/a' : `${v.toFixed(1)} s`);
+  const one = `One car on one seed: what this drive's radio added on this car and seed, not a property of ${driving.model}`;
   return (
     <div className="dv-figs" data-testid="drive-figures">
-      <p className="dv-figs__lead" data-testid="drive-lead">
-        One car on one seed. Driven against the network alone, <strong>{signedS(vsNet)}</strong>;
-        against the standard driver, <strong>{signedS(vsStd)}</strong>. That is what this
-        drive&rsquo;s radio added on this car and seed, not a property of {driving.model}.
-      </p>
+      <KpiRow testid="drive-kpis">
+        <Kpi
+          label="Driven"
+          def="The driven race's total time: the network and its radio"
+          value={formatLapTime(runs.driven.total_time_s)}
+          sub={runs.driven.status === 'finished' ? `P${runs.driven.position}` : 'Retired'}
+        />
+        <Kpi
+          label="Vs network"
+          def={`Driven against the network alone on the same field. ${one}`}
+          value={signedS(vsNet).replace(/ s$/, '')}
+          unit="s"
+          testid="drive-vs-network"
+        />
+        <Kpi
+          label="Vs standard"
+          def={`Driven against the standard driver on the same field. ${one}`}
+          value={signedS(vsStd).replace(/ s$/, '')}
+          unit="s"
+          testid="drive-vs-standard"
+        />
+        {fig ? (
+          <Kpi
+            label="Radio"
+            def="Calls the driver made on the radio, and the latency from the race status each followed"
+            value={String(fig.calls)}
+            sub={`${fig.calls} ${fig.calls === 1 ? 'call' : 'calls'}${fig.calls_per_lap === null ? '' : `, ${fig.calls_per_lap.toFixed(1)} a lap`}, median ${s(fig.latency_s.median_s)}`}
+            testid="drive-radio"
+          />
+        ) : null}
+      </KpiRow>
       <table className="dv-table" data-testid="drive-runs">
         <thead>
           <tr>
@@ -211,15 +236,6 @@ export function DriveFigures({ driving, runs }: { driving: TeamDriving; runs: Ru
           </tr>
         </tbody>
       </table>
-      {fig ? (
-        <p className="dv-radio-line" data-testid="drive-radio">
-          Radio: {fig.calls} {fig.calls === 1 ? 'call' : 'calls'}
-          {fig.calls_per_lap === null ? '' : `, ${fig.calls_per_lap.toFixed(1)} a lap`}. Latency
-          from the race status it followed: median {s(fig.latency_s.median_s)}, 90th percentile{' '}
-          {s(fig.latency_s.p90_s)}, longest {s(fig.latency_s.longest_s)}, over {fig.latency_s.n}.
-          Simulated lag meanwhile: median {s(fig.lag_s.median_s)}, longest {s(fig.lag_s.longest_s)}.
-        </p>
-      ) : null}
     </div>
   );
 }

@@ -144,7 +144,7 @@ export function suspicionMatrix(
         scores: verdictScores(
           {
             ...(s.suspicion ? { suspicion: s.suspicion } : {}),
-            seat_named: (a.seat_named ?? null),
+            seat_named: a.seat_named ?? null,
             ...(a.confidence !== undefined ? { confidence: a.confidence } : {}),
           },
           others,
@@ -172,7 +172,7 @@ export function suspicionMatrix(
       scores: verdictScores(
         {
           ...(s.suspicion ? { suspicion: s.suspicion } : {}),
-          seat_named: (steward.seat_named ?? null),
+          seat_named: steward.seat_named ?? null,
           ...(steward.confidence !== undefined ? { confidence: steward.confidence } : {}),
         },
         ROLES,
@@ -191,7 +191,7 @@ export function suspicionMatrix(
       scores: verdictScores(
         {
           ...(sus ? { suspicion: sus } : {}),
-          seat_named: (m.seat_named ?? null),
+          seat_named: m.seat_named ?? null,
           ...(m.confidence !== undefined ? { confidence: m.confidence } : {}),
         },
         ROLES,

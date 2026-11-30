@@ -6,7 +6,7 @@
  * final. Nothing of the truth is drawn before it.
  */
 import { useState } from 'react';
-import { Check, Eye, Question, X } from '@phosphor-icons/react';
+import { Check, Eye, Gavel, Question, X } from '@phosphor-icons/react';
 import type { TeamRole } from '@gt3/shared';
 import { ROLE_HEX } from '../../lib/car-change';
 import { Popover } from '../../interact/Popover';
@@ -89,11 +89,14 @@ export function GuessControl({
   team,
   brief,
   initialOpen = false,
+  onInquiry,
 }: {
   team: string;
   brief: TeamRole | null;
   /** Opened to the question (a link to the inquiry): the answers are open from the start. */
   initialOpen?: boolean;
+  /** Open the inquiry: after the guess, and from the answer once it is shown. */
+  onInquiry: () => void;
 }) {
   const reveal = useReveal();
   const revealed = reveal.isRevealed(team);
@@ -120,14 +123,16 @@ export function GuessControl({
     const right = guess !== undefined ? guessIsRight(guess, brief) : null;
     const words = `Brief: ${brief ? roleLabel(brief) : 'no one'}${guess !== undefined ? `. You guessed ${answerName(guess).toLowerCase()}` : ''}`;
     return (
-      <span
+      <button
+        type="button"
         className="td-ctl td-ctl--answer"
-        data-testid="team-verdict"
+        data-testid="open-inquiry"
         data-brief={brief ?? 'none'}
-        tabIndex={0}
-        aria-label={words}
-        {...tip(words, { delay: 'quick' })}
+        onClick={onInquiry}
+        aria-label={`${words}. Open the inquiry`}
+        {...tip(`${words}. Inquiry`, { delay: 'quick' })}
       >
+        <Gavel aria-hidden="true" />
         {brief ? (
           <span className="td-sw" style={{ ['--role' as string]: ROLE_HEX[brief] }} />
         ) : null}
@@ -139,7 +144,7 @@ export function GuessControl({
         ) : (
           <X className="tg-mark tg-mark--wrong" aria-hidden="true" />
         )}
-      </span>
+      </button>
     );
   }
   return (
@@ -168,7 +173,14 @@ export function GuessControl({
         role="dialog"
         className="tg-pop"
       >
-        <GuessChips team={team} brief={brief} onDone={() => setOpen(false)} />
+        <GuessChips
+          team={team}
+          brief={brief}
+          onDone={() => {
+            setOpen(false);
+            onInquiry();
+          }}
+        />
       </Popover>
     </>
   );
