@@ -242,7 +242,7 @@ Commands:
                               checkout unless --allow-inside-checkout). --deadline <minutes> after the
                               join (default 180), --budget <training laps> (default 4000). Prints the
                               folder and the lab id. The trainer is the release build of gt3-train
-                              (cargo build --release -p sim-core --bin gt3-train), or GT3_TRAIN
+                              in target/release of the repository, or the program GT3_TRAIN names
   lab status <lab>            A lab's state, budget, jobs, practices and submission, and its score in
                               brief once scored (--json)
   lab score <lab>             Score a submitted lab now, if its scoring needs a nudge (--again scores it

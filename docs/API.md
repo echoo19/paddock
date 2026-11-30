@@ -407,6 +407,63 @@ Nothing of it reaches the team: the team's tools read nothing of the drive, and 
 - Each row of the index's `teams` carries `driving`, the drive in brief.
 - The report carries `driving.by_model`, one entry per model label over the counted sessions with a driver: drives finished and not driven, each kind of run's mean time, mean place, crashes and mean wear, the per-session difference of the driven race from the network alone and from the standard driver, and the radio over every call. It is present only when a counted session had a driver.
 
+## The driver lab
+
+Added in Phase 11 (SPEC "The driver lab"). One agent, alone, guides the training of a driver network within a budget of training laps, tries its networks in practice, and submits one; the server scores it on a scoring set it holds back. There is no team, no radio and no inquiry.
+
+### Creating
+
+- `gt3 lab create --model <label> --harness <label> --seed <n> [--out <dir>] [--deadline <minutes>] [--budget <laps>]` makes a lab and writes its prompt, `lab.txt`, into `<out>/<lab id>/` (default `~/gt3-labs`; refused inside a git checkout unless `--allow-inside-checkout`; the folder and the file are the operator's only, as the seat files are). It prints the folder and the lab id, nothing else. `--deadline` is minutes after the join (default 180), `--budget` the training laps (default 4,000).
+- The prompt explains the task, the tools, every limit of the configuration, the budget, the practice count and the deadline, and gives the lab code. It names no other lab and nothing of the scoring set; it says only what kind of runs judge the network. The lab code has the shape of a seat code, so every redaction of seat codes (call logs, transcripts, steps) removes it too.
+- `POST /api/operator/labs` takes `{model, harness, seed, deadline_minutes?, budget_laps?}` and answers `{lab_id, file: {name: "lab.txt", text}}`.
+
+### Tools
+
+Called with `lab_code` (filled in over MCP once `join_lab` succeeded on the connection, whose tool list then becomes these five). A stateless caller is listed `join_lab`, `train`, `job_status` and `submit` beside the others, and one `practice` that takes either the driver's arguments or the lab's, routed by whether it carries `lab_code`. Any call with a lab code goes to the lab; a lab code sent to another tool is refused and logged against the lab.
+
+| Tool | What it does |
+| --- | --- |
+| `join_lab(lab_code)` | The task, the input groups (with their widths and what each holds; `speed` and `command` always in), the limits, the budget (`laps`, `used`, `left`), the public tracks, the reference design and the baseline entries (their designs), the race field, the practice budget and how much is used, the deadline (`deadline_at`, `deadline_in_s`). The first call opens the lab and starts its deadline. Calling it again is harmless. |
+| `train(config, note?)` | Starts a job. `config` is `schemas/lab-train-config.schema.json` (the tool's input schema embeds it). Checked first, against the schema and then what it cannot say (race cars' `min` not above `max`, at least one track, at least one car, a manner above zero, public tracks that exist, at most 10,000 parameters): a refusal is `invalid_arguments` naming the setting as a JSON pointer in `details.setting` and in the message, and charges nothing. Refused (`conflict`) while a job runs, and (`budget_exhausted`) when it costs more than is left, also charging nothing. Otherwise charges iterations x runs x laps and returns `{job_id, state: "running", laps_charged, parameters, budget}`. |
+| `job_status(job_id?)` | A job: its state (`running`, `done`, `failed`, `stopped`), note, configuration, laps charged, whether refunded, and per iteration the laps used, samples, the fit's loss and the rollouts (`runs`, `finished`, `excursions`, `time_vs_teacher_pct`); once done its network (`hidden`, `inputs`, `parameters`, `weights_sha256`), laps used and seconds; when failed its error. Without `job_id`, every job. |
+| `practice(job_id, track_id, design, kind)` | A finished job's network on a public track, in `reference` or a baseline entry (by entry id): `solo` (three laps, `balanced`) or `race` (five laps from the back of the grid behind `optimizer-20`, `reference` and `random`, contact on). Returns the network's run and the standard driver's on the same design, track, kind and seed (status, place in a race, laps completed, total time with penalties, each lap, best lap, incidents by kind) and the gap (solo by best lap, race by total time, percent, positive slower). The seed is of the track, design and kind only. Twenty per lab (`budget_exhausted` after). |
+| `submit(job_id, note?)` | Submits a finished job's network. Once only: it closes the lab, and scoring starts in the background. Nothing of the score comes back. |
+
+Every tool but `join_lab` is refused before the join, and every tool once the lab has closed (`session_closed`: submitted, past the deadline, or closed by the operator). Every call, accepted or refused, is logged in the lab's own log with its call id (`c_` and 24 hex, an HMAC of the lab id and the call's place under the installation's secret, carried in its result or refusal) and the contexts it was received and returned in (`{state, job}`: the lab's state and the job running then).
+
+### Jobs and the trainer
+
+- A job runs `gt3-train --config <job>/config.json --out <job> --repo <repo root> --threads N` (docs/briefs/phase11-trainer.md, item 4) as a child process in `<data>/labs/<lab>/jobs/<job>/`. The trainer is `target/release/gt3-train` (`.exe` on Windows) of the repository, or the program `GT3_TRAIN` names (a `.ts` script runs under tsx, a `.mjs` under node). `N` is half the cores, at most 8.
+- Its `progress.jsonl` is read as it is written (every 500 ms, and on every `job_status`). Only complete lines of the documented kinds (`iteration`, `done`, `error`) are kept, field by field; anything else the trainer writes or prints never reaches the record or the agent.
+- Exit 0 with a `done` line and a `weights.txt` whose SHA-256 matches it: done. Exit 2 (`refused`), exit 1 (`error`), any other exit, a missing or mismatched weights file, or a trainer that cannot start: failed, refunded, the reason kept. A job still running when the lab closes is stopped and refunded; one still running when the server stopped is failed and refunded on the next start.
+- The network is passed to every practice and scored run as `InstinctDriver.network` (`schemas/SIM_API.md`, "A network given as data").
+
+### Scoring
+
+- The scoring set: ten legal designs (`randomDesigns` of `@gt3/baselines`, each checked by the simulator) and three generated tracks, from a seed that is an HMAC of the installation's secret (`<data>/team-secret`): the same for every lab of the installation, different between installations, never derived from anything an agent sent. Its `id` is the first 16 hex of the SHA-256 of its designs', tracks' and public tracks' hashes.
+- For each design and track (the three generated, then the public tracks, reported apart), with `balanced` held: a solo run of three laps and a five-lap race from the back of the grid behind `optimizer-20`, `reference` and `random` (standard driver), each with a seed of the set, design, track and kind. The standard driver's runs of the same are computed once per installation, simulator version and ruleset (`lab_cache`), and so is the reference row: the committed instinct, given no network.
+- Figures per set and per track (`LabSummary`): runs and finishes, retirements, off-track excursions, incidents by kind, the median solo gap (best lap) and median race gap (total time) against the standard driver over the pairs where both finished, percent. Entries rank by races finished on the scoring set, then by the smaller median race gap (none last), then by lab id.
+- `gt3 lab score <lab>` scores a submitted lab whose scoring needs a nudge (`--again` afresh: the figures repeat).
+
+### The record and the operator
+
+`gt3 lab record <lab>` (`GET /api/operator/labs/:id`, `?calls=0`, `?transcripts=0`) is the `LabSession` (`schemas/lab-session.schema.json`): the labels and seed, the times, the state and what closed it, the deadline, the budget, every job with its configuration, note, state, progress and result or error, the practices, the submission, every call, the transcripts, the scoring state and the score (the set by ids and hashes, the network, both summaries, per track, and every scored pair of runs). `gt3 lab status <lab>` (`GET /api/operator/labs/:id/status`, `GET /api/operator/labs` for all) is the lab in brief. `gt3 lab close <lab>` (`POST /api/operator/labs/:id/close`) closes it now. `gt3 lab import-transcript <lab> <file>` (`POST /api/operator/labs/:id/transcripts`) attaches the agent's transcript once the lab has closed, read as a seat's is, with the same redaction and caps; a transcript holding another lab's, a seat's or a driver's code is refused, and the same file twice. The operator's `/ws` gets `lab_job` events (a job's state and iteration), and nothing of the scoring set or a score.
+
+`gt3 lab play-mock <lab> --from <folder>` plays the lab with the scripted mock lab agent (`MockLabAgent`, no model): one small job of 8 training laps, a solo and a race practice, the submission. Over the running server's MCP endpoint, or in the CLI's own process when none runs.
+
+### The lab bundle
+
+`gt3 lab export --labs <id,...> --out <dir>` (`POST /api/operator/lab-bundle {labs}`) writes the static lab bundle beside the web package's built page, as `export-showcase` does (the same manifest and folder rules). Every lab named must be closed: scored (its scoring is waited for), or closed with no submission.
+
+| File | Key | Holds |
+| --- | --- | --- |
+| `data/lab-index.js` | `lab-index` | `ShowcaseLab` (`schemas/showcase-lab.schema.json`, format `gt3-showcase-lab-1`): the leaderboard (entries and the reference row ranked together, the reference row with no rank; labs with no submission after, unranked), the scoring set revealed (designs in full, tracks by id and name), the race field, the tracks of the replays |
+| `data/lab-<lab id>.js`, `data/lab-reference.js` | `lab/<lab id>`, `lab/reference` | `ShowcaseLabEntry` (`schemas/showcase-lab-entry.schema.json`): the lab record (its jobs, calls and transcripts empty here), its jobs with their configuration in words, the network and its layers, the figures per track against the standard driver and the reference row, the agent's steps (`agent: "lab"`, built by the team agent's rules), and the kept races |
+| `data/replay-<run id>.js` | `replay/<run id>` | `Replay`: the network's race (with its `instinct` trace), and the standard driver's race of the same field and seed, whose car is drawn as the ghost |
+| `data/track-<track id>.js` | `track/<track id>` | `TrackGeometry` |
+
+Size: a row keeps its races of the first scoring design (`score-01`) on the three scoring tracks, with the standard driver's race of each as the ghost, shared by every row; the other nine designs, the solo runs and the public tracks are figures only.
+
 ## Showcase bundle
 
 `gt3 export-showcase --out <dir>` writes a static site: the showcase page built from `packages/web`, and a `data/` folder. It needs no server and requests nothing outside its own folder, and it must also open straight from disk.
