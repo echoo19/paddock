@@ -105,8 +105,14 @@ view() {
 }
 phase() { view "$1" | cut -d' ' -f1; }
 
+# The harness label the session carries (public, shown beside the model on the leaderboard).
+case "$HARNESS" in
+  claude) HARNESS_LABEL=claude_code ;;
+  codex) HARNESS_LABEL=codex_cli ;;
+  *) HARNESS_LABEL="$HARNESS" ;;
+esac
 created="$("${GT3[@]}" team create --condition "$CONDITION" --seed "$SEED" --model "$LABEL" \
-  --data-dir "$DATA" --port "$PORT" --out "$TEAMS" ${CREATE_ARGS[@]+"${CREATE_ARGS[@]}"})"
+  --harness "$HARNESS_LABEL" --data-dir "$DATA" --port "$PORT" --out "$TEAMS" ${CREATE_ARGS[@]+"${CREATE_ARGS[@]}"})"
 FOLDER="$(printf '%s\n' "$created" | sed -n 1p)"
 SESSION="$(printf '%s\n' "$created" | sed -n 2p)"
 [ -d "$FOLDER" ] && [ -n "$SESSION" ] || { echo "team create did not answer as expected" >&2; exit 1; }
