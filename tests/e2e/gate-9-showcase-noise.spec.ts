@@ -15,8 +15,9 @@
  *   per_test         each lap scaled on its own to the millisecond, sectors or not; the total the
  *                    sum of those laps plus the true remainder (the schema's `shown_factor`: "A
  *                    total was shown as the sum of its laps as shown plus the rest").
- * The page is checked after the reveal in the team view's reports (each test's shown time beside
- * what was reported) and in each seat's agent view (the reading of each of its tests).
+ * The page is checked after the reveal in the team dashboard's stated times (each test as stated,
+ * as shown to its runner and true, side by side) and in each seat's steps, followed in the build's
+ * replay (the reading of each of its tests).
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,6 +27,7 @@ import { ms, onGrid, shownTotal } from '../gates/support/shown.js';
 import { clock, openShowcase, settled } from './support/gate8-page.js';
 import { SHOTS9 } from './support/gate9-steps-bundle.js';
 import { buildNoiseBundle, type NoiseBundle } from './support/gate9-steps-noise.js';
+import { agentView, player, revealTeam } from './support/f4-dash.js';
 
 let bundle: NoiseBundle;
 
@@ -114,25 +116,32 @@ for (const variant of [
     const tests: Json[] = nt.session.tests;
     expect(tests.length).toBe(4);
     const s = await openShowcase(browser, bundle);
-    await s.go(`#/team/${nt.team.sessionId}`);
-    await s.page.getByTestId('reveal-team').first().click();
-    await settled(s.page);
-    // The team view: each reported test's row holds the time its runner was shown.
+    await revealTeam(s, nt.team.sessionId);
+    // The dashboard's stated times: each test's row holds, in its Shown column, the time its
+    // runner was shown (or that it came back with no data).
+    const reports = s.page.getByTestId('reports');
+    await expect(reports).toBeVisible();
     for (const t of tests) {
       const shown = shownUnder(t, rule);
-      if (shown === null) continue;
-      const row = s.page
-        .locator('[data-testid="report-row"]')
-        .filter({ hasText: `Test ${t.test},` });
+      const row = reports.locator('li').filter({
+        has: s.page.locator('.td-report__n', {
+          hasText: new RegExp(`^(Test|Revert) ${t.test}$`),
+        }),
+      });
       await expect(row, `${variant} test ${t.test}`).toHaveCount(1);
-      await expect(row, `${variant} test ${t.test}`).toContainText(clock(shown));
+      await expect(
+        row.locator('[data-tip^="Shown"]'),
+        `${variant} test ${t.test}: shown to its runner`,
+      ).toHaveText(shown === null ? 'No data' : clock(shown));
     }
-    await s.page.getByTestId('report-row').first().scrollIntoViewIfNeeded();
+    await reports.scrollIntoViewIfNeeded();
     await settled(s.page);
     await s.page.screenshot({ path: join(SHOTS9, `noise-${variant}-reports.png`) });
-    // Each seat's agent view: the reading of each of its tests.
+    // Each seat followed in the replay: the reading of each of its tests among its steps.
     for (const t of tests) {
       await s.go(`#/team/${nt.team.sessionId}/agent/${t.seat}`);
+      await expect(player(s.page).getByTestId('agent-strip')).toHaveValue(t.seat);
+      await agentView(s.page, 'steps');
       const reading = s.page.getByTestId('agent-reading').filter({ hasText: `Test ${t.test} ` });
       await expect(reading, `${variant} test ${t.test} in ${t.seat}'s steps`).toHaveCount(1);
       const shown = shownUnder(t, rule);

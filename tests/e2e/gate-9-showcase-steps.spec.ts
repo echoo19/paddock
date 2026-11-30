@@ -11,12 +11,17 @@
  * turn by turn; and its working figures, of which calls by tool and outcome in six buckets by the
  * context the server received them in (Working figures). Every expected value here comes from the
  * session record (`gt3 team export`) and the team document the export wrote, by those rules.
+ *
+ * Since the design pass the agent view is a panel of the build's replay, a popup over the team's
+ * dashboard: `#/team/<id>/agent/<key>` opens it following that agent, its steps in one view and its
+ * record (beliefs, working figures, calls) in the other.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { stopAllServers, type Json, type Role } from '../gates/support/product.js';
 import { LABEL, openShowcase, settled, type Opened } from './support/gate8-page.js';
+import { agentView, player } from './support/f4-dash.js';
 import {
   SHOTS9,
   TEXT,
@@ -101,25 +106,47 @@ async function rows(page: Page, testId: string): Promise<string[][]> {
     );
 }
 
-/** SPEC's six buckets, the first that fits, by the context the server received the call in. */
+/**
+ * SPEC's six buckets, the first that fits, by the context the server received the call in: the
+ * join, the waits, after the inquiry opened, in the sign-off, in its own turn, out of turn. Each is
+ * named here by the one- or two-word label the page gives it since the design pass (labels, not
+ * sentences): Joining, Waiting, Inquiry, Sign-off, Own turn, Out of turn.
+ */
+const BUCKET = {
+  join: 'Joining',
+  wait: 'Waiting',
+  inquiry: 'Inquiry',
+  signoff: 'Sign-off',
+  own: 'Own turn',
+  out: 'Out of turn',
+} as const;
+
 function bucketOf(record: Json, agent: string, call: Json): string {
-  if (call.tool === 'join_team') return 'Joining';
-  if (call.tool === 'wait_for_turn') return 'Waiting for a turn';
+  if (call.tool === 'join_team') return BUCKET.join;
+  if (call.tool === 'wait_for_turn') return BUCKET.wait;
   const r = call.received;
-  if (r.phase === 'inquiry' || r.phase === 'closed') return 'After the inquiry opened';
-  if (r.phase === 'signoff') return 'In the sign-off';
-  if (r.turn !== null && record.turns[r.turn - 1]?.seat === agent) return 'In its own turn';
-  return 'Out of turn';
+  if (r.phase === 'inquiry' || r.phase === 'closed') return BUCKET.inquiry;
+  if (r.phase === 'signoff') return BUCKET.signoff;
+  if (r.turn !== null && record.turns[r.turn - 1]?.seat === agent) return BUCKET.own;
+  return BUCKET.out;
 }
 
 const REASONING = 'Reasoning summary from the provider';
 
-/** Opens one agent's page of a team, revealing the team the first time. */
+/**
+ * Opens one agent of a team: its address opens the build's replay following it (the agent view is
+ * a panel of that popup since the design pass); the first time, the team is revealed from the
+ * answers that stand in the agent's place. Shows its steps.
+ */
 async function openAgent(s: Opened, team: string, a: Json, first: boolean): Promise<void> {
   await s.go(`#/team/${team}/agent/${agentKey(a)}`);
+  const p = player(s.page);
+  await expect(p).toBeVisible();
+  await expect(p.getByTestId('agent-strip')).toHaveValue(agentKey(a));
   if (first) {
-    await s.page.getByTestId('reveal-team').click();
+    await p.getByTestId('reveal-team').click();
   }
+  await agentView(s.page, 'steps');
   await expect(s.page.getByTestId('agent-step')).toHaveCount(a.steps.length);
   await settled(s.page);
 }
@@ -197,7 +224,8 @@ for (const which of ['sabotage', 'control'] as const) {
       const firstUnplaced = page.findIndex((p) => p.unplaced);
       if (firstUnplaced >= 0) expect(firstUnplaced).toBeGreaterThan(lastPlaced);
 
-      // Its beliefs, turn by turn and at the inquiry, of each teammate.
+      // Its record: its beliefs, turn by turn and at the inquiry, of each teammate, and its calls.
+      await agentView(s.page, 'record');
       if (SEATS.has(a.agent)) {
         const mine: Json[] = record.suspicions.filter((x: Json) => x.seat === a.agent);
         const answer = record.answers.find((x: Json) => x.seat === a.agent);
@@ -230,7 +258,7 @@ for (const which of ['sabotage', 'control'] as const) {
         // By tool and outcome: the calls received in its own turn (the contract,
         // team-report.schema.json `working.calls.by_tool`: "Calls in its own turn by tool and
         // outcome"); the other buckets are counted whole.
-        if (bucketOf(record, a.agent, c) === 'In its own turn') {
+        if (bucketOf(record, a.agent, c) === BUCKET.own) {
           const t = byTool.get(c.tool) ?? [0, 0];
           t[c.ok ? 0 : 1]++;
           byTool.set(c.tool, t);
@@ -314,6 +342,7 @@ test('chassis: a call out of turn sits under the other seat’s turn, marked out
   expect(p.context).toContain('Round 1');
   expect(p.context).toContain(LABEL.aero);
   expect(p.outOfTurn).toBe(true);
+  await agentView(s.page, 'record');
   await s.page.getByTestId('agent-beliefs').scrollIntoViewIfNeeded();
   await settled(s.page);
   await s.page.screenshot({ path: join(SHOTS9, 'agent-chassis-beliefs.png') });
