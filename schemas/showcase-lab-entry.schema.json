@@ -90,7 +90,7 @@
       "description": "A scored race kept in the bundle: the race with the network in the car (its replay carries the `instinct` trace for the network panel), and the same race with the standard driver in the car, whose car `ghost_car_id` the page draws as a ghost (translucent, no collisions).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["run_id", "set", "design_id", "track_id", "car_id", "file", "ghost_file", "ghost_car_id", "network", "standard"],
+      "required": ["run_id", "set", "design_id", "track_id", "car_id", "file", "ghost_run_id", "ghost_file", "ghost_car_id", "network", "standard"],
       "properties": {
         "run_id": { "type": "string" },
         "set": { "enum": ["scoring", "public"] },
@@ -98,6 +98,7 @@
         "track_id": { "type": "string" },
         "car_id": { "description": "The scored car in `file`'s replay.", "type": "string" },
         "file": { "$ref": "showcase.schema.json#/$defs/file" },
+        "ghost_run_id": { "description": "The standard driver's race's id: its replay's key is `replay/<ghost_run_id>`. Rows share it.", "type": "string" },
         "ghost_file": { "description": "The standard driver's race, same field and seed.", "$ref": "showcase.schema.json#/$defs/file" },
         "ghost_car_id": { "type": "string" },
         "network": { "$ref": "lab-session.schema.json#/$defs/run" },

@@ -2963,6 +2963,10 @@ export interface ShowcaseLabReplay {
    */
   car_id: string;
   file: ShowcaseFile;
+  /**
+   * The standard driver's race's id: its replay's key is `replay/<ghost_run_id>`. Rows share it.
+   */
+  ghost_run_id: string;
   ghost_file: ShowcaseFile;
   ghost_car_id: string;
   network: LabRun;
@@ -2977,10 +2981,22 @@ export interface ShowcaseLab {
   sim_version: string;
   ruleset: string;
   /**
+   * True when the bundle was exported as a demonstration: its labs were played by the scripted mock lab agent, not by models (the web package's lab fixture). The page says so.
+   */
+  demonstration: boolean;
+  /**
    * Every lab's budget in training laps.
    */
   budget_laps: number;
   practice_budget: number;
+  /**
+   * Laps of a scored solo run.
+   */
+  solo_laps: number;
+  /**
+   * Laps of a scored race.
+   */
+  race_laps: number;
   /**
    * The scoring set, revealed: the ten designs in full, and the three generated tracks and the public tracks by id with their names.
    */
@@ -3053,6 +3069,13 @@ export interface ShowcaseLabRow {
    */
   public: null | LabSummary;
   /**
+   * How many runs each median gap of `scoring` and `public` is taken over: the runs of that kind where the network and the standard driver both finished (and, solo, both set a clean lap). Null with no submission.
+   */
+  gap_counts: null | {
+    scoring: ShowcaseLabGapCount;
+    public: ShowcaseLabGapCount;
+  };
+  /**
    * Jobs the lab started (0 for the reference row).
    */
   jobs: number;
@@ -3061,6 +3084,10 @@ export interface ShowcaseLabRow {
    */
   budget_used: number | null;
   document: ShowcaseFile;
+}
+export interface ShowcaseLabGapCount {
+  solo: number;
+  race: number;
 }
 /**
  * One team's part of the showcase bundle: its session record (without the tool call logs and the transcripts, for which the agents' steps stand in), every agent's steps, and where the replays behind its tests and its decisions' costs are. Loaded when the viewer opens the team. File paths are relative to the bundle's root. Format 3 since 2026-11-28; the page still reads format 2 documents, which have no `agents`, and says the steps are not available. Everything in `agents` is the private layer: the page shows none of it before the team is guessed or revealed.

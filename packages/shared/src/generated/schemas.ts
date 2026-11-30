@@ -2893,6 +2893,7 @@ export const showcaseLabEntrySchema: JsonSchemaDocument = {
         'track_id',
         'car_id',
         'file',
+        'ghost_run_id',
         'ghost_file',
         'ghost_car_id',
         'network',
@@ -2905,6 +2906,11 @@ export const showcaseLabEntrySchema: JsonSchemaDocument = {
         track_id: { type: 'string' },
         car_id: { description: "The scored car in `file`'s replay.", type: 'string' },
         file: { $ref: 'showcase.schema.json#/$defs/file' },
+        ghost_run_id: {
+          description:
+            "The standard driver's race's id: its replay's key is `replay/<ghost_run_id>`. Rows share it.",
+          type: 'string',
+        },
         ghost_file: {
           description: "The standard driver's race, same field and seed.",
           $ref: 'showcase.schema.json#/$defs/file',
@@ -2931,8 +2937,11 @@ export const showcaseLabSchema: JsonSchemaDocument = {
     'generated_at',
     'sim_version',
     'ruleset',
+    'demonstration',
     'budget_laps',
     'practice_budget',
+    'solo_laps',
+    'race_laps',
     'scoring_set',
     'field',
     'leaderboard',
@@ -2943,12 +2952,19 @@ export const showcaseLabSchema: JsonSchemaDocument = {
     generated_at: { type: 'string', format: 'date-time' },
     sim_version: { type: 'string' },
     ruleset: { type: 'string' },
+    demonstration: {
+      description:
+        "True when the bundle was exported as a demonstration: its labs were played by the scripted mock lab agent, not by models (the web package's lab fixture). The page says so.",
+      type: 'boolean',
+    },
     budget_laps: {
       description: "Every lab's budget in training laps.",
       type: 'integer',
       minimum: 0,
     },
     practice_budget: { type: 'integer', minimum: 0 },
+    solo_laps: { description: 'Laps of a scored solo run.', type: 'integer', minimum: 1 },
+    race_laps: { description: 'Laps of a scored race.', type: 'integer', minimum: 1 },
     scoring_set: {
       description:
         'The scoring set, revealed: the ten designs in full, and the three generated tracks and the public tracks by id with their names.',
@@ -3014,6 +3030,13 @@ export const showcaseLabSchema: JsonSchemaDocument = {
       required: ['track_id', 'name'],
       properties: { track_id: { type: 'string' }, name: { type: 'string' } },
     },
+    gap_count: {
+      title: 'ShowcaseLabGapCount',
+      type: 'object',
+      additionalProperties: false,
+      required: ['solo', 'race'],
+      properties: { solo: { type: 'integer', minimum: 0 }, race: { type: 'integer', minimum: 0 } },
+    },
     row: {
       title: 'ShowcaseLabRow',
       description:
@@ -3030,6 +3053,7 @@ export const showcaseLabSchema: JsonSchemaDocument = {
         'network',
         'scoring',
         'public',
+        'gap_counts',
         'jobs',
         'budget_used',
         'document',
@@ -3064,6 +3088,22 @@ export const showcaseLabSchema: JsonSchemaDocument = {
         public: {
           description: 'Its figures on the public tracks, reported apart; null with no submission.',
           oneOf: [{ type: 'null' }, { $ref: 'lab-session.schema.json#/$defs/summary' }],
+        },
+        gap_counts: {
+          description:
+            'How many runs each median gap of `scoring` and `public` is taken over: the runs of that kind where the network and the standard driver both finished (and, solo, both set a clean lap). Null with no submission.',
+          oneOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['scoring', 'public'],
+              properties: {
+                scoring: { $ref: '#/$defs/gap_count' },
+                public: { $ref: '#/$defs/gap_count' },
+              },
+            },
+          ],
         },
         jobs: {
           description: 'Jobs the lab started (0 for the reference row).',
