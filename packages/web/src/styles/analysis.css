@@ -1416,7 +1416,9 @@
     text-align: left;
   }
 
-  .an-repm .an-rep__label {
+  /* A fixed table takes its columns from its first row: the head's empty corner sets the labels'. */
+  .an-repm .an-rep__label,
+  .an-repm__block > thead > tr > td:first-child {
     width: 44%;
   }
 
@@ -1551,6 +1553,22 @@
 /* The column kept for a seat's detail while the result stands alone: its tabs over it. */
 .bd-w-rest {
   width: 360px;
+}
+
+/*
+ * Above the phone's board and under about 830px the matrix's columns add up to more than the page
+ * has (the gutter widens at 761px): the result's spare column narrows and its tabs take two rows,
+ * so the board stays inside the page.
+ */
+@media (max-width: 900px) {
+  .bd-w-rest {
+    width: 200px;
+  }
+
+  /* Only here: wider, the tabs keep one row, so a reveal that widens the team never moves a row. */
+  .bd-detail {
+    flex-wrap: wrap;
+  }
 }
 
 /* Where the detail's tabs leave no room for its unit, the unit is in the tab's name. */
