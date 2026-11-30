@@ -3063,6 +3063,11 @@ export const showcaseSchema: JsonSchemaDocument = {
           primary_color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
           secondary_color: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' },
           model: { type: 'string' },
+          harness: {
+            description:
+              "The harness the team's agents ran in, as the operator recorded it (claude_code, codex_cli, prime_agent, ...). Public, like the team's model. Absent when not recorded.",
+            type: 'string',
+          },
           condition: {
             description: 'Hidden by the page until the guess or the reveal.',
             $ref: 'team-session.schema.json#/$defs/condition',

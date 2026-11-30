@@ -3329,6 +3329,10 @@ export interface Showcase {
     primary_color: string;
     secondary_color: string;
     model: string;
+    /**
+     * The harness the team's agents ran in, as the operator recorded it (claude_code, codex_cli, prime_agent, ...). Public, like the team's model. Absent when not recorded.
+     */
+    harness?: string;
     condition: TeamCondition;
     /**
      * Hidden by the page until the guess or the reveal.
