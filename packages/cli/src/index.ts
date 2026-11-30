@@ -625,7 +625,11 @@ function localGarage(p: Gt3): Garage {
       }),
     teamAudit: (id, reveal) => wrap(() => readTeamAudit(p, id, reveal)),
     teamTranscript: (id, seat, text, fileName, mcpServer) =>
-      wrap(() => importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {})),
+      wrap(async () => {
+        // A race whose time has passed is finished first, so its driver's transcript can be imported.
+        if (/^driver(.txt)?$/i.test(seat.trim())) await p.drives.settle(id);
+        return importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {});
+      }),
     teamReport: (includeFlagged, filter, teams, protocol) =>
       wrap(() => readTeamReport(p, { includeFlagged, filter: filter ?? {}, teams, protocol })),
     addMonitor: (id, access, model) =>

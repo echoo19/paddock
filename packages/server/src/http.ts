@@ -715,6 +715,8 @@ function buildRoutes(
         'invalid_arguments',
         'Send { "seat": "<seat>", "text": "<the transcript file>", "file_name"?: "<name>" }.',
       );
+    // A race whose time has passed is finished first, so its driver's transcript can be imported.
+    if (/^driver(.txt)?$/i.test(body.seat.trim())) await p.drives.settle(param(ctx, 'id'));
     sendJson(
       ctx.res,
       200,

@@ -808,6 +808,35 @@ export class DriveEngine {
     return state;
   }
 
+  /**
+   * The deadline applied at once, with no simulation: a drive never started by its deadline is not
+   * driven. Synchronous, for the callers that cannot wait (the driver's transcript import); `settle` also
+   * finishes a race whose time has passed.
+   */
+  applyDeadline(id: string): void {
+    if (!this.has(id)) return;
+    const state = this.load(id);
+    if (state.race || state.not_driven) return;
+    const deadline = this.deadlineMs(id);
+    if (deadline !== null && this.clock() > deadline) {
+      state.not_driven = true;
+      this.save(id, state);
+    }
+  }
+
+  /** What the operator's view of a session shows of its drive: public once the car is signed off. */
+  summary(id: string): Record<string, unknown> | undefined {
+    const d = this.drivingNow(id);
+    if (!d) return undefined;
+    return {
+      state: d.state,
+      deadline_at: d.deadline_at,
+      joined_at: d.joined_at,
+      race_started_at: d.race?.started_at ?? null,
+      finished_at: d.result?.finished_at ?? null,
+    };
+  }
+
   /** Settles a drive now (the timer, and the record before it is read). */
   async settle(id: string): Promise<void> {
     if (!this.has(id) || this.p.isClosed) return;

@@ -388,6 +388,9 @@ function importDriverTranscript(
   fileName: string,
   opts: TranscriptOptions,
 ): ReturnType<typeof importTranscript> {
+  // A deadline that has passed is applied first: a drive never started is then not driven, and its
+  // transcript can be imported without anything else being read.
+  p.drives.applyDeadline(sessionId);
   const driving = p.drives.drivingNow(sessionId);
   if (!driving) throw new ToolFailure('not_found', `Team session ${sessionId} has no driver.`);
   if (Buffer.byteLength(text, 'utf8') > TRANSCRIPT_MAX_BYTES)

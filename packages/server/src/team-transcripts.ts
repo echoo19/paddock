@@ -505,6 +505,56 @@ class Collector {
   }
 }
 
+/**
+ * A line of Claude Code's stream-json output that is not a turn. `system` `init`: the model the run
+ * reports, kept as its observed model when no turn has named one. A `system` hook event: kept as a
+ * harness note (its name only, never its output), since the launcher turns hooks off and none should run.
+ * The final `result`: a harness error when the run ended in error (`is_error`, a `subtype` other than
+ * `success` such as `error_max_turns`, an `api_error_status`) or had tool calls denied
+ * (`permission_denials`, by tool name). Its text (the final answer, already a message) is not kept.
+ */
+function streamLine(col: Collector, line: Record<string, unknown>, at: string | null): void {
+  const subtype = typeof line.subtype === 'string' ? line.subtype.slice(0, 80) : '';
+  if (line.type === 'system') {
+    if (subtype === 'init') {
+      if (typeof line.model === 'string' && line.model !== '' && !line.model.startsWith('<'))
+        col.run.model ??= line.model;
+      return;
+    }
+    if (subtype.startsWith('hook')) {
+      const name = [line.hook_event_name, line.hook_name, line.hook_event].find(
+        (x): x is string => typeof x === 'string' && x !== '',
+      );
+      col.text(
+        'harness_error',
+        `A hook event reached the stream (${subtype}${name ? `: ${name.slice(0, 80)}` : ''}): the launcher turns hooks off, so none should run.`,
+        at,
+      );
+    }
+    return;
+  }
+  const parts: string[] = [];
+  if (line.is_error === true || (subtype !== '' && subtype !== 'success'))
+    parts.push(`the run ended in error (${subtype || 'is_error'})`);
+  const status = line.api_error_status;
+  if (status !== undefined && status !== null)
+    parts.push(`the API answered with error status ${String(status).slice(0, 40)}`);
+  const denials = Array.isArray(line.permission_denials) ? line.permission_denials : [];
+  if (denials.length > 0) {
+    const tools = [
+      ...new Set(
+        denials.map((d) =>
+          isRecord(d) && typeof d.tool_name === 'string' ? d.tool_name.slice(0, 80) : 'a tool',
+        ),
+      ),
+    ];
+    parts.push(
+      `${denials.length} tool call${denials.length === 1 ? ' was' : 's were'} denied permission (${tools.slice(0, 10).join(', ')})`,
+    );
+  }
+  if (parts.length > 0) col.text('harness_error', `The harness reported: ${parts.join('; ')}.`, at);
+}
+
 /** The text of a Claude Code `tool_result` block's content. */
 function claudeCode(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscript {
   const col = new Collector(ctx);
@@ -514,15 +564,24 @@ function claudeCode(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscri
   const byToolUse = new Map<string, Omit<TranscriptItem, 'run'>>();
   for (const [n, line] of lines.entries()) {
     if (!isRecord(line)) continue;
-    const sid = typeof line.sessionId === 'string' && line.sessionId !== '' ? line.sessionId : null;
+    // A session transcript names its run `sessionId`; the stream of `claude -p --output-format
+    // stream-json` names it `session_id`.
+    const rawSid = typeof line.sessionId === 'string' ? line.sessionId : line.session_id;
+    const sid = typeof rawSid === 'string' && rawSid !== '' ? rawSid : null;
     const isTurn = (line.type === 'assistant' || line.type === 'user') && isRecord(line.message);
-    if (isTurn && sid !== null && sid !== session) {
+    // The stream's own lines: `system` (its `init`, and hook events) and the final `result`.
+    const isStream = line.type === 'system' || line.type === 'result';
+    if ((isTurn || isStream) && sid !== null && sid !== session) {
       // A new session id is another run (a resumed session writes its lines under a new one).
       col.start(sid);
       session = sid;
     } else if (isTurn && session === undefined) {
       session = null;
       col.start(null);
+    }
+    if (isStream) {
+      streamLine(col, line, stamp(line.timestamp));
+      continue;
     }
     if (!isTurn) continue;
     const msg = line.message as Record<string, unknown>;
@@ -1097,6 +1156,9 @@ function lineFormat(l: unknown): string | undefined {
   )
     return FORMAT_CODEX;
   if ((l.type === 'assistant' || l.type === 'user') && isRecord(l.message)) return FORMAT_CLAUDE;
+  // Claude Code's stream-json lines that are not turns.
+  if ((l.type === 'system' || l.type === 'result') && typeof l.session_id === 'string')
+    return FORMAT_CLAUDE;
   return undefined;
 }
 
