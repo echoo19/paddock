@@ -1,0 +1,16 @@
+{
+  "seed": 4242,
+  "hidden": [20],
+  "inputs": ["car_dynamics", "line", "profile", "landmarks", "tires"],
+  "iterations": 4,
+  "runs": 16,
+  "laps": 2,
+  "training_cars": { "reference": true, "baselines": true, "random_designs": 4 },
+  "tracks": { "public": ["copper-quay", "hollow-ridge", "long-reach"], "generated": 1 },
+  "race_share": 0.5,
+  "race_cars": { "min": 1, "max": 3 },
+  "noise": true,
+  "kicks": false,
+  "manners": { "push": 0.2, "balanced": 0.4, "save_tires": 0.2, "defend": 0.2 },
+  "fit": { "epochs": 3, "final_epochs": 4, "lr_start": 0.003, "lr_end": 0.0005, "batch": 128 }
+}

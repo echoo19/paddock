@@ -364,51 +364,108 @@ assert.equal(badSeed.code, 'invalid_request');
 // (native_instinct_controls_and_hash_match_the_wasm_smoke_test), with the controls taken the
 // same way: the instinct car's steer, throttle and brake channels in every frame, then the
 // network's three outputs in every trace sample, as one JSON integer array.
-const gateRace = valueOf(
-  sim.run_race(
-    JSON.stringify({
-      cars: [
-        { car_id: 'minimal', name: 'Minimal', design: minimal },
-        { car_id: 'reference', name: 'Reference', design: reference },
-        {
-          car_id: 'instinct',
-          name: 'Instinct',
-          design: reference,
-          driver: {
-            kind: 'instinct',
-            radio: [
-              { t_s: 6, command: 'push' },
-              { t_s: 35, command: 'defend' },
-              { t_s: 60, command: 'save_tires' },
-              { t_s: 90, command: 'balanced' },
-            ],
-          },
+// With `network` (Phase 11) the instinct car drives that network instead.
+const gateRaceRequest = (network) =>
+  JSON.stringify({
+    cars: [
+      { car_id: 'minimal', name: 'Minimal', design: minimal },
+      { car_id: 'reference', name: 'Reference', design: reference },
+      {
+        car_id: 'instinct',
+        name: 'Instinct',
+        design: reference,
+        driver: {
+          kind: 'instinct',
+          radio: [
+            { t_s: 6, command: 'push' },
+            { t_s: 35, command: 'defend' },
+            { t_s: 60, command: 'save_tires' },
+            { t_s: 90, command: 'balanced' },
+          ],
+          ...(network === undefined ? {} : { network }),
         },
-      ],
-      ruleset,
-      track: readJson('tracks/long-reach.json'),
-      laps: 2,
-      seed: 11,
-    }),
-  ),
-);
-{
-  const replay = gateRace.replay;
+      },
+    ],
+    ruleset,
+    track: readJson('tracks/long-reach.json'),
+    laps: 2,
+    seed: 11,
+  });
+const instinctControls = (replay) => {
   const { car, layer_size: layerSize, trace } = replay.instinct;
-  assert.equal(car, 2);
-  assert.equal(layerSize, 32);
   const channels = replay.channels.length;
   const frames = replay.frames[car];
   const controls = [];
   for (let i = 0; i < frames.length; i += channels) controls.push(...frames.slice(i + 4, i + 7));
   const width = layerSize + 3;
   for (let i = 0; i < trace.length; i += width) controls.push(...trace.slice(i + width - 3, i + width));
-  assert.equal(
-    createHash('sha256').update(JSON.stringify(controls)).digest('hex'),
-    'c5f398d03433e355e78f8700ebfae9f157f10a3e637c431350545609937b125e',
-  );
+  return createHash('sha256').update(JSON.stringify(controls)).digest('hex');
+};
+const gateRaceEnvelope = sim.run_race(gateRaceRequest());
+const gateRace = valueOf(gateRaceEnvelope);
+{
+  const replay = gateRace.replay;
+  assert.equal(replay.instinct.car, 2);
+  assert.equal(replay.instinct.layer_size, 32);
+  assert.equal(instinctControls(replay), 'c5f398d03433e355e78f8700ebfae9f157f10a3e637c431350545609937b125e');
   assert.equal(gateRace.result.replay_hash, '1febc8e6acfa96700bd3a2c327247ab7852de690031c865be3aebd5ac3c2e2e6');
   assert.equal(gateRace.result.result_hash, '1bfee624227103db4a8a035fe9549ecd0cc48f1a93ad1b7dff8380c95e8547bf');
+}
+
+// A network given as data (Phase 11, SIM_API.md "A network given as data"). The committed
+// instinct written as gt3-instinct-2 (the -1 file with its header lines replaced) gives the same
+// envelope, byte for byte, as no network. A network of another shape (five input groups, one
+// hidden layer of 20) gives the controls and hashes pinned natively in
+// crates/sim-wasm/tests/network.rs. A malformed one is invalid_request naming the problem.
+{
+  const weights = readFileSync(new URL('crates/sim-core/src/driver/instinct/weights.txt', repo), 'utf8');
+  const committedV2 = weights.replace(
+    /^gt3-instinct-1\r?\n78 64 32 3\r?\n/,
+    'gt3-instinct-2\ninputs car_dynamics line profile landmarks cars tires\nhidden 64 32\n',
+  );
+  assert.ok(committedV2.startsWith('gt3-instinct-2\n'));
+  assert.equal(sim.run_race(gateRaceRequest(committedV2)), gateRaceEnvelope);
+  const practiceWith = (network) =>
+    sim.run_time_trial(
+      JSON.stringify({
+        design: reference,
+        ruleset,
+        track,
+        laps: 2,
+        seed: 3,
+        driver: {
+          kind: 'instinct',
+          radio: [
+            { t_s: 5, command: 'push' },
+            { t_s: 30, command: 'save_tires' },
+          ],
+          network,
+        },
+      }),
+    );
+  assert.equal(practiceWith(committedV2), practiceEnvelope);
+
+  const small = readFileSync(new URL('crates/sim-wasm/tests/fixtures/small-net.txt', repo), 'utf8');
+  const smallRace = valueOf(sim.run_race(gateRaceRequest(small)));
+  assert.equal(smallRace.replay.instinct.layer_size, 20);
+  assert.equal(smallRace.replay.instinct.trace.length, smallRace.replay.frame_count * 23);
+  assert.equal(instinctControls(smallRace.replay), 'dc21cc10d58ffd2e65eee10b7a3d6ee34fb28d5659fe203f05617ba66e8d8608');
+  assert.equal(smallRace.result.replay_hash, 'b733c35dd523e10ec3975a7a00861ceea15386ec0622504c7caeefecc1cc42a4');
+  assert.equal(smallRace.result.result_hash, '88cce8265858543bf0fb80140593b2663387bf322a7471043bd083aa8c4640f6');
+  const smallPractice = practiceWith(small);
+  assert.equal(valueOf(smallPractice).telemetry.replay_hash, '65c73188be7092e33c7dcf59e3369e9762462283df6a079a6d35676adbcca4ec');
+  assert.equal(
+    createHash('sha256').update(smallPractice).digest('hex'),
+    '079967074796a2c808c01c5ca798258eabe98c244205ab4fad0b831002b8b604',
+  );
+
+  const bad = errorOf(sim.run_race(gateRaceRequest(small.replace('hidden 20', 'hidden 65'))));
+  assert.equal(bad.code, 'invalid_request');
+  assert.match(bad.message, /cars\[2\]\.driver\.network/);
+  assert.match(bad.message, /65 units/);
+  const truncated = errorOf(practiceWith(small.split('\n').slice(0, 50).join('\n')));
+  assert.equal(truncated.code, 'invalid_request');
+  assert.match(truncated.message, /driver\.network: too few parameters/);
 }
 
 console.log('sim-wasm smoke test passed');
