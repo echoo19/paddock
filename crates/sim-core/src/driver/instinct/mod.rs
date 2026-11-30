@@ -578,4 +578,6 @@ impl RaceDriver for InstinctDriver {
 }
 
 #[cfg(test)]
+mod lab_tests;
+#[cfg(test)]
 mod tests;
