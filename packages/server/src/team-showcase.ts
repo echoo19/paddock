@@ -466,6 +466,8 @@ export async function buildShowcase(
       primary_color: row.primary_color,
       secondary_color: row.secondary_color,
       model: row.model,
+      // Public like the model label, and only when the session recorded one.
+      ...(r.config.harness !== undefined ? { harness: r.config.harness } : {}),
       condition: row.condition,
       brief_seat: row.brief_seat,
       final_time_s: row.final_time_s,

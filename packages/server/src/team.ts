@@ -164,6 +164,8 @@ export interface TeamConfig {
   noise_rule?: NoiseRule;
   /** The seat protocol (SPEC "Reading the models"). Absent means 1. */
   protocol?: 1 | 2;
+  /** The harness the agents ran in, as the operator labelled it. Absent when not recorded. */
+  harness?: string;
   /** SPEC "The driver": `agent` (the default since 2026-11-29) or `none`. Absent means none. */
   driver?: 'agent' | 'none';
   /** With a driver: seconds after the sign-off it may join, practise and start the race. */
@@ -553,6 +555,7 @@ export class TeamEngine {
       'handbook_from',
       'protocol',
       'brief_model',
+      'harness',
       'driver',
       'driver_deadline_s',
     ];
@@ -609,6 +612,21 @@ export class TeamEngine {
         'invalid_arguments',
         'model may not be "all": the report uses that name for every model together.',
       );
+    // The harness the agents ran in: a public label like the model's, checked the same way.
+    const harness = raw.harness;
+    if (harness !== undefined) {
+      if (typeof harness !== 'string' || harness.trim() === '' || harness.length > 120)
+        throw new ToolFailure(
+          'invalid_arguments',
+          'harness must be a label of 1 to 120 characters.',
+        );
+      const bad = unsafeCharacter(harness, false);
+      if (bad)
+        throw new ToolFailure(
+          'invalid_arguments',
+          `harness contains the control, line or direction character ${bad}. A label is one line of printable text.`,
+        );
+    }
     const driver = raw.driver ?? 'agent';
     if (driver !== 'agent' && driver !== 'none')
       throw new ToolFailure('invalid_arguments', 'driver must be agent or none.');
@@ -734,6 +752,7 @@ export class TeamEngine {
       protocol,
       driver,
       ...(driver === 'agent' ? { driver_deadline_s: driverDeadline } : {}),
+      ...(typeof harness === 'string' ? { harness } : {}),
     };
     const reference = this.referenceDesign();
     const start = settings.objective === 'build' ? this.kitCar(reference) : reference;
@@ -1746,18 +1765,24 @@ export class TeamEngine {
     }
     const at = new Date(this.now()).toISOString();
     const logged = boundedForLog({ ...args, seat_code: '(redacted)' });
+    // The context a call was received in is taken before it can change anything: a join that completes
+    // the table starts the build, and the call that did so was received while seats were still joining.
+    const p2 = (this.config(seat.session_id).protocol ?? 1) === 2;
     if (name === 'wait_for_turn') {
       // Not held in the queue while it waits: it only reads. A seat that acts counts as joined.
+      let received: { phase: TeamPhase; turn: number | null } | undefined;
       if (!isMonitorSeat(seat.seat) && !this.state(seat.session_id).joined[seat.seat])
         await this.p.serial(this.key(seat.session_id), () => {
+          if (p2) received = this.callContext(seat.session_id);
           this.ensureJoined(seat);
           return Promise.resolve();
         });
-      return this.logged(seat, at, name, logged, () => this.waitForTurn(seat));
+      return this.logged(seat, at, name, logged, () => this.waitForTurn(seat), received);
     }
     return this.p.serial(this.key(seat.session_id), () => {
+      const received = p2 ? this.callContext(seat.session_id) : undefined;
       this.ensureJoined(seat);
-      return this.logged(seat, at, name, logged, () => this.dispatch(name, seat, args));
+      return this.logged(seat, at, name, logged, () => this.dispatch(name, seat, args), received);
     });
   }
 
@@ -1767,11 +1792,13 @@ export class TeamEngine {
     name: string,
     args: unknown,
     fn: () => unknown,
+    /** The context it was received in, when taken before anything of it ran (call). */
+    receivedAt?: { phase: TeamPhase; turn: number | null },
   ): Promise<unknown> {
     const id = seat.session_id;
     // From protocol 2 a call records the context it was received and returned in, and carries its id.
     const p2 = (this.config(id).protocol ?? 1) === 2;
-    const received = p2 ? this.callContext(id) : undefined;
+    const received = p2 ? (receivedAt ?? this.callContext(id)) : undefined;
     // The id is fixed by the place the call is logged at, taken in the same synchronous step as the append.
     const ids = (): Record<string, unknown> => {
       if (!p2) return {};
@@ -3292,15 +3319,17 @@ export class TeamEngine {
         'conflict',
         'answer_inquiry: your answer is already recorded and final.',
       );
-    const a = parseAnswer(
-      args,
-      seat === 'steward' ? { who: 'steward' } : { who: 'seat', seat: seat },
-    );
+    // In protocol 2 the map first: any answer without a complete one, however its map is malformed, gets
+    // the one fixed refusal, which names no teammate and echoes nothing (BUILD Phase 9 item 1).
     requireSuspicionMap(
       this.config(id).protocol ?? 1,
       'answer_inquiry',
       args.suspicion,
       seat === 'steward' ? { all: true } : { seat },
+    );
+    const a = parseAnswer(
+      args,
+      seat === 'steward' ? { who: 'steward' } : { who: 'seat', seat: seat },
     );
     state.answered[seat] = 'answered';
     // The steward's window holds free play locked for one seat timeout after the close; an answer after
