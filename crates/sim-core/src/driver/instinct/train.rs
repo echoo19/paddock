@@ -79,6 +79,13 @@ impl Data {
             .unwrap_or(&[])
     }
 
+    /// Room for exactly `samples` more (the data of a big job is gigabytes, and growing by
+    /// doubling could hold twice that).
+    fn reserve(&mut self, samples: usize) {
+        self.x.reserve_exact(samples * self.stride);
+        self.meta.reserve_exact(samples);
+    }
+
     fn append(&mut self, other: Data) {
         self.x.extend(other.x);
         self.meta.extend(other.meta);
@@ -989,6 +996,7 @@ pub fn train_with(
                 }
             }
         }
+        data.reserve(outcomes.iter().map(|o| o.samples.len()).sum());
         for o in outcomes {
             data.append(o.samples);
         }
