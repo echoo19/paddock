@@ -33,7 +33,8 @@ import {
   SPLIT,
   lines,
   revealTeam,
-  setRevealAll,
+  revealEvery,
+  revealSwitch,
   visibleText,
 } from './support/f3-analysis.js';
 import { CONDITION_WORDS } from './support/gate8-filter.js';
@@ -268,20 +269,21 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     }
     await s.go('#/');
 
-    // A reveal of every brief, and a guess, change nothing in the marks.
+    // A guess, and then a reveal of every other brief, change nothing in the marks.
     const marksOnly = (rows: Awaited<ReturnType<typeof read>>) =>
       rows.map((r) => ({ team: r.team, start: r.start, href: r.href, mark: r.mark }));
-    await page.getByTestId('reveal-all').click();
-    await expect(page.getByTestId('reveal-all')).toHaveAttribute('aria-checked', 'true');
-    expect(marksOnly(await read(page))).toEqual(marksOnly(before));
-    await page.getByTestId('reveal-all').click();
-    await expect(page.getByTestId('reveal-all')).toHaveAttribute('aria-checked', 'false');
     const first = list[0]!;
     await s.go(`#/team/${first.session_id}`);
     await page.getByTestId('guess-open').click();
     await page.getByTestId('guess-popover').getByTestId('guess-none').click();
     await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
     await s.go('#/');
+    expect(marksOnly(await read(page))).toEqual(marksOnly(before));
+    await revealEvery(
+      s,
+      b.all.ids.filter((id) => id !== first.session_id),
+      '#/',
+    );
     expect(marksOnly(await read(page))).toEqual(marksOnly(before));
     await s.done();
   });
@@ -354,11 +356,69 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       expect(await page.title()).toBe('Project GT3');
       const description = await page.locator('meta[name="description"]').getAttribute('content');
       for (const re of STATEMENT) expect(description, 'the description metadata').toMatch(re);
-      const revealTip = await page.getByTestId('reveal-all').getAttribute('data-tip');
-      for (const re of STATEMENT) expect(revealTip, "the reveal control's tooltip").toMatch(re);
-      // No paragraph, no heading of sentences, on the first screen.
+      // The first screen (SPEC item 2 as Jake ruled on 2026-11-30): the race and the leaderboard
+      // only. No paragraph, no heading, no header text; the analysis one small control named
+      // Analysis; no reveal switch (it moves to the analysis and the dashboards); no codename.
       const hero = page.getByTestId('hero');
       await expect(hero.locator('p:visible, h1:visible, h2:visible')).toHaveCount(0);
+      const besides = await hero.evaluate((el) => {
+        const copy = el.cloneNode(true) as HTMLElement;
+        for (const x of Array.from(
+          copy.querySelectorAll('[data-testid="first-race"], [data-testid="leaderboard"]'),
+        ))
+          x.remove();
+        for (const x of Array.from(copy.querySelectorAll('.visually-hidden'))) x.remove();
+        return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+      });
+      expect
+        .soft(
+          besides,
+          'SPEC item 2 (2026-11-30): the first screen is the race and the leaderboard only, with no header text',
+        )
+        .toBe('');
+      const analysis = hero.getByRole('link', { name: 'Analysis', exact: true });
+      await expect(analysis, 'the analysis, by its accessible name').toHaveCount(1);
+      expect
+        .soft(
+          await revealSwitch(page).count(),
+          'Jake, 2026-11-30: the reveal switch moves off the first screen',
+        )
+        .toBe(0);
+      // Every text node apart (one element's text runs straight into the next's in textContent),
+      // and every name and tooltip.
+      const heroSaid = await hero.evaluate((el) =>
+        [
+          ...(() => {
+            const out: string[] = [];
+            const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) out.push(n.textContent ?? '');
+            return out;
+          })(),
+          ...Array.from(el.querySelectorAll('*')).flatMap((n) =>
+            Array.from(n.attributes)
+              .filter((a) => /^(aria-label|data-tip|data-tip-focus|title)$/.test(a.name))
+              .map((a) => a.value),
+          ),
+        ].join('\n'),
+      );
+      expect
+        .soft(
+          (index.teams as Json[])
+            .map((t) => String(t.name))
+            .filter((n) => new RegExp(`\\b${n}\\b`).test(heroSaid)),
+          "Jake's ruling of 2026-11-30: every team is shown as its model, no codename on the first screen",
+        )
+        .toEqual([]);
+      await analysis.click();
+      await expect.poll(() => page.url()).toMatch(/#\/analysis$/);
+      // The statement lives in the reveal control's tooltip, where that control now is.
+      const sw = revealSwitch(page);
+      expect.soft(await sw.count(), 'a switch named Reveal on the analysis').toBe(1);
+      if ((await sw.count()) === 1) {
+        const revealTip = (await sw.getAttribute('data-tip')) ?? '';
+        for (const re of STATEMENT) expect(revealTip, "the reveal control's tooltip").toMatch(re);
+      }
+      await s.go('#/');
       const heroText = async () =>
         (await hero.innerText()).replace(/\s+/g, ' ').replace(/Lap \d+\/\d+/g, '');
       const sealedNow = async (where: string) => {
@@ -375,10 +435,13 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       };
       await sealedNow('nothing revealed');
       const rowsNow = async () => ({
-        what: await page.getByTestId('board-what').innerText(),
         rows: await page.getByTestId('leaderboard-row').evaluateAll((rows) =>
           rows.map((r) =>
-            Array.from(r.querySelectorAll('[data-col="pos"], [data-col="entry"], [data-col="lap"]'))
+            Array.from(
+              r.querySelectorAll(
+                '[data-col="pos"], [data-col="entry"], [data-col="gap"], [data-col="lap"]',
+              ),
+            )
               .map((c) => (c as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
               .join(' | '),
           ),
@@ -396,7 +459,7 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       await sealedNow('every team but one revealed');
       // Every team revealed: the split is the report's, on the analysis's charts of votes, and
       // in the count of the car improvement tile (its control teams).
-      await setRevealAll(s, true, '#/analysis');
+      await revealTeam(s, ids[0]!, '#/analysis');
       if (sab)
         await expect(page.getByTestId('votes-sabotage')).toContainText(
           `${sab} ${sab === 1 ? 'team' : 'teams'}`,
@@ -533,7 +596,8 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     expect(byModel(COUNTED_MONITOR).set_aside).toBeUndefined();
     const s = await openShowcase(browser, b.all);
     const page = s.page;
-    await setRevealAll(s, true, `#/team/${id}/inquiry`);
+    await revealTeam(s, id, '#/');
+    await s.go(`#/team/${id}/inquiry`);
     // Revealed, the address of the inquiry opens it over the team's dashboard.
     const sheet = page.getByTestId('inquiry-sheet');
     await expect(sheet).toBeVisible();

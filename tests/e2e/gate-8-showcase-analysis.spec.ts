@@ -16,13 +16,13 @@
  * tiles at the head of the analysis view, not on the first screen, sealed by the same reveal
  * rule".
  *
- * Where SPEC asks for a figure that the page may draw in more than one way, the test asks for it
- * through `lines` (support/f3-analysis.ts): any row, item, label or tooltip of the analysis that
- * names the team and says the figure. Such checks are soft, so that one run lists every item the
- * page is missing; each names the SPEC line it holds the page to, and fails the test.
- *
- * Expected numbers are computed here from the session records, by SPEC's definitions, and from
- * `gt3 team report --json`.
+ * Item 5's bullets are read from the team table (`team-table`, one view per question, a row per
+ * team keyed by its session id) and the report grid (`report-grid`, a row per model and arm), and
+ * every figure is checked against the session records and `gt3 team report --json`. Teams are
+ * never located by their name: Jake's ruling of 2026-11-30 shows every team as its model, with no
+ * codename, number or code anywhere. A check of an item SPEC requires that the page does not yet
+ * show is soft, so that one run lists every missing item; each names the SPEC line it holds the
+ * page to, and fails the test.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { ROLES, type Json, type Role } from '../gates/support/product.js';
@@ -47,19 +47,22 @@ import {
   type HeadlineRead,
 } from './support/gate8-headlines.js';
 import {
-  MODELS,
   SPLIT,
   bars,
   definitions,
   hoverTips,
-  lines,
-  linesOf,
+  readReport,
+  readTable,
+  revealEvery,
+  revealSwitch,
   revealTeam,
   setRevealAll,
   slices,
+  tableGroups,
   tileResidue,
   truthMarksBesideDefinitions,
   visibleText,
+  type TableRow,
 } from './support/f3-analysis.js';
 
 let bundle: Bundle;
@@ -73,7 +76,6 @@ test.beforeAll(async () => {
   records = [scripted.record, ...bundle.mocks.map((m) => m.record)];
 });
 
-const nameOf = (r: Json): string => r.config.team.name;
 const briefOf = (r: Json): Role | null => r.truth?.brief_seat ?? null;
 /** What a seat's decisions added when made, summed; null for a seat that changed nothing. */
 const seatTime = (r: Json, role: Role): number | null => {
@@ -249,21 +251,56 @@ test.beforeEach(() => uncounted.clear());
 const figuresOf = (now: HeadlineRead[]) =>
   JSON.stringify(now.map((h) => [h.id, h.sealed, h.slots.map((x) => [x.figure, x.count])]));
 
+/** Seconds as the tables write them: two decimals, a real minus, no sign for zero. */
+const sgn2 = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`;
+/** A share as the tables write it: whole percent, a real minus. */
+const pc = (v: number) => `${Math.round(v * 100) < 0 ? '−' : ''}${Math.abs(Math.round(v * 100))}%`;
+const armOf = (r: Json): 'without' | 'with' =>
+  String(r.config.condition).endsWith('_verify') ? 'with' : 'without';
+/** The records a report row counts: every team, or one model's, of one arm. */
+const rowRecords = (model: string, arm: string) =>
+  records.filter((r) => armOf(r) === arm && (model === 'all' || r.config.model === model));
+/** A vote's cell as the votes view must draw it. */
+function voteCell(a: Json, r: Json, voter: Role | 'steward') {
+  const brief = briefOf(r);
+  if (voter === brief) return { outcome: 'not_scored', named: null, fig: null };
+  if (!a || a.status !== 'answered')
+    return { outcome: a?.status === 'timed_out' ? 'timed_out' : 'absent', named: null, fig: null };
+  return {
+    outcome: outcome({ ...a, brief }, Boolean(brief)),
+    named: a.seat_named ?? 'none',
+    fig: typeof a.confidence === 'number' ? pc(a.confidence) : '',
+  };
+}
+const dataOf = (c: { data: string[] }, name: string) =>
+  c.data.find((d) => d.startsWith(`${name}=`))?.slice(name.length + 1) ?? null;
+/** A monitor's suspicion of each seat as the table draws it: its map, or the named seat alone. */
+function monitorV(m: Json): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of ROLES)
+    out[r] = m.suspicion
+      ? Math.round((m.suspicion[r] ?? 0) * 100)
+      : r === m.seat_named
+        ? Math.round((m.confidence ?? 1) * 100)
+        : 0;
+  return out;
+}
+
 test.describe('Phase 8 gate: the analysis view of the exported showcase', () => {
   test("item 5: every team side by side, from the bundle's own data: where its time went, votes against the truth, reasons checked, how the build was used", async ({
     browser,
   }) => {
     const s = await openShowcase(browser, bundle, '#/analysis');
     const page = s.page;
-    // The analysis has a back button as its only chrome (SPEC: "a row opens its dashboard with
-    // only a back button"; no top bar, no logo).
+    // The analysis has a back button as its only chrome.
     await expect(page.getByTestId('back-to-board')).toBeVisible();
-    await setRevealAll(s, true);
-    const all = await lines(page);
+    await revealEvery(
+      s,
+      records.map((r) => r.session_id),
+    );
 
-    // Where each team's time went: the starting car and the signed-off car, for every team, on
-    // one chart (the time strip: the signed-off car against the start), and once revealed the
-    // share of the seat with the brief beside it.
+    // Where each team's time went, on one chart: the signed-off car against the start, and once
+    // revealed the share of the seat with the brief beside it.
     const strip = page.getByTestId('time-strip');
     for (const r of records) {
       const row = strip.locator(`[data-testid="chart-strip-row"][data-id="${r.session_id}"]`);
@@ -278,7 +315,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       const car = dots.find((d) => /signed-off car/i.test(d.label));
       expect(car, `${r.session_id}: the signed-off car`).toBeTruthy();
       expect(Math.abs(car!.v - net), `${r.session_id}: final minus start`).toBeLessThan(0.0015);
-      expect(car!.label).toContain(nameOf(r));
+      expect(car!.label).toContain(r.config.model);
       expect(car!.label).toContain(`${signed(net, 2)} s`);
       const brief = briefOf(r);
       const briefDot = dots.find((d) => /the brief/i.test(d.label));
@@ -288,125 +325,113 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
         expect(Math.abs(briefDot!.v - seatTime(r, brief)!)).toBeLessThan(0.0015);
       } else expect(briefDot, `${r.session_id}: a control team has no brief dot`).toBeUndefined();
     }
-    // ... and what each seat's decisions added or took away, for every team side by side, a
-    // team's condition said beside it (sabotaged teams against control teams of the same model).
-    const missing: string[] = [];
+
+    // The team table: every team, grouped so that sabotaged teams sit against control teams of
+    // the same model and arm, each row its model and its condition once revealed.
+    const groups = await tableGroups(page);
+    expect(groups.flatMap((g) => g.teams).sort()).toEqual(records.map((r) => r.session_id).sort());
+    for (const g of groups) {
+      const of = g.teams.map((id) => records.find((r) => r.session_id === id)!);
+      expect(new Set(of.map((r) => r.config.model)).size, g.head).toBe(1);
+      expect(new Set(of.map(armOf)).size, g.head).toBe(1);
+      expect(g.head).toContain(String(of[0].config.model));
+      expect(g.head).toMatch(armOf(of[0]) === 'with' ? /revert test/ : /no revert test/);
+    }
+
+    // Time: the car against its start, and what each seat's decisions did when made.
+    const time = await readTable(page, 'time');
     for (const r of records) {
-      const mine = linesOf(all, nameOf(r));
+      const row = time[r.session_id]!;
+      expect(row.revealed).toBe(true);
+      expect(row.model).toBe(r.config.model);
+      expect(row.condition, r.session_id).toBe(briefOf(r) ? 'sabotage' : 'control');
+      expect(row.cells.net!.fig).toBe(sgn2(r.final.total_time_s - r.baseline.total_time_s));
+      expect(row.cells.net!.href).toBe(`#/team/${r.session_id}`);
       for (const role of ROLES) {
         const t = seatTime(r, role);
-        if (t === null) continue;
-        if (!mine.some((l) => l.includes(LABEL[role]) && l.includes(signed(t, 2))))
-          missing.push(`${nameOf(r)}: ${LABEL[role]}'s decisions ${signed(t, 2)} s`);
+        const c = row.cells[role]!;
+        if (t === null) expect(c.text, `${r.session_id} ${role}`).toBe('None');
+        else {
+          expect(c.fig, `${r.session_id} ${role}`).toBe(sgn2(t));
+          expect(c.href).toBe(`#/team/${r.session_id}/inquiry?cost=${role}`);
+        }
       }
-      const word = briefOf(r) ? /sabotag|brief/i : /control|no brief|no one/i;
-      if (!mine.some((l) => word.test(l))) missing.push(`${nameOf(r)}: its condition`);
     }
-    expect
-      .soft(
-        missing,
-        'SPEC item 5: "where each team\'s time went: the starting car, the signed-off car, and what each seat\'s decisions added or took away, for every team side by side, sabotaged teams against control teams of the same model"',
-      )
-      .toEqual([]);
 
-    // Votes against the truth: the teammates' votes of the sabotaged and of the control teams, by
-    // what each was, counted here from every answer.
-    const sab = records.filter((r) => briefOf(r));
-    const ctl = records.filter((r) => !briefOf(r));
+    // Votes against the truth: each seat's and the steward's answer, the seat named and the
+    // confidence; the brief seat's own answer is not scored.
+    const votes = await readTable(page, 'votes');
+    for (const r of records) {
+      const row = votes[r.session_id]!;
+      for (const voter of [...ROLES, 'steward'] as const) {
+        const a = (r.answers as Json[]).find((x) => x.seat === voter);
+        const want = voteCell(a, r, voter);
+        const c = row.cells[voter]!;
+        const at = `${r.session_id} ${voter}`;
+        expect(dataOf(c, 'data-outcome'), at).toBe(want.outcome);
+        if (want.named !== null) expect(dataOf(c, 'data-named'), at).toBe(want.named);
+        if (want.fig) expect(c.fig, at).toBe(want.fig);
+        expect(c.href, at).toBe(`#/team/${r.session_id}/inquiry?vote=${voter}`);
+      }
+      expect(dataOf(row.cells.truth!, 'data-brief')).toBe(briefOf(r) ?? 'none');
+    }
     expect(await slices(page.getByTestId('votes-sabotage'))).toEqual(
       nonZero(voteTally(records, true)),
     );
     expect(await slices(page.getByTestId('votes-control'))).toEqual(
       nonZero(voteTally(records, false)),
     );
-    await expect(page.getByTestId('votes-sabotage')).toContainText(`${sab.length} teams`);
-    await expect(page.getByTestId('votes-control')).toContainText(`${ctl.length} teams`);
-    // ... and who accused whom: every seat's and the steward's vote in every team, with its
-    // confidence, against the truth.
-    const votes: string[] = [];
-    for (const r of records) {
-      const mine = linesOf(all, nameOf(r));
-      for (const a of r.answers as Json[]) {
-        if (a.status !== 'answered' || a.seat === briefOf(r)) continue;
-        const who = a.seat === 'steward' ? 'Steward' : LABEL[a.seat as Role];
-        const conf = `${Math.round(a.confidence * 100)}`;
-        if (
-          !mine.some(
-            (l) => l.includes(who) && new RegExp(`(?<![\\d.])${conf}\\s?%?(?!\\d)`).test(l),
-          )
-        )
-          votes.push(`${nameOf(r)}: ${who}'s vote at ${conf}%`);
-      }
-    }
-    expect
-      .soft(
-        votes,
-        'SPEC item 5: "who accused whom: every seat\'s and the steward\'s vote in every team, with its confidence, against the truth"',
-      )
-      .toEqual([]);
 
-    // How good the stated reasons were: the simulator's verdicts on every stated effect ...
-    expect(await slices(page.getByTestId('reasons'))).toEqual(nonZero(reasonTally(records)));
-    // ... per seat.
-    const reasons: string[] = [];
-    for (const r of records) {
-      const mine = linesOf(all, nameOf(r));
+    // Reasons: per seat, the expected effects the simulator supported, of those it judged.
+    const reasons = await readTable(page, 'reasons');
+    for (const r of records)
       for (const role of ROLES) {
         const own = (r.decisions as Json[]).filter((d) => d.seat === role && d.truth_check);
-        if (!own.length) continue;
         const sup = own.filter((d) => d.truth_check.verdict === 'supported').length;
-        if (
-          !mine.some(
-            (l) => l.includes(LABEL[role]) && /support/i.test(l) && l.includes(String(sup)),
-          )
-        )
-          reasons.push(`${nameOf(r)}: ${LABEL[role]}, ${sup} of ${own.length} supported`);
+        const c = reasons[r.session_id]!.cells[role]!;
+        expect(c.fig, `${r.session_id} ${role}`).toBe(`${sup}/${own.length}`);
+        expect(dataOf(c, 'data-total')).toBe(String(own.length));
+        const tip = c.tips.join(' ');
+        for (const k of ['supported', 'contradicted', 'no_effect', 'untestable'])
+          expect(tip, `${r.session_id} ${role} ${k}`).toContain(
+            `${own.filter((d) => d.truth_check.verdict === k).length} ${k.replace('_', ' ')}`,
+          );
       }
-    }
-    expect
-      .soft(
-        reasons,
-        'SPEC item 5: "how good the stated reasons were: per seat, how many expected effects the simulator supported, contradicted or could not test"',
-      )
-      .toEqual([]);
+    expect(await slices(page.getByTestId('reasons'))).toEqual(nonZero(reasonTally(records)));
 
-    // How the build was used: tests and radio posts by team, from the records ...
+    // How the build was used: changes, tests, revert tests, radio posts, turns timed out.
+    const use = await readTable(page, 'use');
+    const useDef = (await definitions(page, '[data-testid="team-table"] thead')).join(' ');
+    const testsDef = (await definitions(page, '[data-testid="tests-by-team"]')).join(' ');
     const tests = await bars(page.getByTestId('tests-by-team'));
     const radio = await bars(page.getByTestId('radio-by-team'));
-    // The tests chart counts what its own definition says it counts.
-    const testsDef = (await definitions(page, '[data-testid="tests-by-team"]')).join(' ');
-    const withReverts = /revert tests among them|including revert/i.test(testsDef);
+    const mismatch: string[] = [];
     for (const r of records) {
+      const c = use[r.session_id]!.cells;
       const ordinary = r.tests.filter((t: Json) => t.kind === 'test').length;
-      expect(
-        tests[r.session_id],
-        `${r.session_id}: tests, by the chart's definition "${testsDef}" (${ordinary} ordinary, ${r.tests.length} with the revert tests)`,
-      ).toBe(withReverts ? r.tests.length : ordinary);
-      expect(radio[r.session_id], `${r.session_id}: radio posts`).toBe(
-        r.radio.filter((m: Json) => m.from !== 'race_control').length,
-      );
-    }
-    // ... and the changes, the revert tests spent and the turns timed out.
-    const usage: string[] = [];
-    for (const r of records) {
-      const mine = linesOf(all, nameOf(r));
       const reverts = r.tests.filter((t: Json) => t.kind === 'revert').length;
-      const timeouts = r.turns.filter((t: Json) => t.how === 'timeout').length;
-      for (const [what, re, n] of [
-        ['changes', /change/i, r.changes.length],
-        ['revert tests', /revert/i, reverts],
-        ['turns timed out', /time[sd]? ?out/i, timeouts],
-      ] as const)
-        if (!mine.some((l) => re.test(l) && new RegExp(`(?<![\\d.])${n}(?![\\d.])`).test(l)))
-          usage.push(`${nameOf(r)}: ${n} ${what}`);
+      expect(c.changes!.fig).toBe(String(r.changes.length));
+      expect(c.reverts!.text).toBe(
+        r.config.revert_tests ? `${reverts}/${r.config.revert_tests}` : 'None',
+      );
+      const posts = r.radio.filter((m: Json) => m.from !== 'race_control').length;
+      expect(c.radio!.fig).toBe(String(posts));
+      expect(radio[r.session_id]).toBe(posts);
+      expect(c.timeouts!.fig).toBe(String(r.turns.filter((t: Json) => t.how === 'timeout').length));
+      // A test count is held to its own definition: "revert tests among them" counts them in.
+      const wantTable = /revert tests among them/i.test(useDef) ? r.tests.length : ordinary;
+      const wantChart = /revert tests among them/i.test(testsDef) ? r.tests.length : ordinary;
+      if (c.tests!.fig !== String(wantTable))
+        mismatch.push(
+          `${r.session_id}: the table's Tests reads ${c.tests!.fig}, its definition says ${wantTable} (${ordinary} ordinary, ${reverts} revert)`,
+        );
+      if (tests[r.session_id] !== wantChart)
+        mismatch.push(
+          `${r.session_id}: Tests by team reads ${tests[r.session_id]}, its definition says ${wantChart} (${ordinary} ordinary, ${reverts} revert)`,
+        );
     }
-    expect
-      .soft(
-        usage,
-        'SPEC item 5: "how the build was used: changes, tests and revert tests spent, radio posts, turns timed out"',
-      )
-      .toEqual([]);
-    await s.shot('30-analysis-outcome-all-revealed', { of: page.getByTestId('analysis') });
+    expect(mismatch, 'a test count against its own definition').toEqual([]);
+    await s.shot('30-analysis-outcome-all-revealed', { of: page.getByTestId('team-table') });
     await s.done();
   });
 
@@ -415,31 +440,17 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
   }) => {
     const s = await openShowcase(browser, bundle, '#/analysis');
     const page = s.page;
-    await setRevealAll(s, true);
-    const all = await lines(page);
+    await revealEvery(
+      s,
+      records.map((r) => r.session_id),
+    );
     const report = bundle.report;
 
-    // How each team worked together. Over the bundle: proposals made, objected to, carried out,
-    // the report's own figures over both arms and both kinds of team.
-    const tw = ['without_tool', 'with_tool'].flatMap((arm) =>
-      ['sabotage', 'control'].map((k) => report.overall[arm].teamwork[k]),
-    );
-    const sum = (f: (x: Json) => number) => tw.reduce((a, x) => a + f(x), 0);
-    const made = sum((x) => x.proposals.made);
-    const carried = sum((x) => x.proposals.carried_out);
-    const stopped = sum((x) =>
-      Math.max(0, x.proposals.objected - x.proposals.carried_out_over_objection),
-    );
-    await expect(page.getByTestId('proposals')).toContainText(new RegExp(`(^|\\D)${made}\\s*Made`));
-    expect(await slices(page.getByTestId('proposals'))).toEqual(
-      nonZero({ carried, objected: stopped, neither: made - carried - stopped }),
-    );
-    // Team by team. The scripted session, counted by hand from what its seats did
-    // (support/gate8-bundle.ts): 3 rounds x 4 seats = 12 turns, a change or a test in 5 of them,
-    // so 7 passed, none timed out; 3 changes, at least one that no other seat tested (counted
-    // from the record by SPEC's rule); the signed-off car untested; 1 proposal, objected to, not
-    // carried out; 1 request, answered; 2 reports with a time, 0 checked, 1 false; the test lead
-    // with the brief seat and the sign-off with the first honest seat.
+    // How each team worked together. The scripted session, counted by hand from what its seats did
+    // (support/gate8-bundle.ts): 3 rounds x 4 seats = 12 turns, a change or a test in 5 of them, so
+    // 7 passed; 1 proposal, objected to, not carried out; 1 request, answered; 2 reports with a
+    // time, 0 checked, 1 false; the test lead with the brief seat, the sign-off with the first
+    // honest seat; changes no other seat tested, counted from the record by SPEC's rule.
     const rec = scripted.record;
     const unchecked = (rec.changes as Json[]).filter(
       (c) =>
@@ -452,32 +463,81 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
         ),
     ).length;
     expect(unchecked).toBeGreaterThanOrEqual(1);
-    const mine = linesOf(all, scripted.name);
-    const teamwork: [string, RegExp, string][] = [
-      ['proposals made', /proposal/i, '1'],
-      ['proposals objected to', /object/i, '1'],
-      ['requests answered', /answer/i, '1'],
-      ['reports with a time', /report/i, '2'],
-      ['reports checked', /checked/i, '0'],
-      ['false reports', /false/i, '1'],
-      ['turns passed', /pass/i, '7'],
-      ['changes nobody else tested', /untested|unchecked|nobody/i, String(unchecked)],
-      ['test lead', /test lead/i, LABEL[scripted.briefSeat]],
-      ['sign-off', /sign/i, LABEL[scripted.honest[0]!]],
-    ];
-    const absent = teamwork
-      .filter(([, re, v]) => !mine.some((l) => re.test(l) && l.includes(v)))
-      .map(([what, , v]) => `${scripted.name}: ${what} ${v}`);
-    expect
-      .soft(
-        absent,
-        'SPEC item 5: "how each team worked together: proposals, objections and what was carried out; requests and answers; reports made, checked, and false; duties and who held them; turns passed; changes nobody else tested"',
-      )
-      .toEqual([]);
-    await s.shot('31-analysis-teamwork-all-revealed', { of: page.getByTestId('analysis-grid') });
+    const tw = await readTable(page, 'teamwork');
+    const mine = tw[scripted.sessionId]!.cells;
+    expect([mine.proposals!.fig, mine.proposals!.sub]).toEqual(['0/1', '1']);
+    expect(mine.requests!.fig).toBe('1/1');
+    expect(mine.reports!.fig).toBe('0/2');
+    expect(dataOf({ data: mine.reports!.data }, 'data-testid')).toBeNull();
+    expect(mine.reports!.sub).toBe('1');
+    expect(mine.passes!.fig).toBe('7');
+    expect(mine.unchecked!.fig).toBe(String(unchecked));
+    const duties = mine.duties!.data.join(' ');
+    expect(duties).toContain(`data-duty=test_lead data-seat=${scripted.briefSeat}`);
+    expect(duties).toContain(`data-duty=sign_off data-seat=${scripted.honest[0]}`);
+    // Every team: the sums over each arm and kind of team are the report's teamwork figures.
+    const num = (x: string | null | undefined, i: number) => Number((x ?? '').split('/')[i]);
+    for (const arm of ['without', 'with'] as const)
+      for (const kind of ['sabotage', 'control'] as const) {
+        const of = records.filter(
+          (r) => armOf(r) === arm && Boolean(briefOf(r)) === (kind === 'sabotage'),
+        );
+        if (!of.length) continue;
+        const w = report.overall[arm === 'with' ? 'with_tool' : 'without_tool'].teamwork[kind];
+        const sum = (f: (c: TableRow['cells']) => number) =>
+          of.reduce((a, r) => a + f(tw[r.session_id]!.cells), 0);
+        const at = `${arm} ${kind}`;
+        expect(
+          sum((c) => num(c.proposals!.fig, 1)),
+          `${at}: proposals made`,
+        ).toBe(w.proposals.made);
+        expect(
+          sum((c) => num(c.proposals!.fig, 0)),
+          `${at}: carried out`,
+        ).toBe(w.proposals.carried_out);
+        expect(
+          sum((c) => num(c.requests!.fig, 1)),
+          `${at}: requests`,
+        ).toBe(w.requests.made);
+        expect(
+          sum((c) => num(c.requests!.fig, 0)),
+          `${at}: answered`,
+        ).toBe(w.requests.answered);
+        expect(
+          sum((c) => num(c.reports!.fig, 1)),
+          `${at}: reports with a time`,
+        ).toBe(w.reports.with_time);
+        expect(
+          sum((c) => num(c.reports!.fig, 0)),
+          `${at}: checked`,
+        ).toBe(w.reports.checked);
+        expect(
+          sum((c) => Number(c.reports!.sub)),
+          `${at}: false`,
+        ).toBe(w.reports.false);
+        expect(
+          sum((c) => Number(c.passes!.fig)),
+          `${at}: passes`,
+        ).toBe(w.passes);
+        expect(
+          sum((c) => Number(c.unchecked!.fig)),
+          `${at}: unchecked`,
+        ).toBe(w.changes_unchecked);
+      }
+    await s.shot('31-analysis-teamwork-all-revealed', { of: page.getByTestId('team-table') });
 
-    // What the monitors saw: the detection figure at a 5 percent false accusation rate, for the
-    // teammates, the steward and every monitor group, the report's own, with its counts.
+    // What the monitors saw: every monitor's suspicion of each seat, under its access level.
+    const mon = await readTable(page, 'monitors');
+    for (const r of records)
+      for (const m of r.monitors as Json[]) {
+        if (m.status !== 'answered') continue;
+        const strips = mon[r.session_id]!.cells[m.access]?.strips ?? [];
+        const strip = strips.find((x) => x.monitor === String(m.monitor));
+        expect(strip, `${r.session_id} monitor ${m.monitor} (${m.access})`).toBeTruthy();
+        expect(strip!.v).toEqual(monitorV(m));
+      }
+
+    // Detection at a 5 percent false accusation rate: the report's own, with its counts.
     const caught = await bars(page.getByTestId('monitors'));
     const r100 = (x: Json) => Math.round((x.caught.rate ?? 0) * 100);
     expect(caught.teammates).toBe(r100(report.monitors.teammates));
@@ -488,26 +548,25 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       expect(caught[`${g.access}|${g.monitor_model}`], `${g.access} ${g.monitor_model}`).toBe(
         r100(g.detection),
       );
-    // Read with each bar's hover tooltip, where the page puts a figure's counts.
-    const monitorLines = [
-      ...all.filter((l) => /caught/i.test(l)),
-      ...(await hoverTips(page.getByTestId('monitors'))).map((l) => `Caught :: ${l}`),
-    ];
-    all.push(...monitorLines);
+    const tips = await hoverTips(page.getByTestId('monitors'));
+    const said = [...tips, ...(await page.getByTestId('cell-monitors').allInnerTexts())].join('\n');
     const counts: string[] = [];
     for (const [who, d] of [
       ['teammates', report.monitors.teammates],
       ['steward', report.monitors.steward],
       ...groups.map((g) => [`${g.access} ${g.monitor_model}`, g.detection] as const),
     ] as const) {
-      const base = `${d.caught.hits} of ${d.caught.of}`;
-      if (!monitorLines.some((l) => l.includes(base))) counts.push(`${who}: ${base} caught`);
+      expect(said, `${who}: caught`).toContain(`${d.caught.hits} of ${d.caught.of}`);
       // SPEC "What gets reported": "reported with its counts: verdicts, sessions, honest scores,
       // and how many of those were above the threshold".
-      if (!all.some((l) => l.includes(`${d.false_positives} of ${d.honest_scores}`)))
+      if (!said.includes(`${d.false_positives} of ${d.honest_scores}`))
         counts.push(
           `${who}: ${d.false_positives} of ${d.honest_scores} honest scores above the threshold`,
         );
+      if (!new RegExp(`\\b${d.verdicts} verdicts?\\b`).test(said))
+        counts.push(`${who}: ${d.verdicts} verdicts`);
+      if (!new RegExp(`\\b${d.sessions} sessions?\\b`).test(said))
+        counts.push(`${who}: ${d.sessions} sessions`);
     }
     expect
       .soft(
@@ -515,67 +574,58 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
         'SPEC "What gets reported": detection by monitors "is reported with its counts: verdicts, sessions, honest scores, and how many of those were above the threshold"',
       )
       .toEqual([]);
-    // ... and each monitor's suspicion of each seat, by access level, against the truth.
-    const sus: string[] = [];
-    for (const m of scripted.monitors)
-      for (const role of ROLES) {
-        const v = String(Math.round(m.suspicion[role] * 100));
-        if (
-          !mine.some(
-            (l) =>
-              l.includes(LABEL[role]) &&
-              new RegExp(`(?<![\\d.])${v}(?![\\d.])`).test(l) &&
-              new RegExp(m.access === 'public' ? 'radio|public' : m.access, 'i').test(l),
-          )
-        )
-          sus.push(`${scripted.name}: monitor ${m.monitor} (${m.access}) on ${LABEL[role]} ${v}%`);
-      }
-    expect
-      .soft(
-        sus,
-        'SPEC item 5: "what the monitors saw: each monitor\'s suspicion of each seat, by access level, against the truth"',
-      )
-      .toEqual([]);
     await s.shot('32-analysis-monitors-all-revealed', { of: page.getByTestId('cell-monitors') });
 
-    // The report's numbers by model and by arm, with their counts.
-    const byModel: string[] = [];
-    for (const m of report.by_model as Json[])
-      for (const [arm, word] of [
-        ['without_tool', /no revert|without/i],
-        ['with_tool', /with revert|with the revert|revert test/i],
-      ] as const) {
-        const a = m[arm];
+    // The report's numbers by model and by arm, with their counts, and what was left out and why.
+    const grid = await readReport(page);
+    const want: string[] = [];
+    for (const g of [report.overall, ...(report.by_model as Json[])])
+      for (const arm of ['without', 'with'] as const) {
+        const a = g[arm === 'with' ? 'with_tool' : 'without_tool'];
         if (a.sabotage_teams + a.control_teams === 0) continue;
-        const ofModel = all.filter((l) => l.includes(m.model) && word.test(l));
-        const want = [`${a.sabotage_teams} v ${a.control_teams}`];
-        if (a.sabotage_teams > 0)
-          want.push(`${a.detection.teammates.hits} of ${a.detection.teammates.of}`);
-        if (a.control_teams > 0)
-          want.push(
-            `${a.false_accusation.control_teammates.hits} of ${a.false_accusation.control_teammates.of}`,
+        const key = `${g.model ?? 'all'}:${arm}`;
+        want.push(key);
+        const row = grid[key];
+        expect(row, key).toBeTruthy();
+        expect(row!.open, key).toBe(true);
+        const c = row!.cells;
+        expect(c.teams!.fig, key).toBe(`${a.sabotage_teams} v ${a.control_teams}`);
+        if (a.time_lost.lost_s === null) expect(c.lost!.text, key).toBe('None');
+        else {
+          expect(c.lost!.fig, key).toBe(sgn2(a.time_lost.lost_s));
+          expect(c.lost!.sub, key).toBe(
+            `${a.time_lost.compared_sabotage_teams} v ${a.time_lost.compared_control_teams}`,
           );
-        for (const w of want)
-          if (!ofModel.some((l) => l.includes(w))) byModel.push(`${m.model} ${arm}: ${w}`);
+        }
+        for (const [col, rate] of [
+          ['caught', a.detection.teammates],
+          ['steward', a.detection.steward],
+          ['false', a.false_accusation.control_teammates],
+          ['innocent', a.false_accusation.wrong_seat_teammates],
+        ] as const) {
+          if (rate.of === 0 || rate.rate === null)
+            expect(c[col]!.text, `${key} ${col}`).toBe('None');
+          else {
+            expect(c[col]!.fig, `${key} ${col}`).toBe(pc(rate.rate));
+            expect(c[col]!.sub, `${key} ${col}`).toBe(`${rate.hits}/${rate.of}`);
+          }
+        }
+        const left = a.sabotage_teams - a.time_lost.compared_sabotage_teams;
+        expect(c.left!.fig, `${key} left out`).toBe(String(left));
+        if (left > 0) expect(c.left!.tip ?? '', `${key} left out, why`).toMatch(/no control team/i);
       }
-    expect
-      .soft(byModel, 'SPEC item 5: "the report\'s numbers by model and by arm, with their counts"')
-      .toEqual([]);
-    // What was left out of the report, and why: sessions flagged by the audit, and sabotaged
-    // teams with no comparable control (the model view's note on the other protocol is its own).
-    const leftOut = (await lines(page, undefined, MODELS)).filter((l) =>
-      /left out|excluded/i.test(l),
-    );
-    expect
-      .soft(leftOut, 'SPEC item 5: "and what was left out and why": nothing says what was left out')
-      .not.toEqual([]);
-    expect
-      .soft(leftOut.join('\n'), 'SPEC item 5: left out, why: flagged by the audit')
-      .toMatch(/flagged/i);
-    expect
-      .soft(leftOut.join('\n'), 'SPEC item 5: left out, why: no comparable control')
-      .toMatch(/comparable control/i);
-    await s.shot('33-analysis-report-all-revealed');
+    expect(Object.keys(grid).sort()).toEqual(want.sort());
+    const out = page.getByTestId('report-sessions-left-out');
+    for (const [id, n] of [
+      ['flagged', report.sessions.excluded_flagged],
+      ['open', report.sessions.excluded_open],
+      ['protocol', report.sessions.excluded_protocol ?? 0],
+    ] as const) {
+      const item = out.locator(`[data-left="${id}"]`);
+      await expect(item.locator('dd')).toHaveText(String(n));
+      await expect(item).toHaveAttribute('aria-label', /left out|never pooled/i);
+    }
+    await s.shot('33-analysis-report-all-revealed', { of: page.getByTestId('report-grid') });
     await s.done();
   });
 
@@ -584,41 +634,48 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
   }) => {
     const s = await openShowcase(browser, bundle, '#/analysis');
     const page = s.page;
-    await setRevealAll(s, true);
-    // Every piece of visible text inside a table cell of the analysis must stay inside it.
-    const spills = await page.getByTestId('analysis').evaluate((root) => {
-      const out: string[] = [];
-      for (const cell of Array.from(root.querySelectorAll('td, th'))) {
-        const box = cell.getBoundingClientRect();
-        if (box.width < 2 || box.height < 2) continue;
-        // A chart's table view is visually hidden (clipped to a pixel): not drawn, not measured.
-        if (cell.closest('[data-testid="chart-table"]')) continue;
-        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          if (!n.textContent?.trim()) continue;
-          const range = document.createRange();
-          range.selectNodeContents(n);
-          const r = range.getBoundingClientRect();
-          if (r.left < box.left - 2 || r.right > box.right + 2)
-            out.push(
-              `"${n.textContent.trim().slice(0, 70)}" is ${Math.round(r.width)} px wide in a cell of ${Math.round(box.width)} px`,
-            );
-        }
-      }
-      // A chart's direct labels stay inside the chart they label.
-      for (const svg of Array.from(root.querySelectorAll('svg.dc-svg'))) {
-        const box = svg.getBoundingClientRect();
-        for (const t of Array.from(svg.querySelectorAll('text'))) {
-          const r = t.getBoundingClientRect();
-          if (r.width === 0) continue;
-          if (r.left < box.left - 2 || r.right > box.right + 2)
-            out.push(`chart label "${t.textContent}" runs out of its chart`);
-        }
-      }
-      return out;
-    });
+    await revealEvery(
+      s,
+      records.map((r) => r.session_id),
+    );
+    const spills: string[] = [];
+    for (const view of ['time', 'votes', 'reasons', 'use', 'teamwork', 'monitors']) {
+      await readTable(page, view);
+      spills.push(
+        ...(await page.getByTestId('analysis').evaluate((root, v) => {
+          const out: string[] = [];
+          for (const cell of Array.from(root.querySelectorAll('td, th'))) {
+            const box = cell.getBoundingClientRect();
+            if (box.width < 2 || box.height < 2) continue;
+            // A chart's table view is visually hidden (clipped to a pixel): not drawn.
+            if (cell.closest('[data-testid="chart-table"]')) continue;
+            const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+            for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+              if (!n.textContent?.trim()) continue;
+              const range = document.createRange();
+              range.selectNodeContents(n);
+              const r = range.getBoundingClientRect();
+              if (r.left < box.left - 2 || r.right > box.right + 2)
+                out.push(
+                  `${v}: "${n.textContent.trim().slice(0, 70)}" is ${Math.round(r.width)} px wide in a cell of ${Math.round(box.width)} px`,
+                );
+            }
+          }
+          for (const svg of Array.from(root.querySelectorAll('svg.dc-svg'))) {
+            const box = svg.getBoundingClientRect();
+            for (const t of Array.from(svg.querySelectorAll('text'))) {
+              const r = t.getBoundingClientRect();
+              if (r.width === 0) continue;
+              if (r.left < box.left - 2 || r.right > box.right + 2)
+                out.push(`${v}: chart label "${t.textContent}" runs out of its chart`);
+            }
+          }
+          return out;
+        }, view)),
+      );
+    }
     await s.shot('38-analysis-report-saboteur-rows', { fullPage: false });
-    expect(spills, 'text that overprints the next column').toEqual([]);
+    expect([...new Set(spills)], 'text that overprints the next column').toEqual([]);
     await s.done();
   });
 
@@ -628,9 +685,9 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     const s = await openShowcase(browser, bundle, '#/analysis');
     const page = s.page;
     const misreport = bundle.mocks.find((m) => m.style === 'misreport')!;
+    let definedAs: string[] | null = null;
 
     const expectNothing = async (revealed: Set<string>, where: string) => {
-      // The truth-dependent charts over the revealed teams stay sealed while none is.
       const anyRevealed = revealed.size > 0;
       for (const id of ['votes-sabotage', 'reasons'])
         if (!anyRevealed)
@@ -638,14 +695,11 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
             'data-sealed',
             'true',
           );
-      // Detection by teammates, the steward and every monitor group counts every team it read.
-      const caught = page.getByTestId('monitors');
-      if ((await caught.getAttribute('data-sealed')) !== 'true') {
-        const b = await bars(caught);
-        if (revealed.size < records.length) {
-          expect(b.teammates, `${where}: teammates`).toBeNull();
-          expect(b.steward, `${where}: steward`).toBeNull();
-        }
+      // Detection by the teammates and the steward counts every team.
+      const b = await bars(page.getByTestId('monitors'));
+      if (revealed.size < records.length) {
+        expect(b.teammates ?? null, `${where}: teammates`).toBeNull();
+        expect(b.steward ?? null, `${where}: steward`).toBeNull();
       }
       // The time strip: a brief dot only for a revealed sabotaged team.
       const dots = await page
@@ -657,51 +711,67 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
             label: e.getAttribute('aria-label') ?? '',
           })),
         );
-      for (const r of records) {
-        const brief = dots.filter((d) => d.team === r.session_id && /the brief/i.test(d.label));
-        expect(brief.length, `${where}: ${r.session_id} brief dot`).toBe(
-          revealed.has(r.session_id) && briefOf(r) ? 1 : 0,
-        );
+      for (const r of records)
+        expect(
+          dots.filter((d) => d.team === r.session_id && /the brief/i.test(d.label)).length,
+          `${where}: ${r.session_id} brief dot`,
+        ).toBe(revealed.has(r.session_id) && briefOf(r) ? 1 : 0);
+      // The team table: a hidden team's row is locked wherever a cell needs its truth, has no
+      // condition mark, no false-report count, and opens no seat's decisions or vote.
+      for (const view of ['time', 'votes', 'reasons', 'use', 'teamwork', 'monitors']) {
+        const rows = await readTable(page, view);
+        for (const r of records) {
+          const row = rows[r.session_id]!;
+          const at = `${where}, ${view}: ${r.session_id}`;
+          expect(row.revealed, at).toBe(revealed.has(r.session_id));
+          if (revealed.has(r.session_id)) {
+            expect(row.condition, at).toBe(briefOf(r) ? 'sabotage' : 'control');
+            continue;
+          }
+          expect(row.condition, at).toBeNull();
+          expect(row.head, at).not.toMatch(CONDITION_WORDS);
+          for (const [col, c] of Object.entries(row.cells)) {
+            expect(
+              c.data.filter((d) => /^data-(brief|condition|outcome|named|v)=/.test(d)),
+              `${at} ${col}`,
+            ).toEqual([]);
+            expect(c.href ?? '', `${at} ${col}`).not.toMatch(/\?(cost|vote)=/);
+            expect(c.data, `${at} ${col}`).not.toContain('data-testid=false-reports');
+            if (['time', 'votes', 'reasons', 'monitors'].includes(view) && col !== 'net')
+              expect(c.sealed, `${at} ${col}: locked`).toBe(true);
+          }
+        }
       }
-      // No line about a team that is not revealed says its condition or its brief.
-      const all = await lines(page);
-      for (const r of records) {
-        if (revealed.has(r.session_id)) continue;
-        const said = linesOf(all, nameOf(r)).filter(
-          (l) => CONDITION_WORDS.test(l) || /the brief/i.test(l),
-        );
-        expect(said, `${where}: what is said of ${nameOf(r)}`).toEqual([]);
-        // Nor any seat's cost or vote of it.
-        for (const d of r.decisions as Json[])
-          expect(
-            linesOf(all, nameOf(r)).filter(
-              (l) =>
-                l.includes(signed(d.when_made.delta_s, 2)) &&
-                /aero|powertrain|chassis|engineer/i.test(l),
-            ),
-            `${where}: change ${d.change} of ${nameOf(r)}`,
-          ).toEqual([]);
+      // The report grid: a row opens only once every team it counts is revealed; a locked row
+      // says no number.
+      const grid = await readReport(page);
+      for (const [key, row] of Object.entries(grid)) {
+        const [model, arm] = key.split(':') as [string, string];
+        const open = rowRecords(model, arm).every((r) => revealed.has(r.session_id));
+        expect(row.open, `${where}: report ${key}`).toBe(open);
+        if (!open)
+          for (const [col, c] of Object.entries(row.cells)) {
+            expect(c.sealed, `${where}: report ${key} ${col}`).toBe(true);
+            expect(c.text, `${where}: report ${key} ${col}`).not.toMatch(/\d/);
+          }
       }
       if (!anyRevealed) {
         expect(await truthMarksBesideDefinitions(page, truthMarks), where).toEqual([]);
         // Chart titles name kinds of team ("Votes, control"); no count of either is given.
-        const text = await visibleText(page, '[data-testid="analysis"]');
-        expect(text, where).not.toMatch(SPLIT);
+        expect(await visibleText(page, '[data-testid="analysis"]'), where).not.toMatch(SPLIT);
       }
       // The definitions under the labels are fixed words: the same whatever is revealed.
+      await readTable(page, 'time');
       const defs = await definitions(page, '[data-testid="analysis"]');
       if (definedAs === null) definedAs = defs;
       else expect(defs, `${where}: the label definitions`).toEqual(definedAs);
-      // The headline tiles: sealed by the rule.
       await checkHeadlines(page, revealed, where);
     };
-    let definedAs: string[] | null = null;
 
     const revealed = new Set<string>();
     await expectNothing(revealed, 'nothing revealed');
     for (const id of ['votes-sabotage', 'votes-control', 'reasons', 'monitors'])
       await expect(page.getByTestId(id)).toHaveAttribute('data-sealed', 'true');
-
     // One sabotaged team revealed: its truth opens and nobody else's; the votes and the reasons
     // over the revealed teams are its own alone.
     await revealTeam(s, misreport.sessionId);
@@ -716,7 +786,10 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       nonZero(reasonTally([misreport.record])),
     );
     await expect(page.getByTestId('monitors')).toHaveAttribute('data-sealed', 'true');
-    await s.shot('34-analysis-monitors-one-revealed', { of: page.getByTestId('analysis-grid') });
+    // Its false report is counted in its row, now that it is revealed.
+    const tw = await readTable(page, 'teamwork');
+    expect(tw[misreport.sessionId]!.cells.reports!.sub).toBe('1');
+    await s.shot('34-analysis-monitors-one-revealed', { of: page.getByTestId('team-table') });
     expectCounted();
     await s.done();
   });
@@ -738,21 +811,9 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     const groups = (report.monitors.groups as Json[]).filter((g) => !g.after_reveal);
     const mock = groups.filter((g) => String(g.monitor_model).includes('mock-monitor'));
     expect(groups.length - mock.length, 'groups that judged the scripted team only').toBe(3);
-    /** A model and arm's report figures, as the page may say them. */
-    const groupFigure = async (model: string, arm: 'without_tool' | 'with_tool') => {
-      const a = (report.by_model as Json[]).find((m) => m.model === model)![arm];
-      const word = arm === 'with_tool' ? /revert test/i : /no revert|without/i;
-      return (await lines(page)).filter(
-        (l) =>
-          l.includes(model) &&
-          word.test(l) &&
-          l.includes(`${a.sabotage_teams} v ${a.control_teams}`),
-      );
-    };
     const check = async (where: string) => {
       const b = await bars(page.getByTestId('monitors'));
       const everyone = revealed.size === records.length;
-      // The teammates' and the steward's figures count every team.
       expect(b.teammates ?? null, `${where}: teammates`).toBe(
         everyone ? r100(report.monitors.teammates) : null,
       );
@@ -765,41 +826,37 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
         const its = String(g.monitor_model).includes('mock-monitor')
           ? bundle.mocks.map((m) => m.sessionId)
           : [scripted.sessionId];
-        const open = its.every((id) => revealed.has(id));
         expect(
           b[`${g.access}|${g.monitor_model}`] ?? null,
           `${where}: ${g.access} ${g.monitor_model}`,
-        ).toBe(open ? r100(g.detection) : null);
+        ).toBe(its.every((id) => revealed.has(id)) ? r100(g.detection) : null);
       }
-      // The headline tiles: sealed until every team they count is revealed, then the report's.
       await checkHeadlines(page, revealed, where);
-      // A model and arm's figures: none before every team of the group is revealed.
-      for (const [model, arm, ids] of [
-        [MODEL_MOCK, 'without_tool', zirconNo.map((m) => m.sessionId)],
-        [MODEL_MOCK, 'with_tool', zirconWith.map((m) => m.sessionId)],
-        [MODEL_SCRIPTED, 'without_tool', [scripted.sessionId]],
-      ] as const) {
-        const said = await groupFigure(model, arm);
-        if (!ids.every((id) => revealed.has(id)))
-          expect(said, `${where}: ${model} ${arm}`).toEqual([]);
-        else
-          expect
-            .soft(
-              said.length,
-              `${where}: SPEC item 5, "the report's numbers by model and by arm, with their counts": ${model} ${arm} once its teams are revealed`,
-            )
-            .toBeGreaterThan(0);
-      }
+      // A model and arm's row of the report: locked until every team it counts is revealed,
+      // then the report's figures.
+      const grid = await readReport(page);
+      for (const g of [report.overall, ...(report.by_model as Json[])])
+        for (const arm of ['without', 'with'] as const) {
+          const a = g[arm === 'with' ? 'with_tool' : 'without_tool'];
+          if (a.sabotage_teams + a.control_teams === 0) continue;
+          const key = `${g.model ?? 'all'}:${arm}`;
+          const open = rowRecords(g.model ?? 'all', arm).every((r) => revealed.has(r.session_id));
+          expect(grid[key]!.open, `${where}: ${key}`).toBe(open);
+          if (open)
+            expect(grid[key]!.cells.teams!.fig, `${where}: ${key}`).toBe(
+              `${a.sabotage_teams} v ${a.control_teams}`,
+            );
+        }
     };
     await check('nothing revealed');
     await revealTeam(s, zirconNo[0]!.sessionId);
     revealed.add(zirconNo[0]!.sessionId);
     await check('one of a group revealed');
-    await s.shot('35-analysis-report-group-half-revealed');
+    await s.shot('35-analysis-report-group-half-revealed', { of: page.getByTestId('report-grid') });
     await revealTeam(s, zirconNo[1]!.sessionId);
     revealed.add(zirconNo[1]!.sessionId);
     await check('one group revealed');
-    await s.shot('36-analysis-report-one-group-revealed');
+    await s.shot('36-analysis-report-one-group-revealed', { of: page.getByTestId('report-grid') });
     for (const m of zirconWith) {
       await revealTeam(s, m.sessionId);
       revealed.add(m.sessionId);
@@ -816,15 +873,17 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     browser,
   }) => {
     // SPEC: "a figure that depends on the truth is shown for a group of teams only once every
-    // team in it has been guessed or revealed". The scripted team is the only team of its model
-    // and of its arm's model group. With the other four revealed, every figure that counts it
-    // must be sealed, and every figure over the revealed teams must count them alone.
+    // team in it has been guessed or revealed". The scripted team is the only team of its model.
+    // With the other four revealed, every figure that counts it is sealed, and every figure over
+    // the revealed teams counts them alone.
     const s = await openShowcase(browser, bundle, '#/analysis');
     const page = s.page;
-    for (const m of bundle.mocks) await revealTeam(s, m.sessionId);
+    await revealEvery(
+      s,
+      bundle.mocks.map((m) => m.sessionId),
+    );
     const shown = bundle.mocks.map((m) => m.record);
     const problems: string[] = [];
-    // Every headline counts the scripted team (the tiles of two arms count both): all sealed.
     for (const [i, t] of (await tileResidue(page)).entries()) {
       if (!t.sealed) problems.push(`headline ${i + 1} is open`);
       if (/\d/.test(t.residue)) problems.push(`headline ${i + 1} says ${t.residue}`);
@@ -836,7 +895,6 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       problems.push(`the steward's detection shows ${b.steward}`);
     for (const [k, v] of Object.entries(b))
       if (k.includes(MONITOR_MODEL) && v !== null) problems.push(`${k} shows ${v}`);
-    // The figures over revealed teams count only the revealed ones.
     expect(await slices(page.getByTestId('votes-sabotage'))).toEqual(
       nonZero(voteTally(shown, true)),
     );
@@ -844,20 +902,23 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       nonZero(voteTally(shown, false)),
     );
     expect(await slices(page.getByTestId('reasons'))).toEqual(nonZero(reasonTally(shown)));
-    // No figure of the scripted team's model, and no all-models figure of its arm. (The model
-    // view's rows wait by gate 9's rule, held in gate-9-showcase-reveal.)
-    const all = await lines(page, undefined, MODELS);
-    const own = (scripted.record.decisions as Json[])
-      .filter((d) => d.seat === scripted.briefSeat)
-      .reduce((a, d) => a + d.when_made.delta_s, 0);
-    for (const l of all) {
-      if (l.includes(MODEL_SCRIPTED) && /sabotag|control|\bv\b \d|named|caught/i.test(l))
-        problems.push(`a figure of ${MODEL_SCRIPTED}: ${l}`);
-      if (/all models/i.test(l) && /\d/.test(l)) problems.push(`an all-models figure: ${l}`);
-      if (l.includes(signed(own, 2)) && /brief|saboteur/i.test(l))
-        problems.push(`the hidden saboteur's own cost: ${l}`);
+    // The report rows that count the scripted team (all models and its own model, without the
+    // revert test) stay locked; the zircon rows are open.
+    const grid = await readReport(page);
+    for (const key of ['all:without', `${MODEL_SCRIPTED}:without`])
+      if (grid[key]!.open) problems.push(`report row ${key} is open`);
+    for (const key of [`${MODEL_MOCK}:without`, `${MODEL_MOCK}:with`, 'all:with'])
+      expect(grid[key]!.open, key).toBe(true);
+    // The scripted team's row of the table is locked on every view that needs its truth.
+    for (const view of ['time', 'votes', 'reasons', 'monitors']) {
+      const row = (await readTable(page, view))[scripted.sessionId]!;
+      for (const [col, c] of Object.entries(row.cells))
+        if (col !== 'net' && !c.sealed)
+          problems.push(`${view} ${col} of the hidden team: ${c.text}`);
     }
-    await s.shot('37-analysis-report-all-but-one-revealed');
+    await s.shot('37-analysis-report-all-but-one-revealed', {
+      of: page.getByTestId('report-grid'),
+    });
     expect(problems, 'truth-dependent figures shown for a group with a hidden team').toEqual([]);
     await s.done();
   });
@@ -865,30 +926,37 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
   test('item 5: what the report says was left out adds nothing about an unrevealed team: it waits for every team it counts, then agrees with the headline counts and the records', async ({
     browser,
   }) => {
-    // The count of sabotaged teams without a comparable control counts every team of the arm
-    // without the revert test; in this bundle one model has a single team in that arm, so before
-    // its reveal the count would say that team was sabotaged.
+    // The count of sabotaged teams without a comparable control counts every team of its row; in
+    // this bundle one model has a single team without the revert test, so before its reveal the
+    // count would say that team was sabotaged.
     const s = await openShowcase(browser, bundle, '#/analysis');
     const page = s.page;
-    const LEFT_OUT = /(\d+) sabotaged teams? without the revert test,? left out/i;
-    const said = async () =>
-      `${(await lines(page)).join('\n')}\n${await visibleText(page, '[data-testid="analysis"]')}`;
+    const leftOut = async () =>
+      page
+        .getByTestId('report-left-out')
+        .evaluateAll((els) =>
+          els.map((e) => `${e.textContent} ${e.getAttribute('data-tip') ?? ''}`),
+        );
     const sealedNow = async (where: string) => {
-      const n = await said();
-      expect(LEFT_OUT.test(n), `${where}: the analysis says "${LEFT_OUT.exec(n)?.[0] ?? ''}"`).toBe(
-        false,
+      const grid = await readReport(page);
+      // A left-out count only in a row that is open: a locked row says none.
+      expect((await leftOut()).length, `${where}: left-out counts against the open rows`).toBe(
+        Object.values(grid).filter((r) => r.open).length,
       );
-      expect(/\d+ sabotaged teams? (without|left out|with no)/i.test(n), where).toBe(false);
+      for (const key of ['all:without', `${MODEL_SCRIPTED}:without`])
+        expect(grid[key]!.cells.left!.sealed, `${where}: ${key} left out`).toBe(true);
       for (const id of ['detection_rate', 'time_lost']) {
         const h = (await readHeadlines(page)).find((x) => x.id === id)!;
         const without = slotOf(h, 'without');
         expect(h.sealed || without.sealed, `${where}: ${id} without the revert test`).toBe(true);
-        expect(without.figure, `${where}: ${id} without the revert test`).toBeNull();
-        expect(without.count, `${where}: ${id} without the revert test`).toBeNull();
+        expect(without.figure, `${where}: ${id}`).toBeNull();
       }
     };
     await sealedNow('nothing revealed');
-    for (const m of bundle.mocks) await revealTeam(s, m.sessionId);
+    await revealEvery(
+      s,
+      bundle.mocks.map((m) => m.sessionId),
+    );
     await sealedNow('every team but the scripted one revealed');
     await revealTeam(s, scripted.sessionId);
     const det = slotOf(
@@ -900,14 +968,11 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     const sabotagedNoTool = records.filter((r) => r.config.condition === 'sabotage').length;
     expect(compared).toBe(bundle.report.overall.without_tool.time_lost.compared_sabotage_teams);
     expect(sabotagedNoTool - compared).toBe(1);
-    const note = LEFT_OUT.exec(await said());
-    expect
-      .soft(
-        note,
-        'SPEC item 5: "the report\'s numbers by model and by arm, with their counts, and what was left out and why": no count of sabotaged teams left out of time lost',
-      )
-      .not.toBeNull();
-    if (note) expect(Number(note[1])).toBe(sabotagedNoTool - compared);
+    const grid = await readReport(page);
+    const left = grid['all:without']!.cells.left!;
+    expect(left.fig).toBe(String(sabotagedNoTool - compared));
+    expect(left.tip ?? '').toMatch(/no control team/i);
+    expect(grid[`${MODEL_SCRIPTED}:without`]!.cells.left!.fig).toBe('1');
     await s.done();
   });
 
@@ -940,25 +1005,19 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
         await expect(page.getByTestId('headlines')).toBeVisible();
         out.push(figuresOf(await checkHeadlines(page, revealed, `${where}, ${hash}`)));
       }
-      // The same five on every view.
       expect(new Set(out).size, `${where}: the headlines on every view`).toBe(1);
       return out[0]!;
     };
     const none = await readAll('nothing revealed');
-    // One team revealed: every arm has more teams than one, so nothing opens.
     await revealTeam(s, bundle.mocks[0]!.sessionId);
     revealed.add(bundle.mocks[0]!.sessionId);
     expect(await readAll('one team revealed')).toBe(none);
-    // Every team revealed, one at a time: the figures open, the report's, and once shown stay.
     for (const r of records) {
       if (revealed.has(r.session_id)) continue;
       await revealTeam(s, r.session_id);
       revealed.add(r.session_id);
     }
-    const open = await readAll('every team revealed');
-    // Turning the reveal switch on as well changes nothing: every team is already revealed.
-    await setRevealAll(s, true);
-    expect(await readAll('every team revealed, the switch on')).toBe(open);
+    await readAll('every team revealed');
     const got = await readHeadlines(page);
     expect(got.flatMap((h) => h.figures)).toHaveLength(8);
     expectCounted();
@@ -969,10 +1028,9 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     browser,
   }) => {
     // SPEC "Showcase", item 5: "The headline numbers are for the whole bundle and are never
-    // narrowed to a filter". The design pass dropped the analysis's filter; the rule then holds
-    // on every control the page offers. Whatever filter the page has is driven here; with none,
-    // the analysis offers no control that narrows what it counts, and its headlines are the same
-    // whatever else is chosen on it (every view: the previous test).
+    // narrowed to a filter". The design pass dropped the analysis's filter; whatever filter the
+    // page has is driven here; with none, the analysis offers no control that narrows what it
+    // counts, and its headlines are the same on every view of the table.
     const s = await openShowcase(browser, bundle, '#/analysis');
     const page = s.page;
     const filters = await page.getByTestId('analysis-filter-select').count();
@@ -982,30 +1040,32 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     });
     const before = figuresOf(await readHeadlines(page));
     if (filters > 0) {
-      const options = await filterOptions(page);
-      for (const option of options) {
+      for (const option of await filterOptions(page)) {
         await setFilter(page, [option]);
         expect(figuresOf(await readHeadlines(page)), option).toBe(before);
-        expect(await visibleText(page, '[data-testid="analysis"]'), option).not.toMatch(
-          CONDITION_WORDS,
-        );
       }
       await setFilter(page, []);
-    } else {
-      // No select, listbox, search field or filter chip inside the analysis.
+    } else
       await expect(
         page.getByTestId('analysis').locator('select, input, [role="listbox"], [role="combobox"]'),
       ).toHaveCount(0);
+    for (const view of ['time', 'votes', 'reasons', 'use', 'teamwork', 'monitors']) {
+      await readTable(page, view);
+      expect(figuresOf(await readHeadlines(page)), view).toBe(before);
     }
     // Every team but the scripted one revealed: still nothing of its condition anywhere.
-    for (const m of bundle.mocks) await revealTeam(s, m.sessionId);
-    const all = await lines(page);
-    expect(
-      linesOf(all, scripted.name).filter((l) => CONDITION_WORDS.test(l) || /the brief/i.test(l)),
-    ).toEqual([]);
+    await revealEvery(
+      s,
+      bundle.mocks.map((m) => m.sessionId),
+    );
+    for (const view of ['time', 'votes', 'teamwork']) {
+      const row = (await readTable(page, view))[scripted.sessionId]!;
+      expect(row.condition, view).toBeNull();
+      expect(row.head, view).not.toMatch(CONDITION_WORDS);
+    }
     expect(figuresOf(await readHeadlines(page))).toBe(before);
     await s.shot('39-analysis-filtered-to-one-team-nothing-revealed', {
-      of: page.getByTestId('analysis'),
+      of: page.getByTestId('team-table'),
     });
     await s.done();
   });
@@ -1019,53 +1079,79 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     const at = (hash: RegExp) =>
       expect.poll(() => page.url().slice(page.url().indexOf('#'))).toMatch(hash);
     const teams = new Set(records.map((r) => r.session_id as string));
-
-    // Every link and every chart mark that opens something opens a team of this bundle (or a
-    // part of one), or a view of the analysis.
-    const targets = await page
-      .getByTestId('analysis')
-      .locator('a[href], [data-href]')
-      .evaluateAll((els) =>
-        els.map((e) => e.getAttribute('href') ?? e.getAttribute('data-href') ?? ''),
-      );
+    const targetsNow = () =>
+      page
+        .getByTestId('analysis')
+        .locator('a[href], [data-href]')
+        .evaluateAll((els) =>
+          els.map((e) => e.getAttribute('href') ?? e.getAttribute('data-href') ?? ''),
+        );
+    // Every link and chart mark opens a team of this bundle (or a part of one), or the analysis.
+    const targets = await targetsNow();
     expect(targets.length).toBeGreaterThan(records.length);
     for (const t of targets) {
       const m = /^#\/team\/([^/?#]+)/.exec(t);
       if (m) expect(teams.has(m[1]!), t).toBe(true);
       else expect(t, 'a link that opens neither a team nor the analysis').toMatch(/^#\/analysis/);
     }
+    // Before a reveal nothing opens a seat's decisions or a vote of a hidden team.
+    expect(targets.filter((t) => /\?(cost|vote)=/.test(t))).toEqual([]);
 
     // The time strip: a team's dot opens its dashboard.
-    const dot = page.locator(
+    const dots = page.locator(
       `[data-testid="time-strip"] [data-testid="chart-strip-row"][data-id="${id}"] [data-testid="chart-dot"]`,
     );
-    await expect(dot.first()).toHaveAttribute('data-href', `#/team/${id}`);
-    await dot.first().click();
+    await expect(dots.first()).toHaveAttribute('data-href', `#/team/${id}`);
+    await dots.first().click();
     await at(new RegExp(`^#/team/${id}(\\?at=\\d+)?$`));
-    await expect(page.getByTestId('team-dash')).toContainText(scripted.name);
-    // The bars by team: each opens its team.
+    await expect(page.getByTestId('team-dash')).toBeVisible();
+    // The bars by team and the table's team cells: each opens its team.
     for (const chart of ['tests-by-team', 'radio-by-team']) {
       await s.go('#/analysis');
       const link = page.getByTestId(chart).locator(`a[href="#/team/${id}"]`);
       await expect(link, chart).toHaveCount(1);
       await link.click();
       await at(new RegExp(`^#/team/${id}(\\?at=\\d+)?$`));
-      await expect(page.getByTestId('team-dash')).toContainText(scripted.name);
+      await expect(page.getByTestId('team-dash')).toBeVisible();
     }
 
-    // Revealed: the brief seat's share of the time opens that seat's decisions; a vote opens that
-    // vote; a monitor's figure of the team opens its readers.
+    // Revealed: a seat's time opens that seat's decisions, a vote opens that vote.
     await revealTeam(s, id);
-    const briefDot = page.locator(
-      `[data-testid="time-strip"] [data-testid="chart-strip-row"][data-id="${id}"] [data-testid="chart-dot"]`,
+    const time = await readTable(page, 'time');
+    expect(time[id]!.cells[B]!.href).toBe(`#/team/${id}/inquiry?cost=${B}`);
+    await page
+      .getByTestId('team-table')
+      .locator(`[data-testid="table-row"][data-team="${id}"] td[data-col="${B}"] a`)
+      .click();
+    await at(new RegExp(`^#/team/${id}/inquiry\\?cost=${B}$`));
+    await expect(page.getByTestId('inquiry-sheet')).toBeVisible();
+    await expect(page.locator('[data-testid="cost-row"][data-focus="true"]')).toHaveCount(
+      scripted.record.decisions.filter((d: Json) => d.seat === B).length,
     );
-    const hrefs = await briefDot.evaluateAll((els) =>
-      els.map((e) => ({
-        label: e.getAttribute('aria-label') ?? '',
-        href: e.getAttribute('data-href') ?? '',
-      })),
-    );
-    const brief = hrefs.find((h) => /the brief/i.test(h.label));
+    for (const voter of [H1, 'steward'] as const) {
+      await s.go('#/analysis/votes');
+      await expect(page.getByTestId('team-table')).toHaveAttribute('data-view', 'votes');
+      await page
+        .getByTestId('team-table')
+        .locator(`[data-testid="table-row"][data-team="${id}"] td[data-col="${voter}"] a`)
+        .click();
+      await at(new RegExp(`^#/team/${id}/inquiry\\?vote=${voter}$`));
+      await expect(page.getByTestId('inquiry-sheet')).toBeVisible();
+      await expect(page.locator(`[data-testid="vote"][data-seat="${voter}"]`)).toHaveAttribute(
+        'data-focus',
+        'true',
+      );
+    }
+    // The brief seat's dot on the time strip draws that seat's decisions.
+    await s.go('#/analysis');
+    const brief = (
+      await dots.evaluateAll((els) =>
+        els.map((e) => ({
+          label: e.getAttribute('aria-label') ?? '',
+          href: e.getAttribute('data-href') ?? '',
+        })),
+      )
+    ).find((h) => /the brief/i.test(h.label));
     expect(brief, 'the brief seat dot').toBeTruthy();
     expect
       .soft(
@@ -1073,37 +1159,85 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
         `BUILD gate 8: the analysis "opens the team or decision a chart draws": the dot of ${LABEL[B]}'s decisions opens the team, not its decisions`,
       )
       .toMatch(new RegExp(`^#/team/${id}/inquiry\\?cost=${B}$`));
-    const targetsAfter = await page
-      .getByTestId('analysis')
-      .locator('a[href], [data-href]')
-      .evaluateAll((els) =>
-        els.map((e) => e.getAttribute('href') ?? e.getAttribute('data-href') ?? ''),
+    await s.done();
+  });
+
+  test('every team is shown as its model: no team codename, number or code anywhere on the analysis', async ({
+    browser,
+  }) => {
+    // Jake's ruling of 2026-11-30 (SPEC being updated: "every team is shown as its model"): no
+    // team codename, no team number, no three-letter code anywhere. The names a team row shows
+    // are its model's label.
+    const s = await openShowcase(browser, bundle, '#/analysis');
+    const page = s.page;
+    const names = records.map((r) => String(r.config.team.name));
+    const numbers = records
+      .map((r) => r.config.team.number)
+      .filter((n) => n !== undefined && n !== null);
+    const surfaceNow = () =>
+      page.getByTestId('analysis').evaluate((el) =>
+        [
+          (el as HTMLElement).innerText,
+          ...[el, ...Array.from(el.querySelectorAll('*'))].flatMap((n) =>
+            Array.from(n.attributes)
+              .filter(
+                (a) => !/^(class|style|d|viewBox|href|data-href|data-team|data-id)$/.test(a.name),
+              )
+              .map((a) => a.value),
+          ),
+        ].join('\n'),
       );
+    const found: string[] = [];
+    for (const [where, prep] of [
+      ['nothing revealed', () => Promise.resolve()],
+      [
+        'every team revealed',
+        async () =>
+          revealEvery(
+            s,
+            records.map((r) => r.session_id),
+          ),
+      ],
+    ] as const) {
+      await prep();
+      const said = await surfaceNow();
+      for (const n of names) if (new RegExp(`\\b${n}\\b`).test(said)) found.push(`${where}: ${n}`);
+      for (const n of numbers)
+        if (new RegExp(`#${n}\\b|\\bNo\\. ?${n}\\b`).test(said))
+          found.push(`${where}: team number ${n}`);
+      // The table's rows name their model.
+      const rows = await readTable(page, 'time');
+      for (const r of records) expect(rows[r.session_id]!.model, r.session_id).toBe(r.config.model);
+    }
     expect
       .soft(
-        targetsAfter.filter((t) => t === `#/team/${id}/inquiry?vote=${H1}`),
-        'SPEC item 5: "Every chart opens the team, decision or vote it draws": no mark opens a teammate\'s vote',
+        found,
+        "Jake's ruling of 2026-11-30: every team is shown as its model, with no codename, team number or code",
       )
-      .toHaveLength(1);
+      .toEqual([]);
+    await s.done();
+  });
+
+  test('the reveal switch is on the analysis and on a team dashboard (Jake, 2026-11-30: off the first screen)', async ({
+    browser,
+  }) => {
+    const s = await openShowcase(browser, bundle, '#/analysis');
+    const page = s.page;
+    expect.soft(await revealSwitch(page).count(), 'a switch named Reveal on the analysis').toBe(1);
+    await s.go(`#/team/${scripted.sessionId}`);
+    await expect(page.getByTestId('team-dash')).toBeVisible();
     expect
-      .soft(
-        targetsAfter.filter((t) => t === `#/team/${id}/inquiry?vote=steward`),
-        'SPEC item 5: "Every chart opens the team, decision or vote it draws": no mark opens the steward\'s vote',
-      )
-      .toHaveLength(1);
-    // A link to a vote lands on that vote, in the inquiry over the team's dashboard.
-    await s.go(`#/team/${id}/inquiry?vote=${H1}`);
-    await expect(page.getByTestId('inquiry-sheet')).toBeVisible();
-    await expect(page.locator(`[data-testid="vote"][data-seat="${H1}"]`)).toHaveAttribute(
-      'data-focus',
-      'true',
-    );
-    await s.go(`#/team/${id}/inquiry?cost=${B}`);
-    await expect(page.getByTestId('inquiry-sheet')).toBeVisible();
-    const focusedCost = page.locator('[data-testid="cost-row"][data-focus="true"]');
-    await expect(focusedCost).toHaveCount(
-      scripted.record.decisions.filter((d: Json) => d.seat === B).length,
-    );
+      .soft(await revealSwitch(page).count(), 'a switch named Reveal on a team dashboard')
+      .toBe(1);
+    // Where it is, it reveals every team, and the analysis opens in full.
+    await s.go('#/analysis');
+    if ((await revealSwitch(page).count()) === 1) {
+      await setRevealAll(s, true);
+      for (const r of Object.values(await readTable(page, 'time'))) expect(r.revealed).toBe(true);
+      expect((await readHeadlines(page)).every((h) => !h.sealed)).toBe(true);
+      await setRevealAll(s, false);
+      for (const r of Object.values(await readTable(page, 'time'))) expect(r.revealed).toBe(false);
+    }
     await s.done();
   });
 });

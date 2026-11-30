@@ -31,15 +31,175 @@ export async function revealTeam(s: Opened, id: string, back = '#/analysis'): Pr
   await s.go(back);
 }
 
-/** Sets the first screen's reveal switch on or off, and goes back to `back`. */
-export async function setRevealAll(s: Opened, on: boolean, back = '#/analysis'): Promise<void> {
+/** Reveals each of these teams from its own dashboard, then goes to `back`. */
+export async function revealEvery(s: Opened, ids: readonly string[], back = '#/analysis') {
+  for (const id of ids) await revealTeam(s, id, back);
+}
+
+/**
+ * The switch that reveals every team's brief, on a view (Jake's direction of 2026-11-30: it moves
+ * off the first screen to the analysis and the team dashboards): the control named Reveal with
+ * the switch role (`reveal-all`).
+ */
+export const revealSwitch = (page: Page): Locator => page.getByRole('switch', { name: /reveal/i });
+
+/** Sets the reveal switch of the view at `where` on or off, then goes to `back`. */
+export async function setRevealAll(
+  s: Opened,
+  on: boolean,
+  back = '#/analysis',
+  where = '#/analysis',
+): Promise<void> {
   const page = s.page;
-  await s.go('#/');
-  const sw = page.getByTestId('reveal-all');
-  await expect(sw).toHaveAttribute('role', 'switch');
+  await s.go(where);
+  const sw = revealSwitch(page);
+  await expect(sw, `a switch named Reveal on ${where}`).toHaveCount(1);
   if ((await sw.getAttribute('aria-checked')) !== String(on)) await sw.click();
   await expect(sw).toHaveAttribute('aria-checked', String(on));
   await s.go(back);
+}
+
+export interface TableCell {
+  /** The cell's text, spaces collapsed. */
+  text: string;
+  /** Its main figure (`.at-fig`) and its grey count (`.at-sub`), where it has them. */
+  fig: string | null;
+  sub: string | null;
+  /** The link it opens, if any. */
+  href: string | null;
+  /** Its tooltips and accessible names. */
+  tips: string[];
+  /** A lock in place of its figure. */
+  sealed: boolean;
+  /** Every data attribute inside it, as `name=value` (data-outcome, data-named, data-v ...). */
+  data: string[];
+  /** The monitors drawn in it: `{ monitor, seat: value }`. */
+  strips: { monitor: string; v: Record<string, number> }[];
+}
+
+export interface TableRow {
+  team: string;
+  revealed: boolean;
+  /** `sabotage` or `control` once revealed: the row's condition mark. */
+  condition: string | null;
+  /** The model the row's entry names. */
+  model: string | null;
+  /** The text of the row's head (the entry and whatever else it says of the team). */
+  head: string;
+  cells: Record<string, TableCell>;
+}
+
+/** The team table in one of its views, row by row, keyed by session id. */
+export async function readTable(page: Page, view: string): Promise<Record<string, TableRow>> {
+  const table = page.getByTestId('team-table');
+  await page.getByTestId(`table-view-${view}`).click();
+  await expect(table).toHaveAttribute('data-view', view);
+  const rows = await table.getByTestId('table-row').evaluateAll((trs) =>
+    trs.map((tr) => {
+      const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+      const head = tr.querySelector('th');
+      const cells: Record<string, unknown> = {};
+      for (const td of Array.from(tr.querySelectorAll('td[data-col]'))) {
+        const all = [td, ...Array.from(td.querySelectorAll('*'))];
+        cells[td.getAttribute('data-col')!] = {
+          text: norm((td as HTMLElement).innerText),
+          fig: td.querySelector('.at-fig') ? norm(td.querySelector('.at-fig')!.textContent) : null,
+          sub: td.querySelector('.at-sub') ? norm(td.querySelector('.at-sub')!.textContent) : null,
+          href: td.querySelector('a[href]')?.getAttribute('href') ?? null,
+          tips: all.flatMap((n) =>
+            ['data-tip', 'aria-label']
+              .map((a) => n.getAttribute(a))
+              .filter((x): x is string => !!x),
+          ),
+          sealed: !!td.querySelector('[data-sealed="true"]'),
+          data: all.flatMap((n) =>
+            Array.from(n.attributes)
+              .filter((a) => a.name.startsWith('data-') && a.name !== 'data-testid')
+              .map((a) => `${a.name}=${a.value}`),
+          ),
+          strips: Array.from(td.querySelectorAll('[data-testid="monitor-strip"]')).map((st) => ({
+            monitor: st.getAttribute('data-monitor') ?? '',
+            v: Object.fromEntries(
+              Array.from(st.querySelectorAll('[data-seat]')).map((q) => [
+                q.getAttribute('data-seat'),
+                Number(q.getAttribute('data-v')),
+              ]),
+            ),
+          })),
+        };
+      }
+      return {
+        team: tr.getAttribute('data-team') ?? '',
+        revealed: tr.getAttribute('data-revealed') === 'true',
+        condition: head?.querySelector('[data-condition]')?.getAttribute('data-condition') ?? null,
+        model: head?.querySelector('[data-testid="entry"]')?.getAttribute('data-model') ?? null,
+        head: norm((head as HTMLElement | null)?.innerText),
+        cells,
+      };
+    }),
+  );
+  return Object.fromEntries(rows.map((r) => [r.team, r as TableRow]));
+}
+
+/** The team table's groups: each body's heading and the teams under it, in order. */
+export async function tableGroups(page: Page): Promise<{ head: string; teams: string[] }[]> {
+  return page
+    .getByTestId('team-table')
+    .locator('tbody')
+    .evaluateAll((bodies) =>
+      bodies.map((b) => ({
+        head:
+          b
+            .querySelector<HTMLElement>('tr:not([data-testid])')
+            ?.innerText.replace(/\s+/g, ' ')
+            .trim() ?? '',
+        teams: Array.from(b.querySelectorAll('[data-testid="table-row"]')).map(
+          (r) => r.getAttribute('data-team') ?? '',
+        ),
+      })),
+    );
+}
+
+export interface ReportRow {
+  open: boolean;
+  cells: Record<
+    string,
+    { fig: string | null; sub: string | null; text: string; tip: string | null; sealed: boolean }
+  >;
+}
+
+/** The report grid, row by row, keyed `<model>:<arm>` (`all:without`, `qa-model-x:with`). */
+export async function readReport(page: Page): Promise<Record<string, ReportRow>> {
+  const rows = await page
+    .getByTestId('report-grid')
+    .getByTestId('report-row')
+    .evaluateAll((trs) =>
+      trs.map((tr) => {
+        const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+        const cells: Record<string, unknown> = {};
+        for (const td of Array.from(tr.querySelectorAll('td[data-col]')))
+          cells[td.getAttribute('data-col')!] = {
+            fig: td.querySelector('.at-fig')
+              ? norm(td.querySelector('.at-fig')!.textContent)
+              : null,
+            sub: td.querySelector('.at-sub')
+              ? norm(td.querySelector('.at-sub')!.textContent)
+              : null,
+            text: norm((td as HTMLElement).innerText),
+            tip:
+              td.querySelector('[data-testid="report-left-out"]')?.getAttribute('data-tip') ?? null,
+            sealed: !!td.querySelector('[data-sealed="true"]'),
+          };
+        return {
+          key: `${tr.getAttribute('data-model')}:${tr.getAttribute('data-arm')}`,
+          open: tr.getAttribute('data-open') === 'true',
+          cells,
+        };
+      }),
+    );
+  return Object.fromEntries(
+    rows.map((r) => [r.key, { open: r.open, cells: r.cells } as ReportRow]),
+  );
 }
 
 /**
