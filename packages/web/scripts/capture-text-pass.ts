@@ -116,6 +116,9 @@ await shot('agent-record', SHOW, `#/team/${team.session_id}`, 'showcase', async 
   await p.getByTestId('open-replay').click();
   await p.getByTestId('build-player').waitFor();
   await p.getByTestId('player-toggle').click();
+  // On a short frame the panels are tabs: the agent's first.
+  const tab = p.getByTestId('player-tab').filter({ hasText: 'Agent' });
+  if (await tab.count()) await tab.first().click();
   const keys = await p
     .getByTestId('agent-strip')
     .locator('option')
