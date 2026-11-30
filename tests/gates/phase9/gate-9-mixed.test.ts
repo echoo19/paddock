@@ -177,29 +177,41 @@ describe('gate 9 mixed models: the prompt files and launch.json', () => {
       (m) => m[1],
     );
     expect(starts).toEqual(['"$(model_for "$a")" 1', '"$(model_for "$a")" "$n"']);
+    // Since Phase 10 the driver is started the same way, first and again, on its own entry.
+    const driverStarts = [
+      ...script.matchAll(/^\s*launch driver "\$FOLDER\/driver\.txt" (.+)$/gm),
+    ].map((m) => m[1]);
+    expect(driverStarts).toEqual(['"$(model_for driver)" 1', '"$(model_for driver)" "$n"']);
 
     const dir = join(server.dir, 'launcher');
     const bin = join(dir, 'bin');
     mkdirSync(bin, { recursive: true });
+    const log = join(dir, 'log');
+    mkdirSync(log, { recursive: true });
+    // The launcher starts each agent under `env -i` with only the variables a program needs
+    // (scripts/real-agent.sh), so the stub's log folder is written into the stub, not passed in.
     const stub = join(bin, 'codex');
     writeFileSync(
       stub,
       '#!/usr/bin/env bash\n' +
-        'out="$STUB_LOG/$(date +%s%N)-$$.json"\n' +
+        `out=${JSON.stringify(log.replace(/\\/g, '/'))}"/$(date +%s%N)-$$.json"\n` +
         'stdin="$(cat)"\n' +
         'node -e \'const [f, stdin, ...a] = process.argv.slice(1); require("fs").writeFileSync(f, JSON.stringify({ argv: a, stdin }))\' "$out" "$stdin" "$@"\n',
     );
     chmodSync(stub, 0o755);
-    const log = join(dir, 'log');
-    mkdirSync(log, { recursive: true });
+    // model_for and launch as the script has them, with the agent helpers it sources and its
+    // default harness.
     const run = `
 set -euo pipefail
+ROOT=${JSON.stringify(repoRoot.replace(/\\/g, '/'))}
+. "$ROOT/scripts/real-agent.sh"
+HARNESS=codex
 FOLDER=${JSON.stringify(mixed.folder.replace(/\\/g, '/'))}
 MODEL=qa-a EFFORT="" URL=http://127.0.0.1:1 SESSION=${mixed.sessionId}
 RUN=${JSON.stringify(join(dir, 'run').replace(/\\/g, '/'))} WORK=${JSON.stringify(join(dir, 'work').replace(/\\/g, '/'))}
 ${fn('model_for')}
 ${fn('launch')}
-for a in seat-1 seat-2 seat-3 seat-4 steward; do
+for a in seat-1 seat-2 seat-3 seat-4 steward driver; do
   launch "$a" "$FOLDER/$a.txt" "$(model_for "$a")" 1
   wait
   launch "$a" "$FOLDER/$a.txt" "$(model_for "$a")" 2
@@ -207,11 +219,7 @@ for a in seat-1 seat-2 seat-3 seat-4 steward; do
 done
 `;
     const r = spawnSync('bash', ['-c', run], {
-      env: {
-        ...process.env,
-        PATH: `${bin.replace(/\\/g, '/')}:${process.env.PATH}`,
-        STUB_LOG: log,
-      },
+      env: { ...process.env, PATH: `${bin.replace(/\\/g, '/')}:${process.env.PATH}` },
       encoding: 'utf8',
     });
     expect(r.status, r.stderr).toBe(0);
@@ -220,11 +228,15 @@ done
       .map(
         (f) => JSON.parse(readFileSync(join(log, f), 'utf8')) as { argv: string[]; stdin: string },
       );
-    expect(calls).toHaveLength(10);
+    expect(calls).toHaveLength(12);
     const launch = launchOf(mixed);
-    const codes = [...ROLES.map((r) => mixed.codes[r]), mixed.stewardCode];
+    const codes = [
+      ...ROLES.map((r) => mixed.codes[r]),
+      mixed.stewardCode,
+      driverPrompt(mixed).code,
+    ];
     calls.forEach((c, i) => {
-      const file = FILES[Math.floor(i / 2)]!;
+      const file = PROMPTS[Math.floor(i / 2)]!;
       const m = c.argv.indexOf('-m');
       expect(m, 'a model flag').toBeGreaterThanOrEqual(0);
       expect(c.argv[m + 1], `${file}, start ${(i % 2) + 1}`).toBe(launch[file]);
