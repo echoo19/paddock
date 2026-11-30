@@ -176,6 +176,7 @@ export function Board({
                     key={c.id}
                     className={`db-cell db-cell--${c.align ?? 'start'}${c.wide ? ' db-wide' : ''}${c.mid ? ' db-mid' : ''}`}
                     data-col={c.id}
+                    {...(c.id === nameColumn ? { 'data-name': '' } : {})}
                   >
                     {c.srLabel ? <span className="visually-hidden">{c.srLabel} </span> : null}
                     {r.cells[c.id]}
