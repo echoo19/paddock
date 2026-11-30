@@ -1726,19 +1726,41 @@ for an iframe opened by a Play button in the post, and so is the showcase (SPEC 
   paused at that moment, for a poster frame (the showcase hero too: `#/?at=<s>`). A hidden page
   pauses the replay, and it stays paused until the reader plays it. The steps take Left and Right
   for the previous and next step, as a build does in the showcase's agent view.
+- **The demonstration flag** ("Scripted demonstration", a hairline-bordered micro tag) sits in the
+  masthead whenever the bundle says `demonstration`, so every view carries it, a race poster
+  opened from its own link included.
+- **The opening** is worked out from the bundle: the shared budget only when `budgets_equal`, the
+  labs that submitted of all of them, and the scoring set's size (designs, tracks, solo runs and
+  races). Nothing in it is written for one bundle.
 - **The leaderboard** is a table, not cards: rank in the broadcast's condensed figure, the entry
   in one line (section 17), the network as its widths and parameters, then the headline figures,
-  each with its count under it in ink 3 (the runs its median is taken over). The reference row (the
-  committed instinct) sits where its figures rank it, set off by a dashed rule above and below, in
-  ink 2 and tagged "No entry"; it has no rank, and it opens its own record (its network, its figures
-  by track, its races). An entry that never submitted stays in its place at the end with one
-  sentence in place of its figures. The figures switch between the scoring set and the public
-  tracks; the order is the scoring set's.
-- **Charts, two only.** The loss curves (every job on one axis, the submitted one in ink, others in
-  ink 3, a job that ended early dashed and closed with a danger cross) and the race gap by track
-  (the network's median a filled dot, the reference row's a ring, joined by a control-colored
-  line, zero on the axis). No entry tone on a chart: the tone stays on the harness mark.
-- **The scored race** is the drive's layout: the stage at 16:9 and the network panel beside it,
-  with the command held in place of the radio. The standard driver's car of the same race is drawn
-  as the ghost overlay's ghost (section 8), labelled "STD ghost", never in the tower or the leader
-  camera (`ReplayIndex.ghost`), and a line under the stage says what it is.
+  each with its count under it in ink 3 (the runs its median is taken over) and, under the race
+  gap, the pairs left out for unequal distance (one car lapped) in ink 2. Entries equal on both
+  ranking keys share the number and carry a "Tied 2nd" tag in the "No entry" tag's style.
+  Excursions are one column, its total over "solo + race". The reference row (the committed
+  instinct) sits where its figures rank it, set off by a dashed rule above and below, in ink 2 and
+  tagged "No entry"; it has no rank, and it opens its own record (its network, its figures by
+  track, its races). An entry that never submitted stays in its place at the end with one sentence
+  in place of its figures. The figures switch between the scoring set and the public tracks; the
+  order is the scoring set's.
+- **A dashboard leads with its result**: one panel with the rank ("1st", "Tied 2nd") in the
+  condensed display figure, then races finished, the median race and solo gaps each with its count,
+  excursions solo and race, and "Watch scored race" (the one primary button) with the race it
+  opens. A lab that never submitted leads with how it closed and what was refunded. Then the tracks,
+  then the training history (the loss chart and the jobs, each configuration folded to its
+  network's line), with the budget, the network and the practices beside it.
+- **Charts, two kinds.** The loss curves (every job on one axis, the submitted one in ink, others
+  in ink 3, a job that ended early dashed and closed with a danger cross) and the gap by track, race
+  and solo side by side: per track two lanes, the network's median a filled dot over the reference
+  row's ring, each labelled with its value and its own count, no line joining them (they are not
+  matched pairs), "No comparable finish" where a median is missing, zero on the axis. The table
+  under them calls the subtraction a difference of medians. No entry tone on a chart: the tone
+  stays on the harness mark.
+- **The scored race** is the drive's layout: the stage at 16:9 and the network panel beside it.
+  The panel's grid has a one-line key (ink above zero, series 2 below, brighter is stronger), and a
+  race that held one command throughout says so in one line ("Balanced throughout") in place of
+  the command block. The header's place and gap are labelled "Final result", apart from the
+  tower's running order. The standard driver's car of the same race is drawn as the ghost
+  overlay's ghost (section 8), labelled "STD ghost", never in the tower or the leader camera
+  (`ReplayIndex.ghost`); the line under the stage leads with the live distance to it from the two
+  cars' recorded progress ("Standard driver 84 m ahead"), then says what it is.

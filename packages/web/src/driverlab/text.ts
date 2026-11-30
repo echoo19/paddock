@@ -3,7 +3,14 @@
  * would say it. Pure functions. A job's configuration comes in words from the bundle
  * (`config_words`, the server's labConfigWords), so the page and the record say it alike.
  */
-import type { LabJob, LabNetwork, LabRun, ShowcaseLab } from './data';
+import type {
+  LabJob,
+  LabNetwork,
+  LabRun,
+  LabSummary,
+  ShowcaseLab,
+  ShowcaseLabReplay,
+} from './data';
 
 export type InputGroup = LabNetwork['inputs'][number];
 
@@ -37,6 +44,102 @@ export function signedPts(v: number | null | undefined, digits = 2): string {
 
 /** "35 of 40". */
 export const ofN = (finished: number, n: number) => `${finished} of ${n}`;
+
+const WORDS = [
+  'no',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+];
+
+/** "three", "ten", "14": a small count in words, as prose says it. */
+export const words = (n: number) => WORDS[n] ?? int(n);
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "1st", "2nd", "3rd", "11th", "22nd". */
+export function ordinal(n: number): string {
+  const t = n % 100;
+  const u = n % 10;
+  const s = t >= 11 && t <= 13 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th';
+  return `${n}${s}`;
+}
+
+/** A rank as the board says it: "1st", "Tied 2nd"; null for a row with no rank. */
+export function rankText(row: { rank: number | null; tied: boolean }): string | null {
+  if (row.rank === null) return null;
+  return row.tied ? `Tied ${ordinal(row.rank)}` : ordinal(row.rank);
+}
+
+/**
+ * The leaderboard's opening, from the bundle alone: the budget only when every lab had the same
+ * one, how many of the labs submitted a network, and what each submitted network drove.
+ */
+export function openingText(index: ShowcaseLab): string[] {
+  const { total, submitted } = index.labs;
+  const size = index.scoring_set.size;
+  const budget =
+    index.budgets_equal && index.budget_laps !== null
+      ? `Each lab had a training budget of ${int(index.budget_laps)} laps.`
+      : 'The labs had budgets of their own; each dashboard gives its lab’s.';
+  const subs =
+    submitted === total
+      ? total === 1
+        ? 'It submitted a network.'
+        : `All ${words(total)} submitted a network.`
+      : submitted === 0
+        ? `None of the ${words(total)} submitted a network.`
+        : `${cap(words(submitted))} of ${words(total)} submitted a network.`;
+  const drove =
+    submitted === 0
+      ? null
+      : `${submitted === 1 ? 'It' : 'Each submitted network'} then drove the same ${words(size.designs)} cars on ${words(size.tracks)} ${size.tracks === 1 ? 'track' : 'tracks'} no agent saw: ${count(size.solo_runs, 'solo run')} and ${count(size.races, 'race')} from the back of the grid.`;
+  return [
+    `Each agent, alone, guided the training of one driver network. ${budget}`,
+    [subs, drove].filter(Boolean).join(' '),
+  ];
+}
+
+/**
+ * A scored race pair's outcome against the standard driver, in words: the gap when both covered
+ * the same distance, the lap deficit when one was lapped, or null when either did not finish.
+ */
+export function pairGapText(gapPct: number | null, lapDeficit: number | null): string | null {
+  if (gapPct !== null) return `${signedPct(gapPct)} to the standard driver`;
+  if (lapDeficit === null || lapDeficit === 0) return null;
+  const n = Math.abs(lapDeficit);
+  return lapDeficit > 0
+    ? `${count(n, 'lap')} down on the standard driver, no gap`
+    : `the standard driver ${count(n, 'lap')} down, no gap`;
+}
+
+/** A kept race's outcome in a line: its place or retirement, and its gap or lap deficit. */
+export function keptRaceText(r: ShowcaseLabReplay): string {
+  const place =
+    r.network.status === 'finished'
+      ? `P${r.network.position}`
+      : `Retired on lap ${r.network.laps_completed + 1}`;
+  const vs = pairGapText(r.gap_pct, r.lap_deficit);
+  return vs ? `${place}, ${vs}` : place;
+}
+
+/** A race median's count line: "n 5", with the pairs left out for unequal distance after it. */
+export function raceCountText(s: Pick<LabSummary, 'race_gap_count' | 'races_unequal_distance'>) {
+  return {
+    n: `n ${s.race_gap_count}`,
+    unequal:
+      s.races_unequal_distance > 0 ? `${s.races_unequal_distance} at unequal distance` : null,
+  };
+}
 
 /** "48 and 32", "one layer of 32". */
 export function widths(hidden: readonly number[]): string {

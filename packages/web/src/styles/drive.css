@@ -133,6 +133,48 @@
   background: var(--series-2);
 }
 
+/* The grid's key in a line: the two colors are the sign, the brightness its size. */
+.dv-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--sp-1);
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.dv-key__sw {
+  flex: none;
+  width: 8px;
+  height: 8px;
+}
+
+.dv-key__sw--pos {
+  background: var(--ink);
+}
+
+.dv-key__sw--neg {
+  margin-left: var(--sp-2);
+  background: var(--series-2);
+}
+
+/* A race with one command from start to finish says so in a line. */
+.dv-throughout {
+  margin: 0;
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.dv-throughout__v {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
 .dv-outs {
   display: grid;
   gap: var(--sp-2);
