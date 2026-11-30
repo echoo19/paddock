@@ -61,10 +61,34 @@
 }
 
 .en__model {
+  display: inline-flex;
+  min-width: 0;
   overflow: hidden;
   color: var(--ink);
   font-weight: var(--fw-medium);
+}
+
+/*
+ * A label that keeps its ordinal (dash/KeepTail.tsx): the model's name takes the ellipsis, " run N"
+ * is never cut.
+ */
+.kt {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.kt__head {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.kt__tail {
+  flex: none;
+  white-space: pre;
 }
 
 .en__harness {

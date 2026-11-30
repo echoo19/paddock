@@ -16,6 +16,7 @@ export {
   type TableView,
   type TipRow,
 } from './frame';
+export { KeepTail, splitRun } from './KeepTail';
 export { Kpi, KpiRow, Sparkline, type KpiProps } from './Kpi';
 export { LineChart, LinePlot, type EventMark, type LineSeries } from './LineChart';
 export {

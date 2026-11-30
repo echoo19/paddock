@@ -6,6 +6,7 @@
  */
 import { useMemo, useState } from 'react';
 import { useSize } from './frame';
+import { KeepTail } from './KeepTail';
 import { LinePlot, type EventMark, type LineSeries } from './LineChart';
 import { extent, niceDomain, type Domain } from './scale';
 import { Label } from './Term';
@@ -104,10 +105,12 @@ function Panel({
   const [ref, size] = useSize<HTMLDivElement>();
   const head = panel.href ? (
     <a className="dc-multiples__title" href={panel.href}>
-      {panel.title}
+      <KeepTail text={panel.title} />
     </a>
   ) : (
-    <span className="dc-multiples__title">{panel.title}</span>
+    <span className="dc-multiples__title">
+      <KeepTail text={panel.title} />
+    </span>
   );
   return (
     <div className="dc-multiples__panel" data-testid="small-multiple" data-id={panel.id}>
