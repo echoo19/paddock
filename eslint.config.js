@@ -21,6 +21,7 @@ export default defineConfig(
       'packages/web/fixtures/showcase/data/',
       'packages/web/fixtures/showcase-3/data/',
       'packages/web/fixtures/showcase-3-protocol1/data/',
+      'packages/web/fixtures/lab-1/data/',
       'packages/web/dist-showcase/',
       'playwright-report/',
       'test-results/',
