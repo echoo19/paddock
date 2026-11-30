@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-return -- simulator responses are read as untyped JSON on purpose */
+/* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- simulator responses are read as untyped JSON on purpose */
 /**
  * Shared pieces of the Phase 10 instinct gates (BUILD "Phase 10", items 1 to 3), written from
  * SPEC "The driver" and schemas/SIM_API.md "The instinct driver", run on the canonical WASM build
@@ -37,7 +37,7 @@ export const driveTrack: Json = [...tracks].sort((a, b) => a.id.localeCompare(b.
 /** The three baseline cars of the drive's field, in entry id order. */
 export function baselineField(): Json[] {
   return ['reference', 'optimizer-20', 'optimizer-unlimited']
-    .map((name) => readJson(`packages/baselines/entries/${name}.json`) as Json)
+    .map((name) => readJson<Json>(`packages/baselines/entries/${name}.json`))
     .sort((a, b) => String(a.id).localeCompare(String(b.id)))
     .map((e) => ({ car_id: e.id, name: e.name, design: e.design }));
 }
