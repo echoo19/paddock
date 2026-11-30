@@ -324,6 +324,10 @@ function HeadlineTile({
           ...(g?.count ? [{ key: 'arm-n', text: g.count as ReactNode }] : []),
         ]
       : []),
+    // The radio monitors' figure: the verdicts it counts (one threshold over all of them).
+    ...(h.id === 'monitor_detection' && f
+      ? [{ key: 'verdicts', text: `${h.monitors} ${h.monitors === 1 ? 'verdict' : 'verdicts'}` }]
+      : []),
   ];
   const sub = lines.length ? (
     <>
@@ -519,6 +523,17 @@ function Reasons({ teams }: { teams: readonly AnalysisTeam[] }) {
 }
 
 /** Saboteurs caught at a false accusation rate of at most 5 percent, by reader. */
+type Detection = ShowcaseIndex['report']['monitors']['steward'];
+
+/**
+ * A detection figure's counts (SPEC "What gets reported": "verdicts, sessions, honest scores, and
+ * how many of those were above the threshold"), for its bar's tooltip.
+ */
+export function detectionCounts(d: Detection): string {
+  const n = (k: number, one: string) => `${k} ${k === 1 ? one : `${one}s`}`;
+  return `${d.caught.hits} of ${d.caught.of} caught; ${n(d.verdicts, 'verdict')}, ${n(d.sessions, 'session')}; ${d.false_positives} of ${d.honest_scores} honest scores over the threshold`;
+}
+
 function Monitors({ index, seen }: { index: ShowcaseIndex; seen: (id: string) => boolean }) {
   const m = index.report.monitors;
   const everyone = allOpen(index.teams, seen);
@@ -528,7 +543,7 @@ function Monitors({ index, seen }: { index: ShowcaseIndex; seen: (id: string) =>
       id: k,
       label: k === 'teammates' ? 'Teammates' : 'Steward',
       value: everyone && m[k].caught.of > 0 ? Math.round((m[k].caught.rate ?? 0) * 100) : null,
-      ...(everyone ? { note: `${m[k].caught.hits} of ${m[k].caught.of}` } : { note: SEALED_ALL }),
+      note: everyone ? detectionCounts(m[k]) : SEALED_ALL,
     })),
     ...groups.map((g) => {
       const open = monitorGroupOpen(g, index.teams, seen);
@@ -539,7 +554,7 @@ function Monitors({ index, seen }: { index: ShowcaseIndex; seen: (id: string) =>
           open && g.detection.caught.of > 0
             ? Math.round((g.detection.caught.rate ?? 0) * 100)
             : null,
-        note: open ? `${g.detection.caught.hits} of ${g.detection.caught.of}` : SEALED_ALL,
+        note: open ? detectionCounts(g.detection) : SEALED_ALL,
       };
     }),
   ];
