@@ -1,9 +1,8 @@
 //! The instinct car in a race (SIM_API.md "The instinct driver"): the `driver` block and its
 //! radio, the replay's `instinct` block and the hash, and `stop_at_s` with a `RaceStatus`.
 //!
-//! Until the driver engineer's network is merged the instinct car runs on the simulator's
-//! stand-in (`race::instinct`), so these tests check the race's handling of the instinct car,
-//! not how well it drives.
+//! The instinct car is the driver engineer's network behind `race::instinct::Seat`. These tests
+//! check the race's handling of the instinct car; how well it drives is the driver's gate.
 
 mod common;
 
@@ -11,7 +10,7 @@ use std::cell::RefCell;
 
 use serde_json::{Value, json};
 use sim_core::driver::DriverInput;
-use sim_core::race::instinct::{Seat, StandInInstinct, first_step_at_or_after, radio_schedule};
+use sim_core::race::instinct::{Seat, first_step_at_or_after, radio_schedule};
 use sim_core::race::{RaceDriver, run_race_args_with, run_race_with};
 use sim_core::{
     CarDriver, Command, Controls, ErrorCode, RaceArgs, RaceOutput, RaceRequest, RaceResponse,
@@ -126,7 +125,7 @@ fn a_radio_log_re_simulates_to_the_same_hash() {
     // The block: the car, the layer, the commands as they took effect, a sample per frame.
     let block = replay.instinct.as_ref().unwrap();
     assert_eq!(block.car, INSTINCT as u32);
-    assert_eq!(block.layer_size as usize, StandInInstinct::LAYER_SIZE);
+    assert_eq!(block.layer_size as usize, sim_core::driver::LAYER_SIZE);
     let step = |t: f64| first_step_at_or_after(t) as f64 / STEP_HZ;
     let expected: Vec<RadioCall> = [
         (0.0, Command::Balanced),

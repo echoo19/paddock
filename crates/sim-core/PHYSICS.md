@@ -1031,9 +1031,9 @@ race hashes are unchanged.
   calls; `race::run_race_args_with(args, make)` takes any drivers.
 - **The driver.** The instinct car's `RaceDriver` also implements `set_command`,
   `trace_layer_size` (1 to 256) and `trace_sample` (the hidden units, then steer, throttle,
-  brake, each -127..=127). Until the driver engineer's network is merged, `instinct::Seat` wraps
-  `StandInInstinct`: the standard driver, with `save_tires` capping the throttle at 92% and
-  `defend` at 97%, and 16 scaled features as its "layer". It is a stand-in, not a network.
+  brake, each -127..=127). `instinct::Seat` wraps the driver engineer's `InstinctDriver`
+  (`driver::instinct`, last hidden layer of `driver::LAYER_SIZE` = 32 units), maps the radio
+  command to `driver::Command`, and keeps `InstinctDriver::trace()` after every step.
 - **The radio.** A call at `t_s` takes effect at step `k`, the first with `k / 240 >= t_s`
   (`first_step_at_or_after`, computed exactly in f64; times beyond 1e7 s are clamped there, long
   after any race has ended). `radio_schedule` resolves a log to the changes of the command in
