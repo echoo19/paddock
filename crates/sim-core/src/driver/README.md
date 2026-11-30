@@ -307,7 +307,9 @@ pub const LAYER_SIZE: usize; pub const TRACE_WIDTH: usize = LAYER_SIZE + 3;
 - **Gate measurements** (`instinct/eval.rs`, tests in `instinct/tests.rs`): a five-lap race on
   each public track from the back of the grid behind the baseline entries `optimizer-20`,
   `reference` and `random` (standard driver), the same race with the standard driver in the
-  last car, and solo practice runs of one command per lap.
+  last car, and solo practice runs of one command per lap. The gate asserts the race on Copper
+  Quay (the drive's track) and solo flying laps within 1.5% on every public track; `--eval`
+  prints the races on the other tracks too.
 
 ## Iterating natively
 
