@@ -54,6 +54,7 @@ step "ts lint" pnpm lint
 step "build wasm simulator" scripts/build-wasm.sh
 step "wasm smoke test" node crates/sim-wasm/smoke.mjs
 step "build ts packages" pnpm build
+step "build the lab trainer (gt3-train)" cargo build --release -p sim-core --bin gt3-train
 step "ts typecheck" pnpm typecheck
 
 # Tests. Rust unit tests run in release so physics-heavy tests stay fast.
