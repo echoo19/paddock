@@ -103,6 +103,20 @@ pnpm --filter @gt3/web dev:showcase       # the page in dev, reading fixtures/sh
 pnpm --filter @gt3/web e2e:showcase       # build, assemble, and the Playwright suite from disk, offline
 ```
 
+The driver lab's page (`lab/index.html`, `src/driverlab/`, DESIGN.md section 18) is the lab
+bundle's own HTML file, built the same way into `lab/dist/` for `gt3 lab export` to copy next to
+the bundle's `data/`. Its shape is `src/driverlab/types.ts` until `schemas/showcase-lab.schema.json`
+lands; `fixtures/lab-1/` is a stand-in bundle of that shape (`scripts/fixture-lab.ts`: real WASM
+races, hand-written labs). Routes: `#/` (the leaderboard), `#/lab/<lab_id>`, `#/lab/<lab_id>/steps`
+(`?step=<n>`), `#/lab/<lab_id>/race/<run_id>` (`?at=<s>` opens it paused there, a poster frame).
+
+```sh
+pnpm --filter @gt3/web build:lab          # lab/dist/: index.html, one classic script, CSS, fonts
+pnpm --filter @gt3/web fixtures:lab       # rewrite fixtures/lab-1/data (runs the WASM simulator)
+pnpm --filter @gt3/web dev:lab            # the page in dev, reading fixtures/lab-1/data
+pnpm --filter @gt3/web showcase:fixture   # also assembles <repo>/.tmp/lab-fixture/ when lab/dist is built
+```
+
 The browser suites write their screenshots to `<repo>/.tmp/web-screens/`. The tracked captures
 under `artifacts/screens/showcase/`, `artifacts/screens/team/` and `artifacts/screens/phase9/` (the
 agent view and the reading of the models, `e2e-showcase/agent.spec.ts`) are rewritten only when asked:
