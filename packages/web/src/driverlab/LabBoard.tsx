@@ -96,7 +96,7 @@ export function LabBoard({ index }: { index: LabIndex }) {
                 Race gap
                 <span className="lb-th__sub">median</span>
               </th>
-              <th scope="col" className="lb-c-fig">
+              <th scope="col" className="lb-c-fig lb-c-solo">
                 Solo lap gap
                 <span className="lb-th__sub">median</span>
               </th>
@@ -216,9 +216,13 @@ function Row({ row, set }: { row: LabRow; set: Set }) {
         )}
       </td>
       {row.state === 'not_submitted' || !figs ? (
-        <td className="lb-c-none" colSpan={4} data-testid="lab-not-submitted">
-          Not submitted: the deadline passed first. Its jobs and calls are in its record.
-        </td>
+        <>
+          <td className="lb-c-none" colSpan={2} data-testid="lab-not-submitted">
+            Not submitted: the deadline passed first. Its jobs and calls are in its record.
+          </td>
+          <td className="lb-c-solo" />
+          <td className="lb-c-exc" />
+        </>
       ) : (
         <>
           <td className="lb-c-fig num" data-testid="lab-races">
@@ -228,7 +232,7 @@ function Row({ row, set }: { row: LabRow; set: Set }) {
             <span className="lb-fig">{gapText(figs.race_gap)}</span>
             <span className="lb-n">n {figs.race_gap.n}</span>
           </td>
-          <td className="lb-c-fig num">
+          <td className="lb-c-fig lb-c-solo num">
             <span className="lb-fig">{gapText(figs.solo_gap)}</span>
             <span className="lb-n">n {figs.solo_gap.n}</span>
           </td>

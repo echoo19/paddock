@@ -5,6 +5,7 @@
  */
 
 .lab-shell {
+  position: relative;
   display: grid;
   grid-template-rows: var(--h-nav) minmax(0, 1fr);
   width: 100vw;
@@ -27,6 +28,7 @@
 }
 
 .lab-main {
+  min-width: 0;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -55,6 +57,7 @@
 
 .lb-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-6);
 }
 
@@ -176,6 +179,7 @@
 }
 
 .lb-board {
+  position: relative;
   border: var(--hairline) solid var(--edge);
   border-radius: var(--r-3);
   background: var(--panel);
@@ -1135,6 +1139,7 @@
 
 .lr {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4);
 }
 
@@ -1254,6 +1259,31 @@
   .lb-table .lb-c-net,
   .lb-table .lb-c-exc {
     display: none;
+  }
+
+  .lb-row .en__harness {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .lb-table .lb-c-solo {
+    display: none;
+  }
+
+  .lb-table thead th,
+  .lb-row > td,
+  .lb-row > th {
+    padding-inline: var(--sp-2);
+  }
+
+  .lb-c-pos {
+    width: 28px;
+    padding-left: var(--sp-3) !important;
+  }
+
+  .lb-c-go {
+    width: 24px;
   }
 
   .lb-c-entry {
