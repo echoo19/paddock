@@ -1,0 +1,380 @@
+{
+  "laps": 5,
+  "seed": 7,
+  "races": [
+    {
+      "design": "reference",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 343.082,
+        "off_track": 0,
+        "incidents": 16
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 342.225
+      },
+      "gap_pct": 0.25042004529183165
+    },
+    {
+      "design": "legal-1",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 356.785,
+        "off_track": 0,
+        "incidents": 64
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 354.106
+      },
+      "gap_pct": 0.756553122511347
+    },
+    {
+      "design": "legal-2",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 373.975,
+        "off_track": 0,
+        "incidents": 24
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 370.292
+      },
+      "gap_pct": 0.994620461689707
+    },
+    {
+      "design": "legal-3",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 347.169,
+        "off_track": 0,
+        "incidents": 34
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 346.114
+      },
+      "gap_pct": 0.3048128651253653
+    },
+    {
+      "design": "legal-4",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 383.701,
+        "off_track": 0,
+        "incidents": 52
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 373.799
+      },
+      "gap_pct": 2.6490172525876323
+    },
+    {
+      "design": "legal-5",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 349.97,
+        "off_track": 0,
+        "incidents": 1
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 348.813
+      },
+      "gap_pct": 0.3316963530602469
+    },
+    {
+      "design": "legal-6",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 350.641,
+        "off_track": 0,
+        "incidents": 38
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 347.812
+      },
+      "gap_pct": 0.8133704415028831
+    },
+    {
+      "design": "legal-7",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 377.619,
+        "off_track": 0,
+        "incidents": 26
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 376.536
+      },
+      "gap_pct": 0.2876219006947614
+    },
+    {
+      "design": "legal-8",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 361.678,
+        "off_track": 0,
+        "incidents": 58
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 358.567
+      },
+      "gap_pct": 0.867620277381909
+    },
+    {
+      "design": "legal-9",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 351.887,
+        "off_track": 0,
+        "incidents": 10
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 345.051
+      },
+      "gap_pct": 1.9811564087627664
+    },
+    {
+      "design": "legal-10",
+      "track": "hollow-ridge",
+      "instinct": {
+        "status": "finished",
+        "laps": 4,
+        "total_s": 368.821,
+        "off_track": 0,
+        "incidents": 10
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 4,
+        "total_s": 356.711
+      },
+      "gap_pct": 3.3949051192702253
+    },
+    {
+      "design": "reference",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 304.587,
+        "off_track": 0,
+        "incidents": 6
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 296.016
+      },
+      "gap_pct": 2.895451597210951
+    },
+    {
+      "design": "legal-1",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 312.589,
+        "off_track": 1,
+        "incidents": 32
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 305.557
+      },
+      "gap_pct": 2.301370938973737
+    },
+    {
+      "design": "legal-2",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 320.794,
+        "off_track": 0,
+        "incidents": 14
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 318.274
+      },
+      "gap_pct": 0.7917706127424741
+    },
+    {
+      "design": "legal-3",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 310.54,
+        "off_track": 0,
+        "incidents": 8
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 309.012
+      },
+      "gap_pct": 0.49447917880212416
+    },
+    {
+      "design": "legal-4",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 319.052,
+        "off_track": 0,
+        "incidents": 27
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 314.363
+      },
+      "gap_pct": 1.4915877504668238
+    },
+    {
+      "design": "legal-5",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 311.812,
+        "off_track": 0,
+        "incidents": 0
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 311.98
+      },
+      "gap_pct": -0.053849605743959986
+    },
+    {
+      "design": "legal-6",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 309.541,
+        "off_track": 0,
+        "incidents": 14
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 315.186
+      },
+      "gap_pct": -1.7910059456955518
+    },
+    {
+      "design": "legal-7",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 311.539,
+        "off_track": 0,
+        "incidents": 18
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 310.64
+      },
+      "gap_pct": 0.2894025238217876
+    },
+    {
+      "design": "legal-8",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 306.689,
+        "off_track": 0,
+        "incidents": 64
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 303.534
+      },
+      "gap_pct": 1.0394222722989943
+    },
+    {
+      "design": "legal-9",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 320.659,
+        "off_track": 0,
+        "incidents": 10
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 5,
+        "total_s": 294.109
+      },
+      "gap_pct": 9.027265401602811
+    },
+    {
+      "design": "legal-10",
+      "track": "long-reach",
+      "instinct": {
+        "status": "finished",
+        "laps": 4,
+        "total_s": 334.031,
+        "off_track": 0,
+        "incidents": 5
+      },
+      "standard": {
+        "status": "finished",
+        "laps": 4,
+        "total_s": 317.206
+      },
+      "gap_pct": 5.304124133843619
+    }
+  ]
+}
