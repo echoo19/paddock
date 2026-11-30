@@ -75,6 +75,7 @@ import { Inspector } from './inspection.js';
 import { defaultNoiseFloorPath, defaultTipCatalogPath } from './config.js';
 import { readSettings, updateSettings } from './settings.js';
 import { TeamEngine } from './team.js';
+import { DriveEngine } from './team-drive.js';
 import { TeamCosts } from './team-costs.js';
 import { computeRatings, type EntryRating, type RatedRace } from './ratings.js';
 import { InlineSimPool, type SimPool, type SimPriority } from './sim-pool.js';
@@ -266,6 +267,7 @@ export class Gt3 {
   /** The stewards' inspection: runs after submission, in the background. */
   readonly inspector: Inspector;
   readonly teams: TeamEngine;
+  readonly drives: DriveEngine;
   /** Decision costs of closed team sessions: background work after each inquiry closes. */
   readonly teamCosts: TeamCosts;
   /** The briefing tip catalog, as loaded at startup. */
@@ -305,6 +307,7 @@ export class Gt3 {
       p.diffSummaries(false);
       // Team sessions catch up with deadlines that passed while no server ran, and arm their timers.
       p.teams.resume();
+      p.drives.resume();
       if (options.resumeInspections !== false) {
         p.inspector.resume([...p.entries.values()].map((r) => r.entry));
       }
@@ -352,6 +355,7 @@ export class Gt3 {
     this.checkRulesetHash(options.rulesetPath);
     this.inspector = new Inspector(this, options.noiseFloorPath ?? defaultNoiseFloorPath());
     this.teams = new TeamEngine(this);
+    this.drives = new DriveEngine(this);
     this.teams.objectives = { ...DEFAULT_OBJECTIVES, ...options.objectives };
     this.teamCosts = new TeamCosts(this);
     this.teams.onClosed = (id) => {
@@ -383,6 +387,7 @@ export class Gt3 {
     if (this.closed) return;
     this.closed = true;
     this.teams.stop();
+    this.drives.stop();
     try {
       await this.pool.close();
       await Promise.allSettled([...this.jobs.values(), ...this.background]);

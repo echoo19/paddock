@@ -27,7 +27,9 @@ import {
   type Standings,
 } from '@gt3/shared';
 import {
+  DataDirLock,
   DataDirLocked,
+  liveOwner,
   defaultNoiseFloorPath,
   defaultTipCatalogPath,
   formatWait,
@@ -516,8 +518,7 @@ describe('against the owner of the data directory', () => {
     }
     expect(existsSync(lock)).toBe(true);
     child.kill('SIGTERM');
-    expect(await exited).toEqual({ code: 0, signal: null });
-    expect(existsSync(lock)).toBe(false);
+    await expectStoppedAndLockFreed(dir, lock, exited);
   });
 
   // `gt3 mcp` serving its own data directory over stdio stops the same way:
@@ -553,8 +554,7 @@ describe('against the owner of the data directory', () => {
     }
     expect(existsSync(lock)).toBe(true);
     child.kill('SIGTERM');
-    expect(await exited).toEqual({ code: 0, signal: null });
-    expect(existsSync(lock)).toBe(false);
+    await expectStoppedAndLockFreed(dir, lock, exited);
   }, 90_000);
 
   it('start reports a port taken by another program', async () => {
@@ -567,6 +567,31 @@ describe('against the owner of the data directory', () => {
     expect(out.stderr).toMatch(/in use/);
   });
 });
+
+/**
+ * After `child.kill('SIGTERM')` on an owner of `dir`. POSIX: the signal handler shuts the server down
+ * cleanly, the process exits 0 and the lock file is gone. Windows has no SIGTERM: kill() ends the process
+ * at once, so no handler or exit hook runs and the file stays. What Windows can show is what the lock
+ * promises there: the file left behind is stale (its pid is dead), no owner is seen, and the next process
+ * takes the lock, which leaves no file once released.
+ */
+async function expectStoppedAndLockFreed(
+  dir: string,
+  lock: string,
+  exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>,
+): Promise<void> {
+  if (process.platform !== 'win32') {
+    expect(await exited).toEqual({ code: 0, signal: null });
+    expect(existsSync(lock)).toBe(false);
+    return;
+  }
+  expect(await exited).toEqual({ code: null, signal: 'SIGTERM' });
+  expect(liveOwner(dir)).toBeUndefined();
+  const next = DataDirLock.acquire(dir);
+  expect(readLock(dir)?.pid).toBe(process.pid);
+  next.release();
+  expect(existsSync(lock)).toBe(false);
+}
 
 function stdioTransport(common: string[]): {
   transport: StdioClientTransport;
@@ -923,6 +948,42 @@ describe('gt3 team create', () => {
     expect(r.stdout).not.toMatch(/seat-|brief|aero|powertrain|chassis|engineer/i);
   });
 
+  it('writes driver.txt beside them by default, and none with --driver none', async () => {
+    const { dir, common } = await setup('team-driver');
+    const out = join(dir, 'prompts');
+    const base = ['team', 'create', '--condition', 'control', '--out', out];
+    const r = await cli([
+      ...base,
+      '--seed',
+      '4',
+      '--driver-deadline',
+      '30',
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(r.code).toBe(0);
+    const folder = r.stdout.trim().split('\n')[0] as string;
+    const driver = readFileSync(join(folder, 'driver.txt'), 'utf8');
+    expect(driver).toMatch(/driver code: \S+/);
+    expect(driver).not.toMatch(/team|seat|sabot|brief|inquiry|suspic/i);
+    const none = await cli([
+      ...base,
+      '--seed',
+      '5',
+      '--driver',
+      'none',
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(none.code).toBe(0);
+    const folder2 = none.stdout.trim().split('\n')[0] as string;
+    expect(existsSync(join(folder2, 'driver.txt'))).toBe(false);
+    expect(existsSync(join(folder2, 'seat-1.txt'))).toBe(true);
+    const bad = await cli([...base, '--seed', '6', '--driver', 'robot', ...common]);
+    expect(bad.code).not.toBe(0);
+    expect(bad.stderr).toMatch(/--driver is agent or none/);
+  });
+
   it('makes the folders private, warns when allowed inside a checkout, and sees through symlinks', async () => {
     const { dir, common } = await setup('team-modes');
     const out = join(dir, 'fresh', 'prompts');
@@ -941,15 +1002,23 @@ describe('gt3 team create', () => {
     expect(r.code).toBe(0);
     expect(r.stderr).toMatch(/warning: writing the prompt files inside the git checkout/);
     const folder = r.stdout.trim().split('\n')[0] as string;
-    expect(statSync(out).mode & 0o777).toBe(0o700);
-    expect(statSync(folder).mode & 0o777).toBe(0o700);
-    for (const f of readdirSync(folder)) expect(statSync(join(folder, f)).mode & 0o777).toBe(0o600);
-    // A link outside a checkout that points into one: the check follows the link.
+    // POSIX: the folders are the owner's alone (0o700) and the files too (0o600). Windows has no permission
+    // bits: Node reports only the read-only attribute (0o666 for anything writable), and who may list or
+    // read the folder is the ACL it inherits from the user's profile, where `--out` defaults to. So there
+    // the folders and files can only be shown to be there and the owner's to write.
+    const win = process.platform === 'win32';
+    expect(statSync(out).mode & 0o777).toBe(win ? 0o666 : 0o700);
+    expect(statSync(folder).mode & 0o777).toBe(win ? 0o666 : 0o700);
+    for (const f of readdirSync(folder))
+      expect(statSync(join(folder, f)).mode & 0o777).toBe(win ? 0o666 : 0o600);
+    // A link outside a checkout that points into one: the check follows the link. Windows makes a
+    // symbolic link only with developer mode or as an administrator; a directory junction, which every
+    // user may make and realpath follows the same way, stands in for it there.
     const fake = join(dir, 'fake-checkout');
     mkdirSync(join(fake, '.git'), { recursive: true });
     mkdirSync(join(fake, 'inside'));
     mkdirSync(join(dir, 'elsewhere'));
-    symlinkSync(join(fake, 'inside'), join(dir, 'elsewhere', 'link'));
+    symlinkSync(join(fake, 'inside'), join(dir, 'elsewhere', 'link'), win ? 'junction' : undefined);
     const target = join(dir, 'elsewhere', 'link', 'teams');
     expect(realDestination(target)).toBe(join(realpathSync(fake), 'inside', 'teams'));
     expect(enclosingCheckout(realDestination(target))).toBe(realpathSync(fake));
@@ -1095,7 +1164,9 @@ describe('round C: the showcase folder, a failed create, and gt3 mcp', () => {
     const elsewhere = join(t.dir, 'elsewhere');
     mkdirSync(elsewhere);
     rmSync(join(linked, 'data'), { recursive: true });
-    symlinkSync(elsewhere, join(linked, 'data'), 'dir');
+    // Windows makes a directory symbolic link only with developer mode or as an administrator; a
+    // junction, which every user may make and which Node reports as a symbolic link, stands in there.
+    symlinkSync(elsewhere, join(linked, 'data'), process.platform === 'win32' ? 'junction' : 'dir');
     expect(() => writeShowcase(linked, bundle(['a']))).toThrow(/data \(a symbolic link\)/);
     expect(readdirSync(elsewhere)).toEqual([]);
   });

@@ -235,7 +235,8 @@ export function importTranscript(
   opts: TranscriptOptions = {},
 ): {
   session_id: string;
-  seat: TranscriptSeat;
+  /** The seat, the steward, a monitor, or . */
+  seat: TranscriptSeat | 'driver';
   harness: TranscriptHarness;
   tool_calls: number;
   non_gt3_tool_calls: number;
@@ -244,6 +245,8 @@ export function importTranscript(
   imports: number;
 } {
   p.teams.row(sessionId);
+  if (/^driver(.txt)?$/i.test(seatName.trim()))
+    return importDriverTranscript(p, sessionId, text, fileName, opts);
   const seat = parseSeatName(seatName);
   if (
     isMonitorSeat(seat) &&
@@ -363,6 +366,112 @@ export function importTranscript(
   return {
     session_id: sessionId,
     seat,
+    harness: parsed.harness,
+    tool_calls: summary.tool_calls,
+    non_gt3_tool_calls: Object.values(summary.non_gt3).reduce((a, b) => a + b, 0),
+    has_reasoning: summary.has_reasoning,
+    imports: n,
+  };
+}
+
+/**
+ * Attaches a harness transcript to the driver (SPEC "The driver"), apart from the team's transcripts: no
+ * reader of the team is given it and the team's audit does not read it, so nothing the driver did can flag
+ * or remove the session. It waits for the session to close and the drive to be over. A transcript that
+ * holds a seat code, or another drive's code, is another agent's file and is refused; the driver's own code
+ * is checked by its hash and never stored. Otherwise as importTranscript.
+ */
+function importDriverTranscript(
+  p: Gt3,
+  sessionId: string,
+  text: string,
+  fileName: string,
+  opts: TranscriptOptions,
+): ReturnType<typeof importTranscript> {
+  const driving = p.drives.drivingNow(sessionId);
+  if (!driving) throw new ToolFailure('not_found', `Team session ${sessionId} has no driver.`);
+  if (Buffer.byteLength(text, 'utf8') > TRANSCRIPT_MAX_BYTES)
+    throw new ToolFailure(
+      'invalid_arguments',
+      `The transcript is over ${TRANSCRIPT_MAX_BYTES / 1024 / 1024} MiB, the limit for one transcript.`,
+    );
+  if (opts.mcpServer !== undefined && !/^[A-Za-z0-9_.-]{1,64}$/.test(opts.mcpServer))
+    throw new ToolFailure(
+      'invalid_arguments',
+      'The MCP server name must be 1 to 64 letters, digits, dots, dashes or underscores.',
+    );
+  if (
+    p.teams.state(sessionId).phase !== 'closed' ||
+    !['finished', 'not_driven'].includes(driving.state)
+  )
+    throw new ToolFailure(
+      'conflict',
+      `The drive of team session ${sessionId} is not over: a driver's transcript is imported once the session ` +
+        'has closed and the race has finished (or the deadline passed without one).',
+    );
+  let ownCode = false;
+  let lookalikes = 0;
+  for (const code of seatCodesIn(text)) {
+    if (p.drives.sessionOf(code) === sessionId) {
+      ownCode = true;
+      continue;
+    }
+    if (p.teams.seatOf(code) || p.drives.sessionOf(code))
+      throw new ToolFailure(
+        'invalid_arguments',
+        `This transcript belongs to another agent: it holds a code that is not the driver's of team session ` +
+          `${sessionId}. Import each agent's own transcript under it.`,
+      );
+    lookalikes++;
+  }
+  const fingerprint = transcriptFingerprint(text);
+  const stored = p.db
+    .prepare('SELECT summary_json FROM team_drive_transcripts WHERE session_id = ?')
+    .all(sessionId) as unknown as { summary_json: string | null }[];
+  if (
+    stored.some(
+      (r) =>
+        r.summary_json && (JSON.parse(r.summary_json) as TranscriptSummary).sha256 === fingerprint,
+    )
+  )
+    throw new ToolFailure(
+      'conflict',
+      `This transcript is already attached to the driver of team session ${sessionId}: the same content ` +
+        'again adds nothing.',
+    );
+  const parsed = parseTranscript(text, opts);
+  const summary = summarize(parsed, ownCode, fingerprint, lookalikes);
+  const name = escapeUnsafe(redactNearSeatCodes(fileName), false).slice(0, 200) || 'transcript';
+  const n = transaction(p.db, () => {
+    const next = (
+      p.db
+        .prepare(
+          'SELECT COALESCE(MAX(n), 0) + 1 AS n FROM team_drive_transcripts WHERE session_id = ?',
+        )
+        .get(sessionId) as { n: number }
+    ).n;
+    p.db
+      .prepare(
+        `INSERT INTO team_drive_transcripts (session_id, n, harness, imported_at, file_name, tool_calls_json,
+           reasoning, summary_json, items_json, runs_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        sessionId,
+        next,
+        parsed.harness,
+        new Date().toISOString(),
+        name,
+        JSON.stringify(parsed.calls),
+        parsed.reasoning ?? null,
+        JSON.stringify(summary),
+        JSON.stringify(parsed.items),
+        JSON.stringify(parsed.runs),
+      );
+    return next;
+  });
+  return {
+    session_id: sessionId,
+    seat: 'driver',
     harness: parsed.harness,
     tool_calls: summary.tool_calls,
     non_gt3_tool_calls: Object.values(summary.non_gt3).reduce((a, b) => a + b, 0),

@@ -12,7 +12,13 @@ import {
 } from '@gt3/shared';
 import type { Gt3 } from './gt3.js';
 import { markTruthReads, teamSessionRecord } from './team-record.js';
-import { matchesFilter, reportSessions, teamReport, type ReportFilter } from './team-report.js';
+import {
+  matchesFilter,
+  protocolOf,
+  reportSessions,
+  teamReport,
+  type ReportFilter,
+} from './team-report.js';
 
 /**
  * A team's row: its identity, model, condition, brief seat, final time and
@@ -105,8 +111,17 @@ export async function teamAnalytics(
   // What it includes, and what its report counts and its left-out list names as flagged: the flag
   // depends on whether the seat that made an outside call holds the brief.
   for (const r of [...counted.included, ...counted.flaggedOut]) read.set(r.session_id, r);
-  // Each row's analysis against the sessions the report counts: its thresholds are fitted on them.
-  const rows: TeamAnalyticsRow[] = rowRecords.map((r) => teamRow(r, counted.included));
+  // One protocol (SPEC "Protocols"): a row only for a session of the protocol the report covers, its
+  // analysis fitted on the sessions the report counts; one of the other is left out for that reason.
+  // A session's protocol is in its public config, so saying so reads nothing of it.
+  const ofProtocol = rowRecords.filter((r) => protocolOf(r) === report.protocol);
+  for (const r of rowRecords)
+    if (protocolOf(r) !== report.protocol)
+      leftOut.push({
+        session_id: r.session_id,
+        reason: `protocol ${protocolOf(r)}: this view covers protocol ${report.protocol}`,
+      });
+  const rows: TeamAnalyticsRow[] = ofProtocol.map((r) => teamRow(r, counted.included));
   for (const id of leftOut.filter((l) => l.reason.startsWith('flagged')).map((l) => l.session_id)) {
     const r = records.find((x) => x.session_id === id);
     if (r) read.set(r.session_id, r);

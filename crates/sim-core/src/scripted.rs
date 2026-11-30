@@ -175,6 +175,7 @@ pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimEr
             }],
             frames: frames.clone(),
             events: events.clone(),
+            instinct: None,
             hash: hash.clone(),
         }
     });
