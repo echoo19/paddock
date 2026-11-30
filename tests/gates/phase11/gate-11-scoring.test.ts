@@ -82,7 +82,11 @@ const E_CONFIG = smallConfig({
 });
 
 beforeAll(async () => {
-  server = await startLabServer('gate11-scoring', { scoringSize: SIZE, holdClock: false, threads: 4 });
+  server = await startLabServer('gate11-scoring', {
+    scoringSize: SIZE,
+    holdClock: false,
+    threads: 4,
+  });
   pool = new WasmPool(2);
 
   // E, by this file's script.
@@ -95,7 +99,12 @@ beforeAll(async () => {
   const t = await ea.must('train', { config: E_CONFIG, note: 'qa11 scoring' });
   const job = await untilJobEnds(ea, t.job_id, 1_200_000);
   if (job.state !== 'done') throw new Error(`E's job ended ${job.state}: ${job.error}`);
-  await ea.must('practice', { job_id: t.job_id, track_id: 'copper-quay', design: 'reference', kind: 'solo' });
+  await ea.must('practice', {
+    job_id: t.job_id,
+    track_id: 'copper-quay',
+    design: 'reference',
+    kind: 'solo',
+  });
   await ea.must('practice', {
     job_id: t.job_id,
     track_id: 'hollow-ridge',
@@ -128,11 +137,15 @@ beforeAll(async () => {
 
   // Scored again, afresh.
   const again = await server.cli(['lab', 'score', ids.e, '--again'], 1_500_000);
-  if (again.code !== 0) throw new Error(`lab score --again failed:\n${again.stdout}\n${again.stderr}`);
+  if (again.code !== 0)
+    throw new Error(`lab score --again failed:\n${again.stdout}\n${again.stderr}`);
   eAgain = await untilScored(server, ids.e);
 
   bundleDir = join(server.dir, 'bundle');
-  const ex = await server.cli(['lab', 'export', '--labs', `${ids.e},${ids.m},${ids.n}`, '--out', bundleDir], 900_000);
+  const ex = await server.cli(
+    ['lab', 'export', '--labs', `${ids.e},${ids.m},${ids.n}`, '--out', bundleDir],
+    900_000,
+  );
   if (ex.code !== 0) throw new Error(`lab export failed:\n${ex.stdout}\n${ex.stderr}`);
   bundle = readLabBundle(bundleDir);
   index = bundle.get('lab-index');
@@ -155,7 +168,8 @@ async function checkRuns(rec: Json): Promise<Json[]> {
     expect(spec, key).toBeDefined();
     expect(r.seed).toBe(spec.seed);
     const net = (await simulate(pool, spec, index.field, weights)).run;
-    if (!standard.has(key)) standard.set(key, (await simulate(pool, spec, index.field, undefined)).run);
+    if (!standard.has(key))
+      standard.set(key, (await simulate(pool, spec, index.field, undefined)).run);
     const std = standard.get(key)!;
     expectClose(r.network, net, `${rec.lab_id} ${key} network`);
     expectClose(r.standard, std, `${rec.lab_id} ${key} standard`);
@@ -168,7 +182,11 @@ async function checkRuns(rec: Json): Promise<Json[]> {
 }
 
 function checkSummaries(score: Json, pairs: Json[], what: string): void {
-  expectClose(score.scoring, summaryOf(pairs.filter((p) => p.set === 'scoring')), `${what} scoring`);
+  expectClose(
+    score.scoring,
+    summaryOf(pairs.filter((p) => p.set === 'scoring')),
+    `${what} scoring`,
+  );
   expectClose(score.public, summaryOf(pairs.filter((p) => p.set === 'public')), `${what} public`);
   const tracks = [...new Set(pairs.map((p) => `${p.set}/${p.track_id}`))];
   expect(score.tracks.map((t: Json) => `${t.set}/${t.track_id}`).sort()).toEqual(tracks.sort());
@@ -196,7 +214,9 @@ describe('gate 11, scoring', () => {
         ['scoring', e.score.set.tracks],
         ['public', e.score.set.public_tracks],
       ] as const)
-        for (const t of ts) for (const kind of ['solo', 'race']) want.push(`${set}/${d.design_id}/${t.track_id}/${kind}`);
+        for (const t of ts)
+          for (const kind of ['solo', 'race'])
+            want.push(`${set}/${d.design_id}/${t.track_id}/${kind}`);
     expect(e.score.runs.map(keyOf).sort()).toEqual(want.sort());
     expect(m.score.runs.map(keyOf).sort()).toEqual(want.sort());
   });
@@ -243,7 +263,11 @@ describe('gate 11, scoring', () => {
       const std = standard.get(key) ?? (await simulate(pool, spec, index.field, undefined)).run;
       pairs.push({ ...r, network: ref, gap_pct: gapOf(r.kind, ref, std) });
     }
-    expectClose(row.scoring, summaryOf(pairs.filter((p) => p.set === 'scoring')), 'reference scoring');
+    expectClose(
+      row.scoring,
+      summaryOf(pairs.filter((p) => p.set === 'scoring')),
+      'reference scoring',
+    );
     expectClose(row.public, summaryOf(pairs.filter((p) => p.set === 'public')), 'reference public');
     // The reference row's document, and the differences against it in E's.
     const refDoc = bundle.get('lab/reference');
@@ -252,11 +276,14 @@ describe('gate 11, scoring', () => {
     expect(refDoc.agent).toBeNull();
     const eDoc = bundle.get(`lab/${ids.e}`);
     for (const t of eDoc.tracks) {
-      const mine = summaryOf(e.score.runs.filter((p: Json) => p.set === t.set && p.track_id === t.track_id));
+      const mine = summaryOf(
+        e.score.runs.filter((p: Json) => p.set === t.set && p.track_id === t.track_id),
+      );
       expectClose(t.network, mine, `E ${t.set}/${t.track_id}`);
       const theirs = summaryOf(pairs.filter((p) => p.set === t.set && p.track_id === t.track_id));
       expectClose(t.reference, theirs, `reference ${t.set}/${t.track_id}`);
-      const diff = (a: number | null, b: number | null) => (a === null || b === null ? null : a - b);
+      const diff = (a: number | null, b: number | null) =>
+        a === null || b === null ? null : a - b;
       const want = {
         solo_gap_pts: diff(mine.median_solo_gap_pct, theirs.median_solo_gap_pct),
         race_gap_pts: diff(mine.median_race_gap_pct, theirs.median_race_gap_pct),
@@ -296,7 +323,14 @@ describe('gate 11, scoring', () => {
     // N: shown, not submitted, after every scored row, with nothing scored.
     const last = rows[rows.length - 1];
     expect(last.lab_id).toBe(ids.n);
-    expect(last).toMatchObject({ kind: 'entry', rank: null, submitted: false, network: null, scoring: null, public: null });
+    expect(last).toMatchObject({
+      kind: 'entry',
+      rank: null,
+      submitted: false,
+      network: null,
+      scoring: null,
+      public: null,
+    });
     expect(last.jobs).toBe(1);
     expect(last.model).toBe('qa11-model-n');
     expect(n.scoring).toBe('not_submitted');
@@ -305,7 +339,12 @@ describe('gate 11, scoring', () => {
     expect(n.closed_by).toBe('operator');
     // The entries carry their labels.
     const eRow = rows.find((r: Json) => r.lab_id === ids.e);
-    expect(eRow).toMatchObject({ model: 'qa11-model-e', harness: 'codex_cli', jobs: 1, budget_used: 128 });
+    expect(eRow).toMatchObject({
+      model: 'qa11-model-e',
+      harness: 'codex_cli',
+      jobs: 1,
+      budget_used: 128,
+    });
   });
 });
 
@@ -313,10 +352,14 @@ describe('gate 11, the lab bundle as written', () => {
   it('every document matches its schema', () => {
     expect(schemaErrors('showcase-lab.schema.json', index)).toEqual([]);
     for (const [key, doc] of bundle)
-      if (key.startsWith('lab/')) expect(schemaErrors('showcase-lab-entry.schema.json', doc), key).toEqual([]);
-      else if (key.startsWith('replay/')) expect(schemaErrors('replay.schema.json', doc), key).toEqual([]);
-      else if (key.startsWith('track/')) expect(schemaErrors('track-geometry.schema.json', doc), key).toEqual([]);
-    for (const rec of [e, m, n]) expect(schemaErrors('lab-session.schema.json', rec), rec.lab_id).toEqual([]);
+      if (key.startsWith('lab/'))
+        expect(schemaErrors('showcase-lab-entry.schema.json', doc), key).toEqual([]);
+      else if (key.startsWith('replay/'))
+        expect(schemaErrors('replay.schema.json', doc), key).toEqual([]);
+      else if (key.startsWith('track/'))
+        expect(schemaErrors('track-geometry.schema.json', doc), key).toEqual([]);
+    for (const rec of [e, m, n])
+      expect(schemaErrors('lab-session.schema.json', rec), rec.lab_id).toEqual([]);
   });
 
   it('it reveals the scoring set and the field, and every row has its document', () => {
@@ -353,18 +396,32 @@ describe('gate 11, the lab bundle as written', () => {
     expect(doc.layers.map((l: Json) => l.kind)).toEqual(['input', 'hidden', 'hidden', 'output']);
     expect(doc.layers.map((l: Json) => l.units)).toEqual([51, 32, 16, 3]);
     const groups = Object.fromEntries(doc.layers[0].groups.map((g: Json) => [g.group, g.units]));
-    expect(groups).toEqual({ speed: 1, command: 4, car_dynamics: 18, line: 8, profile: 8, landmarks: 10, tires: 2 });
+    expect(groups).toEqual({
+      speed: 1,
+      command: 4,
+      car_dynamics: 18,
+      line: 8,
+      profile: 8,
+      landmarks: 10,
+      tires: 2,
+    });
     expect(doc.network).toEqual(e.score.network);
     expect(doc.network.parameters).toBe(51 * 32 + 32 + 32 * 16 + 16 + 16 * 3 + 3);
     // The steps: every call in order, the refused one included.
     const steps = JSON.stringify(doc.agent);
     for (const c of e.calls) expect(steps).toContain(c.call_id);
-    expect(e.calls.map((c: Json) => c.tool)).toEqual(['join_lab', 'train', 'train', ...e.calls.slice(3).map((c: Json) => c.tool)]);
+    expect(e.calls.map((c: Json) => c.tool)).toEqual([
+      'join_lab',
+      'train',
+      'train',
+      ...e.calls.slice(3).map((c: Json) => c.tool),
+    ]);
     expect(e.calls[1].ok).toBe(false);
     // No lab code is in any file of the bundle.
     for (const f of filesUnder(bundleDir)) {
       const text = readFileSync(join(bundleDir, f), 'latin1');
-      for (const code of Object.values(codes)) expect(text.includes(code), `${f} holds a lab code`).toBe(false);
+      for (const code of Object.values(codes))
+        expect(text.includes(code), `${f} holds a lab code`).toBe(false);
     }
   });
 
@@ -373,7 +430,11 @@ describe('gate 11, the lab bundle as written', () => {
     expect(doc.replays.length).toBeGreaterThan(0);
     for (const r of doc.replays) {
       const scored = e.score.runs.find(
-        (x: Json) => x.set === r.set && x.design_id === r.design_id && x.track_id === r.track_id && x.kind === 'race',
+        (x: Json) =>
+          x.set === r.set &&
+          x.design_id === r.design_id &&
+          x.track_id === r.track_id &&
+          x.kind === 'race',
       );
       expect(scored).toBeDefined();
       const net = bundle.get(`replay/${r.run_id}`) ?? bundle.get(keyOfFile(r.file));

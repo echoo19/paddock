@@ -47,7 +47,9 @@ describe('gate 11, a race with no network is what it was before Phase 11', () =>
 
   it('the simulator version is the same', () => {
     const version = (text: string) => /pub const SIM_VERSION: &str = "([^"]+)"/.exec(text)?.[1];
-    const now = version(readFileSync(join(repoRoot, 'crates', 'sim-core', 'src', 'lib.rs'), 'utf8'));
+    const now = version(
+      readFileSync(join(repoRoot, 'crates', 'sim-core', 'src', 'lib.rs'), 'utf8'),
+    );
     expect(now).toBeDefined();
     expect(now).toBe(version(atBase('crates/sim-core/src/lib.rs')));
   });

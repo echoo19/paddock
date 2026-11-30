@@ -79,7 +79,10 @@ describe('gate 11, the lab enforces its limits and its budget', () => {
     for (const [tool, args] of [
       ['train', { config: smallConfig() }],
       ['job_status', {}],
-      ['practice', { job_id: 'job_00000000', track_id: 'copper-quay', design: 'reference', kind: 'solo' }],
+      [
+        'practice',
+        { job_id: 'job_00000000', track_id: 'copper-quay', design: 'reference', kind: 'solo' },
+      ],
       ['submit', { job_id: 'job_00000000' }],
     ] as const) {
       const r = await a.call(tool, args);
@@ -222,7 +225,10 @@ describe('gate 11, the lab enforces its limits and its budget', () => {
     hanging.advance(1_000);
     for (const [tool, args] of [
       ['train', { config: smallConfig({ seed: 13 }) }],
-      ['practice', { job_id: t.job_id, track_id: 'copper-quay', design: 'reference', kind: 'solo' }],
+      [
+        'practice',
+        { job_id: t.job_id, track_id: 'copper-quay', design: 'reference', kind: 'solo' },
+      ],
       ['submit', { job_id: t.job_id }],
     ] as const) {
       const r = await a.call(tool, args);
@@ -326,7 +332,9 @@ describe('gate 11, the lab enforces its limits and its budget', () => {
       expect(over.code).toBe('budget_exhausted');
       rec = await record(server, a.lab.id);
       expect(rec.practices).toHaveLength(20);
-      expect(rec.practices.map((p: any) => p.n)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+      expect(rec.practices.map((p: any) => p.n)).toEqual(
+        Array.from({ length: 20 }, (_, i) => i + 1),
+      );
     }, 900_000);
 
     it('one submission: it closes the lab, and nothing works after it', async () => {

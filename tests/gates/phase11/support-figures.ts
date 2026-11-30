@@ -67,7 +67,12 @@ export function request(spec: RunSpec, field: Json[], network: string | null | u
   const driver =
     network === undefined
       ? {}
-      : { driver: network === null ? { kind: 'instinct', radio: [] } : { kind: 'instinct', radio: [], network } };
+      : {
+          driver:
+            network === null
+              ? { kind: 'instinct', radio: [] }
+              : { kind: 'instinct', radio: [], network },
+        };
   if (spec.kind === 'solo')
     return {
       design: spec.design,
@@ -82,7 +87,11 @@ export function request(spec: RunSpec, field: Json[], network: string | null | u
     };
   return {
     cars: [
-      ...field.map((f) => ({ car_id: f.car_id, name: f.name, design: baselineEntry(f.car_id).design })),
+      ...field.map((f) => ({
+        car_id: f.car_id,
+        name: f.name,
+        design: baselineEntry(f.car_id).design,
+      })),
       { car_id: LAB_CAR, name: spec.design_id, design: spec.design, ...driver },
     ],
     ruleset: ruleset(),
@@ -165,7 +174,8 @@ export function summaryOf(pairs: { kind: string; network: Json; gap_pct: number 
   const solo = pairs.filter((p) => p.kind === 'solo');
   const race = pairs.filter((p) => p.kind === 'race');
   const sum = (k: string) => pairs.reduce((s, p) => s + p.network.crashes[k], 0);
-  const gaps = (ps: typeof pairs) => ps.map((p) => p.gap_pct).filter((g): g is number => g !== null);
+  const gaps = (ps: typeof pairs) =>
+    ps.map((p) => p.gap_pct).filter((g): g is number => g !== null);
   return {
     solo_runs: solo.length,
     solo_finished: solo.filter((p) => p.network.status === 'finished').length,
@@ -173,7 +183,12 @@ export function summaryOf(pairs: { kind: string; network: Json; gap_pct: number 
     races_finished: race.filter((p) => p.network.status === 'finished').length,
     retirements: pairs.filter((p) => p.network.status !== 'finished').length,
     excursions: sum('off_track'),
-    incidents: { contact: sum('contact'), spin: sum('spin'), off_track: sum('off_track'), penalty: sum('penalty') },
+    incidents: {
+      contact: sum('contact'),
+      spin: sum('spin'),
+      off_track: sum('off_track'),
+      penalty: sum('penalty'),
+    },
     median_solo_gap_pct: median(gaps(solo)),
     median_race_gap_pct: median(gaps(race)),
   };
@@ -182,7 +197,10 @@ export function summaryOf(pairs: { kind: string; network: Json; gap_pct: number 
 /** Numbers to the thousandth (the record's figures are rounded so), everything else exactly. */
 export function expectClose(actual: Json, expected: Json, what: string, tol = 0.0006): void {
   if (typeof expected === 'number' && typeof actual === 'number') {
-    expect(Math.abs(actual - expected), `${what}: ${actual} against ${expected}`).toBeLessThanOrEqual(tol);
+    expect(
+      Math.abs(actual - expected),
+      `${what}: ${actual} against ${expected}`,
+    ).toBeLessThanOrEqual(tol);
     return;
   }
   if (Array.isArray(expected)) {
@@ -207,15 +225,20 @@ export { r3 };
  * bundle's scoring set (checked against the record's hashes), the tracks from the repository or the
  * generator (checked against the record's track hashes).
  */
-export async function specsOf(pool: WasmPool, score: Json, index: Json): Promise<Map<string, RunSpec>> {
+export async function specsOf(
+  pool: WasmPool,
+  score: Json,
+  index: Json,
+): Promise<Map<string, RunSpec>> {
   const designs = new Map<string, Json>();
   for (const d of index.scoring_set.designs) designs.set(d.design_id, d.design);
   for (const d of score.set.designs) {
     const design = designs.get(d.design_id);
     expect(design, `the bundle reveals ${d.design_id}`).toBeDefined();
-    expect(sha256(canonicalJson(design)), `${d.design_id}: the revealed design is the scored one`).toBe(
-      d.design_sha256,
-    );
+    expect(
+      sha256(canonicalJson(design)),
+      `${d.design_id}: the revealed design is the scored one`,
+    ).toBe(d.design_sha256);
   }
   const tracks = new Map<string, Json>();
   for (const t of score.set.public_tracks) {
@@ -228,9 +251,10 @@ export async function specsOf(pool: WasmPool, score: Json, index: Json): Promise
     expect(m, `${t.track_id} names its generator seed`).not.toBeNull();
     const track = await pool.value<Json>('generate_track', Number(m![1]));
     expect(track.id).toBe(t.track_id);
-    expect(sha256(canonicalJson(track)), `${t.track_id}: the generated track is the scored one`).toBe(
-      t.track_hash,
-    );
+    expect(
+      sha256(canonicalJson(track)),
+      `${t.track_id}: the generated track is the scored one`,
+    ).toBe(t.track_hash);
     tracks.set(t.track_id, track);
   }
   const specs = new Map<string, RunSpec>();
@@ -246,8 +270,13 @@ export async function specsOf(pool: WasmPool, score: Json, index: Json): Promise
   return specs;
 }
 
-export const keyOf = (r: { set: string; design_id: string; track_id?: string; track?: Json; kind: string }) =>
-  `${r.set}/${r.design_id}/${r.track_id ?? r.track.id}/${r.kind}`;
+export const keyOf = (r: {
+  set: string;
+  design_id: string;
+  track_id?: string;
+  track?: Json;
+  kind: string;
+}) => `${r.set}/${r.design_id}/${r.track_id ?? r.track.id}/${r.kind}`;
 
 /** Runs a spec and returns its run figures (and the raw output). */
 export async function simulate(

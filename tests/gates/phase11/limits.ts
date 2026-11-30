@@ -54,8 +54,16 @@ export const OUTSIDE: Outside[] = [
   { name: 'a second layer of 3 units', config: set(['hidden'], [8, 3]), at: ['/hidden/1'] },
   { name: 'a second layer of 65 units', config: set(['hidden'], [8, 65]), at: ['/hidden/1'] },
   // Inputs: which of the listed groups, each once; speed and the command are always in, not chosen.
-  { name: 'an input group that does not exist', config: set(['inputs'], ['line', 'radio']), at: ['/inputs/1', '/inputs'] },
-  { name: 'an input group twice', config: set(['inputs'], ['line', 'line']), at: ['/inputs', '/inputs/1'] },
+  {
+    name: 'an input group that does not exist',
+    config: set(['inputs'], ['line', 'radio']),
+    at: ['/inputs/1', '/inputs'],
+  },
+  {
+    name: 'an input group twice',
+    config: set(['inputs'], ['line', 'line']),
+    at: ['/inputs', '/inputs/1'],
+  },
   // DAgger: 1 to 20 iterations, 4 to 64 runs each, 1 to 3 laps per run.
   ...range(['iterations'], 1, 20, 1, true),
   ...range(['runs'], 4, 64, 1, true),
@@ -69,7 +77,12 @@ export const OUTSIDE: Outside[] = [
   },
   {
     name: 'redraw with no random designs',
-    config: set(['training_cars'], { reference: true, baselines: false, random_designs: 0, redraw: true }),
+    config: set(['training_cars'], {
+      reference: true,
+      baselines: false,
+      random_designs: 0,
+      redraw: true,
+    }),
     at: ['/training_cars/redraw', '/training_cars/random_designs', '/training_cars'],
   },
   // Training tracks: public ones that exist, 0 to 6 generated, at least one in all.
@@ -91,8 +104,16 @@ export const OUTSIDE: Outside[] = [
   },
   // Runs: the race share 0 to 1, with 1 to 4 other cars.
   ...range(['race_share'], 0, 1, 0.01, false),
-  { name: 'race_cars min 0', config: set(['race_cars'], { min: 0, max: 4 }), at: ['/race_cars/min'] },
-  { name: 'race_cars max 5', config: set(['race_cars'], { min: 1, max: 5 }), at: ['/race_cars/max'] },
+  {
+    name: 'race_cars min 0',
+    config: set(['race_cars'], { min: 0, max: 4 }),
+    at: ['/race_cars/min'],
+  },
+  {
+    name: 'race_cars max 5',
+    config: set(['race_cars'], { min: 1, max: 5 }),
+    at: ['/race_cars/max'],
+  },
   {
     name: 'race_cars min above max',
     config: set(['race_cars'], { min: 3, max: 2 }),
@@ -105,19 +126,37 @@ export const OUTSIDE: Outside[] = [
   {
     name: 'no manner above zero',
     config: set(['manners'], { push: 0, balanced: 0, save_tires: 0, defend: 0 }),
-    at: ['/manners', '/manners/push', '/manners/balanced', '/manners/save_tires', '/manners/defend'],
+    at: [
+      '/manners',
+      '/manners/push',
+      '/manners/balanced',
+      '/manners/save_tires',
+      '/manners/defend',
+    ],
   },
   // Fit: epochs 1 to 8, final epochs 1 to 12, learning rates 1e-5 to 1e-2, batch 32 to 1024.
   ...range(['fit', 'epochs'], 1, 8, 1, true),
   ...range(['fit', 'final_epochs'], 1, 12, 1, true),
-  { name: '/fit/lr_start below 1e-5', config: set(['fit', 'lr_start'], 0.000009), at: ['/fit/lr_start'] },
-  { name: '/fit/lr_start above 1e-2', config: set(['fit', 'lr_start'], 0.0101), at: ['/fit/lr_start'] },
+  {
+    name: '/fit/lr_start below 1e-5',
+    config: set(['fit', 'lr_start'], 0.000009),
+    at: ['/fit/lr_start'],
+  },
+  {
+    name: '/fit/lr_start above 1e-2',
+    config: set(['fit', 'lr_start'], 0.0101),
+    at: ['/fit/lr_start'],
+  },
   { name: '/fit/lr_end below 1e-5', config: set(['fit', 'lr_end'], 0.000009), at: ['/fit/lr_end'] },
   { name: '/fit/lr_end above 1e-2', config: set(['fit', 'lr_end'], 0.0101), at: ['/fit/lr_end'] },
   ...range(['fit', 'batch'], 32, 1024, 1, true),
   // The shape of the configuration itself.
   { name: 'a setting missing (seed)', config: drop(['seed']), at: ['/seed', ''] },
-  { name: 'a setting missing (fit.batch)', config: drop(['fit', 'batch']), at: ['/fit/batch', '/fit'] },
+  {
+    name: 'a setting missing (fit.batch)',
+    config: drop(['fit', 'batch']),
+    at: ['/fit/batch', '/fit'],
+  },
   { name: 'a setting that does not exist', config: set(['qa_extra'], 1), at: ['/qa_extra', ''] },
 ];
 

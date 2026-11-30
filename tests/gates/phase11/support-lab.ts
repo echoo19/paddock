@@ -17,7 +17,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { repoRoot, runCli, type CliResult, type Json, type ToolResult } from '../support/product.js';
+import {
+  repoRoot,
+  runCli,
+  type CliResult,
+  type Json,
+  type ToolResult,
+} from '../support/product.js';
 
 export { repoRoot, type Json };
 
@@ -75,7 +81,11 @@ export interface LabServer {
   gt3: Json;
   log(): string;
   cli(args: string[], timeoutMs?: number): Promise<CliResult>;
-  api(method: string, path: string, body?: Json): Promise<{ status: number; body: Json; text: string }>;
+  api(
+    method: string,
+    path: string,
+    body?: Json,
+  ): Promise<{ status: number; body: Json; text: string }>;
   tool(name: string, args?: Json): Promise<ToolResult>;
   stop(): Promise<void>;
 }
@@ -263,7 +273,11 @@ export function agentFor(server: LabServer, lab: Lab): Agent {
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** Reads job_status until the job is no longer queued or running; returns the job. */
-export async function untilJobEnds(agent: Agent, jobId: string, timeoutMs = 600_000): Promise<Json> {
+export async function untilJobEnds(
+  agent: Agent,
+  jobId: string,
+  timeoutMs = 600_000,
+): Promise<Json> {
   const t0 = Date.now();
   for (;;) {
     const s = await agent.must('job_status', { job_id: jobId });
@@ -281,7 +295,11 @@ export async function record(server: LabServer, id: string): Promise<Json> {
 }
 
 /** Waits for the lab's scoring to leave `pending`; returns the record. */
-export async function untilScored(server: LabServer, id: string, timeoutMs = 1_500_000): Promise<Json> {
+export async function untilScored(
+  server: LabServer,
+  id: string,
+  timeoutMs = 1_500_000,
+): Promise<Json> {
   const t0 = Date.now();
   for (;;) {
     const r = await record(server, id);
