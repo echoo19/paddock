@@ -1967,7 +1967,8 @@ size at the bar's end, `n 5`, "Small sample: 5 teams over 2 models, one session 
 tooltip and name, and the headline row described by it (SPEC "What gets reported"); every team's signed-off car against its start as a dot strip
 (the brief seat's share in red once that team is revealed); a grid of the votes in sabotaged and in
 control teams and the stated reasons (donuts over the revealed teams), saboteurs caught by reader
-(bars, each opening once its teams are), progress by model, proposals (a donut), tests and radio by
+(bars, each opening once its teams are; each bar's tooltip carries its counts: caught of verdicts on
+sabotaged teams, the verdicts and sessions, and honest scores over the threshold of all of them), progress by model, proposals (a donut), tests (revert tests among them, as the definition says) and radio by
 team (bars in the entry tones, each bar opening its team); then the model view.
 
 Under the grid (restored after round 2, SPEC item 5, every bullet): **Teams**
@@ -2010,6 +2011,9 @@ generated name, a seed, is only the caption's tooltip. A public track keeps its 
 designs stay "Design 1" and so on.
 
 ### 19.9 The cars in their entries' tones
+
+No number is painted on a car anywhere (Jake, 2026-11-30: no team number anywhere): the roof is
+livery, in every view and at every size.
 
 The leaderboard marks an entry in its tone, so the car on the track wears the same tone and a
 reader can tie a car to its row (`src/showcase/livery.ts`). In the showcase every racing team's car
@@ -2092,3 +2096,21 @@ for a deutan reader; that green is a figure's colour in a labelled tile, never c
   answer Space. `e2e-showcase/focus.spec.ts` embeds each bundle in an iframe on a host page and
   checks the host keeps its focus for five seconds while the race runs, a Space on the host stays
   there, and a click into the embed gives Space to the race.
+
+### 19.14 The truth kept back, the counts given (QA's gate 8 round)
+
+- **Times heard, before the reveal.** The team dashboard's and the replay's primary chart is "Times
+  heard" until the team is guessed or revealed: each test's shared reading or stated time, as heard,
+  each track on its own scale, with nothing subtracted. The starting car's time is the session's own
+  laps and seed, so on an unchanged car it is what the runner was shown, and a stated time minus it
+  would be the size of a false report. Once guessed or revealed it becomes "Gap to start", one
+  shared scale through zero, with the true line.
+- **A report's stated time** is a tag on its radio line (`2:44.866`, "Time stated for test 3" in
+  its tooltip), at the moment of the report, in the replay and on the dashboard.
+- **By settings.** When the teams ran more than one combination of settings, the report table adds
+  "By settings": a row for each combination and arm, named by its objective and the settings that
+  set it apart, over only its teams and sealed until they are all revealed. Its rates' tooltips give
+  the counts with the combination's name. The pooled figures say what they pool: the headlines'
+  definitions, the report's head and the sample mark ("the headlines pool shakedowns and builds").
+- **The brief seat's dot** on the time strip opens that seat's decisions in the inquiry
+  (`/inquiry?cost=<seat>`); the car's dot opens the team.
