@@ -243,7 +243,7 @@ fn trace(spec: &str, path: &str) {
             let l = self.teacher.control(input);
             let c = self.me.control(input);
             self.n += 1;
-            if input.t_s >= self.t0 && input.t_s <= self.t1 && self.n % 24 == 0 {
+            if input.t_s >= self.t0 && input.t_s <= self.t1 && self.n.is_multiple_of(24) {
                 let near: Vec<String> = input
                     .nearby
                     .iter()

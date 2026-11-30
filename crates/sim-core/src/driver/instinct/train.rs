@@ -668,6 +668,7 @@ impl Adam {
 
 /// Passes over `data` in an order shuffled by `rng`, with the learning rate going from
 /// `lr0` to `lr1` geometrically over them. Returns the mean loss of the last pass.
+#[allow(clippy::too_many_arguments)]
 fn fit(
     net: &mut Net,
     avg: &mut Net,
