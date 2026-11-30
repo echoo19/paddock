@@ -265,10 +265,8 @@
   white-space: nowrap;
 }
 
-/* On one row where the columns under them have room for it, and on two where they do not. */
 .bd-detail {
   display: inline-flex;
-  flex-wrap: wrap;
   gap: 2px;
   margin: -4px var(--sp-2) -4px -6px;
   vertical-align: middle;
@@ -1565,6 +1563,11 @@
 @media (max-width: 900px) {
   .bd-w-rest {
     width: 200px;
+  }
+
+  /* Only here: wider, the tabs keep one row, so a reveal that widens the team never moves a row. */
+  .bd-detail {
+    flex-wrap: wrap;
   }
 }
 
