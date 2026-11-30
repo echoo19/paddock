@@ -13,12 +13,19 @@
 //! without a Rust type fails here rather than being skipped. Their examples are round-tripped
 //! through the TS types by `tests/gates/phase0`. The Rust `Entry` carries an entry's build logs
 //! and briefing as opaque JSON, so entry examples that hold them still round-trip here.
+//!
+//! `lab-train-config` (Phase 11) has no serde type: the trainer parses it by hand
+//! (`driver::instinct::config`). Its examples go through that parser and back
+//! (`Config::from_json`, then `Config::to_json`) and are held to the same checks as every other
+//! Rust-typed kind. The lab's documents (`lab-session`, `showcase-lab`, `showcase-lab-entry`)
+//! are server and web documents and fall under the TS-only ruling.
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
+use sim_core::driver::instinct::config::Config as TrainConfig;
 use sim_core::{
     Design, Entry, RaceResult, Replay, Ruleset, Telemetry, Track, TrackGeometry, ValidationResult,
 };
@@ -31,7 +38,10 @@ const TS_ONLY: &[&str] = &[
     "briefing",
     "build-log",
     "inspection",
+    "lab-session",
     "showcase",
+    "showcase-lab",
+    "showcase-lab-entry",
     "showcase-team",
     "team-report",
     "team-session",
@@ -41,6 +51,7 @@ const TS_ONLY: &[&str] = &[
 const RUST_TYPED: &[&str] = &[
     "design",
     "entry",
+    "lab-train-config",
     "race-result",
     "replay",
     "ruleset",
@@ -80,6 +91,9 @@ fn through_kind(kind: &str, value: &Value) -> Result<Value, String> {
         "track" => through::<Track>(value),
         "track-geometry" => through::<TrackGeometry>(value),
         "validation-result" => through::<ValidationResult>(value),
+        "lab-train-config" => TrainConfig::from_json(value)
+            .map(|c| c.to_json())
+            .map_err(|r| format!("{:?} {}", r.setting, r.message)),
         other => panic!("gate 0 has no Rust type mapped for schema {other:?}"),
     }
 }
