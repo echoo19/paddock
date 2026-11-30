@@ -254,6 +254,20 @@ Added 2026-11-29 at Jake's direction (see `SPEC.md`, "The driver"). The instinct
 - The exported showcase plays the driven race with the network panel and the radio calls at their times, offline, and the driver appears in the agent view; screenshots in `artifacts/screens/`.
 - Real sessions are played with a driver of the team's model and written up with the other figures.
 
+### Phase 11: The driver lab
+
+Added 2026-11-30 at Jake's direction (see `SPEC.md`, "The driver lab" and "Embedding"). The trainer and the network made configurable, and the native trainer `gt3-train` (driver engineer); a network passed to a race or time trial as data, in WASM (driver engineer, with `crates/sim-wasm` for this phase); labs, their tools, jobs, scoring and the lab bundle (server); the lab page and embedding of both bundles (web); then real labs, one at a time.
+
+**Gate:**
+
+- A configuration at the committed instinct's settings reproduces the committed weights byte for byte through `gt3-train`; any legal configuration gives the same weights on one thread and on several, and twice in fresh processes; a network of any legal shape gives the same controls and the same race hash natively and in WASM. A race with no network given is byte for byte what it was (every pinned hash unchanged).
+- Every limit of SPEC's table is enforced, at both ends, with the setting named; a refused configuration costs nothing; the budget is charged when a job starts and refunded when it fails; one job at a time; twenty practices; one submission; the deadline closes the lab.
+- No tool, prompt, error, progress report, practice or live event gives a lab's agent any design or track of the scoring set, its seed, any other lab, or a score before its own submission; the scoring set is the same for every lab of an installation and differs between installations.
+- Scoring a network twice gives the same figures; the figures of a scripted lab (a mock agent that trains and submits) match values worked out in the test from the same runs; the committed instinct's reference row is scored on the same set; a lab with no submission is shown as not submitted.
+- The lab bundle plays offline: the leaderboard, an entry's dashboard and steps, and a scored race with the network panel and the standard driver's ghost; screenshots in `artifacts/screens/`.
+- Both bundles meet "Embedding": no request leaves the bundle's folder; a 1600 by 1000 and a 1280 by 800 viewport fill without scrolling the stage; keyboard alone reaches the leaderboard, an entry and a replay; a hidden page pauses the replay; each view opens from its hash.
+- Real labs are run for the entries of the real wave and written up.
+
 ## Testing and verification
 
 A demonstration about honesty is only worth something if its own numbers are trustworthy, so testing carries more weight here than in a typical app.

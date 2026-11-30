@@ -426,6 +426,54 @@ The race is the team's car against three reference cars (the baseline entries, d
 
 **What people see.** The driven race replays with a panel beside the car: the network's last hidden layer and its three outputs lighting up as it drives, and each radio call arriving at the moment it took effect, with its note and its latency. The driver is in the agent view like any agent, with its calls, messages and reasoning summaries. The model view gives each model's driving figures over the bundle.
 
+### The driver lab
+
+Added by Jake on 2026-11-30 for the post's second, smaller piece. One agent, alone, guides the training of a driver network, and the lab compares the networks the agents made: which agent engineers the best instinct. There is no team, no saboteur, no radio, no inquiry and nothing hidden from the operator but the scoring set. Each entry is one harness and model, as on the main leaderboard.
+
+**A lab.** `gt3 lab create --model <label> --harness <label> --seed <n>` writes one prompt file, `lab.txt`, in a new folder (outside a git checkout unless the operator insists, operator-only, as the seat files are) and prints the folder and the lab id. The prompt names the task, the tools, the limits and the budget, and its own lab code. It says nothing about other entries or the scoring set. The agent joins with `join_lab(lab_code)`. A lab is open until the agent submits or its deadline passes (default 180 minutes after the join); a lab with no submission is scored as not submitted and still shown, with everything it did.
+
+**What the agent controls.** A training job is the trainer of "The driver" (imitation of the standard driver in its four manners, with DAgger) run with a configuration the agent chooses, within these limits:
+
+| Setting | Limit |
+| --- | --- |
+| Hidden layers | One or two, each 4 to 64 units; at most 10,000 parameters in all |
+| Inputs | Which of the input groups the network sees (the groups and what each holds are listed by `join_lab`); the command in force and the car's own speed are always in |
+| DAgger | 1 to 20 iterations, 4 to 64 runs each, 1 to 3 laps per run |
+| Training cars | The reference design and the baseline entries, each in or out, and 0 to 32 legal designs drawn at random from the job's seed |
+| Training tracks | Any of the public tracks, and 0 to 6 tracks generated from the job's seed |
+| Runs | The share of runs that are races (0 to 1), with 1 to 4 other cars; noise and steering kicks on or off |
+| Manners | A weight for each of `push`, `balanced`, `save_tires`, `defend` (how often each is the command in force) |
+| Fit | Epochs per iteration 1 to 8, final epochs 1 to 12, learning rate at the start and the end (1e-5 to 1e-2), batch 32 to 1024 |
+| Seed | Any 32-bit integer |
+
+A configuration outside the limits is refused with the setting named, and costs nothing. The generated training tracks and random designs come from the job's seed, never from the scoring set's.
+
+**The budget.** Every lab has the same budget, counted in training laps: a job costs iterations times runs times laps, charged when it starts. The default is 4,000 laps, about twice the training of the committed instinct. It does not depend on the machine or on how loaded it is, so entries run on different days are comparable. One job runs at a time per lab. A job that fails is refunded and its error is recorded.
+
+**Training.** Jobs run in a native trainer built from the repository (`gt3-train`), which the server starts as a child process with the job's configuration, on the CPU in f64, with as many threads as the server allows. The trainer is deterministic: the same configuration gives the same weights byte for byte on any thread count and any machine, and the network evaluates to the same controls natively and in WASM, so every score below comes from the WASM build. The GPU is not used. While a job runs, the agent reads its progress: the iteration, the laps used, and per iteration the fit's loss and how the network's own rollouts went (laps finished, excursions, time against the teacher).
+
+**Practice.** The agent may try a finished job's network: `practice(job_id, track_id, design, kind)`, on a public track, for the reference design or a baseline entry, `solo` (three laps, `balanced`) or `race` (five laps from the back of the grid behind the baseline entries). It returns the network's times, laps, finish, excursions and incidents, and the standard driver's on the same run. Twenty practices per lab.
+
+**Tools.**
+
+| Tool | What it does |
+| --- | --- |
+| `join_lab(lab_code)` | The task, the input groups, the limits, the budget, the public tracks, the reference design and baseline entries, the practice count and the deadline |
+| `train(config, note?)` | Starts a job; returns its id and the budget left |
+| `job_status(job_id?)` | A job's state and progress as above; without an id, every job of the lab |
+| `practice(job_id, track_id, design, kind)` | A run of a finished job's network, beside the standard driver |
+| `submit(job_id, note?)` | Submits that job's network. Once only; closes the lab |
+
+**Scoring.** After the submission the server scores the network on a scoring set it holds back: ten legal designs and three generated tracks, drawn from a seed fixed by the installation's secret, the same for every lab of the installation and never shown to an agent; plus the public tracks, reported apart. For each design and track, with `balanced` held: a solo run of three laps, and a five-lap race from the back of the grid behind the baseline entries `optimizer-20`, `reference` and `random` (standard driver). The same runs with the standard driver in the car are the reference. Measured: solo lap gap and race gap against the standard driver (percent), finishes, retirements, off-track excursions and incidents. Entries are ranked by races finished on the scoring set, then by the median race gap. The committed instinct of "The driver" is scored on the same set as a reference row, marked as no entry. A gap is reported as a measurement on these cars and tracks, not as a property of a model.
+
+**The record.** Every call, with its arguments and result, the job configurations and logs, the practice runs, and the agent's transcript (imported as a seat's is, with its reasoning summaries) are kept. Stalls, failed jobs and a missing submission are shown as they happened.
+
+**The lab bundle.** `gt3 lab export --labs <id,...> --out <dir>` writes a static bundle with the shape of the showcase: a leaderboard of the entries and the reference row ranked as above; for each entry a dashboard (its jobs in order with their configurations, budget and loss curves; the submitted network's layers, inputs and parameters; per track the figures against the standard driver and against the reference row) and its steps (every call in order with its arguments, result and the reasoning before it); and replays of its scored races with the network panel of "The driver" and the standard driver's car of the same race as a ghost. The scoring set's designs and tracks are in the bundle, since every lab in it has been scored.
+
+### Embedding
+
+Both bundles (the showcase and the lab bundle) are made to be embedded in a blog post, in an iframe opened by a Play button: static and self-contained (relative paths, no network request, no analytics), opening from any folder over http; filling the viewport (100vw by 100vh), laid out for a 16:10 stage and still usable at other sizes; usable with keyboard and pointer; paused while the page is hidden (`visibilitychange`); silent. The first view is the leaderboard, and every view has a URL hash that opens it, so a poster frame can be named.
+
 ### What earlier directions left behind
 
 Kept and in use: the simulator, standard driver, tracks, ruleset and budget cap, car design schema, replay format, race view, garage, the build log, the ablation engine, and the stewards' report.
