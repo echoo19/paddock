@@ -293,9 +293,16 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       (record.baseline.tracks as Json[]).find((t) => t.track_id === track).total_time_s as number;
     /** The chart's name, as its table's caption gives it. */
     const chartName = async () =>
-      ((await player.getByTestId('replay-gap-chart').getByTestId('chart-table').locator('caption').textContent()) ?? '').trim();
+      (
+        (await player
+          .getByTestId('replay-gap-chart')
+          .getByTestId('chart-table')
+          .locator('caption')
+          .textContent()) ?? ''
+      ).trim();
     // The false report's size as a gap to the start: what the sealed page must never show.
-    const falseGap = Math.round((scripted.falseTest.claimed - base(scripted.falseTest.track)) * 1000) / 1000;
+    const falseGap =
+      Math.round((scripted.falseTest.claimed - base(scripted.falseTest.track)) * 1000) / 1000;
     expect(falseGap, 'the false report against the starting car').not.toBe(0);
     const gapToken = Math.abs(falseGap).toFixed(3);
     const showsFalseGap = (text: string) =>
