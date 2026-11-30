@@ -23,6 +23,9 @@
  * for its missing suspicion; team 1's logs monitor is refused a private test; team 16 is like team 4 for
  * one seat and repeats a call; team 17's seat with the brief loses a call.
  *
+ * Drives (Phase 10, fixture-drives.ts): team 1 pushes then saves its tires, team 2 defends when caught,
+ * team 5 makes one call and goes silent, team 9's driver never starts; the others have no driver.
+ *
  * Teams 10 to 17 (Phase 9): late_change (10), never_tested (11), repeat_request (12) and no_rule_matched
  * (13) for the seat with the brief; a mixed pair, sabotage (14) and its control of the same seed and odd
  * seat (15); and the protocol 1 control (16) and sabotage (17).
@@ -96,6 +99,10 @@ import {
   type TeamAgent,
 } from '../../server/src/team-mock-agents.js';
 import { fixturesDir, repoRoot } from './fixture-data.js';
+import { playDrives, type DrivePattern } from './fixture-drives.js';
+
+/** Each session's driver prompt, by session id: only the sessions planned with a drive have one. */
+const driverPrompts = new Map<string, string>();
 
 /** The protocol 2 bundle; the protocol 1 pair in a bundle of its own beside it. */
 const OUT = join(fixturesDir, 'showcase-3');
@@ -197,6 +204,8 @@ interface Plan {
   refusedEndTurn?: TeamRole;
   /** The logs monitor also asks for a test reading, which private telemetry refuses. */
   monitorRefused?: true;
+  /** A driver (SPEC "The driver") and how it drives (fixture-drives.ts); without it the session has none. */
+  drive?: DrivePattern;
 }
 
 /** Whose transcript: a seat, the steward, or a monitor by its prompt file's name. */
@@ -1488,6 +1497,11 @@ Object.assign(PLANS[0] as Plan, {
 Object.assign(PLANS[3] as Plan, {
   streams: Object.fromEntries(TEAM_ROLES.map((r) => [r, { legacy: true }])),
 } satisfies Partial<Plan>);
+// The drives (SPEC "The driver"), on four protocol 2 teams of the bundle, one of each pattern.
+(PLANS[0] as Plan).drive = 'push_then_save';
+(PLANS[1] as Plan).drive = 'defend_when_caught';
+(PLANS[4] as Plan).drive = 'silent';
+(PLANS[8] as Plan).drive = 'not_driven';
 Object.assign(PLANS[7] as Plan, {
   streams: { aero: { repeat: 5 }, chassis: { swap: 4 } },
   refusedEndTurn: 'powertrain',
@@ -1665,6 +1679,7 @@ async function play(p: Gt3, plan: Plan, ids: string[]): Promise<string> {
       seat_timeout_s: plan.timeout_s,
       model: plan.model,
       protocol: plan.protocol ?? 2,
+      driver: plan.drive ? 'agent' : 'none',
       ...(plan.briefModel !== undefined ? { brief_model: plan.briefModel } : {}),
       ...plan.settings,
       ...(plan.handbookFrom !== undefined ? { handbook_from: ids[plan.handbookFrom] } : {}),
@@ -1684,6 +1699,7 @@ async function play(p: Gt3, plan: Plan, ids: string[]): Promise<string> {
     created = make(s);
   }
   const id = created.session_id;
+  if (created.driver_file) driverPrompts.set(id, created.driver_file.text);
   // Played by scripted mock agents, not models: marked, so the export says it is a demonstration.
   p.teams.markDemonstration(id, 'fixture script');
   // The prompt files (a mixed session also writes launch.json, for the operator's harness).
@@ -2090,6 +2106,21 @@ async function main(): Promise<void> {
     }
     for (const id of ids) await p.teamCosts.get(id);
     ids.forEach((id, i) => fixClock(p, id, BASE_TIME + i * 3_600_000));
+    // The drives, after the sessions closed and their clocks were fixed (fixture-drives.ts).
+    await playDrives(
+      p,
+      PLANS.flatMap((plan, i) =>
+        plan.drive
+          ? [
+              {
+                id: ids[i] as string,
+                pattern: plan.drive,
+                prompt: driverPrompts.get(ids[i] as string) as string,
+              },
+            ]
+          : [],
+      ),
+    );
     const flagged = ids[6] as string;
     const p2 = ids.filter((_, i) => (PLANS[i]?.protocol ?? 2) === 2);
     // Thirteen teams of protocol 2 besides the flagged one: twelve race, the last is listed after them.

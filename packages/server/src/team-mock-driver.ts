@@ -5,8 +5,11 @@
  * the server's clock instead of sleeping.
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { Command } from '@gt3/shared';
+import type { Gt3 } from './gt3.js';
+import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp.js';
 
 export interface DriveScript {
   /** Practice runs, each a list of one command per lap. */
@@ -130,4 +133,13 @@ export class MockDriver {
     }
     return { over: false, reads, calls: made };
   }
+}
+
+/** A mock driver connected to an in-process Gt3 instance over an in-memory MCP transport. */
+export async function inProcessDriver(p: Gt3, prompt: string): Promise<MockDriver> {
+  const d = new MockDriver(prompt);
+  const [x, y] = InMemoryTransport.createLinkedPair();
+  await createMcpServer(inProcessToolCaller(p), inProcessToolLister(p)).connect(y);
+  await d.connect(x);
+  return d;
 }
