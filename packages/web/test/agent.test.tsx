@@ -43,6 +43,7 @@ import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
 import { parseShowcasePath, showcasePath, type ShowcaseRoute } from '../src/showcase/route';
 import { Analysis } from '../src/showcase/analysis/Analysis';
 import { rowTeams } from '../src/showcase/analysis/Models';
+import { entryOf } from '../src/showcase/entry';
 
 const fixtures = join(import.meta.dirname, '..', 'fixtures');
 
@@ -538,6 +539,18 @@ describe('the reading of the models waits for the teams it counts', () => {
     cleanup();
     analysisWith(row.session_ids);
     expect(screen.getAllByTestId('model-row').some((el) => el.dataset.key === key)).toBe(true);
+  });
+
+  it('each open row of the model view names its model and its reader in its own header', () => {
+    analysisWith(all);
+    const rows = screen.getAllByTestId('model-row');
+    expect(rows.length).toBe(a.by_reader_model.length);
+    for (const el of rows) {
+      const model = el.dataset.key!.split('|')[0]!;
+      const header = el.querySelector('th[scope="row"]')!;
+      const label = entryOf(model, null).modelLabel;
+      expect(header.textContent, el.dataset.key).toContain(label);
+    }
   });
 
   it('the detectives, tactics and noticed wait for every team of the bundle', () => {
