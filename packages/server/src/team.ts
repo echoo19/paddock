@@ -1872,10 +1872,14 @@ export class TeamEngine {
     const id = seat.session_id;
     const state = this.state(id);
     if (state.joined[seat.seat]) return;
-    state.joined[seat.seat] = new Date(this.now()).toISOString();
-    if (seat.seat !== 'steward' && state.first_join_at === null) state.first_join_at = this.now();
+    // One reading of the clock for all of it: the join deadline counts from the instant the row says, not
+    // from one taken after the state was written (which on a slow disk is milliseconds later).
+    const now = this.now();
+    const at = new Date(now).toISOString();
+    state.joined[seat.seat] = at;
+    if (seat.seat !== 'steward' && state.first_join_at === null) state.first_join_at = now;
     this.save(id, state);
-    this.append(id, 'joined', seat.seat, {});
+    this.append(id, 'joined', seat.seat, {}, at);
     this.advance(id);
   }
 
