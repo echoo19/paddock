@@ -14,7 +14,9 @@ import { type Json } from '../../gates/support/product.js';
 import {
   found,
   fraction,
+  pauseBuild,
   privateLayer,
+  seekBuild,
   signed,
   text,
   type Opened,
@@ -108,10 +110,11 @@ export async function read(
   await expect(page.getByTestId('team-view')).toBeVisible();
   const chapters = await chapterNames(page);
   const stepped: string[] = [];
-  await page
-    .locator('body')
-    .press('Home')
-    .catch(() => undefined);
+  // Step from the very start, every time: pause the build (it may be playing) and put it at 0,
+  // then wait until the scrubber says so, so that the stepping below never begins part way.
+  await pauseBuild(page);
+  await seekBuild(page, 0);
+  await expect(page.getByTestId('build-scrubber')).toHaveValue('0');
   for (let k = 0; k < chapters.list.length + 2; k++) {
     await page.locator('body').press(']');
     stepped.push(clean(await page.getByTestId('chapter-current').innerText()));
