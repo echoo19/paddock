@@ -57,12 +57,21 @@ interface Target {
 
 interface Plan {
   name: 'showcase' | 'lab';
+  /** The embed's 16:10 stage in the post (SPEC "Showcase", Design pass). */
+  stage: { width: number; height: number };
+  /** What a leaderboard row links to. */
+  row: RegExp;
   build(): Promise<Target>;
 }
+
+/** The phone stage both embeds shrink to (docs/briefs/design-pass.md, "Embed facts from the post"). */
+const PHONE = { width: 327, height: 204 };
 
 const PLANS: Plan[] = [
   {
     name: 'showcase',
+    stage: { width: 992, height: 620 },
+    row: /#\/team\//,
     async build() {
       const b = await buildBundle10();
       return {
@@ -75,6 +84,8 @@ const PLANS: Plan[] = [
   },
   {
     name: 'lab',
+    stage: { width: 736, height: 460 },
+    row: /#\/lab\//,
     async build() {
       const b = await buildLabBundle11();
       return {
@@ -210,6 +221,99 @@ for (const plan of PLANS) {
         }
       }
     });
+
+    // SPEC "Showcase", Design pass: "The first screen of each bundle ... fills the embed's 16:10 stage
+    // (about 992 by 620 for the showcase, 736 by 460 for the lab) without scrolling", and Jake's
+    // direction: "the first screen of both bundles is a panel of the cars racing with a clean
+    // leaderboard (no car sprite, no three-letter codes), and no Project GT3 mark anywhere". The
+    // post's top embed "takes no keyboard focus and gets no input", so the race must already be
+    // playing with no click and no focus (docs/briefs/design-pass.md, Embed facts); and on phones
+    // both stages are about 327 by 204.
+    test(
+      title(
+        "the first screen fills the post's 16:10 stage and the phone stage: the race playing with no input, a clean leaderboard, no logo",
+      ),
+      async ({ browser }) => {
+        for (const size of [plan.stage, PHONE]) {
+          const where = `${plan.name} first screen at ${size.width}x${size.height}`;
+          const e = await openEmbedded(browser, site, target.page, size);
+          try {
+            await e.page.waitForTimeout(1500);
+            // No input of any kind before this point: the race plays by itself.
+            expect(await moving(e.page, 1500), `${where}: the race plays with no input`).toBe(true);
+            const m = await e.page.evaluate((rowSource) => {
+              const re = new RegExp(rowSource);
+              const d = document.documentElement;
+              const inView = (r: DOMRect) =>
+                r.width > 0 &&
+                r.height > 0 &&
+                r.left >= -1 &&
+                r.top >= -1 &&
+                r.right <= window.innerWidth + 1 &&
+                r.bottom <= window.innerHeight + 1;
+              const rows = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].filter(
+                (a) => re.test(a.getAttribute('href') ?? ''),
+              );
+              const stage = [...document.querySelectorAll('canvas')]
+                .map((c) => c.getBoundingClientRect())
+                .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+              const marks = [...document.querySelectorAll<HTMLElement>('body *')]
+                .filter((el) => {
+                  const own = [
+                    el.getAttribute('aria-label') ?? '',
+                    el.getAttribute('alt') ?? '',
+                    el.getAttribute('title') ?? '',
+                  ].join(' ');
+                  return /project\s*:?\s*gt3/i.test(own);
+                })
+                .map((el) => el.outerHTML.slice(0, 120));
+              return {
+                scrollW: Math.max(d.scrollWidth, document.body.scrollWidth),
+                scrollH: Math.max(d.scrollHeight, document.body.scrollHeight),
+                innerW: window.innerWidth,
+                innerH: window.innerHeight,
+                scrollY: window.scrollY,
+                rows: rows.length,
+                rowsInView: rows.filter((a) => inView(a.getBoundingClientRect())).length,
+                rowText: rows.map((a) => a.innerText.replace(/\s+/g, ' ').trim()),
+                rowPictures: rows.filter((a) => a.querySelector('canvas, img')).length,
+                stageInView: stage ? inView(stage) : false,
+                text: document.body.innerText,
+                marks,
+              };
+            }, plan.row.source);
+            const at = JSON.stringify({ ...m, text: undefined, rowText: undefined });
+            expect(m.scrollY, `${where}: opened scrolled (${at})`).toBe(0);
+            expect(m.scrollW, `${where}: the page scrolls sideways (${at})`).toBeLessThanOrEqual(
+              m.innerW + 1,
+            );
+            expect(m.scrollH, `${where}: the page scrolls (${at})`).toBeLessThanOrEqual(
+              m.innerH + 1,
+            );
+            expect(m.stageInView, `${where}: the race panel is whole on the stage (${at})`).toBe(
+              true,
+            );
+            expect(m.rows, `${where}: the leaderboard's rows`).toBeGreaterThan(0);
+            expect(m.rowsInView, `${where}: leaderboard rows on the stage (${at})`).toBeGreaterThan(
+              0,
+            );
+            // Clean rows: no car sprite drawn in a row, no three-letter code.
+            expect(m.rowPictures, `${where}: a car drawn in a leaderboard row`).toBe(0);
+            for (const t of m.rowText)
+              expect(t, `${where}: a three-letter code in a row`).not.toMatch(/\b[A-Z]{3}\b/);
+            // No Project GT3 mark anywhere on the page (the document's title is not a mark).
+            expect(m.text, `${where}: the Project GT3 mark`).not.toMatch(/project\s*:?\s*gt3/i);
+            expect(m.marks, `${where}: the Project GT3 mark`).toEqual([]);
+            await shot(e.page, `${plan.name}-first-screen-${size.width}x${size.height}`);
+            expect(e.outside).toEqual([]);
+            expect(e.errors).toEqual([]);
+          } finally {
+            await e.close();
+          }
+        }
+        expect(outsideFolder(site)).toEqual([]);
+      },
+    );
 
     test(title('a hidden page pauses the replay'), async ({ browser }) => {
       const v = await viewsOf(browser);
