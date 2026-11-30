@@ -194,7 +194,8 @@ export interface ScoredRace {
 /** One step of the lab agent's record: a call or an item of its transcript, in order. */
 export interface LabStep {
   i: number;
-  kind: 'call' | 'outside_call' | 'message' | 'reasoning' | 'plan' | 'harness_error' | 'merged_text';
+  kind:
+    'call' | 'outside_call' | 'message' | 'reasoning' | 'plan' | 'harness_error' | 'merged_text';
   source: 'both' | 'server' | 'transcript';
   call_id: string | null;
   at: string | null;

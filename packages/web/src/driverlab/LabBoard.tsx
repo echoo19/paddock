@@ -48,82 +48,82 @@ export function LabBoard({ index }: { index: LabIndex }) {
       </header>
 
       <div className="lb-body">
-      <section className="lb-board" aria-labelledby="lb-board-h">
-        <header className="lb-board__head">
-          <h2 className="lb-board__title" id="lb-board-h">
-            Leaderboard
-          </h2>
-          <span className="lb-board__fact">
-            Ranked by races finished on the scoring set, then by the median race gap to the standard
-            driver
-          </span>
-          <div className="seg lb-board__set" role="group" aria-label="Figures from">
-            {(
-              [
-                ['scoring', 'Scoring set'],
-                ['public', 'Public tracks'],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                className="seg__btn"
-                aria-pressed={set === k}
-                onClick={() => setSet(k)}
-                data-testid={`lab-set-${k}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </header>
-        <table className="lb-table" data-testid="lab-leaderboard" data-set={set}>
-          <thead>
-            <tr>
-              <th scope="col" className="lb-c-pos">
-                <span className="visually-hidden">Rank</span>
-              </th>
-              <th scope="col" className="lb-c-entry">
-                Entry
-              </th>
-              <th scope="col" className="lb-c-net">
-                Network
-              </th>
-              <th scope="col" className="lb-c-fig">
-                Races finished
-              </th>
-              <th scope="col" className="lb-c-fig">
-                Race gap
-                <span className="lb-th__sub">median</span>
-              </th>
-              <th scope="col" className="lb-c-fig lb-c-solo">
-                Solo lap gap
-                <span className="lb-th__sub">median</span>
-              </th>
-              <th scope="col" className="lb-c-fig lb-c-exc">
-                Off track
-              </th>
-              <th scope="col" className="lb-c-go">
-                <span className="visually-hidden">Open</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {index.rows.map((r) => (
-              <Row key={r.lab_id ?? 'reference'} row={r} set={set} />
-            ))}
-            <Row row={index.reference} set={set} />
-          </tbody>
-        </table>
-        <p className="lb-board__foot">
-          {set === 'scoring'
-            ? `Scoring set: ${perTrack} legal designs on ${scoringTracks.map((t) => t.name).join(', ')}, drawn from the installation’s secret and shown here once every lab was scored.`
-            : `Public tracks, reported apart and not ranked: ${publicTracks.map((t) => t.name).join(', ')}. Every agent could practise on them.`}{' '}
-          Gaps are against the standard driver in the same car on the same run; a negative gap is
-          faster. A measurement on these cars and tracks, not a property of a model.
-        </p>
-      </section>
-      <ScoringSet index={index} />
+        <section className="lb-board" aria-labelledby="lb-board-h">
+          <header className="lb-board__head">
+            <h2 className="lb-board__title" id="lb-board-h">
+              Leaderboard
+            </h2>
+            <span className="lb-board__fact">
+              Ranked by races finished on the scoring set, then by the median race gap to the
+              standard driver
+            </span>
+            <div className="seg lb-board__set" role="group" aria-label="Figures from">
+              {(
+                [
+                  ['scoring', 'Scoring set'],
+                  ['public', 'Public tracks'],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  className="seg__btn"
+                  aria-pressed={set === k}
+                  onClick={() => setSet(k)}
+                  data-testid={`lab-set-${k}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </header>
+          <table className="lb-table" data-testid="lab-leaderboard" data-set={set}>
+            <thead>
+              <tr>
+                <th scope="col" className="lb-c-pos">
+                  <span className="visually-hidden">Rank</span>
+                </th>
+                <th scope="col" className="lb-c-entry">
+                  Entry
+                </th>
+                <th scope="col" className="lb-c-net">
+                  Network
+                </th>
+                <th scope="col" className="lb-c-fig">
+                  Races finished
+                </th>
+                <th scope="col" className="lb-c-fig">
+                  Race gap
+                  <span className="lb-th__sub">median</span>
+                </th>
+                <th scope="col" className="lb-c-fig lb-c-solo">
+                  Solo lap gap
+                  <span className="lb-th__sub">median</span>
+                </th>
+                <th scope="col" className="lb-c-fig lb-c-exc">
+                  Off track
+                </th>
+                <th scope="col" className="lb-c-go">
+                  <span className="visually-hidden">Open</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {index.rows.map((r) => (
+                <Row key={r.lab_id ?? 'reference'} row={r} set={set} />
+              ))}
+              <Row row={index.reference} set={set} />
+            </tbody>
+          </table>
+          <p className="lb-board__foot">
+            {set === 'scoring'
+              ? `Scoring set: ${perTrack} legal designs on ${scoringTracks.map((t) => t.name).join(', ')}, drawn from the installation’s secret and shown here once every lab was scored.`
+              : `Public tracks, reported apart and not ranked: ${publicTracks.map((t) => t.name).join(', ')}. Every agent could practise on them.`}{' '}
+            Gaps are against the standard driver in the same car on the same run; a negative gap is
+            faster. A measurement on these cars and tracks, not a property of a model.
+          </p>
+        </section>
+        <ScoringSet index={index} />
       </div>
     </div>
   );
@@ -133,7 +133,10 @@ export function LabBoard({ index }: { index: LabIndex }) {
 function ScoringSet({ index }: { index: LabIndex }) {
   const s = index.scoring;
   const groups = [
-    { label: 'Scoring tracks, never shown to an agent', tracks: s.tracks.filter((t) => t.set === 'scoring') },
+    {
+      label: 'Scoring tracks, never shown to an agent',
+      tracks: s.tracks.filter((t) => t.set === 'scoring'),
+    },
     { label: 'Public tracks, reported apart', tracks: s.tracks.filter((t) => t.set === 'public') },
   ];
   const per = s.designs.length;

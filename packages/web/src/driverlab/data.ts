@@ -17,15 +17,27 @@ function need(cond: unknown, what: string, reason: string): asserts cond {
 
 function narrowRow(raw: unknown, what: string): LabRow {
   need(isObj(raw), what, 'has a row that is not a document');
-  need(raw.kind === 'entry' || raw.kind === 'reference', what, `has a row of kind ${String(raw.kind)}`);
+  need(
+    raw.kind === 'entry' || raw.kind === 'reference',
+    what,
+    `has a row of kind ${String(raw.kind)}`,
+  );
   need(typeof raw.model === 'string', what, 'has a row without its model');
-  need(raw.state === 'scored' || raw.state === 'not_submitted', what, `has a row in state ${String(raw.state)}`);
+  need(
+    raw.state === 'scored' || raw.state === 'not_submitted',
+    what,
+    `has a row in state ${String(raw.state)}`,
+  );
   if (raw.kind === 'entry') {
     need(typeof raw.lab_id === 'string', what, 'has an entry without a lab id');
     need(typeof raw.document === 'string', what, `entry ${String(raw.lab_id)} has no document`);
   }
   if (raw.state === 'scored')
-    need(isObj(raw.scoring), what, `row ${String(raw.lab_id ?? raw.kind)} is scored without its figures`);
+    need(
+      isObj(raw.scoring),
+      what,
+      `row ${typeof raw.lab_id === 'string' ? raw.lab_id : 'reference'} is scored without its figures`,
+    );
   return raw as unknown as LabRow;
 }
 
@@ -45,7 +57,8 @@ export function narrowLabDoc(raw: unknown, labId: string): LabDoc {
   need(isObj(raw), what, 'is not a document');
   need(raw.format === 'gt3-showcase-lab-entry-1', what, `has format ${String(raw.format)}`);
   need(raw.lab_id === labId, what, `holds lab ${String(raw.lab_id)}`);
-  for (const k of ['jobs', 'practices', 'steps']) need(Array.isArray(raw[k]), what, `${k} is missing`);
+  for (const k of ['jobs', 'practices', 'steps'])
+    need(Array.isArray(raw[k]), what, `${k} is missing`);
   return raw as unknown as LabDoc;
 }
 
@@ -92,7 +105,8 @@ export function labSource(base = ''): LabSource {
     },
     index: () => once('index', 'data/index.js', narrowLabIndex),
     lab: (row) => {
-      if (!row.lab_id || !row.document) return Promise.reject(new Error('The reference row has no record'));
+      if (!row.lab_id || !row.document)
+        return Promise.reject(new Error('The reference row has no record'));
       const id = row.lab_id;
       return once(`lab/${id}`, row.document, (raw) => narrowLabDoc(raw, id));
     },

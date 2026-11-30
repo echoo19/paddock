@@ -72,12 +72,17 @@ const pct = (v: number) => `${Math.round(v * 100)}`;
  * A configuration as sentences, one per part: the network, the DAgger schedule, the cars, the
  * tracks, the runs, the manners, the fit and the seed.
  */
-export function configLines(c: LabTrainConfig, tracks: readonly ScoringTrack[]): { k: string; v: string }[] {
+export function configLines(
+  c: LabTrainConfig,
+  tracks: readonly ScoringTrack[],
+): { k: string; v: string }[] {
   const nameOf = (id: string) => tracks.find((t) => t.track_id === id)?.name ?? id;
   const cars = [
     c.training_cars.reference ? 'the reference design' : null,
     c.training_cars.baselines ? 'the baseline entries' : null,
-    c.training_cars.random_designs > 0 ? count(c.training_cars.random_designs, 'random design') : null,
+    c.training_cars.random_designs > 0
+      ? count(c.training_cars.random_designs, 'random design')
+      : null,
   ].filter((x): x is string => !!x);
   const trackParts = [
     c.tracks.public.length ? c.tracks.public.map(nameOf).join(', ') : null,

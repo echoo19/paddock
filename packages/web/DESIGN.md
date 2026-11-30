@@ -1710,3 +1710,32 @@ alone. `src/showcase/entry.tsx`, `src/styles/entry.css`.
   A view keyed by model (the model view) gives a model its tone always and its harness's mark only
   when every team of it ran in one harness; GPT 6.2 Astra ran in two, so it has no mark there.
 - The race canvas stays as it is: cars carry their liveries, not entry tones.
+
+## 18. The driver lab and embedding
+
+The lab page (`lab/index.html`, `src/driverlab/`, `src/styles/lab.css`) is the showcase's smaller
+sibling: the same type, tones, marks, components and keyboard model, and no new look. It is made
+for an iframe opened by a Play button in the post, and so is the showcase (SPEC "Embedding").
+
+- **The frame.** The lab's shell is the viewport, 100vw by 100vh: the masthead stays, each view
+  scrolls inside its own region, and the document never scrolls. The showcase keeps its page
+  scroll (its first-screen rule, section 10, holds the headline figures, the statement, the race and
+  a leaderboard row), and every stage in either page caps its height at what the viewport leaves
+  below its top (`src/showcase/fit.ts`), so a race is whole at 1600x1000, 1440x900 and 1280x800.
+- **The first view** is the leaderboard; every view has a hash, and a race's `?at=<s>` opens it
+  paused at that moment, for a poster frame. A hidden page pauses the replay, and it stays paused
+  until the reader plays it.
+- **The leaderboard** is a table, not cards: rank in the broadcast's condensed figure, the entry
+  in one line (section 17), the network as its widths and parameters, then the headline figures,
+  each with its count under it in ink 3. The reference row (the committed instinct) is separated by
+  a dashed rule, set in ink 2 and tagged "No entry"; it has no rank and opens nothing. An entry that
+  never submitted stays in its place at the end with one sentence in place of its figures. The
+  figures switch between the scoring set and the public tracks; the order is the scoring set's.
+- **Charts, two only.** The loss curves (every job on one axis, the submitted one in ink, others in
+  ink 3, a job that ended early dashed and closed with a danger cross) and the race gap by track
+  (the network's median a filled dot, the reference row's a ring, joined by a control-colored
+  line, zero on the axis). No entry tone on a chart: the tone stays on the harness mark.
+- **The scored race** is the drive's layout: the stage at 16:9 and the network panel beside it,
+  with the command held in place of the radio. The standard driver's car of the same race is drawn
+  as the ghost overlay's ghost (section 8), labelled "STD ghost", never in the tower or the leader
+  camera (`ReplayIndex.ghost`), and a line under the stage says what it is.

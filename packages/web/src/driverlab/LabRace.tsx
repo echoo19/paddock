@@ -36,7 +36,11 @@ export function LabRace({
   at: number | undefined;
 }) {
   const both = useAsync(
-    () => Promise.all([source.replay(race.run_id, race.file), source.replay(race.ghost.run_id, race.ghost.file)]),
+    () =>
+      Promise.all([
+        source.replay(race.run_id, race.file),
+        source.replay(race.ghost.run_id, race.ghost.file),
+      ]),
     [race.run_id],
     () => {
       const a = source.peek(`replay/${race.run_id}`) as Replay | undefined;
@@ -70,7 +74,11 @@ export function LabRace({
   return (
     <section className="lr" aria-labelledby="lr-h" data-testid="lab-race" data-run={race.run_id}>
       <header className="lr-head">
-        <a className="btn btn--ghost lr-head__back" href={labHref({ view: 'entry', lab: doc.lab_id })} data-testid="lab-race-back">
+        <a
+          className="btn btn--ghost lr-head__back"
+          href={labHref({ view: 'entry', lab: doc.lab_id })}
+          data-testid="lab-race-back"
+        >
           <ArrowLeft aria-hidden="true" />
           Dashboard
         </a>

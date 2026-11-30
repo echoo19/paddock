@@ -29,7 +29,13 @@ function niceTicks(lo: number, hi: number, n = 4): number[] {
 const H = 168;
 const PAD = { l: 44, r: 112, t: 10, b: 26 };
 
-export function LossChart({ jobs, submitted }: { jobs: readonly LabJob[]; submitted: string | null }) {
+export function LossChart({
+  jobs,
+  submitted,
+}: {
+  jobs: readonly LabJob[];
+  submitted: string | null;
+}) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const withLines = jobs.filter((j) => j.progress.length > 0);
   const maxIt = Math.max(1, ...jobs.map((j) => j.config.iterations));
@@ -57,13 +63,25 @@ export function LossChart({ jobs, submitted }: { jobs: readonly LabJob[]; submit
             {ticks.map((v) => (
               <g key={v}>
                 <line x1={PAD.l} x2={w - PAD.r} y1={y(v)} y2={y(v)} className="chart__grid" />
-                <text x={PAD.l - 8} y={y(v)} className="lab-chart__tick" textAnchor="end" dominantBaseline="middle">
+                <text
+                  x={PAD.l - 8}
+                  y={y(v)}
+                  className="lab-chart__tick"
+                  textAnchor="end"
+                  dominantBaseline="middle"
+                >
                   {v.toFixed(v === 0 ? 0 : 2)}
                 </text>
               </g>
             ))}
             {[1, maxIt].map((it) => (
-              <text key={it} x={x(it)} y={H - 6} className="lab-chart__tick" textAnchor={it === 1 ? 'start' : 'end'}>
+              <text
+                key={it}
+                x={x(it)}
+                y={H - 6}
+                className="lab-chart__tick"
+                textAnchor={it === 1 ? 'start' : 'end'}
+              >
                 {it === 1 ? 'Iteration 1' : maxIt}
               </text>
             ))}
@@ -80,7 +98,9 @@ export function LossChart({ jobs, submitted }: { jobs: readonly LabJob[]; submit
                   data-job={j.job_id}
                   data-state={j.state}
                 >
-                  <polyline points={pts.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')} />
+                  <polyline
+                    points={pts.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(' ')}
+                  />
                   {ended ? (
                     <path
                       className="lab-loss__x"
@@ -89,7 +109,12 @@ export function LossChart({ jobs, submitted }: { jobs: readonly LabJob[]; submit
                   ) : (
                     <circle cx={last[0]} cy={last[1]} r={2.5} className="lab-loss__end" />
                   )}
-                  <text x={w - PAD.r + 10} y={last[1]} dominantBaseline="middle" className="lab-loss__label">
+                  <text
+                    x={w - PAD.r + 10}
+                    y={last[1]}
+                    dominantBaseline="middle"
+                    className="lab-loss__label"
+                  >
                     Job {j.n}
                     <tspan className="lab-loss__state">
                       {' '}
@@ -124,9 +149,15 @@ export function GapChart({
   const rows = tracks.map((t) => {
     const own = t.race.gap.median_pct;
     const vs = t.race.vs_reference_pct;
-    const refGap = reference?.find((r) => r.track_id === t.track_id)?.race.gap.median_pct ??
+    const refGap =
+      reference?.find((r) => r.track_id === t.track_id)?.race.gap.median_pct ??
       (own !== null && vs !== null ? own - vs : null);
-    return { t, own, ref: refGap, name: names.find((n) => n.track_id === t.track_id)?.name ?? t.track_id };
+    return {
+      t,
+      own,
+      ref: refGap,
+      name: names.find((n) => n.track_id === t.track_id)?.name ?? t.track_id,
+    };
   });
   const vals = rows.flatMap((r) => [r.own, r.ref]).filter((v): v is number => v !== null);
   const lo = Math.min(0, ...vals);
@@ -161,7 +192,13 @@ export function GapChart({
           >
             {ticks.map((v) => (
               <g key={v}>
-                <line x1={x(v)} x2={x(v)} y1={4} y2={height - 26} className={v === 0 ? 'chart__zero' : 'chart__grid'} />
+                <line
+                  x1={x(v)}
+                  x2={x(v)}
+                  y1={4}
+                  y2={height - 26}
+                  className={v === 0 ? 'chart__zero' : 'chart__grid'}
+                />
                 <text x={x(v)} y={height - 8} className="lab-chart__tick" textAnchor="middle">
                   {v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(v)}%`}
                 </text>
@@ -178,8 +215,12 @@ export function GapChart({
                   {r.own !== null && r.ref !== null ? (
                     <line x1={x(r.ref)} x2={x(r.own)} y1={cy} y2={cy} className="lab-gap__link" />
                   ) : null}
-                  {r.ref !== null ? <circle cx={x(r.ref)} cy={cy} r={4} className="lab-gap__ref" /> : null}
-                  {r.own !== null ? <circle cx={x(r.own)} cy={cy} r={4.5} className="lab-gap__own" /> : null}
+                  {r.ref !== null ? (
+                    <circle cx={x(r.ref)} cy={cy} r={4} className="lab-gap__ref" />
+                  ) : null}
+                  {r.own !== null ? (
+                    <circle cx={x(r.own)} cy={cy} r={4.5} className="lab-gap__own" />
+                  ) : null}
                 </g>
               );
             })}

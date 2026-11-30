@@ -48,9 +48,16 @@ const TITLE: Record<LabRoute['view'], string> = {
 
 export function LabPage({ source }: { source: LabSource }) {
   const { route, go } = useLabRoute();
-  const index = useAsync(() => source.index(), [], () => source.peek('index') as LabIndex | undefined);
+  const index = useAsync(
+    () => source.index(),
+    [],
+    () => source.peek('index') as LabIndex | undefined,
+  );
   const region = useRef<HTMLElement>(null);
-  const key = route.view === 'board' ? '/' : `${route.view}/${route.lab}${route.view === 'race' ? `/${route.run}` : ''}`;
+  const key =
+    route.view === 'board'
+      ? '/'
+      : `${route.view}/${route.lab}${route.view === 'race' ? `/${route.run}` : ''}`;
   useEffect(() => {
     document.title = pageTitle(TITLE[route.view]);
   }, [route.view]);
@@ -62,7 +69,12 @@ export function LabPage({ source }: { source: LabSource }) {
     el.focus({ preventScroll: true });
   }, [key]);
   return (
-    <div className="lab-shell" data-testid="lab-page" data-view={route.view} data-state={index.status === 'ok' ? 'ready' : index.status}>
+    <div
+      className="lab-shell"
+      data-testid="lab-page"
+      data-view={route.view}
+      data-state={index.status === 'ok' ? 'ready' : index.status}
+    >
       <header className="sc-mast lab-mast">
         <a className="wordmark" href="#/" aria-label={`${PRODUCT_NAME} driver lab, leaderboard`}>
           <Wordmark />
@@ -74,7 +86,11 @@ export function LabPage({ source }: { source: LabSource }) {
         {index.status === 'ok' ? (
           <View index={index.data} route={route} source={source} go={go} />
         ) : index.status === 'error' ? (
-          <ErrorState title="The lab bundle did not load" error={index.error} onRetry={index.retry} />
+          <ErrorState
+            title="The lab bundle did not load"
+            error={index.error}
+            onRetry={index.retry}
+          />
         ) : (
           <div className="lab-wait" role="status" data-testid="loading-state">
             <span className="visually-hidden">Loading the lab</span>
@@ -133,7 +149,11 @@ function EntryView({
       <>
         <EntryHead row={row} doc={null} index={index} tab={route.view} />
         {doc.status === 'error' ? (
-          <ErrorState title="This lab's record did not load" error={doc.error} onRetry={doc.retry} />
+          <ErrorState
+            title="This lab's record did not load"
+            error={doc.error}
+            onRetry={doc.retry}
+          />
         ) : (
           <div className="lab-wait" role="status" data-testid="loading-state">
             <span className="visually-hidden">Loading the lab</span>
@@ -152,7 +172,9 @@ function EntryView({
           </a>
         </div>
       );
-    return <LabRace index={index} row={row} doc={doc.data} race={race} source={source} at={route.at} />;
+    return (
+      <LabRace index={index} row={row} doc={doc.data} race={race} source={source} at={route.at} />
+    );
   }
   return (
     <>

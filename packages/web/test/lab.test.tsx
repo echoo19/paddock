@@ -62,8 +62,15 @@ describe('the stand-in bundle', () => {
   it('has four entries, one not submitted, one with a failed job, and the reference row', () => {
     expect(index.rows).toHaveLength(4);
     expect(index.rows.filter((r) => r.state === 'not_submitted')).toHaveLength(1);
-    expect(index.rows.some((r) => r.lab_id && doc(r.lab_id).jobs.some((j) => j.state === 'failed'))).toBe(true);
-    expect(index.reference).toMatchObject({ kind: 'reference', lab_id: null, rank: null, state: 'scored' });
+    expect(
+      index.rows.some((r) => r.lab_id && doc(r.lab_id).jobs.some((j) => j.state === 'failed')),
+    ).toBe(true);
+    expect(index.reference).toMatchObject({
+      kind: 'reference',
+      lab_id: null,
+      rank: null,
+      state: 'scored',
+    });
   });
 });
 
@@ -89,7 +96,10 @@ describe('the leaderboard', () => {
       ...index.rows.map((r) => r.lab_id),
       'reference',
     ]);
-    expect(rows.map((r) => r.dataset.rank)).toEqual([...index.rows.map((r) => String(r.rank ?? '')), '']);
+    expect(rows.map((r) => r.dataset.rank)).toEqual([
+      ...index.rows.map((r) => String(r.rank ?? '')),
+      '',
+    ]);
     const ref = rows.at(-1)!;
     expect(ref.dataset.kind).toBe('reference');
     expect(ref.textContent).toContain('The committed instinct');
@@ -104,7 +114,9 @@ describe('the leaderboard', () => {
     expect(within(first).getByTestId('lab-race-gap').textContent).toContain(
       signedPct(top.scoring!.race_gap.median_pct),
     );
-    expect(within(first).getByTestId('lab-race-gap').textContent).toContain(`n ${top.scoring!.race_gap.n}`);
+    expect(within(first).getByTestId('lab-race-gap').textContent).toContain(
+      `n ${top.scoring!.race_gap.n}`,
+    );
     expect(within(first).getByTestId('entry').dataset.model).toBe(top.model);
   });
 
@@ -136,16 +148,22 @@ describe('an entry', () => {
   });
 
   it('with a failed job shows it failed, refunded and its error, and counts only charged laps', () => {
-    const row = index.rows.find((r) => r.lab_id && doc(r.lab_id).jobs.some((j) => j.state === 'failed'))!;
+    const row = index.rows.find(
+      (r) => r.lab_id && doc(r.lab_id).jobs.some((j) => j.state === 'failed'),
+    )!;
     const d = doc(row.lab_id!);
     const failed = d.jobs.find((j) => j.state === 'failed')!;
     expect(failed.refunded).toBe(true);
-    expect(d.laps_used).toBe(d.jobs.filter((j) => !j.refunded).reduce((s, j) => s + j.laps_charged, 0));
+    expect(d.laps_used).toBe(
+      d.jobs.filter((j) => !j.refunded).reduce((s, j) => s + j.laps_charged, 0),
+    );
     render(<LabEntry row={row} doc={d} index={index} />);
     const card = screen.getAllByTestId('lab-job').find((j) => j.dataset.job === failed.job_id)!;
     expect(card.textContent).toContain('Failed');
     expect(within(card).getByTestId('lab-job-error').textContent).toContain(failed.error!.message);
-    expect(screen.getByTestId('lab-budget').textContent).toContain(`${d.laps_used.toLocaleString('en-US')}`);
+    expect(screen.getByTestId('lab-budget').textContent).toContain(
+      `${d.laps_used.toLocaleString('en-US')}`,
+    );
     expect(card.textContent).toContain('refunded');
   });
 
@@ -165,7 +183,16 @@ describe('an entry', () => {
   it('writes a configuration out in words, every part of it', () => {
     const d = doc(index.rows[0]!.lab_id!);
     const lines = configLines(d.jobs[0]!.config, index.scoring.tracks);
-    expect(lines.map((l) => l.k)).toEqual(['Network', 'DAgger', 'Cars', 'Tracks', 'Runs', 'Manners', 'Fit', 'Seed']);
+    expect(lines.map((l) => l.k)).toEqual([
+      'Network',
+      'DAgger',
+      'Cars',
+      'Tracks',
+      'Runs',
+      'Manners',
+      'Fit',
+      'Seed',
+    ]);
     expect(lines.find((l) => l.k === 'Tracks')!.v).toContain('Copper Quay');
     expect(lines.find((l) => l.k === 'Seed')!.v).toBe(String(d.jobs[0]!.config.seed));
   });
@@ -184,10 +211,30 @@ describe('the steps', () => {
 
   it('says what a lab call returned in a line', () => {
     expect(
-      labResultLine({ i: 1, kind: 'call', source: 'both', call_id: null, at: null, run: 1, tool: 'train', ok: true, result: { job_id: 'job_2', budget_left_laps: 2976 } }),
+      labResultLine({
+        i: 1,
+        kind: 'call',
+        source: 'both',
+        call_id: null,
+        at: null,
+        run: 1,
+        tool: 'train',
+        ok: true,
+        result: { job_id: 'job_2', budget_left_laps: 2976 },
+      }),
     ).toBe('Started job 2; 2,976 laps left');
     expect(
-      labResultLine({ i: 1, kind: 'call', source: 'both', call_id: null, at: null, run: 1, tool: 'submit', ok: true, result: { submitted: 'job_1' } }),
+      labResultLine({
+        i: 1,
+        kind: 'call',
+        source: 'both',
+        call_id: null,
+        at: null,
+        run: 1,
+        tool: 'submit',
+        ok: true,
+        result: { submitted: 'job_1' },
+      }),
     ).toBe('Submitted job 1; the lab closed');
   });
 });

@@ -326,6 +326,13 @@
 }
 
 .lb-net__p,
+.lb-net__w,
+.lb-ref__tag,
+.lb-ref__name {
+  white-space: nowrap;
+}
+
+.lb-net__p,
 .lb-quiet,
 .lb-n {
   color: var(--ink-3);
@@ -914,9 +921,12 @@
 
 .le-race {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'icon what go'
+    'icon fig go';
   align-items: center;
-  gap: var(--sp-3);
+  gap: 0 var(--sp-3);
   min-height: var(--h-row);
   padding: var(--sp-2) var(--sp-3);
   border: var(--hairline) solid var(--edge);
@@ -941,8 +951,24 @@
   color: var(--ink-3);
 }
 
+.le-race__icon {
+  grid-area: icon;
+}
+
+.le-race__go {
+  grid-area: go;
+}
+
+.le-race__what {
+  grid-area: what;
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+
 .le-race__fig {
+  grid-area: fig;
   color: var(--ink-2);
+  text-align: left;
 }
 
 /* ---------- Charts ---------- */

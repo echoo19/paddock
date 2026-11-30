@@ -42,9 +42,9 @@ describe('the entries', () => {
       return e.tone;
     });
     expect(tones).toEqual([1, 2, 3, 4, 3]);
-    expect(CHART_HEX.map(([m, label]) => [entryOf(m, 'codex_cli').modelLabel, entryOf(m, null).tone])).toEqual(
-      CHART_HEX.map(([, label], i) => [label, i + 1]),
-    );
+    expect(
+      CHART_HEX.map(([m]) => [entryOf(m, 'codex_cli').modelLabel, entryOf(m, null).tone]),
+    ).toEqual(CHART_HEX.map(([, label], i) => [label, i + 1]));
   });
 
   it('an unknown model is neutral and an unknown harness has no mark, labels kept as given', () => {
@@ -167,7 +167,9 @@ describe('the tones on the dark ground', () => {
     // violet and the seat lavender, so it is never color alone: a stopwatch glyph in the tower and a
     // filled tag in the banner (src/race/TimingTower.tsx, RaceStage.tsx), and an entry tone is only ever a
     // harness mark.
-    const timing = ['--timing-fastest', '--timing-personal', '--caution'].map((n) => hexOf(tone(n)));
+    const timing = ['--timing-fastest', '--timing-personal', '--caution'].map((n) =>
+      hexOf(tone(n)),
+    );
     for (const [i, t] of six.entries())
       for (const [k, c] of timing.entries()) {
         const e = hexOf(t);

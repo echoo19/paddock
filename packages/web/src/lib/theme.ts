@@ -144,7 +144,14 @@ export function oklchOfHex(hex: string): Lch & { hex: string } {
  * protocol 1 models GPT 6 Luna and GPT 6.1 Terra. Each is 3:1 or more on the ground and the panel;
  * the timing colors were moved off them, not the other way round.
  */
-export const ENTRY_HEX = ['#e76624', '#9887ef', '#00a888', '#338ced', '#e24d8b', '#d28e05'] as const;
+export const ENTRY_HEX = [
+  '#e76624',
+  '#9887ef',
+  '#00a888',
+  '#338ced',
+  '#e24d8b',
+  '#d28e05',
+] as const;
 export const ENTRY_TONES: readonly (Lch & { hex: string })[] = ENTRY_HEX.map(oklchOfHex);
 
 export function deriveTheme(input: ThemeInputs = THEME): ThemeTokens {
@@ -245,7 +252,10 @@ const GROUPS: [string, string[]][] = [
       'series-2',
     ],
   ],
-  ['The entries, one tone per model', ['entry-1', 'entry-2', 'entry-3', 'entry-4', 'entry-5', 'entry-6']],
+  [
+    'The entries, one tone per model',
+    ['entry-1', 'entry-2', 'entry-3', 'entry-4', 'entry-5', 'entry-6'],
+  ],
 ];
 
 function declarations(t: ThemeTokens, indent: string): string[] {

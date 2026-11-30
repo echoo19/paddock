@@ -6,7 +6,7 @@
  * filled without scrolling the stage; the keyboard alone reaches an entry and a replay.
  *
  * Reads the stand-in bundle `pnpm showcase:fixture` assembles in <repo>/.tmp/lab-fixture/ (the lab
- * page from dist-lab/ and fixtures/lab-1/data). Stills go to artifacts/screens/phase11/ with
+ * page from lab/dist/ and fixtures/lab-1/data). Stills go to artifacts/screens/phase11/ with
  * GT3_SCREENS=1, otherwise to .tmp/web-screens/phase11/.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -266,13 +266,21 @@ for (const [w, h] of [
     await page.setViewportSize({ width: w, height: h });
     await open(page);
     const rows = index().rows;
-    const failed = rows.find((r) => r.lab_id && doc(r.lab_id).jobs.some((j) => j.state === 'failed'))!;
+    const failed = rows.find(
+      (r) => r.lab_id && doc(r.lab_id).jobs.some((j) => j.state === 'failed'),
+    )!;
     const unsub = rows.find((r) => r.state === 'not_submitted')!;
     const lab = top().lab_id!;
     const sz = `${w}x${h}`;
-    await still(page, join(shots, `lab-board-${sz}.png`), { surface: 'lab-leaderboard', row: 'No entry' });
+    await still(page, join(shots, `lab-board-${sz}.png`), {
+      surface: 'lab-leaderboard',
+      row: 'No entry',
+    });
     await go(page, `#/lab/${lab}`);
-    await still(page, join(shots, `lab-entry-${sz}.png`), { surface: 'lab-dashboard', row: 'Job 1' });
+    await still(page, join(shots, `lab-entry-${sz}.png`), {
+      surface: 'lab-dashboard',
+      row: 'Job 1',
+    });
     await go(page, `#/lab/${failed.lab_id}`);
     await still(page, join(shots, `lab-entry-failed-job-${sz}.png`), {
       surface: 'lab-dashboard',
@@ -284,7 +292,10 @@ for (const [w, h] of [
       row: /Nothing was submitted/,
     });
     await go(page, `#/lab/${lab}/steps`);
-    await still(page, join(shots, `lab-steps-${sz}.png`), { surface: 'lab-steps', row: 'join_lab' });
+    await still(page, join(shots, `lab-steps-${sz}.png`), {
+      surface: 'lab-steps',
+      row: 'join_lab',
+    });
     await go(page, `#/lab/${lab}`);
     await page.locator('.lab-main').evaluate((el) => (el.scrollTop = el.scrollHeight));
     await still(page, join(shots, `lab-entry-tracks-${sz}.png`), {

@@ -24,9 +24,9 @@ const fixtures = join(pkg, 'fixtures');
 export const SHOWCASE_FIXTURE_DIR = join(repo, '.tmp', 'showcase-fixture');
 export const SHOWCASE_3_DIR = join(repo, '.tmp', 'showcase-fixture-3');
 export const SHOWCASE_3P1_DIR = join(repo, '.tmp', 'showcase-fixture-3p1');
-/** The stand-in lab bundle: dist-lab/ with fixtures/lab-1/data beside it. */
+/** The stand-in lab bundle: lab/dist/ with fixtures/lab-1/data beside it. */
 export const LAB_FIXTURE_DIR = join(repo, '.tmp', 'lab-fixture');
-const labPage = join(pkg, 'dist-lab');
+const labPage = join(pkg, 'lab', 'dist');
 
 const BUNDLES: { data: string; out: string }[] = [
   { data: join(fixtures, 'showcase', 'data'), out: SHOWCASE_FIXTURE_DIR },
@@ -78,5 +78,6 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
     console.log(
       `Lab bundle at ${relative(process.cwd(), LAB_FIXTURE_DIR)}: page ${mb(size(labPage))} MB, data ${mb(size(join(fixtures, 'lab-1', 'data')))} MB`,
     );
-  } else console.log('No lab page built (pnpm --filter @gt3/web build:lab): no lab bundle assembled');
+  } else
+    console.log('No lab page built (pnpm --filter @gt3/web build:lab): no lab bundle assembled');
 }

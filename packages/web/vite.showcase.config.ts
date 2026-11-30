@@ -7,7 +7,7 @@ import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
  * The showcase bundle (`pnpm --filter @gt3/web build:showcase`): a static
  * page in dist-showcase/ that `gt3 export-showcase` copies next to a
  * data/ folder (docs/API.md, "Showcase bundle"). The driver lab's page is
- * the same kind of page from lab/index.html into dist-lab/ (vite.lab.config.ts),
+ * the same kind of page from lab/index.html into lab/dist/ (vite.lab.config.ts),
  * for `gt3 lab export`.
  *
  * It must open straight from disk. A page on `file://` cannot load ES modules
@@ -59,34 +59,36 @@ function devData(fixtureData: string): Plugin {
 /** A static page of the package: the showcase's or the driver lab's. */
 export function staticPage(page: 'showcase' | 'lab') {
   return defineConfig({
-  root: join(pkg, page),
-  base: './',
-  publicDir: false,
-  plugins: [
-    react(),
-    classicScripts(),
-    devData(join(pkg, 'fixtures', page === 'lab' ? 'lab-1' : 'showcase', 'data')),
-  ],
-  resolve: { conditions: ['@gt3/source', ...defaultClientConditions] },
-  build: {
-    outDir: join(pkg, `dist-${page}`),
-    emptyOutDir: true,
-    target: 'es2023',
-    sourcemap: false,
-    // Fonts and images stay files beside the page, not data: URLs.
-    assetsInlineLimit: 0,
-    modulePreload: false,
-    cssCodeSplit: false,
-    chunkSizeWarningLimit: 2500,
-    rollupOptions: {
-      output: {
-        format: 'iife',
-        inlineDynamicImports: true,
-        entryFileNames: `assets/${page}-[hash].js`,
-        assetFileNames: 'assets/[name]-[hash][extname]',
+    root: join(pkg, page),
+    base: './',
+    publicDir: false,
+    plugins: [
+      react(),
+      classicScripts(),
+      devData(join(pkg, 'fixtures', page === 'lab' ? 'lab-1' : 'showcase', 'data')),
+    ],
+    resolve: { conditions: ['@gt3/source', ...defaultClientConditions] },
+    build: {
+      // The lab page builds inside its own root: a `dist/` folder that git, prettier and eslint
+      // already leave alone, and that the server (which serves packages/web/dist) never sees.
+      outDir: page === 'lab' ? join(pkg, 'lab', 'dist') : join(pkg, 'dist-showcase'),
+      emptyOutDir: true,
+      target: 'es2023',
+      sourcemap: false,
+      // Fonts and images stay files beside the page, not data: URLs.
+      assetsInlineLimit: 0,
+      modulePreload: false,
+      cssCodeSplit: false,
+      chunkSizeWarningLimit: 2500,
+      rollupOptions: {
+        output: {
+          format: 'iife',
+          inlineDynamicImports: true,
+          entryFileNames: `assets/${page}-[hash].js`,
+          assetFileNames: 'assets/[name]-[hash][extname]',
+        },
       },
     },
-  },
   });
 }
 

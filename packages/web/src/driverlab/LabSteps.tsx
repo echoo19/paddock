@@ -23,7 +23,8 @@ const KIND: Record<LabStep['kind'], string> = {
 };
 
 type Obj = Record<string, unknown>;
-const obj = (v: unknown): Obj | null => (typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : null);
+const obj = (v: unknown): Obj | null =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : null;
 
 /** A lab call's result in a line, where the tool's result says something a reader wants at a glance. */
 export function labResultLine(s: LabStep): string | null {
@@ -32,22 +33,29 @@ export function labResultLine(s: LabStep): string | null {
   if (!r) return null;
   switch (s.tool) {
     case 'join_lab':
-      return typeof r.budget_laps === 'number' ? `Joined: ${int(r.budget_laps)} laps, ${String(r.practices ?? '')} practices` : 'Joined';
+      return typeof r.budget_laps === 'number'
+        ? `Joined: ${int(r.budget_laps)} laps${typeof r.practices === 'number' ? `, ${r.practices} practices` : ''}`
+        : 'Joined';
     case 'train':
       return typeof r.job_id === 'string'
         ? `Started ${r.job_id.replace('job_', 'job ')}${typeof r.budget_left_laps === 'number' ? `; ${int(r.budget_left_laps)} laps left` : ''}`
         : null;
     case 'job_status':
-      return typeof r.state === 'string' ? `${r.state[0]!.toUpperCase()}${r.state.slice(1)}${typeof r.iteration === 'number' ? `, iteration ${r.iteration}${typeof r.of === 'number' ? ` of ${r.of}` : ''}` : ''}` : null;
+      return typeof r.state === 'string'
+        ? `${r.state[0]!.toUpperCase()}${r.state.slice(1)}${typeof r.iteration === 'number' ? `, iteration ${r.iteration}${typeof r.of === 'number' ? ` of ${r.of}` : ''}` : ''}`
+        : null;
     case 'practice': {
       const n = obj(r.network);
       const st = obj(r.standard);
       if (!n || !st) return null;
-      const t = (x: Obj) => (typeof x.total_time_s === 'number' ? `${x.total_time_s.toFixed(2)} s` : 'no time');
+      const t = (x: Obj) =>
+        typeof x.total_time_s === 'number' ? `${x.total_time_s.toFixed(2)} s` : 'no time';
       return `Network ${t(n)}, standard driver ${t(st)}`;
     }
     case 'submit':
-      return typeof r.submitted === 'string' ? `Submitted ${r.submitted.replace('job_', 'job ')}; the lab closed` : null;
+      return typeof r.submitted === 'string'
+        ? `Submitted ${r.submitted.replace('job_', 'job ')}; the lab closed`
+        : null;
     default:
       return null;
   }
@@ -74,7 +82,9 @@ export function LabSteps({
     const next = Math.min(steps.length, Math.max(1, (current ?? 0) + dir));
     go(next);
     requestAnimationFrame(() =>
-      list.current?.querySelector<HTMLElement>(`[data-step="${next}"] .ag-step__main`)?.focus({ preventScroll: true }),
+      list.current
+        ?.querySelector<HTMLElement>(`[data-step="${next}"] .ag-step__main`)
+        ?.focus({ preventScroll: true }),
     );
   };
   const calls = steps.filter((s) => s.kind === 'call').length;
@@ -113,7 +123,9 @@ export function LabSteps({
           </button>
         </span>
       </div>
-      {steps.length === 0 ? <p className="ag-note">No steps: this agent made no call the server logged.</p> : null}
+      {steps.length === 0 ? (
+        <p className="ag-note">No steps: this agent made no call the server logged.</p>
+      ) : null}
       <ol className="ag-list ls-list" ref={list}>
         {steps.map((s) => (
           <StepRow key={s.i} s={s} here={s.i === current} lab={doc.lab_id} />
@@ -196,7 +208,9 @@ function StepRow({ s, here, lab }: { s: LabStep; here: boolean; lab: string }) {
         )}
         <p className="ag-step__meta">
           {s.source === 'server' ? <span>In the server log only</span> : null}
-          {s.source === 'transcript' && s.kind === 'call' ? <span>In the transcript only</span> : null}
+          {s.source === 'transcript' && s.kind === 'call' ? (
+            <span>In the transcript only</span>
+          ) : null}
           {s.at ? <span>{clockUtc(s.at)}</span> : null}
         </p>
       </div>

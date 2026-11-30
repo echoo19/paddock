@@ -41,7 +41,11 @@ export function EntryHead({
   const lab = row.lab_id!;
   return (
     <header className="le-head">
-      <a className="btn btn--ghost le-head__back" href={labHref({ view: 'board' })} data-testid="lab-back">
+      <a
+        className="btn btn--ghost le-head__back"
+        href={labHref({ view: 'board' })}
+        data-testid="lab-back"
+      >
         <ArrowLeft aria-hidden="true" />
         Leaderboard
       </a>
@@ -142,9 +146,11 @@ export function LabEntry({ row, doc, index }: { row: LabRow; doc: LabDoc; index:
             </>
           ) : (
             <p className="le-card__none" data-testid="lab-no-submission">
-              Nothing was submitted. The lab closed at its deadline,{' '}
-              {clockUtc(doc.deadline_at)}, {doc.jobs.some((j) => j.state === 'stopped') ? 'with a job still running, which was stopped and refunded' : 'with no job chosen'}.
-              It is shown as not submitted and was not scored.
+              Nothing was submitted. The lab closed at its deadline, {clockUtc(doc.deadline_at)},{' '}
+              {doc.jobs.some((j) => j.state === 'stopped')
+                ? 'with a job still running, which was stopped and refunded'
+                : 'with no job chosen'}
+              . It is shown as not submitted and was not scored.
             </p>
           )}
         </section>
@@ -158,8 +164,8 @@ export function LabEntry({ row, doc, index }: { row: LabRow; doc: LabDoc; index:
               By track
             </h2>
             <span className="le-sec__fact">
-              {index.scoring.designs.length} designs a track, {index.scoring.solo_laps} laps solo and{' '}
-              {index.scoring.race_laps} from the back behind{' '}
+              {index.scoring.designs.length} designs a track, {index.scoring.solo_laps} laps solo
+              and {index.scoring.race_laps} from the back behind{' '}
               {index.scoring.field.map((f) => f.name).join(', ')}; balanced held
             </span>
           </header>
@@ -168,7 +174,9 @@ export function LabEntry({ row, doc, index }: { row: LabRow; doc: LabDoc; index:
               <thead>
                 <tr>
                   <th scope="col">Track</th>
-                  <th scope="col" className="num-col">Races finished</th>
+                  <th scope="col" className="num-col">
+                    Races finished
+                  </th>
                   <th scope="col" className="num-col">
                     Race gap
                     <span className="lb-th__sub">to standard</span>
@@ -176,11 +184,15 @@ export function LabEntry({ row, doc, index }: { row: LabRow; doc: LabDoc; index:
                   <th scope="col" className="num-col">
                     Against reference
                   </th>
-                  <th scope="col" className="num-col">Solo finished</th>
+                  <th scope="col" className="num-col">
+                    Solo finished
+                  </th>
                   <th scope="col" className="num-col">
                     Solo lap gap
                   </th>
-                  <th scope="col" className="num-col">Off track</th>
+                  <th scope="col" className="num-col">
+                    Off track
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -190,7 +202,9 @@ export function LabEntry({ row, doc, index }: { row: LabRow; doc: LabDoc; index:
                     <tr key={t.track_id} data-set={t.set} data-testid="lab-track-row">
                       <th scope="row">
                         {name?.name ?? t.track_id}
-                        <span className="le-table__set">{t.set === 'public' ? 'public' : 'scoring'}</span>
+                        <span className="le-table__set">
+                          {t.set === 'public' ? 'public' : 'scoring'}
+                        </span>
                       </th>
                       <td className="num">{ofN(t.race)}</td>
                       <td className="num">{signedPct(t.race.gap.median_pct)}</td>
@@ -293,7 +307,11 @@ function JobCard({
       <header className="le-job__head">
         <span className="le-job__n">Job {job.n}</span>
         <span className="le-job__state" data-state={job.state}>
-          {job.state === 'failed' ? <Warning aria-hidden="true" /> : job.state === 'stopped' ? <X aria-hidden="true" /> : null}
+          {job.state === 'failed' ? (
+            <Warning aria-hidden="true" />
+          ) : job.state === 'stopped' ? (
+            <X aria-hidden="true" />
+          ) : null}
           {JOB_STATE[job.state]}
         </span>
         {submitted ? <span className="le-job__sub">Submitted</span> : null}
@@ -329,17 +347,29 @@ function JobCard({
           <thead>
             <tr>
               <th scope="col">Iteration</th>
-              <th scope="col" className="num-col">Laps used</th>
-              <th scope="col" className="num-col">Loss</th>
-              <th scope="col" className="num-col">Rollouts finished</th>
-              <th scope="col" className="num-col">Off track</th>
-              <th scope="col" className="num-col">Against the teacher</th>
+              <th scope="col" className="num-col">
+                Laps used
+              </th>
+              <th scope="col" className="num-col">
+                Loss
+              </th>
+              <th scope="col" className="num-col">
+                Rollouts finished
+              </th>
+              <th scope="col" className="num-col">
+                Off track
+              </th>
+              <th scope="col" className="num-col">
+                Against the teacher
+              </th>
             </tr>
           </thead>
           <tbody>
             {job.progress.map((p) => (
               <tr key={p.iteration}>
-                <th scope="row" className="num">{p.iteration}</th>
+                <th scope="row" className="num">
+                  {p.iteration}
+                </th>
                 <td className="num">{int(p.laps_used)}</td>
                 <td className="num">{p.loss.toFixed(4)}</td>
                 <td className="num">
@@ -427,9 +457,7 @@ function NetworkDiagram({ net }: { net: NetworkShape }) {
           speed and the command in force, always read
         </li>
       </ul>
-      <p className="le-card__fact">
-        {int(net.parameters)} parameters of the 10,000 allowed
-      </p>
+      <p className="le-card__fact">{int(net.parameters)} parameters of the 10,000 allowed</p>
     </div>
   );
 }
