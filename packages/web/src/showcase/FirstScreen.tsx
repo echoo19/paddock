@@ -67,6 +67,11 @@ export function FirstScreen({
     [loaded, index.teams],
   );
   const track = index.tracks.find((t) => t.track_id === index.hero.track_id);
+  // A car names its entry while the pointer is on it: the model, as the leaderboard's row does.
+  const models = useMemo(
+    () => new Map(index.teams.filter((t) => t.car_id).map((t) => [t.car_id, t.model])),
+    [index.teams],
+  );
   return (
     <section className="fs" aria-label="The race and the leaderboard" data-testid="hero">
       <div className="fs-race" data-testid="first-race">
@@ -80,6 +85,8 @@ export function FirstScreen({
             hideTower
             testHooks
             initialMode={{ kind: 'pack' }}
+            look="minimal"
+            carLabel={(c) => models.get(c.carId) ?? c.name}
             autoplay={at === undefined}
             {...(at !== undefined ? { initialTime: at } : {})}
           />

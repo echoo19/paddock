@@ -1066,3 +1066,199 @@
     padding: 0 5px;
   }
 }
+
+/*
+ * ---------- The minimal look (DESIGN.md 19.4) ----------
+ * The showcase and the lab: the race and almost nothing on it. No banners, no lower third, no
+ * minimap, no label on every car. A car names itself (its entry, its place) while the pointer is on
+ * it; a ghost always says it is one. The tower is position, tone and gap; the bar is play, time,
+ * the scrubber and speed. Panels are a see-through black on the one hairline.
+ */
+.stage--minimal .tower,
+.stage--minimal .playback,
+.stage--minimal .stage-lap {
+  border-color: var(--rule);
+  border-radius: var(--r-2);
+  background: var(--overlay);
+}
+
+.stage--minimal .stage__leashes {
+  display: none;
+}
+
+.stage--minimal .car-label {
+  visibility: hidden;
+  align-items: center;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-2);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--fs-micro);
+  line-height: 1;
+  font-weight: var(--fw-medium);
+  font-stretch: normal;
+}
+
+.stage--minimal .car-label::after {
+  display: none;
+}
+
+.stage--minimal .car-label.is-ghost,
+.stage--minimal .car-label.is-hover {
+  visibility: visible;
+}
+
+.stage--minimal .car-label.is-hover {
+  z-index: 1;
+  opacity: 1 !important;
+}
+
+.car-label__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The car's tone, a square, where the broadcast look underlines the label. */
+.car-label__name::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--car-rim, var(--car));
+  border-radius: var(--r-1);
+  background: var(--car);
+}
+
+.car-label__p {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.stage--minimal .car-label.is-ghost .car-label__name::before {
+  border-color: var(--ink-2);
+  background: transparent;
+}
+
+.stage--minimal .car-label__ghost {
+  margin-left: 6px;
+  padding: 0 0 0 6px;
+}
+
+/* The tower: a narrow column of place, tone and gap. */
+.tower.tower--minimal {
+  width: 112px;
+}
+
+.tower.tower--minimal .tower__head {
+  height: 28px;
+  padding: 0 var(--sp-2);
+}
+
+.tower.tower--minimal .tower__lap {
+  margin-left: 0;
+}
+
+.tower.tower--minimal .tower__lap-num {
+  font-size: var(--fs-small);
+  font-stretch: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.tower.tower--minimal .tower-row__btn {
+  grid-template-columns: 16px 3px minmax(0, 1fr);
+  gap: 6px;
+  padding: 0 var(--sp-2) 0 4px;
+  background: transparent;
+}
+
+.tower.tower--minimal .tower-row__btn:hover {
+  background: var(--raised);
+}
+
+.tower.tower--minimal .tower-row__pos {
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  font-stretch: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.tower.tower--minimal .tower-row__gap,
+.tower.tower--minimal .tower-row[data-position='1'] .tower-row__gap {
+  min-width: 0;
+  font-size: var(--fs-micro);
+  font-stretch: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The lap alone, top left, where a board beside the stage already orders the cars. */
+.stage-lap {
+  position: absolute;
+  top: var(--safe);
+  left: var(--safe);
+  z-index: var(--z-stage-overlay);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  height: 26px;
+  padding: 0 var(--sp-2);
+  border: var(--hairline) solid var(--rule);
+  line-height: 24px;
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.stage-lap__label,
+.stage-lap__of {
+  color: var(--ink-2);
+}
+
+.stage-lap__num {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+/* The bar: play, time, scrubber, speed. Thinner than the broadcast's. */
+.playback.playback--minimal {
+  height: 40px;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+}
+
+.playback--minimal .playback__time {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  min-width: 0;
+  font-stretch: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.playback--minimal .playback__now {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-semibold);
+}
+
+.playback--minimal .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.playback--minimal .seg__btn {
+  height: 24px;
+  min-width: 26px;
+  padding: 0 6px;
+  font-size: var(--fs-micro);
+}
+
+/* A narrow stage keeps play and the scrubber; the speed and the length go. */
+@container (max-width: 420px) {
+  .playback--minimal .seg,
+  .playback--minimal .playback__dur {
+    display: none;
+  }
+}

@@ -225,11 +225,19 @@ describe('the drive view', () => {
     const table = screen.getByTestId('drive-runs');
     for (const r of [runs.driven, runs.network, runs.standard])
       expect(table.textContent).toContain(formatLapTime(r.total_time_s));
-    // Worded as one car on one seed, not a property of a model.
-    expect(screen.getByTestId('drive-lead').textContent).toContain('One car on one seed');
-    expect(screen.getByTestId('drive-lead').textContent).toContain(
-      `not a property of ${doc.driving!.model}`,
-    );
+    // The two comparisons are tiles, worded (in their labels' definitions) as one car on one seed,
+    // not a property of a model.
+    for (const id of ['drive-vs-network', 'drive-vs-standard']) {
+      const def = screen.getByTestId(id).querySelector('[aria-description]');
+      expect(def?.getAttribute('aria-description')).toContain('One car on one seed');
+      expect(def?.getAttribute('aria-description')).toContain(
+        `not a property of ${doc.driving!.model}`,
+      );
+    }
+    const vsStd = runs.driven.total_time_s - runs.standard.total_time_s;
+    expect(
+      within(screen.getByTestId('drive-vs-standard')).getByTestId('kpi-value').textContent,
+    ).toBe(`${vsStd > 0 ? '+' : vsStd < 0 ? '−' : ''}${Math.abs(vsStd).toFixed(3)}`);
     const fig = doc.driving!.radio.figures!;
     expect(screen.getByTestId('drive-radio').textContent).toContain(`${fig.calls} calls`);
   });

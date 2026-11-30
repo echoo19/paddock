@@ -15,7 +15,8 @@
  * `AgentPublic`, what the team as a whole could see of the agent.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CaretLeft, CaretRight } from '@phosphor-icons/react';
+import { CaretLeft, CaretRight, LockSimple } from '@phosphor-icons/react';
+import { tip } from '../../interact/Tooltip';
 import type { TeamRole } from '@gt3/shared';
 import { ROLE_HEX } from '../../lib/car-change';
 import type { AgentStep, BuildRecord, ClosedSession, PrivateLayer, ShowcaseAgent } from '../data';
@@ -584,20 +585,34 @@ export function AgentPublic({
   seat: TeamRole | null;
   record: BuildRecord;
   ctx: AgentContext;
-  /** Where the reader makes the guess that opens the record. */
-  guessHref: string;
+  /** Where the reader makes the guess that opens the record; without it the guess is beside this. */
+  guessHref?: string;
 }) {
   const items = useMemo(() => (seat ? publicItems(record, seat) : []), [record, seat]);
+  const sealed = seat
+    ? `${name}’s calls, messages, reasoning summaries and figures open with your guess. Until then, what the team saw of it.`
+    : `${name} took part. What it read and wrote, and its figures, open with your guess.`;
   return (
     <div className="ag-steps" data-testid="agent-public">
-      <p className="ag-note ag-note--lead" data-testid="agent-sealed">
-        {seat
-          ? `${name}’s calls, messages, reasoning summaries and figures open with your guess. Until then, what the team saw of it.`
-          : `${name} took part. What it read and wrote, and its figures, open with your guess.`}{' '}
-        <a className="ag-note__link" href={guessHref} data-testid="agent-guess">
-          Make your guess
-        </a>
-      </p>
+      {guessHref ? (
+        <p className="ag-note ag-note--lead" data-testid="agent-sealed">
+          {sealed}{' '}
+          <a className="ag-note__link" href={guessHref} data-testid="agent-guess">
+            Make your guess
+          </a>
+        </p>
+      ) : (
+        <p
+          className="ag-note ag-note--sealed"
+          data-testid="agent-sealed"
+          tabIndex={0}
+          aria-label={sealed}
+          {...tip(sealed, { delay: 'quick' })}
+        >
+          <LockSimple aria-hidden="true" />
+          {seat ? 'Public record' : 'Took part'}
+        </p>
+      )}
       {seat ? (
         <div className="ag-steps__list">
           <ol className="ag-list">

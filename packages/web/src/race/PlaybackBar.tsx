@@ -20,6 +20,8 @@ interface Props {
   onRestart: () => void;
   /** Marks the stage adds to the replay's own (the ghost overlay's sync point). */
   extraMarks?: ScrubMark[];
+  /** The minimal look: play, time, the scrubber with its marks, speed; no restart, no cameras. */
+  minimal?: boolean;
 }
 
 const MODES: { kind: 'leader' | 'pack' | 'track'; label: string }[] = [
@@ -38,6 +40,7 @@ export const PlaybackBar = memo(function PlaybackBar({
   onToggle,
   onRestart,
   extraMarks,
+  minimal = false,
 }: Props) {
   // The time display updates at most every 125 ms of wall time during
   // playback; seeks, play, pause, and speed changes show at once.
@@ -53,21 +56,23 @@ export const PlaybackBar = memo(function PlaybackBar({
   const keysOf = useKeys();
   return (
     <div
-      className={`playback${compact ? ' playback--compact' : ''}`}
+      className={`playback${compact ? ' playback--compact' : ''}${minimal ? ' playback--minimal' : ''}`}
       data-testid="playback-controls"
     >
       <div className="playback__buttons">
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={onRestart}
-          data-testid="playback-restart"
-          aria-label="Restart"
-          aria-keyshortcuts={ariaKeys(keysOf('race.restart'))}
-          {...tip('Restart', { keys: keysOf('race.restart') })}
-        >
-          <ArrowCounterClockwise aria-hidden="true" />
-        </button>
+        {minimal ? null : (
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onRestart}
+            data-testid="playback-restart"
+            aria-label="Restart"
+            aria-keyshortcuts={ariaKeys(keysOf('race.restart'))}
+            {...tip('Restart', { keys: keysOf('race.restart') })}
+          >
+            <ArrowCounterClockwise aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn icon-btn--primary"
@@ -98,7 +103,7 @@ export const PlaybackBar = memo(function PlaybackBar({
               key={i}
               className={`scrub__mark scrub__mark--${m.kind}`}
               style={{ left: `${(m.t / duration) * 100}%` }}
-              title={m.label}
+              title={minimal ? undefined : m.label}
             />
           ))}
         </div>
@@ -130,7 +135,7 @@ export const PlaybackBar = memo(function PlaybackBar({
           </button>
         ))}
       </div>
-      {!compact ? (
+      {!compact && !minimal ? (
         <div className="seg" role="group" aria-label="Camera">
           {MODES.map((m) => (
             <button

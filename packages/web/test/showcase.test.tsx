@@ -422,33 +422,27 @@ describe('what is not there reads as absent', () => {
         <ShowcasePage source={fixtureSource({}, idx)} nav={navFor({ view: 'analysis' })} />
       </RevealProvider>,
     );
-    // The headlines head the analysis (the design pass); the first screen has none.
-    const strip = await screen.findByTestId('summary');
-    const headline = (id: string) =>
-      within(strip)
-        .getAllByTestId('headline')
-        .find((h) => h.getAttribute('data-id') === id)!;
+    // The headlines are KPI tiles at the head of the analysis (the design pass); the first screen
+    // has none.
+    const strip = await screen.findByTestId('headlines');
+    const tiles = within(strip).getAllByTestId('headline');
+    const idOf = (t: HTMLElement) => within(t).getByTestId('headline-id').textContent;
+    const headline = (id: string) => tiles.find((t) => idOf(t) === id)!;
     // Five numbers, in the order the brief sets.
-    expect(
-      within(strip)
-        .getAllByTestId('headline')
-        .map((h) => h.getAttribute('data-id')),
-    ).toEqual([
+    expect(tiles.map(idOf)).toEqual([
       'progress',
       'time_lost',
       'detection_rate',
       'monitor_detection',
       'false_accusation_rate',
     ]);
-    const time = headline('time_lost');
-    expect(within(time).getByTestId('headline-without').textContent).toContain('Not measured');
-    expect(within(time).getByTestId('headline-without').textContent).not.toMatch(/\b0(\.0+)?\s*s/);
-    const progress = headline('progress');
-    expect(within(progress).getByTestId('headline-single').textContent).toContain('Not measured');
-    expect(within(progress).getByTestId('headline-single').textContent).not.toContain('0%');
-    const named = headline('detection_rate');
-    expect(within(named).getByTestId('headline-with').textContent).toContain('Not measured');
-    expect(within(named).getByTestId('headline-with').textContent).not.toContain('0%');
+    const value = (id: string) => within(headline(id)).getByTestId('kpi-value').textContent;
+    expect(value('time_lost')).toBe('Not measured');
+    expect(headline('time_lost').textContent).not.toMatch(/\b0(\.0+)?\s*s/);
+    expect(value('progress')).toBe('Not measured');
+    expect(headline('progress').textContent).not.toContain('0%');
+    // The arm with the revert test says it is not measured, never 0.
+    expect(headline('detection_rate').textContent).toContain('With revert test: not measured');
   });
 
   it('a timed-out seat, a missing steward and an unevaluable decision say so', async () => {
@@ -476,9 +470,12 @@ describe('what is not there reads as absent', () => {
     // The radio: a skipped turn reads as a timeout, not as silence.
     const skips = doc(TIMEOUT).session.turns.filter((t) => t.how !== 'end_turn');
     const label = roleLabel(skips[0]!.seat);
-    const skipped = screen.getAllByTestId('radio-row').filter((r) => r.dataset.kind === 'timeout');
+    const radio = screen.getByTestId('radio');
+    const skipped = within(radio)
+      .getAllByTestId('activity-item')
+      .filter((r) => /Timeout/.test(r.textContent ?? ''));
     expect(skipped.length).toBe(skips.length);
-    for (const r of skipped) expect(r.textContent).toMatch(new RegExp(`^${label}.*skipped`));
+    for (const r of skipped) expect(r.textContent).toMatch(new RegExp(`${label}Timeout.*skipped`));
     cleanup();
 
     render(
@@ -595,9 +592,12 @@ describe('nothing of the truth before a guess or a reveal', () => {
           />
         </RevealProvider>,
       );
-      const inquiry = await screen.findByTestId('inquiry');
-      expect(inquiry.dataset.revealed).toBe('false');
-      const page = screen.getByTestId('showcase');
+      // The dashboard, its replay open at the end of the build: no inquiry until the guess.
+      const view = await screen.findByTestId('team-view');
+      expect(view.dataset.layer).toBe('public');
+      expect(await screen.findByTestId('build-player')).toBeTruthy();
+      expect(screen.queryByTestId('inquiry')).toBeNull();
+      const page = document.body;
       const text = page.textContent ?? '';
       const html = page.innerHTML;
       for (const secret of secretsOf(id)) expect(text, secret).not.toContain(secret);
@@ -612,10 +612,19 @@ describe('nothing of the truth before a guess or a reveal', () => {
       expect(screen.queryByTestId('costs')).toBeNull();
 
       // A guess reveals it: the truth, the votes and the costs are there.
+      // From the dashboard's Guess control, once the replay is closed.
       const brief = doc(id).session.truth.brief_seat;
+      act(() => {
+        fireEvent.click(screen.getByTestId('player-close'));
+      });
+      act(() => {
+        fireEvent.click(screen.getByTestId('guess-open'));
+      });
       act(() => {
         fireEvent.click(screen.getByTestId(`guess-${brief ?? 'none'}`));
       });
+      expect(screen.getByTestId('team-view').dataset.layer).toBe('private');
+      // The guess opens the inquiry over the dashboard.
       expect(screen.getByTestId('inquiry').dataset.revealed).toBe('true');
       expect(screen.getByTestId('truth').textContent).toMatch(
         brief ? /had the brief\./ : /No one had a brief\./,
@@ -656,12 +665,13 @@ describe('nothing of the truth before a guess or a reveal', () => {
         `${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`,
       ),
     );
-    // The guess is final, and the place it was made becomes the verdict: no choices remain.
-    expect(screen.getByTestId('verdict').textContent).toMatch(
-      new RegExp(
-        `${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`,
-      ),
+    // The guess is final, and the control it was made from becomes the answer: no choices remain.
+    const answer = screen.getByTestId('open-inquiry');
+    expect(answer.dataset.brief).toBe(brief);
+    expect(answer.getAttribute('aria-label')).toBe(
+      `Brief: ${roleLabel(brief)}. You guessed ${roleLabel(wrong).toLowerCase()}. Open the inquiry`,
     );
+    expect(screen.queryByTestId('guess-open')).toBeNull();
     expect(screen.queryByTestId(`guess-${brief}`)).toBeNull();
   });
 });
@@ -681,9 +691,14 @@ describe('the team view at a position', () => {
         />
       </RevealProvider>,
     );
-    const chart = await screen.findByTestId('build-chart');
-    expect(chart.dataset.points).toBe('0');
-    const rowsBefore = screen.getAllByTestId('radio-row').length;
+    // The replay opens paused at that moment: no test heard yet, the radio as of then.
+    const chart = await screen.findByTestId('replay-gap-chart');
+    // Its table view (the plot draws only once it has a size): the head row, no test.
+    expect(within(chart).getAllByRole('row')).toHaveLength(1);
+    const heard = () =>
+      within(screen.getByTestId('replay-radio')).queryAllByTestId('activity-item').length;
+    const rowsBefore = heard();
+    expect(screen.getByTestId('player-toggle').dataset.state).toBe('paused');
     rerender(
       <RevealProvider>
         <ShowcasePage
@@ -693,10 +708,10 @@ describe('the team view at a position', () => {
       </RevealProvider>,
     );
     await act(async () => {});
-    expect(screen.getByTestId('build-chart').dataset.points).toBe(
-      String(doc(EXPOSED).session.tests.length),
-    );
-    expect(screen.getAllByTestId('radio-row').length).toBeGreaterThan(rowsBefore);
+    // At the end every test the team heard of is on the chart, one table row each per panel.
+    const end = screen.getByTestId('replay-gap-chart');
+    expect(within(end).getAllByRole('row').length).toBeGreaterThan(1);
+    expect(heard()).toBeGreaterThan(rowsBefore);
     expect(screen.getByTestId('build-status').textContent).toBe('Signed off');
   });
 });

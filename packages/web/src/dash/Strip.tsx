@@ -99,6 +99,7 @@ export function StripPlot({
                     className={`dc-pt${hover?.row === r.id && hover.dot === dot.id ? ' is-hover' : ''}`}
                     data-testid="chart-dot"
                     data-value={dot.value}
+                    data-href={dot.href}
                     tabIndex={0}
                     role="img"
                     aria-label={`${r.label}, ${dot.label}: ${format(dot.value)}`}

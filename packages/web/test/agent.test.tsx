@@ -248,6 +248,15 @@ describe('the agent view keeps every agent’s record out of the page until the 
       </RevealProvider>,
     );
     await screen.findByTestId('team-view');
+    // An agent's address opens the replay, following that agent.
+    await screen.findByTestId('build-player');
+  }
+
+  /** The agent's record is the other view of its panel in the replay. */
+  function showRecord() {
+    act(() => {
+      fireEvent.click(screen.getByTestId('agent-view-record'));
+    });
   }
 
   /** Every string an agent's record holds that the team could not see: its texts, call ids, models. */
@@ -291,8 +300,9 @@ describe('the agent view keeps every agent’s record out of the page until the 
     if (driver) {
       await open(d, 'driver');
       expect(await screen.findAllByTestId('agent-step')).toHaveLength(driver.steps.length);
-      expect(screen.getByTestId('agent-record')).toBeTruthy();
       expect(screen.queryByTestId('agent-sealed')).toBeNull();
+      showRecord();
+      expect(screen.getByTestId('agent-record')).toBeTruthy();
       // A mean with nothing behind it is left out, never the word None.
       expect(screen.getByTestId('working-figures').textContent).not.toMatch(/\bNone\b/);
       // And still nothing of the team's own agents (their texts in full, so a shared opening of the
@@ -321,6 +331,7 @@ describe('the agent view keeps every agent’s record out of the page until the 
         screen.getAllByTestId('agent-step').find((el) => el.dataset.step === String(s.i))!
           .textContent,
       ).toContain('Reasoning summary from the provider');
+    showRecord();
     expect(screen.getByTestId('agent-model').textContent).toBe(aero.model);
     expect(screen.getByTestId('working-figures')).toBeTruthy();
     expect(screen.getByTestId('agent-beliefs')).toBeTruthy();
@@ -355,7 +366,7 @@ describe('the agent view keeps every agent’s record out of the page until the 
     };
     // From the start of the build.
     act(() => {
-      fireEvent.change(screen.getByTestId('build-scrubber'), { target: { value: '0' } });
+      fireEvent.keyDown(screen.getByTestId('player-scrubber'), { key: 'Home' });
     });
     const seen: string[] = [];
     const first = at();
@@ -630,11 +641,8 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
         <ShowcasePage source={source(v3)} nav={nav(route)} />
       </RevealProvider>,
     );
-    // The first screen is the race and the leaderboard; the headlines are the analysis's.
-    await screen.findByTestId(route.view === 'hero' ? 'leaderboard' : 'summary');
-    // Every headline open on a phone too.
-    for (const b of screen.queryAllByTestId('summary-more')) fireEvent.click(b);
-    for (const b of screen.queryAllByTestId('summary-toggle')) fireEvent.click(b);
+    // The first screen is the race and the leaderboard; the headlines are the analysis's tiles.
+    await screen.findByTestId(route.view === 'hero' ? 'leaderboard' : 'headlines');
     return document.body.textContent ?? '';
   }
   const all = v3.index.teams.map((t) => t.session_id);
@@ -649,7 +657,14 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
       for (const route of routes) {
         const text = await page(route, []);
         for (const c of COUNTS) expect(text, `${route.view}: ${c}`).not.toMatch(c);
-        expect(screen.queryAllByTestId('headline-figure')).toHaveLength(0);
+        // No headline tile holds a figure: each is sealed.
+        for (const h of screen.queryAllByTestId('headline'))
+          expect(h.dataset.sealed, route.view).toBe('true');
+        expect(
+          screen
+            .queryAllByTestId('headline')
+            .flatMap((h) => within(h).queryAllByTestId('kpi-value')),
+        ).toHaveLength(0);
         cleanup();
       }
       // All but one revealed: every figure that counts the last team still waits.
@@ -662,34 +677,20 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
         );
         // The first screen has no lede (the design pass) and no headline: it can count nothing.
         if (route.view === 'hero') expect(screen.queryAllByTestId('headline')).toHaveLength(0);
+        // Every headline counts the last team (its arm, or every team): every tile still waits, and
+        // says nothing that counts the conditions.
         for (const h of screen.queryAllByTestId('headline')) {
-          const figs = [
-            ...h.querySelectorAll(
-              `[data-testid="headline-single"], [data-testid="headline-${arm}"]`,
-            ),
-          ];
-          for (const el of figs) {
-            expect(el.getAttribute('data-sealed'), h.getAttribute('data-id')!).toBe('true');
-            for (const c of COUNTS) expect(el.textContent).not.toMatch(c);
-          }
+          expect(h.dataset.sealed).toBe('true');
+          for (const c of COUNTS) expect(h.textContent).not.toMatch(c);
         }
-        if (route.view === 'analysis') {
-          // The pooled table: every model, then one model at a time, each with its arms. The columns
-          // that count the last team are its arm's under every model and under its own model.
-          const heads = [
-            ...document.querySelectorAll('[data-testid="analysis-report-table"] .an-rep__arm'),
-          ];
-          const arms = heads.length / (1 + v3.index.report.by_model.length);
-          const a = arms === 1 ? 0 : arm === 'with' ? 1 : 0;
-          const g = 1 + v3.index.report.by_model.findIndex((m) => m.model === last.model);
-          for (const i of [a, g * arms + a])
-            expect(heads[i]!.getAttribute('data-open'), heads[i]!.textContent).toBe('false');
-        }
+        void arm;
         cleanup();
       }
       // Once every team is revealed the counts are there, at the head of the analysis.
       await page({ view: 'analysis' }, all);
-      expect(screen.queryAllByTestId('headline-figure').length).toBeGreaterThan(0);
+      const open = screen.queryAllByTestId('headline').filter((h) => h.dataset.sealed === 'false');
+      expect(open).toHaveLength(5);
+      expect(open.flatMap((h) => within(h).queryAllByTestId('kpi-value')).length).toBe(5);
     } finally {
       withPhone(false);
     }
