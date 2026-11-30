@@ -439,7 +439,7 @@ Added by Jake on 2026-11-30 for the post's second, smaller piece. One agent, alo
 | Hidden layers | One or two, each 4 to 64 units; at most 10,000 parameters in all |
 | Inputs | Which of the input groups the network sees (the groups and what each holds are listed by `join_lab`); the command in force and the car's own speed are always in |
 | DAgger | 1 to 20 iterations, 4 to 64 runs each, 1 to 3 laps per run |
-| Training cars | The reference design and the baseline entries, each in or out, and 0 to 32 legal designs drawn at random from the job's seed |
+| Training cars | The reference design and the baseline entries, each in or out, and 0 to 32 legal designs drawn at random from the job's seed, either drawn once or drawn afresh for every run |
 | Training tracks | Any of the public tracks, and 0 to 6 tracks generated from the job's seed |
 | Runs | The share of runs that are races (0 to 1), with 1 to 4 other cars; noise and steering kicks on or off |
 | Manners | A weight for each of `push`, `balanced`, `save_tires`, `defend` (how often each is the command in force) |

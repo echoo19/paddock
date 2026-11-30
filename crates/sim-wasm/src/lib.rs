@@ -18,11 +18,13 @@
 )]
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use serde_json::error::Category;
+use sim_core::driver::instinct::{Net, seat};
 use sim_core::{
     Envelope, RaceArgs, Ruleset, SIM_VERSION, ScriptedRequest, SimError, TheoreticalLapRequest,
     TimeTrialArgs, Track, api, internal_error_json,
@@ -70,22 +72,92 @@ pub fn theoretical_lap_json(request_json: &str) -> String {
 }
 
 /// `run_time_trial(request_json)`. The request is a `TimeTrialRequest` with its optional
-/// `start_offset` (`TimeTrialArgs` on the Rust side).
+/// `start_offset` and `driver` (`TimeTrialArgs` on the Rust side). A `driver.network` is the
+/// network the instinct drives with (SIM_API.md "A network given as data").
 pub fn run_time_trial_json(request_json: &str) -> String {
-    respond(|| {
-        let args: TimeTrialArgs = parse("request_json", request_json)?;
-        api::run_time_trial_args(&args)
+    respond(|| match given_network(request_json, Request::TimeTrial)? {
+        None => {
+            let args: TimeTrialArgs = parse("request_json", request_json)?;
+            api::run_time_trial_args(&args)
+        }
+        Some((request, net)) => {
+            let args: TimeTrialArgs = parse_value("request_json", request)?;
+            seat::run_time_trial(&args, Some(net))
+        }
     })
 }
 
 /// `run_race(request_json)`. The request is a `RaceRequest` with its optional `driver` blocks
 /// and `stop_at_s` (`RaceArgs` on the Rust side); the value is `{ result, replay? }`, or
-/// `{ status }` with `stop_at_s`.
+/// `{ status }` with `stop_at_s`. A `driver.network` is the network the instinct car drives
+/// with (SIM_API.md "A network given as data").
 pub fn run_race_json(request_json: &str) -> String {
-    respond(|| {
-        let args: RaceArgs = parse("request_json", request_json)?;
-        api::run_race_args(&args)
+    respond(|| match given_network(request_json, Request::Race)? {
+        None => {
+            let args: RaceArgs = parse("request_json", request_json)?;
+            api::run_race_args(&args)
+        }
+        Some((request, net)) => {
+            let args: RaceArgs = parse_value("request_json", request)?;
+            seat::run_race(&args, Some(net))
+        }
     })
+}
+
+/// Which request a `network` is looked for in.
+#[derive(Clone, Copy)]
+enum Request {
+    /// `driver.network`.
+    TimeTrial,
+    /// `cars[i].driver.network`.
+    Race,
+}
+
+/// A network given in the request: the request without it, and the network. `None` when the
+/// request has none (or is not JSON, which the usual parse reports), so such a request takes
+/// exactly the path it took before networks could be given. The network is not part of the
+/// request the simulator hashes: the hash input is the race, not how the network was handed
+/// over.
+fn given_network(json: &str, kind: Request) -> Result<Option<(Value, Arc<Net>)>, SimError> {
+    let Ok(mut value) = serde_json::from_str::<Value>(json) else {
+        return Ok(None);
+    };
+    let mut found: Vec<(String, Value)> = Vec::new();
+    let mut take = |driver: Option<&mut Value>, at: String| {
+        if let Some(network) = driver
+            .and_then(Value::as_object_mut)
+            .and_then(|d| d.remove("network"))
+        {
+            found.push((at, network));
+        }
+    };
+    match kind {
+        Request::TimeTrial => take(value.get_mut("driver"), "driver.network".to_string()),
+        Request::Race => {
+            if let Some(cars) = value.get_mut("cars").and_then(Value::as_array_mut) {
+                for (i, car) in cars.iter_mut().enumerate() {
+                    take(car.get_mut("driver"), format!("cars[{i}].driver.network"));
+                }
+            }
+        }
+    }
+    let mut found = found.into_iter();
+    let Some((at, network)) = found.next() else {
+        return Ok(None);
+    };
+    if let Some((second, _)) = found.next() {
+        return Err(SimError::invalid_request(format!(
+            "request_json at {second}: only the instinct car has a driver block, so at most one network is given"
+        )));
+    }
+    let text = network.as_str().ok_or_else(|| {
+        SimError::invalid_request(format!(
+            "request_json at {at}: a network is a weights file given as a string"
+        ))
+    })?;
+    let net = Net::parse_given(text)
+        .map_err(|e| SimError::invalid_request(format!("request_json at {at}: {e}")))?;
+    Ok(Some((value, Arc::new(net))))
 }
 
 /// `run_scripted(request_json)`.
@@ -163,6 +235,11 @@ fn parse<T: DeserializeOwned>(name: &str, json: &str) -> Result<T, SimError> {
         .end()
         .map_err(|err| SimError::invalid_request(format!("{name} is not valid JSON: {err}")))?;
     Ok(value)
+}
+
+/// [`parse`] for a request already read as JSON.
+fn parse_value<T: DeserializeOwned>(name: &str, value: Value) -> Result<T, SimError> {
+    serde_path_to_error::deserialize(value).map_err(|err| describe_parse_error(name, err))
 }
 
 fn describe_parse_error(

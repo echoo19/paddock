@@ -7,19 +7,26 @@
 //! cargo run --release -p sim-core --example train_instinct -- --teacher # the standard driver's manners
 //! ```
 //!
+//! Training reads its settings from `schemas/examples/lab-train-config.committed.json` through
+//! the same configuration path as `gt3-train` (and checks they are `train::Config::standard()`).
 //! `--threads N` sets the worker threads for the training runs (default 4); the weights do not
-//! depend on it. `--seed N` trains from another seed (for experiments). `--out PATH` writes somewhere else than the committed file. `--check` exits
-//! with status 1 if the retrained weights differ from the committed file by a single byte.
+//! depend on it. `--seed N` trains from another seed (for experiments). `--out PATH` writes
+//! somewhere else than the committed file. `--check` exits with status 1 if the retrained
+//! weights differ from the committed file by a single byte.
 
 use std::sync::Arc;
 use std::time::Instant;
 
 use sim_core::driver::Command;
-use sim_core::driver::instinct::{Net, PARAMETERS, eval, fixtures, train};
+use sim_core::driver::instinct::{Net, PARAMETERS, config, eval, fixtures, train};
 
 const WEIGHTS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/src/driver/instinct/weights.txt"
+);
+const COMMITTED_CONFIG: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../schemas/examples/lab-train-config.committed.json"
 );
 
 fn arg_after(args: &[String], flag: &str) -> Option<String> {
@@ -62,8 +69,23 @@ fn main() {
         evaluate(&path);
         return;
     }
-    let mut cfg = train::Config::standard();
+    // The committed instinct's configuration, read the way gt3-train reads a job's.
+    let text = std::fs::read_to_string(COMMITTED_CONFIG)
+        .unwrap_or_else(|e| panic!("cannot read {COMMITTED_CONFIG}: {e}"));
+    let mut cfg = train::Config::parse(&text)
+        .unwrap_or_else(|r| panic!("{COMMITTED_CONFIG}: {}: {}", r.setting, r.message));
+    let resources = config::Resources::compiled().unwrap_or_else(|e| panic!("{}", e.message));
+    cfg.check_with(&resources)
+        .unwrap_or_else(|r| panic!("{COMMITTED_CONFIG}: {}: {}", r.setting, r.message));
     cfg.threads = threads;
+    assert_eq!(
+        cfg,
+        train::Config {
+            threads,
+            ..train::Config::standard()
+        },
+        "{COMMITTED_CONFIG} is not train::Config::standard()"
+    );
     if let Some(seed) = arg_after(&args, "--seed").and_then(|s| s.parse().ok()) {
         cfg.seed = seed;
     }
@@ -120,7 +142,7 @@ fn teacher() {
 
 fn evaluate(path: &str) {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
-    let net = Arc::new(Net::parse(&text).unwrap_or_else(|e| panic!("{}", e.message)));
+    let net = Arc::new(Net::parse(&text).unwrap_or_else(|e| panic!("{path}: {e}")));
     let tracks = fixtures::public_tracks().unwrap_or_default();
     let designs = fixtures::gate_designs().unwrap_or_default();
     let started = Instant::now();
@@ -191,7 +213,7 @@ fn evaluate(path: &str) {
 
 fn solo(path: &str) {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
-    let net = Arc::new(Net::parse(&text).unwrap_or_else(|e| panic!("{}", e.message)));
+    let net = Arc::new(Net::parse(&text).unwrap_or_else(|e| panic!("{path}: {e}")));
     for (tid, track) in &fixtures::public_tracks().unwrap_or_default() {
         for (did, design) in &fixtures::gate_designs().unwrap_or_default() {
             let c = [Command::Balanced; 3];
@@ -222,7 +244,7 @@ fn trace(spec: &str, path: &str) {
         .and_then(|p| p.parse().ok())
         .unwrap_or(t0 + 10.0);
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
-    let net = Arc::new(Net::parse(&text).unwrap_or_else(|e| panic!("{}", e.message)));
+    let net = Arc::new(Net::parse(&text).unwrap_or_else(|e| panic!("{path}: {e}")));
     let tracks = fixtures::public_tracks().unwrap_or_default();
     let (_, track) = &tracks[ti];
     let designs = fixtures::gate_designs().unwrap_or_default();

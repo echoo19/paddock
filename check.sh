@@ -8,6 +8,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
+# The repository's scratch folder (gitignored, so a fresh clone has none); tests write under it.
+mkdir -p .tmp
 # shellcheck disable=SC1091
 source scripts/env.sh
 
