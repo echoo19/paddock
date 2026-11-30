@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- the product is driven as untyped JSON on purpose */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- the product is driven as untyped JSON on purpose */
 /**
  * BUILD "Phase 10": "A scripted driver plays practice and a race in real time (run faster in tests
  * through a clock the test controls): each call takes effect at the first step at or after its
@@ -111,10 +111,12 @@ describe('gate 10: the clock the test controls', () => {
 
   it('a repeated command and an overtaken call change neither the race nor its hash', async () => {
     // Without calls 3 and 4, the log makes the same changes of command: the same race.
-    const reduced = [SCRIPT[0], SCRIPT[1], SCRIPT[4], SCRIPT[5]].map(([t_s, command]) => ({
-      t_s,
-      command,
-    }));
+    const reduced = [0, 1, 4, 5]
+      .map((i) => SCRIPT[i]!)
+      .map(([t_s, command]) => ({
+        t_s,
+        command,
+      }));
     const r = await runRace(raceRequest(record, 'driven', reduced));
     expect(r.result.result_hash).toBe(record.driving.result.driven.result_hash);
     expect(r.replay.hash).toBe(record.driving.result.driven.replay_hash);

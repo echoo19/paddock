@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- the product is driven as untyped JSON on purpose */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- the product is driven as untyped JSON on purpose */
 /**
  * BUILD "Phase 10": "... the practice budget is enforced". SPEC "The driver": `practice(commands)`
  * is "a solo run of one to three laps, one command per lap, at full speed; returns lap times, tire
@@ -100,7 +100,9 @@ describe('gate 10: practice', () => {
         }
         // Wear only grows over a run.
         for (let i = 1; i < laps.length; i++) {
-          expect(laps[i].tire_wear_pct.front).toBeGreaterThanOrEqual(laps[i - 1].tire_wear_pct.front);
+          expect(laps[i].tire_wear_pct.front).toBeGreaterThanOrEqual(
+            laps[i - 1].tire_wear_pct.front,
+          );
           expect(laps[i].tire_wear_pct.rear).toBeGreaterThanOrEqual(laps[i - 1].tire_wear_pct.rear);
         }
         expect(Object.keys(out.incidents).sort()).toEqual(
