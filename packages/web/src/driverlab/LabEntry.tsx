@@ -52,8 +52,17 @@ type Lab = NonNullable<ShowcaseLabEntry['lab']>;
 export function toneOf(row: Pick<ShowcaseLabRow, 'kind' | 'model' | 'harness'>): string {
   if (row.kind === 'reference') return 'var(--series-1)';
   const t = entryOf(row.model ?? '', row.harness).tone;
-  return t ? `var(--entry-${t})` : 'var(--ink)';
+  return t ? (TONES[t - 1] ?? 'var(--ink)') : 'var(--ink)';
 }
+
+const TONES = [
+  'var(--entry-1)',
+  'var(--entry-2)',
+  'var(--entry-3)',
+  'var(--entry-4)',
+  'var(--entry-5)',
+  'var(--entry-6)',
+];
 
 /** The kept race the dashboard plays first: the scoring set's, else any. */
 export function leadRace(doc: ShowcaseLabEntry): ShowcaseLabReplay | null {
@@ -62,7 +71,7 @@ export function leadRace(doc: ShowcaseLabEntry): ShowcaseLabReplay | null {
 
 /** The reference row's mark: the ring the charts draw it with. */
 export function RefMark() {
-  return <span className="lab-ring" aria-hidden="true" />;
+  return <span className="lab-ref-dot" aria-hidden="true" />;
 }
 
 /** Who the dashboard is of, and where it ranks. */

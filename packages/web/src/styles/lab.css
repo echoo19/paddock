@@ -56,7 +56,7 @@
 }
 
 /* The reference row's mark, on the board and its dashboard: the ring the charts draw it with. */
-.lab-ring {
+.lab-ref-dot {
   display: inline-block;
   flex: none;
   width: 9px;
@@ -210,7 +210,7 @@
     200px,
     min(
       calc((100cqw - clamp(168px, 24cqw, 300px)) * 0.5625),
-      calc(100dvh - var(--h-dash-back) - 200px)
+      calc(100dvh - var(--h-dash-back) - 144px)
     )
   );
 }
@@ -414,7 +414,7 @@
 
 .li-cell {
   aspect-ratio: 1;
-  border-radius: 1px;
+  border-radius: var(--r-1);
   background: var(--ink);
   opacity: 0.1;
 }
@@ -469,7 +469,7 @@
   grid-area: bar;
   height: 6px;
   overflow: hidden;
-  border-radius: 1px;
+  border-radius: var(--r-1);
   background: var(--raised);
 }
 
@@ -579,7 +579,7 @@
   width: 10px;
   height: 10px;
   border: 1px dashed var(--ink);
-  border-radius: 2px;
+  border-radius: var(--r-1);
 }
 
 .li-ghost__v {
@@ -699,7 +699,7 @@
   height: 6px;
   content: '';
   border: 1px solid var(--control);
-  border-radius: 1px;
+  border-radius: var(--r-1);
 }
 
 .lc-net__groups li[data-on='true'] {
@@ -965,7 +965,7 @@
 }
 
 .lsp-json pre {
-  max-height: 240px;
+  max-height: none;
   margin: 0;
   padding: var(--sp-2) var(--sp-3);
   overflow: auto;
@@ -1082,6 +1082,34 @@
   }
 }
 
+/*
+ * A short landscape stage (the inline embed, 736x460): the panel's column keeps who it is, the
+ * grid and the three outputs; the race's name and the trace give up their room.
+ */
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+  .lp--hero .le-race,
+  .lp--hero .li-k,
+  .lp--hero .li-trace {
+    display: none;
+  }
+
+  .lp--hero .li-ghost {
+    padding-top: var(--sp-2);
+  }
+
+  .lp--hero .le-head {
+    gap: 0;
+  }
+
+  .lp--hero .li {
+    gap: var(--sp-2);
+  }
+
+  .lp--hero .li-outs {
+    gap: var(--sp-1);
+  }
+}
+
 /* The phone stage (327x204): the race and its instinct are the whole frame under the bar. */
 @media (max-height: 360px) and (min-aspect-ratio: 1/1) {
   .fs.fs--lab[data-layout='split'] .db {
@@ -1116,12 +1144,18 @@
     padding: var(--sp-2);
   }
 
-  .le-rank,
+  /* A lab that never submitted keeps the words that say so. */
+  .le-rank:not(:has(.le-rank__v--none)),
   .le-race,
   .li-k,
   .li-ghost,
   .le-result {
     display: none;
+  }
+
+  .le-rank__v--none {
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
   }
 
   .le-id__entry,
@@ -1157,8 +1191,17 @@
     display: none;
   }
 
-  .lsp-time {
+  /* The steps' popup is its list: the timeline and the step in full need a larger stage. */
+  [data-testid='lab-steps-player'] .dp-body {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  [data-testid='lab-steps-player'] .dp-stage {
     display: none;
+  }
+
+  [data-testid='lab-steps-player'] .dp-side {
+    border-top: 0;
   }
 
   .lsp-stage {

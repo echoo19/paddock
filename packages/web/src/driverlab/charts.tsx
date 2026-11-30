@@ -218,7 +218,8 @@ function GapPlot({
           const ownDot = r.dots.find((x) => x.who === 'own')!;
           const ref = r.dots.find((x) => x.who === 'ref');
           const refX = ref?.v != null ? sx(ref.v) : null;
-          const noneRight = refX === null || refX < width - 90;
+          // "No finish" sits at the plot's end, or just short of the ring where the ring is there.
+          const noneX = refX !== null && refX > width - 76 ? refX - 10 : width - 12;
           return (
             <g
               key={r.track_id}
@@ -265,10 +266,10 @@ function GapPlot({
               ) : (
                 <text
                   className="lc-gap__none"
-                  x={noneRight ? width - 12 : labelW + 12}
+                  x={noneX}
                   y={y}
                   dy="0.32em"
-                  textAnchor={noneRight ? 'end' : 'start'}
+                  textAnchor="end"
                   data-testid="lab-gap-none"
                 >
                   No finish

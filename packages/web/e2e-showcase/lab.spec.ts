@@ -1,15 +1,17 @@
 /**
  * The lab page from disk with the network off (SPEC "The driver lab", The lab bundle, and
- * "Embedding"; BUILD Phase 11): the leaderboard first, an entry's dashboard and steps, the reference
- * row's, a scored race with the network panel and the standard driver's ghost; every view from its
- * hash; no request outside the bundle's folder; a hidden page pauses the replay and it stays paused;
- * 16:10 frames filled without scrolling the stage; the keyboard alone reaches an entry, its steps
- * (Left and Right) and a replay.
+ * "Embedding"; BUILD Phase 11; DESIGN.md section 19): the race and the leaderboard first; an
+ * entry's dashboard led by its scored race playing, the network against the standard driver's
+ * ghost with the instinct beside it, then its KPI tiles and charts; its steps in the popup player;
+ * the reference row's dashboard and an unsubmitted lab's; a scored race full size. Every view from
+ * its hash; no request outside the bundle's folder; a hidden page pauses the replay and it stays
+ * paused; 16:10 frames filled without scrolling the page; the keyboard alone reaches an entry, its
+ * steps (Left and Right) and a replay.
  *
  * Reads the bundle `pnpm showcase:fixture` assembles in <repo>/.tmp/lab-fixture/ as `gt3 lab export`
  * lays one out: the built lab page (dist-showcase/lab.html) as index.html with only the files it
- * references, and fixtures/lab-1/data, which the real pipeline wrote (scripts/fixture-lab.ts). Stills go to
- * artifacts/screens/phase11/ with GT3_SCREENS=1, otherwise to .tmp/web-screens/phase11/.
+ * references, and fixtures/lab-1/data, which the real pipeline wrote (scripts/fixture-lab.ts). Stills
+ * go to artifacts/screens/design-pass/ with GT3_SCREENS=1, otherwise to .tmp/web-screens/design-pass/.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +27,7 @@ import { ordinal } from '../src/driverlab/text';
 const repo = join(import.meta.dirname, '..', '..', '..');
 const LAB = join(repo, '.tmp', 'lab-fixture');
 const PAGE = join(LAB, 'index.html');
-const shots = shotsDir('phase11');
+const shots = shotsDir('design-pass');
 
 function readData<T>(file: string): T {
   let out: unknown;
@@ -81,6 +83,16 @@ async function raceReady(page: Page) {
   await page.waitForFunction(() => window.__gt3?.ready === true);
 }
 
+const setVisibility = (page: Page, v: 'hidden' | 'visible') =>
+  page.evaluate((state) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => state === 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, v);
+
 test('the leaderboard is the first view, and nothing is asked for outside the folder', async ({
   page,
 }) => {
@@ -90,6 +102,7 @@ test('the leaderboard is the first view, and nothing is asked for outside the fo
   await expect(rows).toHaveCount(index().leaderboard.length);
   const ref = page.locator('[data-testid="lab-row"][data-kind="reference"]');
   await expect(ref).toContainText('no entry');
+  await expect(ref.locator('.lab-ref-dot')).toBeVisible();
   await expect(page.getByTestId('lab-demonstration')).toBeVisible();
   // Every view, so every file the page can ask for is asked for.
   const lab = key(top());
@@ -131,45 +144,71 @@ test('every view opens from its hash', async ({ page }) => {
   for (const [hash, id] of views) {
     await page.goto(pathToFileURL(PAGE).href + hash);
     await expect(page.getByTestId(id), hash || '(no hash)').toBeVisible();
-    // The demonstration flag is in the masthead of every view, so a direct link keeps it.
+    // The demonstration flag is said on every view, so a direct link keeps it.
     await expect(page.getByTestId('lab-mast-demonstration'), hash || '(no hash)').toHaveText(
       'Scripted demonstration',
     );
   }
-  // The step named in the hash is the current one.
+  // The step named in the hash is the current one, the player paused there.
   await page.goto(pathToFileURL(PAGE).href + `#/lab/${lab}/steps?step=3`);
   await expect(page.locator('[data-testid="lab-step"][data-current="true"]')).toHaveAttribute(
     'data-step',
     '3',
   );
+  await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
 });
 
-test('a scored race: the network panel, and the standard driver as a labelled ghost outside the order', async ({
+test('a dashboard opens on its scored race, playing, the network against the ghost', async ({
+  page,
+}) => {
+  await open(page, `#/lab/${key(top())}`);
+  await raceReady(page);
+  // It plays from its first frame, with no click.
+  await page.waitForFunction(() => window.__gt3!.state()!.playing === true);
+  const s = await page.evaluate(() => window.__gt3!.state()!);
+  // The race's four cars are placed; the fifth, the ghost, is drawn and never placed.
+  expect(s.cars).toHaveLength(5);
+  expect(s.order.map((r) => r.car).sort()).toEqual([0, 1, 2, 3]);
+  await expect(page.locator('.car-label.is-ghost')).toHaveCount(1);
+  // The instinct beside it: its last layer, its outputs and the ghost's distance, following the clock.
+  const hero = page.getByTestId('lab-hero');
+  const last = doc(top()).network!.hidden.at(-1)!;
+  await expect(hero.getByTestId('lab-instinct-layer').locator('.li-cell')).toHaveCount(last);
+  await expect.poll(() => hero.locator('.li-out__v').first().textContent()).not.toBe('');
+  await expect(hero.getByTestId('lab-ghost-gap')).toHaveText(
+    /^(Standard driver [\d,]+ m (ahead|behind)|Level with the standard driver|The (network|standard driver) has (finished|retired))$/,
+  );
+  // Then the tiles and the charts; no paragraph anywhere on it.
+  await expect(page.getByTestId('lab-kpis')).toBeVisible();
+  await expect(page.getByTestId('lab-gap-chart')).toHaveCount(2);
+  expect(await page.locator('.ds p').count()).toBe(0);
+});
+
+test('a scored race full size: the instinct, and the standard driver as a labelled ghost', async ({
   page,
 }) => {
   const race = keptRace();
   await open(page, `#/lab/${key(top())}/race/${race.run_id}`);
   await raceReady(page);
   const s = await page.evaluate(() => window.__gt3!.state()!);
-  // The race's four cars are placed; the fifth, the ghost, is drawn and never placed.
   expect(s.cars).toHaveLength(5);
   expect(s.order.map((r) => r.car).sort()).toEqual([0, 1, 2, 3]);
   await expect(page.getByTestId('race-ghost-label')).toHaveText('ghost');
   await expect(page.locator('.car-label.is-ghost')).toHaveCount(1);
   await expect(page.locator('.car-label.is-ghost')).toContainText('STD');
-  await expect(page.getByTestId('lab-ghost-note')).toContainText('took no part in it');
-  // The network panel of the driver: its last layer, its outputs, and the command held.
-  await expect(page.getByTestId('drive-panel')).toBeVisible();
-  const last = doc(top()).network!.hidden.at(-1)!;
-  await expect(page.getByTestId('drive-layer').locator('.dv-cell')).toHaveCount(last);
-  await expect(page.getByTestId('drive-command')).toContainText('Balanced');
-  // One command all race: one line, and the grid's key beside it.
-  await expect(page.getByTestId('drive-held')).toHaveText('Balanced throughout');
-  await expect(page.getByTestId('drive-panel').getByText('In force')).toHaveCount(0);
-  await expect(page.getByTestId('drive-layer-key')).toHaveText(
-    /above zero.*below; brighter is stronger/,
+  // What the ghost is lives in its label's tooltip, and what the grid's colours mean in the
+  // instinct's: the race holds balanced throughout.
+  await expect(page.getByTestId('lab-ghost').locator('[data-tip]')).toHaveAttribute(
+    'data-tip',
+    /took no part in it/,
   );
-  // The header's place and gap are the final result, named so.
+  await expect(page.getByTestId('lab-instinct').locator('.li-k [data-tip]')).toHaveAttribute(
+    'data-tip',
+    /Balanced is held all race/,
+  );
+  const last = doc(top()).network!.hidden.at(-1)!;
+  await expect(page.getByTestId('lab-instinct-layer').locator('.li-cell')).toHaveCount(last);
+  // The place and gap beside it are the final result, named so.
   await expect(page.getByTestId('lab-race-outcome')).toContainText(/^Final result/);
   // The panel follows the stage's clock.
   await page.evaluate(() => {
@@ -177,7 +216,9 @@ test('a scored race: the network panel, and the standard driver as a labelled gh
     window.__gt3!.seek(20);
   });
   await expect
-    .poll(() => page.getByTestId('drive-outputs').locator('.dv-out__v').first().textContent())
+    .poll(() =>
+      page.getByTestId('lab-instinct-outputs').locator('.li-out__v').first().textContent(),
+    )
     .not.toBe('');
 });
 
@@ -196,6 +237,8 @@ test('the distance to the ghost follows the race, from the two cars’ recorded 
   await page.evaluate(() => window.__gt3!.seek(90));
   await expect(live).toHaveText(pattern);
   await expect.poll(() => live.textContent()).not.toBe(at20);
+  // The panel's figure says it short: "84 m ahead".
+  await expect(page.locator('.li-ghost__v')).toHaveText(/^([\d,]+ m (ahead|behind)|Level)$/);
   // At the end, a distance means nothing: it says who finished.
   await page.evaluate(() => window.__gt3!.seek(1e6));
   await expect(live).toHaveText(/^The (network|standard driver) has (finished|retired)$/);
@@ -214,15 +257,23 @@ test('ties share a rank and say so; the per-track chart has no line joining its 
   await go(page, `#/lab/${key(tied[0]!)}`);
   await expect(page.getByTestId('lab-rank')).toContainText(`Tied ${ordinal(tied[0]!.rank!)}`);
   // A network with no comparable finish on a track says so, beside the reference row's dot.
-  await expect(page.getByTestId('lab-gap-none').first()).toHaveText('No comparable finish');
+  await expect(page.getByTestId('lab-gap-none').first()).toHaveText('No finish');
   await go(page, `#/lab/${key(top())}`);
   const charts = page.getByTestId('lab-gap-chart');
   await expect(charts).toHaveCount(2);
   await expect(page.locator('[data-testid="lab-gap-row"] line')).toHaveCount(0);
-  // Every dot carries its own count.
-  const labels = await page.locator('[data-testid="lab-gap-dot"] text').allTextContents();
-  expect(labels.length).toBeGreaterThan(0);
-  for (const l of labels) expect(l).toMatch(/^[+−]?\d+\.\d\d% n \d+$/);
+  // A track's tooltip gives each median with its own count, and their difference as a
+  // difference of medians.
+  const t = doc(top()).tracks.findIndex(
+    (x) => x.network.median_race_gap_pct !== null && x.vs_reference?.race_gap_pts != null,
+  );
+  expect(t).toBeGreaterThanOrEqual(0);
+  await charts.first().locator('[data-testid="lab-gap-row"]').nth(t).hover();
+  const tip = charts.first().getByTestId('chart-tip');
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText(/Network, n \d+/);
+  await expect(tip).toContainText(/Committed instinct, n \d+/);
+  await expect(tip).toContainText(/Difference of medians [+−]\d+\.\d\d pts/);
 });
 
 test('?at= opens the race paused at that moment, a poster frame', async ({ page }) => {
@@ -244,44 +295,69 @@ test('the poster frame: the reference row’s race, the network with its ghost',
   expect(s.playing).toBe(false);
   expect(s.t).toBeCloseTo(12, 1);
   await expect(page.locator('.car-label.is-ghost')).toBeVisible();
-  await expect(page.getByTestId('lab-race-facts')).toContainText('The committed instinct');
+  await expect(page.getByTestId('lab-race-facts')).toContainText('Committed instinct');
 });
 
 test('a hidden page pauses the replay, and it does not resume by itself', async ({ page }) => {
-  await open(page, `#/lab/${key(top())}/race/${keptRace().run_id}`);
-  await raceReady(page);
-  await page.waitForFunction(() => window.__gt3!.state()!.playing === true);
-  const setVisibility = (v: 'hidden' | 'visible') =>
-    page.evaluate((state) => {
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
-      Object.defineProperty(document, 'hidden', {
-        configurable: true,
-        get: () => state === 'hidden',
-      });
-      document.dispatchEvent(new Event('visibilitychange'));
-    }, v);
-  await setVisibility('hidden');
-  await expect.poll(() => page.evaluate(() => window.__gt3!.state()!.playing)).toBe(false);
-  const t = await page.evaluate(() => window.__gt3!.time());
-  await setVisibility('visible');
+  for (const hash of [`#/lab/${key(top())}/race/${keptRace().run_id}`, `#/lab/${key(top())}`]) {
+    await open(page, hash);
+    await raceReady(page);
+    await page.waitForFunction(() => window.__gt3!.state()!.playing === true);
+    await setVisibility(page, 'hidden');
+    await expect.poll(() => page.evaluate(() => window.__gt3!.state()!.playing)).toBe(false);
+    const t = await page.evaluate(() => window.__gt3!.time());
+    await setVisibility(page, 'visible');
+    await page.waitForTimeout(600);
+    const after = await page.evaluate(() => window.__gt3!.state()!);
+    expect(after.playing, hash).toBe(false);
+    expect(after.t).toBeCloseTo(t, 3);
+  }
+});
+
+test('the steps play on the session’s clock, and a hidden page pauses them', async ({ page }) => {
+  await open(page, `#/lab/${key(top())}/steps`);
+  const player = page.getByTestId('lab-steps-player');
+  await expect(player).toBeVisible();
+  await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'playing');
+  // The list follows the clock: a later step becomes the current one by itself.
+  const current = page.locator('[data-testid="lab-step"][data-current="true"]');
+  const first = await current.getAttribute('data-step');
+  await expect.poll(() => current.getAttribute('data-step'), { timeout: 30_000 }).not.toBe(first);
+  await setVisibility(page, 'hidden');
+  await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
+  const t = await page.getByTestId('player-time').textContent();
+  await setVisibility(page, 'visible');
   await page.waitForTimeout(600);
-  const after = await page.evaluate(() => window.__gt3!.state()!);
-  expect(after.playing).toBe(false);
-  expect(after.t).toBeCloseTo(t, 3);
+  await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
+  expect(await page.getByTestId('player-time').textContent()).toBe(t);
+  // The dashboard's race behind it is set aside while it is open, and comes back when it closes.
+  await expect(page.getByTestId('lab-hero').getByTestId('race-stage')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(player).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#/lab/${key(top())}$`));
+  await expect(page.getByTestId('lab-hero').getByTestId('race-stage')).toHaveCount(1);
 });
 
 for (const [w, h] of [
   [1600, 1000],
   [1280, 800],
   [1440, 900],
+  [992, 620],
+  [736, 460],
 ] as const)
-  test(`${w}x${h}: the page fills the frame and never scrolls; the stage is whole`, async ({
+  test(`${w}x${h}: the page fills the frame and never scrolls; the race and its tiles are the first screen`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: w, height: h });
     await open(page);
     const lab = key(top());
-    for (const hash of ['#/', `#/lab/${lab}`, `#/lab/${lab}/steps`, '#/lab/reference']) {
+    for (const hash of [
+      '#/',
+      `#/lab/${lab}`,
+      `#/lab/${lab}/steps`,
+      '#/lab/reference',
+      `#/lab/${unsubmitted().lab_id}`,
+    ]) {
       await go(page, hash);
       await expect(page.getByTestId('lab-page')).toBeVisible();
       const m = await page.evaluate(() => ({
@@ -294,13 +370,21 @@ for (const [w, h] of [
       expect(m.shell.width).toBe(w);
       expect(m.shell.height).toBe(h);
     }
-    // The leaderboard is whole in the frame, every row of it.
+    // The leaderboard is whole in the frame, every row of it, and the race and the board share
+    // the stage: nothing under the board but the frame's edge.
     await go(page, '#/');
     await expect(page.getByTestId('lab-row').last()).toBeInViewport({ ratio: 1 });
-    // A dashboard leads with its result and the way to watch it, in the first screen.
+    const under = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('[data-testid="lab-row"]')];
+      return window.innerHeight - rows.at(-1)!.getBoundingClientRect().bottom;
+    });
+    expect(under, 'room left under the board').toBeLessThan(h * 0.12);
+    // A dashboard leads with its race, the way to watch it full size and its tiles, in the
+    // first screen.
     await go(page, `#/lab/${lab}`);
-    await expect(page.getByTestId('lab-result')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('lab-hero')).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('lab-watch')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('lab-kpis')).toBeInViewport({ ratio: 1 });
     await go(page, `#/lab/${unsubmitted().lab_id}`);
     await expect(page.getByTestId('lab-no-submission')).toBeInViewport({ ratio: 1 });
     await go(page, `#/lab/${lab}/race/${keptRace().run_id}`);
@@ -310,8 +394,28 @@ for (const [w, h] of [
     expect(box.y + box.height).toBeLessThanOrEqual(h);
     expect(box.x + box.width).toBeLessThanOrEqual(w);
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(h);
-    await expect(page.getByTestId('drive-panel')).toBeInViewport();
+    await expect(page.getByTestId('lab-instinct')).toBeInViewport();
   });
+
+test('the phone stage: long names fit the board, and the dashboard is its race', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 327, height: 204 });
+  await open(page);
+  // Every name is whole: a long one takes a second line rather than lose its end.
+  const cut = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="lab-row"] [data-col="entry"]')]
+      .map((c) => c.querySelector('.en__model, .fs-ref') as HTMLElement | null)
+      .filter((el): el is HTMLElement => !!el && el.scrollHeight > el.clientHeight + 1)
+      .map((el) => el.textContent),
+  );
+  expect(cut).toEqual([]);
+  await expect(page.getByTestId('lab-row').last()).toBeInViewport({ ratio: 1 });
+  await go(page, `#/lab/${key(top())}`);
+  await raceReady(page);
+  await expect(page.getByTestId('lab-hero')).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(327);
+});
 
 test('a phone still works: the board in one column, no sideways page scroll', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -327,8 +431,8 @@ test('the keyboard alone reaches the leaderboard, an entry, its steps and a repl
   page,
 }) => {
   await open(page);
-  const tabTo = async (testId: string, max = 40, within = '') => {
-    const sel = `${within} [data-testid="${testId}"]`.trim();
+  const tabTo = async (testId: string, max = 40) => {
+    const sel = `[data-testid="${testId}"]`;
     for (let i = 0; i < max; i++) {
       await page.keyboard.press('Tab');
       if (await page.evaluate((s) => !!document.activeElement?.matches(s), sel)) return;
@@ -351,22 +455,26 @@ test('the keyboard alone reaches the leaderboard, an entry, its steps and a repl
   await tabToRow();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('lab-dashboard')).toBeVisible();
-  // The steps: Right and Left move the reader's step, as in the showcase's agent view.
   const lab = await page.getByTestId('lab-dashboard').getAttribute('data-lab');
+  // The steps open over it; Right and Left move the step, which the hash keeps.
   await tabTo('lab-tab-steps');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('lab-steps')).toBeVisible();
+  await expect(page.getByTestId('player-close')).toBeFocused();
   const current = page.locator('[data-testid="lab-step"][data-current="true"]');
   await page.keyboard.press('ArrowRight');
-  await expect(current).toHaveAttribute('data-step', '1');
+  await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
+  const k = Number(await current.getAttribute('data-step'));
+  await expect(page).toHaveURL(new RegExp(`#/lab/${lab}/steps\\?step=${k}$`));
   await page.keyboard.press('ArrowRight');
-  await expect(current).toHaveAttribute('data-step', '2');
-  await expect(page).toHaveURL(new RegExp(`#/lab/${lab}/steps\\?step=2$`));
+  await expect(current).toHaveAttribute('data-step', String(k + 1));
   await page.keyboard.press('ArrowLeft');
-  await expect(current).toHaveAttribute('data-step', '1');
-  await go(page, `#/lab/${lab}`);
-  await expect(page.getByTestId('lab-dashboard')).toBeVisible();
-  await tabTo('lab-race-link', 160);
+  await expect(current).toHaveAttribute('data-step', String(k));
+  // Escape closes it, back to the dashboard, the focus where it was.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('lab-steps')).toHaveCount(0);
+  await expect(page.getByTestId('lab-tab-steps')).toBeFocused();
+  await tabTo('lab-watch', 20);
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('lab-race')).toBeVisible();
   await raceReady(page);
@@ -387,16 +495,17 @@ test('a view opened by a click or by Enter has the keyboard at once: its first k
   await entryRow.click();
   await expect(page.getByTestId('lab-dashboard')).toBeVisible();
   await expect(region).toBeFocused();
-  // Its steps from a click on the tab: the first Right is the steps'.
+  // Its steps from a click on the control: the player has the focus, the first Right is its own.
   await page.getByTestId('lab-tab-steps').click();
   await expect(page.getByTestId('lab-steps')).toBeVisible();
-  await expect(region).toBeFocused();
+  await expect(page.getByTestId('player-close')).toBeFocused();
   await page.keyboard.press('ArrowRight');
-  await expect(current).toHaveAttribute('data-step', '1');
+  await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
+  await expect(current).toHaveCount(1);
+  await page.getByTestId('player-close').click();
+  await expect(page.getByTestId('lab-steps')).toHaveCount(0);
   // A race from a click: the first Space pauses it.
-  await page.goBack();
-  await expect(page.getByTestId('lab-dashboard')).toBeVisible();
-  await page.getByTestId('lab-race-link').first().click();
+  await page.getByTestId('lab-watch').click();
   await expect(page.getByTestId('lab-race')).toBeVisible();
   await expect(region).toBeFocused();
   await raceReady(page);
@@ -410,7 +519,7 @@ test('a view opened by a click or by Enter has the keyboard at once: its first k
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('lab-dashboard')).toBeVisible();
   await expect(region).toBeFocused();
-  await page.getByTestId('lab-race-link').first().focus();
+  await page.getByTestId('lab-watch').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('lab-race')).toBeVisible();
   await expect(region).toBeFocused();
@@ -421,65 +530,58 @@ test('a view opened by a click or by Enter has the keyboard at once: its first k
 });
 
 for (const [w, h] of [
+  [736, 460],
   [1600, 1000],
   [1280, 800],
+  [327, 204],
 ] as const)
-  test(`stills at ${w}x${h}`, async ({ page }) => {
+  test(`stills at ${w}x${h}: the board, a dashboard with its race playing, the steps`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: w, height: h });
     await open(page);
-    const lab = key(top());
     const sz = `${w}x${h}`;
+    await raceReady(page);
+    await page.waitForTimeout(1500);
     await still(page, join(shots, `lab-board-${sz}.png`), {
       surface: 'lab-leaderboard',
-      row: 'Race gap',
+      row: /GPT 6\.2 Astra/,
     });
-    await go(page, `#/lab/${lab}`);
+    await go(page, `#/lab/${key(top())}`);
+    await raceReady(page);
+    await page.waitForFunction(() => window.__gt3!.state()!.playing === true);
+    await page.waitForTimeout(2500);
     await still(page, join(shots, `lab-entry-${sz}.png`), {
-      surface: 'lab-result',
-      row: 'Watch scored race',
+      surface: 'lab-dashboard',
+      row: /GPT 6\.2 Astra/,
     });
-    const tied = index().leaderboard.find((r) => r.tied)!;
-    await go(page, `#/lab/${key(tied)}`);
-    await still(page, join(shots, `lab-entry-tied-${sz}.png`), {
-      surface: 'lab-result',
-      row: /^Tied /,
-    });
-    const several = index().leaderboard.find((r) => r.submitted && r.jobs > 1)!;
-    await go(page, `#/lab/${key(several)}`);
-    await page.getByTestId('lab-training').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-    await still(page, join(shots, `lab-entry-two-jobs-${sz}.png`), {
-      surface: 'lab-training',
-      row: 'Job 2',
+    await go(page, `#/lab/reference`);
+    await raceReady(page);
+    await page.waitForTimeout(2500);
+    await still(page, join(shots, `lab-entry-reference-${sz}.png`), {
+      surface: 'lab-dashboard',
+      row: 'Committed instinct',
     });
     await go(page, `#/lab/${unsubmitted().lab_id}`);
     await still(page, join(shots, `lab-entry-not-submitted-${sz}.png`), {
-      surface: 'lab-result',
-      row: /Nothing was submitted/,
+      surface: 'lab-dashboard',
+      row: 'Not submitted',
     });
-    await go(page, '#/lab/reference');
-    await still(page, join(shots, `lab-entry-reference-${sz}.png`), {
-      surface: 'lab-result',
-      row: 'no entry, measured the same way',
-    });
-    await go(page, `#/lab/${lab}/steps?step=3`);
+    await go(page, `#/lab/${key(top())}/steps?step=2`);
     await still(page, join(shots, `lab-steps-${sz}.png`), {
-      surface: 'lab-steps',
+      surface: 'lab-steps-player',
       row: 'join_lab',
     });
-    await go(page, `#/lab/${lab}`);
-    await page.getByTestId('lab-tracks').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-    await still(page, join(shots, `lab-entry-tracks-${sz}.png`), {
-      surface: 'lab-tracks',
-      row: 'Race gap by track',
-    });
-    await go(page, `#/lab/${lab}/race/${keptRace().run_id}?at=40`);
+    if (w >= 1280) {
+      // The charts under the tiles, scrolled to.
+      await go(page, `#/lab/${key(index().leaderboard.find((r) => r.jobs > 1 && r.submitted)!)}`);
+      await page.getByTestId('lab-charts').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await still(page, join(shots, `lab-entry-charts-${sz}.png`), {
+        surface: 'lab-charts',
+        row: 'Training record',
+      });
+    }
+    await go(page, `#/lab/${key(top())}/race/${keptRace().run_id}?at=40`);
     await raceReady(page);
     await still(page, join(shots, `lab-race-${sz}.png`), { surface: 'lab-race', row: /ghost/ });
-    await go(page, `#/lab/reference/race/${doc(reference()).replays[0]!.run_id}?at=12`);
-    await raceReady(page);
-    await expect.poll(() => page.evaluate(() => window.__gt3?.time())).toBeCloseTo(12, 1);
-    await still(page, join(shots, `lab-race-poster-${sz}.png`), {
-      surface: 'lab-race',
-      row: /ghost/,
-    });
   });
