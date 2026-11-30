@@ -293,6 +293,11 @@ export class LabEngine {
   private readonly running = new Map<string, RunningJob>();
   /** Jobs waiting for the trainer, in the order they were accepted (one job trains at a time per server). */
   private readonly queue: { id: string; jobId: string }[] = [];
+  /**
+   * The job taken off the queue and not yet started: it starts inside its own lab's queue of calls,
+   * which may be busy (a practice), and until then it holds the trainer as a running job does.
+   */
+  private starting: { id: string; jobId: string } | null = null;
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private stopped = false;
 
@@ -814,6 +819,10 @@ export class LabEngine {
   // -------------------------------------------------------------------------
   // Jobs
 
+  /**
+   * A job's or the submission's note as stored: with seat-shaped codes (the lab code among them)
+   * redacted as the call log redacts them, so neither the record nor a bundle holds one.
+   */
   private note(raw: unknown): string | null {
     if (raw === undefined || raw === null) return null;
     if (typeof raw !== 'string' || raw.length > LAB_DEFAULTS.note_max)
@@ -821,7 +830,7 @@ export class LabEngine {
         'invalid_arguments',
         `note must be text of at most ${LAB_DEFAULTS.note_max} characters.`,
       );
-    return raw;
+    return redactSeatCodes(raw);
   }
 
   private train(id: string, rawConfig: unknown, rawNote: unknown): unknown {
@@ -885,15 +894,23 @@ export class LabEngine {
 
   /** Whether a job of any lab is training, or waiting to. */
   private trainerBusy(): boolean {
-    return this.running.size > 0 || this.queue.length > 0;
+    return this.running.size > 0 || this.starting !== null || this.queue.length > 0;
   }
 
-  /** Starts the next queued job, of whichever lab, once the trainer is free. */
+  /**
+   * Starts the next queued job, of whichever lab, once the trainer is free. The trainer is taken the
+   * moment the job leaves the queue (`starting`), not when it finally starts in its lab's queue of
+   * calls, so no other job starts in between.
+   */
   private startNext(): void {
-    if (this.stopped || this.running.size > 0) return;
+    if (this.stopped || this.running.size > 0 || this.starting !== null) return;
     const next = this.queue.shift();
     if (!next) return;
+    this.starting = next;
     void this.p.serial(this.key(next.id), () => {
+      if (this.starting === next) this.starting = null;
+      // A server that stopped meanwhile starts nothing: the job stays queued and resume() fails it.
+      if (this.stopped) return Promise.resolve();
       const s = this.load(next.id);
       const job = s.jobs.find((j) => j.job_id === next.jobId);
       if (!job || job.state !== 'queued') {
@@ -1378,7 +1395,7 @@ export class LabEngine {
         await run.exited;
         continue;
       }
-      if (!this.queue.some((q) => q.id === id)) return;
+      if (this.starting?.id !== id && !this.queue.some((q) => q.id === id)) return;
       await new Promise((r) => setTimeout(r, 20));
     }
   }
