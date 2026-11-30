@@ -11,6 +11,8 @@
 set -euo pipefail
 umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The real runs use the pinned Codex from the toolchain (real-agent.sh).
+export GT3_PIN_CODEX=1
 # shellcheck source=scripts/real-agent.sh
 . "$ROOT/scripts/real-agent.sh"
 

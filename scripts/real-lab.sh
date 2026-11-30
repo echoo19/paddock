@@ -27,6 +27,8 @@ umask 077
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GT3=(node "$ROOT/packages/cli/dist/bin.js")
+# The real runs use the pinned Codex from the toolchain (real-agent.sh).
+export GT3_PIN_CODEX=1
 # shellcheck source=scripts/real-agent.sh
 . "$ROOT/scripts/real-agent.sh"
 

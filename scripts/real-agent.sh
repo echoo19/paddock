@@ -28,7 +28,10 @@ GT3_CODEX_HOME="${GT3_CODEX_HOME:-$HOME/gt3-codex}"
 # The Codex CLI the runs use: 0.171.0, installed in the toolchain from npm (DECISIONS.md, 2026-11-30),
 # the version the first real waves were run and audited with. The machine's own codex may be another
 # version whose feature names differ, so that a --disable below would quietly miss a tool.
-if [ -z "${GT3_CODEX_BIN:-}" ]; then
+# Only the real-run scripts ask for the pin (GT3_PIN_CODEX=1, set by real-session.sh, real-lab.sh and
+# real-smoke.sh before sourcing this file): anything else that sources it, such as a test with a stub
+# harness on PATH, gets the `codex` on PATH, so no test can start the real harness.
+if [ -z "${GT3_CODEX_BIN:-}" ] && [ "${GT3_PIN_CODEX:-0}" = 1 ]; then
   for c in "$GT3_TOOLCHAIN"/codex-0.171.0/node_modules/@openai/codex-*/vendor/*/bin/codex.exe            "$GT3_TOOLCHAIN"/codex-0.171.0/node_modules/@openai/codex-*/vendor/*/bin/codex; do
     [ -x "$c" ] && { GT3_CODEX_BIN="$c"; break; }
   done
