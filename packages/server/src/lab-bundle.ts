@@ -21,6 +21,7 @@ import {
   labConfigWords,
   labCost,
   labLayers,
+  labRanks,
   type LabScore,
   type LabSession,
   type LabSummary,
@@ -69,14 +70,19 @@ const KEPT_DESIGN = 'score-01';
  */
 export const REPLAY_BUDGET_BYTES = 13 * 1024 * 1024;
 
-/** How many runs each median gap of a score is taken over: those with a gap (both finished). */
+/**
+ * How many runs each median gap of a score is taken over: those with a gap (both finished; solo, both with a
+ * clean lap; race, both over the same laps). The summaries' own counts.
+ */
 export function gapCounts(score: LabScore): NonNullable<ShowcaseLabRow['gap_counts']> {
-  const n = (set: 'scoring' | 'public', kind: 'solo' | 'race') =>
-    score.runs.filter((r) => r.set === set && r.kind === kind && r.gap_pct !== null).length;
-  return {
-    scoring: { solo: n('scoring', 'solo'), race: n('scoring', 'race') },
-    public: { solo: n('public', 'solo'), race: n('public', 'race') },
-  };
+  const n = (s: LabSummary) => ({ solo: s.solo_gap_count, race: s.race_gap_count });
+  return { scoring: n(score.scoring), public: n(score.public) };
+}
+
+/** The one value every lab has, or null when they differ. */
+function shared<T>(values: readonly T[]): T | null {
+  const first = values[0];
+  return first !== undefined && values.every((v) => v === first) ? first : null;
 }
 
 function vsReference(a: LabSummary, ref: LabSummary | null): ShowcaseLabTrackRow['vs_reference'] {
@@ -267,6 +273,8 @@ export async function buildLabBundle(
         ghost_car_id: LAB_CAR_ID,
         network: run.network,
         standard: run.standard,
+        gap_pct: run.gap_pct,
+        lap_deficit: run.lap_deficit,
       });
     }
     return out;
@@ -290,13 +298,14 @@ export async function buildLabBundle(
   );
   const leaderboard: ShowcaseLabRow[] = [];
   const refConfig = committedConfig();
-  let rank = 0;
+  const ranks = labRanks(ranked.map((r) => ({ entry: r.rec !== null, scoring: r.score.scoring })));
   const budgetUsed = (r: LabSession) => r.budget.used;
-  for (const row of ranked) {
+  for (const [i, row] of ranked.entries()) {
     if (row.rec) {
-      rank++;
+      const { rank, tied } = ranks[i] as { rank: number | null; tied: boolean };
       leaderboard.push({
         rank,
+        tied,
         kind: 'entry',
         lab_id: row.rec.lab_id,
         model: row.rec.model,
@@ -307,12 +316,14 @@ export async function buildLabBundle(
         public: row.score.public,
         gap_counts: gapCounts(row.score),
         jobs: row.rec.jobs.length,
+        budget_laps: row.rec.budget.laps,
         budget_used: budgetUsed(row.rec),
         document: docFile(row.rec.lab_id),
       });
     } else
       leaderboard.push({
         rank: null,
+        tied: false,
         kind: 'reference',
         lab_id: null,
         model: null,
@@ -323,6 +334,7 @@ export async function buildLabBundle(
         public: ref.public,
         gap_counts: gapCounts(ref),
         jobs: 0,
+        budget_laps: null,
         // The committed instinct's own training, as a lab would have been charged for it.
         budget_used: refConfig ? labCost(refConfig) : null,
         document: docFile('reference'),
@@ -331,6 +343,7 @@ export async function buildLabBundle(
   for (const r of [...unscored].sort((a, b) => (a.lab_id < b.lab_id ? -1 : 1)))
     leaderboard.push({
       rank: null,
+      tied: false,
       kind: 'entry',
       lab_id: r.lab_id,
       model: r.model,
@@ -341,6 +354,7 @@ export async function buildLabBundle(
       public: null,
       gap_counts: null,
       jobs: r.jobs.length,
+      budget_laps: r.budget.laps,
       budget_used: budgetUsed(r),
       document: docFile(r.lab_id),
     });
@@ -392,18 +406,28 @@ export async function buildLabBundle(
     tracks.push({ track_id: id, name: g.name, geometry: trackFile(id) });
   }
 
+  // The opening copy may say the labs shared a budget only when they did.
+  const budget = shared(records.map((r) => r.budget.laps));
   const index: ShowcaseLab = {
     format: 'gt3-showcase-lab-1',
     generated_at: new Date().toISOString(),
     sim_version: p.simVersion,
     ruleset: p.ruleset.id,
     demonstration: opts.demonstration === true,
-    budget_laps: records[0]?.budget.laps ?? 0,
-    practice_budget: records[0]?.practice_budget ?? 0,
+    labs: { total: records.length, submitted: scored.length },
+    budgets_equal: budget !== null,
+    budget_laps: budget,
+    practice_budget: shared(records.map((r) => r.practice_budget)),
     solo_laps: LAB_DEFAULTS.solo_laps,
     race_laps: LAB_DEFAULTS.race_laps,
     scoring_set: {
       id: set.id,
+      size: {
+        designs: set.designs.length,
+        tracks: set.tracks.length,
+        solo_runs: set.designs.length * set.tracks.length,
+        races: set.designs.length * set.tracks.length,
+      },
       designs: set.designs.map((d) => ({ design_id: d.design_id, design: d.design })),
       tracks: set.tracks.map((t) => ({ track_id: t.track.id, name: t.name })),
       public_tracks: set.public.map((t) => ({ track_id: t.track.id, name: t.summary.name })),

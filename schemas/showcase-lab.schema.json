@@ -5,24 +5,44 @@
   "description": "The index of a lab bundle (SPEC \"The driver lab\", The lab bundle), written by `gt3 lab export` as `data/lab-index.js` (key `lab-index`): the leaderboard of the entries and the reference row, the scoring set as revealed (every lab in the bundle has been scored, or closed with no submission), the baseline entries the races are run behind, and where each document, replay and track is. Each row's document (`showcase-lab-entry.schema.json`) is its own file (key `lab/<lab_id>`, the reference row's `lab/reference`), loaded when the viewer opens it. File paths are relative to the bundle's root, in the showcase's form. Data files are `__gt3Showcase.put(key, value)` calls, as in the showcase.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["format", "generated_at", "sim_version", "ruleset", "demonstration", "budget_laps", "practice_budget", "solo_laps", "race_laps", "scoring_set", "field", "leaderboard", "tracks"],
+  "required": ["format", "generated_at", "sim_version", "ruleset", "demonstration", "labs", "budgets_equal", "budget_laps", "practice_budget", "solo_laps", "race_laps", "scoring_set", "field", "leaderboard", "tracks"],
   "properties": {
     "format": { "const": "gt3-showcase-lab-1" },
     "generated_at": { "type": "string", "format": "date-time" },
     "sim_version": { "type": "string" },
     "ruleset": { "type": "string" },
     "demonstration": { "description": "True when the bundle was exported as a demonstration: its labs were played by the scripted mock lab agent, not by models (the web package's lab fixture). The page says so.", "type": "boolean" },
-    "budget_laps": { "description": "Every lab's budget in training laps.", "type": "integer", "minimum": 0 },
-    "practice_budget": { "type": "integer", "minimum": 0 },
+    "labs": {
+      "description": "The labs in the bundle (the reference row is not one): how many, and how many submitted a network (the scored entries; the rest closed with no submission).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "submitted"],
+      "properties": { "total": { "type": "integer", "minimum": 1 }, "submitted": { "type": "integer", "minimum": 0 } }
+    },
+    "budgets_equal": { "description": "True when every lab in the bundle had the same budget in training laps (`budget_laps` is that budget); false when they differ (each row's `budget_laps` gives its own, and nothing may say the labs shared one).", "type": "boolean" },
+    "budget_laps": { "description": "The budget in training laps every lab in the bundle had, when `budgets_equal`; null otherwise.", "type": ["integer", "null"], "minimum": 0 },
+    "practice_budget": { "description": "The practices every lab in the bundle had, when they all had the same; null otherwise.", "type": ["integer", "null"], "minimum": 0 },
     "solo_laps": { "description": "Laps of a scored solo run.", "type": "integer", "minimum": 1 },
     "race_laps": { "description": "Laps of a scored race.", "type": "integer", "minimum": 1 },
     "scoring_set": {
-      "description": "The scoring set, revealed: the ten designs in full, and the three generated tracks and the public tracks by id with their names.",
+      "description": "The scoring set, revealed: the ten designs in full, and the three generated tracks and the public tracks by id with their names, and its size.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "designs", "tracks", "public_tracks"],
+      "required": ["id", "size", "designs", "tracks", "public_tracks"],
       "properties": {
         "id": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "size": {
+          "description": "The scoring set's size: its designs and generated tracks, and the solo runs and races each network (and the standard driver) drove on it: every design on every track, solo and race. Every submitted network drove the same runs.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["designs", "tracks", "solo_runs", "races"],
+          "properties": {
+            "designs": { "type": "integer", "minimum": 1 },
+            "tracks": { "type": "integer", "minimum": 1 },
+            "solo_runs": { "type": "integer", "minimum": 1 },
+            "races": { "type": "integer", "minimum": 1 }
+          }
+        },
         "designs": {
           "type": "array",
           "items": {
@@ -47,7 +67,7 @@
       }
     },
     "leaderboard": {
-      "description": "The entries and the reference row, ranked: by races finished on the scoring set (more first), then by the median race gap on it (smaller first; none last), then by lab id. Labs with no submission come after every scored row, by lab id. The reference row (the committed instinct of \"The driver\", scored the same way) is placed where its figures rank it and takes no rank.",
+      "description": "The entries and the reference row, ranked: by races finished on the scoring set (more first), then by the median race gap on it (smaller first; none last); rows equal on both share a rank and are shown by lab id. Labs with no submission come after every scored row, by lab id. The reference row (the committed instinct of \"The driver\", scored the same way) is placed where its figures rank it (after the entries it ties) and takes no rank.",
       "type": "array",
       "items": { "$ref": "#/$defs/row" }
     },
@@ -82,9 +102,10 @@
       "description": "One row of the leaderboard: an entry (one lab: one harness and model) or the reference row.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["rank", "kind", "lab_id", "model", "harness", "submitted", "network", "scoring", "public", "gap_counts", "jobs", "budget_used", "document"],
+      "required": ["rank", "tied", "kind", "lab_id", "model", "harness", "submitted", "network", "scoring", "public", "gap_counts", "jobs", "budget_laps", "budget_used", "document"],
       "properties": {
-        "rank": { "description": "1-based among the scored entries; null for the reference row and for a lab with no submission.", "type": ["integer", "null"], "minimum": 1 },
+        "rank": { "description": "1-based among the scored entries, shared by entries equal on races finished and the median race gap (standard competition ranking: 1, 2, 2, 4); null for the reference row and for a lab with no submission.", "type": ["integer", "null"], "minimum": 1 },
+        "tied": { "description": "True when another entry shares this entry's rank (the page says \"Tied 2nd\"); false for an entry alone at its rank, the reference row and a lab with no submission.", "type": "boolean" },
         "kind": { "enum": ["entry", "reference"] },
         "lab_id": { "description": "Null for the reference row.", "type": ["string", "null"] },
         "model": { "description": "The entry's model label; null for the reference row.", "type": ["string", "null"] },
@@ -94,7 +115,7 @@
         "scoring": { "description": "Its figures on the scoring set; null with no submission.", "oneOf": [{ "type": "null" }, { "$ref": "lab-session.schema.json#/$defs/summary" }] },
         "public": { "description": "Its figures on the public tracks, reported apart; null with no submission.", "oneOf": [{ "type": "null" }, { "$ref": "lab-session.schema.json#/$defs/summary" }] },
         "gap_counts": {
-          "description": "How many runs each median gap of `scoring` and `public` is taken over: the runs of that kind where the network and the standard driver both finished (and, solo, both set a clean lap). Null with no submission.",
+          "description": "How many runs each median gap of `scoring` and `public` is taken over: the runs of that kind where the network and the standard driver both finished (solo, both set a clean lap; race, both over the same number of laps). The same as the summaries' `solo_gap_count` and `race_gap_count`. Null with no submission.",
           "oneOf": [
             { "type": "null" },
             {
@@ -106,6 +127,7 @@
           ]
         },
         "jobs": { "description": "Jobs the lab started (0 for the reference row).", "type": "integer", "minimum": 0 },
+        "budget_laps": { "description": "The lab's budget in training laps; null for the reference row.", "type": ["integer", "null"], "minimum": 0 },
         "budget_used": { "description": "Training laps charged, refunds taken off (for the reference row, the committed instinct's own training laps, or null when not known).", "type": ["integer", "null"], "minimum": 0 },
         "document": { "description": "File holding its document (`showcase-lab-entry.schema.json`).", "$ref": "showcase.schema.json#/$defs/file" }
       }

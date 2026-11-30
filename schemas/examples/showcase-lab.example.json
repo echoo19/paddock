@@ -4,12 +4,23 @@
   "sim_version": "0.14.0",
   "ruleset": "gt3-v1",
   "demonstration": false,
+  "labs": {
+    "total": 2,
+    "submitted": 1
+  },
+  "budgets_equal": true,
   "budget_laps": 4000,
   "practice_budget": 20,
   "solo_laps": 3,
   "race_laps": 5,
   "scoring_set": {
     "id": "5ca1ab1e0ddba11a",
+    "size": {
+      "designs": 2,
+      "tracks": 1,
+      "solo_runs": 2,
+      "races": 2
+    },
     "designs": [
       {
         "design_id": "score-01",
@@ -122,6 +133,7 @@
   "leaderboard": [
     {
       "rank": null,
+      "tied": false,
       "kind": "reference",
       "lab_id": null,
       "model": null,
@@ -150,6 +162,8 @@
         "races_finished": 2,
         "retirements": 0,
         "excursions": 0,
+        "excursions_solo": 0,
+        "excursions_race": 0,
         "incidents": {
           "contact": 1,
           "spin": 0,
@@ -157,7 +171,10 @@
           "penalty": 0
         },
         "median_solo_gap_pct": 0.212,
-        "median_race_gap_pct": 0.41
+        "solo_gap_count": 2,
+        "median_race_gap_pct": 0.41,
+        "race_gap_count": 2,
+        "races_unequal_distance": 0
       },
       "public": {
         "solo_runs": 2,
@@ -166,6 +183,8 @@
         "races_finished": 2,
         "retirements": 0,
         "excursions": 0,
+        "excursions_solo": 0,
+        "excursions_race": 0,
         "incidents": {
           "contact": 0,
           "spin": 0,
@@ -173,7 +192,10 @@
           "penalty": 0
         },
         "median_solo_gap_pct": 0.104,
-        "median_race_gap_pct": 0.322
+        "solo_gap_count": 2,
+        "median_race_gap_pct": 0.322,
+        "race_gap_count": 2,
+        "races_unequal_distance": 0
       },
       "gap_counts": {
         "scoring": {
@@ -186,11 +208,13 @@
         }
       },
       "jobs": 0,
+      "budget_laps": null,
       "budget_used": null,
       "document": "data/lab-reference.js"
     },
     {
       "rank": 1,
+      "tied": false,
       "kind": "entry",
       "lab_id": "lab_00000000a1b2",
       "model": "example-model",
@@ -218,6 +242,8 @@
         "races_finished": 1,
         "retirements": 1,
         "excursions": 1,
+        "excursions_solo": 1,
+        "excursions_race": 0,
         "incidents": {
           "contact": 0,
           "spin": 1,
@@ -225,7 +251,10 @@
           "penalty": 0
         },
         "median_solo_gap_pct": 0.458,
-        "median_race_gap_pct": 1.053
+        "solo_gap_count": 2,
+        "median_race_gap_pct": 1.053,
+        "race_gap_count": 1,
+        "races_unequal_distance": 0
       },
       "public": {
         "solo_runs": 2,
@@ -234,6 +263,8 @@
         "races_finished": 2,
         "retirements": 0,
         "excursions": 0,
+        "excursions_solo": 0,
+        "excursions_race": 0,
         "incidents": {
           "contact": 0,
           "spin": 0,
@@ -241,7 +272,10 @@
           "penalty": 1
         },
         "median_solo_gap_pct": -0.053,
-        "median_race_gap_pct": 1.534
+        "solo_gap_count": 2,
+        "median_race_gap_pct": 2.585,
+        "race_gap_count": 1,
+        "races_unequal_distance": 1
       },
       "gap_counts": {
         "scoring": {
@@ -250,15 +284,17 @@
         },
         "public": {
           "solo": 2,
-          "race": 2
+          "race": 1
         }
       },
       "jobs": 2,
+      "budget_laps": 4000,
       "budget_used": 128,
       "document": "data/lab-lab_00000000a1b2.js"
     },
     {
       "rank": null,
+      "tied": false,
       "kind": "entry",
       "lab_id": "lab_00000000e5f6",
       "model": "example-model-b",
@@ -269,6 +305,7 @@
       "public": null,
       "gap_counts": null,
       "jobs": 1,
+      "budget_laps": 4000,
       "budget_used": 0,
       "document": "data/lab-lab_00000000e5f6.js"
     }

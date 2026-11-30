@@ -10,16 +10,24 @@ import {
   LAB_INPUT_GROUPS,
   labConfigWords,
   labCost,
+  labFiguresCurrent,
   labGapPct,
+  labLapDeficit,
   labLayers,
+  labPairFigures,
   labParameters,
   labPrompt,
+  labRanks,
+  labRowsTie,
+  labScoredFigures,
   labSummary,
   labTools,
   medianOf,
   mergedPractice,
   DRIVER_TOOLS,
+  type LabRun,
   type LabSession,
+  type LabSummary,
   type LabTrainConfig,
   type ShowcaseLab,
   type ShowcaseLabEntry,
@@ -56,7 +64,60 @@ describe('the lab example, scored by hand', () => {
       median_solo_gap_pct: 0.458,
       median_race_gap_pct: 1.053,
     });
-    expect(score.public).toMatchObject({ median_solo_gap_pct: -0.053, median_race_gap_pct: 1.534 });
+    expect(score.public).toMatchObject({
+      median_solo_gap_pct: -0.053,
+      solo_gap_count: 2,
+      median_race_gap_pct: 2.585,
+      race_gap_count: 1,
+      races_unequal_distance: 1,
+      races_finished: 2,
+    });
+    expect(score.scoring).toMatchObject({
+      excursions: 1,
+      excursions_solo: 1,
+      excursions_race: 0,
+      solo_gap_count: 2,
+      race_gap_count: 1,
+      races_unequal_distance: 0,
+    });
+  });
+
+  it('gives a race finished a lap down no gap, and keeps its lap deficit', () => {
+    const lapped = score.runs.find(
+      (r) => r.set === 'public' && r.design_id === 'score-02' && r.kind === 'race',
+    );
+    expect(lapped).toMatchObject({ gap_pct: null, lap_deficit: 1 });
+    expect(lapped?.network).toMatchObject({ status: 'finished', laps_completed: 4 });
+    expect(lapped?.standard).toMatchObject({ status: 'finished', laps_completed: 5 });
+    for (const r of score.runs) expect(r.lap_deficit).toBe(labLapDeficit(r.network, r.standard));
+    // The retired car's pair has none.
+    const retired = score.runs.find((r) => r.network.status === 'dnf');
+    expect(retired?.lap_deficit).toBeNull();
+  });
+
+  it('is every figure worked out again from its runs alone', () => {
+    expect(labScoredFigures(score)).toEqual(score);
+    // A score of earlier rules (no lap deficits, no counts) comes back as the current one.
+    const old = {
+      ...score,
+      figures_version: undefined,
+      runs: score.runs.map(({ lap_deficit: _l, ...r }) => ({ ...r, gap_pct: 0.483 })),
+    };
+    expect(labFiguresCurrent(old)).toBe(false);
+    expect(labScoredFigures(old)).toEqual(score);
+  });
+
+  it('says what the opening copy may: the labs, the submissions, the shared budget, the set’s size', () => {
+    expect(index.labs).toEqual({ total: 2, submitted: 1 });
+    expect(lab.budget.laps).toBe(quiet.budget.laps);
+    expect(index).toMatchObject({ budgets_equal: true, budget_laps: 4000, practice_budget: 20 });
+    expect(index.leaderboard.map((r) => r.budget_laps)).toEqual([null, 4000, 4000]);
+    expect(index.scoring_set.size).toEqual({ designs: 2, tracks: 1, solo_runs: 2, races: 2 });
+    const entry = index.leaderboard.find((r) => r.lab_id === lab.lab_id);
+    expect(entry?.gap_counts).toEqual({
+      scoring: { solo: 2, race: 1 },
+      public: { solo: 2, race: 1 },
+    });
   });
 
   it('has the budget charged and refunded as worked out', () => {
@@ -103,6 +164,97 @@ describe('the lab example, scored by hand', () => {
       ['entry', null],
     ]);
     expect(index.leaderboard[1]?.scoring).toEqual(lab.score?.scoring);
+    expect(index.leaderboard.map((r) => r.tied)).toEqual([false, false, false]);
+  });
+});
+
+describe('the figures of a lapped race and of ties', () => {
+  const run = (over: Partial<LabRun> = {}): LabRun => ({
+    status: 'finished',
+    position: 4,
+    laps_completed: 5,
+    total_time_s: 300,
+    penalty_s: 0,
+    laps_s: [60, 60, 60, 60, 60],
+    best_lap_s: 60,
+    crashes: { contact: 0, spin: 0, off_track: 0, penalty: 0, retired: 0 },
+    replay_hash: '0'.repeat(64),
+    ...over,
+  });
+
+  it('compares a race only over the same distance, either car lapped', () => {
+    const std = run({ total_time_s: 290 });
+    expect(labGapPct('race', run(), std)).toBe(3.448);
+    // The network a lap down, classified at its next crossing: "finished", 4 laps, a shorter time.
+    const lapped = run({ laps_completed: 4, total_time_s: 280 });
+    expect(labGapPct('race', lapped, std)).toBeNull();
+    expect(labLapDeficit(lapped, std)).toBe(1);
+    // The standard driver lapped instead.
+    expect(labGapPct('race', run(), run({ laps_completed: 4, total_time_s: 250 }))).toBeNull();
+    expect(labLapDeficit(run(), run({ laps_completed: 4 }))).toBe(-1);
+    expect(labLapDeficit(run({ status: 'dnf', laps_completed: 2 }), std)).toBeNull();
+    // Solo is lap against lap: the same rule as before.
+    expect(labGapPct('solo', run({ best_lap_s: 61 }), run({ best_lap_s: 60 }))).toBe(1.667);
+  });
+
+  it('leaves unequal-distance races out of the median race gap and counts them apart', () => {
+    const std = run({ total_time_s: 300 });
+    const pair = (network: LabRun, kind: 'solo' | 'race' = 'race') => ({
+      kind,
+      network,
+      standard: std,
+      ...labPairFigures(kind, network, std),
+    });
+    const s = labSummary([
+      pair(run({ total_time_s: 303 })), // +1 %
+      pair(run({ total_time_s: 306 })), // +2 %
+      pair(run({ laps_completed: 4, total_time_s: 240 })), // lapped: would read -20 %
+      pair(run({ status: 'dnf', laps_completed: 1 })),
+      pair(run({ crashes: { contact: 0, spin: 0, off_track: 2, penalty: 0, retired: 0 } }), 'solo'),
+      pair(run({ crashes: { contact: 1, spin: 0, off_track: 3, penalty: 0, retired: 0 } })),
+    ]);
+    expect(s).toMatchObject({
+      races: 5,
+      races_finished: 4,
+      median_race_gap_pct: 1,
+      race_gap_count: 3,
+      races_unequal_distance: 1,
+      solo_gap_count: 1,
+      median_solo_gap_pct: 0,
+      excursions: 5,
+      excursions_solo: 2,
+      excursions_race: 3,
+    });
+  });
+
+  it('gives tied entries one rank, the next skipping, and the reference row none', () => {
+    const sum = (races_finished: number, median_race_gap_pct: number | null) =>
+      ({ races_finished, median_race_gap_pct }) as LabSummary;
+    const rows = [
+      { entry: true, scoring: sum(5, 1.2) },
+      { entry: false, scoring: sum(3, null) },
+      { entry: true, scoring: sum(3, null) },
+      { entry: true, scoring: sum(3, null) },
+      { entry: true, scoring: sum(0, null) },
+    ];
+    expect(labRanks(rows)).toEqual([
+      { rank: 1, tied: false },
+      { rank: null, tied: false },
+      { rank: 2, tied: true },
+      { rank: 2, tied: true },
+      { rank: 4, tied: false },
+    ]);
+    expect(labRowsTie(rows[2]!, rows[3]!)).toBe(true);
+    expect(labRowsTie(rows[0]!, rows[2]!)).toBe(false);
+    expect(
+      labRanks([
+        { entry: true, scoring: sum(2, 0.5) },
+        { entry: true, scoring: sum(2, 0.6) },
+      ]),
+    ).toEqual([
+      { rank: 1, tied: false },
+      { rank: 2, tied: false },
+    ]);
   });
 });
 
