@@ -77,13 +77,18 @@ export async function readHeadlines(page: Page): Promise<HeadlineRead[]> {
     .evaluateAll((els) => {
       const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
       return els.map((el) => {
+        // Not the drawing of an icon (an SVG path is all digits) nor the label's definition, a
+        // tooltip of public constants that reads the same before and after the reveal.
+        const label = el.querySelector('.dk-label');
         const said = [
           el.textContent ?? '',
-          ...[el, ...Array.from(el.querySelectorAll('*'))].flatMap((n) =>
-            Array.from(n.attributes)
-              .filter((a) => !/^(class|style)$/.test(a.name))
-              .map((a) => `${a.name}=${a.value}`),
-          ),
+          ...[el, ...Array.from(el.querySelectorAll('*'))]
+            .filter((n) => !n.closest('svg') && !(label && label.contains(n)))
+            .flatMap((n) =>
+              Array.from(n.attributes)
+                .filter((a) => !/^(class|style)$/.test(a.name))
+                .map((a) => `${a.name}=${a.value}`),
+            ),
         ].join('\n');
         const q = (sel: string) => el.querySelector<HTMLElement>(sel);
         const box = (el as HTMLElement).getBoundingClientRect();
