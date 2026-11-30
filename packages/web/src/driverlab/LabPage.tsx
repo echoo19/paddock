@@ -2,14 +2,12 @@
  * The lab page (SPEC "The driver lab", The lab bundle, and "Embedding"): the showcase's smaller
  * sibling, with its type, tones, marks, components and keyboard model. It owns the whole hash; the
  * leaderboard is the first view and every view has a hash that opens it. The shell is the viewport
- * (100vw by 100vh): the masthead stays, and a view taller than the frame scrolls inside its own
- * region, so the page itself never scrolls and a race's stage is always whole.
+ * (100vw by 100vh) with no masthead, no logo and no search: the first view is the race and the
+ * leaderboard, and every other view's only chrome is its back button. A view taller than the frame
+ * scrolls inside its own region, so the page itself never scrolls and a race's stage is always whole.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Wordmark } from '../components/Wordmark';
 import { ErrorState } from '../components/ui';
-import { CommandButton } from '../interact/Interact';
-import { pageTitle, PRODUCT_NAME } from '../lib/brand';
 import { useAsync } from '../showcase/useAsync';
 import {
   INDEX_KEY,
@@ -45,11 +43,13 @@ export function useLabRoute(): {
   return useMemo(() => ({ route, go }), [route, go]);
 }
 
+/** The lab's titles: "Project GT3 driver lab", and each view after it. */
+export const LAB_TITLE = 'Project GT3 driver lab';
 const TITLE: Record<LabRoute['view'], string> = {
-  board: 'Driver lab',
-  entry: 'Driver lab entry',
-  steps: 'Driver lab steps',
-  race: 'Driver lab race',
+  board: LAB_TITLE,
+  entry: `Entry, ${LAB_TITLE}`,
+  steps: `Steps, ${LAB_TITLE}`,
+  race: `Race, ${LAB_TITLE}`,
 };
 
 export function LabPage({ source }: { source: LabSource }) {
@@ -65,7 +65,7 @@ export function LabPage({ source }: { source: LabSource }) {
       ? '/'
       : `${route.view}/${route.lab}${route.view === 'race' ? `/${route.run}` : ''}`;
   useEffect(() => {
-    document.title = pageTitle(TITLE[route.view]);
+    document.title = TITLE[route.view];
   }, [route.view]);
   // A new view opens at the top of its region, and focus moves there for a keyboard reader, in
   // the same commit that took the old view (and the link that opened this one) off the page: the
@@ -83,23 +83,13 @@ export function LabPage({ source }: { source: LabSource }) {
       data-view={route.view}
       data-state={index.status === 'ok' ? 'ready' : index.status}
     >
-      <header className="sc-mast lab-mast">
-        <a className="wordmark" href="#/" aria-label={`${PRODUCT_NAME} driver lab, leaderboard`}>
-          <Wordmark />
-        </a>
-        <span className="lab-mast__name">Driver lab</span>
-        {index.status === 'ok' && index.data.demonstration ? (
-          // On every view, so a direct link to a dashboard, the steps or a race poster keeps it.
-          <span
-            className="lab-mast__demo"
-            data-testid="lab-mast-demonstration"
-            title="The scripted mock agent played these labs, not a model. Their training jobs, scoring and races are real runs."
-          >
-            Scripted demonstration
-          </span>
-        ) : null}
-        <CommandButton className="sc-mast__cmd" />
-      </header>
+      {index.status === 'ok' && index.data.demonstration ? (
+        // On every view, so a direct link to a dashboard, the steps or a race poster keeps it; the
+        // board shows it as a compact mark, the other views to a screen reader.
+        <p className="visually-hidden" data-testid="lab-mast-demonstration">
+          Scripted demonstration
+        </p>
+      ) : null}
       <main className="lab-main" ref={region} tabIndex={-1} data-view={route.view}>
         {index.status === 'ok' ? (
           <View index={index.data} route={route} source={source} go={go} />
@@ -141,7 +131,7 @@ function View({
   source: LabSource;
   go: (r: LabRoute, opts?: { replace?: boolean }) => void;
 }) {
-  if (route.view === 'board') return <LabBoard index={index} />;
+  if (route.view === 'board') return <LabBoard index={index} source={source} />;
   const row = index.leaderboard.find((r) => rowKey(r) === route.lab);
   if (!row)
     return <Missing text={`No lab ${route.lab} in this bundle.`} href="#/" label="Leaderboard" />;

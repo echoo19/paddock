@@ -91,6 +91,14 @@ const replay = (path: string) => data(file(path)).value as Replay;
 const entries = index.leaderboard.filter((r) => r.kind === 'entry');
 const scored = entries.filter((r) => r.submitted);
 const unsubmitted = entries.find((r) => !r.submitted)!;
+/** The board's race never arrives here: the board is drawn beside the waiting panel. */
+const stillSource: LabSource = {
+  index: () => Promise.resolve(index),
+  entry: (row: ShowcaseLabRow) => Promise.resolve(doc(rowKey(row))),
+  replay: () => new Promise<Replay>(() => undefined),
+  peek: (key) =>
+    key === 'lab-index' ? index : key.startsWith('lab/') ? doc(key.slice(4)) : undefined,
+};
 
 describe('the fixture is what gt3 lab export writes', () => {
   it('is of the export’s schemas, and says it is a demonstration', () => {
@@ -166,15 +174,23 @@ describe('the leaderboard', () => {
   });
 
   it('says “Tied 2nd” on a tied entry, and shows the shared number in the rank column', () => {
-    render(<LabBoard index={index} />);
+    render(<LabBoard index={index} source={stillSource} />);
     const rows = screen.getAllByTestId('lab-row');
     for (const r of index.leaderboard) {
       const el = rows.find((x) => x.dataset.lab === rowKey(r))!;
       const tag = within(el).queryByTestId('lab-tied');
+      const rank = el.querySelector('[data-col="rank"]')!;
       if (r.tied) {
         expect(tag!.textContent).toBe(`Tied ${ordinal(r.rank!)}`);
-        expect(el.querySelector('.lb-c-pos')!.textContent).toBe(`${r.rank} (tied)`);
-      } else expect(tag).toBeNull();
+        // The shared number with an equals sign, its words in its tooltip and its hidden text.
+        expect(rank.textContent).toBe(`=${r.rank}Tied ${ordinal(r.rank!)}`);
+        expect(rank.querySelector('[data-tip]')!.getAttribute('data-tip')).toBe(
+          `Tied ${ordinal(r.rank!)}`,
+        );
+      } else {
+        expect(tag).toBeNull();
+        expect(rank.textContent).toBe(r.rank === null ? '' : String(r.rank));
+      }
     }
     expect(rankText({ rank: 2, tied: true })).toBe('Tied 2nd');
     expect(rankText({ rank: 1, tied: false })).toBe('1st');
@@ -195,74 +211,72 @@ describe('the leaderboard', () => {
     ]);
   });
 
-  it('labels excursions, solo and race apart, as the summary has them', () => {
-    render(<LabBoard index={index} />);
-    expect(screen.getByRole('columnheader', { name: /Excursions/ }).textContent).toBe(
-      'Excursionssolo + race',
-    );
+  it('gives excursions as one figure, solo and race apart in its tooltip, as the summary has them', () => {
+    render(<LabBoard index={index} source={stillSource} />);
+    // The column head is a word or two; what it counts is its definition.
+    const head = screen.getByText('Off track');
+    expect(head.getAttribute('data-tip')).toMatch(/excursions over every solo run and race/);
     for (const r of scored) {
       const el = screen.getAllByTestId('lab-row').find((x) => x.dataset.lab === r.lab_id)!;
       const s = r.scoring!;
       expect(s.excursions).toBe(s.excursions_solo + s.excursions_race);
-      expect(within(el).getByTestId('lab-excursions').textContent).toBe(
-        `${s.excursions}${s.excursions_solo} + ${s.excursions_race}`,
+      const cell = within(el).getByTestId('lab-excursions');
+      expect(cell.textContent).toBe(String(s.excursions));
+      expect(cell.getAttribute('data-tip')).toBe(
+        `${s.excursions_solo} solo, ${s.excursions_race} race`,
       );
     }
   });
 
-  it('counts race pairs of unequal distance beside the median and its count', () => {
-    render(<LabBoard index={index} />);
-    // The committed instinct has races in which one car was lapped: out of the median, counted.
+  it('gives each median its count in its tooltip', () => {
+    render(<LabBoard index={index} source={stillSource} />);
     const ref = index.leaderboard.find((r) => r.kind === 'reference')!;
     expect(ref.scoring!.races_unequal_distance).toBeGreaterThan(0);
     const el = screen.getAllByTestId('lab-row').find((x) => x.dataset.kind === 'reference')!;
-    expect(within(el).getByTestId('lab-race-gap').textContent).toBe(
-      `${signedPct(ref.scoring!.median_race_gap_pct)}n ${ref.scoring!.race_gap_count}${ref.scoring!.races_unequal_distance} at unequal distance`,
-    );
-    // An entry with none says nothing of it.
-    const top = scored[0]!;
-    expect(top.scoring!.races_unequal_distance).toBe(0);
-    const first = screen.getAllByTestId('lab-row').find((x) => x.dataset.lab === top.lab_id)!;
-    expect(within(first).queryByTestId('lab-unequal')).toBeNull();
+    const gap = within(el).getByTestId('lab-race-gap');
+    expect(gap.textContent).toBe(signedPct(ref.scoring!.median_race_gap_pct));
+    expect(gap.getAttribute('data-tip')).toBe(`n ${ref.gap_counts!.scoring.race}`);
   });
 
   it('draws the rows in that order, the reference row where it ranks and marked as no entry', () => {
-    render(<LabBoard index={index} />);
+    render(<LabBoard index={index} source={stillSource} />);
     const rows = screen.getAllByTestId('lab-row');
     expect(rows.map((r) => r.dataset.lab)).toEqual(index.leaderboard.map(rowKey));
     expect(rows.map((r) => r.dataset.rank)).toEqual(
       index.leaderboard.map((r) => String(r.rank ?? '')),
     );
     const ref = rows.find((r) => r.dataset.kind === 'reference')!;
-    expect(ref.textContent).toContain('The committed instinct');
-    expect(ref.textContent).toContain('No entry');
+    expect(ref.textContent).toContain('Committed instinct');
+    expect(ref.textContent).toContain('no entry');
+    expect(ref.getAttribute('data-tip')).toMatch(/no entry, no rank/);
     expect(ref.dataset.rank).toBe('');
-    // It opens its own record: its network, its figures by track and its races.
-    expect(within(ref).getByRole('link').getAttribute('href')).toBe(`#/lab/${REFERENCE_KEY}`);
+    // The row is the link: it opens its own record.
+    expect(ref.tagName).toBe('A');
+    expect(ref.getAttribute('href')).toBe(`#/lab/${REFERENCE_KEY}`);
     const top = scored[0]!;
     const first = rows.find((r) => r.dataset.lab === top.lab_id)!;
     const f = figuresOf(top, 'scoring')!;
     expect(within(first).getByTestId('lab-races').textContent).toBe(
-      `${f.summary.races_finished} of ${f.summary.races}`,
+      `${f.summary.races_finished}/${f.summary.races}`,
     );
     expect(within(first).getByTestId('lab-race-gap').textContent).toBe(
-      `${signedPct(f.summary.median_race_gap_pct)}n ${top.gap_counts!.scoring.race}`,
+      signedPct(f.summary.median_race_gap_pct),
     );
     expect(within(first).getByTestId('entry').dataset.model).toBe(top.model);
-    expect(screen.getByTestId('lab-demonstration').textContent).toMatch(/mock agent/);
+    // No car, no code, no number on a row: the entry and its figures.
+    expect(first.querySelector('canvas, .sc-row__car, .sc-row__code, .sc-row__num')).toBeNull();
+    expect(first.getAttribute('data-tip')).toBe('Open dashboard');
+    expect(screen.getByTestId('lab-demonstration').getAttribute('data-tip')).toMatch(/mock agent/);
   });
 
-  it('opens with what the bundle says: the shared budget, labs submitted of total, the set’s size', () => {
-    expect(index.budgets_equal).toBe(true);
-    render(<LabBoard index={index} />);
-    expect(screen.getByTestId('lab-opening').textContent).toBe(
-      'Each agent, alone, guided the training of one driver network. Each lab had a training ' +
-        'budget of 4,000 laps. Three of four submitted a network. Each submitted network then ' +
-        'drove the same ten cars on three tracks no agent saw: 30 solo runs and 30 races from the ' +
-        'back of the grid.',
-    );
-    const [a, b] = openingText(index);
-    expect(`${a} ${b}`).toBe(screen.getByTestId('lab-opening').textContent);
+  it('opens with the race and the board and no paragraph', () => {
+    render(<LabBoard index={index} source={stillSource} />);
+    const board = screen.getByTestId('lab-board');
+    expect(within(board).getByTestId('first-race')).toBeTruthy();
+    expect(board.querySelector('p, h1, h2')).toBeNull();
+    // The opening sentences are still what the bundle says, for anything that quotes them.
+    const [a] = openingText(index);
+    expect(a).toMatch(/^Each agent, alone, guided the training of one driver network\./);
   });
 
   it('claims no shared budget when the labs had different ones, and counts what was submitted', () => {
@@ -286,24 +300,26 @@ describe('the leaderboard', () => {
   });
 
   it('switches the figures to the public tracks and keeps the order', () => {
-    render(<LabBoard index={index} />);
+    render(<LabBoard index={index} source={stillSource} />);
     fireEvent.click(screen.getByTestId('lab-set-public'));
     expect(screen.getByTestId('lab-leaderboard').dataset.set).toBe('public');
+    expect(screen.getByTestId('lab-set-public').getAttribute('aria-pressed')).toBe('true');
     const rows = screen.getAllByTestId('lab-row');
     expect(rows.map((r) => r.dataset.lab)).toEqual(index.leaderboard.map(rowKey));
     const top = scored[0]!;
     expect(
       within(rows.find((r) => r.dataset.lab === top.lab_id)!).getByTestId('lab-races').textContent,
-    ).toBe(`${top.public!.races_finished} of ${top.public!.races}`);
+    ).toBe(`${top.public!.races_finished}/${top.public!.races}`);
   });
 
   it('shows the not-submitted entry without figures, as it happened', () => {
-    render(<LabBoard index={index} />);
+    render(<LabBoard index={index} source={stillSource} />);
     const row = screen.getAllByTestId('lab-row').find((r) => r.dataset.state === 'not_submitted')!;
     expect(row.dataset.lab).toBe(unsubmitted.lab_id);
-    expect(within(row).getByTestId('lab-not-submitted').textContent).toMatch(/Not submitted/);
+    expect(within(row).getByTestId('lab-not-submitted').textContent).toMatch(/not submitted/);
+    expect(row.getAttribute('data-tip')).toBe('Not submitted. Open dashboard');
     expect(within(row).queryByTestId('lab-races')).toBeNull();
-    expect(row.textContent).toContain('None submitted');
+    expect(row.querySelector('[data-col="races"]')!.textContent).toBe('Races finished None');
   });
 });
 
@@ -686,7 +702,7 @@ describe('the demonstration flag', () => {
     `#/lab/${lab}/race/${doc(lab).replays[0]!.run_id}?at=12`,
   ];
 
-  it.each(hashes)('is in the masthead on %s', (hash) => {
+  it.each(hashes)('is said on %s', (hash) => {
     window.location.hash = hash;
     render(
       <InteractionRoot>
@@ -694,8 +710,11 @@ describe('the demonstration flag', () => {
       </InteractionRoot>,
     );
     expect(screen.getByTestId('lab-mast-demonstration').textContent).toBe('Scripted demonstration');
-    // In the shared masthead, which every view keeps.
-    expect(screen.getByTestId('lab-mast-demonstration').closest('header.lab-mast')).not.toBeNull();
+    // In the shell every view keeps (there is no masthead: no logo, no bar), so a direct link keeps it.
+    expect(screen.getByTestId('lab-mast-demonstration').parentElement).toBe(
+      screen.getByTestId('lab-page'),
+    );
+    expect(document.querySelector('header.lab-mast, .wordmark')).toBeNull();
   });
 
   it('is not there for a bundle the models played', () => {

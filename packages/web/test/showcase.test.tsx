@@ -58,6 +58,7 @@ import {
 import { costGap, costsOf, largest, undoes } from '../src/showcase/decisions';
 import { comparedText } from '../src/showcase/Summary';
 import { heroRunId } from '../src/showcase/Hero';
+import { STATEMENT } from '../src/showcase/FirstScreen';
 import { labelled } from '../src/showcase/BuildChart';
 
 // ---- The fixture bundle, read the way the page reads it ----
@@ -418,9 +419,10 @@ describe('what is not there reads as absent', () => {
     render(
       <RevealProvider>
         <All />
-        <ShowcasePage source={fixtureSource({}, idx)} nav={navFor({ view: 'hero' })} />
+        <ShowcasePage source={fixtureSource({}, idx)} nav={navFor({ view: 'analysis' })} />
       </RevealProvider>,
     );
+    // The headlines head the analysis (the design pass); the first screen has none.
     const strip = await screen.findByTestId('summary');
     const headline = (id: string) =>
       within(strip)
@@ -573,11 +575,15 @@ describe('nothing of the truth before a guess or a reveal', () => {
         </RevealProvider>,
       );
       await screen.findByTestId('leaderboard');
-      for (const cell of screen.getAllByTestId('row-brief')) {
+      // Before any reveal the brief's column is not drawn at all.
+      for (const cell of screen.queryAllByTestId('row-brief')) {
         expect(cell.querySelector('[data-brief]')).toBeNull();
         expect(cell.textContent).toBe('');
       }
       expect(container.innerHTML).not.toMatch(/data-brief=/);
+      expect(screen.getAllByTestId('leaderboard-row')).toHaveLength(
+        index.teams.filter((t) => t.car_id !== null).length,
+      );
       unmount();
 
       // Then the team at the end of its build, inquiry open, no guess.
@@ -880,6 +886,95 @@ describe('a decision read from both of its costs', () => {
   });
 });
 
+// ---- The first screen (the design pass) ----
+
+describe('the first screen is the race and the leaderboard, and nothing else', () => {
+  it('has no logo, no title, no lede, no figures and no paragraph', async () => {
+    render(
+      <RevealProvider>
+        <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'hero' })} />
+      </RevealProvider>,
+    );
+    const board = await screen.findByTestId('leaderboard');
+    const page = screen.getByTestId('showcase');
+    expect(within(page).getByTestId('first-race')).toBeTruthy();
+    expect(page.querySelector('.wordmark, h1, nav')).toBeNull();
+    // No paragraph beside the race (the race panel's own error state aside: no replays here).
+    expect(page.querySelector('.fs-side p')).toBeNull();
+    for (const id of ['summary', 'lede', 'method', 'statement', 'where-to-start', 'showcase-tabs'])
+      expect(screen.queryByTestId(id), id).toBeNull();
+    expect(board).toBeTruthy();
+  });
+
+  it('a row is the entry and its lap: no car, no code, no number; it opens the team', async () => {
+    render(
+      <RevealProvider>
+        <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'hero' })} />
+      </RevealProvider>,
+    );
+    await screen.findByTestId('leaderboard');
+    const rows = screen.getAllByTestId('leaderboard-row');
+    for (const row of rows) {
+      const t = index.teams.find((x) => x.session_id === row.dataset.team)!;
+      expect(row.getAttribute('href')).toBe(`#/team/${t.session_id}`);
+      expect(row.getAttribute('data-tip')).toBe('Open dashboard');
+      expect(row.querySelector('canvas, .sc-row__car, .sc-row__code, .sc-row__num')).toBeNull();
+      // What shows is the position, the entry and the lap; the team's name is for a screen reader.
+      const shown = [...row.querySelectorAll('[data-col]')]
+        .map((c) =>
+          [...c.childNodes].filter(
+            (n) => !(n as HTMLElement).classList?.contains('visually-hidden'),
+          ),
+        )
+        .flat()
+        .map((n) => n.textContent)
+        .join('');
+      expect(shown).not.toContain(t.name);
+      expect(within(row).getByTestId('entry').dataset.model).toBe(t.model);
+      if (t.best_lap_s !== null) expect(row.textContent).toContain(formatLapTime(t.best_lap_s));
+    }
+  });
+
+  it('marks the teams to start with, each with its reason in its tooltip', async () => {
+    render(
+      <RevealProvider>
+        <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'hero' })} />
+      </RevealProvider>,
+    );
+    await screen.findByTestId('leaderboard');
+    const marks = screen.queryAllByTestId('start-mark');
+    expect(marks.map((m) => m.closest('[data-team]')!.getAttribute('data-team'))).toEqual(
+      index.where_to_start
+        .filter((p) => index.teams.find((t) => t.session_id === p.session_id)!.car_id !== null)
+        .map((p) => p.session_id),
+    );
+    for (const m of marks) {
+      const p = index.where_to_start.find(
+        (x) => x.session_id === m.closest('[data-team]')!.getAttribute('data-team'),
+      )!;
+      expect(m.getAttribute('data-tip')).toBe(`Where to start: ${p.text}`);
+      expect(m.dataset.rule).toBe(p.rule);
+    }
+  });
+
+  it('the reveal is one compact control whose tooltip carries the plain statement', async () => {
+    render(
+      <RevealProvider>
+        <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'hero' })} />
+      </RevealProvider>,
+    );
+    await screen.findByTestId('leaderboard');
+    const reveal = screen.getByTestId('reveal-all');
+    expect(reveal.getAttribute('aria-pressed')).toBe('false');
+    expect(reveal.getAttribute('data-tip')).toContain(STATEMENT);
+    // The statement is not visible text on the page.
+    expect(screen.getByTestId('showcase').textContent).not.toContain('private instructions');
+    fireEvent.click(reveal);
+    expect(screen.getByTestId('reveal-all').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('reveal-all').getAttribute('data-tip')).toContain(STATEMENT);
+  });
+});
+
 // ---- What the strip compared, and the demonstration label ----
 
 describe('the summary says what it compared and whether it is a demonstration', () => {
@@ -901,14 +996,14 @@ describe('the summary says what it compared and whether it is a demonstration', 
     }
   });
 
-  it('says beside the title when the bundle is a demonstration, and not otherwise', async () => {
+  it('says so on the first screen when the bundle is a demonstration, and not otherwise', async () => {
     const real = { ...structuredClone(index), demonstration: false };
     const { unmount } = render(
       <RevealProvider>
         <ShowcasePage source={fixtureSource({}, real)} nav={navFor({ view: 'hero' })} />
       </RevealProvider>,
     );
-    await screen.findByTestId('summary');
+    await screen.findByTestId('leaderboard');
     expect(screen.queryByTestId('demonstration')).toBeNull();
     unmount();
     render(
@@ -919,8 +1014,11 @@ describe('the summary says what it compared and whether it is a demonstration', 
         />
       </RevealProvider>,
     );
-    expect((await screen.findByTestId('demonstration')).textContent).toMatch(
-      /Scripted demonstration\..*simulated.*written by hand/,
+    // A compact mark on the first screen, its sentence in its tooltip.
+    const demo = await screen.findByTestId('demonstration');
+    expect(demo.textContent).toBe('Demo');
+    expect(demo.getAttribute('data-tip')).toMatch(
+      /Scripted demonstration: .*simulated.*written by hand/,
     );
     cleanup();
     // Fixture mode says so even when the bundle does not.

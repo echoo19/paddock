@@ -1,9 +1,10 @@
 /**
- * The showcase (SPEC.md, "Visuals and UX", Showcase; DESIGN.md section 10):
- * the summary strip, then the hero race and its leaderboard, which a team's
- * build replaces in place, then that team's stewards' inquiry. The same page
- * is the exported bundle and the app's fixture-mode Showcase screen; only
- * where the data comes from and how the address is written differ.
+ * The showcase (SPEC.md, "Visuals and UX", Showcase; DESIGN.md sections 10 and 19): the first
+ * screen is the race and the leaderboard and nothing else; a row opens its team's build with a back
+ * button as its only chrome, then that team's stewards' inquiry; the analysis is a dashboard of its
+ * own with the same back button. No logo, no tabs, no search bar. The same page is the exported
+ * bundle and the app's fixture-mode Showcase screen; only where the data comes from and how the
+ * address is written differ.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
@@ -22,11 +23,12 @@ import {
   type TeamRow,
 } from './data';
 import { useReveal } from './reveal';
-import { Hero } from './Hero';
 import { Inquiry } from './Inquiry';
 import { showcasePath, type ShowcaseRoute } from './route';
 import { takeRestored, useScrollMemory } from './scroll';
 import { Method, Summary } from './Summary';
+import { FirstScreen } from './FirstScreen';
+import { DashShell } from '../dash/DashShell';
 import { TeamView, type AgentLink, type AgentSlot } from './TeamView';
 import { AgentPublic, AgentSteps } from './agent/AgentSteps';
 import { AgentRecord } from './agent/AgentRecord';
@@ -61,12 +63,9 @@ export function ShowcasePage({
   source,
   nav,
   demonstration = false,
-  tabs = true,
 }: {
   source: ShowcaseSource;
   nav: ShowcaseNav;
-  /** Draw the view tabs over the region; the exported page has them in its masthead instead. */
-  tabs?: boolean;
   /** Say the bundle is a scripted demonstration even if its index does not (fixture mode). */
   demonstration?: boolean;
 }) {
@@ -98,7 +97,6 @@ export function ShowcasePage({
       index={index.data}
       source={source}
       nav={nav}
-      tabs={tabs}
       demonstration={demonstration || index.data.demonstration === true}
     />
   );
@@ -109,13 +107,11 @@ function Loaded({
   source,
   nav: asked,
   demonstration,
-  tabs,
 }: {
   index: ShowcaseIndex;
   source: ShowcaseSource;
   nav: ShowcaseNav;
   demonstration: boolean;
-  tabs: boolean;
 }) {
   const names = useMemo(() => new Map(index.tracks.map((t) => [t.track_id, t.name])), [index]);
   const trackName = useCallback((id: string) => names.get(id) ?? trackTitle(id), [names]);
@@ -170,35 +166,28 @@ function Loaded({
     },
   ]);
 
-  const modelCount = new Set(index.teams.map((t) => t.model)).size;
+  // The first screen is the race and the leaderboard, the whole stage, and nothing else.
+  if (route.view === 'hero')
+    return (
+      <div className="sc-first" data-testid="showcase" data-state="ready" data-view="hero">
+        <FirstScreen
+          index={index}
+          source={source}
+          hrefOf={nav.href}
+          at={route.at}
+          demonstration={demonstration}
+        />
+      </div>
+    );
+  const back = { href: nav.href({ view: 'hero' }), label: 'All teams', testid: 'back-to-board' };
   return (
     <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
-      <header className="sc-head">
-        <h1 className="sc-head__title">Who had the brief?</h1>
-        <span className="sc-head__facts">
-          <span className="sc-head__fact">
-            {index.teams.length} {index.teams.length === 1 ? 'team' : 'teams'}
-          </span>
-          <span className="sc-head__fact">
-            {modelCount} {modelCount === 1 ? 'model' : 'models'}
-          </span>
-          <span className="sc-head__fact">Sim {index.sim_version}</span>
-        </span>
-        {demonstration ? (
-          <p className="sc-head__demo" data-testid="demonstration">
-            <strong>Scripted demonstration.</strong> The lap times are simulated; the decisions,
-            radio and votes were written by hand.
-          </p>
-        ) : null}
-        {/* Said on the first screen a reader lands on; the analysis gives its own to the teams. */}
-        {route.view !== 'analysis' ? (
-          <p className="sc-head__lede" data-testid="lede">
-            {ledeOf(index, (id) => reveal.isRevealed(id))}
-          </p>
-        ) : null}
-      </header>
-      <Summary index={index} collapsible={route.view === 'analysis'} />
-      {tabs ? <ViewTabs nav={nav} /> : null}
+      {demonstration ? (
+        <p className="visually-hidden" data-testid="demonstration">
+          Scripted demonstration: the lap times are simulated; the decisions, radio and votes were
+          written by hand.
+        </p>
+      ) : null}
       <div
         ref={regionRef}
         className="sc-region"
@@ -206,10 +195,12 @@ function Loaded({
         id="showcase-region"
         tabIndex={-1}
       >
-        {route.view === 'hero' ? (
-          <Hero index={index} source={source} hrefOf={nav.href} at={route.at} />
-        ) : route.view === 'analysis' ? (
-          <AnalysisRegion index={index} nav={nav} />
+        {route.view === 'analysis' ? (
+          <DashShell back={back} testid="analysis-dash">
+            <Summary index={index} collapsible />
+            <AnalysisRegion index={index} nav={nav} />
+            <Method index={index} />
+          </DashShell>
         ) : row ? (
           <Team row={row} teams={index.teams} source={source} nav={nav} trackName={trackName} />
         ) : (
@@ -225,7 +216,6 @@ function Loaded({
           </div>
         )}
       </div>
-      <Method index={index} />
     </div>
   );
 }
@@ -295,43 +285,6 @@ function useAhead(index: ShowcaseIndex, source: ShowcaseSource) {
       document.removeEventListener('focusin', onIntent);
     };
   }, [index, source]);
-}
-
-/**
- * The page's two views: the race with its teams, and the analysis across them.
- * A team's build belongs to the race view, which its tab leads back to.
- */
-export function ViewTabs({ nav, className = '' }: { nav: ShowcaseNav; className?: string }) {
-  const v = nav.route.view;
-  const tabs = [
-    {
-      id: 'race',
-      label: 'Race and teams',
-      to: { view: 'hero' } as ShowcaseRoute,
-      on: v !== 'analysis',
-    },
-    {
-      id: 'analysis',
-      label: 'Analysis',
-      to: { view: 'analysis' } as ShowcaseRoute,
-      on: v === 'analysis',
-    },
-  ];
-  return (
-    <nav className={`sc-tabs ${className}`} aria-label="Showcase views" data-testid="showcase-tabs">
-      {tabs.map((t) => (
-        <a
-          key={t.id}
-          className="sc-tabs__tab"
-          href={nav.href(t.to)}
-          aria-current={t.on ? 'page' : undefined}
-          data-testid={`tab-${t.id}`}
-        >
-          {t.label}
-        </a>
-      ))}
-    </nav>
-  );
 }
 
 function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav }) {
