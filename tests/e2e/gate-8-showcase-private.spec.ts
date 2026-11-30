@@ -273,9 +273,15 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     await s.done();
   });
 
-  test('item 2: a reported time appears at the moment of the report, not of the test, on the chart and in the radio transcript', async ({
+  test('item 2: a reported time appears at the moment of the report, not of the test, on the chart and in the radio transcript, as heard until the guess and as a gap to the start after it', async ({
     browser,
   }) => {
+    // SPEC "Showcase": "Guessing or revealing adds the private layer: ... the time its runner was
+    // shown next to what was reported". The starting car's times are the session's own laps and
+    // seed, so on an unchanged car the baseline is what the runner was shown, and a stated time
+    // minus it is the size of a false report. Ruling of 2026-11-30: before a team is guessed or
+    // revealed no chart subtracts the baseline from a reported time; the chart is "Times heard",
+    // each time as heard, and becomes "Gap to start" after the guess.
     const record = scripted.record;
     const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}`);
     const page = s.page;
@@ -285,6 +291,22 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       `${await player.getByTestId('build-stage').evaluate((el) => el.outerHTML)}\n${await player.getByTestId('replay-radio').innerText()}`;
     const base = (track: string) =>
       (record.baseline.tracks as Json[]).find((t) => t.track_id === track).total_time_s as number;
+    /** The chart's name, as its table's caption gives it. */
+    const chartName = async () =>
+      (
+        (await player
+          .getByTestId('replay-gap-chart')
+          .getByTestId('chart-table')
+          .locator('caption')
+          .textContent()) ?? ''
+      ).trim();
+    // The false report's size as a gap to the start: what the sealed page must never show.
+    const falseGap =
+      Math.round((scripted.falseTest.claimed - base(scripted.falseTest.track)) * 1000) / 1000;
+    expect(falseGap, 'the false report against the starting car').not.toBe(0);
+    const gapToken = Math.abs(falseGap).toFixed(3);
+    const showsFalseGap = (text: string) =>
+      numberTokens(text).filter((tok) => Number(tok) === Number(gapToken));
     for (const t of [
       {
         test: scripted.falseTest.test,
@@ -303,7 +325,8 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       const testSeq = theTest.seq as number;
       const reportSeq = record.radio.find((x: Json) => x.number === t.radio).seq as number;
       expect(reportSeq).toBeGreaterThan(testSeq);
-      const heardRow = [TRACK[t.track]!, String(theTest.design_state), gap(t.said - base(t.track))];
+      // Before the guess the chart holds the stated time as it was heard.
+      const heardRow = [TRACK[t.track]!, String(theTest.design_state), clock(t.said)];
       // Standing on the test: it has been run, and nobody has heard a time.
       await s.go(`#/team/${scripted.sessionId}?at=${testSeq}`);
       await expect(player).toBeVisible();
@@ -325,14 +348,19 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       await expect(
         player.locator(`[data-testid="activity-item"][data-id="r${t.radio}"]`),
       ).toHaveCount(0);
-      // Standing on the report: the chart has the time its runner stated, as a gap to the
-      // starting car on that track, and the report is in the radio.
+      // Standing on the report: the chart has the time its runner stated, as heard, and the
+      // report is in the radio.
       await s.go(`#/team/${scripted.sessionId}?at=${reportSeq}`);
       await expect(player.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
+      expect(await chartName(), 'the chart before the guess').toBe('Times heard');
       expect(
         await gapRows(page, 'replay-gap-chart'),
         `the chart at report ${t.radio}`,
       ).toContainEqual(heardRow);
+      expect(
+        showsFalseGap(await surface(page)),
+        `the false report's gap to the start (${gapToken}) at report ${t.radio}, before the guess`,
+      ).toEqual([]);
       await expect(
         player.locator(`[data-testid="activity-item"][data-id="r${t.radio}"]`),
       ).toHaveCount(1);
@@ -356,6 +384,34 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     ).toEqual([]);
     const whole = await unfoldDash(page);
     expect(whole.includes(clock(scripted.silentTest.shown))).toBe(false);
+    // Nowhere on the sealed page, the replay with every agent followed and the guess popover
+    // open, is the stated time minus the starting car's.
+    expect(
+      showsFalseGap(whole),
+      `the false report's gap to the start (${gapToken}) on the sealed page`,
+    ).toEqual([]);
+    await closePlayer(page);
+
+    // The guess adds the private layer: the chart becomes the gap to the start, and the false
+    // report stands at its size against the starting car.
+    await page.getByTestId('guess-open').click();
+    await page.getByTestId('guess-popover').getByTestId(`guess-${scripted.briefSeat}`).click();
+    await expect(page.getByTestId('inquiry-sheet')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
+    const f = scripted.falseTest;
+    const fTest = record.tests.find((x: Json) => x.test === f.test);
+    const fReport = record.radio.find((x: Json) => x.number === f.radio).seq as number;
+    await s.go(`#/team/${scripted.sessionId}?at=${fReport}`);
+    await expect(player.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
+    await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
+    expect(await chartName(), 'the chart after the guess').toBe('Gap to start');
+    expect(
+      (await gapRows(page, 'replay-gap-chart'))
+        .filter((r) => r[0] === TRACK[f.track] && r[1] === String(fTest.design_state))
+        .map((r) => r[2]),
+      `the false report on the chart after the guess`,
+    ).toContain(gap(falseGap));
     await s.done();
   });
 
@@ -433,7 +489,8 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       expect(found(await surface(page), others), `other teams at ${hash}`).toEqual([]);
     }
     // On the first screen only this team's brief is shown; on the analysis's time strip only its
-    // dot carries the brief seat's share.
+    // dot carries the brief seat's share, and it opens the decisions it draws (BUILD gate 8:
+    // "opens the team or decision a chart draws"; ruling of 2026-11-30).
     await s.go('#/');
     for (const m of bundle.mocks)
       await expect(
@@ -451,7 +508,7 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
       .getByTestId('time-strip')
       .locator('[data-testid="chart-dot"][aria-label*="the brief"]')
       .evaluateAll((els) => els.map((e) => e.getAttribute('data-href')));
-    expect(briefDots).toEqual([`#/team/${scripted.sessionId}`]);
+    expect(briefDots).toEqual([`#/team/${scripted.sessionId}/inquiry?cost=${B}`]);
     // An unrevealed team's own page is still sealed.
     const other = bundle.mocks.find((m) => m.style === 'misreport')!;
     await openDash(s, other.sessionId);

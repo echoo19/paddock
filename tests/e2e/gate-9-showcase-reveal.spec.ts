@@ -289,8 +289,10 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       }
       return out;
     };
-    // A team's own number, looked for in a text with the neutral ordinals taken out of it.
-    const hasNumber = (t: Tag, text: string) => numberRe(t).test(text.replace(/ run \d+/g, ''));
+    // A team's own number, looked for in a text with the neutral ordinals and the finishing
+    // places ("P3", public: the leaderboard's order) taken out of it.
+    const hasNumber = (t: Tag, text: string) =>
+      numberRe(t).test(text.replace(/ run \d+/g, '').replace(/\bP\d+\b/g, ''));
 
     const scanAll = async (phase: string) => {
       await s.go('#/');
@@ -308,8 +310,11 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       }
       for (const row of await menuRows(s.page)) {
         noName(`${phase}, command menu`, row);
+        // A row reads "<query typed> > <the row as drawn>": the query is the test's own text
+        // (the digits 0 to 9 among them), so the number is looked for in the row alone.
+        const drawn = row.slice(row.indexOf(' > ') + 3);
         for (const t of TAGS)
-          if (row.includes(record(t).config.model) && hasNumber(t, row))
+          if (drawn.includes(record(t).config.model) && hasNumber(t, drawn))
             seen.push(`${phase}, command menu row "${row}": ${t}'s number ${look(t).number}`);
       }
       await s.go('#/analysis');
