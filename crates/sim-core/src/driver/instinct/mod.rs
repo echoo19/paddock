@@ -42,7 +42,7 @@ use crate::vehicle::Controls;
 use crate::{CarSpec, SimError};
 
 /// Inputs to the network.
-pub const INPUTS: usize = 80;
+pub const INPUTS: usize = 78;
 /// Units in the first hidden layer.
 pub const HIDDEN_1: usize = 64;
 /// Units in the last hidden layer: the layer the replay's trace shows.
@@ -266,7 +266,7 @@ pub(crate) fn features(
     command: Command,
     seen: &Seen,
     x: &mut [f64; INPUTS],
-) {
+) -> usize {
     let model = &plan.model;
     let spec = input.spec;
     let line = &plan.line;
@@ -502,8 +502,8 @@ pub(crate) fn features(
             }
         }
     }
-    debug_assert_eq!(k, INPUTS);
     *x = f;
+    k
 }
 
 /// The controls from the network's outputs: clamped, and only the larger pedal when both are
@@ -587,6 +587,8 @@ pub struct InstinctDriver {
     controls: Controls,
     worn: f64,
     seen: Seen,
+    /// Inputs the last step's features wrote (always [`INPUTS`]; a test checks it).
+    written: usize,
 }
 
 impl InstinctDriver {
@@ -621,6 +623,7 @@ impl InstinctDriver {
             controls: Controls::default(),
             worn: 0.0,
             seen: Seen::default(),
+            written: 0,
         }
     }
 
@@ -637,7 +640,7 @@ impl InstinctDriver {
     /// The controls for the next step: the network evaluated on this step's inputs.
     pub fn control(&mut self, input: &DriverInput<'_>) -> Controls {
         self.seen.update(input);
-        features(&self.plan, input, self.command, &self.seen, &mut self.x);
+        self.written = features(&self.plan, input, self.command, &self.seen, &mut self.x);
         self.net.forward(&self.x, &mut self.act);
         self.worn = worn_share(&self.plan, input);
         self.controls = decode(&self.act.y);
@@ -647,6 +650,11 @@ impl InstinctDriver {
     /// The last step's inputs (for training and diagnostics).
     pub fn inputs(&self) -> &[f64; INPUTS] {
         &self.x
+    }
+
+    /// How many inputs the last step's features wrote: [`INPUTS`] exactly.
+    pub fn inputs_written(&self) -> usize {
+        self.written
     }
 
     /// The last step's activations.

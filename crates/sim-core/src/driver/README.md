@@ -267,7 +267,7 @@ impl RaceDriver for InstinctDriver { /* control, line_offset_m, planned_lap_s */
 pub const LAYER_SIZE: usize; pub const TRACE_WIDTH: usize = LAYER_SIZE + 3;
 ```
 
-- **Inputs** (`instinct::features`, 80 of them, each scaled to about -1..1 and clamped): the
+- **Inputs** (`instinct::features`, 78 of them, each scaled to about -1..1 and clamped): the
   car (speed, lateral velocity, yaw rate, accelerations), the racing line (lateral, heading and
   course error, the line's curvature ahead as steering at five previews), the speed profile (the
   planned speed at three previews against the speed, the braking envelope at two, the
@@ -281,7 +281,7 @@ pub const LAYER_SIZE: usize; pub const TRACE_WIDTH: usize = LAYER_SIZE + 3;
   speed against this car's plan, the deceleration that would match their speed before the gap
   is gone, and their acceleration measured from step to step). The plan is the standard
   driver's own `balanced` line and profile for this car.
-- **Network**: 80 -> 64 -> 32 -> 3 (7,363 parameters), softsign `x / (1 + |x|)` on both
+- **Network**: 78 -> 64 -> 32 -> 3 (7,235 parameters), softsign `x / (1 + |x|)` on both
   hidden layers, linear outputs, f64, evaluated every step. Outputs are clamped (steer -1..1,
   throttle and brake 0..1) and only the larger pedal is applied.
 - **Trace**: each hidden unit times 127, steer times 127, throttle and brake times 127, rounded:

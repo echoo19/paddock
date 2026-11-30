@@ -153,6 +153,11 @@ fn the_command_reaches_the_network_as_one_hot() {
             d.set_command(c);
             step += 1;
             let out = d.control(input);
+            assert_eq!(
+                d.inputs_written(),
+                INPUTS,
+                "every input written, none left over"
+            );
             let x = d.inputs();
             let hot: Vec<f64> = (0..4).map(|k| x[INPUTS - 27 - 4 + k]).collect();
             seen.borrow_mut().push((c, hot));
