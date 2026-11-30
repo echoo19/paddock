@@ -26,6 +26,7 @@ import './styles/models.css';
 import './styles/drive.css';
 import './styles/entry.css';
 import './styles/dash.css';
+import './styles/team-dash.css';
 
 ensureTestApi();
 ensureRegistry();

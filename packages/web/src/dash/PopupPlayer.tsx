@@ -29,7 +29,8 @@ import { linear } from './scale';
 export interface PlayerPanel {
   id: string;
   title: string;
-  render: (t: number) => ReactNode;
+  /** The panel at the timeline's time; the player's clock too where it keeps one, to move it. */
+  render: (t: number, clock: PlayerClock | null) => ReactNode;
 }
 
 export interface TimelineMark {
@@ -439,7 +440,7 @@ function PlayerBody({
                   data-id={p.id}
                 >
                   <h3 className="dp-panel__title">{p.title}</h3>
-                  <div className="dp-panel__body">{p.render(t)}</div>
+                  <div className="dp-panel__body">{p.render(t, clock)}</div>
                 </section>
               ))}
             </div>

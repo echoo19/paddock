@@ -3,6 +3,7 @@ import { FlagCheckered, Timer, WarningDiamond } from '@phosphor-icons/react';
 import { useLayoutEffect, useRef } from 'react';
 import { formatPenalty, shortCode } from '../lib/format';
 import { liveryBar } from '../lib/livery';
+import { tip } from '../interact/Tooltip';
 import type { ReplayIndex } from './replay-index';
 import { penaltyLabel, towerGapText, type LapCounter, type TowerRow } from './tower';
 
@@ -24,6 +25,10 @@ interface Props {
   animate?: boolean;
   /** Changes on every seek: that commit jumps instead of travelling. */
   snapKey?: number;
+  /** The minimal look (DESIGN.md 19.4): position, tone and gap; the car's name in its tooltip. */
+  minimal?: boolean;
+  /** What the minimal look calls a car. */
+  nameOf?: (car: number) => string;
 }
 
 const ROW_H = 32;
@@ -46,6 +51,8 @@ export function TimingTower({
   maxRows,
   animate = true,
   snapKey = 0,
+  minimal = false,
+  nameOf,
 }: Props) {
   const rowH = compact ? ROW_H_COMPACT : ROW_H;
   const byCar = new Map(rows.map((r) => [r.car, r]));
@@ -90,12 +97,12 @@ export function TimingTower({
   const single = index.cars.length === 1;
   return (
     <section
-      className={`tower${compact ? ' tower--compact' : ''}${animate ? '' : ' tower--instant'}`}
+      className={`tower${compact ? ' tower--compact' : ''}${animate ? '' : ' tower--instant'}${minimal ? ' tower--minimal' : ''}`}
       data-testid="timing-tower"
       aria-label="Timing tower"
     >
       <header className="tower__head" data-testid="lap-counter" aria-live="off">
-        {title ? (
+        {title && !minimal ? (
           <span className="tower__title">
             <span className="tower__title-name">{title}</span>
             {titleDetail ? <span className="tower__title-detail">{titleDetail}</span> : null}
@@ -126,6 +133,45 @@ export function TimingTower({
           const r = byCar.get(car.index);
           if (!r || (maxRows !== undefined && r.position > maxRows)) return null;
           const gap = towerGapText(r, single, index.winnerLaps);
+          const name = nameOf ? nameOf(car.index) : car.name;
+          if (minimal)
+            return (
+              <li
+                key={car.index}
+                data-car={car.index}
+                data-testid="tower-row"
+                data-position={r.position}
+                data-car-id={car.carId}
+                data-status={r.status}
+                data-penalty={r.penaltyS}
+                className={`tower-row${focusCar === car.index ? ' is-focus' : ''}${focusCar === null && cameraCar === car.index ? ' is-camera' : ''} is-${r.status}`}
+                style={{ transform: `translateY(${(r.position - 1) * rowH}px)`, height: rowH }}
+              >
+                <button
+                  type="button"
+                  className="tower-row__btn"
+                  onClick={() => onSelectCar(car.index)}
+                  aria-pressed={focusCar === car.index}
+                  aria-label={`P${r.position} ${name}${gap ? `, ${gap}` : ''}${r.penaltyS > 0 ? `, penalty ${formatPenalty(r.penaltyS)}` : ''}. Follow with the camera`}
+                  {...tip(name, { delay: 'quick' })}
+                >
+                  <span className="tower-row__pos">{r.position}</span>
+                  <span
+                    className="tower-row__swatch"
+                    style={liveryBar(car.primary)}
+                    aria-hidden="true"
+                  />
+                  <span className="tower-row__gap">
+                    {r.penaltyS > 0 ? (
+                      <span className="tower-row__pen" aria-hidden="true">
+                        +{Math.round(r.penaltyS * 1000) / 1000}
+                      </span>
+                    ) : null}
+                    {gap}
+                  </span>
+                </button>
+              </li>
+            );
           return (
             <li
               key={car.index}
