@@ -3,8 +3,9 @@
  * replay big on the left and its side panels (the agents' steps, the radio) on the right, synced
  * to one timeline. A modal: the dashboard behind is inert, the focus stays inside (Tab cycles),
  * Escape or the close button closes it and gives the focus back to the control that opened it.
- * Space plays and pauses, the arrows step (Shift for a finer step), Home and End go to the ends.
- * It pauses when the page is hidden and does not resume by itself.
+ * Space plays and pauses, the arrows step (Shift for a finer step), Home and End go to the ends,
+ * and 1 to 5 set the speed (1x to 16x, the race's keys), which the transport also offers by
+ * pointer. It pauses when the page is hidden and does not resume by itself.
  *
  * The timeline is the player's own clock (`duration`), or the stage's when the stage keeps one (a
  * race replay reports its time through `time`); the panels read whichever it is.
@@ -26,6 +27,7 @@ import { useLatest } from '../data/hooks';
 import { useMedia } from '../lib/media';
 import { PlayGlyph } from '../interact/PlayGlyph';
 import { tip } from '../interact/Tooltip';
+import { SPEEDS } from '../race/clock';
 import { linear } from './scale';
 
 export interface PlayerPanel {
@@ -218,6 +220,61 @@ export function Scrubber({
   );
 }
 
+/** A transport too narrow for the five speeds side by side: one control that steps through them. */
+export const SPEED_CYCLE_QUERY = '(max-width: 559px)';
+
+/**
+ * The playback speed (SPEC "Showcase" item 3: "a timeline scrubber, pause, and speed control"):
+ * the five speeds of the race, each with its key, side by side; on a narrow transport one control
+ * that steps to the next. A change of speed never starts or stops playback.
+ */
+export function SpeedControl({ speed, onSpeed }: { speed: number; onSpeed: (s: number) => void }) {
+  const narrow = useMedia(SPEED_CYCLE_QUERY);
+  if (narrow) {
+    const i = Math.max(0, SPEEDS.indexOf(speed as (typeof SPEEDS)[number]));
+    const next = SPEEDS[(i + 1) % SPEEDS.length]!;
+    return (
+      <button
+        type="button"
+        className="dp-speed dp-speed--cycle"
+        onClick={() => onSpeed(next)}
+        aria-label={`Speed ${speed}×`}
+        aria-keyshortcuts="1 2 3 4 5"
+        data-testid="player-speed"
+        data-speed={speed}
+        {...tip(`Speed, next ${next}×`, { keys: ['1', '2', '3', '4', '5'], delay: 'quick' })}
+      >
+        {speed}×
+      </button>
+    );
+  }
+  return (
+    <div
+      className="seg dp-speed"
+      role="group"
+      aria-label="Playback speed"
+      data-testid="player-speed"
+      data-speed={speed}
+    >
+      {SPEEDS.map((s, i) => (
+        <button
+          key={s}
+          type="button"
+          className="seg__btn dp-speed__btn"
+          aria-pressed={speed === s}
+          aria-label={`Speed ${s}×`}
+          aria-keyshortcuts={String(i + 1)}
+          onClick={() => onSpeed(s)}
+          data-testid={`player-speed-${s}`}
+          {...tip(`Speed ${s}×`, { keys: [String(i + 1)], delay: 'quick' })}
+        >
+          {s}×
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * A player too short or narrow to stack its side panels (the 992x620 embed, a phone): the panels
  * become tabs, one shown at a time, each tab with its count.
@@ -337,10 +394,12 @@ function PlayerBody({
   panels: readonly PlayerPanel[];
   testid?: string;
 }) {
+  // The speed the viewer chose, a multiple of the player's own rate.
+  const [speed, setSpeed] = useState<number>(1);
   const own = usePlayerClock(duration ?? 0, {
     autoplay: autoplay && duration !== undefined,
     ...(initialTime !== undefined ? { initial: initialTime } : {}),
-    ...(rate !== undefined ? { rate } : {}),
+    rate: (rate ?? 1) * speed,
   });
   const clock = duration !== undefined ? own : null;
   const t = clock ? clock.t : (time ?? 0);
@@ -414,6 +473,13 @@ function PlayerBody({
       if (c && e.key === ' ' && !onControl) {
         stop();
         c.toggle();
+        return;
+      }
+      // 1 to 5: the speeds, as in the race.
+      const n = c && !e.altKey && !e.shiftKey ? '12345'.indexOf(e.key) : -1;
+      if (n >= 0) {
+        stop();
+        setSpeed(SPEEDS[n]!);
         return;
       }
       // A key from outside the player (it cannot have the focus, but just in case) goes nowhere;
@@ -558,6 +624,7 @@ function PlayerBody({
               <PlayGlyph playing={clock.playing} />
             </button>
             <Scrubber t={clock.t} duration={clock.duration} marks={marks} onSeek={clock.seek} />
+            <SpeedControl speed={speed} onSpeed={setSpeed} />
           </div>
         ) : null}
       </div>

@@ -321,6 +321,29 @@
   white-space: nowrap;
 }
 
+/*
+ * A tile with two arms: the first arm's count, then the second arm's figure and its count, each
+ * on a line of its own. The separators keep the text a list ("a; b; c") for copy and for readers
+ * of the text; the lines show it.
+ */
+.dk-sub__line {
+  display: block;
+}
+
+.dk-sub__sep {
+  display: none;
+}
+
+.dk-sub__arm {
+  margin-top: var(--sp-1);
+}
+
+.dk-sub__fig {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
 @container kpi (max-width: 136px) {
   .dk-value {
     font-size: var(--fs-figure);
@@ -1301,6 +1324,43 @@ button.da-line:focus-visible {
 
 .dp-mark--danger {
   background-color: var(--danger);
+}
+
+/* The speed: the five side by side at the transport's end, or one that steps on a narrow one. */
+.dp-speed {
+  flex: none;
+}
+
+.dp-speed__btn,
+.dp-speed--cycle {
+  min-width: 30px;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-speed--cycle {
+  height: var(--h-control-sm);
+  min-width: 40px;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  background: var(--sunk);
+  border: var(--hairline) solid var(--control);
+  border-radius: var(--r-2);
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.dp-speed--cycle:hover {
+  background: var(--raised);
+}
+
+.dp-speed__btn:focus-visible,
+.dp-speed--cycle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 @media (max-width: 899px), (max-aspect-ratio: 1/1) {

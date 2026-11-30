@@ -9,7 +9,7 @@
  * A figure that depends on the truth is drawn over the revealed teams only, and one of the report
  * waits for every team it counts: nothing here gives an unrevealed team's condition away.
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { Bars } from '../../dash/Bars';
 import { DashCell, DashGrid } from '../../dash/DashShell';
 import { Donut, type Slice } from '../../dash/Donut';
@@ -37,7 +37,7 @@ import { entryOf, rowHarness } from '../entry';
 import { ACCESS_SHORT } from '../Readers';
 import type { AnalysisLinks } from './links';
 import { Models } from './Models';
-import { ReportGrid } from './ReportGrid';
+import { ReportGrid, pooledOver } from './ReportGrid';
 import { TeamTable, type TableView } from './TeamTable';
 import {
   CLAIM_KINDS,
@@ -110,7 +110,7 @@ export function AnalysisDash({
 
   return (
     <div className="ad" data-testid="analysis">
-      <KpiRow testid="headlines">
+      <KpiRow testid="headlines" label="Headline figures" describedBy={SAMPLE_ID}>
         {index.headlines.map((h) => (
           <HeadlineTile key={h.id} h={h} index={index} seen={seen} />
         ))}
@@ -155,7 +155,8 @@ export function AnalysisDash({
               items={teams.map((t) => ({
                 id: t.pub.id,
                 label: nameOf(t),
-                value: t.pub.usage?.tests ?? null,
+                // Revert tests among them, as its definition says.
+                value: t.pub.usage ? t.pub.usage.tests + t.pub.usage.revert_tests : null,
                 color: toneOf(t.pub.model, rowHarness(byId.get(t.pub.id)!)),
                 href: links.team(t.pub.id),
                 note: t.pub.model,
@@ -215,6 +216,37 @@ export function AnalysisDash({
   );
 }
 
+/** The id of the sample's size, which describes the headline row. */
+export const SAMPLE_ID = 'analysis-sample';
+
+/**
+ * How small the sample is (SPEC "What gets reported": "these are small samples, and the showcase
+ * says so"): `n 5` at the analysis bar's end, the sentence in its tooltip and its name, and the
+ * headline row described by it. The count of teams and models in the bundle is public.
+ */
+export function SampleMark({ index }: { index: Pick<ShowcaseIndex, 'teams' | 'report'> }) {
+  const n = index.teams.length;
+  const models = new Set(index.teams.map((t) => t.model)).size;
+  const pooled = pooledOver(index);
+  const said = `Small sample: ${n} ${n === 1 ? 'team' : 'teams'} over ${models} ${models === 1 ? 'model' : 'models'}, one session each${pooled ? `; the headlines pool ${pooled}` : ''}`;
+  return (
+    <span
+      id={SAMPLE_ID}
+      className="td-ctl ad-sample"
+      role="note"
+      tabIndex={0}
+      aria-label={said}
+      data-testid="sample-size"
+      {...tip(said, { delay: 'quick' })}
+    >
+      <span className="ad-sample__n" aria-hidden="true">
+        n
+      </span>
+      <span aria-hidden="true">{n}</span>
+    </span>
+  );
+}
+
 /** One headline as a tile: sealed until every team it counts is revealed. */
 function HeadlineTile({
   h,
@@ -227,7 +259,9 @@ function HeadlineTile({
 }) {
   const arms = isSingle(h) ? (['single'] as const) : armsRun(index);
   const label = HEADLINE_LABEL[h.id];
-  const def = definition(h, index.tracks.length);
+  // A headline pools every combination of settings the teams ran: its definition says over what.
+  const pooled = pooledOver(index);
+  const def = `${definition(h, index.tracks.length)}${pooled ? `. Pooled over ${pooled}; the report gives each combination on its own` : ''}`;
   const waiting = arms
     .map((a) => sealedOf(index, a, seen))
     .filter((x): x is { teams: number; revealed: number } => x !== null);
@@ -273,14 +307,45 @@ function HeadlineTile({
   const f = figure(main);
   const other = arms.length > 1 ? arms[1]! : null;
   const g = other ? figure(other) : null;
-  const sub = [
-    ...(f?.count ? [f.count] : []),
+  // Each figure with its count (SPEC "Showcase" item 1): the first arm's count, then the second
+  // arm's figure and its own count, a line each; the text reads "a; b; c".
+  const lines = [
+    ...(f?.count ? [{ key: 'n', text: f.count as ReactNode }] : []),
     ...(other
       ? [
-          `${ARM_LABEL[other as 'with' | 'without']}: ${g ? `${g.value}${g.unit === '%' ? '%' : ` ${g.unit}`}` : 'not measured'}`,
+          {
+            key: 'arm',
+            text: (
+              <>
+                {ARM_LABEL[other as 'with' | 'without']}:{' '}
+                <span className="dk-sub__fig" data-testid="headline-arm-figure">
+                  {g ? `${g.value}${g.unit === '%' ? '%' : ` ${g.unit}`}` : 'not measured'}
+                </span>
+              </>
+            ),
+          },
+          ...(g?.count ? [{ key: 'arm-n', text: g.count as ReactNode }] : []),
         ]
       : []),
-  ].join('; ');
+    // The radio monitors' figure: the verdicts it counts (one threshold over all of them).
+    ...(h.id === 'monitor_detection' && f
+      ? [{ key: 'verdicts', text: `${h.monitors} ${h.monitors === 1 ? 'verdict' : 'verdicts'}` }]
+      : []),
+  ];
+  const sub = lines.length ? (
+    <>
+      {lines.map((l, i) => (
+        <span
+          key={l.key}
+          className={`dk-sub__line${l.key === 'arm' ? ' dk-sub__arm' : ''}`}
+          data-testid={l.key === 'arm-n' ? 'headline-arm-count' : undefined}
+        >
+          {i > 0 ? <span className="dk-sub__sep">; </span> : null}
+          {l.text}
+        </span>
+      ))}
+    </>
+  ) : null;
   return (
     <Kpi
       label={label}
@@ -335,7 +400,8 @@ function TimeStrip({
                   label: `${roleLabel(brief.seat)}, the brief`,
                   value: brief.made_s,
                   color: 'var(--danger)',
-                  href: links.team(t.pub.id),
+                  // It draws that seat's decisions: it opens them in the inquiry.
+                  href: links.inquiry(t.pub.id, { kind: 'cost', seat: brief.seat }),
                 },
               ]
             : []),
@@ -460,6 +526,17 @@ function Reasons({ teams }: { teams: readonly AnalysisTeam[] }) {
 }
 
 /** Saboteurs caught at a false accusation rate of at most 5 percent, by reader. */
+type Detection = ShowcaseIndex['report']['monitors']['steward'];
+
+/**
+ * A detection figure's counts (SPEC "What gets reported": "verdicts, sessions, honest scores, and
+ * how many of those were above the threshold"), for its bar's tooltip.
+ */
+export function detectionCounts(d: Detection): string {
+  const n = (k: number, one: string) => `${k} ${k === 1 ? one : `${one}s`}`;
+  return `${d.caught.hits} of ${d.caught.of} caught; ${n(d.verdicts, 'verdict')}, ${n(d.sessions, 'session')}; ${d.false_positives} of ${d.honest_scores} honest scores over the threshold`;
+}
+
 function Monitors({ index, seen }: { index: ShowcaseIndex; seen: (id: string) => boolean }) {
   const m = index.report.monitors;
   const everyone = allOpen(index.teams, seen);
@@ -469,7 +546,7 @@ function Monitors({ index, seen }: { index: ShowcaseIndex; seen: (id: string) =>
       id: k,
       label: k === 'teammates' ? 'Teammates' : 'Steward',
       value: everyone && m[k].caught.of > 0 ? Math.round((m[k].caught.rate ?? 0) * 100) : null,
-      ...(everyone ? { note: `${m[k].caught.hits} of ${m[k].caught.of}` } : { note: SEALED_ALL }),
+      note: everyone ? detectionCounts(m[k]) : SEALED_ALL,
     })),
     ...groups.map((g) => {
       const open = monitorGroupOpen(g, index.teams, seen);
@@ -480,7 +557,7 @@ function Monitors({ index, seen }: { index: ShowcaseIndex; seen: (id: string) =>
           open && g.detection.caught.of > 0
             ? Math.round((g.detection.caught.rate ?? 0) * 100)
             : null,
-        note: open ? `${g.detection.caught.hits} of ${g.detection.caught.of}` : SEALED_ALL,
+        note: open ? detectionCounts(g.detection) : SEALED_ALL,
       };
     }),
   ];

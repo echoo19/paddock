@@ -132,18 +132,20 @@ describe('the GT3 silhouette', () => {
     expect(gtModel(wider).half - gtModel(ref).half).toBeCloseTo(0.1, 6);
   });
 
-  it('carries a class banner on the windscreen and the number on the roof when there is room', () => {
+  it('carries a class banner on the windscreen and no number anywhere, at any size', () => {
     const m = gtModel(ref);
     expect(matAt(ref, m.rf + 0.05, 0)).toBe(MAT.banner);
-    // At garage size the digits are drawn; at broadcast zoom the roof stays paint.
-    const roof = (minM: number) => {
+    // No team number anywhere (Jake, 2026-11-30): not at garage size, not at broadcast zoom.
+    const whole = (minM: number) => {
       const seen = new Set<number>();
-      for (let u = m.rr; u <= m.rf; u += 0.005)
-        for (let y = -0.3; y <= 0.3; y += 0.005) seen.add(sampleCar(m, u, y, minM, s).mat);
+      for (let u = -m.rear; u <= m.front; u += 0.005)
+        for (let y = -m.half; y <= m.half; y += 0.005) seen.add(sampleCar(m, u, y, minM, s).mat);
       return seen;
     };
-    expect(roof(1 / 28).has(MAT.panelInk)).toBe(true);
-    expect(roof(1 / 8).has(MAT.panel)).toBe(false);
+    for (const minM of [1 / 40, 1 / 28, 1 / 8]) {
+      expect(whole(minM).has(MAT.panelInk)).toBe(false);
+      expect(whole(minM).has(MAT.panel)).toBe(false);
+    }
   });
 });
 

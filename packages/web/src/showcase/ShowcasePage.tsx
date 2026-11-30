@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
 import type { TeamRole } from '@gt3/shared';
 import type { AnalysisLinks } from './analysis/links';
-import { AnalysisDash } from './analysis/AnalysisDash';
+import { AnalysisDash, SampleMark } from './analysis/AnalysisDash';
 import { modelNamed } from './names';
 import { ErrorState } from '../components/ui';
 import {
@@ -200,7 +200,12 @@ function Loaded({
           <DashShell
             back={back}
             testid="analysis-dash"
-            controls={<RevealControl className="td-ctl" />}
+            controls={
+              <>
+                <SampleMark index={index} />
+                <RevealControl className="td-ctl" />
+              </>
+            }
           >
             <AnalysisRegion index={index} nav={nav} />
           </DashShell>

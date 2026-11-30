@@ -11,6 +11,7 @@
  * the team's label (`config.model`), the requested label.
  */
 import { useId } from 'react';
+import { KeepTail } from '../dash/KeepTail';
 import { BRAND_MARKS } from '../lib/brand-marks';
 
 export type Harness = 'claude_code' | 'codex_cli' | 'prime_agent';
@@ -184,7 +185,9 @@ export function EntryTag({
       {...(tint ? { style: { color: tint } } : {})}
     >
       <VendorMark entry={entry} />
-      <span className="en__model">{said}</span>
+      <span className="en__model">
+        <KeepTail text={said} />
+      </span>
       {harness && !compact ? <span className="en__harness">{harness}</span> : null}
     </span>
   );

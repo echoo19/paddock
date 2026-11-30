@@ -426,7 +426,8 @@ function cell(
       col === 'changes'
         ? String(u.changes)
         : col === 'tests'
-          ? String(u.tests)
+          ? // Revert tests among them, as the column's definition says.
+            String(u.tests + u.revert_tests)
           : col === 'reverts'
             ? u.revert_tool
               ? `${u.revert_tests}/${u.revert_budget}`

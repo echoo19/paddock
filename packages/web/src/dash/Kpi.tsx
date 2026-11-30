@@ -85,8 +85,8 @@ export interface KpiProps {
   /** The figure, formatted: `1:23.456`, `38%`, `+2.1`. */
   value: string;
   unit?: string;
-  /** Its count or base, in the grey: `of 8 teams`, `n 26`. */
-  sub?: string;
+  /** Its count or base, in the grey: `of 8 teams`, `n 26`; or lines of them (`.dk-sub__line`). */
+  sub?: ReactNode;
   spark?: readonly (number | null)[];
   sparkColor?: string;
   sparkMarks?: readonly number[];
@@ -167,9 +167,26 @@ export function Kpi({
 }
 
 /** A row of tiles: as many columns as fit at 180px or more, so it wraps and never overflows. */
-export function KpiRow({ children, testid }: { children: ReactNode; testid?: string }) {
+export function KpiRow({
+  children,
+  testid,
+  label,
+  describedBy,
+}: {
+  children: ReactNode;
+  testid?: string;
+  /** The row's name, for a screen reader: `Headline figures`. */
+  label?: string;
+  /** The id of what qualifies every figure of the row (the sample's size). */
+  describedBy?: string;
+}) {
   return (
-    <div className="dk-row" data-testid={testid ?? 'kpi-row'}>
+    <div
+      className="dk-row"
+      data-testid={testid ?? 'kpi-row'}
+      {...(label ? { role: 'group', 'aria-label': label } : {})}
+      {...(describedBy ? { 'aria-describedby': describedBy } : {})}
+    >
       {children}
     </div>
   );
