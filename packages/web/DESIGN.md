@@ -1713,7 +1713,7 @@ alone. `src/showcase/entry.tsx`, `src/styles/entry.css`.
 
 ## 18. The driver lab and embedding
 
-The lab page (`lab/index.html`, `src/driverlab/`, `src/styles/lab.css`) is the showcase's smaller
+The lab page (`lab.html`, `src/driverlab/`, `src/styles/lab.css`) is the showcase's smaller
 sibling: the same type, tones, marks, components and keyboard model, and no new look. It is made
 for an iframe opened by a Play button in the post, and so is the showcase (SPEC "Embedding").
 
@@ -1723,14 +1723,17 @@ for an iframe opened by a Play button in the post, and so is the showcase (SPEC 
   a leaderboard row), and every stage in either page caps its height at what the viewport leaves
   below its top (`src/showcase/fit.ts`), so a race is whole at 1600x1000, 1440x900 and 1280x800.
 - **The first view** is the leaderboard; every view has a hash, and a race's `?at=<s>` opens it
-  paused at that moment, for a poster frame. A hidden page pauses the replay, and it stays paused
-  until the reader plays it.
+  paused at that moment, for a poster frame (the showcase hero too: `#/?at=<s>`). A hidden page
+  pauses the replay, and it stays paused until the reader plays it. The steps take Left and Right
+  for the previous and next step, as a build does in the showcase's agent view.
 - **The leaderboard** is a table, not cards: rank in the broadcast's condensed figure, the entry
   in one line (section 17), the network as its widths and parameters, then the headline figures,
-  each with its count under it in ink 3. The reference row (the committed instinct) is separated by
-  a dashed rule, set in ink 2 and tagged "No entry"; it has no rank and opens nothing. An entry that
-  never submitted stays in its place at the end with one sentence in place of its figures. The
-  figures switch between the scoring set and the public tracks; the order is the scoring set's.
+  each with its count under it in ink 3 (the runs its median is taken over). The reference row (the
+  committed instinct) sits where its figures rank it, set off by a dashed rule above and below, in
+  ink 2 and tagged "No entry"; it has no rank, and it opens its own record (its network, its figures
+  by track, its races). An entry that never submitted stays in its place at the end with one
+  sentence in place of its figures. The figures switch between the scoring set and the public
+  tracks; the order is the scoring set's.
 - **Charts, two only.** The loss curves (every job on one axis, the submitted one in ink, others in
   ink 3, a job that ended early dashed and closed with a danger cross) and the race gap by track
   (the network's median a filled dot, the reference row's a ring, joined by a control-colored

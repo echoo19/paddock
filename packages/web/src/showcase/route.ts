@@ -4,7 +4,8 @@
  * `#/showcase`. A team link can name a point in its timeline (the `seq` of an
  * event, so the link survives a change of pacing) or open at its inquiry, and
  * there at one seat's decisions (`?cost=aero`) or one vote (`?vote=steward`).
- * The analysis is `#/analysis`, with a link to each of its sections. One agent of a team (a seat,
+ * The hero is `#/`, and `#/?at=<seconds>` opens its race paused at that moment, for a poster
+ * frame. The analysis is `#/analysis`, with a link to each of its sections. One agent of a team (a seat,
  * the steward or a monitor) is `#/team/<session>/agent/<key>`, at a point of the build like the team.
  */
 import type { TeamRole } from '@gt3/shared';
@@ -16,7 +17,8 @@ export type InquiryFocus =
   { kind: 'cost'; seat: TeamRole } | { kind: 'vote'; seat: TeamRole | 'steward' };
 
 export type ShowcaseRoute =
-  | { view: 'hero' }
+  /** `at`: the hero race opened paused at that moment, in seconds of the race (a poster frame). */
+  | { view: 'hero'; at?: number }
   | { view: 'analysis'; section?: AnalysisSection }
   | {
       view: 'team';
@@ -46,7 +48,11 @@ export function parseShowcasePath(
   parts: readonly string[],
   query: URLSearchParams,
 ): ShowcaseRoute | null {
-  if (parts.length === 0) return { view: 'hero' };
+  if (parts.length === 0) {
+    const raw = query.get('at');
+    const at = raw !== null && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : undefined;
+    return at !== undefined ? { view: 'hero', at } : { view: 'hero' };
+  }
   const [head, team, tail] = parts;
   if (head === 'analysis') {
     if (parts.length === 1) return { view: 'analysis' };
@@ -91,7 +97,7 @@ function safeDecode(s: string): string {
 
 /** The path of a route, after the prefix: `/team/x/inquiry?at=12`. */
 export function showcasePath(r: ShowcaseRoute): string {
-  if (r.view === 'hero') return '/';
+  if (r.view === 'hero') return r.at !== undefined ? `/?at=${r.at}` : '/';
   if (r.view === 'analysis') return r.section ? `/analysis/${r.section}` : '/analysis';
   const q = new URLSearchParams();
   if (r.inquiry && r.focus) q.set(r.focus.kind, r.focus.seat);

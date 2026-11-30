@@ -360,10 +360,14 @@
   display: block;
 }
 
-/* The reference row: the committed instinct, measured the same way, no entry. */
+/*
+ * The reference row: the committed instinct, measured the same way, no entry. It sits where its
+ * figures rank it, so it is set off by a dashed rule above and below.
+ */
 .lb-row[data-kind='reference'] > td,
 .lb-row[data-kind='reference'] > th {
   border-top: var(--hairline) dashed var(--control);
+  border-bottom: var(--hairline) dashed var(--control);
   color: var(--ink-2);
 }
 
@@ -502,6 +506,12 @@
   grid-column: 1 / -1;
   padding-top: var(--sp-4);
   border-top: var(--hairline) solid var(--rule);
+}
+
+/* The reference row's dashboard has no jobs: its network card leads, at a card's measure. */
+.le-side--wide {
+  grid-column: 1 / -1;
+  max-width: 44rem;
 }
 
 .le-sec__head {
@@ -826,6 +836,12 @@
   color: var(--ink-3) !important;
 }
 
+/* How many inputs a group it reads gives the network. */
+.le-netd__u {
+  margin-left: auto;
+  color: var(--ink-3);
+}
+
 .le-netd__layers {
   display: flex;
   align-items: center;
@@ -903,9 +919,10 @@
   font-size: var(--fs-micro);
 }
 
+/* The table at its own width (generated tracks have long names), the chart in what is left. */
 .le-tracks {
   display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: max-content minmax(280px, 1fr);
   gap: var(--sp-6);
   align-items: start;
 }

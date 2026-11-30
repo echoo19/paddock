@@ -1757,6 +1757,7 @@ export const showcaseLabEntryReferenceExample = {
       track_id: 'gen-1-3141592',
       car_id: 'lab-car',
       file: 'data/replay-lab-reference-score-01-gen-1-3141592.js',
+      ghost_run_id: 'lab-standard-score-01-gen-1-3141592',
       ghost_file: 'data/replay-lab-standard-score-01-gen-1-3141592.js',
       ghost_car_id: 'lab-car',
       network: {
@@ -1790,8 +1791,11 @@ export const showcaseLabExampleExample = {
   generated_at: '2026-11-30T14:00:00.000Z',
   sim_version: '0.14.0',
   ruleset: 'gt3-v1',
+  demonstration: false,
   budget_laps: 4000,
   practice_budget: 20,
+  solo_laps: 3,
+  race_laps: 5,
   scoring_set: {
     id: '5ca1ab1e0ddba11a',
     designs: [
@@ -1885,6 +1889,7 @@ export const showcaseLabExampleExample = {
         median_solo_gap_pct: 0.104,
         median_race_gap_pct: 0.322,
       },
+      gap_counts: { scoring: { solo: 2, race: 2 }, public: { solo: 2, race: 2 } },
       jobs: 0,
       budget_used: null,
       document: 'data/lab-reference.js',
@@ -1924,6 +1929,7 @@ export const showcaseLabExampleExample = {
         median_solo_gap_pct: -0.053,
         median_race_gap_pct: 1.534,
       },
+      gap_counts: { scoring: { solo: 2, race: 1 }, public: { solo: 2, race: 2 } },
       jobs: 2,
       budget_used: 128,
       document: 'data/lab-lab_00000000a1b2.js',
@@ -1938,6 +1944,7 @@ export const showcaseLabExampleExample = {
       network: null,
       scoring: null,
       public: null,
+      gap_counts: null,
       jobs: 1,
       budget_used: 0,
       document: 'data/lab-lab_00000000e5f6.js',

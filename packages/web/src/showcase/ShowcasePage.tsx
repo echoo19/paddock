@@ -207,7 +207,7 @@ function Loaded({
         tabIndex={-1}
       >
         {route.view === 'hero' ? (
-          <Hero index={index} source={source} hrefOf={nav.href} />
+          <Hero index={index} source={source} hrefOf={nav.href} at={route.at} />
         ) : route.view === 'analysis' ? (
           <AnalysisRegion index={index} nav={nav} />
         ) : row ? (

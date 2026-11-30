@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import {
   agentSteps,
   compareLabRows,
+  LAB_DEFAULTS,
   labConfigWords,
   labCost,
   labLayers,
@@ -67,6 +68,16 @@ const KEPT_DESIGN = 'score-01';
  * so four entries and the reference row fit one scoring track's races (with the ghost) in about 9 MB.
  */
 export const REPLAY_BUDGET_BYTES = 13 * 1024 * 1024;
+
+/** How many runs each median gap of a score is taken over: those with a gap (both finished). */
+export function gapCounts(score: LabScore): NonNullable<ShowcaseLabRow['gap_counts']> {
+  const n = (set: 'scoring' | 'public', kind: 'solo' | 'race') =>
+    score.runs.filter((r) => r.set === set && r.kind === kind && r.gap_pct !== null).length;
+  return {
+    scoring: { solo: n('scoring', 'solo'), race: n('scoring', 'race') },
+    public: { solo: n('public', 'solo'), race: n('public', 'race') },
+  };
+}
 
 function vsReference(a: LabSummary, ref: LabSummary | null): ShowcaseLabTrackRow['vs_reference'] {
   if (!ref) return null;
@@ -150,8 +161,20 @@ async function scoredRecord(p: Gt3, id: string): Promise<LabSession> {
   return p.labs.record(id);
 }
 
+export interface LabBundleOptions {
+  /**
+   * Say the bundle is a demonstration: its labs were played by the scripted mock lab agent (the web
+   * package's lab fixture). The lab record does not say so itself yet.
+   */
+  demonstration?: boolean;
+}
+
 /** Builds the lab bundle of these labs: the leaderboard with the reference row, documents and replays. */
-export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise<LabBundle> {
+export async function buildLabBundle(
+  p: Gt3,
+  labIds: readonly string[],
+  opts: LabBundleOptions = {},
+): Promise<LabBundle> {
   const ids = [...new Set(labIds)];
   if (ids.length === 0) throw new ToolFailure('invalid_arguments', 'Name at least one lab.');
   const records: LabSession[] = [];
@@ -239,6 +262,7 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
         track_id: t.track.id,
         car_id: LAB_CAR_ID,
         file: replayFile(runId),
+        ghost_run_id: ghostId,
         ghost_file: replayFile(ghostId),
         ghost_car_id: LAB_CAR_ID,
         network: run.network,
@@ -281,6 +305,7 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
         network: row.score.network,
         scoring: row.score.scoring,
         public: row.score.public,
+        gap_counts: gapCounts(row.score),
         jobs: row.rec.jobs.length,
         budget_used: budgetUsed(row.rec),
         document: docFile(row.rec.lab_id),
@@ -296,6 +321,7 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
         network: committedNetwork(),
         scoring: ref.scoring,
         public: ref.public,
+        gap_counts: gapCounts(ref),
         jobs: 0,
         // The committed instinct's own training, as a lab would have been charged for it.
         budget_used: refConfig ? labCost(refConfig) : null,
@@ -313,6 +339,7 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
       network: null,
       scoring: null,
       public: null,
+      gap_counts: null,
       jobs: r.jobs.length,
       budget_used: budgetUsed(r),
       document: docFile(r.lab_id),
@@ -370,8 +397,11 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
     generated_at: new Date().toISOString(),
     sim_version: p.simVersion,
     ruleset: p.ruleset.id,
+    demonstration: opts.demonstration === true,
     budget_laps: records[0]?.budget.laps ?? 0,
     practice_budget: records[0]?.practice_budget ?? 0,
+    solo_laps: LAB_DEFAULTS.solo_laps,
+    race_laps: LAB_DEFAULTS.race_laps,
     scoring_set: {
       id: set.id,
       designs: set.designs.map((d) => ({ design_id: d.design_id, design: d.design })),

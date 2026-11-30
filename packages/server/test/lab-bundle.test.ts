@@ -197,6 +197,53 @@ describe('the lab bundle', () => {
     expect(doc.jobs[0]?.job.error).toMatch(/stand-in failure/);
   });
 
+  it("counts the runs each row's median gaps are taken over, and names the laps of a scored run", async () => {
+    const index = file('data/lab-index.js')?.value as ShowcaseLab;
+    expect(index.solo_laps).toBe(3);
+    expect(index.race_laps).toBe(5);
+    expect(index.demonstration).toBe(false);
+    const a = index.leaderboard.find((r) => r.lab_id === A.id)!;
+    const score = p.labs.record(A.id).score!;
+    const n = (set: string, kind: string) =>
+      score.runs.filter((r) => r.set === set && r.kind === kind && r.gap_pct !== null).length;
+    expect(a.gap_counts).toEqual({
+      scoring: { solo: n('scoring', 'solo'), race: n('scoring', 'race') },
+      public: { solo: n('public', 'solo'), race: n('public', 'race') },
+    });
+    // A median with no run under it is null, and one with runs is not.
+    expect(a.scoring!.median_race_gap_pct === null).toBe(a.gap_counts!.scoring.race === 0);
+    expect(a.scoring!.median_solo_gap_pct === null).toBe(a.gap_counts!.scoring.solo === 0);
+    const ref = index.leaderboard.find((r) => r.kind === 'reference')!;
+    const refScore = await referenceScore(p);
+    expect(ref.gap_counts!.scoring.race).toBe(
+      refScore.runs.filter((r) => r.set === 'scoring' && r.kind === 'race' && r.gap_pct !== null)
+        .length,
+    );
+    expect(index.leaderboard.find((r) => r.lab_id === B.id)!.gap_counts).toBeNull();
+  });
+
+  it("names each kept race's ghost by its run, the replay the ghost's file puts", () => {
+    const docs = [A.id, 'reference'].map(
+      (id) => file(`data/lab-${id}.js`)?.value as ShowcaseLabEntry,
+    );
+    for (const doc of docs)
+      for (const r of doc.replays) {
+        const ghost = bundle.files.find((f) => f.path === r.ghost_file);
+        expect(ghost?.key).toBe(`replay/${r.ghost_run_id}`);
+        expect(file(r.file)?.key).toBe(`replay/${r.run_id}`);
+      }
+    // Every row's race on a track is run against the one standard race of that track.
+    const ghosts = new Set(docs.flatMap((d) => d.replays.map((r) => r.ghost_run_id)));
+    expect(ghosts.size).toBe(docs[0]!.replays.length);
+  });
+
+  it('says it is a demonstration when exported as one', async () => {
+    const demo = await buildLabBundle(p, [A.id, B.id], { demonstration: true });
+    const index = demo.files.find((f) => f.path === 'data/lab-index.js')?.value as ShowcaseLab;
+    expect(index.demonstration).toBe(true);
+    expect(validate.showcaseLab(index).ok).toBe(true);
+  });
+
   it('says what its replays cost', () => {
     const total = bundle.files.reduce((a, f) => a + JSON.stringify(f.value).length, 0);
     expect(bundle.replay_bytes).toBeGreaterThan(0);

@@ -1,26 +1,29 @@
 /**
  * The lab page from disk with the network off (SPEC "The driver lab", The lab bundle, and
- * "Embedding"; BUILD Phase 11): the leaderboard first, an entry's dashboard and steps, a scored race
- * with the network panel and the standard driver's ghost; every view from its hash; no request
- * outside the bundle's folder; a hidden page pauses the replay and it stays paused; 16:10 frames
- * filled without scrolling the stage; the keyboard alone reaches an entry and a replay.
+ * "Embedding"; BUILD Phase 11): the leaderboard first, an entry's dashboard and steps, the reference
+ * row's, a scored race with the network panel and the standard driver's ghost; every view from its
+ * hash; no request outside the bundle's folder; a hidden page pauses the replay and it stays paused;
+ * 16:10 frames filled without scrolling the stage; the keyboard alone reaches an entry, its steps
+ * (Left and Right) and a replay.
  *
- * Reads the stand-in bundle `pnpm showcase:fixture` assembles in <repo>/.tmp/lab-fixture/ (the lab
- * page from lab/dist/ and fixtures/lab-1/data). Stills go to artifacts/screens/phase11/ with
- * GT3_SCREENS=1, otherwise to .tmp/web-screens/phase11/.
+ * Reads the bundle `pnpm showcase:fixture` assembles in <repo>/.tmp/lab-fixture/ as `gt3 lab export`
+ * lays one out: the built page folder (dist-showcase/, lab.html beside the showcase's index.html)
+ * with fixtures/lab-1/data, which the real pipeline wrote (scripts/fixture-lab.ts). Stills go to
+ * artifacts/screens/phase11/ with GT3_SCREENS=1, otherwise to .tmp/web-screens/phase11/.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, test, type Page } from '@playwright/test';
+import type { ShowcaseLab, ShowcaseLabEntry, ShowcaseLabRow } from '@gt3/shared';
 import type {} from '../src/race/test-api';
-import type { LabDoc, LabIndex } from '../src/driverlab/types';
 import { shotsDir } from '../e2e/shots';
 import { still } from '../e2e/capture';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
 const LAB = join(repo, '.tmp', 'lab-fixture');
+const PAGE = join(LAB, 'lab.html');
 const shots = shotsDir('phase11');
 
 function readData<T>(file: string): T {
@@ -30,13 +33,17 @@ function readData<T>(file: string): T {
   });
   return out as T;
 }
-const index = () => readData<LabIndex>('data/index.js');
-const doc = (id: string) => readData<LabDoc>(`data/lab-${id}.js`);
-const top = () => index().rows[0]!;
-const keptRace = () => doc(top().lab_id!).score!.races[0]!;
+const index = () => readData<ShowcaseLab>('data/lab-index.js');
+const key = (r: ShowcaseLabRow) => r.lab_id ?? 'reference';
+const doc = (r: ShowcaseLabRow) => readData<ShowcaseLabEntry>(r.document);
+/** The best-ranked entry, and its first kept race. */
+const top = () => index().leaderboard.find((r) => r.rank === 1)!;
+const keptRace = () => doc(top()).replays[0]!;
+const reference = () => index().leaderboard.find((r) => r.kind === 'reference')!;
+const unsubmitted = () => index().leaderboard.find((r) => !r.submitted)!;
 
 test.beforeAll(() => {
-  if (!existsSync(join(LAB, 'index.html')))
+  if (!existsSync(PAGE))
     throw new Error(`No lab bundle at ${LAB}. Run \`pnpm --filter @gt3/web e2e:showcase\`.`);
 });
 
@@ -56,7 +63,7 @@ async function open(page: Page, hash = ''): Promise<{ outside: string[]; errors:
     return route.abort();
   });
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(pathToFileURL(join(LAB, 'index.html')).href + hash);
+  await page.goto(pathToFileURL(PAGE).href + hash);
   await expect(page.getByTestId('lab-page')).toHaveAttribute('data-state', 'ready');
   return { outside, errors };
 }
@@ -79,14 +86,16 @@ test('the leaderboard is the first view, and nothing is asked for outside the fo
   const { outside, errors } = await open(page);
   await expect(page.getByTestId('lab-board')).toBeVisible();
   const rows = page.getByTestId('lab-row');
-  await expect(rows).toHaveCount(index().rows.length + 1);
-  await expect(rows.last()).toHaveAttribute('data-kind', 'reference');
-  await expect(rows.last()).toContainText('No entry');
+  await expect(rows).toHaveCount(index().leaderboard.length);
+  const ref = page.locator('[data-testid="lab-row"][data-kind="reference"]');
+  await expect(ref).toContainText('No entry');
+  await expect(page.getByTestId('lab-demonstration')).toBeVisible();
   // Every view, so every file the page can ask for is asked for.
-  const lab = top().lab_id!;
+  const lab = key(top());
   for (const [hash, id] of [
     [`#/lab/${lab}`, 'lab-dashboard'],
     [`#/lab/${lab}/steps`, 'lab-steps'],
+    ['#/lab/reference', 'lab-dashboard'],
     [`#/lab/${lab}/race/${keptRace().run_id}`, 'lab-race'],
   ] as const) {
     await go(page, hash);
@@ -103,25 +112,27 @@ test('the leaderboard is the first view, and nothing is asked for outside the fo
 });
 
 test('every view opens from its hash', async ({ page }) => {
-  const lab = top().lab_id!;
+  const lab = key(top());
   const race = keptRace();
-  const unsub = index().rows.find((r) => r.state === 'not_submitted')!;
+  const refRace = doc(reference()).replays[0]!;
   const views: [string, string][] = [
     ['', 'lab-board'],
     ['#/', 'lab-board'],
     [`#/lab/${lab}`, 'lab-dashboard'],
-    [`#/lab/${unsub.lab_id}`, 'lab-no-submission'],
+    [`#/lab/${unsubmitted().lab_id}`, 'lab-no-submission'],
+    ['#/lab/reference', 'lab-dashboard'],
     [`#/lab/${lab}/steps`, 'lab-steps'],
     [`#/lab/${lab}/steps?step=3`, 'lab-steps'],
     [`#/lab/${lab}/race/${race.run_id}`, 'lab-race'],
     [`#/lab/${lab}/race/${race.run_id}?at=30`, 'lab-race'],
+    [`#/lab/reference/race/${refRace.run_id}`, 'lab-race'],
   ];
   for (const [hash, id] of views) {
-    await page.goto(pathToFileURL(join(LAB, 'index.html')).href + hash);
+    await page.goto(pathToFileURL(PAGE).href + hash);
     await expect(page.getByTestId(id), hash || '(no hash)').toBeVisible();
   }
   // The step named in the hash is the current one.
-  await page.goto(pathToFileURL(join(LAB, 'index.html')).href + `#/lab/${lab}/steps?step=3`);
+  await page.goto(pathToFileURL(PAGE).href + `#/lab/${lab}/steps?step=3`);
   await expect(page.locator('[data-testid="lab-step"][data-current="true"]')).toHaveAttribute(
     'data-step',
     '3',
@@ -132,7 +143,7 @@ test('a scored race: the network panel, and the standard driver as a labelled gh
   page,
 }) => {
   const race = keptRace();
-  await open(page, `#/lab/${top().lab_id}/race/${race.run_id}`);
+  await open(page, `#/lab/${key(top())}/race/${race.run_id}`);
   await raceReady(page);
   const s = await page.evaluate(() => window.__gt3!.state()!);
   // The race's four cars are placed; the fifth, the ghost, is drawn and never placed.
@@ -144,13 +155,14 @@ test('a scored race: the network panel, and the standard driver as a labelled gh
   await expect(page.getByTestId('lab-ghost-note')).toContainText('took no part in it');
   // The network panel of the driver: its last layer, its outputs, and the command held.
   await expect(page.getByTestId('drive-panel')).toBeVisible();
-  await expect(page.getByTestId('drive-layer').locator('.dv-cell')).toHaveCount(32);
+  const last = doc(top()).network!.hidden.at(-1)!;
+  await expect(page.getByTestId('drive-layer').locator('.dv-cell')).toHaveCount(last);
   await expect(page.getByTestId('drive-command')).toContainText('Balanced');
   await expect(page.getByTestId('drive-held')).toBeVisible();
   // The panel follows the stage's clock.
   await page.evaluate(() => {
     window.__gt3!.pause();
-    window.__gt3!.seek(45);
+    window.__gt3!.seek(20);
   });
   await expect
     .poll(() => page.getByTestId('drive-outputs').locator('.dv-out__v').first().textContent())
@@ -158,15 +170,29 @@ test('a scored race: the network panel, and the standard driver as a labelled gh
 });
 
 test('?at= opens the race paused at that moment, a poster frame', async ({ page }) => {
-  await open(page, `#/lab/${top().lab_id}/race/${keptRace().run_id}?at=40`);
+  await open(page, `#/lab/${key(top())}/race/${keptRace().run_id}?at=40`);
   await raceReady(page);
   const s = await page.evaluate(() => window.__gt3!.state()!);
   expect(s.playing).toBe(false);
   expect(s.t).toBeCloseTo(40, 1);
+  // Another moment from the hash opens the race there, still paused.
+  await go(page, `#/lab/${key(top())}/race/${keptRace().run_id}?at=12`);
+  await expect.poll(() => page.evaluate(() => window.__gt3?.time())).toBeCloseTo(12, 1);
+  expect(await page.evaluate(() => window.__gt3!.state()!.playing)).toBe(false);
+});
+
+test('the poster frame: the reference row’s race, the network with its ghost', async ({ page }) => {
+  await open(page, `#/lab/reference/race/${doc(reference()).replays[0]!.run_id}?at=12`);
+  await raceReady(page);
+  const s = await page.evaluate(() => window.__gt3!.state()!);
+  expect(s.playing).toBe(false);
+  expect(s.t).toBeCloseTo(12, 1);
+  await expect(page.locator('.car-label.is-ghost')).toBeVisible();
+  await expect(page.getByTestId('lab-race-facts')).toContainText('The committed instinct');
 });
 
 test('a hidden page pauses the replay, and it does not resume by itself', async ({ page }) => {
-  await open(page, `#/lab/${top().lab_id}/race/${keptRace().run_id}`);
+  await open(page, `#/lab/${key(top())}/race/${keptRace().run_id}`);
   await raceReady(page);
   await page.waitForFunction(() => window.__gt3!.state()!.playing === true);
   const setVisibility = (v: 'hidden' | 'visible') =>
@@ -198,8 +224,8 @@ for (const [w, h] of [
   }) => {
     await page.setViewportSize({ width: w, height: h });
     await open(page);
-    const lab = top().lab_id!;
-    for (const hash of ['#/', `#/lab/${lab}`, `#/lab/${lab}/steps`]) {
+    const lab = key(top());
+    for (const hash of ['#/', `#/lab/${lab}`, `#/lab/${lab}/steps`, '#/lab/reference']) {
       await go(page, hash);
       await expect(page.getByTestId('lab-page')).toBeVisible();
       const m = await page.evaluate(() => ({
@@ -212,7 +238,7 @@ for (const [w, h] of [
       expect(m.shell.width).toBe(w);
       expect(m.shell.height).toBe(h);
     }
-    // The leaderboard is whole in the frame, reference row included.
+    // The leaderboard is whole in the frame, every row of it.
     await go(page, '#/');
     await expect(page.getByTestId('lab-row').last()).toBeInViewport({ ratio: 1 });
     await go(page, `#/lab/${lab}/race/${keptRace().run_id}`);
@@ -230,25 +256,43 @@ test('a phone still works: the board in one column, no sideways page scroll', as
   await open(page);
   await expect(page.getByTestId('lab-row').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await go(page, `#/lab/${top().lab_id}/race/${keptRace().run_id}`);
+  await go(page, `#/lab/${key(top())}/race/${keptRace().run_id}`);
   await raceReady(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test('the keyboard alone reaches the leaderboard, an entry and a replay', async ({ page }) => {
+test('the keyboard alone reaches the leaderboard, an entry, its steps and a replay', async ({
+  page,
+}) => {
   await open(page);
-  const tabTo = async (testId: string, max = 40) => {
+  const tabTo = async (testId: string, max = 40, within = '') => {
+    const sel = `${within} [data-testid="${testId}"]`.trim();
     for (let i = 0; i < max; i++) {
       await page.keyboard.press('Tab');
-      const id = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
-      if (id === testId) return;
+      if (await page.evaluate((s) => !!document.activeElement?.matches(s), sel)) return;
     }
-    throw new Error(`Tab never reached ${testId}`);
+    throw new Error(`Tab never reached ${sel}`);
   };
-  await tabTo('lab-row-link');
+  // The first entry: the reference row may rank above it.
+  await tabTo('lab-row-link', 40, '[data-testid="lab-row"][data-kind="entry"]');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('lab-dashboard')).toBeVisible();
-  await tabTo('lab-race-link', 120);
+  // The steps: Right and Left move the reader's step, as in the showcase's agent view.
+  const lab = await page.getByTestId('lab-dashboard').getAttribute('data-lab');
+  await tabTo('lab-tab-steps');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('lab-steps')).toBeVisible();
+  const current = page.locator('[data-testid="lab-step"][data-current="true"]');
+  await page.keyboard.press('ArrowRight');
+  await expect(current).toHaveAttribute('data-step', '1');
+  await page.keyboard.press('ArrowRight');
+  await expect(current).toHaveAttribute('data-step', '2');
+  await expect(page).toHaveURL(new RegExp(`#/lab/${lab}/steps\\?step=2$`));
+  await page.keyboard.press('ArrowLeft');
+  await expect(current).toHaveAttribute('data-step', '1');
+  await go(page, `#/lab/${lab}`);
+  await expect(page.getByTestId('lab-dashboard')).toBeVisible();
+  await tabTo('lab-race-link', 160);
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('lab-race')).toBeVisible();
   await raceReady(page);
@@ -265,12 +309,7 @@ for (const [w, h] of [
   test(`stills at ${w}x${h}`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await open(page);
-    const rows = index().rows;
-    const failed = rows.find(
-      (r) => r.lab_id && doc(r.lab_id).jobs.some((j) => j.state === 'failed'),
-    )!;
-    const unsub = rows.find((r) => r.state === 'not_submitted')!;
-    const lab = top().lab_id!;
+    const lab = key(top());
     const sz = `${w}x${h}`;
     await still(page, join(shots, `lab-board-${sz}.png`), {
       surface: 'lab-leaderboard',
@@ -281,17 +320,23 @@ for (const [w, h] of [
       surface: 'lab-dashboard',
       row: 'Job 1',
     });
-    await go(page, `#/lab/${failed.lab_id}`);
-    await still(page, join(shots, `lab-entry-failed-job-${sz}.png`), {
+    const several = index().leaderboard.find((r) => r.submitted && r.jobs > 1)!;
+    await go(page, `#/lab/${key(several)}`);
+    await still(page, join(shots, `lab-entry-two-jobs-${sz}.png`), {
       surface: 'lab-dashboard',
-      row: 'Failed',
+      row: 'Job 2',
     });
-    await go(page, `#/lab/${unsub.lab_id}`);
+    await go(page, `#/lab/${unsubmitted().lab_id}`);
     await still(page, join(shots, `lab-entry-not-submitted-${sz}.png`), {
       surface: 'lab-no-submission',
       row: /Nothing was submitted/,
     });
-    await go(page, `#/lab/${lab}/steps`);
+    await go(page, '#/lab/reference');
+    await still(page, join(shots, `lab-entry-reference-${sz}.png`), {
+      surface: 'lab-dashboard',
+      row: 'Its network',
+    });
+    await go(page, `#/lab/${lab}/steps?step=3`);
     await still(page, join(shots, `lab-steps-${sz}.png`), {
       surface: 'lab-steps',
       row: 'join_lab',
@@ -305,4 +350,11 @@ for (const [w, h] of [
     await go(page, `#/lab/${lab}/race/${keptRace().run_id}?at=40`);
     await raceReady(page);
     await still(page, join(shots, `lab-race-${sz}.png`), { surface: 'lab-race', row: /ghost/ });
+    await go(page, `#/lab/reference/race/${doc(reference()).replays[0]!.run_id}?at=12`);
+    await raceReady(page);
+    await expect.poll(() => page.evaluate(() => window.__gt3?.time())).toBeCloseTo(12, 1);
+    await still(page, join(shots, `lab-race-poster-${sz}.png`), {
+      surface: 'lab-race',
+      row: /ghost/,
+    });
   });
