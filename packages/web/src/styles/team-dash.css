@@ -752,6 +752,18 @@
   align-items: start;
 }
 
+/* The sample's size at the analysis bar's end: `n 5`, its sentence in the tooltip. */
+.ad-sample {
+  gap: var(--sp-1);
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+}
+
+.ad-sample__n {
+  font-style: italic;
+  color: var(--ink-3);
+}
+
 /* The inquiry, opened over the dashboard: the findings scroll inside the sheet. */
 .ti-sheet {
   min-height: 0;

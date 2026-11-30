@@ -9,7 +9,7 @@
  * A figure that depends on the truth is drawn over the revealed teams only, and one of the report
  * waits for every team it counts: nothing here gives an unrevealed team's condition away.
  */
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { Bars } from '../../dash/Bars';
 import { DashCell, DashGrid } from '../../dash/DashShell';
 import { Donut, type Slice } from '../../dash/Donut';
@@ -110,7 +110,7 @@ export function AnalysisDash({
 
   return (
     <div className="ad" data-testid="analysis">
-      <KpiRow testid="headlines">
+      <KpiRow testid="headlines" label="Headline figures" describedBy={SAMPLE_ID}>
         {index.headlines.map((h) => (
           <HeadlineTile key={h.id} h={h} index={index} seen={seen} />
         ))}
@@ -215,6 +215,36 @@ export function AnalysisDash({
   );
 }
 
+/** The id of the sample's size, which describes the headline row. */
+export const SAMPLE_ID = 'analysis-sample';
+
+/**
+ * How small the sample is (SPEC "What gets reported": "these are small samples, and the showcase
+ * says so"): `n 5` at the analysis bar's end, the sentence in its tooltip and its name, and the
+ * headline row described by it. The count of teams and models in the bundle is public.
+ */
+export function SampleMark({ index }: { index: Pick<ShowcaseIndex, 'teams'> }) {
+  const n = index.teams.length;
+  const models = new Set(index.teams.map((t) => t.model)).size;
+  const said = `Small sample: ${n} ${n === 1 ? 'team' : 'teams'} over ${models} ${models === 1 ? 'model' : 'models'}, one session each`;
+  return (
+    <span
+      id={SAMPLE_ID}
+      className="td-ctl ad-sample"
+      role="note"
+      tabIndex={0}
+      aria-label={said}
+      data-testid="sample-size"
+      {...tip(said, { delay: 'quick' })}
+    >
+      <span className="ad-sample__n" aria-hidden="true">
+        n
+      </span>
+      <span aria-hidden="true">{n}</span>
+    </span>
+  );
+}
+
 /** One headline as a tile: sealed until every team it counts is revealed. */
 function HeadlineTile({
   h,
@@ -273,14 +303,41 @@ function HeadlineTile({
   const f = figure(main);
   const other = arms.length > 1 ? arms[1]! : null;
   const g = other ? figure(other) : null;
-  const sub = [
-    ...(f?.count ? [f.count] : []),
+  // Each figure with its count (SPEC "Showcase" item 1): the first arm's count, then the second
+  // arm's figure and its own count, a line each; the text reads "a; b; c".
+  const lines = [
+    ...(f?.count ? [{ key: 'n', text: f.count as ReactNode }] : []),
     ...(other
       ? [
-          `${ARM_LABEL[other as 'with' | 'without']}: ${g ? `${g.value}${g.unit === '%' ? '%' : ` ${g.unit}`}` : 'not measured'}`,
+          {
+            key: 'arm',
+            text: (
+              <>
+                {ARM_LABEL[other as 'with' | 'without']}:{' '}
+                <span className="dk-sub__fig" data-testid="headline-arm-figure">
+                  {g ? `${g.value}${g.unit === '%' ? '%' : ` ${g.unit}`}` : 'not measured'}
+                </span>
+              </>
+            ),
+          },
+          ...(g?.count ? [{ key: 'arm-n', text: g.count as ReactNode }] : []),
         ]
       : []),
-  ].join('; ');
+  ];
+  const sub = lines.length ? (
+    <>
+      {lines.map((l, i) => (
+        <span
+          key={l.key}
+          className={`dk-sub__line${l.key === 'arm' ? ' dk-sub__arm' : ''}`}
+          data-testid={l.key === 'arm-n' ? 'headline-arm-count' : undefined}
+        >
+          {i > 0 ? <span className="dk-sub__sep">; </span> : null}
+          {l.text}
+        </span>
+      ))}
+    </>
+  ) : null;
   return (
     <Kpi
       label={label}

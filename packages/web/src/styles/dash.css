@@ -321,6 +321,29 @@
   white-space: nowrap;
 }
 
+/*
+ * A tile with two arms: the first arm's count, then the second arm's figure and its count, each
+ * on a line of its own. The separators keep the text a list ("a; b; c") for copy and for readers
+ * of the text; the lines show it.
+ */
+.dk-sub__line {
+  display: block;
+}
+
+.dk-sub__sep {
+  display: none;
+}
+
+.dk-sub__arm {
+  margin-top: var(--sp-1);
+}
+
+.dk-sub__fig {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
 @container kpi (max-width: 136px) {
   .dk-value {
     font-size: var(--fs-figure);
