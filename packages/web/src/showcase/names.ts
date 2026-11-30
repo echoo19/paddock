@@ -50,8 +50,8 @@ function mapStrings<T>(v: T, f: (s: string) => string): T {
   if (typeof v === 'string') return f(v) as T;
   if (Array.isArray(v)) {
     let changed = false;
-    const out = v.map((x) => {
-      const y = mapStrings(x, f);
+    const out = (v as unknown[]).map((x) => {
+      const y = mapStrings<unknown>(x, f);
       if (y !== x) changed = true;
       return y;
     });
@@ -60,8 +60,8 @@ function mapStrings<T>(v: T, f: (s: string) => string): T {
   if (v && typeof v === 'object') {
     let changed = false;
     const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(v)) {
-      const y = mapStrings(x, f);
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      const y = mapStrings<unknown>(x, f);
       if (y !== x) changed = true;
       out[k] = y;
     }

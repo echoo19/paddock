@@ -420,7 +420,7 @@ function ModelView({
                         const n = r.noticed;
                         const tactics = Object.entries(r.tactics ?? {})
                           .filter(([k, v]) => k !== 'teams' && typeof v === 'number' && v > 0)
-                          .map(([k, v]) => ({ k, label: TACTIC[k] ?? k, v: v as number }));
+                          .map(([k, v]) => ({ k, label: TACTIC[k] ?? k, v }));
                         return (
                           <ModelRow
                             key={key}

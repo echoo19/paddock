@@ -173,7 +173,7 @@ afterEach(cleanup);
 const revealAll: { current: ((on: boolean) => void) | null } = { current: null };
 function RevealHandle() {
   const r = useReveal();
-  revealAll.current = r.setAll;
+  revealAll.current = (on) => r.setAll(on);
   return null;
 }
 
