@@ -1010,7 +1010,7 @@
   top: 1px;
   height: 4px;
   background-color: var(--series-1);
-  border-radius: 1px;
+  border-radius: var(--r-1);
 }
 
 .at-bar__fill--danger {
@@ -1069,7 +1069,7 @@
 
 .at-stack__part {
   height: 100%;
-  border-radius: 1px;
+  border-radius: var(--r-1);
 }
 
 .at-stack__part--supported {
@@ -1103,10 +1103,21 @@
 }
 
 .at-heat__sq {
+  position: relative;
   width: 12px;
   height: 12px;
-  background-color: color-mix(in oklch, var(--ink) calc(var(--v) * 100%), var(--rule));
-  border-radius: 2px;
+  background-color: var(--rule);
+  border-radius: var(--r-1);
+}
+
+/* The suspicion, as the share of ink over the hairline's grey. */
+.at-heat__sq::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--ink);
+  border-radius: var(--r-1);
+  opacity: var(--share);
 }
 
 .at-heat__sq--brief {

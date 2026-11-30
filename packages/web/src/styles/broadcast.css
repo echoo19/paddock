@@ -1156,6 +1156,8 @@
   top: 0;
   z-index: var(--z-stage-labels);
   border: 2px solid var(--car, var(--ink));
+  /* A livery too dark for the asphalt: its lifted tint just outside the ring. */
+  outline: 1px solid var(--car-rim, transparent);
   border-radius: var(--r-round);
   pointer-events: none;
   visibility: hidden;

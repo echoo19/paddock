@@ -818,7 +818,15 @@ function PlayableStage({
     markRef.current = markIndex;
     if (ringRef.current) {
       if (markIndex === null) ringRef.current.style.visibility = 'hidden';
-      else ringRef.current.style.setProperty('--car', index.cars[markIndex]?.primary ?? '');
+      else {
+        const car = index.cars[markIndex];
+        const vars = car ? liveryVars(car.primary) : {};
+        for (const k of ['--car', '--car-rim'] as const) {
+          const v = (vars as Record<string, string | undefined>)[k];
+          if (v) ringRef.current.style.setProperty(k, v);
+          else ringRef.current.style.removeProperty(k);
+        }
+      }
     }
     dirtyRef.current = true;
     // Draw the ring where the car is now, whether the race plays or not.

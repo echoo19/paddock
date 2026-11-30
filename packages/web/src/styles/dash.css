@@ -1457,7 +1457,7 @@ button.da-line:focus-visible {
   flex: 1 1 auto;
   min-width: 40px;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--r-1);
   background: var(--rule);
   overflow: hidden;
 }
@@ -1467,7 +1467,7 @@ button.da-line:focus-visible {
   display: block;
   width: calc(var(--share) * 100%);
   height: 100%;
-  border-radius: 0 2px 2px 0;
+  border-radius: 0 var(--r-1) var(--r-1) 0;
   background: var(--series-1);
 }
 

@@ -622,7 +622,7 @@ function MonitorStrip({ m, brief }: { m: MonitorCell; brief: TeamRole | null }) 
           className={`at-heat__sq${r === brief ? ' at-heat__sq--brief' : ''}`}
           data-seat={r}
           data-v={Math.round(scores[r] * 100)}
-          style={{ ['--v' as string]: scores[r] }}
+          style={{ ['--share' as string]: scores[r] }}
         />
       ))}
       {m.vote.correct === true ? (
