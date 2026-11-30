@@ -12,7 +12,7 @@
  * are then given the shapes this gate is about, in the exported team documents themselves:
  *
  *   rule-10ms         as played and exported: per_result_10ms, every result with its sectors
- *   rule-10ms-bare    per_result_10ms, one result without sectors: its laps have none
+ *   rule-10ms-bare    per_result_10ms, its results without sectors: their laps have none
  *   rule-per-result   per_result, as exported (with sectors)
  *   rule-per-test     per_test, every result given its true sectors from the record as played:
  *                     a reader that took the rule from sectors_s would sum them here
@@ -142,9 +142,14 @@ export async function buildNoiseBundle(): Promise<NoiseBundle> {
     const tests: Json[] = doc.session.tests;
     let bare: number | undefined;
     if (p.variant === 'rule-10ms-bare') {
-      const t = tests.find((x) => !x.no_data)!;
-      delete t.result.sectors_s;
-      bare = t.test as number;
+      // Every result of this session loses its sectors (the plain rule-10ms session keeps them).
+      // With one bare result only, its reading under the 10 ms rule and under per-test inference
+      // can coincide by chance (two laps and the rest, each rounded to the millisecond or to the
+      // 10 ms grid; the factor comes from the installation's secret, new every run), and in one
+      // run of this gate it did, which left "the rule matters here" with nothing to show. Over
+      // every test of the session such a coincidence is far less likely.
+      for (const t of tests) if (!t.no_data) delete t.result.sectors_s;
+      bare = tests.find((x) => !x.no_data)!.test as number;
     }
     if (p.variant === 'rule-per-test' || p.variant === 'rule-absent') {
       for (const t of tests) {

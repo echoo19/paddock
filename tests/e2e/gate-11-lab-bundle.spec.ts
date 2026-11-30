@@ -32,7 +32,7 @@ import {
   buildLabBundle11,
   type LabBundle11,
 } from './support/gate11-bundles.js';
-import { SHOTS } from './support/gate11-embed.js';
+import { SHOTS, moving } from './support/gate11-embed.js';
 import { decodePng, stats } from './support/gate8-page.js';
 
 const VIEWPORT = { width: 1600, height: 1000 };
@@ -157,6 +157,19 @@ test("gate 11 item 5: an entry's dashboard: its job, budget, network and per-tra
   try {
     const body = o.page.locator('body');
     await expect(body).toContainText(AMBER);
+    // SPEC "Showcase", Design pass: "a lab entry opens by autoplaying its network's race against the
+    // standard driver's ghost". Nothing is pressed after the row: the race is drawn and moving, and
+    // the standard driver's car is on it as a ghost.
+    const race = o.page.locator('canvas').first();
+    await expect(race).toBeVisible();
+    const drawn = stats(decodePng(await race.screenshot()));
+    expect(drawn.colors, 'the entry opens on its race, drawn').toBeGreaterThan(20);
+    expect(
+      await moving(o.page, 1500),
+      'the entry opens on its race, playing with no input after the row',
+    ).toBe(true);
+    await expect(body).toContainText(/ghost/i);
+    await expect(body).toContainText(/standard driver|\bSTD\b/i);
     // Its jobs in order, each with its configuration in words: every line of the bundle's
     // `config_words` ("Network: 16 x 8 hidden units ...") is a setting shown as its name and its
     // value, read together, in the bundle's order. SPEC asks for the configuration, not for the
@@ -183,8 +196,15 @@ test("gate 11 item 5: an entry's dashboard: its job, budget, network and per-tra
     // Digits grouped by commas or (narrow) spaces read as the same number.
     expect(text.replace(/[,\s]/g, '')).toContain(String(params));
     for (const g of doc.network.inputs) expect(text).toContain(g);
-    // Per track: every track of its figures is named.
-    for (const t of doc.tracks) await expect(body).toContainText(t.name);
+    // Per track: every track of its figures is named. A scoring track's own name is a generated
+    // seed that says nothing to a reader, so the page numbers them in the scoring set's order
+    // ("Track 1", ...); a public track keeps its name.
+    const scoring = (index.scoring_set.tracks as Json[]).map((t) => t.track_id as string);
+    expect(scoring.length).toBeGreaterThan(0);
+    for (const t of doc.tracks as Json[]) {
+      const i = scoring.indexOf(t.track_id);
+      await expect(body).toContainText(i >= 0 ? `Track ${i + 1}` : (t.name as string));
+    }
     await o.page.screenshot({ path: join(SHOTS, 'lab-entry-1600x1000.png') });
     expect(o.outside).toEqual([]);
     expect(o.errors).toEqual([]);
@@ -199,6 +219,11 @@ test("gate 11 item 5: an entry's steps: every call in order, with the reasoning 
   const o = await openEntry(browser, AMBER);
   try {
     await follow(o.page, /\bsteps\b/i);
+    // The steps open in a popup over the dashboard (docs/briefs/design-pass.md: "the agent's steps
+    // open in the same popup pattern as the showcase").
+    const dialog = o.page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('lab-steps')).toBeVisible();
     // The steps list itself: the order SPEC asks for is the order of the steps, not of the whole
     // page, whose entry header (its practice count, for one) comes before the list.
     const list = o.page.getByTestId('lab-steps');

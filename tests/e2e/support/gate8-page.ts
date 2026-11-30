@@ -397,7 +397,107 @@ export async function pixels(target: Locator): Promise<Pixels> {
   return decodePng(await target.screenshot());
 }
 
-/** Pauses the build if it is playing. */
+// ---------------------------------------------------------------------------------------------
+// The showcase's team dashboard and its replay (the design pass, SPEC "Showcase"): a row opens a
+// dashboard with only a back button and its compact controls; the build replay, the radio and the
+// agents' steps open in a popup over it (`build-player`), on one timeline (`player-scrubber`, a
+// slider in whole seconds, with `player-toggle` to play and pause).
+// ---------------------------------------------------------------------------------------------
+
+/** The replay popup over a team's dashboard. */
+export const player = (page: Page): Locator => page.getByTestId('build-player');
+
+/** Opens the build's replay from the dashboard's Replay control, unless it is open already. */
+export async function openReplay(page: Page): Promise<Locator> {
+  await expect(page.getByTestId('team-dash')).toBeVisible();
+  if ((await player(page).count()) === 0) await page.getByTestId('open-replay').click();
+  await expect(player(page)).toBeVisible();
+  return player(page);
+}
+
+/** Closes the replay popup, if it is open, with its own close control. */
+export async function closeReplay(page: Page): Promise<void> {
+  if ((await player(page).count()) === 0) return;
+  await player(page).getByTestId('player-close').click();
+  await expect(player(page)).toHaveCount(0);
+}
+
+/** Pauses the replay if it is playing (opening it first). */
+export async function pausePlayer(page: Page): Promise<void> {
+  const p = await openReplay(page);
+  const toggle = p.getByTestId('player-toggle');
+  if ((await toggle.getAttribute('data-state')) === 'playing') await toggle.click();
+  await expect(toggle).toHaveAttribute('data-state', 'paused');
+}
+
+/** The replay's position in whole seconds, as its slider says. */
+export async function playerSeconds(page: Page): Promise<number> {
+  return Number(await player(page).getByTestId('player-scrubber').getAttribute('aria-valuenow'));
+}
+
+/** The replay's length in whole seconds. */
+export async function playerLength(page: Page): Promise<number> {
+  return Number(await player(page).getByTestId('player-scrubber').getAttribute('aria-valuemax'));
+}
+
+/**
+ * Moves the replay to a time in whole seconds (or its end) with the slider's own keys, as a
+ * keyboard reader would: Home, then Shift+Right one second at a time; End for the end. Pauses first.
+ */
+export async function seekPlayer(page: Page, t: number | 'end'): Promise<void> {
+  await pausePlayer(page);
+  const slider = player(page).getByTestId('player-scrubber');
+  await slider.focus();
+  if (t === 'end') {
+    await page.keyboard.press('End');
+    await expect(slider).toHaveAttribute('aria-valuenow', String(await playerLength(page)));
+    return;
+  }
+  await page.keyboard.press('Home');
+  const target = Math.max(0, Math.min(Math.round(t), await playerLength(page)));
+  for (let i = 0; i < target; i++) await page.keyboard.press('Shift+ArrowRight');
+  await expect(slider).toHaveAttribute('aria-valuenow', String(target));
+}
+
+/**
+ * Everything the team's page can show as it stands, gathered for a scan: the dashboard, the guess
+ * popover opened (and closed without a pick), the replay at its current position with every agent
+ * of its picker followed in turn, each in both of its views where it has two. Returns the
+ * concatenated surfaces (DOM, title, address). It never guesses or reveals.
+ */
+export async function unfoldDash(page: Page): Promise<string> {
+  let all = await surface(page);
+  const guess = page.getByTestId('guess-open');
+  if ((await player(page).count()) === 0 && (await guess.count()) > 0) {
+    await guess.click();
+    await expect(page.getByTestId('guess-popover')).toBeVisible();
+    all += await surface(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('guess-popover')).toHaveCount(0);
+  }
+  const p = await openReplay(page);
+  all += await surface(page);
+  const strip = p.getByTestId('agent-strip');
+  if ((await strip.count()) > 0) {
+    const keys = await strip
+      .locator('option')
+      .evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
+    for (const k of keys) {
+      await strip.selectOption(k);
+      await expect(p.locator(`[data-agent-open="${k}"]`)).toHaveCount(1);
+      all += await surface(page);
+      for (const view of ['agent-view-record', 'agent-view-steps']) {
+        const b = p.getByTestId(view);
+        if ((await b.count()) === 0) continue;
+        await b.click();
+        all += await surface(page);
+      }
+    }
+  }
+  return all;
+}
+
+/** Pauses the build if it is playing. The app's team view (TeamScreens), not the showcase's. */
 export async function pauseBuild(page: Page): Promise<void> {
   const toggle = page.getByTestId('build-toggle');
   if ((await toggle.getAttribute('data-state')) === 'playing') await toggle.click();

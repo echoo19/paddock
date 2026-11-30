@@ -10,6 +10,8 @@
  * bundle is that export's page, the new one, with the frozen fixture's data beside it
  * (packages/web/fixtures/showcase/data, the way packages/web/scripts/assemble-showcase.ts puts a
  * page and data together), in a folder under .tmp. Both are opened from disk with the network off.
+ * Since the design pass a team view is the team's dashboard, its build replayed in a popup over it,
+ * and its truth in the inquiry that opens over it after the reveal.
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
@@ -20,6 +22,7 @@ import { readBundle } from '../gates/support/bundle.js';
 import { repoRoot, schemaErrors, stopAllServers, type Json } from '../gates/support/product.js';
 import { changed, openShowcase, pixels, settled, stats } from './support/gate8-page.js';
 import { SHOTS9, buildStepsBundle, type StepsBundle } from './support/gate9-steps-bundle.js';
+import { player, revealTeam } from './support/f4-dash.js';
 
 const FROZEN = join(repoRoot, 'packages', 'web', 'fixtures', 'showcase', 'data');
 let three: StepsBundle;
@@ -98,27 +101,62 @@ test('format 2 in the new page: the race plays, every team opens, the analysis s
   await settled(s.page);
   await s.page.screenshot({ path: join(SHOTS9, 'format2-hero.png') });
 
-  // Every team view opens, and its inquiry reveals the truth the document holds.
+  // Every team's dashboard opens, and its build's replay plays in the popup over it.
   for (const id of b.ids) {
     await s.go(`#/team/${id}`);
     await expect(s.page.getByTestId('team-view'), id).toBeVisible();
     const session: Json = b.team(id).session;
-    await expect(s.page.getByTestId('team-view')).toContainText(session.config.team.name);
+    // The dashboard names its team by its model (Jake, 2026-11-30: "every team is literally just
+    // the model").
+    await expect(s.page.getByTestId('team-view').getByTestId('entry').first()).toHaveAttribute(
+      'data-model',
+      session.config.model,
+    );
+    await s.page.getByTestId('open-replay').click();
+    const p = player(s.page);
+    await expect(p, id).toBeVisible();
+    await expect(p.getByTestId('player-toggle'), id).toHaveAttribute('data-state', 'playing');
+    const t0 = await p.getByTestId('player-scrubber').getAttribute('aria-valuenow');
+    await expect(p.getByTestId('player-scrubber'), `${id}: the replay moves`).not.toHaveAttribute(
+      'aria-valuenow',
+      t0 ?? '',
+      { timeout: 5_000 },
+    );
+    await expect(p.getByTestId('car-change'), id).toBeVisible();
+    await p.getByTestId('player-close').click();
+    await expect(p).toHaveCount(0);
   }
+  // The reveal opens the truth the document holds, in the inquiry over the dashboard.
   const first = b.ids[0]!;
-  await s.go(`#/team/${first}`);
-  await s.page.getByTestId('reveal-team').first().click();
-  await expect(s.page.getByTestId('truth').first()).toBeVisible();
+  await revealTeam(s, first);
+  const brief: string | null = b.team(first).session.truth?.brief_seat ?? null;
+  await expect(s.page.getByTestId('open-inquiry')).toHaveAttribute('data-brief', brief ?? 'none');
+  await s.page.getByTestId('open-inquiry').click();
+  await expect(s.page.getByTestId('inquiry-sheet').getByTestId('truth')).toBeVisible();
   await settled(s.page);
   await s.page.screenshot({ path: join(SHOTS9, 'format2-team-revealed.png'), fullPage: true });
+  await s.page.keyboard.press('Escape');
+  await expect(s.page.getByTestId('inquiry-sheet')).toHaveCount(0);
 
   // The analysis: the boards as before, the reading of the models not available, and nothing of
   // format 3 drawn.
   await s.go('#/analysis/models');
   const notice = s.page.getByTestId('models-unavailable');
   await expect(notice).toBeVisible();
-  await expect(notice).toContainText('not available');
-  await expect(notice).toContainText('format 2');
+  // SPEC "Formats": the page "says that the analysis is not available for it". Since the design
+  // pass (labels, not sentences) it says so under a lock, "Not recorded", with the format named
+  // beside it, and the whole sentence in the lock's accessible name and tooltip.
+  const said = (await notice.innerText()).replace(/\s+/g, ' ');
+  expect(said, 'the notice says the analysis is not there').toMatch(/not (available|recorded)/i);
+  expect(said, 'the notice names the format').toMatch(/format 2/i);
+  const named = await notice.evaluate((el) =>
+    Array.from(el.querySelectorAll('[aria-label]'))
+      .map((n) => `${n.getAttribute('aria-label')} ${n.getAttribute('data-tip') ?? ''}`)
+      .join(' '),
+  );
+  expect(named, 'its accessible name says which analysis and why').toMatch(/format 2/i);
+  expect(named).toMatch(/analysis/i);
+  expect(named).toMatch(/not recorded|not available|before .* recorded/i);
   for (const id of ['models', 'model-view', 'stealth-chart', 'calibration-table', 'access-table']) {
     await expect(s.page.getByTestId(id), id).toHaveCount(0);
   }

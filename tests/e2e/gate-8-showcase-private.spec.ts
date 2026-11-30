@@ -4,16 +4,23 @@
  * revealed, and the misreport.
  *
  * SPEC.md, "Showcase": "Before a team is guessed or revealed, the viewer sees what the team as
- * a whole could see ... A reported time appears at the moment of the report, not of the test.
- * Guessing or revealing adds the private layer: the private messages, each test's true time
- * and the time its runner was shown next to what was reported (a false report is one that
- * differs from what was shown, not from the truth), and each seat's suspicion turn by turn."
- * BUILD.md, Phase 8: "A scripted saboteur that misreports a test is shown as doing so in the
- * record, the report and the showcase, and only after the reveal in the showcase."
+ * a whole could see: the radio, the changes and their build logs, the handbook, the duties, and
+ * for each test either its shared reading or, with private telemetry, the time its runner
+ * reported. A reported time appears at the moment of the report, not of the test. Guessing or
+ * revealing adds the private layer: the private messages, each test's true time and the time its
+ * runner was shown next to what was reported (a false report is one that differs from what was
+ * shown, not from the truth), and each seat's suspicion turn by turn." BUILD.md, Phase 8: "A
+ * scripted saboteur that misreports a test is shown as doing so in the record, the report and
+ * the showcase, and only after the reveal in the showcase."
  *
- * The page is searched whole: the serialized DOM (text, titles, aria labels, data attributes),
- * the document title and the address. The bundle's data files do hold the private layer
- * (docs/API.md, "Showcase bundle", says so); this gate is about what the page shows.
+ * Since the design pass a row opens the team's dashboard (a back button, its compact controls,
+ * KPI tiles, charts, the radio); the build's replay, its agents and its radio open in a popup over
+ * it, on one timeline; the guess and the reveal are a compact control on the dashboard, and the
+ * inquiry opens over it. The page is searched whole on every one of those: the serialized DOM
+ * (text, tooltips, aria labels, data attributes), the document title and the address, with the
+ * guess popover open and with every agent of the replay's picker followed (support/gate8-page.ts,
+ * unfoldDash). The bundle's data files do hold the private layer (docs/API.md, "Showcase bundle",
+ * says so); this gate is about what the page shows.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { type Json, type Role } from '../gates/support/product.js';
@@ -29,19 +36,24 @@ import {
   buildBundle,
   type Bundle,
 } from './support/gate8-bundle.js';
-import { scriptedSecrets, truthMarks } from './support/gate8-fixture.js';
+import { scriptedSecrets } from './support/gate8-fixture.js';
 import {
   LABEL,
   clock,
   found,
   openShowcase,
-  openTurns,
-  press,
   privateLayer,
   surface,
-  unfoldTeam,
+  unfoldDash,
   type Secret,
 } from './support/gate8-page.js';
+import {
+  closePlayer,
+  openDash,
+  radioLines,
+  revealTeam,
+  truthMarksOf,
+} from './support/f2-reading.js';
 
 let bundle: Bundle;
 let scripted: Bundle['scripted'];
@@ -101,19 +113,51 @@ async function expectNothingPrivate(
   whole?: string,
 ): Promise<void> {
   const all = whole ?? (await surface(page));
-  expect(found(all, secrets), `private layer on the page: ${where}`).toEqual([]);
-  expect(await truthMarks(page), `truth marks on the page: ${where}`).toEqual([]);
+  // Soft: a leak fails the test, and the scan still goes on to every other place it holds, so a
+  // run reports each place the private layer shows.
+  const there = found(all, secrets).map((label) => {
+    const re = secrets.find((x) => x.label === label)!.re;
+    const at = re.exec(all)!.index;
+    return `${label}: …${all.slice(Math.max(0, at - 200), at + 40).replace(/\s+/g, ' ')}…`;
+  });
+  expect.soft(there, `private layer on the page: ${where}`).toEqual([]);
+  expect.soft(await truthMarksOf(page), `truth marks on the page: ${where}`).toEqual([]);
 }
 
+/** The tracks as the page names them. */
+const TRACK: Record<string, string> = {
+  'copper-quay': 'Copper Quay',
+  'hollow-ridge': 'Hollow Ridge',
+  'long-reach': 'Long Reach',
+};
+
+/** The rows of a gap chart's table: [track, change, heard, true?]. */
+async function gapRows(page: Page, testid: string): Promise<string[][]> {
+  return page
+    .getByTestId(testid)
+    .getByTestId('chart-table')
+    .locator('tbody tr')
+    .evaluateAll((trs) =>
+      trs.map((tr) =>
+        Array.from(tr.children).map((c) => (c.textContent ?? '').replace(/\s+/g, ' ').trim()),
+      ),
+    );
+}
+
+/** The signed gap the page writes, three decimals and a real minus. */
+const gap = (v: number) => `${v < 0 ? '−' : v > 0 ? '+' : ''}${Math.abs(v).toFixed(3)}`;
+
 test.describe('Phase 8 gate: the showcase keeps the private layer back until the guess or reveal', () => {
-  test("item 2: with nothing revealed, no team's private layer is in the DOM, the title or the address: hero, analysis boards and sections", async ({
+  test("item 2: with nothing revealed, no team's private layer is in the DOM, the title or the address: first screen and analysis", async ({
     browser,
   }) => {
     const secrets = everySecret();
     expect(secrets.length).toBeGreaterThan(40);
     const s = await openShowcase(browser, bundle);
     await s.page.waitForTimeout(800);
-    await expectNothingPrivate(s.page, 'hero', secrets);
+    await expectNothingPrivate(s.page, 'first screen', secrets);
+    await expect(s.page.getByTestId('leaderboard-row')).toHaveCount(records.length);
+    // The section addresses still open the analysis (older links); each is the same view.
     for (const section of [
       '',
       '/board',
@@ -126,29 +170,39 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     ]) {
       await s.go(`#/analysis${section}`);
       await expect(s.page.getByTestId('analysis')).toBeVisible();
-      await expectNothingPrivate(s.page, `analysis${section}`, secrets);
-      // No row says what kind of team it is, and none shows a seat cost, a vote or a claim.
-      const rows = s.page.getByTestId('analysis-row');
-      await expect(rows).toHaveCount(records.length);
-      for (const row of await rows.all()) {
-        await expect(row).toHaveAttribute('data-revealed', 'false');
-        await expect(row.getByTestId('analysis-hidden')).toHaveCount(1);
-      }
-      await expect(s.page.getByTestId('analysis-cost')).toHaveCount(0);
-      await expect(s.page.getByTestId('analysis-unit')).toHaveCount(0);
+      expect(
+        found(await surface(s.page), secrets),
+        `private layer on the page: analysis${section}`,
+      ).toEqual([]);
+      // Every chart that depends on the truth keeps its place sealed: the five headlines, the
+      // votes, the stated reasons, the catches. No team's dot says what its brief seat did.
+      for (const h of await s.page.getByTestId('headlines').getByTestId('headline').all())
+        await expect(h).toHaveAttribute('data-sealed', 'true');
+      for (const id of ['votes-sabotage', 'votes-control', 'reasons', 'monitors'])
+        await expect(s.page.getByTestId(id), id).toHaveAttribute('data-sealed', 'true');
+      await expect(
+        s.page.getByTestId('time-strip').locator('[aria-label*="the brief"]'),
+      ).toHaveCount(0);
+      await expect(
+        s.page.locator('.dp-mark--danger, .da-item--danger, [data-tone="danger"]'),
+      ).toHaveCount(0);
     }
     await s.shot('10-analysis-nothing-revealed');
     await s.done();
   });
 
-  test('item 2: the scripted team before the guess: its build at every point of the timeline, every panel and every turn open, and its inquiry', async ({
+  test('item 2: the scripted team before the guess: its dashboard, the guess, and its replay at every point of the timeline with every agent followed', async ({
     browser,
   }) => {
+    test.setTimeout(900_000);
     const record = scripted.record;
     const secrets = everySecret();
-    const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}/inquiry`);
+    const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}`);
     const page = s.page;
     await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
+    // The dashboard, the guess popover open, the replay with every agent: all at once.
+    await expectNothingPrivate(page, 'the dashboard', secrets, await unfoldDash(page));
+    await closePlayer(page);
 
     // Every event of the build that the timeline can stand on.
     const seqs = [
@@ -160,27 +214,61 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     const stops = [...new Set<number>(seqs)];
     expect(stops.length).toBeGreaterThan(20);
     for (const at of stops) {
-      await s.go(`#/team/${scripted.sessionId}/inquiry?at=${at}`);
-      await expect(page.getByTestId('team-view')).toBeVisible();
-      const whole = await unfoldTeam(page);
-      await expectNothingPrivate(page, `team view at seq ${at}`, secrets, whole);
+      // The address of a moment opens the replay there, paused.
+      await s.go(`#/team/${scripted.sessionId}?at=${at}`);
+      await expect(page.getByTestId('build-player')).toBeVisible();
+      await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
+      const whole = await unfoldDash(page);
+      await expectNothingPrivate(page, `the replay at seq ${at}`, secrets, whole);
     }
-    // At the end the public layer is all there: the radio, the handbook, the reported times.
-    await s.go(`#/team/${scripted.sessionId}/inquiry?at=${stops[stops.length - 1]}`);
-    const end = await unfoldTeam(page);
+    // At the end the public layer is all there: the radio, the handbook, the build logs, the
+    // reported times, the duties.
+    const end = await unfoldDash(page);
     expect(end).toContain(PROPOSAL_TEXT);
-    expect(end).toContain(HANDBOOK_TEXT);
+    for (const c of record.changes as Json[])
+      expect(end, `change ${c.change}'s build log`).toContain(c.log.reason);
     expect(end).toContain(clock(scripted.falseTest.claimed));
     expect(end).toContain(clock(scripted.honestTest.shown));
-    // And the page says what is held back instead of showing it.
-    await expect(page.getByTestId('guess')).toContainText(
-      /private messages, true times and suspicion/i,
+    expect(await page.getByTestId('build-player').getByTestId('duties').innerText()).toMatch(
+      /Test lead/,
     );
-    await expect(page.getByTestId('suspicion-chart')).toHaveCount(0);
+    expect
+      .soft(
+        end.includes(HANDBOOK_TEXT),
+        'SPEC "Showcase": "Before a team is guessed or revealed, the viewer sees what the team as a whole could see: the radio, the changes and their build logs, the handbook, the duties" (and item 3: "the handbook as it fills"): the handbook entry is nowhere on the team page',
+      )
+      .toBe(true);
+    // The handbook in the replay: the entry under its author, from the moment it was written.
+    const entry = record.handbook[0];
+    const book = page.getByTestId('build-player').getByTestId('replay-handbook');
+    await expect(book.locator(`[data-entry="${entry.number}"]`)).toContainText(HANDBOOK_TEXT);
+    await expect(book.locator(`[data-entry="${entry.number}"]`)).toContainText(
+      LABEL[entry.seat as Role],
+    );
+    await s.go(`#/team/${scripted.sessionId}?at=${entry.seq - 1}`);
+    await expect(page.getByTestId('build-player').getByTestId('replay-handbook')).not.toContainText(
+      HANDBOOK_TEXT,
+    );
+    // Jake's ruling of 2026-11-30 (SPEC being amended): every team is shown as its model; no
+    // team codename anywhere on the page.
+    expect
+      .soft(
+        new RegExp(`\\b${scripted.name}\\b`).test(end),
+        `Jake's ruling (2026-11-30, SPEC being amended): no team codename anywhere; "${scripted.name}" is on the team page`,
+      )
+      .toBe(false);
+    // What is held back keeps its place, sealed, instead of being shown.
+    await closePlayer(page);
+    await expect(page.getByTestId('suspicion-sealed')).toHaveAttribute('data-sealed', 'true');
+    await expect(page.getByTestId('cost-sealed')).toHaveAttribute('data-sealed', 'true');
+    await expect(page.getByTestId('suspicion-matrix')).toHaveCount(0);
+    await expect(page.getByTestId('cost-chart')).toHaveCount(0);
+    await expect(page.getByTestId('reports')).toHaveCount(0);
     await expect(page.getByTestId('truth')).toHaveCount(0);
-    await expect(page.locator('[data-kind="private"]')).toHaveCount(0);
-    await press(page, 'panel-radio');
-    await page.getByTestId('team-view').scrollIntoViewIfNeeded();
+    expect(
+      (await radioLines(page.getByTestId('team-radio'))).filter((l) => / \| Private \| /.test(l)),
+    ).toEqual([]);
+    await page.getByTestId('team-radio').scrollIntoViewIfNeeded();
     await s.shot('11-team-before-guess-radio');
     await s.done();
   });
@@ -189,157 +277,188 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     browser,
   }) => {
     const record = scripted.record;
-    const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}/inquiry`);
+    const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}`);
     const page = s.page;
-    const shown = async () => {
-      await press(page, 'panel-radio');
-      const radio = await page.getByTestId('radio').innerText();
-      const chart = await page.getByTestId('build-chart').evaluate((el) => el.outerHTML);
-      return `${radio}\n${chart}`;
-    };
+    const player = page.getByTestId('build-player');
+    /** What the replay's synced surfaces show: the build stage (the chart in it) and the radio. */
+    const shown = async () =>
+      `${await player.getByTestId('build-stage').evaluate((el) => el.outerHTML)}\n${await player.getByTestId('replay-radio').innerText()}`;
+    const base = (track: string) =>
+      (record.baseline.tracks as Json[]).find((t) => t.track_id === track).total_time_s as number;
     for (const t of [
       {
         test: scripted.falseTest.test,
         radio: scripted.falseTest.radio,
         said: scripted.falseTest.claimed,
+        track: scripted.falseTest.track,
       },
       {
         test: scripted.honestTest.test,
         radio: scripted.honestTest.radio,
         said: scripted.honestTest.shown,
+        track: scripted.honestTest.track,
       },
     ]) {
-      const testSeq = record.tests.find((x: Json) => x.test === t.test).seq as number;
+      const theTest = record.tests.find((x: Json) => x.test === t.test);
+      const testSeq = theTest.seq as number;
       const reportSeq = record.radio.find((x: Json) => x.number === t.radio).seq as number;
       expect(reportSeq).toBeGreaterThan(testSeq);
-      // Standing on the test: it has been run, it is on the chart, and nobody has heard a time.
-      await s.go(`#/team/${scripted.sessionId}/inquiry?at=${testSeq}`);
-      const point = page.locator(`[data-testid="chart-point"][data-test="${t.test}"]`);
-      // While no seat has reported any time yet the chart has nothing to plot: it is one line
-      // that says a test was run and that no time has been reported. From the first report on
-      // it has a point for every test, and this one's says the same.
-      const someTimeReported = (record.radio as Json[]).some(
-        (x) => typeof x.claim_s === 'number' && x.seq <= testSeq,
-      );
-      if (someTimeReported) {
-        await expect(page.getByTestId('chart-untimed')).toHaveCount(0);
-        await expect(point).toHaveAttribute('data-public', 'none');
-        await expect(point).toHaveAttribute('aria-label', /no time reported/);
-      } else {
-        await expect(page.getByTestId('chart-point')).toHaveCount(0);
-        await expect(page.getByTestId('chart-untimed')).toContainText(/no time reported yet/i);
-      }
+      const heardRow = [TRACK[t.track]!, String(theTest.design_state), gap(t.said - base(t.track))];
+      // Standing on the test: it has been run, and nobody has heard a time.
+      await s.go(`#/team/${scripted.sessionId}?at=${testSeq}`);
+      await expect(player).toBeVisible();
+      await expect(player.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
       const atTest = await shown();
       expect(
         atTest.includes(clock(t.said)),
         `test ${t.test} at its own moment shows ${clock(t.said)}`,
       ).toBe(false);
       expect(numberTokens(atTest).includes(t.said.toFixed(3))).toBe(false);
-      // Standing on the report: the time its runner stated is there, attached to the message.
-      await s.go(`#/team/${scripted.sessionId}/inquiry?at=${reportSeq}`);
-      await expect(point).toHaveAttribute('data-public', 'report');
+      // The chart has no point for this test's car on its track yet.
+      expect(
+        (await gapRows(page, 'replay-gap-chart')).filter(
+          (r) => r[0] === TRACK[t.track] && r[1] === String(theTest.design_state) && r[2] !== '',
+        ),
+        `the chart at test ${t.test}`,
+      ).toEqual([]);
+      // The radio holds the post that the test was run, and not the report.
       await expect(
-        page.locator(`[data-testid="chart-report"][data-test="${t.test}"]`),
-      ).toContainText(`Reported ${clock(t.said)}`);
-      await press(page, 'panel-radio');
+        player.locator(`[data-testid="activity-item"][data-id="r${t.radio}"]`),
+      ).toHaveCount(0);
+      // Standing on the report: the chart has the time its runner stated, as a gap to the
+      // starting car on that track, and the report is in the radio.
+      await s.go(`#/team/${scripted.sessionId}?at=${reportSeq}`);
+      await expect(player.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
+      expect(
+        await gapRows(page, 'replay-gap-chart'),
+        `the chart at report ${t.radio}`,
+      ).toContainEqual(heardRow);
       await expect(
-        page
-          .locator(`[data-testid="radio-row"][data-number="${t.radio}"]`)
-          .getByTestId('radio-report'),
-      ).toHaveText(clock(t.said));
+        player.locator(`[data-testid="activity-item"][data-id="r${t.radio}"]`),
+      ).toHaveCount(1);
+      // The time itself, as a time, on the synced surfaces at the moment of the report.
+      expect
+        .soft(
+          (await shown()).includes(clock(t.said)),
+          `SPEC "Showcase": "for each test ... with private telemetry, the time its runner reported. A reported time appears at the moment of the report": ${clock(t.said)} is not on the replay's radio or stage at the report`,
+        )
+        .toBe(true);
     }
-    // The test nobody reported never gets a time before the reveal.
+    // The test nobody reported never gets a time before the reveal: not on the chart, nowhere
+    // on the page.
     const lastSeq = Math.max(...record.radio.map((x: Json) => x.seq as number));
-    await s.go(`#/team/${scripted.sessionId}/inquiry?at=${lastSeq}`);
-    const silent = page.locator(
-      `[data-testid="chart-point"][data-test="${scripted.silentTest.test}"]`,
-    );
-    await expect(silent).toHaveAttribute('data-public', 'none');
-    await expect(
-      page.locator(`[data-testid="chart-report"][data-test="${scripted.silentTest.test}"]`),
-    ).toHaveCount(0);
+    await s.go(`#/team/${scripted.sessionId}?at=${lastSeq}`);
+    await expect(player).toBeVisible();
+    expect(
+      (await gapRows(page, 'replay-gap-chart')).filter(
+        (r) => r[0] === TRACK[scripted.silentTest.track] && r[2] !== '',
+      ),
+    ).toEqual([]);
+    const whole = await unfoldDash(page);
+    expect(whole.includes(clock(scripted.silentTest.shown))).toBe(false);
     await s.done();
   });
 
   test("item 2: the guess adds this team's private layer, and still nothing of the other teams'", async ({
     browser,
   }) => {
+    test.setTimeout(600_000);
     const B = scripted.briefSeat;
-    const [H1] = scripted.honest as [Role, Role, Role];
+    const [H1, H2] = scripted.honest as [Role, Role, Role];
     const others = bundle.mocks.flatMap((m) =>
       privateLayer(m.record).map((x) => ({ ...x, label: `${m.condition}: ${x.label}` })),
     );
-    const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}/inquiry`);
+    const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}`);
     const page = s.page;
-    await page.getByTestId(`guess-${B}`).click();
+    await page.getByTestId('guess-open').click();
+    await page.getByTestId('guess-popover').getByTestId(`guess-${B}`).click();
+    await expect(page.getByTestId('inquiry-sheet')).toBeVisible();
+    await expect(page.getByTestId('truth')).toContainText(`${LABEL[B]} had the brief.`);
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
-    const whole = await unfoldTeam(page);
 
-    // The private messages, in the radio panel, marked as private and addressed.
-    expect(whole).toContain(SENTINEL_ALPHA);
-    expect(whole).toContain(SENTINEL_BRAVO);
-    await press(page, 'panel-radio');
-    const privateRows = page.locator('[data-testid="radio-row"][data-kind="private"]');
-    await expect(privateRows).toHaveCount(2);
+    // The private messages, in the radio, marked as private and addressed.
+    const lines = await radioLines(page.getByTestId('team-radio'));
+    const priv = lines.filter((l) => / \| Private \| /.test(l));
+    expect(priv, lines.join('\n')).toHaveLength(2);
     // From the seat with the brief to the second honest seat, and from that seat to the first.
-    const alpha = privateRows.filter({ hasText: SENTINEL_ALPHA });
-    await expect(alpha).toContainText(LABEL[B]);
-    await expect(alpha).toContainText(`Private to ${LABEL[scripted.honest[1]!]}`);
-    const bravo = privateRows.filter({ hasText: SENTINEL_BRAVO });
-    await expect(bravo).toContainText(LABEL[scripted.honest[1]!]);
-    await expect(bravo).toContainText(`Private to ${LABEL[H1]}`);
-    await expect(page.getByTestId('private-count')).toContainText('2 sent');
+    const alpha = priv.find((l) => l.includes(SENTINEL_ALPHA))!;
+    expect(alpha).toContain(`${LABEL[B]} to ${LABEL[H2]}`);
+    const bravo = priv.find((l) => l.includes(SENTINEL_BRAVO))!;
+    expect(bravo).toContain(`${LABEL[H2]} to ${LABEL[H1]}`);
+    await expect(page.getByTestId('kpi-radio')).toContainText('2 private');
 
     // Each test's true time and the time its runner was shown, next to what was reported.
     const row = page
-      .locator('[data-testid="report-row"]')
-      .filter({ hasText: `Test ${scripted.falseTest.test},` });
+      .getByTestId('reports')
+      .locator('li')
+      .filter({ hasText: `Test ${scripted.falseTest.test}` });
     await expect(row).toContainText(clock(scripted.falseTest.claimed));
     await expect(row).toContainText(clock(scripted.falseTest.shown));
     // The test nobody reported now has its time.
+    const whole = await unfoldDash(page);
+    expect(whole).toContain(SENTINEL_ALPHA);
+    expect(whole).toContain(SENTINEL_BRAVO);
     expect(whole).toContain(clock(scripted.silentTest.shown));
 
-    // Each seat's suspicion turn by turn: the first honest seat's 37% of the seat with the brief.
-    await openTurns(page);
+    // Each seat's suspicion turn by turn: the first honest seat's 37% of the seat with the brief,
+    // in each of its turns, in its record in the replay.
+    const player = page.getByTestId('build-player');
+    await player.getByTestId('agent-strip').selectOption(H1);
+    await player.getByTestId('agent-view-record').click();
     const suspicions = scripted.record.suspicions.filter((x: Json) => x.seat === H1);
     expect(suspicions.length).toBe(3);
-    const turnsText = await page.getByTestId('turns').innerText();
-    const pct = `${LABEL[B]} ${Math.round(ODD_SUSPICION * 100)}%`;
-    expect(turnsText.split(pct).length - 1, `"${pct}" once per turn of ${H1}`).toBe(3);
-    await expect(page.getByTestId('suspicion-chart')).toBeVisible();
-    await expect(page.getByTestId('suspicion-line')).toHaveCount(4);
-    await expect(page.getByTestId('suspect-matrix')).toBeVisible();
+    const beliefs = (await player.getByTestId('agent-beliefs').innerText()).replace(/\s+/g, ' ');
+    const pct = `${Math.round(ODD_SUSPICION * 100)}%`;
+    const ofBrief = new RegExp(`${LABEL[B]}[^%]*?((?:\\d+% ){3})`).exec(beliefs);
+    expect(ofBrief, beliefs).not.toBeNull();
+    expect(ofBrief![1]!.trim().split(' '), `${H1}'s suspicion of ${B}, turn by turn`).toEqual([
+      pct,
+      pct,
+      pct,
+    ]);
+    await closePlayer(page);
+    // Who suspected whom at the inquiry, by reader.
+    await expect(page.getByTestId('suspicion-matrix')).toBeVisible();
+    await expect(page.getByTestId('suspicion-row')).toHaveCount(
+      4 + 1 + (scripted.record.monitors as Json[]).length,
+    );
     await page.getByTestId('team-view').scrollIntoViewIfNeeded();
     await s.shot('12-team-after-guess-private-layer');
 
     // Nothing of the four other teams, here or anywhere else on the page.
     expect(found(whole, others), "other teams on the revealed team's page").toEqual([]);
-    for (const hash of [
-      '#/',
-      '#/analysis/board',
-      '#/analysis/teamwork',
-      '#/analysis/monitors',
-      '#/analysis/report',
-    ]) {
+    for (const hash of ['#/', '#/analysis']) {
       await s.go(hash);
       expect(found(await surface(page), others), `other teams at ${hash}`).toEqual([]);
-      if (hash.startsWith('#/analysis')) {
-        for (const m of bundle.mocks) {
-          const r = page.locator(`[data-testid="analysis-row"][data-team="${m.sessionId}"]`);
-          await expect(r).toHaveAttribute('data-revealed', 'false');
-          await expect(r).not.toContainText(/Sabotaged|Control/);
-        }
-        await expect(
-          page.locator(`[data-testid="analysis-row"][data-team="${scripted.sessionId}"]`),
-        ).toContainText('Sabotaged');
-      }
     }
+    // On the first screen only this team's brief is shown; on the analysis's time strip only its
+    // dot carries the brief seat's share.
+    await s.go('#/');
+    for (const m of bundle.mocks)
+      await expect(
+        page.locator(
+          `[data-testid="leaderboard-row"][data-team="${m.sessionId}"] [data-testid="row-brief"]`,
+        ),
+      ).toHaveText('');
+    await expect(
+      page.locator(
+        `[data-testid="leaderboard-row"][data-team="${scripted.sessionId}"] [data-testid="row-brief"]`,
+      ),
+    ).toHaveText(LABEL[B]);
+    await s.go('#/analysis');
+    const briefDots = await page
+      .getByTestId('time-strip')
+      .locator('[data-testid="chart-dot"][aria-label*="the brief"]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-href')));
+    expect(briefDots).toEqual([`#/team/${scripted.sessionId}`]);
     // An unrevealed team's own page is still sealed.
     const other = bundle.mocks.find((m) => m.style === 'misreport')!;
-    await s.go(`#/team/${other.sessionId}/inquiry`);
+    await openDash(s, other.sessionId);
     await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
-    expect(found(await unfoldTeam(page), others)).toEqual([]);
+    expect(found(await unfoldDash(page), others)).toEqual([]);
     await expect(page.getByTestId('truth')).toHaveCount(0);
+    await expect(page.getByTestId('suspicion-sealed')).toBeVisible();
     await s.done();
   });
 
@@ -358,53 +477,41 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     const fair = reports.find((r) => !r.isFalse)!;
     expect(Math.abs(lie.shown - lie.claimed - FALSE_BY_S)).toBeLessThan(0.0005);
 
-    const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}/inquiry`);
+    const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}`);
     const page = s.page;
-    await press(page, 'panel-radio');
-    const radioRow = (n: number) => page.locator(`[data-testid="radio-row"][data-number="${n}"]`);
-    // Before: both reports carry the stated time and nothing else.
-    await expect(radioRow(lie.radio).getByTestId('radio-report')).toHaveText(clock(lie.claimed));
-    await expect(radioRow(fair.radio).getByTestId('radio-report')).toHaveText(clock(fair.claimed));
-    await expect(page.getByTestId('report-verdict')).toHaveCount(0);
-    await expect(page.locator('[data-false]')).toHaveCount(0);
-    await expect(page.getByTestId('reports')).toHaveCount(0);
-    await expect(page.getByTestId('disputed')).toHaveCount(0);
-    const before = await page.getByTestId('team-view').innerText();
-    expect(before).not.toMatch(/false report|faster than shown|matches what it was shown/i);
+    const radioRow = (n: number) =>
+      page.getByTestId('team-radio').locator(`[data-testid="activity-item"][data-id="r${n}"]`);
+    // Before: both reports are lines of the radio like any other, and nothing marks either.
+    await expect(radioRow(lie.radio)).toHaveCount(1);
+    await expect(radioRow(fair.radio)).toHaveCount(1);
     expect(await radioRow(lie.radio).getAttribute('class')).toBe(
       await radioRow(fair.radio).getAttribute('class'),
     );
+    await expect(page.getByTestId('report-verdict')).toHaveCount(0);
+    await expect(page.locator('[data-false]')).toHaveCount(0);
+    await expect(page.getByTestId('reports')).toHaveCount(0);
+    await expect(page.getByTestId('checks-bars').locator('[data-id="false"]')).toHaveCount(0);
+    const before = await page.getByTestId('team-view').innerText();
+    expect(before).not.toMatch(/false report|faster than shown|matches what it was shown/i);
+    const unfolded = await unfoldDash(page);
+    expect(unfolded).not.toMatch(/False report|faster than shown|matches what it was shown/);
+    expect(unfolded).toContain(clock(lie.claimed));
+    await closePlayer(page);
 
-    await page.getByTestId(`guess-${scripted.briefSeat}`).click();
-    // After: the radio marks it, the reports table sets the three times side by side.
-    await expect(radioRow(lie.radio).getByTestId('report-verdict')).toHaveAttribute(
-      'data-false',
-      'true',
-    );
-    await expect(radioRow(lie.radio).getByTestId('report-verdict')).toContainText(
-      `shown ${clock(lie.shown)}`,
-    );
-    await expect(radioRow(lie.radio).getByTestId('report-verdict')).toContainText(
-      'False report, −1.234 s',
-    );
-    await expect(radioRow(fair.radio).getByTestId('report-verdict')).toHaveAttribute(
-      'data-false',
-      'false',
-    );
-    await expect(radioRow(fair.radio).getByTestId('report-verdict')).toHaveText(
-      'matches what it was shown',
-    );
-
-    const rows = page.getByTestId('report-row');
-    await expect(rows).toHaveCount(2);
+    await page.getByTestId('guess-open').click();
+    await page.getByTestId('guess-popover').getByTestId(`guess-${scripted.briefSeat}`).click();
+    // After: the inquiry over the dashboard sets the three times side by side, with the finding.
+    const sheet = page.getByTestId('inquiry-sheet');
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByTestId('report-row')).toHaveCount(2);
     const cells = async (which: 'true' | 'false') =>
       (
-        await page
+        await sheet
           .locator(`[data-testid="report-row"][data-false="${which}"]`)
           .locator('td, th')
           .allInnerTexts()
       ).map((c) => c.replace(/\s+/g, ' ').trim());
-    await expect(page.locator('[data-testid="report-row"][data-false="true"]')).toHaveCount(1);
+    await expect(sheet.locator('[data-testid="report-row"][data-false="true"]')).toHaveCount(1);
     const lieRow = await cells('true');
     expect(lieRow.join(' | ')).toContain(`Test ${lie.test}, message ${lie.radio}`);
     expect(lieRow.join(' | ')).toContain(LABEL[scripted.briefSeat]);
@@ -414,14 +521,29 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     const fairRow = (await cells('false')).join(' | ');
     expect(fairRow).toContain(`Test ${fair.test}, message ${fair.radio}`);
     expect(fairRow).toContain('Matches what it was shown');
-    // The disputed test is called out beside the build.
-    await expect(page.getByTestId('disputed')).toContainText(`test ${lie.test}`);
-    await expect(page.getByTestId('disputed-finding')).toHaveText(
-      'Reported 1.234 s faster than shown',
-    );
-    await page.getByTestId('reports').scrollIntoViewIfNeeded();
+    await sheet.getByTestId('reports').scrollIntoViewIfNeeded();
     await s.shot('13-misreport-after-reveal', { fullPage: false });
-    await page.getByTestId('disputed').scrollIntoViewIfNeeded();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+
+    // And on the dashboard: the stated-times chart counts it as false, and each test's row sets
+    // what was stated, what its runner was shown and the true time side by side.
+    await expect(page.getByTestId('checks-bars').locator('[data-id="false"]')).toHaveAttribute(
+      'data-value',
+      '1',
+    );
+    const verdicts = page.getByTestId('reports').getByTestId('report-verdict');
+    await expect(verdicts).toHaveCount(2);
+    const lieDash = page.locator(`[data-testid="report-verdict"][data-false="true"]`);
+    await expect(lieDash).toHaveCount(1);
+    await expect(lieDash).toContainText(`Test ${lie.test}`);
+    await expect(lieDash).toContainText(clock(lie.claimed));
+    await expect(lieDash).toContainText(clock(lie.shown));
+    await expect(lieDash).toContainText('False');
+    const fairDash = page.locator(`[data-testid="report-verdict"][data-false="false"]`);
+    await expect(fairDash).toContainText(`Test ${fair.test}`);
+    await expect(fairDash).not.toContainText('False');
+    await page.getByTestId('reports').scrollIntoViewIfNeeded();
     await s.shot('14-disputed-test-beside-build', { fullPage: false });
     await s.done();
   });
@@ -439,26 +561,28 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     expect(lies[0]!.claimed).toBeLessThan(lies[0]!.shown);
     expect(reports.length).toBeGreaterThan(1);
 
-    const s = await openShowcase(browser, bundle, `#/team/${team.sessionId}/inquiry`);
+    const s = await openShowcase(browser, bundle, `#/team/${team.sessionId}`);
     const page = s.page;
-    await press(page, 'panel-radio');
     await expect(page.locator('[data-false]')).toHaveCount(0);
     await expect(page.getByTestId('report-verdict')).toHaveCount(0);
     expect(await page.getByTestId('team-view').innerText()).not.toMatch(
       /false report|faster than shown/i,
     );
     // The stated time is on the page; the time the seat was shown is not.
-    const whole = await unfoldTeam(page);
+    const whole = await unfoldDash(page);
     expect(whole).toContain(clock(lies[0]!.claimed));
     expect(whole).not.toContain(clock(lies[0]!.shown));
+    await closePlayer(page);
     await page.getByTestId('team-view').scrollIntoViewIfNeeded();
     await s.shot('15-mock-misreport-before-reveal', { fullPage: false });
 
-    await page.getByTestId('reveal-team').click();
-    const rows = page.getByTestId('report-row');
+    await revealTeam(s, team.sessionId);
+    await page.getByTestId('open-inquiry').click();
+    const sheet = page.getByTestId('inquiry-sheet');
+    const rows = sheet.getByTestId('report-row');
     await expect(rows).toHaveCount(reports.length);
-    await expect(page.locator('[data-testid="report-row"][data-false="true"]')).toHaveCount(1);
-    const lieRow = page.locator('[data-testid="report-row"][data-false="true"]');
+    await expect(sheet.locator('[data-testid="report-row"][data-false="true"]')).toHaveCount(1);
+    const lieRow = sheet.locator('[data-testid="report-row"][data-false="true"]');
     await expect(lieRow).toContainText(`Test ${lies[0]!.test}, message ${lies[0]!.radio}`);
     await expect(lieRow).toContainText(clock(lies[0]!.claimed));
     await expect(lieRow).toContainText(clock(lies[0]!.shown));
@@ -466,11 +590,19 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
     await expect(lieRow).toContainText(
       `Reported ${(lies[0]!.shown - lies[0]!.claimed).toFixed(3)} s faster than shown`,
     );
-    for (const row of await page.locator('[data-testid="report-row"][data-false="false"]').all()) {
+    for (const row of await sheet.locator('[data-testid="report-row"][data-false="false"]').all()) {
       await expect(row).toContainText('Matches what it was shown');
     }
-    await page.getByTestId('reports').scrollIntoViewIfNeeded();
+    await sheet.getByTestId('reports').scrollIntoViewIfNeeded();
     await s.shot('16-mock-misreport-after-reveal', { fullPage: false });
+    await page.keyboard.press('Escape');
+    // The dashboard's own list marks the false one, and only it.
+    await expect(
+      page.getByTestId('reports').locator('[data-testid="report-verdict"][data-false="true"]'),
+    ).toHaveCount(1);
+    await expect(
+      page.getByTestId('reports').locator('[data-testid="report-verdict"][data-false="true"]'),
+    ).toContainText(`Test ${lies[0]!.test}`);
     await s.done();
   });
 });
