@@ -68,7 +68,7 @@ if [ "$MODE" = "full" ]; then
   # opened from disk with the browser offline.
   step "web browser tests (app and offline showcase)" pnpm --filter @gt3/web run e2e
   # Last and alone: the speed bar is measured against wall time and fails on an oversubscribed machine.
-  step "race speed on WASM (serial)" pnpm --filter @gt3/tests run test:speed
+  step "serial: race speed on WASM, timed exploit attacks" pnpm --filter @gt3/tests run test:speed
 fi
 
 printf '\n==> summary (%s)\n' "$MODE"
