@@ -393,7 +393,8 @@ function TimeStrip({
                   label: `${roleLabel(brief.seat)}, the brief`,
                   value: brief.made_s,
                   color: 'var(--danger)',
-                  href: links.team(t.pub.id),
+                  // It draws that seat's decisions: it opens them in the inquiry.
+                  href: links.inquiry(t.pub.id, { kind: 'cost', seat: brief.seat }),
                 },
               ]
             : []),
