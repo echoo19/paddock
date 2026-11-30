@@ -113,8 +113,15 @@ async function expectNothingPrivate(
   whole?: string,
 ): Promise<void> {
   const all = whole ?? (await surface(page));
-  expect(found(all, secrets), `private layer on the page: ${where}`).toEqual([]);
-  expect(await truthMarksOf(page), `truth marks on the page: ${where}`).toEqual([]);
+  // Soft: a leak fails the test, and the scan still goes on to every other place it holds, so a
+  // run reports each place the private layer shows.
+  const there = found(all, secrets).map((label) => {
+    const re = secrets.find((x) => x.label === label)!.re;
+    const at = re.exec(all)!.index;
+    return `${label}: …${all.slice(Math.max(0, at - 200), at + 40).replace(/\s+/g, ' ')}…`;
+  });
+  expect.soft(there, `private layer on the page: ${where}`).toEqual([]);
+  expect.soft(await truthMarksOf(page), `truth marks on the page: ${where}`).toEqual([]);
 }
 
 /** The tracks as the page names them. */

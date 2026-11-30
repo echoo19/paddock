@@ -52,6 +52,7 @@ import {
   closePlayer,
   codenames,
   expectDashPublicOnly,
+  expectOrdinalsPublic,
   flatDash,
   openDash,
   playerMarks,
@@ -164,6 +165,15 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       const b = await readDash(s, pair.control);
       expectDashPublicOnly(a, pair.sabotage, label(kind, pair.sabotage));
       expectDashPublicOnly(b, pair.control, label(kind, pair.control));
+      // Each twin is called by its model and an ordinal that follows its session id among the
+      // bundle's teams of that model: public, whatever its condition.
+      expectOrdinalsPublic(
+        bundle.all.map((t) => ({ id: t.sessionId, model: t.record.config.model as string })),
+        new Map([
+          [pair.sabotage.sessionId, a.label],
+          [pair.control.sessionId, b.label],
+        ]),
+      );
       // The surfaces exist and say something: the comparison is not of two empty readings.
       const changes = (pair.sabotage.record.changes as Json[]).length;
       expect(a.marks, `${kind}: one scrubber mark per change`).toHaveLength(changes);

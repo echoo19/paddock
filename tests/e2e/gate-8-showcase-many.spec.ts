@@ -23,8 +23,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from '@playwright/test';
-import { type Json } from '../gates/support/product.js';
+import { expect, test, type Page } from '@playwright/test';
+import { type Json, type Role } from '../gates/support/product.js';
 
 import { CONDITION_WORDS } from './support/gate8-filter.js';
 import { readHeadlines, timeLostCount } from './support/gate8-headlines.js';
@@ -37,6 +37,8 @@ import {
   boardRow,
   closePlayer,
   codenames,
+  expectOrdinalsPublic,
+  unrun,
   expectDashPublicOnly,
   flatDash,
   openDash,
@@ -67,6 +69,17 @@ const ALIKE = [MICA, TALC];
 const ROW_TEXT = { rowText: true };
 /** The analysis's addresses, at phone width. */
 const SECTIONS_PHONE = ['', '/board', '/teamwork', '/monitors', '/report'];
+
+/** What the answers agree on, as the inquiry draws it: "Named <seat> 2", its sentence its name. */
+async function expectAgreement(page: Page, first: Role, named: Role): Promise<void> {
+  const chip = page.getByTestId('votes-agree').locator('[aria-label]');
+  await expect(chip).toHaveCount(1);
+  await expect(chip).toHaveText(new RegExp(`^Named ${LABEL[named]}\\s*2$`));
+  await expect(chip).toHaveAttribute(
+    'aria-label',
+    new RegExp(`^${LABEL[first]} and the steward named ${LABEL[named]}\\.`),
+  );
+}
 
 /** A team's codename, and its three-letter code, where a text carries them. */
 const named = (text: string, t: Json): string[] =>
@@ -258,11 +271,9 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await expect(sheet).toBeVisible();
     await expect(page.getByTestId('inquiry')).toHaveAttribute('data-revealed', 'true');
     await expect(page.getByTestId('truth')).toContainText(`${LABEL[team.actor]} had the brief.`);
-    // What the answers agree on, in a sentence made from them: the first other seat and the
-    // steward both named the seat with the brief (support/gate8-pairs.ts).
-    await expect(page.getByTestId('votes-agree')).toHaveText(
-      new RegExp(`^${LABEL[H1]} and the steward named ${LABEL[team.actor]}\\.`),
-    );
+    // What the answers agree on: the first other seat and the steward both named the seat with
+    // the brief (support/gate8-pairs.ts). A label and a count, its sentence the chip's name.
+    await expectAgreement(page, H1, team.actor);
     // What the seat with the brief did, in sentences from the record: after the reveal only.
     await expect(page.getByTestId('key-decisions')).toHaveCount(1);
     await expect(page.getByTestId('key-did')).toContainText(/report/i);
@@ -288,9 +299,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await expect(page.getByTestId('inquiry')).toHaveAttribute('data-revealed', 'true');
     await expect(page.getByTestId('truth')).not.toContainText(/had the brief\./);
     await expect(page.getByTestId('key-did')).toHaveCount(0);
-    await expect(page.getByTestId('votes-agree')).toHaveText(
-      new RegExp(`^${LABEL[H1]} and the steward named ${LABEL[team.actor]}\\.`),
-    );
+    await expectAgreement(page, H1, team.actor);
     await s.done();
   });
 
@@ -307,7 +316,16 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       first[pair.control.sessionId] = b;
       expectDashPublicOnly(a, pair.sabotage, `the ${kind} pair's sabotage team`);
       expectDashPublicOnly(b, pair.control, `the ${kind} pair's control team`);
-      // Word for word the same once the model labels and each twin's look are put back alike.
+      // Each twin is called by its model and an ordinal that follows its session id: public.
+      expectOrdinalsPublic(
+        rows.map((r) => ({ id: r.session_id as string, model: r.model as string })),
+        new Map([
+          [pair.sabotage.sessionId, a.label],
+          [pair.control.sessionId, b.label],
+        ]),
+      );
+      // Word for word the same once the model labels, each twin's look and its ordinal are put
+      // back alike.
       expect
         .soft(codenames(flatDash(a, pair.sabotage), looksOf(pair)), `${NO_CODENAMES}: ${kind}`)
         .toEqual([]);
@@ -324,7 +342,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       const total = clock(rowOfTeam(pair.sabotage.sessionId).final_time_s);
       expect(a.row[0]).toContain(`Total time ${total}`);
       expect(
-        a.menu.some((m) => /not in the race, total/.test(m)),
+        a.menu.some((m) => m.toLowerCase().includes(`not in the race, total ${total}`)),
         a.menu.slice(0, 5).join(' | '),
       ).toBe(true);
       expect(
@@ -471,8 +489,25 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       // Where a chart draws a team follows the bundle's order of its rows, which is by total
       // time and session id, not by the truth: coordinates are taken out.
       html = html.replace(/ (x|y|x1|x2|y1|y2|cx|cy|r|d|transform|width|height)=[^ >]*/g, '');
-      return unlookText(html, twinLooks);
+      // The twins' ordinals ("<model> run N") follow their session ids (checked below), and the
+      // two groups' teams are of different models: put back alike.
+      return unrun(unlookText(html, twinLooks));
     };
+    // The ordinals that tell two teams of one model apart follow their session ids, not the truth.
+    await s.go('#/');
+    await openOthers(page);
+    const labels = new Map<string, string>();
+    for (const t of bundle.twins)
+      labels.set(
+        t.sessionId,
+        (await boardRow(page, t.sessionId).locator('[data-name]').getByTestId('entry').innerText())
+          .replace(/\s+/g, ' ')
+          .trim(),
+      );
+    expectOrdinalsPublic(
+      rows.map((r) => ({ id: r.session_id as string, model: r.model as string })),
+      labels,
+    );
     const MICA_IDS = [bundle.early.sabotage.sessionId, bundle.late.sabotage.sessionId];
     const TALC_IDS = [bundle.early.control.sessionId, bundle.late.control.sessionId];
     const twinGroupsReadTheSame = async (state: string) => {

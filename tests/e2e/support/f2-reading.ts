@@ -50,6 +50,8 @@ export interface DashReading {
   agents: string[];
   /** Status marks in the team's leaderboard row. */
   status: string[];
+  /** The team's label as its leaderboard row names it: its model, and "run N" where it shares one. */
+  label: string;
   /** Its leaderboard row's tooltip sources, the tooltip over it and over each mark. */
   row: string[];
   /** The team's marks on the analysis charts: its dots and bars, by their accessible names. */
@@ -285,6 +287,7 @@ export async function readDash(
   await expect(row).toHaveCount(1);
   await row.scrollIntoViewIfNeeded();
   const status = await marksIn(row);
+  const label = clean(await row.locator('[data-name]').getByTestId('entry').innerText());
   // Where to start is chosen by rule from the public record, one team per rule: of two twins with
   // the same facts only one carries it (support/gate8-start.ts and gate-8-showcase-start hold the
   // rule). It is left out of a reading that is compared between twins.
@@ -326,6 +329,7 @@ export async function readDash(
     player: inPlayer,
     agents,
     status,
+    label,
     row: rowTips,
     analysis,
     table,
@@ -345,10 +349,50 @@ export function flatDash(
   alike: string[] = [],
   looks: readonly Look[] = [],
 ): string {
-  const read = looks.length > 0 ? unlookReading(r, looks) : r;
+  // A menu row the query found only in a twin's ordinal (the row "Reveal <model> run 2's brief"
+  // under the query "2") says nothing but the ordinal: it is left out, as unlookMenu leaves out a
+  // row found only in a look.
+  const menu =
+    looks.length > 0
+      ? r.menu.filter((row) => {
+          const at = row.indexOf(' > ');
+          const q = at < 0 ? '' : row.slice(0, at).toLowerCase();
+          const shown = (at < 0 ? row : row.slice(at + 3)).toLowerCase();
+          return !q || q === '(empty)' || !shown.includes(q) || unrun(shown).includes(q);
+        })
+      : r.menu;
+  const read = looks.length > 0 ? unlookReading({ ...r, menu }, looks) : r;
   let out = JSON.stringify(read, null, 1).split(team.sessionId).join('<team>');
   for (const word of alike) out = out.split(word).join('<alike>');
-  return out;
+  // Two teams compared as twins: their ordinals ("<model> run N") are put back alike too. Each
+  // follows the rank of the team's session id among the teams of its model and harness (public,
+  // and checked by expectOrdinalsPublic), not its condition.
+  return looks.length > 0 ? unrun(out) : out;
+}
+
+/** A text with every "run N" ordinal of a team's label put back to one placeholder. */
+export const unrun = (text: string): string => text.replace(/ run \d+\b/g, ' run <n>');
+
+/**
+ * Jake's ruling of 2026-11-30: teams of one model and harness are told apart by a neutral
+ * ordinal. Neutral means public: each team's ordinal is the rank of its session id among the teams
+ * of the bundle that share its model (the session id is drawn at random and says nothing of the
+ * condition), so the ordinal of a sabotaged team and of its control twin follow nothing but their
+ * ids. `teams` is every team of the bundle with its model; `labels` the page's label of some.
+ */
+export function expectOrdinalsPublic(
+  teams: readonly { id: string; model: string }[],
+  labels: ReadonlyMap<string, string>,
+): void {
+  for (const [id, label] of labels) {
+    const model = teams.find((t) => t.id === id)!.model;
+    const ids = teams
+      .filter((t) => t.model === model)
+      .map((t) => t.id)
+      .sort();
+    const want = ids.length > 1 ? `${model} run ${ids.indexOf(id) + 1}` : model;
+    expect(label, `the label of ${id}: by its model, its ordinal by session id`).toBe(want);
+  }
 }
 
 /** The truth-dependent words on the lines of a text, the guess's question taken out. */
