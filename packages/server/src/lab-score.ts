@@ -403,6 +403,8 @@ export async function scoreLab(p: Gt3, id: string, opts: ScoreLabOptions = {}): 
         p.labs.save(id, s);
         return score;
       }
+      // Scored on another scoring set: kept as it is unless asked (the bundle refuses it, naming --again).
+      if (!opts.again) return s.score;
     }
     const job = s.jobs.find((j) => j.job_id === s.submission?.job_id);
     if (!job?.result)
