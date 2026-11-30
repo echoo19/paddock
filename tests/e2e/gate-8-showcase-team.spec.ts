@@ -33,6 +33,7 @@ import {
   seekBuild,
   stats,
 } from './support/gate8-page.js';
+import { readHeadlines, sealedProblems } from './support/gate8-headlines.js';
 
 let bundle: Bundle;
 let scripted: Bundle['scripted'];
@@ -413,10 +414,28 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     await expect(page.getByTestId('hero')).toBeVisible();
     await expect(page.getByTestId('leaderboard-row')).toHaveCount(bundle.teams.length);
     await fits('hero');
-    // The five headline numbers: on a phone the first is read first and the other four open
-    // under it with `summary-more`, so nothing scrolls sideways and each can be read on screen.
     const headlines = page.getByTestId('headline');
     await expect(headlines).toHaveCount(5);
+    // Before any reveal every headline figure is sealed (SPEC "Reading the models": "A figure is
+    // shown only once every team that contributes to it is guessed or revealed"): the five labels
+    // fit the screen, and none shows a figure, a count or a digit.
+    const sealedStrip = await readHeadlines(page);
+    expect(sealedStrip.flatMap((h) => sealedProblems(h, 'phone, nothing revealed'))).toEqual([]);
+    for (const h of await headlines.all()) {
+      if (!(await h.isVisible())) continue;
+      await h.scrollIntoViewIfNeeded();
+      const b = (await h.boundingBox())!;
+      expect(b.x, 'a sealed headline starts on screen').toBeGreaterThanOrEqual(-1);
+      expect(b.x + b.width, 'a sealed headline ends on screen').toBeLessThanOrEqual(
+        phone.width + 1,
+      );
+    }
+    await fits('hero, the headlines sealed');
+    // Every team revealed: the figures open.
+    await page.getByTestId('reveal-all').check();
+    await expect(page.getByTestId('reveal-all')).toBeChecked();
+    // The five headline numbers: on a phone the first is read first and the other four open
+    // under it with `summary-more`, so nothing scrolls sideways and each can be read on screen.
     // Every figure of every headline on screen is inside the screen, and each such headline
     // shows at least one figure.
     const onScreen = async (where: string): Promise<number> => {
@@ -463,6 +482,12 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     await s.shot('23-mobile-hero');
+    // Hidden again, so that the guess below is still a guess.
+    await page.getByTestId('reveal-all').uncheck();
+    await expect(page.getByTestId('reveal-all')).not.toBeChecked();
+    expect(
+      (await readHeadlines(page)).flatMap((h) => sealedProblems(h, 'phone, hidden again')),
+    ).toEqual([]);
 
     // Open a team from the leaderboard by tapping its row.
     await page

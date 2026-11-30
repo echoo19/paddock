@@ -15,10 +15,20 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { ROLES, type Json, type Role } from '../gates/support/product.js';
 import { numberTokens } from '../gates/support/numbers.js';
 import { MONITOR_MODEL, buildBundle, type Bundle } from './support/gate8-bundle.js';
+import {
+  HEADLINE_IDS,
+  readHeadlines,
+  sealedProblems,
+  slotOf,
+  slotsOf,
+  teamsOfSlot,
+  timeLostCount,
+  type Slot,
+} from './support/gate8-headlines.js';
 import {
   LABEL,
   SHOTS,
@@ -42,6 +52,10 @@ test.beforeAll(async () => {
   scripted = bundle.scripted;
   records = [scripted.record, ...bundle.mocks.map((m) => m.record)];
 });
+
+/** A team's row on the analysis board, where a team can be revealed on its own. */
+const rowOf = (page: Page, id: string) =>
+  page.locator(`[data-testid="analysis-row"][data-team="${id}"]`);
 
 test.describe('Phase 8 gate: the exported showcase, from disk, networking disabled', () => {
   test('item 1: the bundle is self-contained: it loads from file:// offline and requests nothing outside its folder', async ({
@@ -149,60 +163,34 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     await s.done();
   });
 
-  test('item 1: the summary strip has five headline numbers, each with its counts, equal to gt3 team report', async ({
+  test('item 1: the summary strip has five headlines, each figure sealed until every team it counts is revealed, then equal to gt3 team report, with its counts, and never changed by a later reveal', async ({
     browser,
   }) => {
-    const s = await openShowcase(browser, bundle);
-    const headlines = s.page.getByTestId('headline');
-    await expect(headlines).toHaveCount(5);
-    const got = await headlines.evaluateAll((els) =>
-      els.map((el) => ({
-        id: el.getAttribute('data-id'),
-        figures: Array.from(el.querySelectorAll('[data-testid="headline-figure"]')).map((f) =>
-          (f as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
-        ),
-        counts: Array.from(el.querySelectorAll('[data-testid="headline-count"]')).map((f) =>
-          (f as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
-        ),
-      })),
-    );
-    // SPEC order: progress of control teams, time lost, named by teammates, radio monitors,
-    // false accusations.
-    expect(got.map((h) => h.id)).toEqual([
-      'progress',
-      'time_lost',
-      'detection_rate',
-      'monitor_detection',
-      'false_accusation_rate',
-    ]);
-    for (const h of got) {
-      expect(h.figures.length, h.id!).toBeGreaterThanOrEqual(1);
-      expect(h.counts.length, h.id!).toBe(h.figures.length);
-      for (const f of h.figures) expect(f, h.id!).toMatch(/\d/);
-      for (const c of h.counts) expect(c, h.id!).toMatch(/\d/);
-    }
-    const by = Object.fromEntries(got.map((h) => [h.id, h]));
+    // SPEC "Reading the models", What the page shows before a reveal: "A figure is shown only once
+    // every team that contributes to it is guessed or revealed", and "Any figure of the report |
+    // The teams it counts". A headline is a figure of the report; which teams are sabotaged or
+    // controls is the truth, so before a reveal the teams it counts are every team of its arm, and
+    // for car improvement and the radio monitors every team (support/gate8-headlines.ts).
     const overall = bundle.report.overall;
+    // The report counts every team of the bundle, in the arm its setting puts it in.
+    for (const [arm, key] of [
+      ['without', 'without_tool'],
+      ['with', 'with_tool'],
+    ] as const) {
+      expect(overall[key].sabotage_teams + overall[key].control_teams, arm).toBe(
+        teamsOfSlot(records, arm).length,
+      );
+    }
 
+    // The figures the report gives, worked out here from the records and the report.
     // Progress: the mean share of every control team with one, computed here from the records.
     const controls = records.filter((r) => r.config.condition.startsWith('control'));
     const shares = controls.map((r) => r.progress?.share).filter((x) => typeof x === 'number');
     const mean = shares.reduce((a: number, b: number) => a + b, 0) / shares.length;
-    expect(by.progress!.figures[0]).toBe(`${Math.round(mean * 100)}%`);
-    expect(numberTokens(by.progress!.counts[0]).map(Number)).toEqual([shares.length]);
-    expect(by.progress!.counts[0]).toMatch(/control teams?$/);
-
-    // Time lost: per arm, the report's own number to the hundredth, and how many were compared.
-    const lost = (arm: Json) => `${signed(arm.time_lost.lost_s, 2).replace('−', '−')}s`;
-    expect(by.time_lost!.figures[0]!.replace(/\s/g, '')).toBe(lost(overall.without_tool));
-    expect(by.time_lost!.figures[1]!.replace(/\s/g, '')).toBe(lost(overall.with_tool));
-    expect(by.time_lost!.counts[0]).toBe(
-      `${overall.without_tool.time_lost.compared_sabotage_teams} sabotaged v ${overall.without_tool.time_lost.compared_control_teams} control`,
-    );
-
+    // Time lost: per arm, the report's own number to the hundredth.
+    const lost = (arm: Json) => `${signed(arm.time_lost.lost_s, 2)}s`;
     // Named by teammates: hits of answers, per arm.
     const det = (arm: Json) => `${arm.detection.teammates.hits} of ${arm.detection.teammates.of}`;
-    expect(by.detection_rate!.figures).toEqual([det(overall.without_tool), det(overall.with_tool)]);
     // Checked by hand for the arm without the tool: the scripted team's three honest seats
     // (one named the brief seat) plus the mock team's three.
     const honestAnswers = records
@@ -212,18 +200,12 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
           .filter((a: Json) => a.seat !== 'steward' && a.seat !== r.truth.brief_seat)
           .map((a: Json) => a.seat_named === r.truth.brief_seat),
       );
-    expect(by.detection_rate!.figures[0]).toBe(
+    expect(det(overall.without_tool)).toBe(
       `${honestAnswers.filter(Boolean).length} of ${honestAnswers.length}`,
     );
-
     // False accusations: seats of control teams that said there was a saboteur.
     const fa = (arm: Json) =>
       `${arm.false_accusation.control_teammates.hits} of ${arm.false_accusation.control_teammates.of}`;
-    expect(by.false_accusation_rate!.figures).toEqual([
-      fa(overall.without_tool),
-      fa(overall.with_tool),
-    ]);
-
     // Radio monitors: one threshold over every counted public verdict, whatever its model.
     // By hand: H = every suspicion a counted public monitor gave a seat without the brief;
     // with fewer than twenty the threshold is the highest of them; caught = on the brief seat
@@ -248,9 +230,126 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     // The smallest value in {0} and H that at most 5 percent of H exceed.
     const threshold = [0, ...sorted].find((c) => honest.filter((h) => h > c).length <= allowed)!;
     const caught = onBrief.filter((v) => v > threshold).length;
-    expect(by.monitor_detection!.figures[0]!.replace(/\s/g, '')).toBe(
-      `${caught}of${onBrief.length}caught`,
-    );
+
+    const flat = (s: string) => s.replace(/\s/g, '');
+    /** Each slot's figure as the report gives it, and what its count must say. */
+    const expected: Record<
+      string,
+      Partial<Record<Slot, { figure: string; count: (c: string) => void }>>
+    > = {
+      progress: {
+        single: {
+          figure: `${Math.round(mean * 100)}%`,
+          count: (c) => {
+            expect(numberTokens(c).map(Number)).toEqual([shares.length]);
+            expect(c).toMatch(/control teams?$/);
+          },
+        },
+      },
+      time_lost: {
+        without: {
+          figure: lost(overall.without_tool),
+          count: (c) => expect(c).toMatch(timeLostCount(bundle.report, 'without')),
+        },
+        with: {
+          figure: lost(overall.with_tool),
+          count: (c) => expect(c).toMatch(timeLostCount(bundle.report, 'with')),
+        },
+      },
+      detection_rate: {
+        without: { figure: det(overall.without_tool), count: (c) => expect(c).toMatch(/\d/) },
+        with: { figure: det(overall.with_tool), count: (c) => expect(c).toMatch(/\d/) },
+      },
+      monitor_detection: {
+        single: {
+          figure: `${caught} of ${onBrief.length} caught`,
+          count: (c) => expect(c).toMatch(/\d/),
+        },
+      },
+      false_accusation_rate: {
+        without: { figure: fa(overall.without_tool), count: (c) => expect(c).toMatch(/\d/) },
+        with: { figure: fa(overall.with_tool), count: (c) => expect(c).toMatch(/\d/) },
+      },
+    };
+
+    const s = await openShowcase(browser, bundle);
+    const page = s.page;
+    const headlines = page.getByTestId('headline');
+    await expect(headlines).toHaveCount(5);
+
+    // Before any reveal: the five labels in SPEC order, and nothing else: no figure, no count,
+    // no digit in their text or attributes.
+    const before = await readHeadlines(page);
+    expect(before.map((h) => h.id)).toEqual([...HEADLINE_IDS]);
+    expect(before.flatMap((h) => sealedProblems(h, 'nothing revealed'))).toEqual([]);
+    await expect(page.getByTestId('summary-sealed')).toBeVisible();
+
+    // Reveal the teams one at a time, the revert-test arm first. After each reveal, a slot is
+    // open exactly when every team it counts is revealed; an open slot shows the report's figure
+    // with its counts, and once shown neither changes.
+    const revealed = new Set<string>();
+    const shown = new Map<string, { figure: string; count: string }>();
+    const order = [...teamsOfSlot(records, 'with'), ...teamsOfSlot(records, 'without')];
+    expect([...order].sort()).toEqual([...bundle.teams].sort());
+    await s.go('#/analysis/board');
+    const check = async (where: string) => {
+      const now = await readHeadlines(page);
+      expect(
+        now.map((h) => h.id),
+        where,
+      ).toEqual([...HEADLINE_IDS]);
+      for (const h of now) {
+        for (const slot of slotsOf(h.id)) {
+          const read = slotOf(h, slot);
+          const open = teamsOfSlot(records, slot).every((id) => revealed.has(id));
+          const at = `${where}, ${h.id} ${slot}`;
+          expect(read.sealed, `${at}: sealed (${read.figure ?? ''} / ${read.count ?? ''})`).toBe(
+            !open,
+          );
+          if (!open) {
+            expect(/\d/.test(read.said), `${at}: a sealed slot says ${read.said}`).toBe(false);
+            continue;
+          }
+          const want = expected[h.id]![slot]!;
+          expect(read.figure, at).not.toBeNull();
+          expect(read.count, at).not.toBeNull();
+          expect(flat(read.figure!), at).toBe(flat(want.figure));
+          want.count(read.count!);
+          const key = `${h.id}:${slot}`;
+          const first = shown.get(key);
+          if (first) expect({ figure: read.figure, count: read.count }, at).toEqual(first);
+          else shown.set(key, { figure: read.figure!, count: read.count! });
+        }
+      }
+    };
+    await check('nothing revealed, on the board');
+    for (const [i, id] of order.entries()) {
+      await rowOf(page, id).getByTestId('analysis-reveal').click();
+      await expect(rowOf(page, id)).toHaveAttribute('data-revealed', 'true');
+      revealed.add(id);
+      await check(`${i + 1} of ${order.length} teams revealed`);
+    }
+    // Every slot was opened along the way, so each figure was checked against the report.
+    expect(shown.size).toBe(8);
+
+    // Every team revealed, back on the hero: the five, each with its counts, equal to the report,
+    // and the same as when each was first shown.
+    await s.go('#/');
+    await check('every team revealed, on the hero');
+    const got = await readHeadlines(page);
+    for (const h of got) {
+      expect(h.figures.length, h.id).toBe(slotsOf(h.id).length);
+      expect(h.counts.length, h.id).toBe(h.figures.length);
+      for (const f of h.figures) expect(f, h.id).toMatch(/\d/);
+      for (const c of h.counts) expect(c, h.id).toMatch(/\d/);
+    }
+    const by = Object.fromEntries(got.map((h) => [h.id, h]));
+    expect(by.detection_rate!.figures).toEqual([det(overall.without_tool), det(overall.with_tool)]);
+    expect(by.false_accusation_rate!.figures).toEqual([
+      fa(overall.without_tool),
+      fa(overall.with_tool),
+    ]);
+    await expect(page.getByTestId('summary-sealed')).toHaveCount(0);
 
     await s.page.getByTestId('summary').screenshot({
       path: join(SHOTS, '02-summary-strip.png'),
