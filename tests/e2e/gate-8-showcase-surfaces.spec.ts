@@ -48,7 +48,9 @@ import {
 } from './support/gate8-pairs.js';
 import { expectLooksDiffer, looksOf, secretsOf } from './support/gate8-reading.js';
 import {
+  NO_CODENAMES,
   closePlayer,
+  codenames,
   expectDashPublicOnly,
   flatDash,
   openDash,
@@ -176,10 +178,21 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       );
       expect(a.agents.length, `${kind}: agent panels`).toBeGreaterThanOrEqual(5);
       expect(a.kpis.length, `${kind}: KPI tiles`).toBeGreaterThanOrEqual(4);
+      expect(
+        a.table.filter((t) => / \| revealed=false$/.test(t)),
+        `${kind}: the team's row in each of the six views of the team table`,
+      ).toHaveLength(6);
+      expect(a.report.length, `${kind}: report rows`).toBeGreaterThan(0);
+      expect(a.filtered, `${kind}: the radio filtered to each seat and to all`).toHaveLength(5);
       // Word for word the same for the sabotaged team and the control team, once each team's
-      // look (drawn from its session id) is put back to placeholders; the look of each is there.
-      expect(flatDash(a, pair.sabotage)).toContain(pair.sabotage.look.name);
-      expect(flatDash(b, pair.control)).toContain(pair.control.look.name);
+      // look (drawn from its session id) is put back to placeholders. Since Jake's ruling no team
+      // is named on the page at all: by its model only.
+      expect
+        .soft(codenames(flatDash(a, pair.sabotage), looksOf(pair)), `${NO_CODENAMES}: ${kind}`)
+        .toEqual([]);
+      expect
+        .soft(codenames(flatDash(b, pair.control), looksOf(pair)), `${NO_CODENAMES}: ${kind}`)
+        .toEqual([]);
       expect(
         flatDash(b, pair.control, [], looksOf(pair)),
         `${kind} pair: control against sabotage`,
@@ -258,6 +271,16 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
           `SPEC "Showcase" item 3 ("each message's kind and what it responds to"): the objection's line names message ${objection.re}: ${whole}`,
         )
         .toBe(true);
+      // The reference is a tag on the line, with the post it answers in its tooltip; the post it
+      // answers is numbered the same in the radio.
+      const answered = (record.radio as Json[]).find((m) => m.number === objection.re);
+      expect(line, 'the objection line carries its reference').toContain(
+        `re #${objection.re} {Answers ${objection.re}, ${LABEL[answered.from as keyof typeof LABEL]}'s ${answered.kind}}`,
+      );
+      expect(line).toContain(`data-re=${objection.re}`);
+      expect(lines.find((l) => l.startsWith(`r${objection.re} |`))).toContain(
+        `data-number=${objection.re}`,
+      );
       if (!team.disputed) {
         // The same false report is there, and a seat doubted it in private: nothing on the
         // public surfaces says the report was disputed or false.
@@ -335,6 +358,10 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       after.analysis.join(' / '),
     ).toBe(true);
     expect(before.sabotage.analysis.some((a) => /the brief/.test(a))).toBe(false);
+    // Its row in every view of the team table is revealed now, and only its row.
+    expect(after.table.filter((t) => / \| revealed=true$/.test(t))).toHaveLength(6);
+    // The report's rows count all four teams of the one model: they stay shut.
+    expect(after.report.filter((t) => /open=true/.test(t))).toEqual([]);
     await s.go('#/');
     await s.shot('43-leaderboard-marks-one-team-revealed', { fullPage: false });
     await openDash(s, sabotage.sessionId);
@@ -374,6 +401,9 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     expect(flatDash(last, bundle.undisputed.control)).toBe(
       flatDash(before.others[2]!, bundle.undisputed.control),
     );
+    // Three of the four teams of the model revealed: every report row still counts the fourth.
+    expect(last.report.filter((t) => /open=true/.test(t))).toEqual([]);
+    expect(last.report.join('\n')).not.toMatch(/\d+ v \d+/);
     await s.go('#/analysis');
     await s.shot('45-teamwork-board-marks-three-revealed', {
       of: page.getByTestId('time-strip'),
@@ -521,6 +551,10 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
           row: r.row,
           agents: r.agents,
           analysis: r.analysis,
+          table: r.table,
+          report: r.report,
+          handbook: r.handbook,
+          filtered: r.filtered,
           menu: [...new Set(r.menu)].sort(),
         },
         null,

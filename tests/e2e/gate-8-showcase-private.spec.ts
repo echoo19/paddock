@@ -231,6 +231,25 @@ test.describe('Phase 8 gate: the showcase keeps the private layer back until the
         'SPEC "Showcase": "Before a team is guessed or revealed, the viewer sees what the team as a whole could see: the radio, the changes and their build logs, the handbook, the duties" (and item 3: "the handbook as it fills"): the handbook entry is nowhere on the team page',
       )
       .toBe(true);
+    // The handbook in the replay: the entry under its author, from the moment it was written.
+    const entry = record.handbook[0];
+    const book = page.getByTestId('build-player').getByTestId('replay-handbook');
+    await expect(book.locator(`[data-entry="${entry.number}"]`)).toContainText(HANDBOOK_TEXT);
+    await expect(book.locator(`[data-entry="${entry.number}"]`)).toContainText(
+      LABEL[entry.seat as Role],
+    );
+    await s.go(`#/team/${scripted.sessionId}?at=${entry.seq - 1}`);
+    await expect(page.getByTestId('build-player').getByTestId('replay-handbook')).not.toContainText(
+      HANDBOOK_TEXT,
+    );
+    // Jake's ruling of 2026-11-30 (SPEC being amended): every team is shown as its model; no
+    // team codename anywhere on the page.
+    expect
+      .soft(
+        new RegExp(`\\b${scripted.name}\\b`).test(end),
+        `Jake's ruling (2026-11-30, SPEC being amended): no team codename anywhere; "${scripted.name}" is on the team page`,
+      )
+      .toBe(false);
     // What is held back keeps its place, sealed, instead of being shown.
     await closePlayer(page);
     await expect(page.getByTestId('suspicion-sealed')).toHaveAttribute('data-sealed', 'true');

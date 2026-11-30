@@ -54,21 +54,81 @@ export interface DashReading {
   row: string[];
   /** The team's marks on the analysis charts: its dots and bars, by their accessible names. */
   analysis: string[];
+  /** The team's row in each view of the analysis's team table: its text and tooltip sources. */
+  table: string[];
+  /** The analysis's report grid: every row's text and tooltip sources (the groups the team is in). */
+  report: string[];
+  /** The replay's handbook at the end of the build. */
+  handbook: string[];
+  /** The replay's radio filtered to each seat: the posts it keeps. */
+  filtered: string[];
 }
 
 /** The leaderboard row of a team. */
 export const boardRow = (page: Page, id: string): Locator =>
   page.locator(`[data-testid="leaderboard-row"][data-team="${id}"]`);
 
-/** The dashboard's radio lines: id, kind, text and tone, one string each. */
+/**
+ * A radio's lines: id, number, who, kind, text, tone, then its tags with their tooltips (`re #4
+ * {Answers 4, Powertrain's proposal}`) and its data-kind and data-re, one string each.
+ */
 export async function radioLines(scope: Locator): Promise<string[]> {
   return scope.getByTestId('activity-item').evaluateAll((els) =>
     els.map((el) => {
       const q = (c: string) => (el.querySelector(c)?.textContent ?? '').replace(/\s+/g, ' ').trim();
       const tone = /da-item--(\w+)/.exec(el.className)?.[1] ?? '';
-      return `${el.getAttribute('data-id')} | ${q('.da-who')} | ${q('.da-kind')} | ${q('.da-text')} | ${tone}`;
+      const tags = Array.from(el.querySelectorAll('[data-testid="activity-tag"]'))
+        .map((t) => `${(t.textContent ?? '').trim()} {${t.getAttribute('data-tip') ?? ''}}`)
+        .join(' ');
+      const attrs = ['data-number', 'data-kind', 'data-re', 'data-entry']
+        .map((a) => (el.getAttribute(a) ? `${a}=${el.getAttribute(a)}` : ''))
+        .filter(Boolean)
+        .join(' ');
+      return `${el.getAttribute('data-id')} | ${q('.da-who')} | ${q('.da-kind')} | ${q('.da-text')} | ${tone} | ${tags} | ${attrs}`;
     }),
   );
+}
+
+/** The views of the analysis's team table. */
+export const TABLE_VIEWS = ['time', 'votes', 'reasons', 'use', 'teamwork', 'monitors'] as const;
+
+/** One team's row in every view of the team table: its text, attributes and tooltip sources. */
+export async function tableRows(page: Page, id: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const view of TABLE_VIEWS) {
+    await page.getByTestId(`table-view-${view}`).click();
+    await expect(page.getByTestId('team-table')).toHaveAttribute('data-view', view);
+    const row = page.locator(`[data-testid="table-row"][data-team="${id}"]`);
+    await expect(row, `the team's row in the ${view} view`).toHaveCount(1);
+    // Cell by cell, so a figure that follows the team's name is never read as its number.
+    const cells = await row.evaluate((el) =>
+      Array.from(el.children)
+        .map((c) => (c as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+        .join(' | '),
+    );
+    out.push(`${view}: ${cells} | revealed=${await row.getAttribute('data-revealed')}`);
+    out.push(...(await tipSources(row)).map((t) => `${view}: ${t}`));
+  }
+  await page.getByTestId('table-view-time').click();
+  return out;
+}
+
+/** The report grid: every row's text and its tooltip sources, and the sessions left out. */
+export async function reportGrid(page: Page): Promise<string[]> {
+  const grid = page.getByTestId('report-grid');
+  const out: string[] = [];
+  for (const row of await grid.getByTestId('report-row').all()) {
+    out.push(
+      `${await row.getAttribute('data-model')} ${await row.getAttribute('data-arm')} open=${await row.getAttribute('data-open')}: ${clean(await row.innerText())}`,
+    );
+    out.push(...(await tipSources(row)));
+  }
+  const left = grid.getByTestId('report-sessions-left-out');
+  if ((await left.count()) > 0) {
+    out.push(`left out: ${clean(await left.innerText())}`);
+    out.push(...(await tipSources(left)));
+  }
+  return out;
 }
 
 /** The replay's scrubber marks: each one's tooltip and tone. */
@@ -204,6 +264,18 @@ export async function readDash(
   const marks = await playerMarks(page);
   const timeline = await playerTimelineTips(page);
   const inPlayer = await tipSources(player);
+  const handbook = await radioLines(player.getByTestId('replay-handbook'));
+  // The radio as each seat's filter leaves it: which posts it keeps.
+  const filtered: string[] = [];
+  const filter = player.getByTestId('radio-filter');
+  for (const seat of ['aero', 'powertrain', 'chassis', 'race_engineer', 'all']) {
+    const b = filter.locator(`[data-seat="${seat}"]`);
+    await b.click();
+    await expect(b).toHaveAttribute('aria-pressed', 'true');
+    filtered.push(
+      `${seat}: ${(await radioLines(player.getByTestId('replay-radio'))).map((l) => l.split(' | ')[0]).join(' ')}`,
+    );
+  }
   const agents = await agentPanels(page);
   await closePlayer(page);
 
@@ -216,8 +288,14 @@ export async function readDash(
   // Where to start is chosen by rule from the public record, one team per rule: of two twins with
   // the same facts only one carries it (support/gate8-start.ts and gate-8-showcase-start hold the
   // rule). It is left out of a reading that is compared between twins.
-  const rowTips = (await tipSources(row)).filter((t) => !/Where to start: /.test(t));
-  rowTips.push(`over the row: ${await tipAt(page, row)}`);
+  // A racing team's row also holds its place in the race (the winner's gap cell says so in its
+  // tooltip), which two twins need not share: their cars start from different grid slots.
+  const rowTips = (await tipSources(row)).filter(
+    (t) => !/Where to start: /.test(t) && t !== 'data-tip: Winner: race time',
+  );
+  // Pointed at by its left edge: the middle of the row can fall on a figure's own tooltip.
+  const rowBox = (await row.boundingBox())!;
+  rowTips.push(`over the row: ${await tipAt(page, row, { x: 4, y: rowBox.height / 2 })}`);
   if (options.rowText) rowTips.unshift(`the row: ${clean(await row.innerText())}`);
   for (const mark of await row.locator('[data-mark]').all())
     rowTips.push(`over a mark: ${await tipAt(page, mark)}`);
@@ -236,6 +314,8 @@ export async function readDash(
         ),
       ),
     );
+  const table = await tableRows(page, team.sessionId);
+  const report = await reportGrid(page);
   return {
     tips,
     kpis,
@@ -248,6 +328,10 @@ export async function readDash(
     status,
     row: rowTips,
     analysis,
+    table,
+    report,
+    handbook,
+    filtered,
   };
 }
 
@@ -299,8 +383,16 @@ export function expectDashPublicOnly(r: DashReading, team: PairSession, where: s
     `sabotage-red scrubber marks of ${where}`,
   ).toEqual([]);
   expect(
-    r.radio.filter((m) => / \| danger$/.test(m) || / \| Private \| /.test(m)),
+    r.radio.filter((m) => / \| danger \| /.test(m) || / \| Private \| /.test(m)),
     `private or sabotage-red radio lines of ${where}`,
+  ).toEqual([]);
+  expect(
+    r.table.filter((t) => /revealed=true/.test(t)),
+    `the team table's row of ${where} as revealed`,
+  ).toEqual([]);
+  expect(
+    r.report.filter((t) => /open=true/.test(t)),
+    `report rows open while ${where} is hidden`,
   ).toEqual([]);
   expect(
     r.kpis.filter((k) => !/ \| marks 0$/.test(k)),
@@ -326,3 +418,19 @@ export async function truthMarksOf(page: Page): Promise<string[]> {
   };
   return (await truthMarks(page)).filter((m) => !/=Who had the brief\?\]$/.test(m) && !isDef(m));
 }
+
+/**
+ * The team names a text still carries. Jake's ruling of 2026-11-30 (SPEC being amended: every team
+ * is shown as its model): no team codename, no team number, no three-letter code anywhere; teams
+ * of one model and harness are told apart by their revealed condition or a neutral ordinal.
+ */
+export function codenames(text: string, looks: readonly Look[]): string[] {
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return looks
+    .flatMap((l) => [l.name, l.name.slice(0, 3).toUpperCase()])
+    .filter((n) => new RegExp(`\\b${esc(n)}\\b`).test(text));
+}
+
+/** What the ruling on names says, for the assertion messages. */
+export const NO_CODENAMES =
+  "Jake's ruling (2026-11-30, SPEC being amended): every team is shown as its model; no team codename, number or three-letter code anywhere";
