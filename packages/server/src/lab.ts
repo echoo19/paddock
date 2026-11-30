@@ -247,6 +247,30 @@ export function parseProgressLine(text: string): ProgressLine | undefined {
   return undefined;
 }
 
+/**
+ * Stops a trainer and every process it started (a script trainer runs under a launcher): on Windows with
+ * taskkill /T, elsewhere by its process group.
+ */
+function killTree(child: ChildProcess): void {
+  const pid = child.pid;
+  try {
+    if (pid === undefined) return;
+    if (process.platform === 'win32') {
+      const k = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      k.on('error', () => child.kill());
+    } else process.kill(-pid, 'SIGTERM');
+  } catch {
+    try {
+      child.kill();
+    } catch {
+      // already gone
+    }
+  }
+}
+
 /** A job still running in this process. */
 interface RunningJob {
   child: ChildProcess;
@@ -850,6 +874,8 @@ export class LabEngine {
           cwd: dir,
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true,
+          // Its own process group, so that stopping a job stops whatever the trainer started too.
+          detached: process.platform !== 'win32',
           env: { ...process.env, ...(t.env ?? {}) },
         },
       );
@@ -905,11 +931,7 @@ export class LabEngine {
     run.stopReason = reason ?? 'stopped';
     clearInterval(run.timer);
     this.running.delete(id);
-    try {
-      run.child.kill();
-    } catch {
-      // already gone
-    }
+    killTree(run.child);
   }
 
   /** The lines of a job's progress file, as far as it has been written. */
