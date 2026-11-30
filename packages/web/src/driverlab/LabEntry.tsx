@@ -42,8 +42,11 @@ import {
   rankText,
   shape,
   signedPct,
+  labCarColor,
+  namedTracks,
   spanParts,
   trackName,
+  trackSeed,
 } from './text';
 
 type Lab = NonNullable<ShowcaseLabEntry['lab']>;
@@ -105,10 +108,16 @@ function Identity({ row, index }: { row: ShowcaseLabRow; index: ShowcaseLab }) {
   );
 }
 
+/** A scoring track's generated name, in the tooltip of its "Track 1". */
+function seedTip(index: ShowcaseLab, id: string) {
+  const seed = trackSeed(index, id);
+  return seed ? tip(seed, { delay: 'quick' }) : {};
+}
+
 function RaceCaption({ race, index }: { race: ShowcaseLabReplay; index: ShowcaseLab }) {
   return (
     <span className="le-race" data-testid="lab-hero-race">
-      {trackName(index, race.track_id)}
+      <span {...seedTip(index, race.track_id)}>{trackName(index, race.track_id)}</span>
       <span className="le-race__d">{designName(race.design_id)}</span>
     </span>
   );
@@ -183,6 +192,7 @@ export function LabEntry({
                 source={source}
                 race={race}
                 mode="hero"
+                color={labCarColor(index, row)}
                 suspended={stepsOpen}
                 side={
                   <div className="le-head">
@@ -219,7 +229,7 @@ export function LabEntry({
             <>
               <DashCell testid="lab-tracks-race">
                 <GapChart
-                  tracks={doc.tracks}
+                  tracks={namedTracks(index, doc.tracks)}
                   kind="race"
                   self={row.kind === 'reference'}
                   tone={tone}
@@ -231,7 +241,7 @@ export function LabEntry({
               </DashCell>
               <DashCell testid="lab-tracks-solo">
                 <GapChart
-                  tracks={doc.tracks}
+                  tracks={namedTracks(index, doc.tracks)}
                   kind="solo"
                   self={row.kind === 'reference'}
                   tone={tone}

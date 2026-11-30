@@ -3,9 +3,22 @@
  * gap to the winner, read from the race's own finishes.
  */
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import { narrowLabIndex, rowKey } from '../src/driverlab/data';
+import { labCarColor, labTones, namedTracks, trackName, trackSeed } from '../src/driverlab/text';
+import { entryOf } from '../src/showcase/entry';
 import { ENTRY_HEX } from '../src/lib/theme';
 import { hexToRgb, rgbToOklch } from '../src/pixel/color';
-import { stepHex, tintReplay, tintSteps, toneHex, toneLiveries } from '../src/showcase/livery';
+import {
+  REFERENCE_LIVERY,
+  stepHex,
+  tintReplay,
+  tintSteps,
+  toneHex,
+  toneLiveries,
+} from '../src/showcase/livery';
 import { raceGaps, raceTones } from '../src/showcase/FirstScreen';
 import { buildReplayIndex } from '../src/race/replay-index';
 import { raceReplay } from './helpers';
@@ -96,5 +109,44 @@ describe('the gap to the winner', () => {
     }
     for (const c of ix.cars.filter((x) => !ix.finish[x.index]))
       expect(gaps.get(c.carId)!.kind).toBe('out');
+  });
+});
+
+describe('the lab: tones and track names', () => {
+  const dir = join(import.meta.dirname, '..', 'fixtures', 'lab-1', 'data');
+  let raw: unknown;
+  runInNewContext(readFileSync(join(dir, 'lab-index.js'), 'utf8'), {
+    __gt3Showcase: { put: (_k: string, v: unknown) => (raw = v) },
+  });
+  const index = narrowLabIndex(raw);
+
+  it('names the scoring tracks Track 1 to n in the set order, public tracks by name', () => {
+    expect(index.scoring_set.tracks.length).toBeGreaterThan(0);
+    index.scoring_set.tracks.forEach((t, i) => {
+      expect(trackName(index, t.track_id)).toBe(`Track ${i + 1}`);
+      expect(trackSeed(index, t.track_id)).toBe(t.name);
+    });
+    for (const t of index.scoring_set.public_tracks) {
+      expect(trackName(index, t.track_id)).toBe(t.name);
+      expect(trackSeed(index, t.track_id)).toBeNull();
+    }
+    const named = namedTracks(index, [
+      { track_id: index.scoring_set.tracks[0]!.track_id, name: 'raw' },
+    ]);
+    expect(named[0]!.name).toBe('Track 1');
+  });
+
+  it('paints each entry network its tone and the reference network a neutral grey', () => {
+    const tones = labTones(index);
+    for (const r of index.leaderboard) {
+      const c = labCarColor(index, r);
+      if (r.kind === 'reference') expect(c).toBe(REFERENCE_LIVERY);
+      else if (entryOf(r.model ?? '', r.harness).tone === null) expect(c).toBeNull();
+      else expect(c).toBe(tones.get(rowKey(r)));
+    }
+    const first = index.leaderboard.find(
+      (r) => r.kind === 'entry' && entryOf(r.model ?? '', r.harness).tone !== null,
+    )!;
+    expect(labCarColor(index, first)).toBe(toneHex(entryOf(first.model ?? '', first.harness).tone));
   });
 });
