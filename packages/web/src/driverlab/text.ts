@@ -10,7 +10,11 @@ import type {
   LabSummary,
   ShowcaseLab,
   ShowcaseLabReplay,
+  ShowcaseLabRow,
 } from './data';
+import { rowKey, type RowKey } from './data';
+import { entryOf } from '../showcase/entry';
+import { REFERENCE_LIVERY, toneLiveries } from '../showcase/livery';
 
 export type InputGroup = LabNetwork['inputs'][number];
 
@@ -187,12 +191,51 @@ export function runText(r: LabRun, lapTime: (s: number) => string): string {
   return r.best_lap_s !== null ? `best lap ${lapTime(r.best_lap_s)}` : lapTime(r.total_time_s);
 }
 
-/** A track's name in the bundle, from the scoring set or the public tracks. */
+/**
+ * A track's name on the page: a scoring track is "Track 1", "Track 2", ... in the scoring set's
+ * order (its generated name is a seed, which says nothing to a reader; it stays in `trackSeed`), a
+ * public track its own name.
+ */
 export function trackName(index: ShowcaseLab, id: string): string {
-  return (
-    [...index.scoring_set.tracks, ...index.scoring_set.public_tracks].find((t) => t.track_id === id)
-      ?.name ?? id
+  const i = index.scoring_set.tracks.findIndex((t) => t.track_id === id);
+  if (i >= 0) return `Track ${i + 1}`;
+  return index.scoring_set.public_tracks.find((t) => t.track_id === id)?.name ?? id;
+}
+
+/** A document's track rows with the page's names for them (`trackName`). */
+export function namedTracks<T extends { track_id: string; name: string }>(
+  index: ShowcaseLab,
+  tracks: readonly T[],
+): T[] {
+  return tracks.map((t) => ({ ...t, name: trackName(index, t.track_id) }));
+}
+
+/** A scoring track's generated name, for a tooltip; null for a public track. */
+export function trackSeed(index: ShowcaseLab, id: string): string | null {
+  return index.scoring_set.tracks.find((t) => t.track_id === id)?.name ?? null;
+}
+
+/**
+ * Each row's network car colour on the races, by row key: an entry's tone (two rows of one entry a
+ * lightness step apart, in board order), the reference row's network a neutral light grey.
+ */
+export function labTones(index: Pick<ShowcaseLab, 'leaderboard'>): Map<RowKey, string> {
+  const out = toneLiveries(
+    index.leaderboard
+      .filter((r) => r.kind === 'entry')
+      .map((r) => ({ key: rowKey(r), tone: entryOf(r.model ?? '', r.harness).tone })),
   );
+  for (const r of index.leaderboard)
+    if (r.kind === 'reference') out.set(rowKey(r), REFERENCE_LIVERY);
+  return out;
+}
+
+/** One row's network car colour, or null to keep its livery (an entry of an unknown model). */
+export function labCarColor(
+  index: Pick<ShowcaseLab, 'leaderboard'>,
+  row: Pick<ShowcaseLabRow, 'lab_id'>,
+): string | null {
+  return labTones(index).get(rowKey(row)) ?? null;
 }
 
 /** "Design 1" for `score-01`. */

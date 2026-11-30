@@ -18,7 +18,7 @@ import {
 import { RefMark } from './LabEntry';
 import { RacePanel } from './RacePanel';
 import { labHref } from './route';
-import { designName, raceFigures, trackName } from './text';
+import { designName, labCarColor, raceFigures, trackName } from './text';
 
 export function LabRace({
   index,
@@ -54,6 +54,7 @@ export function LabRace({
           source={source}
           race={race}
           mode="full"
+          color={labCarColor(index, row)}
           at={at}
           side={
             <div className="le-head" data-testid="lab-race-facts">

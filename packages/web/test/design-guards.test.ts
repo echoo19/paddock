@@ -96,6 +96,8 @@ const LOCAL_VARS = new Set([
   '--db-cols-narrow',
   '--db-cols-tiny',
   '--rows',
+  // The leaderboard's template without its `mid` columns, for a board under 340px.
+  '--db-cols-mid',
 ]);
 
 const px = (v: string) => Number(v.replace('px', ''));
@@ -141,6 +143,8 @@ describe('color', () => {
       'race/car-art.ts',
       'race/replay-index.ts',
       'lab/car-change-build.ts',
+      // The cars' entry tones and the reference network's neutral livery (DESIGN.md 19.9).
+      'showcase/livery.ts',
     ]);
     const raw = /['"`]#[0-9a-f]{3,8}['"`]|\b(rgba?|hsla?|oklch)\(/i;
     const bad = code.filter((f) => !allowed.has(f.path) && raw.test(f.text)).map((f) => f.path);
@@ -210,8 +214,10 @@ describe('shape', () => {
     // Circles: the live dot, status dots, chart and minimap points, the
     // scrubber thumb and its marks, the gap-scale dots, the effect scale's
     // whole-step ring and its key, the changing car's brake-disc swatch.
+    // The car's ring on the first screen (as wide as it is tall, sized each frame) and the
+    // analysis's control-team mark, an 8px ring.
     const circle =
-      /dot|thumb|scrub__mark|nav__live|gapscale__dot|escale__whole|escale-key__glyph--whole|data-shape='ring'/;
+      /dot|thumb|scrub__mark|nav__live|gapscale__dot|escale__whole|escale-key__glyph--whole|data-shape='ring'|stage__ring|at-cond/;
     const bad: string[] = [];
     for (const d of decls.filter((d) => d.prop.startsWith('border') && d.prop.endsWith('radius'))) {
       const parts = d.value.split(/\s+/);

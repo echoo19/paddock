@@ -8,7 +8,7 @@
  * saboteurs act on instructions. Whether a team was sabotaged stays hidden until it is guessed or
  * revealed.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { Replay, TeamRole } from '@gt3/shared';
 import {
   CaretDown,
@@ -25,6 +25,7 @@ import { ROLE_HEX } from '../lib/car-change';
 import { formatLapTime } from '../lib/format';
 import { isBool, useHistoryState } from '../lib/history-state';
 import { RaceStage } from '../race/RaceStage';
+import { buildReplayIndex } from '../race/replay-index';
 import { tip } from '../interact/Tooltip';
 import { Board, type BoardColumn, type BoardRowData } from '../dash/Board';
 import { peekKey, type ShowcaseIndex, type ShowcaseSource, type TeamRow } from './data';
@@ -36,6 +37,7 @@ import { useAsync } from './useAsync';
 import { analysisTeams } from './analysis/model';
 import { TeamMarks, teamMarks } from './marks';
 import { EntryTag, entryOf, rowHarness } from './entry';
+import { tintReplay, toneHex, toneLiveries } from './livery';
 
 /** The plain statement (SPEC "Showcase"): the reveal's tooltip and the page's description. */
 export const STATEMENT =
@@ -62,9 +64,22 @@ export function FirstScreen({
   );
   // One replay object for the life of the data: a new one would restart the race on every render.
   const loaded = replay.status === 'ok' ? replay.data : null;
+  // Each car in its entry's tone, as its row marks it (two of one entry a lightness step apart).
+  const tones = useMemo(() => raceTones(index.teams), [index.teams]);
   const ready = useMemo(
-    () => (loaded ? namedReplay(loaded, index.teams) : null),
-    [loaded, index.teams],
+    () => (loaded ? tintReplay(namedReplay(loaded, index.teams), tones) : null),
+    [loaded, index.teams, tones],
+  );
+  const gaps = useMemo(() => (ready ? raceGaps(ready) : null), [ready]);
+  // A row and its car point at each other: the car the pointer is on, or the row's.
+  const [hot, setHot] = useState<string | null>(null);
+  const carOf = useMemo(
+    () => new Map(index.teams.filter((t) => t.car_id).map((t) => [t.session_id, t.car_id!])),
+    [index.teams],
+  );
+  const teamOf = useMemo(
+    () => new Map(index.teams.filter((t) => t.car_id).map((t) => [t.car_id!, t.session_id])),
+    [index.teams],
   );
   const track = index.tracks.find((t) => t.track_id === index.hero.track_id);
   // A car names its entry while the pointer is on it: the model, as the leaderboard's row does.
@@ -87,6 +102,8 @@ export function FirstScreen({
             initialMode={{ kind: 'pack' }}
             look="minimal"
             carLabel={(c) => models.get(c.carId) ?? c.name}
+            highlightCar={hot}
+            onHoverCar={setHot}
             autoplay={at === undefined}
             {...(at !== undefined ? { initialTime: at } : {})}
           />
@@ -132,7 +149,14 @@ export function FirstScreen({
             <RevealControl />
           </div>
         </div>
-        <Leaderboard index={index} hrefOf={hrefOf} />
+        <Leaderboard
+          index={index}
+          hrefOf={hrefOf}
+          tones={tones}
+          gaps={gaps}
+          active={hot === null ? null : (teamOf.get(hot) ?? null)}
+          onHover={(id) => setHot(id === null ? null : (carOf.get(id) ?? null))}
+        />
       </div>
     </section>
   );
@@ -160,12 +184,106 @@ function RevealControl() {
   );
 }
 
+/** Each racing team's car colour, by car id: its entry's tone, in the board's order. */
+export function raceTones(teams: readonly TeamRow[]): Map<string, string> {
+  return toneLiveries(
+    teams
+      .filter((t) => t.car_id !== null)
+      .map((t) => ({ key: t.car_id!, tone: entryOf(t.model, rowHarness(t)).tone })),
+  );
+}
+
+/** A car's place at the flag against the winner: its gap in seconds, or laps down, or retired. */
+export type RaceGap =
+  | { kind: 'winner'; total: number }
+  | { kind: 'gap'; s: number }
+  | { kind: 'laps'; laps: number }
+  | { kind: 'out' };
+
+/** Every car's gap to the winner at the flag, by car id, from the replay's own finishes. */
+export function raceGaps(replay: Replay): Map<string, RaceGap> {
+  const ix = buildReplayIndex(replay);
+  const done = ix.cars
+    .map((c) => ({ id: c.carId, f: ix.finish[c.index] }))
+    .filter((x): x is { id: string; f: NonNullable<typeof x.f> } => x.f !== undefined);
+  const laps = Math.max(0, ...done.map((x) => x.f.lap));
+  const lead = done
+    .filter((x) => x.f.lap === laps)
+    .reduce<number | null>((m, x) => (m === null || x.f.totalTime < m ? x.f.totalTime : m), null);
+  const out = new Map<string, RaceGap>();
+  for (const c of ix.cars) {
+    const f = ix.finish[c.index];
+    if (!f || lead === null) out.set(c.carId, { kind: 'out' });
+    else if (f.lap < laps) out.set(c.carId, { kind: 'laps', laps: laps - f.lap });
+    else if (f.totalTime === lead) out.set(c.carId, { kind: 'winner', total: f.totalTime });
+    else out.set(c.carId, { kind: 'gap', s: f.totalTime - lead });
+  }
+  return out;
+}
+
+function GapCell({ gap }: { gap: RaceGap | undefined }) {
+  if (!gap) return null;
+  if (gap.kind === 'winner')
+    return (
+      <span
+        className="fs-quiet"
+        data-testid="row-gap"
+        {...tip('Winner: race time', { delay: 'quick' })}
+      >
+        <span className="visually-hidden">Race time </span>
+        {formatLapTime(gap.total)}
+      </span>
+    );
+  if (gap.kind === 'out')
+    return (
+      <span className="fs-quiet" data-testid="row-gap">
+        Out
+      </span>
+    );
+  return (
+    <span className="fs-fig" data-testid="row-gap">
+      <span className="visually-hidden">Gap </span>
+      {gap.kind === 'laps' ? `+${gap.laps}L` : `+${gap.s.toFixed(3)}`}
+    </span>
+  );
+}
+
+/** The share of the available time a team found, as a bar from zero under its entry. */
+function ProgressRoom({ progress }: { progress: number | null | undefined }) {
+  if (progress === null || progress === undefined) return null;
+  const pct = Math.max(0, Math.min(100, Math.round(progress * 100)));
+  return (
+    <span
+      className="db-room fs-progress"
+      style={{ ['--share' as string]: pct / 100 }}
+      data-testid="row-progress"
+      {...tip(`Progress ${pct}%: the share of the available time the team found`, {
+        delay: 'quick',
+      })}
+    >
+      <span className="fs-progress__bar" aria-hidden="true" />
+      <span className="fs-progress__v">
+        <span className="visually-hidden">Progress </span>
+        {pct}%
+      </span>
+    </span>
+  );
+}
+
 function Leaderboard({
   index,
   hrefOf,
+  tones,
+  gaps,
+  active,
+  onHover,
 }: {
   index: ShowcaseIndex;
   hrefOf: (r: ShowcaseRoute) => string;
+  tones: ReadonlyMap<string, string>;
+  gaps: ReadonlyMap<string, RaceGap> | null;
+  active: string | null;
+  onHover: (id: string | null) => void;
 }) {
   const reveal = useReveal();
   // Marks a reader scans for: only what each team's state lets the page hold.
@@ -197,6 +315,14 @@ function Leaderboard({
       width: 'minmax(0, 1fr)',
     },
     {
+      id: 'gap',
+      label: 'Gap',
+      def: 'Behind the winner at the flag, in seconds (L for laps down). The winner shows its race time.',
+      width: '4.6em',
+      align: 'end',
+      mid: true,
+    },
+    {
       id: 'lap',
       label: 'Best lap',
       def: 'Fastest lap in this race. A team not in the race shows its total over the tracks.',
@@ -217,6 +343,12 @@ function Leaderboard({
       : []),
   ];
   const tracks = index.tracks.length;
+  // A row's mark takes its car's colour only where the car is a step off its entry's tone (a second
+  // car of one tone); otherwise the tone's own token draws it.
+  const stepped = (t: TeamRow) => {
+    const c = t.car_id ? tones.get(t.car_id) : undefined;
+    return c !== undefined && c !== toneHex(entryOf(t.model, rowHarness(t)).tone);
+  };
   const rowOf = (t: TeamRow): BoardRowData => {
     const start = starts.get(t.session_id);
     const own = marks.get(t.session_id) ?? [];
@@ -264,12 +396,18 @@ function Leaderboard({
       cells: {
         pos: <span className="fs-pos">{t.position ?? ''}</span>,
         entry: (
-          <>
-            <EntryTag entry={entryOf(t.model, rowHarness(t))} compact />
+          <span className="fs-entry">
+            <EntryTag
+              entry={entryOf(t.model, rowHarness(t))}
+              compact
+              {...(stepped(t) ? { tint: tones.get(t.car_id!)! } : {})}
+            />
             {/* The team's name for a screen reader and the tests; the row shows the entry only. */}
             <span className="visually-hidden">, {t.name}</span>
-          </>
+            <ProgressRoom progress={t.stats?.progress} />
+          </span>
         ),
+        gap: racingRow && t.car_id ? <GapCell gap={gaps?.get(t.car_id)} /> : null,
         lap: racingRow ? (
           <span className="fs-fig">
             <span className="visually-hidden">Best lap </span>
@@ -304,6 +442,9 @@ function Leaderboard({
       rowTestid="leaderboard-row"
       testid="leaderboard"
       memory="boardScroll"
+      roomy={racing.length + (openOthers ? others.length : 0) <= 6}
+      active={active}
+      onHover={onHover}
       after={
         others.length ? (
           <button

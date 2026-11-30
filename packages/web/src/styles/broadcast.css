@@ -1106,11 +1106,13 @@
 }
 
 .stage--minimal .car-label.is-ghost,
-.stage--minimal .car-label.is-hover {
+.stage--minimal .car-label.is-hover,
+.stage--minimal .car-label.is-mark {
   visibility: visible;
 }
 
-.stage--minimal .car-label.is-hover {
+.stage--minimal .car-label.is-hover,
+.stage--minimal .car-label.is-mark {
   z-index: 1;
   opacity: 1 !important;
 }
@@ -1145,6 +1147,20 @@
 .stage--minimal .car-label__ghost {
   margin-left: 6px;
   padding: 0 0 0 6px;
+}
+
+/* A car pointed at from its leaderboard row: a ring in its tone, centred on the car. */
+.stage__ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: var(--z-stage-labels);
+  border: 2px solid var(--car, var(--ink));
+  /* A livery too dark for the asphalt: its lifted tint just outside the ring. */
+  outline: 1px solid var(--car-rim, transparent);
+  border-radius: var(--r-round);
+  pointer-events: none;
+  visibility: hidden;
 }
 
 /* The tower: a narrow column of place, tone and gap. */

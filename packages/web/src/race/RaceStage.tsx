@@ -117,6 +117,13 @@ export interface RaceStageProps {
   look?: 'broadcast' | 'minimal';
   /** What a car is called where the minimal look names it (on hover, in the tower's tooltip). */
   carLabel?: (car: { carId: string; name: string }) => string;
+  /**
+   * The minimal look: a car pointed at from outside the stage (its leaderboard row), by car id. It
+   * names itself and wears a ring, as if the pointer were on it.
+   */
+  highlightCar?: string | null;
+  /** The minimal look: the car the pointer is on (by car id), or null as it leaves. */
+  onHoverCar?: (carId: string | null) => void;
 }
 
 export interface GhostOptions {
@@ -248,6 +255,8 @@ function PlayableStage({
   initialTime,
   look: lookProp,
   carLabel,
+  highlightCar = null,
+  onHoverCar,
 }: RaceStageProps) {
   const inherited = useContext(RaceLook);
   const look = lookProp ?? inherited;
@@ -261,6 +270,9 @@ function PlayableStage({
   const hostRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
   const leashRef = useRef<SVGSVGElement>(null);
+  const ringRef = useRef<HTMLDivElement>(null);
+  /** The car the ring is on: the one pointed at from outside the stage, by index. */
+  const markRef = useRef<number | null>(null);
   const minimapRef = useRef<MinimapHandle>(null);
   const rendererRef = useRef<RaceRenderer | null>(null);
   const frameTimes = useMemo(() => new FrameTimes(), []);
@@ -371,6 +383,21 @@ function PlayableStage({
               line.setAttribute('visibility', 'hidden');
             }
           }
+        }
+      }
+      const ring = ringRef.current;
+      if (ring) {
+        const car = markRef.current;
+        if (car === null) ring.style.visibility = 'hidden';
+        else {
+          const p = poseAt(index, car, t);
+          const [sx, sy] = worldToScreen(view, vp, p.x, p.y);
+          const [ux, uy] = worldToScreen(view, vp, p.x + 1, p.y);
+          // About a car and a half across, whatever the camera's zoom.
+          const d = Math.max(24, Math.round(Math.hypot(ux - sx, uy - sy) * 6.5));
+          ring.style.width = ring.style.height = `${d}px`;
+          ring.style.transform = `translate(${Math.round(sx - d / 2)}px, ${Math.round(sy - d / 2)}px)`;
+          ring.style.visibility = 'visible';
         }
       }
       minimapRef.current?.update(t, view, vp);
@@ -772,13 +799,41 @@ function PlayableStage({
 
   // The minimal look names a car only while the pointer is on it: the nearest car within reach.
   const hoverRef = useRef<number | null>(null);
+  const onHoverRef = useLatest(onHoverCar);
   const setHoverCar = (car: number | null) => {
     if (hoverRef.current === car) return;
     const kids = labelsRef.current?.children;
     if (hoverRef.current !== null) kids?.[hoverRef.current]?.classList.remove('is-hover');
     hoverRef.current = car;
     if (car !== null) kids?.[car]?.classList.add('is-hover');
+    onHoverRef.current?.(car === null ? null : (index.cars[car]?.carId ?? null));
   };
+  // A car pointed at from outside (its row): its label shows and a ring sits on it.
+  const markIndex =
+    minimal && highlightCar !== null
+      ? (index.cars.find((c) => c.carId === highlightCar && c.index !== raceGhostCar)?.index ??
+        null)
+      : null;
+  useEffect(() => {
+    markRef.current = markIndex;
+    if (ringRef.current) {
+      if (markIndex === null) ringRef.current.style.visibility = 'hidden';
+      else {
+        const car = index.cars[markIndex];
+        const vars = car ? liveryVars(car.primary) : {};
+        for (const k of ['--car', '--car-rim'] as const) {
+          const v = (vars as Record<string, string | undefined>)[k];
+          if (v) ringRef.current.style.setProperty(k, v);
+          else ringRef.current.style.removeProperty(k);
+        }
+      }
+    }
+    dirtyRef.current = true;
+    // Draw the ring where the car is now, whether the race plays or not.
+    const r = rendererRef.current;
+    const view = r?.view;
+    if (r && view) updateDomOverlays(clock.time, view, r.viewport);
+  }, [markIndex, index, clock, updateDomOverlays]);
   const onStagePointer = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!minimal || e.pointerType === 'touch') return;
     const r = rendererRef.current;
@@ -841,13 +896,16 @@ function PlayableStage({
           <line key={car.carId + car.index} visibility="hidden" />
         ))}
       </svg>
+      {minimal ? (
+        <div className="stage__ring" ref={ringRef} aria-hidden="true" data-testid="car-ring" />
+      ) : null}
       <div className="stage__labels" ref={labelsRef} aria-hidden="true">
         {index.cars.map((car) => {
           const row = overlay.tower.find((r) => r.car === car.index);
           return (
             <div
               key={car.carId + car.index}
-              className={`car-label${mode.kind === 'car' && mode.car === car.index ? ' is-focus' : ''}${car.index === ghostCar ? ' is-ghost' : ''}`}
+              className={`car-label${mode.kind === 'car' && mode.car === car.index ? ' is-focus' : ''}${car.index === ghostCar ? ' is-ghost' : ''}${car.index === markIndex ? ' is-mark' : ''}`}
               style={liveryVars(car.primary)}
             >
               {index.cars.length > 1 && row && !ghost && !minimal ? (

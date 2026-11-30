@@ -8,6 +8,14 @@
  */
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Icon } from '@phosphor-icons/react';
+import { tip } from '../interact/Tooltip';
+
+/** A compact tag after the kind: what a message answers (`re #4`), whom it is to. */
+export interface ActivityTag {
+  label: string;
+  /** Its tooltip: what the reference points at, in a few words. */
+  title?: string;
+}
 
 export interface ActivityItem {
   id: string;
@@ -17,6 +25,8 @@ export interface ActivityItem {
   /** One word: `Radio`, `Call`, `Private`, `Job`. */
   kind?: string;
   icon?: Icon;
+  /** Compact tags after the kind, each a word or two with its meaning in its tooltip. */
+  tags?: readonly ActivityTag[];
   text: string;
   /** Sabotage acts in the sabotage red (by the reveal rule); muted for a pass or a timeout. */
   tone?: 'danger' | 'muted';
@@ -33,7 +43,13 @@ export function ActivityList({
   label,
   empty = 'Nothing yet',
   testid,
+  stacked = false,
 }: {
+  /**
+   * Two lines an item: the time, who, the kind and the tags, then the text under them (two lines,
+   * all of it on the current item). For a narrow column: a side panel of the popup player.
+   */
+  stacked?: boolean;
   items: readonly ActivityItem[];
   /** The item the timeline is at. */
   current?: string | null;
@@ -64,7 +80,12 @@ export function ActivityList({
       </p>
     );
   return (
-    <ol ref={box} className="da-list" aria-label={label} data-testid={testid ?? 'activity'}>
+    <ol
+      ref={box}
+      className={`da-list${stacked ? ' da-list--stacked' : ''}`}
+      aria-label={label}
+      data-testid={testid ?? 'activity'}
+    >
       {items.map((it) => {
         const on = it.id === current;
         const G = it.icon;
@@ -78,10 +99,20 @@ export function ActivityList({
               {it.who.color ? <span className="da-swatch" aria-hidden="true" /> : null}
               {it.who.label}
             </span>
-            {it.kind || G ? (
+            {it.kind || G || it.tags?.length ? (
               <span className="da-kind">
                 {G ? <G aria-hidden="true" /> : null}
                 {it.kind}
+                {it.tags?.map((g) => (
+                  <span
+                    key={g.label}
+                    className="da-tag"
+                    data-testid="activity-tag"
+                    {...(g.title ? tip(g.title, { delay: 'quick' }) : {})}
+                  >
+                    {g.label}
+                  </span>
+                ))}
               </span>
             ) : null}
             <span className="da-text">{it.text}</span>

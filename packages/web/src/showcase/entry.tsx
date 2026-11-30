@@ -117,10 +117,13 @@ export function EntryTag({
   entry,
   compact = false,
   className = '',
+  tint,
 }: {
   entry: Entry;
   compact?: boolean;
   className?: string;
+  /** The mark in this colour instead of the entry's tone: its car's, a step off the tone. */
+  tint?: string;
 }) {
   const harness = entry.harness ? HARNESS_LABEL[entry.harness] : entry.harnessRaw;
   return (
@@ -132,6 +135,7 @@ export function EntryTag({
       data-model={entry.model}
       aria-label={harness ? `${entry.modelLabel}, ${harness}` : entry.modelLabel}
       title={harness ? `${entry.modelLabel} in ${harness}` : entry.modelLabel}
+      {...(tint ? { style: { color: tint } } : {})}
     >
       <HarnessMark harness={entry.harness} />
       <span className="en__model">{entry.modelLabel}</span>

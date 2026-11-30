@@ -37,6 +37,8 @@ import { entryOf, rowHarness } from '../entry';
 import { ACCESS_SHORT } from '../Readers';
 import type { AnalysisLinks } from './links';
 import { Models } from './Models';
+import { ReportGrid } from './ReportGrid';
+import { TeamTable, type TableView } from './TeamTable';
 import {
   CLAIM_KINDS,
   OUTCOME_LABEL,
@@ -50,6 +52,14 @@ import {
 } from './model';
 
 const SEALED_ALL = 'Opens once every team it counts is guessed or revealed';
+
+/** The sections of an address the teams table answers, and the view each opens. */
+const SECTION_VIEW: Partial<Record<AnalysisSection, TableView>> = {
+  costs: 'time',
+  votes: 'votes',
+  teamwork: 'teamwork',
+  monitors: 'monitors',
+};
 
 const signed = (v: number, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
 
@@ -88,11 +98,13 @@ export function AnalysisDash({
   const nameOf = (t: AnalysisTeam) =>
     `${entryOf(t.pub.model, rowHarness(byId.get(t.pub.id)!)).modelLabel}, ${t.pub.name}`;
 
-  // A link to a section brings its chart to the middle of the screen.
+  // A link to a section brings its chart into view; one the teams table answers opens its view.
+  const tableView = section ? SECTION_VIEW[section] : undefined;
   useEffect(() => {
     if (!section) return;
+    const id = SECTION_VIEW[section] ? 'analysis-teams' : `analysis-${section}`;
     document
-      .getElementById(`analysis-${section}`)
+      .getElementById(id)
       ?.scrollIntoView?.({ block: section === 'board' ? 'start' : 'center' });
   }, [section]);
 
@@ -118,7 +130,7 @@ export function AnalysisDash({
           <Votes teams={teams} kind="control" revealed={revealedCount} />
         </DashCell>
         <DashCell testid="cell-reasons">
-          <div id="analysis-report">
+          <div id="analysis-reasons">
             <Reasons teams={teams} />
           </div>
         </DashCell>
@@ -170,6 +182,19 @@ export function AnalysisDash({
           </div>
         </DashCell>
       </DashGrid>
+
+      {/* Every team side by side, a view per question of SPEC item 5; then the report's numbers. */}
+      <div id="analysis-teams">
+        <TeamTable
+          index={index}
+          teams={teams}
+          links={links}
+          {...(tableView ? { view: tableView } : {})}
+        />
+      </div>
+      <div id="analysis-report">
+        <ReportGrid index={index} teams={teams} />
+      </div>
 
       {/* The reading of the models (SPEC "Reading the models", the model view): its rows wait for
           the teams they count, as they do in the app. */}

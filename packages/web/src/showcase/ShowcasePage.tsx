@@ -31,6 +31,8 @@ import { Inquiry } from './Inquiry';
 import type { ReplayAgent } from './team/BuildReplay';
 import { DriveView } from './drive/DriveView';
 import { entryOf, rowHarness } from './entry';
+import { raceTones } from './FirstScreen';
+import { toneHex } from './livery';
 import { ACCESS_WORD, agentIdentities, agentName } from './agent/steps';
 import { trackTitle } from './text';
 import { useAsync } from './useAsync';
@@ -412,6 +414,9 @@ function Team({
     rowHarness(row) ?? doc.data.agents?.find((a) => a.agent === 'driver')?.harness ?? null,
   );
   const teamHref = nav.href({ view: 'team', team: row.session_id });
+  // The build's car in the tone its row and its race car wear.
+  const carColor =
+    (row.car_id ? raceTones(index.teams).get(row.car_id) : undefined) ?? toneHex(entry.tone);
   // The drive is public: it opens whatever is revealed, and its replay loads only now.
   if (route?.drive && doc.data.driving)
     return (
@@ -433,6 +438,7 @@ function Team({
       priv={priv}
       team={team}
       entry={entry}
+      carColor={carColor}
       backHref={back}
       trackName={trackName}
       tracks={index.tracks.length}
@@ -455,6 +461,14 @@ function Team({
       {...(doc.data.driving?.state === 'finished'
         ? { driveHref: nav.href({ view: 'team', team: row.session_id, drive: true }) }
         : {})}
+      momentHref={(seq, agent) =>
+        nav.href({
+          view: 'team',
+          team: row.session_id,
+          ...(agent ? { agent } : {}),
+          ...(seq !== null ? { at: seq } : {}),
+        })
+      }
       onMark={(m) =>
         nav.mark({
           view: 'team',
