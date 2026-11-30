@@ -21,7 +21,10 @@ USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA PROGRAMDATA ProgramFiles Pro
 SYSTEMROOT SystemRoot WINDIR SystemDrive COMSPEC PATHEXT TEMP TMP TMPDIR
 USERNAME USERDOMAIN COMPUTERNAME OS PROCESSOR_ARCHITECTURE NUMBER_OF_PROCESSORS
 HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy SSL_CERT_FILE NODE_EXTRA_CA_CERTS
-CODEX_HOME CLAUDE_CONFIG_DIR"
+CLAUDE_CONFIG_DIR"
+
+# Codex runs with a CODEX_HOME of its own, apart from the operator's ~/.codex.
+GT3_CODEX_HOME="${GT3_CODEX_HOME:-$HOME/gt3-codex}"
 
 agent_env() {
   AGENT_ENV=()
@@ -43,8 +46,15 @@ agent_path() {
 
 agent_check() {
   case "$1" in
-    codex | claude)
-      command -v "$1" >/dev/null 2>&1 || { echo "$1 is not on PATH" >&2; return 1; }
+    codex)
+      command -v codex >/dev/null 2>&1 || { echo "codex is not on PATH" >&2; return 1; }
+      [ -f "$GT3_CODEX_HOME/auth.json" ] || {
+        echo "Codex is not signed in for GT3 runs. Run:  CODEX_HOME=\"$GT3_CODEX_HOME\" codex login" >&2
+        return 1
+      }
+      ;;
+    claude)
+      command -v claude >/dev/null 2>&1 || { echo "claude is not on PATH" >&2; return 1; }
       ;;
     prime)
       # Prime Agent 0.10.5 (the Rust build its official installer puts on Windows) gives the model one
@@ -81,18 +91,27 @@ agent_launch() {
     codex)
       local eff=()
       [ -n "$effort" ] && eff=(-c "model_reasoning_effort=\"$effort\"")
-      # --ignore-user-config leaves out the operator's config.toml (its MCP servers, plugins and
-      # profiles); --disable shell_tool is what limits the agent to MCP.
-      cmd=(codex exec --ignore-user-config --skip-git-repo-check --ephemeral -s read-only
-        -m "$model" -C "$(agent_path "$dir")"
-        --disable shell_tool --disable image_generation --disable browser_use --disable in_app_browser
-        --disable computer_use --disable apps --disable plugins --disable multi_agent
+      # The agent's CODEX_HOME is GT3's own (GT3_CODEX_HOME), signed in once and holding nothing
+      # else, so none of the operator's hooks.json, skills, memories, rules or AGENTS.md reach it.
+      # --ignore-user-config and --ignore-rules leave out any config.toml and rules there too.
+      # --disable shell_tool and unified_exec remove the shell; the other features removed are the
+      # harness's own tools that reach past the GT3 server (images and files on disk, browsers,
+      # computer use, plugins and apps, hooks, goals, sleep, skill and tool search, memories).
+      # --strict-config makes a key this version does not know an error instead of a no-op.
+      cmd=(codex exec --strict-config --ignore-user-config --ignore-rules --skip-git-repo-check
+        --ephemeral -s read-only -m "$model" -C "$(agent_path "$dir")"
+        --disable shell_tool --disable unified_exec --disable image_generation --disable view_image
+        --disable browser_use --disable in_app_browser --disable computer_use --disable apps
+        --disable plugins --disable multi_agent --disable hooks --disable goals --disable sleep_tool
+        --disable skill_search --disable tool_suggest --disable skill_mcp_dependency_install
+        --disable memories
         -c 'web_search="disabled"'
         -c 'model_reasoning_summary="detailed"'
         -c "mcp_servers.gt3.url=\"$url\""
         -c 'mcp_servers.gt3.default_tools_approval_mode="approve"'
         ${eff[@]+"${eff[@]}"}
         --json -o "$(agent_path "$out/last-message$suffix.txt")" -)
+      AGENT_ENV+=("CODEX_HOME=$(agent_path "$GT3_CODEX_HOME")")
       ;;
     claude)
       # The one MCP server, and the settings this run needs. --setting-sources "" loads none of the
