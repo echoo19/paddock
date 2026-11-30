@@ -61,7 +61,8 @@ step "ts unit tests (includes schema validation of examples, rules, tracks)" pnp
 
 if [ "$MODE" = "full" ]; then
   step "rust gate tests" cargo test --release -p sim-gates
-  step "gate, golden, and exploit tests" pnpm test:gates
+  # Each gate worker starts its own servers; on a many-core machine an uncapped pool runs out of memory.
+  step "gate, golden, and exploit tests" pnpm test:gates --maxWorkers="${GT3_GATE_WORKERS:-6}"
   step "e2e tests" pnpm test:e2e
   # The web UI's own browser suites: the app in fixture mode, and the exported showcase
   # opened from disk with the browser offline.
