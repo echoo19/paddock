@@ -89,7 +89,7 @@ test('the leaderboard is the first view, and nothing is asked for outside the fo
   const rows = page.getByTestId('lab-row');
   await expect(rows).toHaveCount(index().leaderboard.length);
   const ref = page.locator('[data-testid="lab-row"][data-kind="reference"]');
-  await expect(ref).toContainText('No entry');
+  await expect(ref).toContainText('no entry');
   await expect(page.getByTestId('lab-demonstration')).toBeVisible();
   // Every view, so every file the page can ask for is asked for.
   const lab = key(top());
@@ -335,8 +335,20 @@ test('the keyboard alone reaches the leaderboard, an entry, its steps and a repl
     }
     throw new Error(`Tab never reached ${sel}`);
   };
-  // The first entry: the reference row may rank above it.
-  await tabTo('lab-row-link', 40, '[data-testid="lab-row"][data-kind="entry"]');
+  // The first entry: the reference row may rank above it. The row is the link.
+  const tabToRow = async (max = 40) => {
+    for (let i = 0; i < max; i++) {
+      await page.keyboard.press('Tab');
+      if (
+        await page.evaluate(
+          () => !!document.activeElement?.matches('[data-testid="lab-row"][data-kind="entry"]'),
+        )
+      )
+        return;
+    }
+    throw new Error('Tab never reached an entry row');
+  };
+  await tabToRow();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('lab-dashboard')).toBeVisible();
   // The steps: Right and Left move the reader's step, as in the showcase's agent view.
@@ -369,9 +381,7 @@ test('a view opened by a click or by Enter has the keyboard at once: its first k
 }) => {
   await open(page);
   const region = page.locator('main.lab-main');
-  const entryRow = page
-    .locator('[data-testid="lab-row"][data-kind="entry"] [data-testid="lab-row-link"]')
-    .first();
+  const entryRow = page.locator('[data-testid="lab-row"][data-kind="entry"]').first();
   const current = page.locator('[data-testid="lab-step"][data-current="true"]');
   // An entry from a click: the focus is on the new view, not on the row that opened it.
   await entryRow.click();
@@ -421,7 +431,7 @@ for (const [w, h] of [
     const sz = `${w}x${h}`;
     await still(page, join(shots, `lab-board-${sz}.png`), {
       surface: 'lab-leaderboard',
-      row: 'No entry',
+      row: 'Race gap',
     });
     await go(page, `#/lab/${lab}`);
     await still(page, join(shots, `lab-entry-${sz}.png`), {

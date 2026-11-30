@@ -48,6 +48,15 @@ describe('the derived theme', () => {
     }
   });
 
+  it('the ground is jet black and every hairline is #1f1f1f (the design pass)', () => {
+    expect(tokensCss).toMatch(/--ground: oklch\(0 0 0\);/);
+    const t = deriveTheme(THEME);
+    expect(css(t.rule!)).toBe(css(t.edge!));
+    // #1f1f1f is 31/255 in each channel: OKLab lightness 0.2393.
+    expect(t.rule!.l).toBeCloseTo(0.2393, 4);
+    expect(t.rule!.c).toBe(0);
+  });
+
   it('changing an input moves what is derived from it, and nothing else', () => {
     const a = deriveTheme(THEME);
     const b = deriveTheme({ ...THEME, accent: { l: 0.72, c: 0.15, h: 250 } });

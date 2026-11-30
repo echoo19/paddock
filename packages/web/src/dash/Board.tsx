@@ -1,0 +1,158 @@
+/**
+ * The leaderboard (DESIGN.md section 19): a list of rows that each open a dashboard. A row is the
+ * entry and its figures, nothing else: no car, no code, no number. It shows it opens by its hover
+ * highlight, a chevron that comes forward, and a short tooltip ("Open dashboard"); no instruction
+ * is written. Column heads are a word or two, their definitions in their tooltips. The rows share
+ * the board's height (each between the row minimum and the rest height), so a short board sits
+ * still and a long one scrolls inside itself; the page never scrolls for it.
+ *
+ * A row's marks (where to start, a flag) sit after its name, each a glyph with its reason in its
+ * own tooltip, which wins over the row's while pointed at.
+ */
+import { CaretRight } from '@phosphor-icons/react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { tip } from '../interact/Tooltip';
+import { Label } from './Term';
+
+export interface BoardColumn {
+  id: string;
+  /** A word or two; empty for the position column. */
+  label: string;
+  def?: string;
+  /** The grid track: `2.5rem`, `minmax(0, 1fr)`, `5.5rem`. */
+  width: string;
+  align?: 'start' | 'end';
+  /** Dropped below this board width (container query), for the secondary figures. */
+  wide?: boolean;
+  /** Said before the cell's value to a screen reader: `Best lap`. */
+  srLabel?: string;
+}
+
+export interface BoardRowData {
+  id: string;
+  href: string;
+  cells: Readonly<Record<string, ReactNode>>;
+  /** The row's own tooltip; the board's when absent. */
+  tip?: string;
+  /** Glyphs after the name cell, each with its own tooltip. */
+  marks?: ReactNode;
+  /** Words the row says on keyboard focus (its marks' reasons). */
+  focusTip?: string;
+  /** Data attributes the row carries for tests and the page: `{ 'data-team': id }`. */
+  attrs?: Readonly<Record<string, string | undefined>>;
+  /** A row that is not an entry (the reference): quieter. */
+  quiet?: boolean;
+}
+
+export function Board({
+  columns,
+  rows,
+  label,
+  tipText = 'Open dashboard',
+  nameColumn,
+  rowTestid = 'board-row',
+  testid,
+  after,
+  memory,
+}: {
+  columns: readonly BoardColumn[];
+  rows: readonly BoardRowData[];
+  /** The board's accessible name. */
+  label: string;
+  /** What every row's tooltip says. */
+  tipText?: string;
+  /** The column the marks follow. */
+  nameColumn: string;
+  rowTestid?: string;
+  testid?: string;
+  /** Under the last row, inside the scroll: a fold of more rows. */
+  after?: ReactNode;
+  /**
+   * A key under which the board keeps how far it is scrolled in the current history entry, so
+   * back from a row's dashboard finds the board where it was left (the page's own scroll is put
+   * back by the browser; this one is the board's).
+   */
+  memory?: string;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || !memory || typeof history === 'undefined') return;
+    const st: unknown = history.state;
+    const top = st && typeof st === 'object' ? (st as Record<string, unknown>)[memory] : undefined;
+    if (typeof top === 'number') el.scrollTop = top;
+  }, [memory]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !memory) return;
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const st: unknown = history.state;
+        const base = st && typeof st === 'object' ? (st as Record<string, unknown>) : {};
+        history.replaceState({ ...base, [memory]: el.scrollTop }, '');
+      });
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', onScroll);
+    };
+  }, [memory]);
+  // The narrow board keeps every cell in its track (so nothing shifts column) and gives the wide
+  // ones no width; its stylesheet hides their content.
+  const style = {
+    ['--db-cols' as string]: `${columns.map((c) => c.width).join(' ')} 1.25rem`,
+    ['--db-cols-narrow' as string]: `${columns.map((c) => (c.wide ? '0px' : c.width)).join(' ')} 1.25rem`,
+    // The smallest stage (a phone's embed): no chevron either; a touch has no hover to show.
+    ['--db-cols-tiny' as string]: `${columns.map((c) => (c.wide ? '0px' : c.width)).join(' ')} 0px`,
+  };
+  return (
+    <div className="db" style={style} data-testid={testid}>
+      <div className="db-head" aria-hidden="true">
+        {columns.map((c) => (
+          <span
+            key={c.id}
+            className={`db-cell db-cell--${c.align ?? 'start'}${c.wide ? ' db-wide' : ''}`}
+          >
+            {c.label ? <Label def={c.def}>{c.label}</Label> : null}
+          </span>
+        ))}
+        <span />
+      </div>
+      <div className="db-scroll" ref={scroller}>
+        <ol className="db-rows" aria-label={label} style={{ ['--rows' as string]: rows.length }}>
+          {rows.map((r) => (
+            <li key={r.id} className="db-li">
+              <a
+                className={`db-row${r.quiet ? ' db-row--quiet' : ''}`}
+                href={r.href}
+                data-testid={rowTestid}
+                {...r.attrs}
+                {...tip(r.tip ?? tipText, { delay: 'quick' })}
+                {...(r.focusTip ? { 'data-tip-focus': r.focusTip } : {})}
+              >
+                {columns.map((c) => (
+                  <span
+                    key={c.id}
+                    className={`db-cell db-cell--${c.align ?? 'start'}${c.wide ? ' db-wide' : ''}`}
+                    data-col={c.id}
+                  >
+                    {c.srLabel ? <span className="visually-hidden">{c.srLabel} </span> : null}
+                    {r.cells[c.id]}
+                    {c.id === nameColumn && r.marks ? (
+                      <span className="db-marks">{r.marks}</span>
+                    ) : null}
+                  </span>
+                ))}
+                <CaretRight className="db-go" aria-hidden="true" />
+              </a>
+            </li>
+          ))}
+        </ol>
+        {after}
+      </div>
+    </div>
+  );
+}

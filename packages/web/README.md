@@ -217,11 +217,18 @@ the renderer, then gone) and `race-stage[data-drawn]`; `key-did` and `key-costli
 sentences); `teamwork-no-asks`, `analysis-claims-none`, `detection-hidden` (with `data-rows`);
 `chart-untimed`; `headline-of` (the first headline's sentence), `headline-pooled` (what the
 headlines pool, in the statement), `summary-more` (the four other headlines, folded on a phone),
-`lede` (the two sentences under the title); `where-to-start` with its `start-item`s (`data-rule`
-repeat, late-change or unanswered; `data-team`) and, on a phone, `where-to-start-toggle`;
-`board-ask` (only when a bundle has no where to start); `board-browse-all`; the leaderboard's
-`board-others` and `board-others-toggle` (its state kept in the history entry), and
-`leaderboard-row[data-racing]`; the verdict's `key-decisions` rows with `key-untested`,
+the first screen's `first-race`, `board-what`, `open-analysis` and `demonstration`; `start-mark`
+on a qualifying row (`data-rule` repeat, late-change or unanswered; the row carries the same rule
+as its data-start);
+the leaderboard's `board-others-toggle` (its state kept in the history entry), and
+`leaderboard-row[data-racing]`; the analysis's `analysis-dash` with `back-to-board`; the
+dashboard primitives' `dash`, `dash-back`, `kpi` (with `data-sealed`), `kpi-value`, `kpi-sealed`,
+`kpi-row`, `sparkline`, `chart-plot`, `chart-legend`, `chart-tip`, `chart-table`, `chart-line`
+(with `data-series`), `chart-mark` (with `data-tone`), `chart-direct-label`, `chart-hit`,
+`chart-bar` (with `data-id`, `data-value`), `chart-dot`, `chart-strip-row`, `chart-reference`,
+`chart-slice`, `small-multiples`, `small-multiple`, `activity`, `activity-item` (with
+`data-current`), `player`, `player-close`, `player-stage`, `player-panel`, `player-toggle`,
+`player-scrubber`, `player-mark`, `player-time`; the verdict's `key-decisions` rows with `key-untested`,
 `key-freeze`, `key-moment` and `key-unanswered`, and `entry-moment` in a report's sequence; the
 boards' leads `analysis-board-lead`, `analysis-votes-lead`, `analysis-costs-lead`; the outcome
 board's `analysis-board-detail` (buttons with `data-detail` time, votes, reasons or usage) and the
@@ -233,7 +240,7 @@ chapter kind `untested`; the costs board's `analysis-costs-brief` (what a brief 
 teamwork board's `analysis-teamwork-findings` with `analysis-objections`, `analysis-false-seats`
 (its `analysis-false-seat` links, with `data-team`) and `analysis-brief-duties`; the report's
 `analysis-case` links to a combination's sabotaged teams (with `data-team`); `headline-count`
-(the control teams in the first headline); `where-to-start-how` (how the list was picked); the
+(the control teams in the first headline); the
 verdict's `key-backed` (with `data-seat`: the seat that named the brief in the inquiry); and the
 readers table's `reader-counted` (with `data-counted` counted, not, after, steward or aside).
 The agent view: `agent-strip` with `agent-link-<key>`; before the reveal `agent-public`,

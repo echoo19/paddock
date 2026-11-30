@@ -80,6 +80,22 @@ const LOCAL_VARS = new Set([
   '--lines',
   // The outcome board's team column: the room its longest name needs (Board.tsx).
   '--give',
+  // The dashboard primitives (src/dash/, DESIGN.md section 19): a mark's color, a legend key's,
+  // a tooltip's place, a scrubber's share and its marks' places, a small multiple's narrowest
+  // width, an activity's sender, a donut's size, a leaderboard's two column templates.
+  '--c',
+  '--key',
+  '--tx',
+  '--ty',
+  '--share',
+  '--at',
+  '--min',
+  '--who',
+  '--size',
+  '--db-cols',
+  '--db-cols-narrow',
+  '--db-cols-tiny',
+  '--rows',
 ]);
 
 const px = (v: string) => Number(v.replace('px', ''));
@@ -433,7 +449,7 @@ describe('type', () => {
       .filter(
         (d) =>
           (d.prop === 'text-transform' && d.value.includes('uppercase')) ||
-          (d.prop === 'letter-spacing' && !/^(0|normal|-)/.test(d.value)),
+          (d.prop === 'letter-spacing' && !/^(0|normal|-|var\(--track-)/.test(d.value)),
       )
       .map((d) => `${d.file} ${d.selector}: ${d.prop} ${d.value}`);
     expect(bad).toEqual([]);

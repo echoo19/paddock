@@ -125,7 +125,7 @@ for (const how of ['warm', 'cold'] as const)
     );
     await measure(
       'hero to the analysis',
-      page.getByTestId('tab-analysis'),
+      page.getByTestId('open-analysis'),
       '[data-testid="analysis"]',
     );
     // A team not opened before on this page, from the analysis.
@@ -160,8 +160,8 @@ for (const how of ['warm', 'cold'] as const)
       `[data-testid="team-view"][aria-label="${others[1]!.name}'s build"]`,
     );
     await measure(
-      'the race and teams tab',
-      page.getByTestId('tab-race'),
+      'the team back to all teams',
+      page.getByTestId('back'),
       '[data-testid="leaderboard"]',
     );
     timings.push(...mine);
@@ -433,8 +433,9 @@ test('every build shortcut, the sheet, and the command menu', async ({ page }) =
     'aria-label',
     `${other.name}'s build`,
   );
-  // Reachable without a keyboard: the masthead's button.
-  await page.getByTestId('command-open').click();
+  // There is no search button in the bundle (the design pass): the menu is the keyboard's.
+  await expect(page.getByTestId('command-open')).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+k');
   await expect(menu).toBeVisible();
   await page.keyboard.press('Escape');
 });
@@ -656,7 +657,7 @@ test('before a reveal no new surface gives the truth away: menu rows, chapters, 
   );
   await expect(mark).toHaveCount(1);
   await expect(mark).toHaveAttribute('aria-label', /false report/i);
-  await shot(page, 'leaderboard-marks-1280x720', { surface: 'leaderboard', row: falseTeam.name });
+  await shot(page, 'leaderboard-marks-1280x720', { surface: 'leaderboard', row: 'Best lap' });
 });
 
 test('the chapters and the menu at phone width', async ({ page }) => {
@@ -672,7 +673,7 @@ test('the chapters and the menu at phone width', async ({ page }) => {
     ).trim(),
   });
   await page.keyboard.press('Escape');
-  await page.getByTestId('command-open').click();
+  await page.keyboard.press('ControlOrMeta+k');
   await shot(page, 'command-menu-390x844', { surface: 'command-menu', row: 'Play the build' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.keyboard.press('Escape');

@@ -630,7 +630,8 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
         <ShowcasePage source={source(v3)} nav={nav(route)} />
       </RevealProvider>,
     );
-    await screen.findByTestId('summary');
+    // The first screen is the race and the leaderboard; the headlines are the analysis's.
+    await screen.findByTestId(route.view === 'hero' ? 'leaderboard' : 'summary');
     // Every headline open on a phone too.
     for (const b of screen.queryAllByTestId('summary-more')) fireEvent.click(b);
     for (const b of screen.queryAllByTestId('summary-toggle')) fireEvent.click(b);
@@ -659,9 +660,9 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
           route,
           all.filter((id) => id !== last.session_id),
         );
-        if (route.view === 'hero')
-          expect(screen.getByTestId('lede').textContent).toMatch(/may have been told/);
-        for (const h of screen.getAllByTestId('headline')) {
+        // The first screen has no lede (the design pass) and no headline: it can count nothing.
+        if (route.view === 'hero') expect(screen.queryAllByTestId('headline')).toHaveLength(0);
+        for (const h of screen.queryAllByTestId('headline')) {
           const figs = [
             ...h.querySelectorAll(
               `[data-testid="headline-single"], [data-testid="headline-${arm}"]`,
@@ -686,10 +687,9 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
         }
         cleanup();
       }
-      // Once every team is revealed the counts are there.
-      const text = await page({ view: 'hero' }, all);
+      // Once every team is revealed the counts are there, at the head of the analysis.
+      await page({ view: 'analysis' }, all);
       expect(screen.queryAllByTestId('headline-figure').length).toBeGreaterThan(0);
-      expect(text).toMatch(/In \d+ of \d+ sessions|In every one of|In none of/);
     } finally {
       withPhone(false);
     }

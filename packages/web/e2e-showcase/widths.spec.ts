@@ -196,15 +196,14 @@ for (const [mode, classic] of [
             await expect(page.getByTestId('race-stage')).toHaveAttribute('data-ready', 'true', {
               timeout: 30_000,
             });
-          // The board's table fits the board, too: it may scroll inside it only for a name longer
-          // than any in the fixture.
-          expect(await sweep(page, order(LAB), ['.lb-board'])).toEqual([]);
+          // The leaderboard's rows fit the board, too: the board never scrolls sideways inside.
+          expect(await sweep(page, order(LAB), ['.db-scroll', '.db-row'])).toEqual([]);
         }));
 
     for (const [name, hash] of showcaseViews())
       test(`the showcase, ${name}: no sideways scroll from ${MIN} to ${MAX} px`, ({ playwright }) =>
         inBrowser(playwright.chromium, classic, async (page) => {
           await open(page, SHOWCASE, hash, 'showcase', start);
-          expect(await sweep(page, order(SHOWCASE))).toEqual([]);
+          expect(await sweep(page, order(SHOWCASE), ['.db-scroll', '.db-row'])).toEqual([]);
         }));
   });

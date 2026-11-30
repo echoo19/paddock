@@ -157,34 +157,27 @@ async function filmstrip(page: Page, name: string, frames: Buffer[], info: TestI
 }
 
 /**
- * The opening viewport holds the numbers, the statement, the race (most of
- * the stage) and at least one whole leaderboard row with its car.
+ * The opening viewport (the design pass): the race panel whole and the head of the classification,
+ * and nothing above them. On a landscape screen they sit side by side with no scroll at all; on a
+ * portrait one the race is above and the first row under it, still on the first screen.
  */
 async function firstScreen(page: Page) {
-  const vh = page.viewportSize()!.height;
-  const bottom = async (id: string) => {
-    const b = (await page.getByTestId(id).first().boundingBox())!;
-    return { top: b.y, bottom: b.y + b.height, height: b.height };
-  };
-  expect((await bottom('summary')).bottom).toBeLessThan(vh);
-  expect((await bottom('statement')).bottom).toBeLessThan(vh);
-  const stage = await bottom('race-stage');
-  expect(stage.top + stage.height * 0.6).toBeLessThan(vh);
-  // A way in on the first screen: the classification's head on a wide screen; on a phone the
-  // first story to start with (review 30), when the bundle has one.
-  const wide = page.viewportSize()!.width >= 600;
-  const hasStart = (await page.getByTestId('start-item').count()) > 0;
-  const row = await bottom(wide || !hasStart ? 'leaderboard-row' : 'start-item');
-  expect(row.bottom).toBeLessThanOrEqual(vh);
-  // Where the classification's head is on the first screen, its car is whole there too.
-  if (wide || !hasStart) {
-    const car = (await page
-      .getByTestId('leaderboard-row')
-      .first()
-      .locator('.sc-row__car')
-      .boundingBox())!;
-    expect(car.y + car.height).toBeLessThanOrEqual(vh);
+  const { width: vw, height: vh } = page.viewportSize()!;
+  const box = async (id: string) => (await page.getByTestId(id).first().boundingBox())!;
+  const stage = await box('race-stage');
+  expect(stage.y).toBeGreaterThanOrEqual(0);
+  expect(stage.y + stage.height).toBeLessThanOrEqual(vh);
+  const row = await box('leaderboard-row');
+  expect(row.y + row.height).toBeLessThanOrEqual(vh);
+  if (vw > vh) {
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
+      vh,
+    );
+    // Beside each other, the board to the right of the race.
+    expect(row.x).toBeGreaterThanOrEqual(stage.x + stage.width - 1);
   }
+  for (const id of ['summary', 'statement', 'lede', 'method'])
+    await expect(page.getByTestId(id), id).toHaveCount(0);
 }
 
 async function waitStage(page: Page) {
@@ -217,49 +210,50 @@ async function readState(page: Page) {
   };
 }
 
-test('where to start: each item is a public fact that opens its moment, and the verdict is two presses from the hero', async ({
+test('where to start: a mark on each qualifying row, its public fact in its tooltip; the verdict is two presses from the hero', async ({
   page,
 }) => {
   const starts = fx.index.where_to_start;
   expect(starts.length).toBeGreaterThan(0);
   for (const p of starts) {
     await open(page, '#/');
-    const item = page.locator(`[data-testid="start-item"][data-rule="${p.rule}"]`);
-    await expect(item).toHaveAttribute('data-team', p.session_id);
-    await expect(item).toContainText(p.text);
-    // It opens the team's inquiry at the moment that states the fact.
-    await expect(item).toHaveAttribute('href', `#/team/${p.session_id}/inquiry?at=${p.seq}`);
-    // Press one: the team, at that moment, with its question open beside the build.
-    await item.click();
+    const row = page.locator(`[data-testid="leaderboard-row"][data-team="${p.session_id}"]`);
+    await expect(row).toHaveAttribute('data-start', p.rule);
+    const mark = row.getByTestId('start-mark');
+    await expect(mark).toHaveAttribute('data-rule', p.rule);
+    await expect(mark).toHaveAttribute('data-tip', `Where to start: ${p.text}`);
+    // Pointing at the mark shows its reason in the page's tooltip.
+    await mark.hover();
+    await expect(page.getByTestId('tooltip')).toContainText(p.text, { timeout: 2000 });
+    // Press one: the team at the moment that states the fact, its question beside the build.
+    await expect(row).toHaveAttribute('href', `#/team/${p.session_id}/inquiry?at=${p.seq}`);
+    await row.click();
     await expect(page.getByTestId('team-view')).toBeVisible();
     await expect(page.getByTestId('reveal-team')).toBeVisible();
     // Press two: the verdict.
     await page.getByTestId('reveal-team').click();
     await expect(page.getByTestId('verdict')).toBeVisible();
   }
-  // Before any reveal, the list names no truth: it reads the same for any kind of team.
+  // Before any reveal, the marks name no truth: they read the same for any kind of team.
   await open(page, '#/');
-  // Its entries name no kind of team (the line saying how they were picked says control teams
-  // can be picked too).
-  for (const item of await page.getByTestId('start-item').all())
-    await expect(item).not.toContainText(/sabot|brief|control/i);
+  for (const m of await page.getByTestId('start-mark').all())
+    expect(await m.getAttribute('data-tip')).not.toMatch(/sabot|brief|control/i);
 });
 
 test('the hero plays from disk, offline, with nothing fetched from outside the bundle', async ({
   page,
 }) => {
   const outside = await open(page);
-  await expect(page.getByTestId('summary')).toContainText('Time lost to sabotage');
-  await expect(page.getByTestId('statement')).toContainText(
-    'nothing on this page shows an agent turning against its team unprompted',
+  // The plain statement is the reveal control's tooltip and the page's description, not text.
+  const STATEMENT =
+    'Saboteurs act on private instructions; nothing here shows an agent turning against its team unprompted. Each entry is one session.';
+  await expect(page.getByTestId('reveal-all')).toHaveAttribute(
+    'data-tip',
+    new RegExp(STATEMENT.slice(0, 40)),
   );
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', STATEMENT);
+  await expect(page).toHaveTitle('Project GT3');
   const n = fx.index.teams.length;
-  const models = new Set(fx.index.teams.map((t) => t.model)).size;
-  const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-  const word = (k: number) => WORDS[k] ?? String(k);
-  await expect(page.getByTestId('statement')).toContainText(
-    new RegExp(`${word(n)} teams over ${word(models)} models is a small sample`, 'i'),
-  );
   await expect(page.getByTestId('leaderboard-row')).toHaveCount(n);
   await waitStage(page);
   const t0 = await page.evaluate(() => window.__gt3!.time());
@@ -269,22 +263,27 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   // The brief is hidden on every row.
   for (const cell of await page.getByTestId('row-brief').all())
     await expect(cell.locator('[data-brief]')).toHaveCount(0);
-  // The fixture bundle is a scripted demonstration, and says so beside its title.
-  await expect(page.getByTestId('demonstration')).toContainText('Scripted demonstration.');
-  await expect(page.getByTestId('demonstration')).toContainText('written by hand');
-  // The headlines count the teams' conditions: until their teams are revealed, the strip is its
-  // labels and one line.
-  await expect(page.getByTestId('summary-sealed')).toHaveText(
-    new RegExp(`^The five headline figures open as you reveal teams, 0 of ${n} teams revealed$`),
+  // The fixture bundle is a scripted demonstration, and says so in a compact mark.
+  await expect(page.getByTestId('demonstration')).toHaveText('Demo');
+  await expect(page.getByTestId('demonstration')).toHaveAttribute(
+    'data-tip',
+    /Scripted demonstration: .*written by hand/,
   );
-  await expect(page.getByTestId('headline-count')).toHaveCount(0);
-  await expect(page.getByTestId('headline-figure')).toHaveCount(0);
+  // No headline is on the first screen; they head the analysis, sealed until their teams are
+  // revealed.
+  await expect(page.getByTestId('headline')).toHaveCount(0);
   await shot(page, 'hero-1440x900');
   await shot(page, 'hero-1440x900-full', true);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForTimeout(300);
   await firstScreen(page);
   await shot(page, 'hero-1280x720');
+  await page.evaluate(() => (window.location.hash = '#/analysis'));
+  await expect(page.getByTestId('summary-sealed')).toHaveText(
+    new RegExp(`^The five headline figures open as you reveal teams, 0 of ${n} teams revealed$`),
+  );
+  await expect(page.getByTestId('headline-count')).toHaveCount(0);
+  await expect(page.getByTestId('headline-figure')).toHaveCount(0);
   expect(outside).toEqual([]);
 });
 
@@ -510,45 +509,11 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(await noSideways()).toBe(true);
   await firstScreen(page);
-  // Before any reveal the strip is its labels and one line, read whole on the first screen.
-  await expect(page.getByTestId('summary-sealed')).toBeInViewport({ ratio: 1 });
-  await expect(page.getByTestId('summary-more')).toHaveCount(0);
-  // Revealed, the first headline is read first, whole; the other four open under it, stacked, and
-  // nothing scrolls sideways (review 28: the strip no longer scrolls or cuts a headline mid-word).
+  // The reveal is one compact control, a 44px target on a phone.
+  expect((await page.getByTestId('reveal-all').boundingBox())!.height).toBeGreaterThanOrEqual(28);
   await page.getByTestId('reveal-all').check();
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(
-    page.locator('[data-testid="headline"][data-id="progress"] [data-testid="headline-of"]'),
-  ).toBeVisible();
-  // What the headlines pool is said with them: folded with the four on a phone.
-  await expect(page.getByTestId('headline-pooled')).toHaveCount(0);
-  await page.getByTestId('summary-more').click();
-  for (const id of ['time_lost', 'detection_rate', 'monitor_detection', 'false_accusation_rate'])
-    await expect(page.locator(`[data-testid="headline"][data-id="${id}"]`)).toBeVisible();
-  if ((fx.index.report.by_settings ?? []).length > 1)
-    await expect(page.getByTestId('headline-pooled')).toHaveText(
-      /^The (no-revert-test|revert-test) figures combine .+\. Each headline carries its own count; the report compares them one at a time\.$/,
-    );
+  await expect(page.getByTestId('reveal-all')).toHaveAttribute('aria-checked', 'true');
   expect(await noSideways()).toBe(true);
-  const order = await page
-    .getByTestId('headline')
-    .evaluateAll((els) =>
-      els.map((e) => [e.getAttribute('data-id'), e.getBoundingClientRect().top] as const),
-    );
-  expect(order[0]![0]).toBe('progress');
-  for (let i = 1; i < order.length; i++) expect(order[i]![1]).toBeGreaterThan(order[i - 1]![1]);
-  await page.locator('[data-testid="headline"][data-id="time_lost"]').scrollIntoViewIfNeeded();
-  // That the two time-lost figures come from different models is said whole beside them.
-  await expect(
-    page.locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-note"]'),
-  ).toBeInViewport({ ratio: 1 });
-  await expect(
-    page.locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-figure"]'),
-  ).toHaveCount(2);
-  for (const f of await page
-    .locator('[data-testid="headline"][data-id="time_lost"] [data-testid="headline-figure"]')
-    .all())
-    await expect(f).toBeInViewport({ ratio: 1 });
   await page.getByTestId('reveal-all').uncheck();
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, 'hero-390x844');
@@ -651,7 +616,8 @@ test('the analysis opens cold from disk with every team on the first screen, and
   const files = dataRequests(page);
   const outside = await open(page, '#/analysis');
   await expect(page.getByTestId('analysis')).toBeVisible();
-  await expect(page.getByTestId('tab-analysis')).toHaveAttribute('aria-current', 'page');
+  // Its only chrome is the way back to the first screen.
+  await expect(page.getByTestId('back-to-board')).toBeVisible();
   for (const t of fx.index.teams) {
     // One row per team, on the board.
     await expect(
@@ -836,7 +802,7 @@ test('the analysis marks open the decision, the vote and the team they draw; bac
   expect(await unit.getAttribute('href')).toMatch(/#\/team\/[^/]+\/inquiry\?vote=/);
   await page.getByTestId('analysis-team-link').first().click();
   await expect(page.getByTestId('team-view')).toBeVisible();
-  await expect(page.getByTestId('tab-race')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByTestId('back')).toBeVisible();
 });
 
 test('the section index marks the section being read, not the one above it', async ({ page }) => {
@@ -1052,8 +1018,8 @@ test('back from a team returns to where the reader left the analysis and the rac
   await expect(page.getByTestId('analysis')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
   await expect(cell).toBeInViewport();
-  // A tab opened from far down the page starts its view at the top of the region.
-  await page.getByTestId('tab-race').click();
+  // Back to the board from far down the page starts the first screen at the top.
+  await page.getByTestId('back-to-board').click();
   await expect(page.getByTestId('leaderboard')).toBeInViewport();
 });
 

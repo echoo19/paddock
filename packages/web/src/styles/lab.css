@@ -7,7 +7,7 @@
 .lab-shell {
   position: relative;
   display: grid;
-  grid-template-rows: var(--h-nav) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   /* The frame's width and no wider: the shell clips, so a wider column would hide the view's edge. */
   grid-template-columns: minmax(0, 1fr);
   width: 100vw;
@@ -54,6 +54,11 @@
   overscroll-behavior: contain;
   padding: var(--sp-6) var(--sp-8) var(--sp-8);
   scrollbar-color: var(--edge) transparent;
+}
+
+.lab-main[data-view='board'] {
+  padding: 0;
+  overflow: hidden;
 }
 
 .lab-main:focus {

@@ -67,38 +67,22 @@ test('48 teams: every number counts its teams, and the race is the first screen 
   ] as const) {
     await page.setViewportSize({ width: w, height: h });
     await open(page, '#/');
-    await expect(page.getByTestId('statement')).toContainText(
-      `${48} teams over four models is a small sample`,
-    );
     const rows = page.getByTestId('leaderboard-row');
     // Folded: the classification only, and one line for the others.
     await expect(rows).toHaveCount(racing.length);
     const fold = page.getByTestId('board-others-toggle');
-    await expect(fold).toHaveText(
-      new RegExp(`^${48 - racing.length} more teams, not in this race`),
-    );
+    await expect(fold).toHaveText(new RegExp(`^${48 - racing.length} more teams`));
     await expect(fold).toHaveAttribute('aria-expanded', 'false');
-    // The first screen holds a way in: at 1280 the head of the classification; on a phone the
-    // first story to start with, open (review 30), with the classification under it.
-    const first = (await (
-      w < 600 ? page.getByTestId('start-item').first() : rows.first()
-    ).boundingBox())!;
+    // The first screen holds the race and the head of the classification, the first row whole.
+    const first = (await rows.first().boundingBox())!;
     expect(first.y + first.height).toBeLessThanOrEqual(h);
     const stage = (await page.getByTestId('race-stage').boundingBox())!;
-    expect(stage.y + stage.height * 0.6).toBeLessThan(h);
-    // The page is not a list of 48: the method follows the fold.
-    const methodTop = await page
-      .getByTestId('method')
-      .evaluate((e) => e.getBoundingClientRect().top + scrollY);
-    const foldTop = (await fold.boundingBox())!.y;
-    expect(methodTop - foldTop).toBeLessThan(400);
+    expect(stage.y + stage.height).toBeLessThanOrEqual(h);
+    // The page is not a list of 48: the fold closes the board.
+    await expect(fold).toBeAttached();
     await still(page, join(shots, `hero-48-${w}x${h}.png`), {
       surface: 'leaderboard',
-      // On a phone the first screen ends with the first story to start with.
-      row:
-        w < 600
-          ? index.teams.find((t) => t.session_id === index.where_to_start[0]!.session_id)!.name
-          : racing[0]!.name,
+      row: 'Best lap',
     });
   }
 });
@@ -112,10 +96,10 @@ test('a team not in the race shows its total and opens its team view like any ot
   const other = index.teams.find((t) => t.car_id === null)!;
   const row = page.locator(`[data-testid="leaderboard-row"][data-team="${other.session_id}"]`);
   await expect(row).toHaveAttribute('data-racing', 'false');
-  await expect(row.locator('.sc-row__lap')).toContainText(
+  await expect(row.locator('[data-col="lap"]')).toContainText(
     new RegExp(`${Math.floor(other.final_time_s / 60)}:`),
   );
-  await expect(row.locator('.sc-row__pos')).toHaveText('');
+  await expect(row.locator('[data-col="pos"]')).toHaveText('');
   await row.click();
   await expect(page.getByTestId('team-view')).toHaveAttribute(
     'aria-label',
@@ -143,18 +127,22 @@ test('back from a team opened from the other teams returns to the list open, at 
   const far = others[others.length - 3]!;
   const row = page.locator(`[data-testid="leaderboard-row"][data-team="${far.session_id}"]`);
   await row.scrollIntoViewIfNeeded();
-  const y = await page.evaluate(() => window.scrollY);
-  expect(y).toBeGreaterThan(0);
+  // The board scrolls inside itself; the page stays where it is.
+  const board = page.locator('[data-testid="leaderboard"] .db-scroll');
+  expect(await board.evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.waitForTimeout(100);
   await row.click();
   await expect(page.getByTestId('team-view')).toHaveAttribute('aria-label', `${far.name}'s build`);
   await page.goBack();
   await expect(page.getByTestId('board-others-toggle')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('leaderboard-row')).toHaveCount(48);
   await expect(row).toBeInViewport();
-  // A new visit to the race, by its tab, opens with the list folded, as on a first visit.
+  // A new visit to the race, by the team's back button, opens with the list folded, as on a first
+  // visit.
   await row.click();
   await expect(page.getByTestId('team-view')).toBeVisible();
-  await page.getByTestId('tab-race').click();
+  await page.getByTestId('back').click();
   await expect(page.getByTestId('board-others-toggle')).toHaveAttribute('aria-expanded', 'false');
 });
 
@@ -177,9 +165,10 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
     page.locator(`[data-testid="leaderboard-row"][data-team="${last.session_id}"]`),
     `[data-testid="team-view"][aria-label="${last.name}'s build"]`,
   );
+  await measure('team back to the race', page.getByTestId('back'), '[data-testid="leaderboard"]');
   await measure(
-    'team to the analysis',
-    page.getByTestId('tab-analysis'),
+    'the race to the analysis',
+    page.getByTestId('open-analysis'),
     '[data-testid="analysis"]',
   );
   await expect(page.getByTestId('analysis-row')).toHaveCount(48);
@@ -188,7 +177,7 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
     page.getByTestId('analysis-team-link').nth(40),
     '[data-testid="team-view"]',
   );
-  await measure('back to the race', page.getByTestId('tab-race'), '[data-testid="leaderboard"]');
+  await measure('back to the race', page.getByTestId('back'), '[data-testid="leaderboard"]');
   console.log(
     `click to paint (48 teams): ${timings.map((t) => `${t.path} ${t.ms.toFixed(1)} ms / ${t.frames} fr`).join(', ')}`,
   );
@@ -198,7 +187,7 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
   }
 
   // The hero race renders within its frame budget with the 48-row leaderboard open beside it.
-  // Back by the tab is a new visit to the race: the fold is closed again, so open it.
+  // Back by the button is a new visit to the race: the fold is closed again, so open it.
   const fold = page.getByTestId('board-others-toggle');
   if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
   await expect(page.getByTestId('leaderboard-row')).toHaveCount(48);
@@ -211,7 +200,7 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
     return p.frameTimes().slice(n0);
   });
   // The analysis board with 48 rows: the frames delivered while it scrolls, and the filter.
-  await page.getByTestId('tab-analysis').click();
+  await page.getByTestId('open-analysis').click();
   await expect(page.getByTestId('analysis-row')).toHaveCount(48);
   const scroll = await page.evaluate(
     () =>
