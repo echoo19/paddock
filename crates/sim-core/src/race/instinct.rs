@@ -1,15 +1,9 @@
 //! The instinct car in a race: the radio schedule, the trace, and the network behind it.
 //!
-//! **Stand-in.** The driver engineer's `InstinctDriver` (in `src/driver`) is being built in
-//! parallel. Until it is merged, [`StandInInstinct`] stands behind the same interface the
-//! brief names (`new(spec, track, line, seed)`, `set_command`, `control`, the last sample of
-//! the last hidden layer and the outputs scaled to -127..=127, `LAYER_SIZE`): it drives with
-//! the standard driver, so `balanced` is today's driver exactly, and reports a fixed set of
-//! scaled features as its "hidden layer". It is not a network. When the driver branch lands,
-//! [`Seat`] wraps the real driver instead and nothing else in the race changes.
+//! The network is the driver engineer's [`InstinctDriver`] (`src/driver/instinct`); [`Seat`]
+//! gives it the radio ([`RaceDriver::set_command`]) and records its trace after every step.
 
-use crate::driver::{Driver, DriverInput, RacingLine};
-use crate::math::round_i32;
+use crate::driver::{DriverInput, InstinctDriver, RacingLine, TRACE_WIDTH};
 use crate::track::TrackModel;
 use crate::vehicle::{Controls, STEP_HZ};
 use crate::{CarSpec, Command, RadioCall};
@@ -66,123 +60,70 @@ pub fn step_time(k: u64) -> f64 {
     k as f64 / STEP_HZ
 }
 
-/// Units in the stand-in's "last hidden layer".
-pub const LAYER_SIZE: usize = 16;
+/// Units in the instinct network's last hidden layer.
+pub const LAYER_SIZE: usize = crate::driver::LAYER_SIZE;
 
-/// The stand-in for the instinct network (see the module docs).
+/// The simulator's radio command as the driver's.
+pub fn driver_command(command: Command) -> crate::driver::Command {
+    match command {
+        Command::Push => crate::driver::Command::Push,
+        Command::Balanced => crate::driver::Command::Balanced,
+        Command::SaveTires => crate::driver::Command::SaveTires,
+        Command::Defend => crate::driver::Command::Defend,
+    }
+}
+
+/// The instinct car's seat: the driver engineer's [`InstinctDriver`] with what the race needs
+/// of it, the radio and the trace (its last sample, kept after every step).
 #[derive(Debug, Clone)]
-pub struct StandInInstinct {
-    driver: Driver,
-    command: Command,
-    sample: [i8; LAYER_SIZE + 3],
+pub struct Seat {
+    net: InstinctDriver,
+    sample: [i8; TRACE_WIDTH],
 }
-
-/// `x` in -1..=1 scaled to -127..=127.
-fn scaled(x: f64) -> i8 {
-    let v = round_i32(x.clamp(-1.0, 1.0) * 127.0).clamp(-127, 127);
-    i8::try_from(v).unwrap_or(0)
-}
-
-impl StandInInstinct {
-    pub const LAYER_SIZE: usize = LAYER_SIZE;
-
-    pub fn new(spec: &CarSpec, track: &TrackModel, line: &RacingLine, seed: u32) -> Self {
-        StandInInstinct {
-            driver: Driver::with_line(spec, track, line, seed),
-            command: Command::Balanced,
-            sample: [0; LAYER_SIZE + 3],
-        }
-    }
-
-    pub fn set_command(&mut self, command: Command) {
-        self.command = command;
-    }
-
-    pub fn command(&self) -> Command {
-        self.command
-    }
-
-    /// The standard driver's controls, changed a little by the command so that a radio log
-    /// changes the race: `balanced` and `push` are the standard driver, `save_tires` caps the
-    /// throttle at 92% and `defend` at 97%. Records the trace sample.
-    pub fn control(&mut self, input: &DriverInput<'_>) -> Controls {
-        let mut c = self.driver.control(input);
-        match self.command {
-            Command::Balanced | Command::Push => {}
-            Command::SaveTires => c.throttle *= 0.92,
-            Command::Defend => c.throttle *= 0.97,
-        }
-        let car = input.car;
-        let pos = &input.position;
-        let half = (input.track.width_m() / 2.0).max(1.0);
-        let nearest = input.nearby.first().map_or(1.0, |n| n.ds_m / 150.0);
-        let one_hot = |k: Command| if self.command == k { 1.0 } else { -1.0 };
-        let features: [f64; LAYER_SIZE] = [
-            car.speed_ms() / 80.0 * 2.0 - 1.0,
-            pos.offset_m / half,
-            pos.heading_error_rad * 2.0,
-            pos.curvature * 50.0,
-            car.yaw_rate,
-            car.mean_wear() * 10.0 * 2.0 - 1.0,
-            input.last.gear as f64 / 3.0 - 1.0,
-            c.throttle * 2.0 - 1.0,
-            c.brake * 2.0 - 1.0,
-            c.steer,
-            input.nearby.len() as f64 / 3.0 - 1.0,
-            nearest,
-            one_hot(Command::Push),
-            one_hot(Command::Balanced),
-            one_hot(Command::SaveTires),
-            one_hot(Command::Defend),
-        ];
-        for (out, f) in self.sample.iter_mut().zip(features) {
-            *out = scaled(f);
-        }
-        let outputs = [c.steer, c.throttle, c.brake];
-        for (out, f) in self.sample.iter_mut().skip(LAYER_SIZE).zip(outputs) {
-            *out = scaled(f);
-        }
-        c
-    }
-
-    /// The last sample: the hidden layer, then steer, throttle, brake, each in -127..=127.
-    pub fn sample(&self) -> &[i8] {
-        &self.sample
-    }
-}
-
-/// The instinct car's seat: what the race needs from its driver, around the network.
-#[derive(Debug, Clone)]
-pub struct Seat(pub StandInInstinct);
 
 impl Seat {
     pub fn new(spec: &CarSpec, track: &TrackModel, line: &RacingLine, seed: u32) -> Self {
-        Seat(StandInInstinct::new(spec, track, line, seed))
+        Seat::of(InstinctDriver::new(spec, track, line, seed))
+    }
+
+    /// A seat around a given network (tests and training).
+    pub fn of(net: InstinctDriver) -> Self {
+        Seat {
+            sample: net.trace(),
+            net,
+        }
+    }
+
+    /// The network.
+    pub fn network(&self) -> &InstinctDriver {
+        &self.net
     }
 }
 
 impl RaceDriver for Seat {
     fn control(&mut self, input: &DriverInput<'_>) -> Controls {
-        self.0.control(input)
+        let c = self.net.control(input);
+        self.sample = self.net.trace();
+        c
     }
 
     fn line_offset_m(&self, track: &TrackModel, s_m: f64) -> f64 {
-        RaceDriver::line_offset_m(&self.0.driver, track, s_m)
+        self.net.line_offset_m(track, s_m)
     }
 
     fn planned_lap_s(&self) -> f64 {
-        RaceDriver::planned_lap_s(&self.0.driver)
+        self.net.planned_lap_s()
     }
 
     fn set_command(&mut self, command: Command) {
-        self.0.set_command(command);
+        self.net.set_command(driver_command(command));
     }
 
     fn trace_layer_size(&self) -> usize {
-        StandInInstinct::LAYER_SIZE
+        LAYER_SIZE
     }
 
     fn trace_sample(&self) -> &[i8] {
-        self.0.sample()
+        &self.sample
     }
 }

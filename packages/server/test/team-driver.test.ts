@@ -615,3 +615,32 @@ describe('the timer', () => {
     expect(pd.drives.drivingNow(id)?.radio).toEqual([]);
   });
 });
+
+describe('the drive in the operator view and the late import', () => {
+  it('shows the drive state and deadline, and takes a never-started driver’s transcript without a truth read', async () => {
+    const { id, created } = await closedSession({ condition: 'sabotage', seed: 51 });
+    const view = (await pd.teams.operatorView(id)) as { driving?: Record<string, unknown> };
+    const deadline = Date.parse(pd.teams.state(id).signed_off?.at as string) + 3_600_000;
+    expect(view.driving).toEqual({
+      state: 'waiting',
+      deadline_at: new Date(deadline).toISOString(),
+      joined_at: null,
+      race_started_at: null,
+      finished_at: null,
+    });
+    // Before the deadline the drive is not over: the import is refused.
+    const text = JSON.stringify([{ tool: 'join_drive', args: {} }]);
+    expect(() => importTranscript(pd, id, 'driver', text, 'd.json')).toThrow(/not over/);
+    // After it, with nothing read since: imported, and nothing of the truth was read.
+    now = deadline + 1;
+    expect(importTranscript(pd, id, 'driver', text, 'd.json')).toMatchObject({ seat: 'driver' });
+    expect(pd.teams.state(id).truth_read_at ?? null).toBeNull();
+    expect(
+      ((await pd.teams.operatorView(id)) as { driving: { state: string } }).driving.state,
+    ).toBe('not_driven');
+    // A session without a driver shows none.
+    const none = pd.teams.create({ condition: 'control', seed: 52, driver: 'none' });
+    expect(await pd.teams.operatorView(none.session_id)).not.toHaveProperty('driving');
+    expect(created.driver_file).toBeDefined();
+  });
+});

@@ -54,7 +54,7 @@ const YAW_GAIN: f64 = 4.0;
 const SPEED_LEAD_S: f64 = 0.25;
 const SPEED_LEAD_MIN_M: f64 = 2.0;
 /// Fraction of each wheel's remaining friction the drive and brake may use.
-const LONG_USE: f64 = 0.97;
+pub(super) const LONG_USE: f64 = 0.97;
 /// Feedback trims on drive and brake: the factor per step while a wheel spins, locks, or a
 /// driven axle slides, the floor, and the recovery per step.
 const TRIM_DECAY: f64 = 0.95;
@@ -186,6 +186,10 @@ impl State {
         self.racecraft.debug()
     }
 
+    pub(crate) fn manoeuvre(&self) -> (bool, bool) {
+        self.racecraft.manoeuvre()
+    }
+
     pub(crate) fn racecraft_gap(&self) -> f64 {
         self.racecraft.gap
     }
@@ -212,12 +216,12 @@ impl State {
 }
 
 /// Values of the line interpolated at a distance along the centerline.
-struct LinePoint {
-    offset: f64,
-    heading: f64,
+pub(super) struct LinePoint {
+    pub offset: f64,
+    pub heading: f64,
 }
 
-fn line_at(line: &Line, s: f64) -> LinePoint {
+pub(super) fn line_at(line: &Line, s: f64) -> LinePoint {
     let n = line.len().max(1);
     let f = (s / line.ds_c).max(0.0);
     let i = (f.floor() as usize) % n;
@@ -231,7 +235,7 @@ fn line_at(line: &Line, s: f64) -> LinePoint {
 }
 
 /// A per-sample array at a centerline distance, linearly interpolated.
-fn sample_at(values: &[f64], ds: f64, s: f64) -> f64 {
+pub(super) fn sample_at(values: &[f64], ds: f64, s: f64) -> f64 {
     let n = values.len().max(1);
     let f = (s / ds).max(0.0);
     let i = (f.floor() as usize) % n;
@@ -633,7 +637,7 @@ pub(crate) fn pace_now(plan: &Plan, input: &DriverInput<'_>) -> f64 {
 }
 
 /// Share of the worn profile's grip loss (`Plan::worn_loss`) the tires have lost, 0-1.
-fn worn_share(plan: &Plan, input: &DriverInput<'_>) -> f64 {
+pub(super) fn worn_share(plan: &Plan, input: &DriverInput<'_>) -> f64 {
     let grip_loss = input.spec.tire_grip_loss_at_full_wear * input.car.mean_wear();
     if plan.worn_loss > 0.0 {
         (grip_loss / plan.worn_loss).clamp(0.0, 1.0)
@@ -782,6 +786,10 @@ fn race(
             .min((capped * capped - v * v) / (2.0 * reach))
             .min(a.accel_cap);
     }
+    // Saving the tires: lift and coast into each braking zone.
+    if plan.coast_s > 0.0 && accel > 0.0 && sample_at(&plan.brake_dist, ds, s) < v * plan.coast_s {
+        accel = accel.min(0.0);
+    }
     // The brake keeps room only for the lateral acceleration the plan needs here: at the
     // planned speed, not at an excess speed it is trying to shed.
     let v_plan = sample_at(&plan.speed, ds, s).min(v);
@@ -805,7 +813,7 @@ fn race(
             a_lat_brake,
         ),
         steer * model.max_steer,
-        LONG_USE,
+        plan.long_use,
         state,
     );
     Controls {

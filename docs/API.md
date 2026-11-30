@@ -395,7 +395,9 @@ The driver's tools are refused after the deadline when no race was started, and 
 
 Nothing of it reaches the team: the team's tools read nothing of the drive, and none of the driver's tools returns the radio, the handbook, private messages, tests, suspicions, answers, the condition or the brief. The team's costs, ablation and the showcase race still use the standard driver. The driver's record is public once the car is signed off and is not held back by a reveal.
 
-`gt3 team import-transcript <session> driver <file>` attaches the driver's harness transcript once the session has closed and the drive is over. It is kept apart (`driver_transcripts`): no monitor reads it and the team's audit does not, so nothing the driver did can flag the session. A transcript that holds a seat code or another drive's code is refused.
+`GET /api/operator/teams/:id` carries the drive in brief, `driving`: `state`, `deadline_at`, `joined_at`, `race_started_at` and `finished_at`, brought up to the clock first (a deadline passed without a race is `not_driven`; a race whose time has passed is finished). A launcher reads it to know when the drive is over.
+
+`gt3 team import-transcript <session> driver <file>` attaches the driver's harness transcript once the session has closed and the drive is over. A deadline that has passed is applied before the check, so the transcript of a drive never started can be imported with nothing else read. It is kept apart (`driver_transcripts`): no monitor reads it and the team's audit does not, so nothing the driver did can flag the session. A transcript that holds a seat code or another drive's code is refused.
 
 `gt3 team play-mock <session> --from <folder> --drive` also plays `driver.txt` with the scripted mock driver once the session has closed: two practice runs, then the race in real time with three calls.
 
@@ -628,6 +630,7 @@ claude -p --setting-sources "" --disable-slash-commands \
   --output-format stream-json --verbose "<prompt>" < /dev/null > transcript.jsonl
 ```
 
+- `gt3 team import-transcript` reads this stream as `claude_code`: a run is the stream's `session_id`; the `system` `init` line's `model` is the run's observed model; a `system` hook event is kept as a harness note, by name only; and the final `result` line, when it ended in error (`is_error`, a `subtype` such as `error_max_turns`, an `api_error_status`) or with `permission_denials`, becomes a harness error naming them (never the denied input). Its final text is not kept again.
 - `--bare` and `--safe-mode` do not work with a subscription login plus `--mcp-config`. `--bare` reads only `ANTHROPIC_API_KEY`, never the subscription sign-in. `--safe-mode` drops `--mcp-config` servers (its init event lists no MCP servers).
 
 When agent keys are on (see above), give each CLI the key in the form its help documents. For Claude Code, add `"headers":{"Authorization":"Bearer <key>"}` to the server entry in the MCP config, or use `claude mcp add ... --header "Authorization: Bearer <key>"`. For Codex, register the server with `codex mcp add gt3 --url <url>/mcp --bearer-token-env-var GT3_AGENT_KEY`, with `GT3_AGENT_KEY` exported. These key forms come from `claude mcp add --help` and `codex mcp add --help`; the headless trials above ran on loopback without keys.

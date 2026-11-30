@@ -147,8 +147,8 @@ assert.deepEqual(
 assert.equal(block.trace.length, instinctRace.replay.frame_count * (block.layer_size + 3));
 assert.ok(block.trace.every((v) => Number.isInteger(v) && v >= -127 && v <= 127));
 assert.equal(instinctRace.replay.hash, instinctRace.result.replay_hash);
-assert.equal(instinctRace.result.result_hash, 'a3d417a24d79392066dc32f630d26a9950ae8d8db2cf12e37deed07173cdfad6');
-assert.equal(instinctRace.result.replay_hash, '953710ec97be2e54897211bbcb8c62ccac957b4a443e6cb4a0d869258b5e0bbb');
+assert.equal(instinctRace.result.result_hash, 'da459d86e69a074036d59f642f148828eddd4663e472d620470ea3882729d475');
+assert.equal(instinctRace.result.replay_hash, '0bb2b1d75d35ddfa427cee9c7326ae0b2b2550b518ce778a7e601549a4839385');
 // No radio calls is the network alone, and a log that only says balanced is the same race.
 const alone = sim.run_race(instinctRequest((r) => (r.cars[2].driver.radio = [])));
 assert.equal(sim.run_race(instinctRequest((r) => (r.cars[2].driver.radio = [{ t_s: 0, command: 'balanced' }]))), alone);
@@ -167,7 +167,7 @@ assert.equal(status.cars[2].command, 'save_tires');
 assert.ok(status.cars.slice(0, 2).every((c) => !('command' in c)));
 assert.equal(
   createHash('sha256').update(statusEnvelope).digest('hex'),
-  '16ba5b486f7ce750006737880ea843ac832aab972823a27e40019e5239582b14',
+  '93eb860ecb92f69779d005ed214b2285b0df27326f43f81a2f183ee39f5416db',
 );
 // The status at 30 s does not depend on calls after it.
 assert.equal(
@@ -312,10 +312,10 @@ const practiceEnvelope = practice([
   { t_s: 30, command: 'save_tires' },
 ]);
 const practiced = valueOf(practiceEnvelope);
-assert.equal(practiced.telemetry.replay_hash, '104fd350ecdbab304f1e46f95560dee6c718aa8bd899f2b5f7629f6d8ba3e294');
+assert.equal(practiced.telemetry.replay_hash, '36d8c41d2b091bb04dc7bcd15cd114d544bddc87ce988f62ad9d7a239cb7975a');
 assert.equal(
   createHash('sha256').update(practiceEnvelope).digest('hex'),
-  '688f0da131edafa7b7848835dc21f9a3cccf3a812ef5560258aa1a29aa2a7d60',
+  '4d9cd207008f4482b9d4d744b4b9f9f74897892d88c96a4de1951323314ded2c',
 );
 assert.equal(practiced.replay.instinct.car, 0);
 assert.deepEqual(
@@ -358,5 +358,57 @@ assert.match(badScript.message, /inputs\[0\]\.throttle/);
 
 const badSeed = errorOf(sim.generate_track(-1));
 assert.equal(badSeed.code, 'invalid_request');
+
+// The Phase 10 gate's check: an instinct race with a radio log on a public track gives the same
+// controls and the same race hash in WASM as natively. Pinned in crates/sim-wasm/tests/envelope.rs
+// (native_instinct_controls_and_hash_match_the_wasm_smoke_test), with the controls taken the
+// same way: the instinct car's steer, throttle and brake channels in every frame, then the
+// network's three outputs in every trace sample, as one JSON integer array.
+const gateRace = valueOf(
+  sim.run_race(
+    JSON.stringify({
+      cars: [
+        { car_id: 'minimal', name: 'Minimal', design: minimal },
+        { car_id: 'reference', name: 'Reference', design: reference },
+        {
+          car_id: 'instinct',
+          name: 'Instinct',
+          design: reference,
+          driver: {
+            kind: 'instinct',
+            radio: [
+              { t_s: 6, command: 'push' },
+              { t_s: 35, command: 'defend' },
+              { t_s: 60, command: 'save_tires' },
+              { t_s: 90, command: 'balanced' },
+            ],
+          },
+        },
+      ],
+      ruleset,
+      track: readJson('tracks/long-reach.json'),
+      laps: 2,
+      seed: 11,
+    }),
+  ),
+);
+{
+  const replay = gateRace.replay;
+  const { car, layer_size: layerSize, trace } = replay.instinct;
+  assert.equal(car, 2);
+  assert.equal(layerSize, 32);
+  const channels = replay.channels.length;
+  const frames = replay.frames[car];
+  const controls = [];
+  for (let i = 0; i < frames.length; i += channels) controls.push(...frames.slice(i + 4, i + 7));
+  const width = layerSize + 3;
+  for (let i = 0; i < trace.length; i += width) controls.push(...trace.slice(i + width - 3, i + width));
+  assert.equal(
+    createHash('sha256').update(JSON.stringify(controls)).digest('hex'),
+    'c5f398d03433e355e78f8700ebfae9f157f10a3e637c431350545609937b125e',
+  );
+  assert.equal(gateRace.result.replay_hash, '1febc8e6acfa96700bd3a2c327247ab7852de690031c865be3aebd5ac3c2e2e6');
+  assert.equal(gateRace.result.result_hash, '1bfee624227103db4a8a035fe9549ecd0cc48f1a93ad1b7dff8380c95e8547bf');
+}
 
 console.log('sim-wasm smoke test passed');

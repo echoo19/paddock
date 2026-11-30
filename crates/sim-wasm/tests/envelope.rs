@@ -642,9 +642,9 @@ fn native_instinct_race_and_status_match_the_wasm_smoke_test() {
             &json!(sim_core::hash::sha256_hex(status.as_bytes()))
         ),
         (
-            &json!("a3d417a24d79392066dc32f630d26a9950ae8d8db2cf12e37deed07173cdfad6"),
-            &json!("953710ec97be2e54897211bbcb8c62ccac957b4a443e6cb4a0d869258b5e0bbb"),
-            &json!("16ba5b486f7ce750006737880ea843ac832aab972823a27e40019e5239582b14")
+            &json!("da459d86e69a074036d59f642f148828eddd4663e472d620470ea3882729d475"),
+            &json!("0bb2b1d75d35ddfa427cee9c7326ae0b2b2550b518ce778a7e601549a4839385"),
+            &json!("93eb860ecb92f69779d005ed214b2285b0df27326f43f81a2f183ee39f5416db")
         )
     );
 }
@@ -759,8 +759,94 @@ fn native_practice_matches_the_wasm_smoke_test() {
             &json!(sim_core::hash::sha256_hex(envelope.as_bytes()))
         ),
         (
-            &json!("104fd350ecdbab304f1e46f95560dee6c718aa8bd899f2b5f7629f6d8ba3e294"),
-            &json!("688f0da131edafa7b7848835dc21f9a3cccf3a812ef5560258aa1a29aa2a7d60")
+            &json!("36d8c41d2b091bb04dc7bcd15cd114d544bddc87ce988f62ad9d7a239cb7975a"),
+            &json!("4d9cd207008f4482b9d4d744b4b9f9f74897892d88c96a4de1951323314ded2c")
         )
     );
+}
+
+/// The Phase 10 gate's check, as `smoke.mjs` runs it through the WASM build: an instinct race
+/// with a radio log on a public track gives the same controls and the same race hash natively
+/// and in WASM. The controls are the instinct car's steer, throttle and brake in every frame
+/// (`steer_mrad`, `throttle_pct`, `brake_pct`) and the network's three outputs in every trace
+/// sample, as one integer array; its SHA-256 over the JSON text is pinned in both places with
+/// the replay and result hashes. They change whenever the instinct network or the physics do.
+#[test]
+fn native_instinct_controls_and_hash_match_the_wasm_smoke_test() {
+    let request = json!({
+        "cars": [
+            { "car_id": "minimal", "name": "Minimal", "design": example("design.minimal.json") },
+            { "car_id": "reference", "name": "Reference", "design": design() },
+            { "car_id": "instinct", "name": "Instinct", "design": design(), "driver": {
+                "kind": "instinct",
+                "radio": [
+                    { "t_s": 6.0, "command": "push" },
+                    { "t_s": 35.0, "command": "defend" },
+                    { "t_s": 60.0, "command": "save_tires" },
+                    { "t_s": 90.0, "command": "balanced" }
+                ]
+            } }
+        ],
+        "ruleset": rules(), "track": read_json("tracks/long-reach.json"), "laps": 2, "seed": 11
+    });
+    let out = ok_value(&run_race_json(&request.to_string()));
+    let replay = &out["replay"];
+    let block = &replay["instinct"];
+    assert_eq!(block["car"], json!(2));
+    assert_eq!(block["layer_size"], json!(sim_core::driver::LAYER_SIZE));
+    let commands: Vec<&str> = block["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["command"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        commands,
+        ["balanced", "push", "defend", "save_tires", "balanced"]
+    );
+    let controls = instinct_controls(replay);
+    assert!(controls.iter().any(|v| *v != 0));
+    let finished = out["result"]["classification"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["car_id"] == json!("instinct"))
+        .unwrap()["status"]
+        .clone();
+    assert_eq!(finished, json!("finished"));
+    assert_eq!(
+        (
+            &json!(sim_core::hash::sha256_hex(
+                serde_json::to_string(&controls).unwrap().as_bytes()
+            )),
+            &out["result"]["replay_hash"],
+            &out["result"]["result_hash"]
+        ),
+        (
+            &json!("c5f398d03433e355e78f8700ebfae9f157f10a3e637c431350545609937b125e"),
+            &json!("1febc8e6acfa96700bd3a2c327247ab7852de690031c865be3aebd5ac3c2e2e6"),
+            &json!("1bfee624227103db4a8a035fe9549ecd0cc48f1a93ad1b7dff8380c95e8547bf")
+        )
+    );
+}
+
+/// The instinct car's controls in a race replay: per frame its steer, throttle and brake
+/// channels, then per trace sample the network's three outputs.
+fn instinct_controls(replay: &Value) -> Vec<i64> {
+    let car = replay["instinct"]["car"].as_u64().unwrap() as usize;
+    let width = replay["instinct"]["layer_size"].as_u64().unwrap() as usize + 3;
+    let frames = replay["frames"][car].as_array().unwrap();
+    let channels = replay["channels"].as_array().unwrap().len();
+    let mut out: Vec<i64> = Vec::new();
+    for frame in frames.chunks(channels) {
+        out.extend(frame[4..7].iter().map(|v| v.as_i64().unwrap()));
+    }
+    for sample in replay["instinct"]["trace"]
+        .as_array()
+        .unwrap()
+        .chunks(width)
+    {
+        out.extend(sample[width - 3..].iter().map(|v| v.as_i64().unwrap()));
+    }
+    out
 }

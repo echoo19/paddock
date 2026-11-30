@@ -236,6 +236,81 @@ Any change to the driver changes time-trial replay hashes, including the pinned 
 `crates/sim-wasm/smoke.mjs` and `crates/sim-wasm/tests/envelope.rs` (the sim engineer owns
 those files, so ask the orchestrator to re-pin them).
 
+## Manners (Phase 10)
+
+The standard driver races in one of four manners, which are also the instinct's radio
+commands (`manner.rs`, `Command`): `Driver::set_command(c)` / `with_command(c)`. A driver is
+built in `balanced`, which is the standard driver exactly (every existing race and hash is
+unchanged); another manner's plan is built on the same racing line the first time it is asked
+for.
+
+| Manner | What changes |
+| --- | --- |
+| `push` | Plans at the model's full grip (not 98%); drive and brake use 99% of each wheel's remaining grip (not 97%) |
+| `balanced` | Nothing |
+| `save_tires` | Plans at 90% of the grip; drive and brake use 80%; lifts off the throttle for the last 0.6 s before each braking zone |
+| `defend` | With a rival's nose within 25 m of its tail and a corner within 200 m, holds a lane up to 2.5 m toward that corner's inside; alone it is `balanced` |
+
+## The instinct (Phase 10)
+
+`instinct/` holds the network that drives every step of an instinct-driven car (SPEC "The
+driver"), its training, and the gate's measurements.
+
+```rust
+impl InstinctDriver {
+    pub fn new(spec: &CarSpec, track: &TrackModel, line: &RacingLine, seed: u32) -> InstinctDriver;
+    pub fn set_command(&mut self, command: Command);
+    pub fn control(&mut self, input: &DriverInput<'_>) -> Controls;
+    pub fn trace(&self) -> [i8; TRACE_WIDTH]; // the last step: LAYER_SIZE hidden units, steer, throttle, brake
+}
+impl RaceDriver for InstinctDriver { /* control, line_offset_m, planned_lap_s */ }
+pub const LAYER_SIZE: usize; pub const TRACE_WIDTH: usize = LAYER_SIZE + 3;
+```
+
+- **Inputs** (`instinct::features`, 78 of them, each scaled to about -1..1 and clamped): the
+  car (speed, lateral velocity, yaw rate, accelerations), the racing line (lateral, heading and
+  course error, the line's curvature ahead as steering at five previews), the speed profile (the
+  planned speed at three previews against the speed, the braking envelope at two, the
+  acceleration the plan asks for, as brake and throttle travel), grip (the brake input at which
+  a front and a rear wheel lock, the throttle at which the driven wheels spin, lateral grip used,
+  utilization and slip angle per axle, lock, spin, shifting), the road (wheels off, place across
+  it, room to the edge, past the next gate, the next gate's middle and direction in the car's
+  frame, heading against the track, the next corner and braking zone), the tires (wear and the
+  grip lost), the command one-hot, and the nearest cars (two ahead, one behind: present, gap,
+  lateral offset, speed difference, offset from their line, closing rate over the gap, their
+  speed against this car's plan, the deceleration that would match their speed before the gap
+  is gone, and their acceleration measured from step to step). The plan is the standard
+  driver's own `balanced` line and profile for this car.
+- **Network**: 78 -> 64 -> 32 -> 3 (7,235 parameters), softsign `x / (1 + |x|)` on both
+  hidden layers, linear outputs, f64, evaluated every step. Outputs are clamped (steer -1..1,
+  throttle and brake 0..1) and only the larger pedal is applied.
+- **Trace**: each hidden unit times 127, steer times 127, throttle and brake times 127, rounded:
+  the replay's `instinct.trace` sample (the sim engineer records one per frame).
+- **Weights**: `instinct/weights.txt`, compiled in with `include_str!`. A format line, the layer
+  sizes, `#` comment lines (the training config and log), then one parameter per line in the
+  order `w1, b1, w2, b2, w3, b3` (row-major, one row per unit), each in the shortest decimal form
+  that reads back to the same bits.
+- **Training** (`instinct/train.rs`): DAgger from the standard driver in its four manners. 14
+  iterations of 48 runs of three laps: solo runs and races (half of them on the drive's field,
+  the rest two to four other cars), on the public tracks and three generated ones, in the
+  baseline entries and legal designs drawn at random (never the gate's designs), with the
+  command changed every 8 to 30 s and, in some runs, noise and short steering kicks. The teacher
+  drives the first iteration and a third of the later runs; the network drives the rest. The
+  teacher rides along in every run and its controls are the labels; samples of the teacher
+  recovering, passing or giving way, and with cars close by, weigh more. The kept network is a
+  running average of the fitted weights. About 10 to 15 minutes on four threads.
+  `cargo run --release -p sim-core --example train_instinct` retrains from `train::SEED` and
+  writes `weights.txt`; `-- --check` retrains and compares byte for byte (exit status 1 on any
+  difference); `-- --eval [file]` prints the gate's figures; `-- --teacher` the standard driver's
+  manners. Runs are split over worker threads by index and gathered in order, and the fit is
+  single-threaded, so the weights do not depend on the thread count.
+- **Gate measurements** (`instinct/eval.rs`, tests in `instinct/tests.rs`): a five-lap race on
+  each public track from the back of the grid behind the baseline entries `optimizer-20`,
+  `reference` and `random` (standard driver), the same race with the standard driver in the
+  last car, and solo practice runs of one command per lap. The gate asserts the race on Copper
+  Quay (the drive's track) and solo flying laps within 1.5% on every public track; `--eval`
+  prints the races on the other tracks too.
+
 ## Iterating natively
 
 WASM is canonical, but native runs are fast for development:
