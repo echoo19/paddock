@@ -283,6 +283,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
       laps: config.laps,
       test_seed: config.test_seed,
       model: config.model,
+      ...(config.harness !== undefined ? { harness: config.harness } : {}),
       team: config.team,
       telemetry: config.telemetry,
       instruments: config.instruments,

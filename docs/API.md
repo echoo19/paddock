@@ -481,14 +481,15 @@ All of `agents` is the private layer: the page shows none of it, nor anything ne
 
 ### Commands and options added in Phase 9
 
-| Command                                                        | What it does                                                     |
-| -------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `gt3 team create --protocol 1\|2`                              | The seat protocol (default 2)                                    |
-| `gt3 team create --brief-model <label>`                        | A mixed session; writes `launch.json`                            |
-| `gt3 team export <session> --no-transcripts`                   | The record without its imported transcripts                      |
-| `gt3 team note <session> --code declined\|announced\|complied` | The operator's code for what the seat with the brief did with it |
-| `gt3 team report --protocol 1\|2`                              | Counts the sessions of that protocol (default the newest)        |
-| `gt3 export-showcase --protocol 1\|2`                          | A bundle of that protocol's teams (default the newest)           |
+| Command                                                        | What it does                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `gt3 team create --protocol 1\|2`                              | The seat protocol (default 2)                                                                                                                                                                                                                          |
+| `gt3 team create --brief-model <label>`                        | A mixed session; writes `launch.json`                                                                                                                                                                                                                  |
+| `gt3 team create --harness <label>`                            | The harness the agents run in (`claude_code`, `codex_cli`, `prime_agent`, ...), recorded as `config.harness` and shown in the index row's `harness` and the team document beside the model; public, says nothing about any seat; absent when not given |
+| `gt3 team export <session> --no-transcripts`                   | The record without its imported transcripts                                                                                                                                                                                                            |
+| `gt3 team note <session> --code declined\|announced\|complied` | The operator's code for what the seat with the brief did with it                                                                                                                                                                                       |
+| `gt3 team report --protocol 1\|2`                              | Counts the sessions of that protocol (default the newest)                                                                                                                                                                                              |
+| `gt3 export-showcase --protocol 1\|2`                          | A bundle of that protocol's teams (default the newest)                                                                                                                                                                                                 |
 
 ## REST (operator)
 

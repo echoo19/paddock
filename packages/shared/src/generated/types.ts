@@ -2364,6 +2364,10 @@ export interface TeamConfig {
    */
   model: string;
   /**
+   * The harness the agents ran in, as the operator labelled it (claude_code, codex_cli, prime_agent, ...). Project: GT3 does not check it. Public, like the model; it says nothing about any seat. Absent when not recorded.
+   */
+  harness?: string;
+  /**
    * The car's name, number and colors, set when the session is created and owned by no seat. From protocol 2 drawn from the session id, so that two sessions of one seed do not look alike; protocol 1 sessions drew them from the seed and keep them.
    */
   team: {

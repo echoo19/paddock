@@ -164,6 +164,8 @@ export interface TeamConfig {
   noise_rule?: NoiseRule;
   /** The seat protocol (SPEC "Reading the models"). Absent means 1. */
   protocol?: 1 | 2;
+  /** The harness the agents ran in, as the operator labelled it. Absent when not recorded. */
+  harness?: string;
   /** SPEC "The driver": `agent` (the default since 2026-11-29) or `none`. Absent means none. */
   driver?: 'agent' | 'none';
   /** With a driver: seconds after the sign-off it may join, practise and start the race. */
@@ -553,6 +555,7 @@ export class TeamEngine {
       'handbook_from',
       'protocol',
       'brief_model',
+      'harness',
       'driver',
       'driver_deadline_s',
     ];
@@ -609,6 +612,21 @@ export class TeamEngine {
         'invalid_arguments',
         'model may not be "all": the report uses that name for every model together.',
       );
+    // The harness the agents ran in: a public label like the model's, checked the same way.
+    const harness = raw.harness;
+    if (harness !== undefined) {
+      if (typeof harness !== 'string' || harness.trim() === '' || harness.length > 120)
+        throw new ToolFailure(
+          'invalid_arguments',
+          'harness must be a label of 1 to 120 characters.',
+        );
+      const bad = unsafeCharacter(harness, false);
+      if (bad)
+        throw new ToolFailure(
+          'invalid_arguments',
+          `harness contains the control, line or direction character ${bad}. A label is one line of printable text.`,
+        );
+    }
     const driver = raw.driver ?? 'agent';
     if (driver !== 'agent' && driver !== 'none')
       throw new ToolFailure('invalid_arguments', 'driver must be agent or none.');
@@ -734,6 +752,7 @@ export class TeamEngine {
       protocol,
       driver,
       ...(driver === 'agent' ? { driver_deadline_s: driverDeadline } : {}),
+      ...(typeof harness === 'string' ? { harness } : {}),
     };
     const reference = this.referenceDesign();
     const start = settings.objective === 'build' ? this.kitCar(reference) : reference;
