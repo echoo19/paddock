@@ -1176,19 +1176,18 @@
 }
 
 /*
- * The stage at 16:9, as wide as the column allows and no taller than the frame leaves it: the
- * masthead, the main region's padding, the head (two lines) and the note under the stage.
+ * The stage at 16:9, as wide as the column allows and no taller than the frame leaves below its
+ * top (--stage-top, showcase/fit.ts), less the note under it.
  */
 .lr-stage {
   display: grid;
   gap: var(--sp-2);
   min-width: 0;
-  --lr-free: calc(100dvh - var(--h-nav) - 2 * var(--sp-4) - 76px - var(--sp-4) - 44px);
 }
 
 .lr-stage > .stage,
 .lr-stage > .dv-wait {
-  width: min(100%, calc(var(--lr-free) * 16 / 9));
+  width: min(100%, calc((100dvh - var(--stage-top, 0px) - 64px) * 16 / 9));
   aspect-ratio: 16 / 9;
 }
 

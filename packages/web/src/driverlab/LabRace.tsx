@@ -13,6 +13,7 @@ import { RaceStage } from '../race/RaceStage';
 import { DrivePanel, type DrivePanelHandle } from '../showcase/drive/DrivePanel';
 import { usePhone } from '../showcase/analysis/parts';
 import { useAsync } from '../showcase/useAsync';
+import { useStageFit } from '../showcase/fit';
 import { EntryTag, entryOf } from '../showcase/entry';
 import { withGhost, type LabSource } from './data';
 import { labHref } from './route';
@@ -59,6 +60,8 @@ export function LabRace({
     }
   }, [loaded, race.car, race.ghost.car]);
   const panel = useRef<DrivePanelHandle>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  useStageFit(stageRef);
   const onTime = useCallback((t: number) => panel.current?.update(t), []);
   const phone = usePhone();
   const track = index.scoring.tracks.find((t) => t.track_id === race.track_id);
@@ -87,7 +90,7 @@ export function LabRace({
         </p>
       </header>
       <div className="lr-grid">
-        <div className="lr-stage">
+        <div className="lr-stage" ref={stageRef}>
           {merged?.replay && ghostCar !== null ? (
             <RaceStage
               replay={merged.replay}

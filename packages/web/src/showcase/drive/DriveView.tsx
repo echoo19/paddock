@@ -5,6 +5,7 @@
  * record is public: nothing here waits for a reveal. Its replay loads only when the drive is opened.
  */
 import { useCallback, useRef } from 'react';
+import { useStageFit } from '../fit';
 import { ArrowLeft } from '@phosphor-icons/react';
 import { ErrorState } from '../../components/ui';
 import { liveryBar } from '../../lib/livery';
@@ -50,6 +51,8 @@ export function DriveView({
     [file?.run_id],
   );
   const panel = useRef<DrivePanelHandle>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  useStageFit(stageRef);
   // On a phone the tower would cover the car; the table under the race gives the places.
   const phone = usePhone();
   const onTime = useCallback((t: number) => panel.current?.update(t), []);
@@ -82,7 +85,7 @@ export function DriveView({
       ) : (
         <>
           <div className="dv-grid">
-            <div className="dv-stage">
+            <div className="dv-stage" ref={stageRef}>
               {replay.status === 'ok' ? (
                 <RaceStage
                   replay={replay.data}

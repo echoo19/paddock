@@ -311,6 +311,12 @@
   background: var(--sunk);
 }
 
+/* Whole in the first screen of an embed: no taller than the viewport leaves below its top. */
+.sc-hero__stage > .stage,
+.sc-hero__stage > .sc-hero__wait {
+  max-height: calc(100dvh - var(--stage-top, 0px) - var(--sp-4));
+}
+
 .sc-board {
   display: grid;
   border: var(--hairline) solid var(--edge);
