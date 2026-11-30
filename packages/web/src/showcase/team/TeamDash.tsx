@@ -72,6 +72,8 @@ export interface TeamDashProps {
   driveHref?: string | undefined;
   /** The stewards' inquiry (the truth, the votes, the readers, the costs), opened over the dashboard. */
   inquiry: ReactNode;
+  /** The address of a moment of the build and the agent followed, for the replay's copy control. */
+  momentHref?: (seq: number | null, agent: AgentKey | null) => string;
   /** Write where the viewer is into the address (replaces the entry). */
   onMark: (r: { at?: number; agent?: AgentKey; open: boolean }) => void;
 }
@@ -428,6 +430,7 @@ export function TeamDash(p: TeamDashProps) {
         title={`${entry.modelLabel}, ${row.name}`}
         tl={tl}
         carColor={p.carColor ?? null}
+        {...(p.momentHref ? { momentHref: p.momentHref } : {})}
         record={record}
         session={session}
         priv={priv}

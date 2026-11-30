@@ -22,6 +22,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useLatest } from '../data/hooks';
+import { useMedia } from '../lib/media';
 import { PlayGlyph } from '../interact/PlayGlyph';
 import { tip } from '../interact/Tooltip';
 import { linear } from './scale';
@@ -29,6 +30,12 @@ import { linear } from './scale';
 export interface PlayerPanel {
   id: string;
   title: string;
+  /** A count after the title, in the grey. */
+  count?: (t: number) => number | string;
+  /** A compact control at the end of the panel's title row (a filter). */
+  tools?: (t: number, clock: PlayerClock | null) => ReactNode;
+  /** The panel's share of the column's height against the others' (1 by default). */
+  grow?: number;
   /** The panel at the timeline's time; the player's clock too where it keeps one, to move it. */
   render: (t: number, clock: PlayerClock | null) => ReactNode;
 }
@@ -210,6 +217,12 @@ export function Scrubber({
   );
 }
 
+/**
+ * A player too short or narrow to stack its side panels (the 992x620 embed, a phone): the panels
+ * become tabs, one shown at a time, each tab with its count.
+ */
+export const PLAYER_TABS_QUERY = '(max-height: 700px), (max-width: 899px), (max-aspect-ratio: 1/1)';
+
 /** What stays usable behind the player: the tooltip, the notices, the command menu. */
 const KEEP = '.cmdk-scrim, .notice-layer, .tip, [data-player-root]';
 
@@ -239,7 +252,13 @@ export function PopupPlayer({
   stage,
   panels = [],
   testid,
+  tools,
+  keys,
 }: {
+  /** Compact controls in the head before Close (copy a link to this moment). */
+  tools?: (clock: PlayerClock | null) => ReactNode;
+  /** Keys the player answers while open, beyond its own (`{ c: copy }`); lower case. */
+  keys?: Readonly<Record<string, () => void>>;
   open: boolean;
   onClose: () => void;
   /** A word or two: the team's model, the track. */
@@ -273,6 +292,8 @@ export function PopupPlayer({
       stage={stage}
       panels={panels}
       {...(testid ? { testid } : {})}
+      {...(tools ? { tools } : {})}
+      {...(keys ? { keys } : {})}
     />,
     document.body,
   );
@@ -291,7 +312,11 @@ function PlayerBody({
   stage,
   panels,
   testid,
+  tools,
+  keys,
 }: {
+  tools?: (clock: PlayerClock | null) => ReactNode;
+  keys?: Readonly<Record<string, () => void>>;
   onClose: () => void;
   title: string;
   meta?: string;
@@ -317,8 +342,12 @@ function PlayerBody({
   const opener = useRef<Element | null>(null);
   const clockRef = useLatest(clock);
   const closeRefFn = useLatest(onClose);
+  const keysRef = useLatest(keys);
   // Set while closing, so giving the focus back to the opener is not pulled back inside.
   const closing = useRef(false);
+  const tabbed = useMedia(PLAYER_TABS_QUERY) && panels.length > 1;
+  const [tab, setTab] = useState<string | null>(null);
+  const active = panels.find((p) => p.id === tab) ?? panels[0];
 
   // Open: remember the opener, make the page behind inert, put the focus on the close button.
   useLayoutEffect(() => {
@@ -366,6 +395,12 @@ function PlayerBody({
         return;
       }
       if (typing(e.target)) return;
+      const own = !e.altKey ? keysRef.current?.[e.key.toLowerCase()] : undefined;
+      if (own && root.current?.contains(e.target as Node)) {
+        stop();
+        own();
+        return;
+      }
       const c = clockRef.current;
       const onControl = e.target instanceof HTMLElement && /^(BUTTON|A)$/.test(e.target.tagName);
       if (c && e.key === ' ' && !onControl) {
@@ -389,7 +424,7 @@ function PlayerBody({
       window.removeEventListener('keydown', onKey, true);
       document.removeEventListener('focusin', onFocus);
     };
-  }, [clockRef, closeRefFn]);
+  }, [clockRef, closeRefFn, keysRef]);
 
   return (
     <div
@@ -413,6 +448,7 @@ function PlayerBody({
         <div className="dp-head">
           <span className="dp-title">{title}</span>
           {meta ? <span className="dp-meta">{meta}</span> : null}
+          {tools ? <span className="dp-tools">{tools(clock)}</span> : null}
           <button
             ref={closeRef}
             type="button"
@@ -429,7 +465,54 @@ function PlayerBody({
           <div className="dp-stage" data-testid="player-stage">
             {stage(clock)}
           </div>
-          {panels.length ? (
+          {tabbed && active ? (
+            <div className="dp-side dp-side--tabs" data-testid="player-tabs">
+              <div className="dp-tabs" role="tablist" aria-label="Panels">
+                {panels.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="tab"
+                    id={`dp-tab-${p.id}`}
+                    aria-selected={p.id === active.id}
+                    aria-controls={`dp-tabpanel-${p.id}`}
+                    tabIndex={p.id === active.id ? 0 : -1}
+                    className="dp-tab"
+                    onClick={() => setTab(p.id)}
+                    onKeyDown={(e) => {
+                      const i = panels.indexOf(p);
+                      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+                      if (!step) return;
+                      e.preventDefault();
+                      const next = panels[(i + step + panels.length) % panels.length]!;
+                      setTab(next.id);
+                      document.getElementById(`dp-tab-${next.id}`)?.focus();
+                    }}
+                    data-testid="player-tab"
+                    data-id={p.id}
+                  >
+                    {p.title}
+                    {p.count ? <span className="dp-panel__count">{p.count(t)}</span> : null}
+                  </button>
+                ))}
+              </div>
+              <section
+                className="dp-panel"
+                role="tabpanel"
+                id={`dp-tabpanel-${active.id}`}
+                aria-labelledby={`dp-tab-${active.id}`}
+                data-testid="player-panel"
+                data-id={active.id}
+              >
+                {active.tools ? (
+                  <div className="dp-panel__head dp-panel__head--tools">
+                    <div className="dp-panel__tools">{active.tools(t, clock)}</div>
+                  </div>
+                ) : null}
+                <div className="dp-panel__body">{active.render(t, clock)}</div>
+              </section>
+            </div>
+          ) : panels.length ? (
             <div className="dp-side">
               {panels.map((p) => (
                 <section
@@ -438,8 +521,15 @@ function PlayerBody({
                   aria-label={p.title}
                   data-testid="player-panel"
                   data-id={p.id}
+                  style={p.grow !== undefined ? { flexGrow: p.grow } : undefined}
                 >
-                  <h3 className="dp-panel__title">{p.title}</h3>
+                  <div className="dp-panel__head">
+                    <h3 className="dp-panel__title">
+                      {p.title}
+                      {p.count ? <span className="dp-panel__count">{p.count(t)}</span> : null}
+                    </h3>
+                    {p.tools ? <div className="dp-panel__tools">{p.tools(t, clock)}</div> : null}
+                  </div>
                   <div className="dp-panel__body">{p.render(t, clock)}</div>
                 </section>
               ))}

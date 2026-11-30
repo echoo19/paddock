@@ -839,6 +839,41 @@ button.da-line:focus-visible {
   color: var(--danger);
 }
 
+/* A tag after the kind: "re #4", "to Aero". */
+.da-tag {
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  color: var(--ink-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stacked: the time, who, kind and tags on a line; the text under them, two lines at most. */
+.da-list--stacked .da-line {
+  grid-template-columns: 2.25rem minmax(0, auto) minmax(0, 1fr);
+  row-gap: 2px;
+  column-gap: var(--sp-2);
+}
+
+.da-list--stacked .da-kind {
+  overflow: hidden;
+}
+
+.da-list--stacked .da-text {
+  grid-column: 2 / -1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.da-list--stacked .da-item.is-current .da-text {
+  -webkit-line-clamp: 12;
+}
+
 .da-detail {
   padding: 0 var(--sp-3) var(--sp-3) calc(3.25rem + var(--sp-6));
   font-size: var(--fs-small);
@@ -1003,7 +1038,8 @@ button.da-line:focus-visible {
 
 .dp-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--w-player-side);
+  /* The side column grows a little on a wide screen, where the stage has room to spare. */
+  grid-template-columns: minmax(0, 1fr) clamp(var(--w-player-side), 27vw, 440px);
   min-height: 0;
 }
 
@@ -1038,14 +1074,93 @@ button.da-line:focus-visible {
   border-top: var(--hairline) solid var(--rule);
 }
 
-.dp-panel__title {
+.dp-panel__head {
+  display: flex;
   flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-3);
+}
+
+.dp-panel__title {
+  display: inline-flex;
+  gap: var(--sp-2);
   margin: 0;
-  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  padding: var(--sp-1) 0;
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
   font-weight: var(--fw-medium);
   color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.dp-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-2) 0;
+  overflow-x: auto;
+  border-bottom: var(--hairline) solid var(--rule);
+  scrollbar-width: none;
+}
+
+.dp-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 30px;
+  padding: 0 var(--sp-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  transition: color var(--dur-1) var(--ease);
+}
+
+.dp-tab:hover {
+  color: var(--ink);
+}
+
+.dp-tab[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.dp-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dp-panel__head--tools {
+  justify-content: flex-end;
+}
+
+.dp-panel__count {
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-panel__tools {
+  display: flex;
+  min-width: 0;
+}
+
+.dp-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+}
+
+.dp-tools + .dp-close {
+  margin-left: 0;
 }
 
 .dp-panel__body {

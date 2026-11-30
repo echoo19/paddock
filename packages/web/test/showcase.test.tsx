@@ -938,14 +938,13 @@ describe('the first screen is the race and the leaderboard, and nothing else', (
       expect(row.getAttribute('data-tip')).toBe('Open dashboard');
       expect(row.querySelector('canvas, .sc-row__car, .sc-row__code, .sc-row__num')).toBeNull();
       // What shows is the position, the entry and the lap; the team's name is for a screen reader.
+      // Every visually hidden word left out, however deep in its cell.
       const shown = [...row.querySelectorAll('[data-col]')]
-        .map((c) =>
-          [...c.childNodes].filter(
-            (n) => !(n as HTMLElement).classList?.contains('visually-hidden'),
-          ),
-        )
-        .flat()
-        .map((n) => n.textContent)
+        .map((c) => {
+          const copy = c.cloneNode(true) as HTMLElement;
+          for (const h of copy.querySelectorAll('.visually-hidden')) h.remove();
+          return copy.textContent;
+        })
         .join('');
       expect(shown).not.toContain(t.name);
       expect(within(row).getByTestId('entry').dataset.model).toBe(t.model);

@@ -592,6 +592,29 @@
   padding: var(--sp-3);
 }
 
+/* The car fills what the stage leaves it (the canvas measures its box), never under the chart. */
+.tr-car .sc-car {
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.tr-car .car-change__stage {
+  height: 100%;
+  min-height: 72px;
+}
+
+.tr-car .car-change__callouts {
+  min-height: 0;
+}
+
+/* One row of tracks under the car while the stage is wide enough: the car keeps its room. */
+.tr-chart .td-gap__grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: var(--sp-3);
+}
+
 .tr-guess {
   padding: 0 var(--sp-3) var(--sp-3);
 }
@@ -786,4 +809,50 @@
 
 .ad-models {
   overflow-x: auto;
+}
+
+/* The radio's filter: everyone, or one seat (a swatch, its name in its tooltip). */
+.tr-seats {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tr-seats__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 var(--sp-1);
+  font: inherit;
+  font-size: var(--fs-micro);
+  color: var(--ink-2);
+  cursor: pointer;
+  background: none;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--r-1);
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease);
+}
+
+.tr-seats__btn:hover {
+  color: var(--ink);
+}
+
+.tr-seats__btn[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: var(--control);
+}
+
+.tr-seats__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-seats__btn {
+    transition: none;
+  }
 }

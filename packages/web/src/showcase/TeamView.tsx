@@ -37,6 +37,7 @@ import { ariaKeys, useActions, useCommandItems, useKeys } from '../interact/acti
 import { SEARCH_ONLY } from '../interact/CommandMenu';
 import { focusWhenThere } from '../interact/focus';
 import { useLayer } from '../interact/Interact';
+import { copyText } from '../lib/copy';
 import { Picker, type PickItem } from '../interact/Picker';
 import { PlayGlyph } from '../interact/PlayGlyph';
 import { tip } from '../interact/Tooltip';
@@ -1071,27 +1072,4 @@ function Transport({
       </div>
     </div>
   );
-}
-
-/** Text to the clipboard, with the old way where the page may not use the new one (file://, a frame). */
-function copyText(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText)
-    return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
-  return legacyCopy(text);
-}
-
-function legacyCopy(text: string): Promise<void> {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.className = 'visually-hidden';
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    return document.execCommand('copy')
-      ? Promise.resolve()
-      : Promise.reject(new Error('copy refused'));
-  } finally {
-    ta.remove();
-  }
 }

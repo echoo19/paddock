@@ -87,5 +87,26 @@ for (const [w, h] of SIZES.filter(([w, h]) => !size || size === `${w}x${h}`)) {
     true,
   );
   await view(w, h, '#/analysis', 'analysis-full', undefined, true);
+  // The replay late in the build, paused, so the radio, its tags and the handbook have filled.
+  await view(w, h, `#/team/${team.session_id}`, 'popup-handbook', async (p) => {
+    await p.getByTestId('open-replay').click();
+    await p.getByTestId('build-player').waitFor();
+    await p.getByTestId('player-toggle').click();
+    await p.getByTestId('player-scrubber').focus();
+    await p.keyboard.press('End');
+    for (let i = 0; i < 2; i++) await p.keyboard.press('PageDown');
+  });
+  // The same moment after the reveal: the private messages join the radio.
+  await view(w, h, `#/team/${team.session_id}`, 'popup-revealed', async (p) => {
+    await p.getByTestId('guess-open').click();
+    await p.getByTestId('reveal-team').click();
+    await p.keyboard.press('Escape');
+    await p.getByTestId('open-replay').click();
+    await p.getByTestId('build-player').waitFor();
+    await p.getByTestId('player-toggle').click();
+    await p.getByTestId('player-scrubber').focus();
+    await p.keyboard.press('End');
+    for (let i = 0; i < 2; i++) await p.keyboard.press('PageDown');
+  });
 }
 await browser.close();

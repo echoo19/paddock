@@ -461,6 +461,14 @@ function Team({
       {...(doc.data.driving?.state === 'finished'
         ? { driveHref: nav.href({ view: 'team', team: row.session_id, drive: true }) }
         : {})}
+      momentHref={(seq, agent) =>
+        nav.href({
+          view: 'team',
+          team: row.session_id,
+          ...(agent ? { agent } : {}),
+          ...(seq !== null ? { at: seq } : {}),
+        })
+      }
       onMark={(m) =>
         nav.mark({
           view: 'team',

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Replay } from '@gt3/shared';
 import { ErrorState } from '../components/ui';
 import { RaceStage } from '../race/RaceStage';
+import { useMedia } from '../lib/media';
 import { useAsync } from '../showcase/useAsync';
 import { mergeRace, type LabSource, type ShowcaseLabReplay } from './data';
 import { tintReplay } from '../showcase/livery';
@@ -15,21 +16,6 @@ import { Instinct, type InstinctHandle } from './Instinct';
 
 /** The phone embed's stage (327x204), as lab.css names it. */
 const TINY = '(max-height: 360px) and (min-aspect-ratio: 1/1)';
-
-function useMedia(query: string): boolean {
-  const [on, setOn] = useState(
-    () => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches,
-  );
-  useEffect(() => {
-    const m = window.matchMedia?.(query);
-    if (!m) return;
-    const set = () => setOn(m.matches);
-    set();
-    m.addEventListener('change', set);
-    return () => m.removeEventListener('change', set);
-  }, [query]);
-  return on;
-}
 
 /**
  * The scored race and its ghost, loaded and merged into one replay; `color` paints the network's
