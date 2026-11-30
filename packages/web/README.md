@@ -106,8 +106,9 @@ pnpm --filter @gt3/web e2e:showcase       # build, assemble, and the Playwright 
 The driver lab's page (`lab.html`, `src/driverlab/`, DESIGN.md section 18) is the lab bundle's own
 HTML file, built the same way into `dist-showcase/lab.html` beside the showcase's `index.html`
 (after it: the showcase's build empties the folder, the lab's replaces only its own files).
-`gt3 lab export` copies `dist-showcase/` next to the bundle's `data/`, and the bundle opens at
-`lab.html`. The page reads exactly what the export writes (`schemas/showcase-lab.schema.json` and
+`gt3 lab export` copies `lab.html` as the bundle's `index.html`, with only the files it references
+(its script, its stylesheet and the fonts that names, nothing of the showcase's page), next to the
+bundle's `data/`, and the bundle opens at `index.html`. The page reads exactly what the export writes (`schemas/showcase-lab.schema.json` and
 `showcase-lab-entry.schema.json`, types from `@gt3/shared`). `fixtures/lab-1/` is a bundle the real
 pipeline wrote (`scripts/fixture-lab.ts`: `gt3 lab create`, the mock lab agent with real `gt3-train`
 jobs, scoring on WASM, `gt3 lab export`), marked as a demonstration. Routes: `#/` (the leaderboard),
@@ -118,7 +119,7 @@ Right move it), `#/lab/<lab_id>/race/<run_id>` (`?at=<s>` opens it paused there,
 pnpm --filter @gt3/web build:lab          # dist-showcase/lab.html, after build:showcase
 pnpm --filter @gt3/web fixtures:lab       # regenerate fixtures/lab-1/data (minutes: trains and scores)
 pnpm --filter @gt3/web dev:lab            # the page in dev (/lab.html), reading fixtures/lab-1/data
-pnpm --filter @gt3/web showcase:fixture   # also assembles <repo>/.tmp/lab-fixture/ (open lab.html)
+pnpm --filter @gt3/web showcase:fixture   # also assembles <repo>/.tmp/lab-fixture/ (open index.html)
 ```
 
 The browser suites write their screenshots to `<repo>/.tmp/web-screens/`. The tracked captures

@@ -441,12 +441,19 @@ describe('type', () => {
 });
 
 describe('copy and icons', () => {
-  it('no emoji, em dashes or dot chains anywhere in the UI sources', () => {
+  it('no emoji, en or em dashes or dot chains anywhere in the UI sources', () => {
     const emoji = /\p{Extended_Pictographic}/u;
     const bad: string[] = [];
-    for (const f of [...code, ...css]) {
+    // The pages' own HTML too: their static <title>s are what a tab or a link preview shows.
+    const pages = ['index.html', 'lab.html', 'showcase/index.html'].map((path) => ({
+      path,
+      text: readFileSync(join(pkg, path), 'utf8'),
+    }));
+    for (const f of [...code, ...css, ...pages]) {
       if (emoji.test(f.text)) bad.push(`${f.path}: emoji`);
+      // The post's site allows neither dash.
       if (/\u2014/.test(f.text)) bad.push(`${f.path}: em dash`);
+      if (/\u2013/.test(f.text)) bad.push(`${f.path}: en dash`);
       // "Example Ring · 3 laps": a paired fact is set in its own span in ink-3, not chained by a dot.
       if (/[\u00b7\u2022\u22c5]/.test(f.text)) bad.push(`${f.path}: dot chain`);
     }

@@ -14,7 +14,7 @@
     "build": "pnpm run fixtures:data && vite build && vite build -c vite.showcase.config.ts && vite build -c vite.lab.config.ts",
     "build:showcase": "vite build -c vite.showcase.config.ts",
     "build:lab": "vite build -c vite.lab.config.ts",
-    "showcase:fixture": "tsx scripts/assemble-showcase.ts",
+    "showcase:fixture": "tsx --conditions=@gt3/source scripts/assemble-showcase.ts",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",

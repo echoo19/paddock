@@ -11,8 +11,17 @@
  * Open .tmp/showcase-fixture/index.html straight from disk. The e2e suite in
  * e2e-showcase/ reads the same folders.
  */
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { labPage } from '../../cli/src/index';
 import { composeFive } from './fixture-five';
 
 const pkg = join(import.meta.dirname, '..');
@@ -25,9 +34,9 @@ export const SHOWCASE_FIXTURE_DIR = join(repo, '.tmp', 'showcase-fixture');
 export const SHOWCASE_3_DIR = join(repo, '.tmp', 'showcase-fixture-3');
 export const SHOWCASE_3P1_DIR = join(repo, '.tmp', 'showcase-fixture-3p1');
 /**
- * The lab bundle: the built page folder (dist-showcase/, which holds lab.html beside the showcase's
- * index.html) with fixtures/lab-1/data beside it, as `gt3 lab export` lays one out. It opens at
- * lab.html.
+ * The lab bundle, as `gt3 lab export` lays one out: the built lab page (dist-showcase/lab.html)
+ * written as index.html with only the files it references, chosen by the command's own labPage(),
+ * and fixtures/lab-1/data beside them. It opens at index.html and holds nothing of the showcase's.
  */
 export const LAB_FIXTURE_DIR = join(repo, '.tmp', 'lab-fixture');
 
@@ -61,13 +70,19 @@ export function assembleShowcase(
   cpSync(data, join(out, 'data'), { recursive: true });
 }
 
-/** The page folder with the lab fixture's data, as `gt3 lab export` lays one out. */
+/** The lab page's files with the lab fixture's data, as `gt3 lab export` lays them out. */
 export function assembleLab(out = LAB_FIXTURE_DIR): void {
-  if (!existsSync(join(page, 'lab.html')))
+  const files = labPage(page);
+  if (!files)
     throw new Error(
       `${relative(repo, page)}/lab.html is missing. Run \`pnpm --filter @gt3/web build:lab\` after build:showcase.`,
     );
-  assembleShowcase(out, join(fixtures, 'lab-1', 'data'), page);
+  rmSync(out, { recursive: true, force: true });
+  for (const [rel, from] of files) {
+    mkdirSync(dirname(join(out, rel)), { recursive: true });
+    copyFileSync(from, join(out, rel));
+  }
+  cpSync(join(fixtures, 'lab-1', 'data'), join(out, 'data'), { recursive: true });
 }
 
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
@@ -82,8 +97,9 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
   console.log(`Showcase bundle at ${relative(process.cwd(), composeFive())}: the five entries`);
   if (existsSync(join(page, 'lab.html'))) {
     assembleLab();
+    const data = size(join(LAB_FIXTURE_DIR, 'data'));
     console.log(
-      `Lab bundle at ${relative(process.cwd(), LAB_FIXTURE_DIR)} (open lab.html): page ${mb(size(page))} MB, data ${mb(size(join(fixtures, 'lab-1', 'data')))} MB`,
+      `Lab bundle at ${relative(process.cwd(), LAB_FIXTURE_DIR)} (open index.html): page ${mb(size(LAB_FIXTURE_DIR) - data)} MB, data ${mb(data)} MB`,
     );
   } else
     console.log('No lab page built (pnpm --filter @gt3/web build:lab): no lab bundle assembled');

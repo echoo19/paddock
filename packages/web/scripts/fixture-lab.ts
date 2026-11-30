@@ -18,13 +18,14 @@
  * The scoring set is SPEC's (ten designs, three generated tracks): the CLI has no smaller one.
  *
  *   cargo build --release -p sim-core --bin gt3-train && scripts/build-wasm.sh
- *   pnpm --filter @gt3/web build                # the page the export copies (dist-showcase/)
+ *   pnpm --filter @gt3/web build                # the page the export copies (dist-showcase/lab.html)
  *   pnpm --filter @gt3/web fixtures:lab         # -> fixtures/lab-1/data, bundle in .tmp/lab-pipeline/
  *   pnpm --filter @gt3/web fixtures:lab --generate | --export | --open   # one step of the three
  *
  * The three steps: generate (the data directory, the labs, their play and scoring), export (`gt3 lab
  * export` into .tmp/lab-pipeline/bundle, and the fixture's data), and open (the exported bundle's
- * lab.html from disk, offline, until the leaderboard is up, with no request outside its folder).
+ * index.html, the lab page, from disk, offline, until the leaderboard is up, with no request
+ * outside its folder).
  */
 import {
   existsSync,
@@ -382,9 +383,12 @@ function readPut(file: string): unknown {
   return out;
 }
 
-/** Opens the exported bundle's lab.html from disk with the network off, and waits for the board. */
+/**
+ * Opens the exported bundle's index.html (the lab page, as `gt3 lab export` writes it) from disk with
+ * the network off, and waits for the board.
+ */
 async function openBundle(): Promise<void> {
-  const page = join(bundleDir, 'lab.html');
+  const page = join(bundleDir, 'index.html');
   if (!existsSync(page))
     throw new Error(`${page} is missing: the export did not copy the lab page`);
   const browser = await chromium.launch();
