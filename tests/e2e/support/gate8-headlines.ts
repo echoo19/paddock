@@ -112,8 +112,10 @@ export async function readHeadlines(page: Page): Promise<HeadlineRead[]> {
     const slots: SlotRead[] = [];
     const kinds = slotsOf(id);
     if (h.sealed) {
+      // How many teams are revealed is public; it is the one count a sealed tile may give.
+      const residue = h.said.replace(/\b\d+ of \d+ revealed\b/g, '');
       for (const slot of kinds)
-        slots.push({ slot, sealed: !/\d/.test(h.said), figure: null, count: null, said: h.said });
+        slots.push({ slot, sealed: !/\d/.test(residue), figure: null, count: null, said: residue });
     } else {
       const flat = (s: string) => s.replace(/\s/g, '');
       const parts = h.sub ? h.sub.split(/;\s*/) : [];
