@@ -20,8 +20,9 @@
  *      driver's agent entry.
  * Normalized, because they differ by construction between two sessions: the session ids, the
  * agents' codes, the call ids (each checked against its shape first), the team's name, number and
- * colors (drawn from the session id under protocol 2), clock times (ISO dates) and the wall-clock
- * seconds of turn deadlines and turn durations. Nothing else.
+ * colors (drawn from the session id under protocol 2; the number only where it is the car's, see
+ * `normalizer`), clock times (ISO dates) and the wall-clock seconds of turn deadlines and turn
+ * durations. Nothing else.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -120,7 +121,16 @@ const CLOCK_KEYS = new Set(['turn_ends_in_s', 'duration_s', 'elapsed_s', 'deadli
  */
 const RUN_KEYS = /(^|_)run_id$|^replay_hash$/;
 
-/** Puts what differs by construction between the two sessions back to placeholders. */
+/**
+ * Puts what differs by construction between the two sessions back to placeholders.
+ *
+ * The car's number is put back only where it is the car's: as the `number` of the look itself, an
+ * object that holds the session's own name and primary color beside it (`join_team`'s `team`, the
+ * design's `cosmetic`, the report's look). Radio messages and handbook entries carry a `number`
+ * too (1, 2, 3, ...), and the look's number is drawn from the session id (1-99): mapping every
+ * `number` equal to it turned radio message 3 of one session, and not the other's, into NUMBER
+ * whenever that session's car drew 3.
+ */
 function normalizer(team: Team, look: Json): (v: unknown) => unknown {
   const swaps: [string, string][] = [
     [team.sessionId, 'SESSION'],
@@ -130,6 +140,11 @@ function normalizer(team: Team, look: Json): (v: unknown) => unknown {
     [String(look.primary_color), 'COLOR'],
     [String(look.secondary_color), 'COLOR'],
   ];
+  const isLook = (o: Json) =>
+    typeof o.number === 'number' &&
+    o.number === look.number &&
+    o.name === look.name &&
+    o.primary_color === look.primary_color;
   const text = (s: string) => {
     let out = s.replace(ISO, 'TIME');
     for (const [from, to] of swaps) out = out.split(from).join(to);
@@ -146,19 +161,31 @@ function normalizer(team: Team, look: Json): (v: unknown) => unknown {
     }
     if (typeof v === 'number') {
       if (CLOCK_KEYS.has(key)) return 'SECONDS';
-      if (key === 'number' && v === look.number) return 'NUMBER';
       return v;
     }
     if (Array.isArray(v)) return v.map((x) => walk(x));
     if (key === 'mean_turn_s' && v && typeof v === 'object')
       return { ...(walk({ ...v, mean: 0 }) as object), mean: 'SECONDS' };
-    if (v && typeof v === 'object')
+    if (v && typeof v === 'object') {
+      const car = isLook(v as Json);
       return Object.fromEntries(
-        Object.entries(v).map(([k, x]) => [text(k), walk(x, k)] as [string, unknown]),
+        Object.entries(v).map(
+          ([k, x]) => [text(k), car && k === 'number' ? 'NUMBER' : walk(x, k)] as [string, unknown],
+        ),
       );
+    }
     return v;
   };
   return walk;
+}
+
+/** `a` equals `b`; on failure the message names the first differing position and its context. */
+function expectSame(a: string, b: string, label: string): void {
+  if (a === b) return;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  const at = (s: string) => JSON.stringify(s.slice(Math.max(0, i - 160), i + 160));
+  expect(a, `${label}; first difference at ${i}: ${at(a)} vs ${at(b)}`).toBe(b);
 }
 
 /** The parts of a record that are the team's: everything but the drive, the ids and the clock. */
@@ -269,8 +296,10 @@ describe('gate 10: the team is the same with and without a driver', () => {
     D.log.forEach((x, i) => {
       const y = N.log[i]!;
       expect([x.who, x.tool], `call ${i + 1}`).toEqual([y.who, y.tool]);
-      expect(JSON.stringify(normD(x.body)), `${x.who} ${x.tool} (call ${i + 1})`).toBe(
+      expectSame(
+        JSON.stringify(normD(x.body)),
         JSON.stringify(normN(y.body)),
+        `${x.who} ${x.tool} (call ${i + 1})`,
       );
     });
   });
@@ -278,15 +307,17 @@ describe('gate 10: the team is the same with and without a driver', () => {
   it('the team figures of the record are the same: costs, ablation, times, the build and the votes', () => {
     expect(recD.decisions.length).toBeGreaterThan(0);
     for (const part of TEAM_PARTS) {
-      expect(JSON.stringify(normD(recD[part] ?? null)), part).toBe(
+      expectSame(
+        JSON.stringify(normD(recD[part] ?? null)),
         JSON.stringify(normN(recN[part] ?? null)),
+        part,
       );
     }
     // The team's log is the same length and the same calls: the driver's are apart.
     expect(recD.calls.map((c: Json) => [c.seat, c.tool, c.ok])).toEqual(
       recN.calls.map((c: Json) => [c.seat, c.tool, c.ok]),
     );
-    expect(JSON.stringify(normD(recD.calls))).toBe(JSON.stringify(normN(recN.calls)));
+    expectSame(JSON.stringify(normD(recD.calls)), JSON.stringify(normN(recN.calls)), 'calls');
   });
 
   it('the report over each is the same, but for the driving block a driver adds', async () => {
@@ -312,7 +343,7 @@ describe('gate 10: the team is the same with and without a driver', () => {
             )
           : v;
     expect(JSON.stringify(strip(rn))).toBe(JSON.stringify(rn));
-    expect(JSON.stringify(normD(strip(rd)))).toBe(JSON.stringify(normN(rn)));
+    expectSame(JSON.stringify(normD(strip(rd))), JSON.stringify(normN(rn)), 'report');
   });
 
   it('the showcase race and every file but D’s team document are the same bytes before and after the drive', () => {
