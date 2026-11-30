@@ -7,8 +7,8 @@
  * (Left and Right) and a replay.
  *
  * Reads the bundle `pnpm showcase:fixture` assembles in <repo>/.tmp/lab-fixture/ as `gt3 lab export`
- * lays one out: the built page folder (dist-showcase/, lab.html beside the showcase's index.html)
- * with fixtures/lab-1/data, which the real pipeline wrote (scripts/fixture-lab.ts). Stills go to
+ * lays one out: the built lab page (dist-showcase/lab.html) as index.html with only the files it
+ * references, and fixtures/lab-1/data, which the real pipeline wrote (scripts/fixture-lab.ts). Stills go to
  * artifacts/screens/phase11/ with GT3_SCREENS=1, otherwise to .tmp/web-screens/phase11/.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ import { still } from '../e2e/capture';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
 const LAB = join(repo, '.tmp', 'lab-fixture');
-const PAGE = join(LAB, 'lab.html');
+const PAGE = join(LAB, 'index.html');
 const shots = shotsDir('phase11');
 
 function readData<T>(file: string): T {

@@ -8,8 +8,9 @@ import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
  * page in dist-showcase/ that `gt3 export-showcase` copies next to a
  * data/ folder (docs/API.md, "Showcase bundle"). The driver lab's page is
  * the same kind of page, lab.html, built into the same folder after it
- * (vite.lab.config.ts): `gt3 lab export` copies dist-showcase/ beside the lab
- * bundle's data/, and the bundle opens at lab.html. The showcase's build
+ * (vite.lab.config.ts): `gt3 lab export` copies lab.html as the bundle's
+ * index.html, with only the files it references, beside the lab bundle's
+ * data/, so the bundle opens at its index.html. The showcase's build
  * empties the folder; the lab's replaces only its own files, so build the
  * showcase first (`pnpm --filter @gt3/web build` does).
  *

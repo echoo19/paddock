@@ -1,7 +1,7 @@
 /**
- * The exported lab page (vite.showcase.config.ts with GT3_PAGE=lab, lab/index.html): the lab
- * bundle's own HTML file, a second entry point beside the showcase's. It owns the whole hash and
- * reads the bundle beside it.
+ * The exported lab page (lab.html, built by vite.lab.config.ts): the lab bundle's own HTML file,
+ * which `gt3 lab export` writes as the bundle's index.html, a second entry point beside the
+ * showcase's. It owns the whole hash and reads the bundle beside it.
  */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
