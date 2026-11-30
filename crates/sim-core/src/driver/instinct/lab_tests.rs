@@ -251,7 +251,7 @@ fn a_network_reads_only_its_groups_in_feature_order() {
 }
 
 #[test]
-fn the_committed_configuration_is_the_standard_one_and_valid_but_for_redraw() {
+fn the_committed_configuration_is_the_standard_one_and_valid_against_the_schema() {
     let mut cfg = Config::parse(COMMITTED).unwrap();
     cfg.check_with(&Resources::compiled().unwrap()).unwrap();
     assert_eq!(
@@ -264,10 +264,17 @@ fn the_committed_configuration_is_the_standard_one_and_valid_but_for_redraw() {
     assert_eq!(cfg.laps_cost(), 2016);
     // It round-trips through to_json.
     assert_eq!(Config::from_json(&cfg.to_json()).unwrap(), cfg);
-    // The schema accepts it but for the proposed training_cars.redraw.
+    // The schema accepts it as committed, training_cars.redraw included.
     let v = validator();
     let mut doc: Value = serde_json::from_str(COMMITTED).unwrap();
-    assert!(!v.is_valid(&doc), "redraw is not in the schema yet");
+    assert_eq!(doc["training_cars"]["redraw"], json!(true));
+    assert!(v.is_valid(&doc), "the committed configuration is valid");
+    // redraw is a boolean: the schema and the parser both refuse anything else.
+    doc["training_cars"]["redraw"] = json!(1);
+    assert!(!v.is_valid(&doc));
+    let r = Config::from_json(&doc).expect_err("redraw 1");
+    assert_eq!(r.setting, "/training_cars/redraw", "{}", r.message);
+    // It is optional: without it the document is still valid.
     doc["training_cars"]
         .as_object_mut()
         .unwrap()

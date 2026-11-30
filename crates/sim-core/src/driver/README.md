@@ -379,7 +379,7 @@ a test checks they are the same). How each setting enters training:
 - **Cars.** The fixed designs are the reference design (`reference`) and the four baseline
   entries (`baselines`, in the order reference, random, optimizer-20, optimizer-unlimited). The
   random designs are `random_designs` legal designs drawn once from the job's seed, or, with
-  `redraw` (proposed, below), a new legal design for every car that takes one. With both kinds
+  `redraw`, a new legal design for every car that takes one. With both kinds
   in, a car is a fixed design three times in ten; else it is one of whichever is in.
 - **Tracks.** The chosen public tracks in the repository's order (by id, whatever order they
   are given in), then `generated` tracks from the job's seed. With both kinds, every fourth run is

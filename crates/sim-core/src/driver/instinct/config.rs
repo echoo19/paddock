@@ -27,8 +27,8 @@ pub struct TrainingCars {
     /// Legal designs drawn at random from the job's seed.
     pub random_designs: u32,
     /// A new random design for every car that takes one, instead of one of the
-    /// `random_designs` drawn at the start (the committed instinct's training; proposed for the
-    /// schema as `training_cars.redraw`).
+    /// `random_designs` drawn at the start (the committed instinct's training; the schema's
+    /// `training_cars.redraw`).
     pub redraw: bool,
 }
 
