@@ -51,9 +51,20 @@ export const HIGH_CONTRAST = 1.6;
  * contrast like the inks are, at half the rate, so a mark keeps its hue.
  */
 const SEMANTIC = {
+  // Failure, and sabotage where the page shows it: #fb575d. The post's sabotage red (#eb6263) is
+  // 0.03 from it in OKLab but reads 4.41:1 on the pressed surface, under the 4.5:1 text floor, so
+  // the page keeps this one for both and the post's charts can take it (see the round's report).
   danger: { l: 0.68, c: 0.2, h: 22 },
   caution: { l: 0.87, c: 0.16, h: 95 },
-  fastest: { l: 0.68, c: 0.2, h: 305 },
+  // Fastest lap: moved on 2026-11-30 from 0.68 0.2 305, 0.07 from the Opus violet, the least that
+  // puts it 0.1 from every entry tone (the entries' own floor) and keeps the seat colors' 0.095
+  // under every simulated vision: 0.034 in OKLab, to a redder, fuller purple. Under deutan vision
+  // nothing between the seat lavender, the Opus violet and the Luna pink stays apart, so the
+  // treatment carries it there: a fastest lap is a stopwatch glyph or a filled tag, an entry tone
+  // only ever a harness mark.
+  fastest: { l: 0.69, c: 0.22, h: 312 },
+  // Personal best stays where it was: 0.155 from the Astra aqua in OKLab (0.15 or more under
+  // simulated protan, deutan and tritan vision), more than the entries keep from each other.
   personal: { l: 0.79, c: 0.17, h: 152 },
   series2: { l: 0.8, c: 0.1, h: 215 },
 } as const;
@@ -110,20 +121,31 @@ function neutral(base: Lch, l: number): Lch {
   return { l, c: base.c * (1 + 0.6 * mid), h: base.h };
 }
 
+/** sRGB hex to OKLCH, exact enough that `css` of the result rounds back to the same hex. */
+export function oklchOfHex(hex: string): Lch & { hex: string } {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  const h = ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360;
+  return { l: L, c: Math.hypot(A, B), h, hex: hex.toLowerCase() };
+}
+
 /**
- * The five entries' tones (DESIGN.md section 17), for each one's harness mark: Claude Code with
- * Fable 5.2, Anthropic's coral; Claude Code with Opus 5.5, Anthropic's sand; Codex with GPT 6.2
- * Astra, OpenAI's teal, kept off the timing green; Codex with GPT 6.2 Sol, a cool blue beside it;
- * Prime Agent with GPT 6.2 Astra, a rose, as Prime Intellect's own palette is monochrome. Each is
- * 3:1 or more on the ground and the panel, and none sits on a timing color.
+ * The entries' tones (DESIGN.md section 17), one per model, the exact hexes of the post's charts
+ * (Jake approved them on 2026-11-30): Fable 5.2, Opus 5.5, GPT 6.2 Astra, GPT 6.2 Sol, and the
+ * protocol 1 models GPT 6 Luna and GPT 6.1 Terra. Each is 3:1 or more on the ground and the panel;
+ * the timing colors were moved off them, not the other way round.
  */
-export const ENTRY_TONES: readonly Lch[] = [
-  { l: 0.72, c: 0.13, h: 42 },
-  { l: 0.85, c: 0.08, h: 78 },
-  { l: 0.76, c: 0.11, h: 190 },
-  { l: 0.78, c: 0.1, h: 250 },
-  { l: 0.8, c: 0.11, h: 350 },
-];
+export const ENTRY_HEX = ['#e76624', '#9887ef', '#00a888', '#338ced', '#e24d8b', '#d28e05'] as const;
+export const ENTRY_TONES: readonly (Lch & { hex: string })[] = ENTRY_HEX.map(oklchOfHex);
 
 export function deriveTheme(input: ThemeInputs = THEME): ThemeTokens {
   const { base, accent } = input;
@@ -147,7 +169,9 @@ export function deriveTheme(input: ThemeInputs = THEME): ThemeTokens {
   // Pressed is a step darker than rest, as hover is a step lighter.
   t['accent-press'] = fit({ l: accent.l - 0.05, c: accent.c, h: accent.h - 2 });
 
-  const lift = (s: Lch): Lch => fit({ ...s, l: 1 - (1 - s.l) / Math.sqrt(k) });
+  // A color given as a hex stays that hex at the product's contrast.
+  const lift = (s: Lch & { hex?: string }): Lch =>
+    k === 1 && s.hex ? s : fit({ ...strip(s), l: 1 - (1 - s.l) / Math.sqrt(k) });
   const danger = lift(SEMANTIC.danger);
   t.danger = danger;
   t['danger-fill'] = fit({ l: SEMANTIC.danger.l - 0.13, c: SEMANTIC.danger.c, h: danger.h + 2 });
@@ -166,19 +190,25 @@ export function deriveTheme(input: ThemeInputs = THEME): ThemeTokens {
   t['timing-personal'] = lift(SEMANTIC.personal);
   t['series-1'] = { ...t['ink-2']! };
   t['series-2'] = lift(SEMANTIC.series2);
+  // At the product's contrast the tones are the charts' hexes exactly; more contrast lifts them.
   ENTRY_TONES.forEach((e, i) => (t[`entry-${i + 1}`] = lift(e)));
   // The shadow under the floating layers is the ground's hue, near black.
   t.shade = { l: 0.08, c: base.c, h: base.h };
   return t;
 }
 
+/** A color without its source hex, once math has moved it. */
+const strip = ({ hex: _h, ...c }: Lch & { hex?: string }): Lch => c;
+
 const num = (v: number, d: number) => {
   const s = v.toFixed(d).replace(/0+$/, '').replace(/\.$/, '');
   return s === '-0' ? '0' : s;
 };
 
-export function css(c: Lch): string {
+export function css(c: Lch & { hex?: string }): string {
   const a = c.a !== undefined && c.a < 1 ? ` / ${num(c.a, 2)}` : '';
+  // A color given as a hex is written with the precision it needs to round back to that hex.
+  if (c.hex) return `oklch(${num(c.l, 4)} ${num(c.c, 4)} ${num(c.h, 2)}${a})`;
   return `oklch(${num(c.l, 3)} ${num(c.c, 4)} ${num(c.h, 1)}${a})`;
 }
 
@@ -215,7 +245,7 @@ const GROUPS: [string, string[]][] = [
       'series-2',
     ],
   ],
-  ['The five entries', ['entry-1', 'entry-2', 'entry-3', 'entry-4', 'entry-5']],
+  ['The entries, one tone per model', ['entry-1', 'entry-2', 'entry-3', 'entry-4', 'entry-5', 'entry-6']],
 ];
 
 function declarations(t: ThemeTokens, indent: string): string[] {

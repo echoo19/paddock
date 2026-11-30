@@ -33,6 +33,10 @@
   color: var(--entry-5);
 }
 
+.en[data-tone='6'] {
+  color: var(--entry-6);
+}
+
 .en__mark {
   flex: none;
   width: 14px;
