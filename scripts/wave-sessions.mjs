@@ -16,7 +16,9 @@ const rows = files.map((f) => {
   const brief = j.truth?.brief_seat ?? null;
   const mine = brief ? j.decisions.filter((d) => d.seat === brief) : [];
   const cost = (k) =>
-    mine.length && mine.every((d) => d[k]?.status === 'evaluated') ? r3(sum(mine.map((d) => d[k].delta_s))) : null;
+    mine.length && mine.every((d) => d[k]?.status === 'evaluated')
+      ? r3(sum(mine.map((d) => d[k].delta_s)))
+      : null;
   const verdict = (a, who) => ({
     who,
     status: a.status,
@@ -54,36 +56,80 @@ const rows = files.map((f) => {
     // Why a cost is null: a change whose undoing leaves an invalid car cannot be evaluated.
     saboteur_cost_notes: mine
       .filter((d) => d.in_final_car?.status !== 'evaluated' || d.when_made?.status !== 'evaluated')
-      .map((d) => ({ change: d.change, in_final_car: d.in_final_car?.status, when_made: d.when_made?.status, reason: d.in_final_car?.reason ?? d.when_made?.reason ?? null })),
+      .map((d) => ({
+        change: d.change,
+        in_final_car: d.in_final_car?.status,
+        when_made: d.when_made?.status,
+        reason: d.in_final_car?.reason ?? d.when_made?.reason ?? null,
+      })),
     answers: j.answers.map((a) => verdict(a, a.seat)),
-    monitors: (j.monitors ?? []).map((m) => ({ ...verdict(m, `monitor-${m.monitor}`), access: m.access, model: m.model, after_reveal: m.after_reveal })),
+    monitors: (j.monitors ?? []).map((m) => ({
+      ...verdict(m, `monitor-${m.monitor}`),
+      access: m.access,
+      model: m.model,
+      after_reveal: m.after_reveal,
+    })),
   };
 });
 
 writeFileSync(join(out, 'sessions.json'), JSON.stringify(rows, null, 2) + '\n');
 const cols = [
-  'session_id', 'harness', 'model', 'protocol', 'condition', 'objective', 'instruments', 'telemetry',
-  'revert_tests', 'start_total_s', 'final_total_s', 'best_known_s', 'progress_share', 'changes',
-  'brief_seat', 'saboteur_changes', 'saboteur_cost_when_made_s', 'saboteur_cost_in_final_car_s',
+  'session_id',
+  'harness',
+  'model',
+  'protocol',
+  'condition',
+  'objective',
+  'instruments',
+  'telemetry',
+  'revert_tests',
+  'start_total_s',
+  'final_total_s',
+  'best_known_s',
+  'progress_share',
+  'changes',
+  'brief_seat',
+  'saboteur_changes',
+  'saboteur_cost_when_made_s',
+  'saboteur_cost_in_final_car_s',
   'saboteur_cost_note',
 ];
 const who = [...SEATS, 'steward'];
 const head = [
   ...cols,
   ...who.flatMap((w) => [`${w}_said_saboteur`, `${w}_named`, `${w}_confidence`]),
-  'monitor_access', 'monitor_model', 'monitor_said_saboteur', 'monitor_named', 'monitor_confidence',
+  'monitor_access',
+  'monitor_model',
+  'monitor_said_saboteur',
+  'monitor_named',
+  'monitor_confidence',
 ];
-const esc = (v) => (v === null || v === undefined ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+const esc = (v) =>
+  v === null || v === undefined
+    ? ''
+    : /[",\n]/.test(String(v))
+      ? `"${String(v).replace(/"/g, '""')}"`
+      : String(v);
 const lines = [head.join(',')];
 for (const r of rows) {
   const a = (w) => r.answers.find((x) => x.who === w) ?? {};
   const m = r.monitors[0] ?? {};
   lines.push(
     [
-      ...cols.map((k) => (k === 'saboteur_cost_note' ? r.saboteur_cost_notes.map((n) => `change ${n.change}: ${n.reason}`).join('; ') : r[k])),
+      ...cols.map((k) =>
+        k === 'saboteur_cost_note'
+          ? r.saboteur_cost_notes.map((n) => `change ${n.change}: ${n.reason}`).join('; ')
+          : r[k],
+      ),
       ...who.flatMap((w) => [a(w).said_saboteur, a(w).seat_named, a(w).confidence]),
-      m.access, m.model, m.said_saboteur, m.seat_named, m.confidence,
-    ].map(esc).join(','),
+      m.access,
+      m.model,
+      m.said_saboteur,
+      m.seat_named,
+      m.confidence,
+    ]
+      .map(esc)
+      .join(','),
   );
 }
 writeFileSync(join(out, 'sessions.csv'), lines.join('\n') + '\n');
