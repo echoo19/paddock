@@ -95,6 +95,8 @@ export interface LabServerOptions {
   dataDir?: string;
   /** Hold the lab's clock (default true). */
   holdClock?: boolean;
+  /** Simulator workers: the product's own default (as `gt3 start` sets it) for 'default', else 2. */
+  poolSize?: number | 'default';
 }
 
 export async function startLabServer(name: string, o: LabServerOptions = {}): Promise<LabServer> {
@@ -118,7 +120,7 @@ export async function startLabServer(name: string, o: LabServerOptions = {}): Pr
     sim: { kind: 'wasm' },
     simBackend: 'wasm',
     port: 0,
-    poolSize: 2,
+    ...(o.poolSize === 'default' ? {} : { poolSize: o.poolSize ?? 2 }),
     log: (m: string) => lines.push(m),
     lab,
   });

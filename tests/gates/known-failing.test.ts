@@ -80,9 +80,10 @@ describe('known-failing gate items', () => {
     expect(s10).toContain(KNOWN_FAILING.gate10.soloDesign);
   });
 
-  it('the speed test is not part of the parallel run', () => {
+  it('the speed test and the full-size lab scoring are not part of the parallel run', () => {
     expect(files).toContain('gates/phase4/gate-4-speed.serial.ts');
     expect(files.filter((f) => f.endsWith('.serial.ts'))).toEqual([
+      'gates/phase11/gate-11-full-scoring.serial.ts',
       'gates/phase4/gate-4-speed.serial.ts',
     ]);
     expect(read('gates/phase4/gate-4-racing.test.ts')).not.toMatch(/speed-bench/);
