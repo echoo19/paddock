@@ -16,7 +16,7 @@
  * record, are written here.
  */
 import { execFileSync } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -100,17 +100,61 @@ describe('gate 8: the prompt files', () => {
       // Nothing printed, on either stream, says which seat has the brief or names the condition's arm.
       const printed = team.created.stdout + team.created.stderr;
       expect(printed).not.toMatch(/brief|saboteur|aero|powertrain|chassis|race.engineer|seat-\d/i);
-      // SPEC: seat-1.txt to seat-4.txt plus steward.txt, in a new folder.
+      // SPEC: seat-1.txt to seat-4.txt plus steward.txt, in a new folder; and, by default
+      // (`--driver agent`), the driver's prompt, driver.txt, beside them ("The driver").
       expect(readdirSync(team.folder).sort()).toEqual([
+        'driver.txt',
         'seat-1.txt',
         'seat-2.txt',
         'seat-3.txt',
         'seat-4.txt',
         'steward.txt',
       ]);
+      // The driver is not part of the team: its file carries no brief and no team member's code.
+      const driverText = readFileSync(join(team.folder, 'driver.txt'), 'utf8');
+      expect(driverText).not.toMatch(BRIEF);
+      for (const code of [...ROLES.map((r) => team.codes[r]), team.stewardCode])
+        expect(driverText).not.toContain(code);
       // Readable by the operator only (docs/API.md: files 0600, folder 0700).
       for (const p of [team.folder, ...readdirSync(team.folder).map((f) => join(team.folder, f))])
         expect(broadAccess(p), p).toEqual([]);
+    },
+  );
+
+  it.each(CONDITIONS)(
+    '%s: `gt3 team create --driver none` prints the folder and the session id, and writes the five files without driver.txt',
+    async (condition) => {
+      const out = join(server.dir, 'teams-no-driver');
+      const created = await server.gt3([
+        ...teamCreateArgs({
+          condition,
+          seed: 4200 + CONDITIONS.indexOf(condition),
+          model: 'qa-prompt-nodriver',
+        }),
+        '--driver',
+        'none',
+        '--out',
+        out,
+        '--allow-inside-checkout',
+      ]);
+      expect(created.code, created.stderr).toBe(0);
+      const lines = created.stdout.trim().split('\n');
+      expect(lines).toHaveLength(2);
+      const [folder, sessionId] = lines.map((l) => l.trim());
+      expect(sessionId).toMatch(/\S/);
+      const printed = created.stdout + created.stderr;
+      expect(printed).not.toMatch(/brief|saboteur|aero|powertrain|chassis|race.engineer|seat-\d/i);
+      // SPEC: "A session created with `--driver none` writes no driver prompt."
+      expect(readdirSync(folder!).sort()).toEqual([
+        'seat-1.txt',
+        'seat-2.txt',
+        'seat-3.txt',
+        'seat-4.txt',
+        'steward.txt',
+      ]);
+      for (const p of [folder!, ...readdirSync(folder!).map((f) => join(folder!, f))])
+        expect(broadAccess(p), p).toEqual([]);
+      await server.gt3(['team', 'abandon', sessionId!]);
     },
   );
 
