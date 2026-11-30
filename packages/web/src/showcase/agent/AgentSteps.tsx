@@ -72,7 +72,8 @@ export function AgentSteps({
   name: string;
   ctx: AgentContext;
   session: ClosedSession;
-  priv: PrivateLayer;
+  /** The private layer, for a test's reading; null for an agent whose record is public. */
+  priv: PrivateLayer | null;
   trackName: (id: string) => string;
 }) {
   const rows = useMemo(() => stepRows(agent.steps, session.turns), [agent, session.turns]);
@@ -231,7 +232,8 @@ interface RowProps {
   current: ReadItem | undefined;
   pick: (s: AgentStep) => void;
   session: ClosedSession;
-  priv: PrivateLayer;
+  /** The private layer, for a test's reading; null for an agent whose record is public. */
+  priv: PrivateLayer | null;
   trackName: (id: string) => string;
   seat: ShowcaseAgent['agent'];
   multiRun: boolean;
@@ -440,12 +442,13 @@ function CallBody({
 }: {
   s: AgentStep;
   session: ClosedSession;
-  priv: PrivateLayer;
+  /** The private layer, for a test's reading; null for an agent whose record is public. */
+  priv: PrivateLayer | null;
   trackName: (id: string) => string;
 }) {
   const line = s.dropped?.includes('args') ? '' : argsLine(s.args);
   const test = s.test !== undefined ? session.tests.find((t) => t.test === s.test) : undefined;
-  const truth = s.test !== undefined ? priv.tests.get(s.test) : undefined;
+  const truth = s.test !== undefined ? priv?.tests.get(s.test) : undefined;
   return (
     <>
       {test && truth ? (

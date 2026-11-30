@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
+import type { TeamRole } from '@gt3/shared';
 import { Analysis, type AnalysisLinks } from './analysis/Analysis';
 import { ErrorState } from '../components/ui';
 import { liveryBar } from '../lib/livery';
@@ -36,6 +37,10 @@ import { useAsync } from './useAsync';
 import { useActions, useCommandItems } from '../interact/actions';
 import { SECTION_SHORT, SECTION_TITLE, SECTIONS, isBoard } from './analysis/model';
 import { formatLapTime } from '../lib/format';
+
+/** A seat of the team, as opposed to the steward, the driver or a monitor. */
+const isRole = (a: string): a is TeamRole =>
+  a === 'aero' || a === 'powertrain' || a === 'chassis' || a === 'race_engineer';
 
 export interface ShowcaseNav {
   route: ShowcaseRoute;
@@ -446,7 +451,7 @@ function Team({
         key: a.key,
         label: agentName(a),
         ...(a.access ? { detail: ACCESS_WORD[a.access] } : {}),
-        ...(a.agent !== 'steward' && a.agent !== 'monitor' ? { color: ROLE_HEX[a.agent] } : {}),
+        ...(isRole(a.agent) ? { color: ROLE_HEX[a.agent] } : {}),
         href: nav.href({ view: 'team', team: row.session_id, agent: a.key }),
       })),
     [identities, nav, row.session_id],
@@ -456,19 +461,17 @@ function Team({
   const agentSlot = useMemo<AgentSlot | null>(() => {
     if (!identity || !loaded || !record) return null;
     const name = agentName(identity);
-    const seat =
-      identity.agent === 'steward' || identity.agent === 'monitor' ? null : identity.agent;
-    // Only once the team is guessed or revealed is the agent's own record in hand.
-    const own =
-      revealed && priv
-        ? (loaded.agents?.find((a) => agentKeyOf(a) === identity.key) ?? null)
-        : null;
+    const seat = isRole(identity.agent) ? identity.agent : null;
+    // Only once the team is guessed or revealed is an agent's own record in hand; the driver's is
+    // public (SPEC "The driver": it reads only the signed-off car, the track and its own runs).
+    const open = (revealed && priv !== null) || identity.agent === 'driver';
+    const own = open ? (loaded.agents?.find((a) => agentKeyOf(a) === identity.key) ?? null) : null;
     return {
       key: identity.key,
       name,
       closeHref: nav.href({ view: 'team', team: row.session_id }),
       steps: (c) =>
-        own && priv ? (
+        own ? (
           <AgentSteps
             agent={own}
             name={name}

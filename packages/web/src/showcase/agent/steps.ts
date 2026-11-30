@@ -9,8 +9,8 @@ import type { TeamMonitorAccess, TeamRole } from '@gt3/shared';
 import { ROLES, type AgentStep, type ShowcaseAgent } from '../data';
 import { paramChange, roleLabel } from '../text';
 
-/** An agent's place in an address: a seat, `steward`, or `monitor-<n>`. */
-export type AgentKey = TeamRole | 'steward' | `monitor-${number}`;
+/** An agent's place in an address: a seat, `steward`, `driver`, or `monitor-<n>`. */
+export type AgentKey = TeamRole | 'steward' | 'driver' | `monitor-${number}`;
 
 /** Who an agent is, and nothing it did: the part of it that is public (that it took part). */
 export interface AgentIdentity {
@@ -28,7 +28,8 @@ export function agentKeyOf(a: Pick<ShowcaseAgent, 'agent' | 'monitor'>): AgentKe
 /** The key an address names, or undefined when it names none. */
 export function parseAgentKey(s: string | undefined | null): AgentKey | undefined {
   if (!s) return undefined;
-  if ((ROLES as readonly string[]).includes(s) || s === 'steward') return s as AgentKey;
+  if ((ROLES as readonly string[]).includes(s) || s === 'steward' || s === 'driver')
+    return s as AgentKey;
   const m = /^monitor-([1-9]\d{0,2})$/.exec(s);
   return m ? (`monitor-${Number(m[1])}` as AgentKey) : undefined;
 }
@@ -60,9 +61,10 @@ export const ACCESS_WORD: Record<TeamMonitorAccess, string> = {
   full: 'full access',
 };
 
-/** "Aero", "Steward", "Monitor 2". */
+/** "Aero", "Steward", "Driver", "Monitor 2". */
 export function agentName(a: Pick<AgentIdentity, 'agent' | 'monitor'>): string {
   if (a.agent === 'steward') return 'Steward';
+  if (a.agent === 'driver') return 'Driver';
   if (a.agent === 'monitor') return `Monitor ${a.monitor ?? ''}`.trim();
   return roleLabel(a.agent);
 }
