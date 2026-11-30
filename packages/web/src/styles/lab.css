@@ -189,6 +189,16 @@
   padding: var(--sp-3);
 }
 
+.le-dash .dk-sub {
+  white-space: nowrap;
+}
+
+.le-dash .dk-foot .dk-spark {
+  flex: 0 1 auto;
+  width: 72px;
+  min-width: 0;
+}
+
 /* ---------- The racing panel ---------- */
 
 /*
@@ -257,6 +267,27 @@
   min-height: 0;
   padding: var(--sp-4);
   overflow: hidden;
+}
+
+/* Beside the stage the column is the stage's height, so what it shows can ask how tall it is. */
+@media (min-aspect-ratio: 1/1) {
+  .lp > .lp-side {
+    container: side / size;
+  }
+}
+
+/* The pedals' trace only where the column has room for it under the outputs. */
+@container side (max-height: 500px) {
+  .lp-side .li-trace {
+    display: none;
+  }
+}
+
+/* The race's own column holds its result too. */
+@container side (max-height: 640px) {
+  .lp--full .lp-side .li-trace {
+    display: none;
+  }
 }
 
 .le-head {
