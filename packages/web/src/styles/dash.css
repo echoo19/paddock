@@ -82,6 +82,15 @@
   max-height: var(--h-board-row);
 }
 
+.db-corner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+}
+
 .db-head .db-cell {
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
@@ -1379,6 +1388,33 @@ button.da-line:focus-visible {
 .fs-ctl[aria-checked='true'] {
   color: var(--ink);
   border-color: var(--edge);
+}
+
+/* The board's corner: the analysis, and a demonstration's glyph. Icons only, their words in tooltips. */
+.fs-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--ink-2);
+  border-radius: var(--r-1);
+  transition: color var(--dur-1) var(--ease);
+}
+
+.fs-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fs-icon:hover {
+  color: var(--ink);
+}
+
+.fs-icon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .fs-side > .db,

@@ -19,7 +19,14 @@ import {
   type Viewport,
 } from './camera';
 import type { ReplayIndex } from './replay-index';
-import { devicePerArt, heldCar, ladderFloor, modePpm, placeView } from '../pixel/pixel-camera';
+import {
+  devicePerArt,
+  heldCar,
+  ladderFloor,
+  modePpm,
+  placeView,
+  stageDpr,
+} from '../pixel/pixel-camera';
 import type { PixelScene } from '../pixel/scene';
 import { sceneFor } from './first-frame';
 import type { Frame } from '../pixel/car-sprite';
@@ -91,7 +98,7 @@ export class RaceRenderer {
   ): Promise<RaceRenderer> {
     const app = new Application();
     const rect = host.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = stageDpr();
     // The canvas is sized in device pixels and shown at exactly that size, so
     // one art pixel is a whole number of device pixels with nothing resampled.
     await app.init({
@@ -203,7 +210,7 @@ export class RaceRenderer {
     const rect = this.host.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width));
     const h = Math.max(1, Math.round(rect.height));
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = stageDpr();
     if (w === this.vp.width && h === this.vp.height && dpr === this.dpr) return;
     this.dpr = dpr;
     this.vp = this.viewportFor(w, h);

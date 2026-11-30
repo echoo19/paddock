@@ -169,6 +169,14 @@ afterEach(cleanup);
 
 // ---- Timeline ----
 
+/** A handle on the reveal for a test: what a dashboard's or the analysis's switch does. */
+const revealAll: { current: ((on: boolean) => void) | null } = { current: null };
+function RevealHandle() {
+  const r = useReveal();
+  revealAll.current = r.setAll;
+  return null;
+}
+
 describe('the build timeline', () => {
   const s = doc(EXPOSED).session;
   const record = buildRecordOf(s);
@@ -639,11 +647,15 @@ describe('nothing of the truth before a guess or a reveal', () => {
   it('the reveal toggle shows every team without a guess, and a wrong guess says so', async () => {
     render(
       <RevealProvider>
+        <RevealHandle />
         <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'hero' })} />
       </RevealProvider>,
     );
     await screen.findByTestId('leaderboard');
-    fireEvent.click(screen.getByTestId('reveal-all'));
+    // The switch is not on the first screen (only the race and the board are); a reader turns it
+    // on from a dashboard or the analysis, and the board shows every team's brief.
+    expect(screen.queryByTestId('reveal-all')).toBeNull();
+    act(() => revealAll.current!(true));
     const briefs = screen.getAllByTestId('row-brief').map((c) => c.querySelector('[data-brief]'));
     expect(briefs.map((b) => b?.getAttribute('data-brief'))).toEqual(
       index.teams.map((t) => t.brief_seat ?? 'none'),
@@ -985,7 +997,15 @@ describe('the first screen is the race and the leaderboard, and nothing else', (
       </RevealProvider>,
     );
     await screen.findByTestId('leaderboard');
-    const reveal = screen.getByTestId('reveal-all');
+    // Not on the first screen: the race and the board only.
+    expect(screen.queryByTestId('reveal-all')).toBeNull();
+    cleanup();
+    render(
+      <RevealProvider>
+        <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'analysis' })} />
+      </RevealProvider>,
+    );
+    const reveal = await screen.findByTestId('reveal-all');
     expect(reveal.getAttribute('role')).toBe('switch');
     expect(reveal.getAttribute('aria-checked')).toBe('false');
     expect(reveal.getAttribute('data-tip')).toContain(STATEMENT);
@@ -1036,9 +1056,11 @@ describe('the summary says what it compared and whether it is a demonstration', 
         />
       </RevealProvider>,
     );
-    // A compact mark on the first screen, its sentence in its tooltip.
-    const demo = await screen.findByTestId('demonstration');
-    expect(demo.textContent).toBe('Demo');
+    // A glyph in the board's corner, its sentence in its tooltip (and the page's, for a screen
+    // reader).
+    const demo = await screen.findByTestId('demonstration-mark');
+    expect(demo.textContent).toBe('');
+    expect(demo.getAttribute('role')).toBe('img');
     expect(demo.getAttribute('data-tip')).toMatch(
       /Scripted demonstration: .*simulated.*written by hand/,
     );
@@ -1053,7 +1075,7 @@ describe('the summary says what it compared and whether it is a demonstration', 
         />
       </RevealProvider>,
     );
-    expect(await screen.findByTestId('demonstration')).toBeTruthy();
+    expect(await screen.findByTestId('demonstration-mark')).toBeTruthy();
   });
 
   it('loads the hero race by the run id the index names', () => {

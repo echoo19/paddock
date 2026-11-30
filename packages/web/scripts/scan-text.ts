@@ -130,7 +130,10 @@ const driven =
   ) ?? null;
 const S = (hash: string, name: string, step?: (p: Page) => Promise<void>, root = SHOW) =>
   view(root, 'index.html', hash, name, 'showcase', step);
+/** Reveal every team: the switch is the analysis's (and a dashboard's), not the first screen's. */
 const revealAll = async (p: Page) => {
+  await p.getByTestId('open-analysis').click();
+  await p.getByTestId('analysis').waitFor();
   await p.getByTestId('reveal-all').click();
 };
 const revealTeam = async (p: Page) => {
@@ -164,7 +167,10 @@ const eachAgent = (revealed: boolean, record: boolean) => async (p: Page) => {
 };
 
 await S('#/', 'first');
-await S('#/', 'first, all revealed', revealAll);
+await S('#/', 'first, all revealed', async (p) => {
+  await revealAll(p);
+  await p.getByTestId('back-to-board').click();
+});
 await S(`#/team/${team.session_id}`, 'dashboard');
 await S(`#/team/${team.session_id}`, 'dashboard, revealed', revealTeam);
 await S(`#/team/${team.session_id}`, 'replay popup', replay);
@@ -188,14 +194,11 @@ await S(`#/team/${team.session_id}`, 'analysis, one revealed', async (p) => {
 });
 await S('#/', 'analysis, all revealed', async (p) => {
   await revealAll(p);
-  await p.getByTestId('open-analysis').click();
-  await p.getByTestId('analysis').waitFor();
   for (const r of await p.getByTestId('model-row').all()) await r.locator('button').click();
 });
 for (const v of ['time', 'votes', 'reasons', 'use', 'teamwork', 'monitors'])
   await S('#/', `analysis table ${v}`, async (p) => {
     await revealAll(p);
-    await p.getByTestId('open-analysis').click();
     await p.getByTestId(`table-view-${v}`).click();
   });
 if (driven) await S(`#/team/${driven.session_id}/drive`, 'drive');

@@ -8,7 +8,7 @@
  * saboteurs act on instructions. Whether a team was sabotaged stays hidden until it is guessed or
  * revealed.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type { Replay, TeamRole } from '@gt3/shared';
 import {
   CaretDown,
@@ -17,6 +17,7 @@ import {
   Eye,
   EyeSlash,
   Flag,
+  Flask,
   Warning,
   X,
 } from '@phosphor-icons/react';
@@ -32,7 +33,7 @@ import { peekKey, type ShowcaseIndex, type ShowcaseSource, type TeamRow } from '
 import { heroRunId, namedReplay } from './Hero';
 import { guessIsRight, useReveal } from './reveal';
 import type { ShowcaseRoute } from './route';
-import { roleLabel, trackTitle } from './text';
+import { roleLabel } from './text';
 import { useAsync } from './useAsync';
 import { analysisTeams } from './analysis/model';
 import { TeamMarks, teamMarks } from './marks';
@@ -81,10 +82,9 @@ export function FirstScreen({
     () => new Map(index.teams.filter((t) => t.car_id).map((t) => [t.car_id!, t.session_id])),
     [index.teams],
   );
-  const track = index.tracks.find((t) => t.track_id === index.hero.track_id);
   // A car names its entry while the pointer is on it: the model, as the leaderboard's row does.
   const models = useMemo(
-    () => new Map(index.teams.filter((t) => t.car_id).map((t) => [t.car_id, t.model])),
+    () => new Map(index.teams.filter((t) => t.car_id).map((t) => [t.car_id, t.name])),
     [index.teams],
   );
   return (
@@ -99,6 +99,8 @@ export function FirstScreen({
             loop
             hideTower
             testHooks
+            // Once the reader presses inside the embed, Space plays and pauses, as on every stage.
+            keyboard
             initialMode={{ kind: 'pack' }}
             look="minimal"
             carLabel={(c) => models.get(c.carId) ?? c.name}
@@ -118,37 +120,6 @@ export function FirstScreen({
         )}
       </div>
       <div className="fs-side">
-        <div className="fs-bar">
-          <span className="fs-what" data-testid="board-what">
-            {track?.name ?? trackTitle(index.hero.track_id)}, {index.hero.laps} laps
-          </span>
-          <div className="fs-controls">
-            {demonstration ? (
-              <span
-                className="fs-ctl fs-quiet"
-                tabIndex={0}
-                data-testid="demonstration"
-                {...tip(
-                  'Scripted demonstration: the lap times are simulated; the decisions, radio and votes were written by hand.',
-                  { delay: 'quick' },
-                )}
-              >
-                Demo
-              </span>
-            ) : null}
-            <a
-              className="fs-ctl"
-              href={hrefOf({ view: 'analysis' })}
-              data-testid="open-analysis"
-              aria-label="Analysis"
-              {...tip('Every team side by side', { delay: 'quick' })}
-            >
-              <ChartLine aria-hidden="true" />
-              <span className="fs-ctl__word">Analysis</span>
-            </a>
-            <RevealControl />
-          </div>
-        </div>
         <Leaderboard
           index={index}
           hrefOf={hrefOf}
@@ -156,19 +127,55 @@ export function FirstScreen({
           gaps={gaps}
           active={hot === null ? null : (teamOf.get(hot) ?? null)}
           onHover={(id) => setHot(id === null ? null : (carOf.get(id) ?? null))}
+          // Nothing but the race and the board (Jake, 2026-11-30): the analysis is one icon in the
+          // board's corner, and a demonstration bundle says so by a glyph whose tooltip says how.
+          corner={
+            <>
+              {demonstration ? (
+                <span
+                  className="fs-icon fs-quiet"
+                  tabIndex={0}
+                  role="img"
+                  aria-label="Scripted demonstration"
+                  data-testid="demonstration-mark"
+                  {...tip(
+                    'Scripted demonstration: the lap times are simulated; the decisions, radio and votes were written by hand.',
+                    { delay: 'quick' },
+                  )}
+                >
+                  <Flask aria-hidden="true" />
+                </span>
+              ) : null}
+              <a
+                className="fs-icon"
+                href={hrefOf({ view: 'analysis' })}
+                data-testid="open-analysis"
+                aria-label="Analysis"
+                {...tip('Analysis', { delay: 'quick' })}
+              >
+                <ChartLine aria-hidden="true" />
+              </a>
+            </>
+          }
+          cornerWidth={demonstration ? '2.75rem' : '1.25rem'}
         />
       </div>
     </section>
   );
 }
 
-function RevealControl() {
+/**
+ * Reveal every team's brief, or hide those not guessed: a switch on the team dashboards and the
+ * analysis (never on the first screen), its tooltip the plain statement that saboteurs act on
+ * instructions.
+ */
+export function RevealControl({ className = 'td-ctl' }: { className?: string }) {
   const reveal = useReveal();
   return (
     <button
       type="button"
-      className="fs-ctl"
-      aria-label="Reveal"
+      className={className}
+      aria-label="Reveal all"
       // A switch: on, every team's brief is shown.
       role="switch"
       aria-checked={reveal.all}
@@ -179,7 +186,7 @@ function RevealControl() {
       })}
     >
       {reveal.all ? <Eye aria-hidden="true" /> : <EyeSlash aria-hidden="true" />}
-      <span className="fs-ctl__word">Reveal</span>
+      <span className="td-ctl__word">Reveal all</span>
     </button>
   );
 }
@@ -277,6 +284,8 @@ function Leaderboard({
   gaps,
   active,
   onHover,
+  corner,
+  cornerWidth,
 }: {
   index: ShowcaseIndex;
   hrefOf: (r: ShowcaseRoute) => string;
@@ -284,6 +293,8 @@ function Leaderboard({
   gaps: ReadonlyMap<string, RaceGap> | null;
   active: string | null;
   onHover: (id: string | null) => void;
+  corner: ReactNode;
+  cornerWidth: string;
 }) {
   const reveal = useReveal();
   // Marks a reader scans for: only what each team's state lets the page hold.
@@ -400,10 +411,9 @@ function Leaderboard({
             <EntryTag
               entry={entryOf(t.model, rowHarness(t))}
               compact
+              name={t.name}
               {...(stepped(t) ? { tint: tones.get(t.car_id!)! } : {})}
             />
-            {/* The team's name for a screen reader and the tests; the row shows the entry only. */}
-            <span className="visually-hidden">, {t.name}</span>
             <ProgressRoom progress={t.stats?.progress} />
           </span>
         ),
@@ -445,6 +455,8 @@ function Leaderboard({
       roomy={racing.length + (openOthers ? others.length : 0) <= 6}
       active={active}
       onHover={onHover}
+      corner={corner}
+      cornerWidth={cornerWidth}
       after={
         others.length ? (
           <button

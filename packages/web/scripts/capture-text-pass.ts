@@ -94,9 +94,9 @@ await shot(
   '#/',
   'showcase',
   async (p) => {
-    await p.getByTestId('reveal-all').click();
     await p.getByTestId('open-analysis').click();
     await p.getByTestId('analysis').waitFor();
+    await p.getByTestId('reveal-all').click();
     await p.evaluate(() => {
       const m = document.getElementById('analysis-models')!;
       // Only the models, for the still: the rest of the analysis is unchanged.

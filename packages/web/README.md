@@ -217,7 +217,10 @@ the renderer, then gone) and `race-stage[data-drawn]`; `key-did` and `key-costli
 sentences); `teamwork-no-asks`, `analysis-claims-none`, `detection-hidden` (with `data-rows`);
 `chart-untimed`; `headline-of` (the first headline's sentence), `headline-pooled` (what the
 headlines pool, in the statement), `summary-more` (the four other headlines, folded on a phone),
-the first screen's `first-race`, `board-what`, `open-analysis` and `demonstration`; `start-mark`
+the first screen's `first-race`, `open-analysis` (an icon in the board's corner) and
+`demonstration-mark` (a glyph, on a demonstration bundle only), with `demonstration` the page's
+sentence for a screen reader; `reveal-all` on a team's dashboard and the analysis; `dash-analysis`;
+`start-mark`
 on a qualifying row (`data-rule` repeat, late-change or unanswered; the row carries the same rule
 as its data-start);
 the leaderboard's `board-others-toggle` (its state kept in the history entry), and
