@@ -17,6 +17,7 @@ import {
   type Replay,
   type ShowcaseLab,
   type ShowcaseLabEntry,
+  type ShowcaseLabReplay,
   type ShowcaseLabRow,
 } from '@gt3/shared';
 import { ensureRegistry, loadKey } from '../showcase/registry';
@@ -221,13 +222,56 @@ export function withGhost(race: Replay, ghost: Replay, ghostCar: number): Replay
  * car has retired or finished, that instead, as a distance after it means nothing.
  */
 export function ghostGapText(replay: Replay, net: number, ghost: number, t: number): string {
+  const g = ghostGap(replay, net, ghost, t);
+  if (g.kind === 'done')
+    return `The ${g.who === 'network' ? 'network' : 'standard driver'} has ${g.what}`;
+  if (g.m === 0) return 'Level with the standard driver';
+  return `Standard driver ${Math.abs(g.m).toLocaleString('en-US')} m ${g.m > 0 ? 'ahead' : 'behind'}`;
+}
+
+/**
+ * The same as a figure, for the instinct panel's readout: metres the ghost is ahead (positive) or
+ * behind, or which car is done and how.
+ */
+export type GhostGap =
+  | { kind: 'gap'; m: number }
+  | { kind: 'done'; who: 'network' | 'standard'; what: 'retired' | 'finished' };
+
+export function ghostGap(replay: Replay, net: number, ghost: number, t: number): GhostGap {
   const a = interpolateCar(replay, net, t);
   const b = interpolateCar(replay, ghost, t);
-  if (a.flags & FLAG.retired) return 'The network has retired';
-  if (b.flags & FLAG.retired) return 'The standard driver has retired';
-  if (a.flags & FLAG.finished) return 'The network has finished';
-  if (b.flags & FLAG.finished) return 'The standard driver has finished';
-  const m = Math.round((b.progress_cm - a.progress_cm) / 100);
-  if (m === 0) return 'Level with the standard driver';
-  return `Standard driver ${Math.abs(m).toLocaleString('en-US')} m ${m > 0 ? 'ahead' : 'behind'}`;
+  if (a.flags & FLAG.retired) return { kind: 'done', who: 'network', what: 'retired' };
+  if (b.flags & FLAG.retired) return { kind: 'done', who: 'standard', what: 'retired' };
+  if (a.flags & FLAG.finished) return { kind: 'done', who: 'network', what: 'finished' };
+  if (b.flags & FLAG.finished) return { kind: 'done', who: 'standard', what: 'finished' };
+  return { kind: 'gap', m: Math.round((b.progress_cm - a.progress_cm) / 100) };
+}
+
+/** A gap as the panel prints it: "84 m ahead", "12 m behind", "Level", "Retired". */
+export function ghostGapShort(g: GhostGap): { value: string; who: string } {
+  if (g.kind === 'done')
+    return {
+      value: g.what === 'retired' ? 'Retired' : 'Finished',
+      who: g.who === 'network' ? 'Network' : 'Ghost',
+    };
+  if (g.m === 0) return { value: 'Level', who: 'Ghost' };
+  return {
+    value: `${Math.abs(g.m).toLocaleString('en-US')} m ${g.m > 0 ? 'ahead' : 'behind'}`,
+    who: 'Ghost',
+  };
+}
+
+/** The scored race with its ghost, as the stage plays it: the network named, the ghost laid over. */
+export function mergeRace(
+  race: Pick<ShowcaseLabReplay, 'car_id' | 'ghost_car_id'>,
+  loaded: readonly [Replay, Replay],
+): { replay: Replay; car: number; ghost: number } {
+  const car = carIndex(loaded[0], race.car_id, 'The scored race');
+  const ghostCar = carIndex(loaded[1], race.ghost_car_id, 'The ghost race');
+  const race0 = {
+    ...loaded[0],
+    cars: loaded[0].cars.map((c, i) => (i === car ? { ...c, name: 'Network' } : c)),
+  };
+  const replay = withGhost(race0, loaded[1], ghostCar);
+  return { replay, car, ghost: replay.cars.length - 1 };
 }

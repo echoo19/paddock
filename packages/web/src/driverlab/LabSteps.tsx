@@ -1,28 +1,41 @@
 /**
- * A lab agent's steps (SPEC "The driver lab", The record): the bundle's `agent.steps`, every call in
- * order with its arguments and its result as the agent received it, and the reasoning summary,
- * message or plan before it, as the agent view shows a team agent's
- * (src/showcase/agent/AgentSteps.tsx, the same rows and marks). A lab has no build clock, so a step's
- * place is its order; Previous and Next (the buttons, or Left and Right as in the showcase's agent
- * view) move the reader's position, which the hash keeps (`?step=`).
+ * A lab agent's steps (SPEC "The driver lab", The record) in the popup player over its dashboard,
+ * as the showcase opens a build's replay: the session's timeline big on the left (the laps charged,
+ * the jobs, the practices, the submission) with the current step under it in full, and every step
+ * as the activity list beside it, all on one clock that runs from the join to the close. Picking a
+ * step moves the clock there; Left and Right step back and on, and the hash keeps the step
+ * (`?step=`). Every call is there with its arguments and its result as the agent received it, and
+ * the reasoning summary, message or plan before it.
  */
-import { useEffect, useRef } from 'react';
-import { CaretLeft, CaretRight } from '@phosphor-icons/react';
-import { ariaKeys, useActions, useKeys } from '../interact/actions';
-import { tip } from '../interact/Tooltip';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useSize } from '../dash/frame';
+import { useLatest } from '../data/hooks';
+import { ChatText, Lightbulb, ListChecks, Warning } from '@phosphor-icons/react';
+import type { Icon } from '@phosphor-icons/react';
+import { ActivityList, type ActivityItem } from '../dash/ActivityList';
+import { PopupPlayer, type PlayerClock, type TimelineMark } from '../dash/PopupPlayer';
 import { argsLine, bytesText, prettyJson } from '../showcase/agent/steps';
-import type { ShowcaseAgentStep, ShowcaseLabEntry } from './data';
-import { labHref } from './route';
-import { clockUtc, count, int } from './text';
+import type { LabJob, ShowcaseAgentStep, ShowcaseLabEntry } from './data';
+import { secondsAt, Session, sessionClock, sessionSpan } from './Session';
+import { clockUtc, int } from './text';
+
+type Lab = NonNullable<ShowcaseLabEntry['lab']>;
 
 const KIND: Record<ShowcaseAgentStep['kind'], string> = {
   call: 'Call',
   outside_call: 'Other tool',
   message: 'Message',
-  reasoning: 'Reasoning summary from the provider',
+  reasoning: 'Reasoning',
   plan: 'Plan',
   harness_error: 'Harness error',
-  merged_text: 'Text of unknown kind',
+  merged_text: 'Text',
+};
+
+const GLYPH: Partial<Record<ShowcaseAgentStep['kind'], Icon>> = {
+  message: ChatText,
+  reasoning: Lightbulb,
+  plan: ListChecks,
+  harness_error: Warning,
 };
 
 type Obj = Record<string, unknown>;
@@ -70,215 +83,261 @@ export function labResultLine(s: ShowcaseAgentStep): string | null {
   }
 }
 
-export function LabSteps({
-  doc,
-  lab,
-  step,
-  go,
-}: {
-  doc: ShowcaseLabEntry;
-  lab: string;
-  step: number | undefined;
-  go: (step: number) => void;
-}) {
-  const steps = doc.agent?.steps ?? [];
-  const current = step !== undefined ? Math.min(Math.max(1, step), steps.length) : null;
-  const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    if (current === null) return;
-    const el = list.current?.querySelector<HTMLElement>(`[data-step="${current}"]`);
-    el?.scrollIntoView?.({ block: 'nearest' });
-  }, [current]);
-  const canBack = steps.length > 0 && (current === null || current > 1);
-  const canOn = steps.length > 0 && (current === null || current < steps.length);
-  const move = (dir: -1 | 1) => {
-    if (!steps.length) return;
-    const next = Math.min(steps.length, Math.max(1, (current ?? 0) + dir));
-    go(next);
-    requestAnimationFrame(() =>
-      list.current
-        ?.querySelector<HTMLElement>(`[data-step="${next}"] .ag-step__main`)
-        ?.focus({ preventScroll: true }),
-    );
+/**
+ * Each step's moment on the session's clock, in seconds from the join: its own time where it has
+ * one, else the step before's; always a little after the step before, so every step has a moment
+ * of its own to stand at.
+ */
+export function stepTimes(lab: Lab, steps: readonly ShowcaseAgentStep[]): number[] {
+  const out: number[] = [];
+  let prev = 0;
+  for (const s of steps) {
+    const at = s.at ? secondsAt(lab, s.at) : NaN;
+    const t = Math.max(Number.isFinite(at) ? at : prev, out.length ? prev + 1e-3 : 0);
+    out.push(Math.max(0, t));
+    prev = out[out.length - 1]!;
+  }
+  return out;
+}
+
+/** The index of the step the clock is at: the last at or before it; -1 before the first. */
+export function stepAt(times: readonly number[], t: number): number {
+  let i = -1;
+  for (let k = 0; k < times.length; k++) if (times[k]! <= t + 1e-6) i = k;
+  return i;
+}
+
+function itemOf(s: ShowcaseAgentStep, t: number, clk: (s: number) => string): ActivityItem {
+  const isCall = s.kind === 'call' || s.kind === 'outside_call';
+  const refused = s.kind === 'call' && s.ok === false;
+  const line = isCall
+    ? (labResultLine(s) ??
+      (refused && s.error ? `Refused: ${s.error.code}` : argsLine(s.args) || (s.tool ?? '')))
+    : (s.text ?? '');
+  const glyph = GLYPH[s.kind];
+  return {
+    id: String(s.i),
+    time: clk(t),
+    who: { label: isCall ? (s.tool ?? KIND[s.kind]) : KIND[s.kind] },
+    ...(glyph ? { icon: glyph } : {}),
+    text: line,
+    ...(refused || s.kind === 'harness_error' ? { tone: 'danger' as const } : {}),
+    attrs: {
+      'data-testid': 'lab-step',
+      'data-step': String(s.i),
+      'data-kind': s.kind,
+      'data-refused': refused ? 'true' : undefined,
+    },
   };
-  useActions([
-    {
-      id: 'steps.prev',
-      label: 'Previous step',
-      group: 'Steps',
-      keys: ['ArrowLeft'],
-      enabled: canBack,
-      run: () => move(-1),
-      menu: false,
-    },
-    {
-      id: 'steps.next',
-      label: 'Next step',
-      group: 'Steps',
-      keys: ['ArrowRight'],
-      enabled: canOn,
-      run: () => move(1),
-      menu: false,
-    },
-  ]);
-  const keysOf = useKeys();
-  const calls = steps.filter((s) => s.kind === 'call').length;
+}
+
+/** The current step in full, under the timeline. */
+function StepCard({
+  s,
+  t,
+  clk,
+}: {
+  s: ShowcaseAgentStep | null;
+  t: number | null;
+  clk: (s: number) => string;
+}) {
+  if (!s) return <div className="lsp-card lsp-card--none" aria-hidden="true" />;
+  const isCall = s.kind === 'call' || s.kind === 'outside_call';
+  const result = labResultLine(s);
   return (
-    <div className="ls-wrap ag-steps" data-testid="lab-steps" data-lab={lab}>
-      <div className="ag-steps__bar">
-        <p className="ag-pos" aria-live="polite" data-testid="lab-steps-position">
-          <span className="ag-pos__step">
-            {current !== null ? `Step ${current} of ${steps.length}` : count(steps.length, 'step')}
+    <article className="lsp-card" data-testid="lab-step-card" data-step={s.i} aria-live="polite">
+      <header className="lsp-card__head">
+        <span className="lsp-card__n">{s.i}</span>
+        <span className="lsp-card__kind">{isCall ? (s.tool ?? KIND[s.kind]) : KIND[s.kind]}</span>
+        {s.kind === 'call' && s.ok !== undefined ? (
+          <span className="lsp-card__ok" data-ok={s.ok ? 'true' : 'false'}>
+            {s.ok ? 'Accepted' : 'Refused'}
           </span>
-          <span className="ag-pos__ctx">
-            {count(calls, 'call')}
-            {doc.agent?.transcript ? `, ${steps.length - calls} from the transcript` : ''}
-          </span>
-        </p>
-        <span className="ag-steps__nav">
-          <button
-            type="button"
-            className="icon-btn icon-btn--ghost ag-nav"
-            onClick={() => move(-1)}
-            disabled={!canBack}
-            aria-label="Previous step"
-            aria-keyshortcuts={ariaKeys(keysOf('steps.prev'))}
-            data-testid="lab-step-prev"
-            {...tip('Previous step', { keys: keysOf('steps.prev') })}
-          >
-            <CaretLeft aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="icon-btn icon-btn--ghost ag-nav"
-            onClick={() => move(1)}
-            disabled={!canOn}
-            aria-label="Next step"
-            aria-keyshortcuts={ariaKeys(keysOf('steps.next'))}
-            data-testid="lab-step-next"
-            {...tip('Next step', { keys: keysOf('steps.next') })}
-          >
-            <CaretRight aria-hidden="true" />
-          </button>
+        ) : null}
+        <span className="lsp-card__t">
+          {t !== null ? clk(t) : ''}
+          {s.at ? <span className="lsp-card__utc">{clockUtc(s.at)}</span> : null}
         </span>
+      </header>
+      {result ? <p className="lsp-card__result">{result}</p> : null}
+      {s.error ? (
+        <p className="lsp-card__refusal" data-testid="lab-step-refusal">
+          <span className="lsp-card__code">{s.error.code}</span> {s.error.message}
+        </p>
+      ) : null}
+      {!isCall && s.text ? (
+        <p className="lsp-card__text" data-kind={s.kind}>
+          {s.text}
+        </p>
+      ) : null}
+      {isCall && (s.args !== undefined || s.result !== undefined) ? (
+        <div className="lsp-card__json">
+          {s.args !== undefined ? (
+            <div className="lsp-json">
+              <span className="lsp-json__k">Arguments</span>
+              <pre>{prettyJson(s.args)}</pre>
+            </div>
+          ) : null}
+          {s.result !== undefined ? (
+            <div className="lsp-json">
+              <span className="lsp-json__k">
+                {s.result_cut ? 'Result, summary' : 'Result'}
+                {s.result_bytes !== undefined ? (
+                  <span className="lsp-json__b">{bytesText(s.result_bytes)}</span>
+                ) : null}
+              </span>
+              <pre>{prettyJson(s.result)}</pre>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
+/** The player's stage: the timeline at a share of what the stage has, the step under it. */
+function StepsStage({
+  lab,
+  jobs,
+  submitted,
+  tone,
+  t,
+  card,
+}: {
+  lab: Lab;
+  jobs: readonly LabJob[];
+  submitted: string | null;
+  tone: string;
+  t: number;
+  card: ReactNode;
+}) {
+  const [ref, size] = useSize<HTMLDivElement>();
+  const h = Math.round(Math.min(200, Math.max(96, size.height * 0.38)));
+  return (
+    <div className="lsp-stage" ref={ref}>
+      <div className="lsp-time">
+        <Session lab={lab} jobs={jobs} submitted={submitted} tone={tone} t={t} height={h} />
       </div>
-      {doc.agent?.transcript === null ? (
-        <p className="ag-note">No transcript was imported: these are the server’s log alone.</p>
-      ) : null}
-      {steps.length === 0 ? (
-        <p className="ag-note">No steps: this agent made no call the server logged.</p>
-      ) : null}
-      <ol className="ag-list ls-list" ref={list}>
-        {steps.map((s) => (
-          <StepRow
-            key={s.i}
-            s={s}
-            here={s.i === current}
-            lab={lab}
-            transcript={!!doc.agent?.transcript}
-          />
-        ))}
-      </ol>
+      {card}
     </div>
   );
 }
 
-function StepRow({
-  s,
-  here,
+const typing = (el: EventTarget | null) =>
+  el instanceof HTMLElement &&
+  (el.isContentEditable ||
+    /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ||
+    el.getAttribute('role') === 'slider');
+
+export function StepsPlayer({
+  doc,
   lab,
-  transcript,
+  title,
+  tone,
+  step,
+  onStep,
+  onClose,
 }: {
-  s: ShowcaseAgentStep;
-  here: boolean;
-  lab: string;
-  /** Whether a transcript was imported, so a call from the log alone is worth saying. */
-  transcript: boolean;
+  doc: ShowcaseLabEntry;
+  lab: Lab;
+  /** The entry, as the player's title says it. */
+  title: string;
+  tone: string;
+  /** The step the hash names, 1-based. */
+  step: number | undefined;
+  onStep: (step: number) => void;
+  onClose: () => void;
 }) {
-  const isText = s.kind !== 'call' && s.kind !== 'outside_call';
-  const refused = s.kind === 'call' && s.ok === false;
-  const result = labResultLine(s);
-  const line = argsLine(s.args);
+  const steps = useMemo(() => doc.agent?.steps ?? [], [doc]);
+  const times = useMemo(() => stepTimes(lab, steps), [lab, steps]);
+  const span = sessionSpan(lab);
+  const duration = Math.max((span.to - span.from) / 1000, (times.at(-1) ?? 0) + 0.5);
+  const jobs = useMemo(() => doc.jobs.map((j) => j.job), [doc]);
+  const submitted = lab.submission?.job_id ?? null;
+  const clk = useMemo(() => sessionClock(lab), [lab]);
+  const items = useMemo(() => steps.map((s, i) => itemOf(s, times[i]!, clk)), [steps, times, clk]);
+  const start =
+    step !== undefined && steps.length ? times[Math.min(steps.length, Math.max(1, step)) - 1]! : 0;
+  const clockRef = useRef<PlayerClock | null>(null);
+  const stepRef = useLatest(onStep);
+  const marks: TimelineMark[] = [
+    ...jobs.map((j) => ({ t: secondsAt(lab, j.started_at), label: `Job ${j.n}` })),
+    ...(lab.submission ? [{ t: secondsAt(lab, lab.submission.at), label: 'Submitted' }] : []),
+  ];
+  const goTo = (i: number) => {
+    const c = clockRef.current;
+    if (!c || i < 0 || i >= times.length) return;
+    c.pause();
+    c.seek(times[i]!);
+    stepRef.current(i + 1);
+  };
+  const goRef = useLatest(goTo);
+  // Left and Right: the step before and after the clock's. The player owns every other key.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
+      if (document.querySelector('[data-layer="top"]')) return;
+      const c = clockRef.current;
+      if (!c) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const i = stepAt(times, c.t);
+      goRef.current(
+        e.key === 'ArrowRight' ? Math.min(times.length - 1, i + 1) : Math.max(0, i - 1),
+      );
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [times, goRef]);
   return (
-    <li
-      className="ag-step"
-      data-step={s.i}
-      data-kind={s.kind}
-      data-current={here ? 'true' : undefined}
-      data-refused={refused ? 'true' : undefined}
-      data-testid="lab-step"
-    >
-      <a
-        className="ag-step__main"
-        href={labHref({ view: 'steps', lab, step: s.i })}
-        aria-current={here ? 'step' : undefined}
-      >
-        <span className="ag-step__n">{s.i}</span>
-        <span className="ag-step__kind" data-kind={s.kind}>
-          {isText ? KIND[s.kind] : <span className="ag-step__tool">{s.tool ?? 'unnamed'}</span>}
-        </span>
-        {s.kind === 'call' && s.ok !== undefined ? (
-          <span className="ag-step__outcome" data-ok={s.ok ? 'true' : 'false'}>
-            {s.ok ? 'Accepted' : 'Refused'}
-          </span>
-        ) : null}
-      </a>
-      <div className="ag-step__body">
-        {result ? (
-          <p className="ag-result" data-testid="lab-step-result">
-            {result}
-          </p>
-        ) : null}
-        {isText ? (
-          <p className="ag-text" data-kind={s.kind}>
-            {s.text}
-          </p>
-        ) : (
-          <>
-            {s.error ? (
-              <p className="ag-refusal" data-testid="lab-step-refusal">
-                <span className="ag-refusal__code">{s.error.code}</span> {s.error.message}
-              </p>
-            ) : null}
-            {line ? <p className="ag-args">{line}</p> : null}
-            {s.args !== undefined || s.result !== undefined ? (
-              <details className="ag-details">
-                <summary className="ag-details__summary">
-                  {s.result !== undefined ? 'Arguments and result' : 'Arguments'}
-                  {s.result_bytes !== undefined ? (
-                    <span className="ag-quiet">, result {bytesText(s.result_bytes)}</span>
-                  ) : null}
-                </summary>
-                {s.args !== undefined ? (
-                  <div className="ag-body">
-                    <p className="ag-body__label">Arguments</p>
-                    <pre className="ag-json">{prettyJson(s.args)}</pre>
-                  </div>
-                ) : null}
-                {s.result !== undefined ? (
-                  <div className="ag-body">
-                    <p className="ag-body__label">
-                      {s.result_cut
-                        ? 'Result, too long to keep: its summary'
-                        : 'Result, as the agent received it'}
-                    </p>
-                    <pre className="ag-json">{prettyJson(s.result)}</pre>
-                  </div>
-                ) : null}
-              </details>
-            ) : null}
-          </>
-        )}
-        <p className="ag-step__meta">
-          {transcript && s.source === 'server' && s.kind === 'call' ? (
-            <span>In the server log only</span>
-          ) : null}
-          {s.source === 'transcript' && s.kind === 'call' ? (
-            <span>In the transcript only</span>
-          ) : null}
-          {s.at ? <span>{clockUtc(s.at)}</span> : null}
-        </p>
-      </div>
-    </li>
+    <PopupPlayer
+      open
+      onClose={onClose}
+      title={title}
+      meta={`${steps.length} steps${doc.agent?.transcript ? '' : ', server log'}`}
+      duration={duration}
+      rate={Math.max(0.05, duration / 40)}
+      initialTime={start}
+      autoplay={step === undefined}
+      marks={marks}
+      testid="lab-steps-player"
+      stage={(clock) => {
+        clockRef.current = clock;
+        const t = clock?.t ?? 0;
+        const i = stepAt(times, t);
+        return (
+          <StepsStage
+            lab={lab}
+            jobs={jobs}
+            submitted={submitted}
+            tone={tone}
+            t={t}
+            card={
+              <StepCard s={i >= 0 ? steps[i]! : null} t={i >= 0 ? times[i]! : null} clk={clk} />
+            }
+          />
+        );
+      }}
+      panels={[
+        {
+          id: 'steps',
+          title: 'Steps',
+          render: (t) => {
+            const i = stepAt(times, t);
+            return (
+              <ActivityList
+                items={items}
+                current={i >= 0 ? String(steps[i]!.i) : null}
+                onPick={(id) => goTo(steps.findIndex((s) => String(s.i) === id))}
+                label="Steps"
+                empty="No call was logged"
+                testid="lab-steps"
+              />
+            );
+          },
+        },
+      ]}
+    />
   );
 }
