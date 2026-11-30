@@ -71,14 +71,6 @@ qa-verifier's independent check on the trained network (`tests/gates/phase10/gat
 
 **Why it is left:** every drive compares the driven race with the network alone, the same network, so this does not touch what the radio added; it moves only the standard-driver reference column by up to about 2 percent for such a car. Kept as an `it.fails` test with the gate's own bar, so it turns red if the network improves.
 
-## Gate 11: the lab page and the lab export (2026-11-30)
-
-qa-verifier's Phase 11 gate passes every trainer, lab, isolation and scoring item; the lab bundle's browser items (item 5, and the lab half of item 6) fail because `gt3 lab export` writes the showcase page as the bundle's `index.html` and the lab page beside it as `lab.html`, so a bundle opened at its `index.html` shows the showcase's empty state. Kept as known-failing tests (`tests/e2e/gate-11-lab-bundle.spec.ts`, `gate-11-embedding.spec.ts`) that turn red when the export is fixed.
-
-**Approaches tried:** the page was joined to the export's data and builds next to the showcase page (merged); the export still copies the whole showcase folder.
-
-**What would unblock it:** the export writes the lab page as `index.html` with only the assets it needs (server engineer, in progress), then the markers come off.
-
 ## Lab exploit findings left open (2026-11-30)
 
 The exploit pass on the driver lab (`tests/exploits/lab-*.test.ts`) found four problems. Two are fixed by the server engineer (two jobs at once after a queue hand-over; lab codes in job and submission notes). Two are left, kept as known-failing tests that turn red when fixed:
