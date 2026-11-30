@@ -90,6 +90,29 @@
   }
 }
 
+/*
+ * The narrowest frames (a 320 phone, the post's 270 by 169 stage): the bar's controls sit closer,
+ * and if they still do not fit beside the back button they scroll inside the bar, never the page.
+ */
+@media (max-width: 359px) {
+  .ds .ds-bar {
+    gap: var(--sp-2);
+    padding: 0 var(--sp-2);
+  }
+  .ds .ds-controls {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ds .ds-back,
+  .ds .td-ctl {
+    flex: none;
+  }
+  .ds .td-ctl {
+    padding: 0 var(--sp-2);
+  }
+}
+
 /* ---------- The guess ---------- */
 
 .tg {
