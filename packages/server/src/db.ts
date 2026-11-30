@@ -383,6 +383,40 @@ CREATE TABLE IF NOT EXISTS team_drive_calls (
   data_json TEXT NOT NULL,
   PRIMARY KEY (session_id, seq)
 );
+-- The driver lab (SPEC "The driver lab"): a lab's code, stored hashed, and its state (lab.ts LabStore).
+CREATE TABLE IF NOT EXISTS labs (
+  id TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  state_json TEXT NOT NULL
+);
+-- A lab agent's calls, numbered per lab from 1.
+CREATE TABLE IF NOT EXISTS lab_calls (
+  lab_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  data_json TEXT NOT NULL,
+  PRIMARY KEY (lab_id, seq)
+);
+-- A lab agent's imported transcripts, like team_drive_transcripts.
+CREATE TABLE IF NOT EXISTS lab_transcripts (
+  lab_id TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  harness TEXT NOT NULL,
+  imported_at TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  tool_calls_json TEXT NOT NULL,
+  reasoning TEXT,
+  summary_json TEXT,
+  items_json TEXT,
+  runs_json TEXT,
+  PRIMARY KEY (lab_id, n)
+);
+-- The installation's scoring work that every lab shares: the standard driver's runs of the scoring set and
+-- the reference row, by the set, the simulator version and the ruleset.
+CREATE TABLE IF NOT EXISTS lab_cache (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL
+);
 -- The driver's imported transcripts, like team_transcripts and apart from them.
 CREATE TABLE IF NOT EXISTS team_drive_transcripts (
   session_id TEXT NOT NULL,

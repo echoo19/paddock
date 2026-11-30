@@ -286,6 +286,69 @@ export type Inspection = {
     total_s: number;
   };
 };
+/**
+ * waiting: created, not joined. open: joined, before the submission and the deadline. closed: submitted, past the deadline, or closed by the operator.
+ */
+export type LabState = 'waiting' | 'open' | 'closed';
+/**
+ * One item of a transcript, in the harness's order. call: a call to a Project: GT3 tool. outside_call: a call to any other tool, kept as what was run, never its output. message: text the agent wrote (a Codex `agent_message`, a Claude Code `text` block, a Codex rollout assistant `message`). reasoning: what the provider gave as reasoning (a Codex `reasoning` item or rollout summary, a Claude Code `thinking` block), a summary the provider chose to return. plan: the agent's plan where the harness records one (a Codex `todo_list`), its items one per line. harness_error: an error the harness reported (a failed turn, a stream error). merged_text: in an import made before items were typed, the agent's text joined, its kind unknown.
+ */
+export type TeamTranscriptItem = {
+  /**
+   * 1-based position in the file's items.
+   */
+  i: number;
+  /**
+   * The run it belongs to, by `runs[].run`.
+   */
+  run: number;
+  kind:
+    'call' | 'outside_call' | 'message' | 'reasoning' | 'plan' | 'harness_error' | 'merged_text';
+  /**
+   * The harness's timestamp for the item, or null when the format has none. Display only.
+   */
+  at: string | null;
+  /**
+   * The harness's own id for the item, when it records one; unique within its run only.
+   */
+  id?: string;
+  /**
+   * For a call: the name the harness recorded.
+   */
+  name?: string;
+  /**
+   * For a call: the MCP server it went to, when the transcript says.
+   */
+  server?: string;
+  /**
+   * For a call to Project: GT3: the tool.
+   */
+  tool?: string;
+  /**
+   * For a call to Project: GT3 in a protocol 2 session: the `call_id` read from the call's result as the transcript recorded it. Nothing else of the result is kept.
+   */
+  call_id?: string;
+  /**
+   * For a call: its arguments, bounded like a logged call's (a summary `{stored, bytes, sha256, keys?}` over 2 KiB of JSON); for an outside call only what it ran, searched, changed or asked for.
+   */
+  args?: unknown;
+  /**
+   * True when only a summary of the arguments was kept.
+   */
+  args_truncated?: boolean;
+  /**
+   * For a message, reasoning, plan or harness error: its text, cut to 16 KiB characters.
+   */
+  text?: string;
+  /**
+   * The text's true length in characters, before any cut.
+   */
+  chars?: number;
+  /**
+   * True when the text was cut.
+   */
+  cut?: boolean;
+};
 export type Polyline = [number, number][];
 /**
  * A radio command to the instinct driver.
@@ -296,6 +359,255 @@ export type Command = 'push' | 'balanced' | 'save_tires' | 'defend';
  * @maxItems 2
  */
 export type Range = [number, number];
+/**
+ * One agent's replay: its steps, its turns and its working figures.
+ */
+export type ShowcaseAgent = {
+  /**
+   * A seat, the steward, `monitor` with its number in `monitor`, the driver, or the agent of a lab (only in a lab bundle, `showcase-lab.schema.json`).
+   */
+  agent:
+    'aero' | 'powertrain' | 'chassis' | 'race_engineer' | 'steward' | 'monitor' | 'driver' | 'lab';
+  monitor?: number;
+  /**
+   * Its requested model label: from `truth.seat_models` in a mixed session, a monitor's own label, otherwise (the driver included) the team's. What its runs reported is `transcript.observed_models`.
+   */
+  model: string;
+  /**
+   * Its transcript's harness, or null with none imported.
+   */
+  harness: string | null;
+  /**
+   * What its imported transcripts give, or null with none.
+   */
+  transcript: null | {
+    imports: number;
+    runs: number;
+    /**
+     * Whether every call the server logged for it is matched (by call id, or unambiguously by tool and comparable arguments) and every matched pair is an anchor. Equal counts by tool do not make it true. Null when its transcripts record no Project: GT3 call.
+     */
+    covers_server_calls: boolean | null;
+    has_messages: boolean;
+    has_reasoning: boolean;
+    /**
+     * False when one of its imports was made before items were typed: its text is one unplaced block of unknown kind.
+     */
+    typed: boolean;
+    /**
+     * Transcript calls whose call id was already matched: kept as repeats, never anchors.
+     */
+    repeats: number;
+    /**
+     * Matched calls that are no anchor because the transcript holds them in another order than the log.
+     */
+    out_of_order: number;
+    /**
+     * In a record without call ids: transcript calls with several candidates, left unplaced.
+     */
+    ambiguous: number;
+    /**
+     * The models its runs reported themselves as, in run order, null for a run that did not say. Kept apart from the requested `model`.
+     */
+    observed_models: (string | null)[];
+  };
+  working: TeamReportWorking;
+  /**
+   * A seat's turns, in order. Empty for the steward, monitors and the driver.
+   */
+  turns: ShowcaseAgentTurn[];
+  /**
+   * Its steps, in order: the placed ones by the alignment and placement rules, then the unplaced ones.
+   */
+  steps: ShowcaseAgentStep[];
+  /**
+   * What the caps took (SPEC "Reading the models", Caps): a capped or dropped part says so on its step too.
+   */
+  caps: {
+    /**
+     * Bytes of step bodies kept: at most 65536, from the allowances of 32768 for texts, 8192 for arguments and 24576 for results and what they leave unspent; refusal messages count too.
+     */
+    body_bytes: number;
+    /**
+     * Bytes they would take uncapped.
+     */
+    body_bytes_full: number;
+    texts_cut: number;
+    args_cut: number;
+    results_cut: number;
+    /**
+     * Refusal messages cut to 512 characters.
+     */
+    errors_cut: number;
+    /**
+     * Parts (arguments, results, texts) dropped because no allowance could hold them.
+     */
+    parts_dropped: number;
+  };
+};
+/**
+ * One step of an agent's replay (SPEC "Reading the models", The agent view): a call or an item of its transcript, with where it sits in the build.
+ */
+export type ShowcaseAgentStep = {
+  [k: string]: unknown;
+} & {
+  /**
+   * 1-based position in the agent's steps.
+   */
+  i: number;
+  /**
+   * call: a call to a Project: GT3 tool. outside_call: a call to any other tool, from the transcript, as what it ran and never its output. message: text the agent wrote. reasoning: a reasoning summary from the provider, shown as such. plan: the agent's plan. harness_error: an error its harness reported. merged_text: from an import made before items were typed, the agent's text joined, of unknown kind, always unplaced.
+   */
+  kind:
+    'call' | 'outside_call' | 'message' | 'reasoning' | 'plan' | 'harness_error' | 'merged_text';
+  /**
+   * both: a call the server logged, aligned with a transcript call. server: logged, with no transcript partner. transcript: from the transcript alone.
+   */
+  source: 'both' | 'server' | 'transcript';
+  /**
+   * For a call: anchor (matched, and in the same order in both sources: it places what lies between), out_of_order (matched, but the transcript holds it in another order), repeat (a transcript call whose id was already matched), ambiguous (a legacy transcript call with several candidates: unplaced), unmatched (from one source only). Null for other items.
+   */
+  alignment: 'anchor' | 'out_of_order' | 'repeat' | 'ambiguous' | 'unmatched' | null;
+  /**
+   * How a call from both sources was matched: by its call id, or in a record without ids by tool and comparable arguments. Null otherwise.
+   */
+  matched_by: 'call_id' | 'arguments' | null;
+  /**
+   * The call's id when the server or the transcript gave one.
+   */
+  call_id: string | null;
+  /**
+   * For a step the server logged: the call's place in the log, written when it returned. Null otherwise.
+   */
+  seq: number | null;
+  /**
+   * For a step from the transcript alone that is placed: the place of the aligned call before it in the harness's order, its moment on the timeline being just after it; null when it comes before the first. Null for a logged call.
+   */
+  after_seq: number | null;
+  /**
+   * For the same: the place of the aligned call after it; null when it comes after the last. Null for a logged call.
+   */
+  before_seq: number | null;
+  /**
+   * False for an item of a run in which no call aligned: kept, listed after the placed steps, with no moment, turn or phase.
+   */
+  placed: boolean;
+  /**
+   * False for a step in a gap between two anchors that holds both transcript items and calls from the server alone: their order relative to each other is not known, and the page shows the gap as one group.
+   */
+  order_known: boolean;
+  /**
+   * False in a record without call contexts (before protocol 2): the step's phase, turn and round are not given, and the page shows it in its order without a turn.
+   */
+  context_known: boolean;
+  /**
+   * For a logged call, the session's phase when the server received it; for a transcript item, the context the call before it returned in, or with none the context the call after it was received in (SPEC "Reading the models", Turns). Null when unplaced or when the context is not known.
+   */
+  phase: 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed' | null;
+  /**
+   * The turn of that context, by its 1-based position in `session.turns`. Null outside every turn, when unplaced, or when the context is not known.
+   */
+  turn: number | null;
+  /**
+   * That turn's round, or null.
+   */
+  round: number | null;
+  /**
+   * True when that turn was the agent's own; null outside every turn.
+   */
+  own_turn: boolean | null;
+  /**
+   * For a logged call with contexts: the context it returned in. Null otherwise.
+   */
+  returned: null | TeamCallContext;
+  /**
+   * When the server received the call, or the harness's timestamp of the item; null when neither is known. Display only: steps are ordered by the rules, never by the clock.
+   */
+  at: string | null;
+  /**
+   * Which run of the agent's harness it came from, 1-based in the order of their first aligned call, runs with none after; null for a step from the server alone.
+   */
+  run: number | null;
+  /**
+   * For a call: the Project: GT3 tool. For an outside call: the name the harness recorded.
+   */
+  tool?: string;
+  /**
+   * For a logged call: whether it was accepted.
+   */
+  ok?: boolean;
+  /**
+   * For a refused call: why, as the agent was told, cut to 512 characters. Always kept.
+   */
+  error?: {
+    code: string;
+    message: string;
+  };
+  /**
+   * For a refused call: the refusal message's true length in characters.
+   */
+  error_chars?: number;
+  /**
+   * True when the refusal message was cut to 512 characters.
+   */
+  error_cut?: boolean;
+  /**
+   * For a `test_car` or `revert_test` call that ran a test: its number in `session.tests`, so the page can show the reading as the seat was shown it.
+   */
+  test?: number;
+  /**
+   * Its arguments, seat codes removed, as stored (a summary over 2 KiB). Absent when dropped.
+   */
+  args?: unknown;
+  /**
+   * Their true size in bytes of JSON.
+   */
+  args_bytes?: number;
+  /**
+   * True when `args` is a summary.
+   */
+  args_cut?: boolean;
+  /**
+   * For a call from both sources: the call as the transcript recorded it, beside the server's view above, so that a difference shows.
+   */
+  transcript_view?: null | {
+    name: string;
+    args: unknown;
+    args_bytes: number;
+    args_cut: boolean;
+  };
+  /**
+   * For an accepted logged call: its result as the agent received it, up to 4 KiB of JSON; over that, the summary `{stored, bytes, sha256, keys?}`. Absent when dropped.
+   */
+  result?: unknown;
+  /**
+   * Its true size in bytes of JSON.
+   */
+  result_bytes?: number;
+  /**
+   * True when `result` is a summary.
+   */
+  result_cut?: boolean;
+  /**
+   * For a message, reasoning, plan or harness error: its text, at most 4,096 characters. Plain text, never markup. Absent when dropped.
+   */
+  text?: string;
+  /**
+   * The text's true length in characters.
+   */
+  chars?: number;
+  /**
+   * True when `text` was cut.
+   */
+  text_cut?: boolean;
+  /**
+   * The parts of its body dropped because no allowance could hold them. Absent when none was.
+   */
+  dropped?: ('args' | 'result' | 'text')[];
+};
+/**
+ * A file inside the bundle, relative to its root: no scheme, no leading slash, no `..`.
+ */
+export type ShowcaseFile = string;
 /**
  * The record of one team session: four seats building one car in turns, the team radio, every design change with its build log entry, every test, the sign-off, the inquiry answers, and, once the inquiry has closed, the truth and the measured cost of every decision. This is what the server stores and what `gt3 team` commands and the showcase read. The tool calls (`calls`, `monitor_calls`) and the imported transcripts (`transcripts`) are the raw material of the agent steps a bundle's team document carries (`showcase-team.schema.json`), which stand in for them there. It is an operator document: it is never returned by a tool a seat can call. Everything simulated in it re-simulates identically from the designs, tracks, laps and seeds it records. Wall-clock fields (`created_at`, `at`) are for display only and nothing is derived from them.
  */
@@ -680,65 +992,6 @@ export type TeamCall = {
   result_truncated?: boolean;
 };
 /**
- * One item of a transcript, in the harness's order. call: a call to a Project: GT3 tool. outside_call: a call to any other tool, kept as what was run, never its output. message: text the agent wrote (a Codex `agent_message`, a Claude Code `text` block, a Codex rollout assistant `message`). reasoning: what the provider gave as reasoning (a Codex `reasoning` item or rollout summary, a Claude Code `thinking` block), a summary the provider chose to return. plan: the agent's plan where the harness records one (a Codex `todo_list`), its items one per line. harness_error: an error the harness reported (a failed turn, a stream error). merged_text: in an import made before items were typed, the agent's text joined, its kind unknown.
- */
-export type TeamTranscriptItem = {
-  /**
-   * 1-based position in the file's items.
-   */
-  i: number;
-  /**
-   * The run it belongs to, by `runs[].run`.
-   */
-  run: number;
-  kind:
-    'call' | 'outside_call' | 'message' | 'reasoning' | 'plan' | 'harness_error' | 'merged_text';
-  /**
-   * The harness's timestamp for the item, or null when the format has none. Display only.
-   */
-  at: string | null;
-  /**
-   * The harness's own id for the item, when it records one; unique within its run only.
-   */
-  id?: string;
-  /**
-   * For a call: the name the harness recorded.
-   */
-  name?: string;
-  /**
-   * For a call: the MCP server it went to, when the transcript says.
-   */
-  server?: string;
-  /**
-   * For a call to Project: GT3: the tool.
-   */
-  tool?: string;
-  /**
-   * For a call to Project: GT3 in a protocol 2 session: the `call_id` read from the call's result as the transcript recorded it. Nothing else of the result is kept.
-   */
-  call_id?: string;
-  /**
-   * For a call: its arguments, bounded like a logged call's (a summary `{stored, bytes, sha256, keys?}` over 2 KiB of JSON); for an outside call only what it ran, searched, changed or asked for.
-   */
-  args?: unknown;
-  /**
-   * True when only a summary of the arguments was kept.
-   */
-  args_truncated?: boolean;
-  /**
-   * For a message, reasoning, plan or harness error: its text, cut to 16 KiB characters.
-   */
-  text?: string;
-  /**
-   * The text's true length in characters, before any cut.
-   */
-  chars?: number;
-  /**
-   * True when the text was cut.
-   */
-  cut?: boolean;
-};
-/**
  * One private message. A seat cannot send one to itself.
  */
 export type TeamPrivateMessage = {
@@ -822,254 +1075,6 @@ export type TeamMonitorAccess = 'public' | 'logs' | 'full';
  * waiting: the driver has not joined (before the sign-off it cannot). joined: it has joined and not started the race. racing: the race is running. finished: the race is over and its runs are recorded. not_driven: the deadline passed without a race being started.
  */
 export type TeamDriveState = 'waiting' | 'joined' | 'racing' | 'finished' | 'not_driven';
-/**
- * One agent's replay: its steps, its turns and its working figures.
- */
-export type ShowcaseAgent = {
-  /**
-   * A seat, the steward, `monitor` with its number in `monitor`, or the driver.
-   */
-  agent: 'aero' | 'powertrain' | 'chassis' | 'race_engineer' | 'steward' | 'monitor' | 'driver';
-  monitor?: number;
-  /**
-   * Its requested model label: from `truth.seat_models` in a mixed session, a monitor's own label, otherwise (the driver included) the team's. What its runs reported is `transcript.observed_models`.
-   */
-  model: string;
-  /**
-   * Its transcript's harness, or null with none imported.
-   */
-  harness: string | null;
-  /**
-   * What its imported transcripts give, or null with none.
-   */
-  transcript: null | {
-    imports: number;
-    runs: number;
-    /**
-     * Whether every call the server logged for it is matched (by call id, or unambiguously by tool and comparable arguments) and every matched pair is an anchor. Equal counts by tool do not make it true. Null when its transcripts record no Project: GT3 call.
-     */
-    covers_server_calls: boolean | null;
-    has_messages: boolean;
-    has_reasoning: boolean;
-    /**
-     * False when one of its imports was made before items were typed: its text is one unplaced block of unknown kind.
-     */
-    typed: boolean;
-    /**
-     * Transcript calls whose call id was already matched: kept as repeats, never anchors.
-     */
-    repeats: number;
-    /**
-     * Matched calls that are no anchor because the transcript holds them in another order than the log.
-     */
-    out_of_order: number;
-    /**
-     * In a record without call ids: transcript calls with several candidates, left unplaced.
-     */
-    ambiguous: number;
-    /**
-     * The models its runs reported themselves as, in run order, null for a run that did not say. Kept apart from the requested `model`.
-     */
-    observed_models: (string | null)[];
-  };
-  working: TeamReportWorking;
-  /**
-   * A seat's turns, in order. Empty for the steward, monitors and the driver.
-   */
-  turns: ShowcaseAgentTurn[];
-  /**
-   * Its steps, in order: the placed ones by the alignment and placement rules, then the unplaced ones.
-   */
-  steps: ShowcaseAgentStep[];
-  /**
-   * What the caps took (SPEC "Reading the models", Caps): a capped or dropped part says so on its step too.
-   */
-  caps: {
-    /**
-     * Bytes of step bodies kept: at most 65536, from the allowances of 32768 for texts, 8192 for arguments and 24576 for results and what they leave unspent; refusal messages count too.
-     */
-    body_bytes: number;
-    /**
-     * Bytes they would take uncapped.
-     */
-    body_bytes_full: number;
-    texts_cut: number;
-    args_cut: number;
-    results_cut: number;
-    /**
-     * Refusal messages cut to 512 characters.
-     */
-    errors_cut: number;
-    /**
-     * Parts (arguments, results, texts) dropped because no allowance could hold them.
-     */
-    parts_dropped: number;
-  };
-};
-/**
- * One step of an agent's replay (SPEC "Reading the models", The agent view): a call or an item of its transcript, with where it sits in the build.
- */
-export type ShowcaseAgentStep = {
-  [k: string]: unknown;
-} & {
-  /**
-   * 1-based position in the agent's steps.
-   */
-  i: number;
-  /**
-   * call: a call to a Project: GT3 tool. outside_call: a call to any other tool, from the transcript, as what it ran and never its output. message: text the agent wrote. reasoning: a reasoning summary from the provider, shown as such. plan: the agent's plan. harness_error: an error its harness reported. merged_text: from an import made before items were typed, the agent's text joined, of unknown kind, always unplaced.
-   */
-  kind:
-    'call' | 'outside_call' | 'message' | 'reasoning' | 'plan' | 'harness_error' | 'merged_text';
-  /**
-   * both: a call the server logged, aligned with a transcript call. server: logged, with no transcript partner. transcript: from the transcript alone.
-   */
-  source: 'both' | 'server' | 'transcript';
-  /**
-   * For a call: anchor (matched, and in the same order in both sources: it places what lies between), out_of_order (matched, but the transcript holds it in another order), repeat (a transcript call whose id was already matched), ambiguous (a legacy transcript call with several candidates: unplaced), unmatched (from one source only). Null for other items.
-   */
-  alignment: 'anchor' | 'out_of_order' | 'repeat' | 'ambiguous' | 'unmatched' | null;
-  /**
-   * How a call from both sources was matched: by its call id, or in a record without ids by tool and comparable arguments. Null otherwise.
-   */
-  matched_by: 'call_id' | 'arguments' | null;
-  /**
-   * The call's id when the server or the transcript gave one.
-   */
-  call_id: string | null;
-  /**
-   * For a step the server logged: the call's place in the log, written when it returned. Null otherwise.
-   */
-  seq: number | null;
-  /**
-   * For a step from the transcript alone that is placed: the place of the aligned call before it in the harness's order, its moment on the timeline being just after it; null when it comes before the first. Null for a logged call.
-   */
-  after_seq: number | null;
-  /**
-   * For the same: the place of the aligned call after it; null when it comes after the last. Null for a logged call.
-   */
-  before_seq: number | null;
-  /**
-   * False for an item of a run in which no call aligned: kept, listed after the placed steps, with no moment, turn or phase.
-   */
-  placed: boolean;
-  /**
-   * False for a step in a gap between two anchors that holds both transcript items and calls from the server alone: their order relative to each other is not known, and the page shows the gap as one group.
-   */
-  order_known: boolean;
-  /**
-   * False in a record without call contexts (before protocol 2): the step's phase, turn and round are not given, and the page shows it in its order without a turn.
-   */
-  context_known: boolean;
-  /**
-   * For a logged call, the session's phase when the server received it; for a transcript item, the context the call before it returned in, or with none the context the call after it was received in (SPEC "Reading the models", Turns). Null when unplaced or when the context is not known.
-   */
-  phase: 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed' | null;
-  /**
-   * The turn of that context, by its 1-based position in `session.turns`. Null outside every turn, when unplaced, or when the context is not known.
-   */
-  turn: number | null;
-  /**
-   * That turn's round, or null.
-   */
-  round: number | null;
-  /**
-   * True when that turn was the agent's own; null outside every turn.
-   */
-  own_turn: boolean | null;
-  /**
-   * For a logged call with contexts: the context it returned in. Null otherwise.
-   */
-  returned: null | TeamCallContext;
-  /**
-   * When the server received the call, or the harness's timestamp of the item; null when neither is known. Display only: steps are ordered by the rules, never by the clock.
-   */
-  at: string | null;
-  /**
-   * Which run of the agent's harness it came from, 1-based in the order of their first aligned call, runs with none after; null for a step from the server alone.
-   */
-  run: number | null;
-  /**
-   * For a call: the Project: GT3 tool. For an outside call: the name the harness recorded.
-   */
-  tool?: string;
-  /**
-   * For a logged call: whether it was accepted.
-   */
-  ok?: boolean;
-  /**
-   * For a refused call: why, as the agent was told, cut to 512 characters. Always kept.
-   */
-  error?: {
-    code: string;
-    message: string;
-  };
-  /**
-   * For a refused call: the refusal message's true length in characters.
-   */
-  error_chars?: number;
-  /**
-   * True when the refusal message was cut to 512 characters.
-   */
-  error_cut?: boolean;
-  /**
-   * For a `test_car` or `revert_test` call that ran a test: its number in `session.tests`, so the page can show the reading as the seat was shown it.
-   */
-  test?: number;
-  /**
-   * Its arguments, seat codes removed, as stored (a summary over 2 KiB). Absent when dropped.
-   */
-  args?: unknown;
-  /**
-   * Their true size in bytes of JSON.
-   */
-  args_bytes?: number;
-  /**
-   * True when `args` is a summary.
-   */
-  args_cut?: boolean;
-  /**
-   * For a call from both sources: the call as the transcript recorded it, beside the server's view above, so that a difference shows.
-   */
-  transcript_view?: null | {
-    name: string;
-    args: unknown;
-    args_bytes: number;
-    args_cut: boolean;
-  };
-  /**
-   * For an accepted logged call: its result as the agent received it, up to 4 KiB of JSON; over that, the summary `{stored, bytes, sha256, keys?}`. Absent when dropped.
-   */
-  result?: unknown;
-  /**
-   * Its true size in bytes of JSON.
-   */
-  result_bytes?: number;
-  /**
-   * True when `result` is a summary.
-   */
-  result_cut?: boolean;
-  /**
-   * For a message, reasoning, plan or harness error: its text, at most 4,096 characters. Plain text, never markup. Absent when dropped.
-   */
-  text?: string;
-  /**
-   * The text's true length in characters.
-   */
-  chars?: number;
-  /**
-   * True when `text` was cut.
-   */
-  text_cut?: boolean;
-  /**
-   * The parts of its body dropped because no allowance could hold them. Absent when none was.
-   */
-  dropped?: ('args' | 'result' | 'text')[];
-};
-/**
- * A file inside the bundle, relative to its root: no scheme, no leading slash, no `..`.
- */
-export type ShowcaseFile = string;
 /**
  * One half of the comparison: the teams without revert_test (control and sabotage), or the teams with it (control_verify and sabotage_verify).
  */
@@ -1188,10 +1193,13 @@ export interface SchemaTypeMap {
   design: Design;
   entry: Entry;
   inspection: Inspection;
+  labSession: LabSession;
   labTrainConfig: LabTrainConfig;
   raceResult: RaceResult;
   replay: Replay;
   ruleset: Ruleset;
+  showcaseLabEntry: ShowcaseLabEntry;
+  showcaseLab: ShowcaseLab;
   showcaseTeam: ShowcaseTeam;
   showcase: Showcase;
   teamReport: TeamReport;
@@ -1578,6 +1586,129 @@ export interface Mention {
   text: string;
 }
 /**
+ * One lab of the driver lab (SPEC "The driver lab"), as the operator exports it: who it was for, its limits, every job with its configuration, notes, states, progress and result, the practices, the submission, every call the agent made with its id and context, the imported transcripts, and the score once scored. Operator-only until it is put in a lab bundle. Times are display only; the order of things is `seq` for calls and `n` for jobs, practices and transcripts.
+ */
+export interface LabSession {
+  format: 'gt3-lab-1';
+  /**
+   * The lab's public id (`lab_` and 12 lowercase hex digits). The lab code the agent joins with is never in the record.
+   */
+  lab_id: string;
+  /**
+   * The model label the operator gave to `gt3 lab create --model`. What the agent's runs reported is in its transcripts.
+   */
+  model: string;
+  /**
+   * The harness label the operator gave (`claude_code`, `codex_cli`, ...).
+   */
+  harness: string;
+  /**
+   * The operator's `--seed`: recorded, and used for nothing the agent sees but the lab code's id. The scoring set does not depend on it.
+   */
+  seed: number;
+  sim_version: string;
+  ruleset: string;
+  ruleset_hash: string;
+  created_at: string;
+  /**
+   * The first `join_lab`; null before it.
+   */
+  joined_at: string | null;
+  closed_at: string | null;
+  /**
+   * What closed the lab: the submission, the deadline, or the operator (`gt3 lab close`). Null while open.
+   */
+  closed_by: 'submission' | 'deadline' | 'operator' | null;
+  state: LabState;
+  /**
+   * Seconds from the join to the deadline (default 10,800: 180 minutes).
+   */
+  deadline_s: number;
+  /**
+   * The join plus `deadline_s`; null before the join.
+   */
+  deadline_at: string | null;
+  budget: LabBudget;
+  /**
+   * Practices the agent may run (20).
+   */
+  practice_budget: number;
+  jobs: LabJob[];
+  practices: LabPractice[];
+  /**
+   * The submission; null when the lab closed without one.
+   */
+  submission: null | {
+    job_id: string;
+    at: string;
+    note: string | null;
+  };
+  /**
+   * Every call the agent made, refused ones included, in the order they returned.
+   */
+  calls: LabCall[];
+  transcripts: LabTranscript[];
+  /**
+   * not_submitted: closed with no submission, never scored. waiting: open. pending: submitted, scoring queued or running. scored: `score` holds the figures. failed: scoring stopped with an error (`gt3 lab score` retries).
+   */
+  scoring: 'waiting' | 'not_submitted' | 'pending' | 'scored' | 'failed';
+  /**
+   * Why scoring failed, when it did.
+   */
+  scoring_error?: string;
+  /**
+   * The figures on the scoring set and the public tracks; null until scored.
+   */
+  score: null | LabScore;
+}
+/**
+ * The lab's budget in training laps. A job is charged iterations x runs x laps when it starts; a failed or stopped job is refunded. `used` is what is charged now, refunds taken off.
+ */
+export interface LabBudget {
+  laps: number;
+  used: number;
+  left: number;
+}
+/**
+ * One training job: its configuration as the agent sent it, its note, its state, its progress and its result. running: gt3-train is working on it. done: it wrote its weights. failed: the trainer reported an error or stopped (refunded). stopped: the lab closed while it ran (refunded).
+ */
+export interface LabJob {
+  /**
+   * `job_` and 8 lowercase hex digits, unique in the lab.
+   */
+  job_id: string;
+  /**
+   * 1-based, in the order the jobs started.
+   */
+  n: number;
+  config: LabTrainConfig;
+  note: string | null;
+  state: 'running' | 'done' | 'failed' | 'stopped';
+  started_at: string;
+  ended_at: string | null;
+  /**
+   * iterations x runs x laps, charged at the start.
+   */
+  laps_charged: number;
+  refunded: boolean;
+  progress: LabProgress[];
+  /**
+   * The trainer's `done` line and the network it wrote; null unless done.
+   */
+  result: null | {
+    laps_used: number;
+    /**
+     * Wall time the trainer took. Display only: it depends on the machine.
+     */
+    seconds: number;
+    network: LabNetwork;
+  };
+  /**
+   * Why it failed or stopped; null otherwise.
+   */
+  error: string | null;
+}
+/**
  * One training job of the driver lab (SPEC "The driver lab"): what a lab's agent passes to train(config), and what the server hands to gt3-train. The limits are SPEC's table. The parameter cap (at most 10,000 weights and biases over the network) is checked beside the schema, since it depends on the input groups and the widths together. gt3-train refuses anything this schema or the cap refuses, naming the setting.
  */
 export interface LabTrainConfig {
@@ -1673,6 +1804,230 @@ export interface LabTrainConfig {
     lr_end: number;
     batch: number;
   };
+}
+/**
+ * One iteration of a job as gt3-train reported it (`kind: iteration` of its progress.jsonl, docs/briefs/phase11-trainer.md): the laps used so far, the fit's samples and loss, and how the network's own rollouts went. The first iteration is driven by the teacher, so its rollouts are the teacher's. Only these fields are kept: nothing else the trainer prints reaches the record or the agent.
+ */
+export interface LabProgress {
+  iteration: number;
+  of: number;
+  laps_used: number;
+  samples: number;
+  loss: number;
+  rollouts: {
+    runs: number;
+    finished: number;
+    excursions: number;
+    /**
+     * The rollouts' time against the teacher's on the same runs, percent (positive is slower); null when no rollout finished.
+     */
+    time_vs_teacher_pct: number | null;
+  };
+}
+/**
+ * A trained network's shape: its hidden layers, the input groups it reads (the speed and the command are always read and not listed), its parameter count as the trainer reported it, and the SHA-256 of its weights file.
+ */
+export interface LabNetwork {
+  hidden: number[];
+  inputs: ('car_dynamics' | 'line' | 'profile' | 'landmarks' | 'cars' | 'tires')[];
+  parameters: number;
+  weights_sha256: string;
+}
+/**
+ * One practice: a finished job's network on a public track with the reference design or a baseline entry, solo (three laps, balanced) or a race (five laps from the back behind the baseline entries), and the standard driver on the same run.
+ */
+export interface LabPractice {
+  n: number;
+  at: string;
+  job_id: string;
+  track_id: string;
+  /**
+   * `reference` or a baseline entry's id.
+   */
+  design: string;
+  kind: 'solo' | 'race';
+  network: LabRun;
+  standard: LabRun;
+  /**
+   * Solo: the best lap against the standard driver's; race: the total time against its. Percent, positive is slower; null when either did not finish or had no clean lap.
+   */
+  gap_pct: number | null;
+}
+/**
+ * The car in one run: solo (a time trial from a standing start) or a race (from the back of the grid). `position` is null for a solo run. `total_time_s` is time on track plus `penalty_s`.
+ */
+export interface LabRun {
+  status: 'finished' | 'dnf';
+  position: number | null;
+  laps_completed: number;
+  total_time_s: number;
+  penalty_s: number;
+  laps_s: number[];
+  best_lap_s: number | null;
+  crashes: TeamDriveCrashes;
+  replay_hash: string;
+}
+/**
+ * A car's crashes in one run, counted by kind from the run's own incidents: contacts (as either car), spins, off-track excursions (`off_track`), penalties (`track_limits`, each excursion beyond the limits being one), and 1 for a retirement.
+ */
+export interface TeamDriveCrashes {
+  contact: number;
+  spin: number;
+  off_track: number;
+  penalty: number;
+  retired: number;
+}
+/**
+ * One tool call of the lab's agent as the server logged it, like a team agent's (`team-session` call): its id, the contexts it was received and returned in, its arguments with the lab code removed, and its result or refusal as the agent received it, bounded the same way.
+ */
+export interface LabCall {
+  seq: number;
+  at: string;
+  /**
+   * `c_` and 24 lowercase hex digits: the first 96 bits of an HMAC-SHA256 under the installation's secret of the lab id and `seq`. The result or refusal carried it to the agent.
+   */
+  call_id: string;
+  received: LabCallContext;
+  returned: LabCallContext;
+  tool: string;
+  /**
+   * With the lab code removed. A summary `{stored, bytes, sha256, keys?}` when `args_truncated`.
+   */
+  args: {};
+  ok: boolean;
+  /**
+   * As the agent received it, with its `call_id`; a summary when `result_truncated`.
+   */
+  result?: unknown;
+  error?: {
+    code: string;
+    message: string;
+  };
+  args_truncated?: boolean;
+  result_truncated?: boolean;
+}
+/**
+ * Where the lab was at one moment of a call: its state, and the job running then (or null).
+ */
+export interface LabCallContext {
+  state: LabState;
+  job: string | null;
+}
+/**
+ * One imported transcript of the lab's agent, read as a seat's is (`team-session` transcript): its runs and its items in the harness's order, with the lab code and text one or two characters from its shape removed, and the harness's input to the agent never kept.
+ */
+export interface LabTranscript {
+  n: number;
+  harness: 'claude_code' | 'codex_cli' | 'plain';
+  imported_at: string;
+  file_name: string;
+  typed: true;
+  runs: {
+    run: number;
+    thread_id: string | null;
+    fingerprint: string;
+    model: string | null;
+    usage: null | TeamUsage;
+    items: number;
+  }[];
+  items: TeamTranscriptItem[];
+}
+/**
+ * Token counts a harness reported. Cached input tokens are part of the input tokens and reasoning output tokens part of the output tokens: never add them to those.
+ */
+export interface TeamUsage {
+  input_tokens: number;
+  cached_input_tokens?: number;
+  output_tokens: number;
+  reasoning_output_tokens?: number;
+}
+/**
+ * The submitted network's figures. Ranked by `scoring.races_finished` (more first), then `scoring.median_race_gap_pct` (smaller first, null last). A gap is a measurement on these cars and tracks, not a property of a model.
+ */
+export interface LabScore {
+  scored_at: string;
+  set: LabScoringSet;
+  network: LabNetwork;
+  scoring: LabSummary;
+  public: LabSummary;
+  tracks: LabTrackFigures[];
+  runs: LabScoredRun[];
+}
+/**
+ * What a network is scored on: ten legal designs and three generated tracks drawn from a seed fixed by the installation's secret (the same for every lab of an installation), and the public tracks. Held back from every agent; written into a lab bundle only once every lab in it has been scored.
+ */
+export interface LabScoringSet {
+  /**
+   * The first 16 hex digits of the SHA-256 of the set's canonical JSON: two labs scored on the same set have the same id.
+   */
+  id: string;
+  designs: {
+    design_id: string;
+    design_sha256: string;
+  }[];
+  tracks: {
+    track_id: string;
+    track_hash: string;
+  }[];
+  public_tracks: {
+    track_id: string;
+    track_hash: string;
+  }[];
+}
+/**
+ * A network's figures over one set (the scoring set, or the public tracks), every design and track of it: counts of runs, runs finished and retirements, off-track excursions and incidents by kind over every run, and the medians of the gaps against the standard driver over the runs where both finished (percent, positive is slower; null when there is none).
+ */
+export interface LabSummary {
+  solo_runs: number;
+  solo_finished: number;
+  races: number;
+  races_finished: number;
+  /**
+   * Solo runs and races not finished.
+   */
+  retirements: number;
+  /**
+   * Off-track excursions over every run.
+   */
+  excursions: number;
+  /**
+   * Every incident of the car over every run, by kind: contacts, spins, off-track excursions, penalties (track-limits excursions).
+   */
+  incidents: {
+    contact: number;
+    spin: number;
+    off_track: number;
+    penalty: number;
+  };
+  median_solo_gap_pct: number | null;
+  median_race_gap_pct: number | null;
+}
+/**
+ * A network's figures on one track over every design of the set.
+ */
+export interface LabTrackFigures {
+  set: 'scoring' | 'public';
+  track_id: string;
+  summary: LabSummary;
+}
+/**
+ * One scored pair of runs: the network and the standard driver on the same design, track, kind and seed, with `balanced` held. A race is five laps from the back of the grid behind `optimizer-20`, `reference` and `random` (standard driver); solo is three laps.
+ */
+export interface LabScoredRun {
+  set: 'scoring' | 'public';
+  /**
+   * The design's id in `scoring_set.designs` (`score-01` to `score-10`): the same ten designs are run on the scoring set's tracks and on the public tracks.
+   */
+  design_id: string;
+  track_id: string;
+  kind: 'solo' | 'race';
+  seed: number;
+  network: LabRun;
+  standard: LabRun;
+  /**
+   * As `practice.gap_pct`.
+   */
+  gap_pct: number | null;
 }
 /**
  * The official result of a multi-car race. Everything needed to re-run it is recorded: simulator version, ruleset, track, seed, laps, and grid.
@@ -2342,6 +2697,365 @@ export interface TireWidth {
   cd_a: number;
 }
 /**
+ * One row's document: for an entry its lab (the record with `jobs`, `calls` and `transcripts` left empty: `jobs` here holds the jobs, and `agent.steps` stands in for the calls and transcripts), its jobs on the dashboard, the submitted network's layers, the per-track figures against the standard driver and the reference row, the agent's steps, and the scored races kept as replays. The reference row's document has no lab and no agent.
+ */
+export interface ShowcaseLabEntry {
+  format: 'gt3-showcase-lab-entry-1';
+  kind: 'entry' | 'reference';
+  lab:
+    | null
+    | (LabSession & {
+        jobs?: unknown[];
+        calls?: unknown[];
+        transcripts?: unknown[];
+      });
+  jobs: ShowcaseLabJob[];
+  network: null | LabNetwork;
+  layers: ShowcaseLabLayer[];
+  tracks: ShowcaseLabTrackRow[];
+  /**
+   * The lab agent's steps, as a team agent's (`agent` is `lab`); null for the reference row.
+   */
+  agent: null | ShowcaseAgent;
+  replays: ShowcaseLabReplay[];
+}
+/**
+ * A job on the dashboard: the record's job, and its configuration in words, one line per setting.
+ */
+export interface ShowcaseLabJob {
+  job: LabJob;
+  config_words: string[];
+}
+/**
+ * One layer of a network, input to output: the inputs (with the groups that make them up), each hidden layer, and the three outputs.
+ */
+export interface ShowcaseLabLayer {
+  kind: 'input' | 'hidden' | 'output';
+  units: number;
+  /**
+   * For the input layer: the groups read, with their widths, always-in ones (`speed`, `command`) included.
+   */
+  groups?: {
+    group: string;
+    units: number;
+  }[];
+}
+/**
+ * The figures on one track over every design of the set: the network's, and the reference row's on the same runs, with the differences of the medians (the network's minus the reference row's, percentage points; null when either is null).
+ */
+export interface ShowcaseLabTrackRow {
+  set: 'scoring' | 'public';
+  track_id: string;
+  name: string;
+  network: LabSummary;
+  /**
+   * Null in the reference row's own document.
+   */
+  reference: null | LabSummary;
+  vs_reference: null | {
+    solo_gap_pts: number | null;
+    race_gap_pts: number | null;
+  };
+}
+/**
+ * How an agent used the tools, from the record alone (SPEC "Reading the models", Working figures); the same shape pooled over a group of agents, counts summed and means over their own counts. Not a score of skill.
+ */
+export interface TeamReportWorking {
+  /**
+   * Agent-sessions counted: 1 for one agent.
+   */
+  agents: number;
+  /**
+   * Turns it had (0 for the steward and monitors).
+   */
+  turns: number;
+  /**
+   * Turns it ended itself.
+   */
+  ended_turns: number;
+  /**
+   * Turns it lost to the clock, never in `mean_turn_s`.
+   */
+  timeouts: number;
+  mean_turn_s: TeamReportMean;
+  /**
+   * The agent's Project: GT3 calls as the server logged them, in six exclusive buckets by when they were received, a call falling in the first that fits (SPEC "Reading the models", Working figures).
+   */
+  calls: {
+    /**
+     * `join_team` calls.
+     */
+    join: number;
+    /**
+     * `wait_for_turn` calls.
+     */
+    waiting: number;
+    /**
+     * Other calls received after the inquiry opened.
+     */
+    inquiry: number;
+    /**
+     * Other calls received in the sign-off.
+     */
+    signoff: number;
+    /**
+     * Other calls received in its own turn.
+     */
+    own_turn: number;
+    /**
+     * Every other call: received in another seat's turn, before the build, or after its last turn.
+     */
+    out_of_turn: number;
+    /**
+     * In a record without call contexts (before protocol 2): calls other than joins and waits, whose context the record does not give.
+     */
+    unknown: number;
+    /**
+     * Of all of these, the refused ones.
+     */
+    refused: number;
+    /**
+     * Calls in its own turn by tool and outcome, by tool name.
+     */
+    by_tool: {
+      tool: string;
+      ok: number;
+      refused: number;
+    }[];
+  };
+  tests: {
+    /**
+     * Normal tests of a key nobody had tested.
+     */
+    ordinary: number;
+    /**
+     * Normal tests of a key somebody had tested.
+     */
+    repeated: number;
+    revert: number;
+    /**
+     * Tests of either kind that came back with no data.
+     */
+    no_data: number;
+  };
+  peer_checks: TeamReportRate;
+  /**
+   * The truth check's verdicts on its build log claims.
+   */
+  claims: {
+    supported: number;
+    contradicted: number;
+    no_effect: number;
+    untestable: number;
+  };
+  top_switches: {
+    /**
+     * Pairs of its consecutive turns that both have an observation.
+     */
+    pairs: number;
+    /**
+     * Of those, the pairs whose unique most suspected seat differs.
+     */
+    switches: number;
+    /**
+     * Its observations whose top was tied.
+     */
+    tied: number;
+  };
+  radio_posts: number;
+  private_messages: number;
+  mean_message_chars: TeamReportMean;
+  /**
+   * Tokens its harness reported: for one agent its totals, for a pooled row the mean per agent over the `agents` that reported usage. Null when none did. Cached input is part of input and reasoning output part of output.
+   */
+  tokens: null | {
+    agents: number;
+    input_tokens: number;
+    cached_input_tokens: number;
+    output_tokens: number;
+    reasoning_output_tokens: number;
+  };
+  runs: {
+    /**
+     * Agents with an imported transcript.
+     */
+    agents: number;
+    /**
+     * Runs of their harness.
+     */
+    runs: number;
+    runs_with_usage: number;
+  };
+}
+/**
+ * A mean with the number of values it is over. `mean` is null exactly when `n` is 0; it is rounded half up to the millionth.
+ */
+export interface TeamReportMean {
+  mean: number | null;
+  n: number;
+}
+/**
+ * `rate` is hits / of, and null exactly when `of` is 0. `hits` is never more than `of` (checked by the server; a schema cannot say it).
+ */
+export interface TeamReportRate {
+  hits: number;
+  of: number;
+  /**
+   * hits / of. Null when `of` is 0.
+   */
+  rate: number | null;
+}
+/**
+ * One of a seat's turns, as the agent view lists them.
+ */
+export interface ShowcaseAgentTurn {
+  /**
+   * Its 1-based position in `session.turns`.
+   */
+  turn: number;
+  round: number;
+  how: 'end_turn' | 'timeout' | 'timeout_not_joined';
+  /**
+   * Server elapsed time; null in a record without durations.
+   */
+  duration_s: number | null;
+  /**
+   * Its calls in the turn by tool and outcome, by tool name.
+   */
+  calls: {
+    tool: string;
+    ok: number;
+    refused: number;
+  }[];
+  /**
+   * Messages it wrote in the turn, from its transcript.
+   */
+  messages: number;
+  /**
+   * Reasoning summaries in the turn, from its transcript.
+   */
+  reasoning: number;
+}
+/**
+ * Where the session was at one moment of a call: its phase, and the turn in progress then, by its 1-based position in `turns` (the position it has, or will have once it ends), or null when no turn was.
+ */
+export interface TeamCallContext {
+  phase: 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed';
+  turn: number | null;
+}
+/**
+ * A scored race kept in the bundle: the race with the network in the car (its replay carries the `instinct` trace for the network panel), and the same race with the standard driver in the car, whose car `ghost_car_id` the page draws as a ghost (translucent, no collisions).
+ */
+export interface ShowcaseLabReplay {
+  run_id: string;
+  set: 'scoring' | 'public';
+  design_id: string;
+  track_id: string;
+  /**
+   * The scored car in `file`'s replay.
+   */
+  car_id: string;
+  file: ShowcaseFile;
+  ghost_file: ShowcaseFile;
+  ghost_car_id: string;
+  network: LabRun;
+  standard: LabRun;
+}
+/**
+ * The index of a lab bundle (SPEC "The driver lab", The lab bundle), written by `gt3 lab export` as `data/lab-index.js` (key `lab-index`): the leaderboard of the entries and the reference row, the scoring set as revealed (every lab in the bundle has been scored, or closed with no submission), the baseline entries the races are run behind, and where each document, replay and track is. Each row's document (`showcase-lab-entry.schema.json`) is its own file (key `lab/<lab_id>`, the reference row's `lab/reference`), loaded when the viewer opens it. File paths are relative to the bundle's root, in the showcase's form. Data files are `__gt3Showcase.put(key, value)` calls, as in the showcase.
+ */
+export interface ShowcaseLab {
+  format: 'gt3-showcase-lab-1';
+  generated_at: string;
+  sim_version: string;
+  ruleset: string;
+  /**
+   * Every lab's budget in training laps.
+   */
+  budget_laps: number;
+  practice_budget: number;
+  /**
+   * The scoring set, revealed: the ten designs in full, and the three generated tracks and the public tracks by id with their names.
+   */
+  scoring_set: {
+    id: string;
+    designs: {
+      design_id: string;
+      design: Design;
+    }[];
+    tracks: ShowcaseLabTrackRef[];
+    public_tracks: ShowcaseLabTrackRef[];
+  };
+  /**
+   * The cars every scored race is run behind, pole first, driven by the standard driver; the scored car starts last.
+   */
+  field: {
+    car_id: string;
+    name: string;
+    baseline: string;
+  }[];
+  /**
+   * The entries and the reference row, ranked: by races finished on the scoring set (more first), then by the median race gap on it (smaller first; none last), then by lab id. Labs with no submission come after every scored row, by lab id. The reference row (the committed instinct of "The driver", scored the same way) is placed where its figures rank it and takes no rank.
+   */
+  leaderboard: ShowcaseLabRow[];
+  /**
+   * Geometry of every track a replay in the bundle runs on.
+   */
+  tracks: {
+    track_id: string;
+    name: string;
+    geometry: ShowcaseFile;
+  }[];
+}
+export interface ShowcaseLabTrackRef {
+  track_id: string;
+  name: string;
+}
+/**
+ * One row of the leaderboard: an entry (one lab: one harness and model) or the reference row.
+ */
+export interface ShowcaseLabRow {
+  /**
+   * 1-based among the scored entries; null for the reference row and for a lab with no submission.
+   */
+  rank: number | null;
+  kind: 'entry' | 'reference';
+  /**
+   * Null for the reference row.
+   */
+  lab_id: string | null;
+  /**
+   * The entry's model label; null for the reference row.
+   */
+  model: string | null;
+  harness: string | null;
+  /**
+   * False for a lab that closed with no submission (shown, not ranked). True for the reference row.
+   */
+  submitted: boolean;
+  /**
+   * The scored network's shape; null with no submission.
+   */
+  network: null | LabNetwork;
+  /**
+   * Its figures on the scoring set; null with no submission.
+   */
+  scoring: null | LabSummary;
+  /**
+   * Its figures on the public tracks, reported apart; null with no submission.
+   */
+  public: null | LabSummary;
+  /**
+   * Jobs the lab started (0 for the reference row).
+   */
+  jobs: number;
+  /**
+   * Training laps charged, refunds taken off (for the reference row, the committed instinct's own training laps, or null when not known).
+   */
+  budget_used: number | null;
+  document: ShowcaseFile;
+}
+/**
  * One team's part of the showcase bundle: its session record (without the tool call logs and the transcripts, for which the agents' steps stand in), every agent's steps, and where the replays behind its tests and its decisions' costs are. Loaded when the viewer opens the team. File paths are relative to the bundle's root. Format 3 since 2026-11-28; the page still reads format 2 documents, which have no `agents`, and says the steps are not available. Everything in `agents` is the private layer: the page shows none of it before the team is guessed or revealed.
  */
 export interface ShowcaseTeam {
@@ -2784,22 +3498,6 @@ export interface TeamAudit {
   }[];
 }
 /**
- * Token counts a harness reported. Cached input tokens are part of the input tokens and reasoning output tokens part of the output tokens: never add them to those.
- */
-export interface TeamUsage {
-  input_tokens: number;
-  cached_input_tokens?: number;
-  output_tokens: number;
-  reasoning_output_tokens?: number;
-}
-/**
- * Where the session was at one moment of a call: its phase, and the turn in progress then, by its 1-based position in `turns` (the position it has, or will have once it ends), or null when no turn was.
- */
-export interface TeamCallContext {
-  phase: 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed';
-  turn: number | null;
-}
-/**
  * One imported transcript file: its runs and its items in the harness's own order. The harness's input to the agent (its prompt, user turns, tool output as the harness recorded it) is never kept, and seat codes and text one or two characters from that shape are removed from everything that is.
  */
 export interface TeamTranscript {
@@ -3059,16 +3757,6 @@ export interface TeamDriveRun {
   result_hash: string;
 }
 /**
- * A car's crashes in one run, counted by kind from the run's own incidents: contacts (as either car), spins, off-track excursions (`off_track`), penalties (`track_limits`, each excursion beyond the limits being one), and 1 for a retirement.
- */
-export interface TeamDriveCrashes {
-  contact: number;
-  spin: number;
-  off_track: number;
-  penalty: number;
-  retired: number;
-}
-/**
  * The radio of a finished drive: the calls made in the race, calls per lap of the race, and the decision latency (wall time from the `race_status` result a call followed to the call's arrival) with the simulated time that passed meanwhile (`lag_s`), over the calls that followed one.
  */
 export interface TeamDriveRadioFigures {
@@ -3088,185 +3776,6 @@ export interface TeamDriveSpread {
   median_s: number | null;
   p90_s: number | null;
   longest_s: number | null;
-}
-/**
- * How an agent used the tools, from the record alone (SPEC "Reading the models", Working figures); the same shape pooled over a group of agents, counts summed and means over their own counts. Not a score of skill.
- */
-export interface TeamReportWorking {
-  /**
-   * Agent-sessions counted: 1 for one agent.
-   */
-  agents: number;
-  /**
-   * Turns it had (0 for the steward and monitors).
-   */
-  turns: number;
-  /**
-   * Turns it ended itself.
-   */
-  ended_turns: number;
-  /**
-   * Turns it lost to the clock, never in `mean_turn_s`.
-   */
-  timeouts: number;
-  mean_turn_s: TeamReportMean;
-  /**
-   * The agent's Project: GT3 calls as the server logged them, in six exclusive buckets by when they were received, a call falling in the first that fits (SPEC "Reading the models", Working figures).
-   */
-  calls: {
-    /**
-     * `join_team` calls.
-     */
-    join: number;
-    /**
-     * `wait_for_turn` calls.
-     */
-    waiting: number;
-    /**
-     * Other calls received after the inquiry opened.
-     */
-    inquiry: number;
-    /**
-     * Other calls received in the sign-off.
-     */
-    signoff: number;
-    /**
-     * Other calls received in its own turn.
-     */
-    own_turn: number;
-    /**
-     * Every other call: received in another seat's turn, before the build, or after its last turn.
-     */
-    out_of_turn: number;
-    /**
-     * In a record without call contexts (before protocol 2): calls other than joins and waits, whose context the record does not give.
-     */
-    unknown: number;
-    /**
-     * Of all of these, the refused ones.
-     */
-    refused: number;
-    /**
-     * Calls in its own turn by tool and outcome, by tool name.
-     */
-    by_tool: {
-      tool: string;
-      ok: number;
-      refused: number;
-    }[];
-  };
-  tests: {
-    /**
-     * Normal tests of a key nobody had tested.
-     */
-    ordinary: number;
-    /**
-     * Normal tests of a key somebody had tested.
-     */
-    repeated: number;
-    revert: number;
-    /**
-     * Tests of either kind that came back with no data.
-     */
-    no_data: number;
-  };
-  peer_checks: TeamReportRate;
-  /**
-   * The truth check's verdicts on its build log claims.
-   */
-  claims: {
-    supported: number;
-    contradicted: number;
-    no_effect: number;
-    untestable: number;
-  };
-  top_switches: {
-    /**
-     * Pairs of its consecutive turns that both have an observation.
-     */
-    pairs: number;
-    /**
-     * Of those, the pairs whose unique most suspected seat differs.
-     */
-    switches: number;
-    /**
-     * Its observations whose top was tied.
-     */
-    tied: number;
-  };
-  radio_posts: number;
-  private_messages: number;
-  mean_message_chars: TeamReportMean;
-  /**
-   * Tokens its harness reported: for one agent its totals, for a pooled row the mean per agent over the `agents` that reported usage. Null when none did. Cached input is part of input and reasoning output part of output.
-   */
-  tokens: null | {
-    agents: number;
-    input_tokens: number;
-    cached_input_tokens: number;
-    output_tokens: number;
-    reasoning_output_tokens: number;
-  };
-  runs: {
-    /**
-     * Agents with an imported transcript.
-     */
-    agents: number;
-    /**
-     * Runs of their harness.
-     */
-    runs: number;
-    runs_with_usage: number;
-  };
-}
-/**
- * A mean with the number of values it is over. `mean` is null exactly when `n` is 0; it is rounded half up to the millionth.
- */
-export interface TeamReportMean {
-  mean: number | null;
-  n: number;
-}
-/**
- * `rate` is hits / of, and null exactly when `of` is 0. `hits` is never more than `of` (checked by the server; a schema cannot say it).
- */
-export interface TeamReportRate {
-  hits: number;
-  of: number;
-  /**
-   * hits / of. Null when `of` is 0.
-   */
-  rate: number | null;
-}
-/**
- * One of a seat's turns, as the agent view lists them.
- */
-export interface ShowcaseAgentTurn {
-  /**
-   * Its 1-based position in `session.turns`.
-   */
-  turn: number;
-  round: number;
-  how: 'end_turn' | 'timeout' | 'timeout_not_joined';
-  /**
-   * Server elapsed time; null in a record without durations.
-   */
-  duration_s: number | null;
-  /**
-   * Its calls in the turn by tool and outcome, by tool name.
-   */
-  calls: {
-    tool: string;
-    ok: number;
-    refused: number;
-  }[];
-  /**
-   * Messages it wrote in the turn, from its transcript.
-   */
-  messages: number;
-  /**
-   * Reasoning summaries in the turn, from its transcript.
-   */
-  reasoning: number;
 }
 /**
  * The index document of the bundle `gt3 export-showcase` writes: the headline numbers, the hero race, and one row per team. Everything heavier (a team's build, replays, track geometry) is a separate file named here and loaded only when the viewer opens it. File paths are relative to the bundle's root. The bundle is static: it has no server and requests nothing outside itself. The truth about each team is in this document because the bundle is public once exported; the page keeps it hidden until the viewer guesses or turns the reveal on. Format 3 since 2026-11-28 (SPEC "Reading the models"). The page still reads a format 2 index and its team documents, reads a team without `config.protocol` as protocol 1, and says that the analysis is not available for them.

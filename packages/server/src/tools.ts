@@ -129,6 +129,15 @@ export async function callTool(
         message: `Tool arguments are nested more than ${MAX_JSON_DEPTH} levels deep. A design is a few levels deep; check the argument you built.`,
       });
     }
+    // The driver lab (SPEC "The driver lab"): any call with a lab code, or a name only the lab has, sent with
+    // no other code. A lab code sent to any other tool is refused and logged against the lab.
+    if (p.labs.isLabCall(name, args)) {
+      try {
+        return { ok: true, result: await p.labs.call(name, args) };
+      } catch (err) {
+        return { ok: false, error: toToolError(err) };
+      }
+    }
     // The driver (SPEC "The driver"): a driver tool called with a driver code, or one of its own names with
     // no seat code. A driver code sent to anything else is refused and logged against the drive.
     const driverCode = args.driver_code;

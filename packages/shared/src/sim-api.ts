@@ -78,6 +78,11 @@ export interface InstinctDriver {
   kind: 'instinct';
   /** t_s strictly increasing. Before the first call "balanced" is in force. */
   radio: RadioCall[];
+  /**
+   * Phase 11 (SIM_API.md "A network given as data"): a weights file in the format `gt3-instinct-2` (the
+   * header names the input groups and hidden widths). Absent means the committed instinct, today's bytes.
+   */
+  network?: string;
 }
 
 export interface RadioCall {
