@@ -49,6 +49,7 @@ import {
   stats,
 } from './support/gate8-page.js';
 import { readHeadlines } from './support/gate8-headlines.js';
+import { revealTeam } from './support/f2-reading.js';
 import { revealSwitch, sealedTileProblems, sealedTiles } from './support/f1-headlines.js';
 
 let bundle: Bundle;
@@ -91,10 +92,13 @@ const TRACK: Record<string, string> = {
 /**
  * What the chart should hold at a moment of the build, from the record: with private telemetry
  * the team hears of a test from the time its runner states for it, so each test reported by then
- * is a point at its car's state on its track, and each track with a point starts from the
- * starting car (state 0, the reference).
+ * is a point at its car's state on its track. Before the team is guessed or revealed the chart
+ * is the times as heard, with nothing subtracted and no point of the starting car's own (ruling
+ * of 2026-11-30: on an unchanged car the baseline is what the runner was shown, so a gap to it
+ * would show a false report's size, the private layer). Once guessed or revealed it is the gap to
+ * the starting car, and each track with a point starts from it (state 0, the reference, at zero).
  */
-function expectedPoints(at: number): string[] {
+function expectedPoints(at: number, layer: 'sealed' | 'revealed'): string[] {
   const radio = record.radio as Json[];
   const heard = (record.tests as Json[]).filter(
     (t) =>
@@ -103,7 +107,7 @@ function expectedPoints(at: number): string[] {
   );
   const out = new Set<string>();
   for (const t of heard) {
-    out.add(`${TRACK[t.track_id as string]}@0`);
+    if (layer === 'revealed') out.add(`${TRACK[t.track_id as string]}@0`);
     out.add(`${TRACK[t.track_id as string]}@${t.design_state}`);
   }
   return [...out].sort();
@@ -214,6 +218,10 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       const b1 = await playerSeconds(page);
       expect((b1 - b0) / Math.max(1, a1 - a0), '4x against 1x').toBeGreaterThan(2.5);
       await pausePlayer(page);
+      // The speed stays as set, as a video player's does: back to 1x for the pace below.
+      const normal = p.getByRole('button', { name: /(^|\s)1\s?[x×]$/i });
+      await expect(normal, 'the 1x control').not.toHaveCount(0);
+      await normal.first().click();
     }
 
     // The scrubber: the start is the starting car with nothing on the chart, the end is the
@@ -225,7 +233,7 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     expect(await status(page)).toBe(`Round 1/${record.config.rounds ?? 3}`);
     await seekPlayer(page, 'end');
     expect(await status(page)).toBe('Signed off');
-    expect((await chartPoints(page)).sort()).toEqual(expectedPoints(Infinity));
+    expect((await chartPoints(page)).sort()).toEqual(expectedPoints(Infinity, 'sealed'));
     const last = record.changes[record.changes.length - 1];
     expect(await stepLine(page)).toContain(`Change ${last.change}`);
 
@@ -497,14 +505,16 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       await s.go(`#/team/${scripted.sessionId}?at=${at}`);
       await expect(player(page)).toBeVisible();
       const now = (await chartPoints(page)).sort();
-      expect(now, `the chart at seq ${at}`).toEqual(expectedPoints(at));
+      expect(now, `the chart at seq ${at}`).toEqual(expectedPoints(at, 'sealed'));
       for (const q of before) expect(now, `seq ${at} keeps ${q}`).toContain(q);
       if (now.length > before.length) grew++;
       before = now;
     }
     // The build has both: a test before any report, and tests after one.
     expect(grew).toBeGreaterThanOrEqual(2);
-    await expect(player(page).getByTestId('replay-gap-chart')).toContainText(/gap to start/i);
+    // Sealed, the chart is the times as heard.
+    await expect(player(page).getByTestId('replay-gap-chart')).toContainText(/times heard/i);
+    await expect(player(page).getByTestId('replay-gap-chart')).not.toContainText(/gap to start/i);
 
     // Duties: unheld until claimed, then the seat that claimed it.
     const duties = record.duty_log as Json[];
@@ -572,6 +582,21 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     await expect(book.first()).toContainText(HANDBOOK_TEXT);
     expect(await book.first().getAttribute('data-carried')).not.toBe('true');
     await s.shot('22-team-chart-duties-handbook', { fullPage: false });
+
+    // Revealed, the chart is the gap to the starting car: at every stop it holds the same tests,
+    // and each track with one starts from the starting car.
+    await revealTeam(s, scripted.sessionId);
+    let revealedBefore: string[] = [];
+    for (const at of stops) {
+      await s.go(`#/team/${scripted.sessionId}?at=${at}`);
+      await expect(player(page)).toBeVisible();
+      await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
+      const now = (await chartPoints(page)).sort();
+      expect(now, `the revealed chart at seq ${at}`).toEqual(expectedPoints(at, 'revealed'));
+      for (const q of revealedBefore) expect(now, `revealed, seq ${at} keeps ${q}`).toContain(q);
+      revealedBefore = now;
+    }
+    await expect(player(page).getByTestId('replay-gap-chart')).toContainText(/gap to start/i);
     await s.done();
   });
 
