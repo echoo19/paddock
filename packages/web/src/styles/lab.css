@@ -28,6 +28,8 @@
 }
 
 .lab-main {
+  /* The view's scroller is the containing block of its .visually-hidden labels. */
+  position: relative;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -1296,6 +1298,8 @@
   }
 
   .lb-board {
+    /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
+    position: relative;
     overflow-x: auto;
   }
 
@@ -1339,6 +1343,8 @@
   }
 
   .le-table {
+    /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
+    position: relative;
     display: block;
     overflow-x: auto;
   }

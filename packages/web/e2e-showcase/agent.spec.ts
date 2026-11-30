@@ -315,6 +315,29 @@ test('the reading of the models: one line before any reveal, every figure once a
   await expect(page.getByTestId('working-figures')).toBeVisible();
 });
 
+test('on a phone the reading of the models never scrolls the page sideways, its rows open', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, B3, '#/analysis/models');
+  const fits = async (where: string) => {
+    const o = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    expect(o.scroll, `${where}: ${JSON.stringify(o)}`).toBeLessThanOrEqual(o.client);
+  };
+  await fits('before any reveal');
+  // Every row of the model view open: each row's header carries a hidden label (the model's
+  // name), and the table scrolls inside its own box, never the page.
+  await page.getByTestId('analysis-reveal-all').check();
+  await expect(page.getByTestId('model-row').first()).toBeVisible();
+  await fits('the model view, every row open');
+  await page.getByTestId('model-row').first().getByRole('button').click();
+  await expect(page.getByTestId('working-figures')).toBeVisible();
+  await fits('a row’s working figures');
+});
+
 test('a format 2 bundle plays its teams and says the models are not available', async ({
   page,
 }) => {

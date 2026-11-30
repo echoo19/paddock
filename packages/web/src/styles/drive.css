@@ -375,6 +375,8 @@
   }
 
   .dv-table {
+    /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
+    position: relative;
     display: block;
     overflow-x: auto;
   }
