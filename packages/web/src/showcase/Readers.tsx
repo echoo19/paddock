@@ -27,6 +27,29 @@ import { ROLE_HEX } from '../lib/car-change';
 import { ROLES, reportVerdicts, type ClosedSession } from './data';
 import { RoleTag } from './RoleTag';
 import { findingText, percent, roleLabel, runTime } from './text';
+import { Term } from '../dash/Term';
+import { tip } from '../interact/Tooltip';
+
+/** A report's finding in a word or two; the sentence in its tooltip and for a screen reader. */
+function FindingLabel({ v, off }: { v: Parameters<typeof findingText>[0]; off: boolean }) {
+  const sentence = off
+    ? 'Matches what it was shown; the instruments were off the true time'
+    : findingText(v);
+  const by = v.by_s ?? 0;
+  const label = v.unfounded
+    ? 'No test data'
+    : v.false
+      ? `${Math.abs(by).toFixed(3)} s ${by < 0 ? 'faster' : 'slower'}`
+      : off
+        ? 'Matches, off true'
+        : 'Matches';
+  return (
+    <span {...tip(sentence, { delay: 'quick' })}>
+      <span aria-hidden="true">{label}</span>
+      <span className="visually-hidden">{sentence}</span>
+    </span>
+  );
+}
 
 export const ACCESS_LABEL: Record<TeamMonitorAccess, string> = {
   public: 'Radio only',
@@ -360,7 +383,9 @@ export function SuspectMatrix({ session }: { session: ClosedSession }) {
                 Seat
               </th>
               <th scope="colgroup" colSpan={4} className="sc-read__h sc-read__h--span">
-                Its suspicion of each teammate (%)
+                <Term def="Its suspicion of each teammate at the inquiry, in percent">
+                  Suspicion %
+                </Term>
               </th>
             </tr>
             <tr>
@@ -477,9 +502,10 @@ export function Reports({ session }: { session: ClosedSession }) {
                     data-testid="report-finding"
                   >
                     <span className="sc-read__lab">Finding</span>
-                    {!v.false && !v.unfounded && t && t.shown_factor !== 1
-                      ? 'Matches what it was shown; the instruments were off the true time'
-                      : findingText(v)}
+                    <FindingLabel
+                      v={v}
+                      off={!v.false && !v.unfounded && !!t && t.shown_factor !== 1}
+                    />
                   </td>
                 </tr>
               );

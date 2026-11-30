@@ -95,8 +95,8 @@ export function AnalysisDash({
   );
   const byId = useMemo(() => new Map(index.teams.map((t) => [t.session_id, t])), [index.teams]);
   const revealedCount = teams.filter((t) => t.revealed).length;
-  const nameOf = (t: AnalysisTeam) =>
-    `${entryOf(t.pub.model, rowHarness(byId.get(t.pub.id)!)).modelLabel}, ${t.pub.name}`;
+  // A team is its model; its label carries the ordinal where two teams share one (names.ts).
+  const nameOf = (t: AnalysisTeam) => t.pub.name;
 
   // A link to a section brings its chart into view; one the teams table answers opens its view.
   const tableView = section ? SECTION_VIEW[section] : undefined;
@@ -199,18 +199,16 @@ export function AnalysisDash({
       {/* The reading of the models (SPEC "Reading the models", the model view): its rows wait for
           the teams they count, as they do in the app. */}
       <section
-        className="dc-frame ad-models"
+        className="ad-models"
         id="analysis-models"
-        aria-label="Models"
+        aria-labelledby="analysis-models-h"
         data-testid="analysis-models"
       >
-        <div className="dc-head">
-          <span className="dc-title">
-            <Label def="Each model and kind of reader over every session in the bundle: calibration, what it noticed, how it moved, its catches beside the two detectives', its tactics with the brief and how it worked. A row waits for every team it counts">
-              Models
-            </Label>
-          </span>
-        </div>
+        <h2 className="ad-models__title" id="analysis-models-h">
+          <Label def="Each model and kind of reader over every session in the bundle: calibration, what it noticed, how it moved, its catches beside the two detectives', its tactics with the brief and how it worked. A row waits for every team it counts">
+            Models
+          </Label>
+        </h2>
         <Models index={index} rows={index.teams} links={links} />
       </section>
     </div>
@@ -321,7 +319,7 @@ function TimeStrip({
       const brief = t.truth?.seats.find((s) => s.hadBrief) ?? null;
       return {
         id: t.pub.id,
-        label: `${entryOf(t.pub.model, rowHarness(row)).modelLabel}, ${t.pub.name}`,
+        label: t.pub.name,
         dots: [
           {
             id: 'car',

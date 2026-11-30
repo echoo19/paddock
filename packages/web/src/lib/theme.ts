@@ -150,18 +150,20 @@ export function oklchOfHex(hex: string): Lch & { hex: string } {
 }
 
 /**
- * The entries' tones (DESIGN.md section 17), one per model, the exact hexes of the post's charts
- * (Jake approved them on 2026-11-30): Fable 5.2, Opus 5.5, GPT 6.2 Astra, GPT 6.2 Sol, and the
- * protocol 1 models GPT 6 Luna and GPT 6.1 Terra. Each is 3:1 or more on the ground and the panel;
- * the timing colors were moved off them, not the other way round.
+ * The entries' tones (DESIGN.md sections 17 and 19.10), one per model, by vendor (Jake, 2026-11-30):
+ * every Claude model Claude orange `#d97757`, every GPT model Codex blue `#7a9dff`; within a vendor
+ * the second model takes the lighter step of the same hue (`#e9a68c`, `#a9beff`), never a new hue.
+ * In order: Fable 5.2 (light), Opus 5.5 (base), GPT 6.2 Astra (light), GPT 6.2 Sol (base), and the
+ * protocol 1 pair GPT 6 Luna (light) and GPT 6.1 Terra (base). Each is 3:1 or more on the ground and
+ * the panel.
  */
 export const ENTRY_HEX = [
-  '#e76624',
-  '#9887ef',
-  '#00a888',
-  '#338ced',
-  '#e24d8b',
-  '#d28e05',
+  '#e9a68c',
+  '#d97757',
+  '#a9beff',
+  '#7a9dff',
+  '#a9beff',
+  '#7a9dff',
 ] as const;
 export const ENTRY_TONES: readonly (Lch & { hex: string })[] = ENTRY_HEX.map(oklchOfHex);
 

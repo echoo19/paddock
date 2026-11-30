@@ -46,12 +46,12 @@
   --series-1: oklch(0.7 0 0);
   --series-2: oklch(0.8 0.1 215);
   /* The entries, one tone per model. */
-  --entry-1: oklch(0.6609 0.1765 43.68);
-  --entry-2: oklch(0.6831 0.1501 289.31);
-  --entry-3: oklch(0.652 0.1255 172.72);
-  --entry-4: oklch(0.6362 0.1677 253.62);
-  --entry-5: oklch(0.6408 0.1919 358.41);
-  --entry-6: oklch(0.6977 0.1464 74.78);
+  --entry-1: oklch(0.7828 0.0877 42.09);
+  --entry-2: oklch(0.6724 0.1308 38.76);
+  --entry-3: oklch(0.8093 0.0952 270.36);
+  --entry-4: oklch(0.713 0.1486 267.7);
+  --entry-5: oklch(0.8093 0.0952 270.36);
+  --entry-6: oklch(0.713 0.1486 267.7);
   /* Elevation: none; floating layers rest on a fill step and the hairline. */
   --shadow-float: none;
   --shadow-overlay: none;
@@ -71,12 +71,12 @@
     --timing-personal: oklch(0.834 0.17 152);
     --series-1: oklch(0.813 0 0);
     --series-2: oklch(0.842 0.1 215);
-    --entry-1: oklch(0.732 0.1715 43.7);
-    --entry-2: oklch(0.749 0.1351 289.3);
-    --entry-3: oklch(0.725 0.1255 172.7);
-    --entry-4: oklch(0.712 0.1527 253.6);
-    --entry-5: oklch(0.716 0.1919 358.4);
-    --entry-6: oklch(0.761 0.1464 74.8);
+    --entry-1: oklch(0.828 0.0877 42.1);
+    --entry-2: oklch(0.741 0.1308 38.8);
+    --entry-3: oklch(0.849 0.0702 270.4);
+    --entry-4: oklch(0.773 0.1136 267.7);
+    --entry-5: oklch(0.849 0.0702 270.4);
+    --entry-6: oklch(0.773 0.1136 267.7);
   }
 }
 /* @end generated theme */

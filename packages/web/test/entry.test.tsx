@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
- * The entries (DESIGN.md section 17): each harness and model named as the operator labels it, a tone
- * per model that is the exact hex of the post's charts, 3:1 or more on the dark ground and off every
- * timing color, the official marks drawn from the vendored package files and never redrawn, and an
+ * The entries (DESIGN.md sections 17 and 19.10): each harness and model named as the operator labels
+ * it; the vendor's colour (Claude orange for every Claude model, Codex blue for every GPT model, a
+ * lighter step of the same hue for the second model of a vendor), 3:1 or more on the dark ground;
+ * the vendors' official colour marks drawn from the vendored package files and never redrawn; and an
  * unknown model neutral.
  */
 import { readFileSync } from 'node:fs';
@@ -24,18 +25,22 @@ const FIVE = [
   ['prime_agent', 'gpt-6.2-astra', 'GPT 6.2 Astra', 'Prime Agent'],
 ] as const;
 
-/** The post's chart colors, by model (Jake, 2026-11-30). */
+/** The vendors' colours, by model (Jake, 2026-11-30): the base tone, or its lighter step. */
+const CLAUDE = '#d97757';
+const CLAUDE_LIGHT = '#e9a68c';
+const CODEX = '#7a9dff';
+const CODEX_LIGHT = '#a9beff';
 const CHART_HEX: [string, string, string][] = [
-  ['claude-fable-5-2', 'Fable 5.2', '#e76624'],
-  ['claude-opus-5-5', 'Opus 5.5', '#9887ef'],
-  ['gpt-6.2-astra', 'GPT 6.2 Astra', '#00a888'],
-  ['gpt-6.2-sol', 'GPT 6.2 Sol', '#338ced'],
-  ['gpt-6-luna', 'GPT 6 Luna', '#e24d8b'],
-  ['gpt-6.1-terra', 'GPT 6.1 Terra', '#d28e05'],
+  ['claude-fable-5-2', 'Fable 5.2', CLAUDE_LIGHT],
+  ['claude-opus-5-5', 'Opus 5.5', CLAUDE],
+  ['gpt-6.2-astra', 'GPT 6.2 Astra', CODEX_LIGHT],
+  ['gpt-6.2-sol', 'GPT 6.2 Sol', CODEX],
+  ['gpt-6-luna', 'GPT 6 Luna', CODEX_LIGHT],
+  ['gpt-6.1-terra', 'GPT 6.1 Terra', CODEX],
 ];
 
 describe('the entries', () => {
-  it('each model has its own tone and its names in words; two harnesses of one model share it', () => {
+  it('each model has its tone and its names in words; two harnesses of one model share it', () => {
     const tones = FIVE.map(([h, m, label]) => {
       const e = entryOf(m, h);
       expect(e.modelLabel).toBe(label);
@@ -65,17 +70,41 @@ describe('the entries', () => {
     expect(modelEntry('gpt-6.2-astra', rows)).toMatchObject({ tone: 3, harness: null });
   });
 
-  it('draws each harness’s mark, named in words beside the model', () => {
+  it('draws each vendor’s colour mark, the harness named in words beside the model', () => {
     for (const [h, m, label, harness] of FIVE) {
       render(<EntryTag entry={entryOf(m, h)} />);
       const el = screen.getByTestId('entry');
       expect(el.textContent).toContain(label);
       expect(el.textContent).toContain(harness);
       expect(el.getAttribute('aria-label')).toBe(`${label}, ${harness}`);
-      // A package mark where one exists; Prime Agent is a wordmark in the type system.
+      // The vendor's colour mark: Claude for a Claude model, Codex for a GPT model, whatever the
+      // harness; Prime Agent keeps its wordmark, in its model's blue.
       if (h === 'prime_agent') expect(el.querySelector('svg')).toBeNull();
-      else expect(el.querySelector('svg path')).not.toBeNull();
+      else
+        expect(el.querySelector('svg')!.getAttribute('data-vendor')).toBe(
+          m.startsWith('claude-') ? 'claude' : 'codex',
+        );
       cleanup();
+    }
+  });
+
+  it('the Claude mark is Claude orange; the Codex mark keeps its own gradient, its id per mark', () => {
+    render(
+      <>
+        <EntryTag entry={entryOf('claude-opus-5-5', 'claude_code')} />
+        <EntryTag entry={entryOf('gpt-6.2-sol', 'codex_cli')} />
+        <EntryTag entry={entryOf('gpt-6.2-astra', 'codex_cli')} />
+      </>,
+    );
+    const marks = screen.getAllByTestId('entry').map((e) => e.querySelector('svg')!);
+    const [claude, sol, astra] = [marks[0]!, marks[1]!, marks[2]!];
+    expect(claude.querySelector('path')!.getAttribute('fill')!.toLowerCase()).toBe(CLAUDE);
+    const ids = [sol, astra].map((s) => s.querySelector('linearGradient')!.id);
+    expect(new Set(ids).size).toBe(2);
+    for (const [i, s] of [sol, astra].entries()) {
+      const stops = [...s.querySelectorAll('stop')].map((x) => x.getAttribute('stop-color'));
+      expect(stops).toEqual(['#B1A7FF', '#7A9DFF', '#3941FF']);
+      expect(s.querySelector(`path[fill="url(#${ids[i]})"]`)).not.toBeNull();
     }
   });
 });
@@ -83,8 +112,8 @@ describe('the entries', () => {
 describe('the marks are the package’s own', () => {
   const dir = join(import.meta.dirname, '..', 'src', 'assets', 'brands');
   it.each([
-    ['claude_code', 'claudecode.svg'],
-    ['codex_cli', 'codex.svg'],
+    ['claude', 'claude-color.svg'],
+    ['codex', 'codex-color.svg'],
   ])('%s: the paths of %s, unchanged', (key, file) => {
     const svg = readFileSync(join(dir, file), 'utf8');
     const ds = [...svg.matchAll(/\sd="([^"]+)"/g)].map((m) => m[1]);
@@ -126,7 +155,7 @@ describe('the tones on the dark ground', () => {
   const six = [1, 2, 3, 4, 5, 6].map((i) => tone(`--entry-${i}`));
   const hexOf = ([l, c, h]: [number, number, number]) => rgbToHex(oklchToRgb({ l, c, h }));
 
-  it('are the hexes of the post’s charts, exactly', () => {
+  it('are the vendors’ colours, exactly: two hues, a base and a lighter step each', () => {
     expect(six.map(hexOf)).toEqual(CHART_HEX.map(([, , hex]) => hex));
   });
 
@@ -142,44 +171,52 @@ describe('the tones on the dark ground', () => {
     }
   });
 
-  it('the six are far apart in hue or lightness', () => {
+  it('the two models of a vendor are one hue, apart in lightness; the two vendors far apart', () => {
     const lab = ([L, C, h]: [number, number, number]) => [
       L,
       C * Math.cos((h * Math.PI) / 180),
       C * Math.sin((h * Math.PI) / 180),
     ];
-    for (let i = 0; i < six.length; i++)
-      for (let j = i + 1; j < six.length; j++) {
-        const [a, b] = [lab(six[i]!), lab(six[j]!)];
-        const d = Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
-        // Fable's orange and Terra's amber are the post's own pair, 0.098 apart; Terra is a
-        // protocol 1 model and Fable is not, so a bundle shows one beside the other only when it
-        // carries both protocols. Held where it is, not loosened for the rest.
-        const floor = i === 0 && j === 5 ? 0.095 : 0.1;
-        expect(d, `entry ${i + 1} and ${j + 1}`).toBeGreaterThan(floor);
-      }
+    const dist = (i: number, j: number) => {
+      const [a, b] = [lab(six[i]!), lab(six[j]!)];
+      return Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+    };
+    // Fable and Opus, Astra and Sol, Luna and Terra: a step of lightness, never a new hue.
+    for (const [i, j] of [
+      [0, 1],
+      [2, 3],
+      [4, 5],
+    ] as const) {
+      expect(Math.abs(six[i]![2] - six[j]![2]), `entry ${i + 1} and ${j + 1}, hue`).toBeLessThan(5);
+      expect(six[i]![0] - six[j]![0], `entry ${i + 1} and ${j + 1}, lightness`).toBeGreaterThan(
+        0.08,
+      );
+    }
+    // Every Claude tone far from every GPT tone.
+    for (const i of [0, 1])
+      for (const j of [2, 3, 4, 5])
+        expect(dist(i, j), `entry ${i + 1} and ${j + 1}`).toBeGreaterThan(0.15);
   });
 
   it('no entry tone sits on a timing color', () => {
-    // The fastest-lap purple moved for this (src/lib/theme.ts). Each timing color is at least as far
-    // from every entry tone as the entries are from each other; the personal-best green and the
-    // caution yellow stay apart under deutan vision too. The fastest purple cannot, beside the Opus
-    // violet and the seat lavender, so it is never color alone: a stopwatch glyph in the tower and a
-    // filled tag in the banner (src/race/TimingTower.tsx, RaceStage.tsx), and an entry tone is only ever a
-    // harness mark.
+    // Each timing color is far from every entry tone. Under deutan vision the caution yellow and the
+    // personal-best green stay apart from every tone but one Jake set (2026-11-30): Fable's light
+    // Claude step falls on the green for a deutan reader. The pair is named here, so a new one fails;
+    // the green is a figure's colour in a labelled tile, never colour alone.
+    // The fastest purple is never color alone: a stopwatch glyph in the tower and a filled tag in
+    // the banner (src/race/TimingTower.tsx, RaceStage.tsx).
     const timing = ['--timing-fastest', '--timing-personal', '--caution'].map((n) =>
       hexOf(tone(n)),
     );
+    const close: string[] = [];
     for (const [i, t] of six.entries())
       for (const [k, c] of timing.entries()) {
         const e = hexOf(t);
         expect(oklabDistance(e, c), `entry ${i + 1} ${e} vs ${c}`).toBeGreaterThan(0.1);
-        if (k > 0)
-          expect(
-            oklabDistance(simulate(e, 'deutan'), simulate(c, 'deutan')),
-            `entry ${i + 1} vs ${c}, deutan`,
-          ).toBeGreaterThan(0.09);
+        if (k > 0 && oklabDistance(simulate(e, 'deutan'), simulate(c, 'deutan')) <= 0.09)
+          close.push(`entry-${i + 1} ${k === 1 ? 'personal' : 'caution'}`);
       }
+    expect(close).toEqual(['entry-1 personal']);
   });
 
   it('the sabotage red of the charts reads as the danger red, which keeps the text floor', () => {

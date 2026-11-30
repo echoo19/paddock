@@ -73,7 +73,8 @@
  * (LabBoard's `boardLayout`).
  */
 .fs.fs--lab[data-layout='split'] .db {
-  --h-board-row: 72px;
+  /* Up to this tall: the rows share the whole column (the board has no bar over it now). */
+  --h-board-row: 160px;
 }
 
 .fs.fs--lab[data-layout='stack'] {

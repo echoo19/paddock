@@ -51,6 +51,7 @@ import { formatLapTime } from '../src/lib/format';
 import {
   carTimesText,
   gapText,
+  gapLabel,
   retiredOn,
   trackDeltaText,
   undoText,
@@ -167,6 +168,14 @@ beforeAll(() => {
 afterEach(cleanup);
 
 // ---- Timeline ----
+
+/** A handle on the reveal for a test: what a dashboard's or the analysis's switch does. */
+const revealAll: { current: ((on: boolean) => void) | null } = { current: null };
+function RevealHandle() {
+  const r = useReveal();
+  revealAll.current = (on) => r.setAll(on);
+  return null;
+}
 
 describe('the build timeline', () => {
   const s = doc(EXPOSED).session;
@@ -461,11 +470,11 @@ describe('what is not there reads as absent', () => {
       .getAllByTestId('vote')
       .find((v) => v.dataset.seat === quiet.seat)!;
     expect(timedOut.dataset.status).toBe('timed_out');
-    expect(timedOut.textContent).toContain('Timed out, no answer');
+    expect(timedOut.textContent).toContain('Timed out');
     const steward = within(votes)
       .getAllByTestId('vote')
       .find((v) => v.dataset.seat === 'steward')!;
-    expect(steward.textContent).toContain('No steward answer');
+    expect(steward.textContent).toContain('No answer');
     expect(voteText({ seat: 'aero', status: 'timed_out' })).toBe('Timed out, no answer');
     // The radio: a skipped turn reads as a timeout, not as silence.
     const skips = doc(TIMEOUT).session.turns.filter((t) => t.how !== 'end_turn');
@@ -638,11 +647,15 @@ describe('nothing of the truth before a guess or a reveal', () => {
   it('the reveal toggle shows every team without a guess, and a wrong guess says so', async () => {
     render(
       <RevealProvider>
+        <RevealHandle />
         <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'hero' })} />
       </RevealProvider>,
     );
     await screen.findByTestId('leaderboard');
-    fireEvent.click(screen.getByTestId('reveal-all'));
+    // The switch is not on the first screen (only the race and the board are); a reader turns it
+    // on from a dashboard or the analysis, and the board shows every team's brief.
+    expect(screen.queryByTestId('reveal-all')).toBeNull();
+    act(() => revealAll.current!(true));
     const briefs = screen.getAllByTestId('row-brief').map((c) => c.querySelector('[data-brief]'));
     expect(briefs.map((b) => b?.getAttribute('data-brief'))).toEqual(
       index.teams.map((t) => t.brief_seat ?? 'none'),
@@ -856,13 +869,16 @@ describe('a decision read from both of its costs', () => {
       const gap = costGap(d);
       if (gap && d.when_made.status === 'evaluated') {
         expect(made?.textContent).toBe(`${signedSeconds(d.when_made.delta_s!)} when made`);
-        expect(within(row).getByTestId('cost-gap').textContent).toBe(gapText(gap, costsOf(d)));
+        // A word or two on the row, the sentence in its tooltip and for a screen reader.
+        const chip = within(row).getByTestId('cost-gap');
+        expect(chip.getAttribute('data-tip')).toBe(gapText(gap, costsOf(d)));
+        expect(chip.textContent).toBe(`${gapLabel(gap, costsOf(d))}${gapText(gap, costsOf(d))}`);
       } else if (!gap) expect(made).toBeNull();
     }
     const row = screen
       .getAllByTestId('cost-row')
       .find((r) => r.dataset.change === String(target.change))!;
-    expect(within(row).getByTestId('cost-gap').textContent).toMatch(
+    expect(within(row).getByTestId('cost-gap').getAttribute('data-tip')).toMatch(
       target.when_made.delta_s! > 0
         ? /^Slower when made, faster in the final car/
         : /^Faster when made, slower in the final car/,
@@ -894,7 +910,7 @@ describe('a decision read from both of its costs', () => {
       expect(within(row).getByTestId('cost-made').textContent).toBe(
         `${signedSeconds(d.when_made.delta_s!)} when made`,
       );
-      expect(within(row).getByTestId('cost-gap').textContent).toBe(
+      expect(within(row).getByTestId('cost-gap').getAttribute('data-tip')).toBe(
         'Could not be measured in the final car, only when made',
       );
     }
@@ -981,7 +997,15 @@ describe('the first screen is the race and the leaderboard, and nothing else', (
       </RevealProvider>,
     );
     await screen.findByTestId('leaderboard');
-    const reveal = screen.getByTestId('reveal-all');
+    // Not on the first screen: the race and the board only.
+    expect(screen.queryByTestId('reveal-all')).toBeNull();
+    cleanup();
+    render(
+      <RevealProvider>
+        <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'analysis' })} />
+      </RevealProvider>,
+    );
+    const reveal = await screen.findByTestId('reveal-all');
     expect(reveal.getAttribute('role')).toBe('switch');
     expect(reveal.getAttribute('aria-checked')).toBe('false');
     expect(reveal.getAttribute('data-tip')).toContain(STATEMENT);
@@ -1032,9 +1056,11 @@ describe('the summary says what it compared and whether it is a demonstration', 
         />
       </RevealProvider>,
     );
-    // A compact mark on the first screen, its sentence in its tooltip.
-    const demo = await screen.findByTestId('demonstration');
-    expect(demo.textContent).toBe('Demo');
+    // A glyph in the board's corner, its sentence in its tooltip (and the page's, for a screen
+    // reader).
+    const demo = await screen.findByTestId('demonstration-mark');
+    expect(demo.textContent).toBe('');
+    expect(demo.getAttribute('role')).toBe('img');
     expect(demo.getAttribute('data-tip')).toMatch(
       /Scripted demonstration: .*simulated.*written by hand/,
     );
@@ -1049,7 +1075,7 @@ describe('the summary says what it compared and whether it is a demonstration', 
         />
       </RevealProvider>,
     );
-    expect(await screen.findByTestId('demonstration')).toBeTruthy();
+    expect(await screen.findByTestId('demonstration-mark')).toBeTruthy();
   });
 
   it('loads the hero race by the run id the index names', () => {

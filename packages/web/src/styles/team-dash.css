@@ -808,7 +808,19 @@
 }
 
 .ad-models {
-  overflow-x: auto;
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+  padding-top: var(--sp-6);
+}
+
+.ad-models__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-tight);
 }
 
 /* ---------- Every team side by side, and the report (TeamTable, ReportGrid) ---------- */

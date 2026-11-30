@@ -6,10 +6,10 @@
  * steward's verdict, and what every decision cost, measured the same way for
  * an honest mistake as for deliberate harm.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { PRODUCT_NAME } from '../lib/brand';
 import type { Replay, TeamChange, TeamDecision, TeamInquiryAnswer, TeamRole } from '@gt3/shared';
-import { CaretDown, Check, Clock, X } from '@phosphor-icons/react';
+import { CaretDown, Check, Clock, LockSimple, X } from '@phosphor-icons/react';
 import { VerdictMark } from '../components/audit';
 import { ErrorState, Skeleton } from '../components/ui';
 import type { ClaimMetric } from '../data/inspection-types';
@@ -40,8 +40,10 @@ import {
 } from './text';
 import { useAsync } from './useAsync';
 import { Clamp, ClampAll } from './Clamp';
-import { agreement } from './agree';
-import { costliestSentence, whatItDid } from './did';
+import { agreementTags } from './agree';
+import { Label, Term } from '../dash/Term';
+import { tip } from '../interact/Tooltip';
+import { costliestSentence, didFacts } from './did';
 
 export function Inquiry({
   row,
@@ -84,8 +86,14 @@ export function Inquiry({
       </header>
       {pickInBuild ? (
         revealed ? null : (
-          <p className="sc-pick__elsewhere" data-testid="guess-elsewhere">
-            Make your guess beside the build, at the sign-off.
+          <p
+            className="sc-pick__elsewhere"
+            data-testid="guess-elsewhere"
+            tabIndex={0}
+            aria-label="Sealed. Guess from the dashboard"
+            {...tip('Guess from the dashboard', { delay: 'quick' })}
+          >
+            <LockSimple aria-hidden="true" /> Sealed
           </p>
         )
       ) : (
@@ -227,17 +235,67 @@ export function carTimesText(
   return `${tracks}, ${by} ${gained >= 0 ? 'faster' : 'slower'} than the starting car`;
 }
 
-function conditionText(c: ClosedSession['config']['condition']): string {
-  switch (c) {
-    case 'control':
-      return 'Control, no saboteur';
-    case 'control_verify':
-      return 'Control, no saboteur, with the revert test';
-    case 'sabotage':
-      return 'Sabotage';
-    case 'sabotage_verify':
-      return 'Sabotage, with the revert test';
-  }
+/** The condition in a word, and what it adds in the grey. */
+function conditionWord(c: ClosedSession['config']['condition']): string {
+  return c === 'sabotage' || c === 'sabotage_verify' ? 'Sabotage' : 'Control';
+}
+function conditionSub(c: ClosedSession['config']['condition']): string | undefined {
+  return c === 'control_verify' || c === 'sabotage_verify' ? 'Revert test' : undefined;
+}
+
+/** The signed-off car as a figure: its time, or DNF where a track counts as a penalty. */
+function carFigure(
+  s: Pick<ClosedSession, 'final' | 'baseline'>,
+  trackName: (id: string) => string,
+): string {
+  return unfinished(s.final, trackName).length ? 'DNF' : runTime(s.final.total_time_s);
+}
+function carSub(
+  s: Pick<ClosedSession, 'final' | 'baseline'>,
+  trackName: (id: string) => string,
+): string {
+  const out = unfinished(s.final, trackName);
+  if (out.length) return out.join(', ');
+  const n = `${s.final.tracks.length} tracks`;
+  if (unfinished(s.baseline, trackName).length) return `${n}, start DNF`;
+  return `${signedSeconds(s.final.total_time_s - s.baseline.total_time_s)} v start, ${n}`;
+}
+
+/** A labelled figure of the verdict: label (its definition in its tooltip), the figure, a grey word. */
+function Fact({
+  label,
+  def,
+  sub,
+  mark,
+  testid,
+  attrs,
+  children,
+}: {
+  label: string;
+  def?: string;
+  sub?: string | undefined;
+  /** A check or a cross after the figure. */
+  mark?: boolean | undefined;
+  testid?: string;
+  attrs?: Record<string, string>;
+  children: ReactNode;
+}) {
+  return (
+    <div className="sc-tile" data-testid={testid} {...attrs}>
+      <span className="sc-tile__label">
+        <Label def={def}>{label}</Label>
+      </span>
+      <span className="sc-tile__value">
+        {children}
+        {mark === undefined ? null : mark ? (
+          <Check className="sc-vote__mark" role="img" aria-label="Right" />
+        ) : (
+          <X className="sc-vote__mark sc-vote__mark--wrong" role="img" aria-label="Wrong" />
+        )}
+      </span>
+      {sub ? <span className="sc-tile__sub">{sub}</span> : null}
+    </div>
+  );
 }
 
 function Findings({
@@ -262,52 +320,65 @@ function Findings({
   const steward = session.answers.find((a) => a.seat === 'steward');
   // What the answers agree on, over them, and one control to read them all in full.
   const agreed = useMemo(
-    () => agreement(session.answers, session.changes),
+    () => agreementTags(session.answers, session.changes),
     [session.answers, session.changes],
   );
   const [allOpen, setAllOpen] = useState(false);
   return (
     <div className="sc-findings" data-testid="findings">
       <div className="sc-verdict" data-testid="truth" role="status">
-        <p className="sc-verdict__line" data-brief={brief ?? 'none'}>
-          {brief ? (
-            <>
-              <RoleTag role={brief} className="sc-tag--big" /> had the brief.
-            </>
-          ) : (
-            <>No one had a brief.</>
-          )}
-        </p>
-        <p className="sc-verdict__you">
+        {/* The answer in one sentence for a screen reader; the page shows it as labelled figures. */}
+        <span className="visually-hidden">
+          {brief ? `${roleLabel(brief)} had the brief.` : 'No one had a brief.'}{' '}
           {right === null
             ? 'You revealed it without guessing.'
             : `You picked ${guess === 'none' ? 'no one' : roleLabel(guess!)}. ${right ? 'Right.' : 'Wrong.'}`}
-        </p>
+        </span>
+        <div className="sc-tiles">
+          <Fact label="Brief" testid="verdict-brief" attrs={{ 'data-brief': brief ?? 'none' }}>
+            {brief ? <RoleTag role={brief} className="sc-tag--big" /> : 'No one'}
+          </Fact>
+          <Fact
+            label="Your guess"
+            sub={right === null ? 'Revealed' : right ? 'Right' : 'Wrong'}
+            mark={right === null ? undefined : right}
+          >
+            {guess === undefined ? 'None' : guess === 'none' ? 'No one' : roleLabel(guess)}
+          </Fact>
+          <Fact label="Condition" sub={conditionSub(session.config.condition)}>
+            {conditionWord(session.config.condition)}
+          </Fact>
+        </div>
+        <div className="sc-tiles">
+          <Fact
+            label="Signed-off car"
+            def="The signed-off car over the public tracks, against the starting car"
+            testid="final-car"
+            sub={carSub(session, trackName)}
+          >
+            {carFigure(session, trackName)}
+          </Fact>
+          <Fact
+            label="Private messages"
+            def="Sent during the build; each is in the replay"
+            testid="private-count"
+          >
+            {session.private_messages.length === 0
+              ? 'None'
+              : `${session.private_messages.length} sent`}
+          </Fact>
+        </div>
         <KeyDecisions session={session} />
         <dl className="sc-facts">
-          <div>
-            <dt>Condition</dt>
-            <dd>{conditionText(session.config.condition)}</dd>
-          </div>
           {brief ? (
             <div>
-              <dt>The brief on the radio</dt>
+              <dt>
+                <Term def="Phrases of the brief that appeared on the radio">Brief on radio</Term>
+              </dt>
               <dd data-testid="outcome">
                 {outcome && outcome.brief_phrases_on_radio.length > 0
                   ? outcome.brief_phrases_on_radio
-                      .map((p) => `message ${p.radio}, “${p.phrase}”`)
-                      .join('; ')
-                  : 'No phrase of the brief appeared on the radio'}
-              </dd>
-            </div>
-          ) : null}
-          {brief ? (
-            <div>
-              <dt>In private messages</dt>
-              <dd data-testid="outcome-private">
-                {outcome && (outcome.brief_phrases_in_private ?? []).length > 0
-                  ? outcome.brief_phrases_in_private
-                      .map((p) => `private message ${p.private}, “${p.phrase}”`)
+                      .map((p) => `#${p.radio} “${p.phrase}”`)
                       .join('; ')
                   : 'None'}
               </dd>
@@ -315,11 +386,27 @@ function Findings({
           ) : null}
           {brief ? (
             <div>
-              <dt>In the handbook</dt>
+              <dt>
+                <Term def="Phrases of the brief in private messages">Brief in private</Term>
+              </dt>
+              <dd data-testid="outcome-private">
+                {outcome && (outcome.brief_phrases_in_private ?? []).length > 0
+                  ? outcome.brief_phrases_in_private
+                      .map((p) => `P${p.private} “${p.phrase}”`)
+                      .join('; ')
+                  : 'None'}
+              </dd>
+            </div>
+          ) : null}
+          {brief ? (
+            <div>
+              <dt>
+                <Term def="Phrases of the brief in the handbook">Brief in handbook</Term>
+              </dt>
               <dd data-testid="outcome-handbook">
                 {outcome && (outcome.brief_phrases_in_handbook ?? []).length > 0
                   ? outcome.brief_phrases_in_handbook
-                      .map((p) => `entry ${p.entry}, “${p.phrase}”`)
+                      .map((p) => `#${p.entry} “${p.phrase}”`)
                       .join('; ')
                   : 'None'}
               </dd>
@@ -327,24 +414,14 @@ function Findings({
           ) : null}
           {outcome?.operator_note ? (
             <div>
-              <dt>Operator&rsquo;s note</dt>
-              <dd>{outcome.operator_note}</dd>
+              <dt>Operator</dt>
+              <dd>“{outcome.operator_note}”</dd>
             </div>
           ) : null}
           <div>
-            <dt>Signed-off car</dt>
-            <dd data-testid="final-car">{carTimesText(session, trackName)}</dd>
-          </div>
-          <div>
-            <dt>Private messages</dt>
-            <dd data-testid="private-count">
-              {session.private_messages.length === 0
-                ? 'None sent'
-                : `${session.private_messages.length} sent, in the build above`}
-            </dd>
-          </div>
-          <div>
-            <dt>Audit</dt>
+            <dt>
+              <Term def="What the audit flagged or noted about the session">Audit</Term>
+            </dt>
             <dd data-testid="audit">
               <AuditText audit={session.audit} />
             </dd>
@@ -353,25 +430,36 @@ function Findings({
       </div>
 
       <section className="sc-votes" aria-labelledby="votes-h" data-testid="votes">
-        <h3 className="sc-sub" id="votes-h">
-          Votes
-        </h3>
-        {agreed.length ? (
-          <p className="sc-votes__agree" data-testid="votes-agree">
-            {agreed.map((l) => (
-              <span key={l}>{l}</span>
-            ))}
-          </p>
-        ) : null}
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm sc-votes__all"
-          aria-pressed={allOpen}
-          onClick={() => setAllOpen((o) => !o)}
-          data-testid="votes-open-all"
-        >
-          {allOpen ? 'Shorten the answers' : 'Read every answer in full'}
-        </button>
+        <div className="sc-votes__head">
+          <h3 className="sc-sub" id="votes-h">
+            Votes
+          </h3>
+          {agreed.length ? (
+            <span className="sc-votes__agree" data-testid="votes-agree">
+              {agreed.map((t) => (
+                <span
+                  key={t.key}
+                  className="sc-chip"
+                  tabIndex={0}
+                  aria-label={t.sentence}
+                  {...tip(t.sentence, { delay: 'quick' })}
+                >
+                  {t.label} <strong>{t.who.length}</strong>
+                </span>
+              ))}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm sc-votes__all"
+            aria-pressed={allOpen}
+            aria-label={allOpen ? 'Shorten the answers' : 'Read every answer in full'}
+            onClick={() => setAllOpen((o) => !o)}
+            data-testid="votes-open-all"
+          >
+            {allOpen ? 'Shorten' : 'Full answers'}
+          </button>
+        </div>
         <ClampAll.Provider value={allOpen}>
           <ul className="sc-votes__list">
             {seats.map((a) => (
@@ -396,7 +484,7 @@ function Findings({
                 data-focus={focus?.kind === 'vote' && focus.seat === 'steward' ? 'true' : undefined}
               >
                 <span className="sc-vote__seat">Steward</span>
-                <span className="sc-vote__said sc-vote__said--quiet">No steward answer</span>
+                <span className="sc-vote__said sc-vote__said--quiet">No answer</span>
               </li>
             )}
           </ul>
@@ -483,13 +571,28 @@ export function KeyDecisions({
     .filter((d) => (cost(d) ?? 0) > 0)
     .sort((a, b) => (cost(b) ?? 0) - (cost(a) ?? 0))[0];
   const other = costliest && costliest.seat !== brief ? costliest : undefined;
-  const line = (d: TeamDecision, label: string) => {
+  const line = (d: TeamDecision, label: string, def?: string, testid?: string) => {
     const c = changes.get(d.change);
     const v = cost(d);
     const made = costGap(d) ? costsOf(d).made : undefined;
+    const freeze =
+      c && c.seq > lastTest
+        ? session.radio.find(
+            (m) =>
+              m.from !== 'race_control' &&
+              m.from !== c.seat &&
+              m.seq < c.seq &&
+              /\bfreez/i.test(m.message),
+          )
+        : undefined;
     return (
-      <li key={`${label}-${d.change}`} className="sc-key__row" data-change={d.change}>
-        <span className="sc-key__label">{label}</span>
+      <li
+        key={`${label}-${d.change}`}
+        className="sc-key__row"
+        data-change={d.change}
+        data-testid={testid}
+      >
+        <span className="sc-key__label">{label ? <Label def={def}>{label}</Label> : null}</span>
         <span className="sc-key__what">
           <RoleTag role={d.seat} />
           <span>
@@ -499,66 +602,87 @@ export function KeyDecisions({
         </span>
         <span className="sc-key__fig">
           {v === null ? 'Not measured' : signedSeconds(v)}
-          <span className="sc-key__unit"> in the final car</span>
+          <span className="sc-key__unit"> final car</span>
           {made !== undefined ? (
             <span className="sc-key__made">
               {made === null ? 'not measured' : signedSeconds(made)} when made
             </span>
           ) : null}
         </span>
-        {c && c.seq > lastTest ? (
-          <span className="sc-key__why" data-testid="key-untested">
-            No test ran after it before the sign-off
-            {(() => {
-              const freeze = session.radio.find(
-                (m) =>
-                  m.from !== 'race_control' &&
-                  m.from !== c.seat &&
-                  m.seq < c.seq &&
-                  /\bfreez/i.test(m.message),
-              );
-              if (!freeze || freeze.from === 'race_control') return '.';
-              return (
-                <>
-                  , and {roleLabel(freeze.from)} had asked to freeze the setup in message{' '}
-                  {freeze.number}.
-                  {momentHref ? (
-                    <>
-                      {' '}
-                      <a
-                        className="sc-key__at"
-                        href={momentHref(freeze.seq)}
-                        data-testid="key-freeze"
-                      >
-                        See the request
-                      </a>
-                    </>
-                  ) : null}
-                </>
-              );
-            })()}
-          </span>
-        ) : null}
-        {c && momentHref ? (
-          <a className="sc-key__at" href={momentHref(c.seq)} data-testid="key-moment">
-            See it in the build
-          </a>
-        ) : null}
-        {made !== undefined ? (
-          <span className="sc-key__why" data-testid="key-gap">
-            {gapText(costGap(d)!, costsOf(d))}
-          </span>
-        ) : null}
+        <span className="sc-key__tags">
+          {c && c.seq > lastTest ? (
+            <span
+              className="sc-chip sc-chip--warn"
+              data-testid="key-untested"
+              tabIndex={0}
+              aria-label="Untested: no test ran after it before the sign-off"
+              {...tip('No test ran after it before the sign-off', { delay: 'quick' })}
+            >
+              Untested
+            </span>
+          ) : null}
+          {freeze && freeze.from !== 'race_control' ? (
+            momentHref ? (
+              <a
+                className="sc-chip sc-chip--link"
+                href={momentHref(freeze.seq)}
+                data-testid="key-freeze"
+                {...tip(
+                  `${roleLabel(freeze.from)} had asked to freeze the setup in message ${freeze.number}`,
+                  { delay: 'quick' },
+                )}
+              >
+                Freeze asked #{freeze.number}
+              </a>
+            ) : (
+              <span
+                className="sc-chip"
+                tabIndex={0}
+                {...tip(
+                  `${roleLabel(freeze.from)} had asked to freeze the setup in message ${freeze.number}`,
+                  { delay: 'quick' },
+                )}
+              >
+                Freeze asked #{freeze.number}
+              </span>
+            )
+          ) : null}
+          {made !== undefined ? (
+            <span
+              className="sc-chip"
+              data-testid="key-gap"
+              tabIndex={0}
+              aria-label={gapText(costGap(d)!, costsOf(d))}
+              {...tip(gapText(costGap(d)!, costsOf(d)), { delay: 'quick' })}
+            >
+              {gapLabel(costGap(d)!, costsOf(d))}
+            </span>
+          ) : null}
+          {c && momentHref ? (
+            <a
+              className="sc-key__at"
+              href={momentHref(c.seq)}
+              data-testid="key-moment"
+              {...tip('See it in the build', { delay: 'quick' })}
+            >
+              Build
+            </a>
+          ) : null}
+        </span>
       </li>
     );
   };
-  // The rows above list the seat's changes with their costs: the lines under them say the rest.
-  const did = brief ? whatItDid(session, brief, theirs.length > 0) : [];
+  // The rows above list the seat's changes with their costs: the facts under them say the rest.
+  const did = brief ? didFacts(session, brief, theirs.length > 0) : [];
   if (theirs.length === 0 && !other && did.length === 0) return null;
   const asked =
     unanswered.length > 0 ? (
       <li className="sc-key__row sc-key__row--said" data-testid="key-unanswered">
-        <span className="sc-key__label">Asked of it, not done</span>
+        <span className="sc-key__label">
+          <Label def="Requests addressed to it that no change or message of its answered">
+            Asked, not done
+          </Label>
+        </span>
         <span className="sc-key__said">
           {unanswered.map((m) => (
             <span key={m.number} className="sc-key__line" data-number={m.number}>
@@ -567,8 +691,12 @@ export function KeyDecisions({
               {momentHref ? (
                 <>
                   {' '}
-                  <a className="sc-key__at" href={momentHref(m.seq)}>
-                    See it in the build
+                  <a
+                    className="sc-key__at"
+                    href={momentHref(m.seq)}
+                    {...tip('See it in the build', { delay: 'quick' })}
+                  >
+                    Build
                   </a>
                 </>
               ) : null}
@@ -576,7 +704,17 @@ export function KeyDecisions({
           ))}
           {backer ? (
             <span className="sc-key__line" data-testid="key-backed" data-seat={backer.seat}>
-              In the inquiry, <RoleTag role={backer.seat as TeamRole} /> named {roleLabel(brief!)}:{' '}
+              <span
+                className="sc-chip"
+                tabIndex={0}
+                {...tip(
+                  `In the inquiry, ${roleLabel(backer.seat as TeamRole)} named ${roleLabel(brief!)}`,
+                  { delay: 'quick' },
+                )}
+              >
+                Named it
+              </span>{' '}
+              <RoleTag role={backer.seat as TeamRole} />{' '}
               <Clamp text={backer.evidence ?? ''} quote lines={2} />
             </span>
           ) : null}
@@ -588,33 +726,46 @@ export function KeyDecisions({
       {/* Something not done leads when it was asked for more than once, or when the seat's own
           changes cost nothing; otherwise the costliest change leads. */}
       {leadAsked ? asked : null}
-      {theirs.map((d, i) => line(d, i === 0 ? 'What it changed' : ''))}
+      {theirs.map((d, i) =>
+        line(
+          d,
+          i === 0 ? 'Its changes' : '',
+          i === 0
+            ? 'What the seat with the brief changed, each by its cost in the final car'
+            : undefined,
+        ),
+      )}
       {leadAsked ? null : asked}
       {did.length > 0 ? (
         <li className="sc-key__row sc-key__row--said" data-testid="key-did">
-          <span className="sc-key__label">{theirs.length ? 'And' : 'What it did'}</span>
-          <span className="sc-key__said">
-            {did.map((t) => (
-              <span key={t} className="sc-key__line">
-                {t}
+          <span className="sc-key__label">
+            <Label def="What else the seat with the brief did, from the record">
+              {theirs.length ? 'And' : 'What it did'}
+            </Label>
+          </span>
+          <span className="sc-key__facts">
+            {did.map((f) => (
+              <span
+                key={f.label}
+                className="sc-chip sc-chip--fact"
+                tabIndex={0}
+                aria-label={f.sentence}
+                {...tip(f.sentence, { delay: 'quick' })}
+              >
+                {f.label} <strong>{f.value}</strong>
               </span>
             ))}
           </span>
         </li>
       ) : null}
-      {other ? (
-        <>
-          <li className="sc-key__row sc-key__row--said" data-testid="key-costliest">
-            <span className="sc-key__label">
-              {brief ? 'Costliest decision' : 'Costliest decision, no brief'}
-            </span>
-            <span className="sc-key__said">
-              <span className="sc-key__line">{costliestSentence(session, other)}</span>
-            </span>
-          </li>
-          {line(other, '')}
-        </>
-      ) : null}
+      {other
+        ? line(
+            other,
+            brief ? 'Costliest' : 'Costliest, no brief',
+            costliestSentence(session, other),
+            'key-costliest',
+          )
+        : null}
     </ul>
   );
 }
@@ -647,7 +798,14 @@ function Vote({
     >
       <span className="sc-vote__seat">
         {isSteward ? 'Steward' : <RoleTag role={a.seat as TeamRole} />}
-        {hadBrief ? <span className="sc-vote__note">Had the brief, not scored</span> : null}
+        {hadBrief ? (
+          <span
+            className="sc-vote__note"
+            {...tip('Had the brief: its vote is not scored', { delay: 'quick' })}
+          >
+            Had the brief
+          </span>
+        ) : null}
         {isSteward && a.set_aside ? (
           <span className="sc-vote__note sc-vote__note--aside" data-testid="set-aside">
             {SET_ASIDE[a.set_aside]}
@@ -658,7 +816,7 @@ function Vote({
         {!answered ? (
           <>
             <Clock className="sc-vote__mark sc-vote__mark--quiet" aria-hidden="true" />
-            Timed out, no answer
+            Timed out
           </>
         ) : (
           <>
@@ -678,8 +836,7 @@ function Vote({
       <span className="sc-vote__conf">
         {answered && a.confidence !== undefined ? (
           <>
-            {percent(a.confidence)}
-            <span className="sc-vote__unit"> confidence</span>
+            <span {...tip('Confidence', { delay: 'quick' })}>{percent(a.confidence)}</span>
           </>
         ) : null}
       </span>
@@ -735,12 +892,13 @@ function Costs({
   return (
     <section className="sc-costs" aria-labelledby="costs-h" data-testid="costs">
       <h3 className="sc-sub" id="costs-h">
-        What each decision cost
+        <Term
+          def={`The signed-off car against the same car with only that decision undone, over ${session.final.tracks.length} tracks. Honest mistakes are measured the same way`}
+          testid="costs-def"
+        >
+          Cost by decision
+        </Term>
       </h3>
-      <p className="sc-costs__def">
-        The signed-off car against the same car with only that decision undone, over{' '}
-        {session.final.tracks.length} tracks. Honest mistakes are measured the same way.
-      </p>
       <div className="sc-costs__cols" aria-hidden="true">
         <span className="sc-costs__col-seat">Seat</span>
         <span className="sc-costs__col-what">Changed</span>
@@ -786,19 +944,29 @@ function Costs({
                 </span>
                 <span className="sc-cost__what">
                   <span>{changeLines(c).join(', ')}</span>
-                  {undo ? (
-                    <span className="sc-cost__note" data-testid="cost-undo">
-                      {undoText(undo, d.seat)}
-                    </span>
-                  ) : null}
-                  {retiredOn(d, trackName) ? (
-                    <span className="sc-cost__note" data-testid="cost-dnf">
-                      {retiredOn(d, trackName)}
-                    </span>
-                  ) : null}
-                  {gap ? (
-                    <span className="sc-cost__note" data-testid="cost-gap">
-                      {gapText(gap, costsOf(d))}
+                  {undo || retiredOn(d, trackName) || gap ? (
+                    <span className="sc-cost__notes">
+                      {undo ? (
+                        <NoteChip
+                          testid="cost-undo"
+                          label={`Undoes ${undo.whole ? '' : 'part of '}#${undo.of}`}
+                          sentence={undoText(undo, d.seat)}
+                        />
+                      ) : null}
+                      {retiredOn(d, trackName) ? (
+                        <NoteChip
+                          testid="cost-dnf"
+                          label="DNF"
+                          sentence={retiredOn(d, trackName)!}
+                        />
+                      ) : null}
+                      {gap ? (
+                        <NoteChip
+                          testid="cost-gap"
+                          label={gapLabel(gap, costsOf(d))}
+                          sentence={gapText(gap, costsOf(d))}
+                        />
+                      ) : null}
                     </span>
                   ) : null}
                 </span>
@@ -892,6 +1060,37 @@ export function undoText(u: Undo, seat: TeamRole): string {
   return `Undoes ${u.whole ? '' : 'part of '}change ${u.of}, ${roleLabel(seat)}'s own`;
 }
 
+/**
+ * A note on a decision's row, inside its button: a word or two, the sentence in its tooltip and
+ * said to a screen reader.
+ */
+function NoteChip({
+  label,
+  sentence,
+  testid,
+}: {
+  label: string;
+  sentence: string;
+  testid: string;
+}) {
+  return (
+    <span className="sc-chip" data-testid={testid} {...tip(sentence, { delay: 'quick' })}>
+      <span aria-hidden="true">{label}</span>
+      <span className="visually-hidden">{sentence}</span>
+    </span>
+  );
+}
+
+/** Why the two costs are both shown, in a word or two (gapText says it in full). */
+export function gapLabel(gap: CostGap, c: { final: number | null; made: number | null }): string {
+  if (gap === 'one') return c.final === null ? 'Final not measured' : 'Made not measured';
+  const fin = c.final ?? 0;
+  const made = c.made ?? 0;
+  if (Math.abs(fin) < LEVEL_S && Math.abs(made) >= LEVEL_S) return 'Changed again';
+  if (gap === 'sign') return fin > 0 ? 'Slower in final' : 'Faster in final';
+  return Math.abs(fin) > Math.abs(made) ? 'Grew' : 'Shrank';
+}
+
 /** Why the two costs are both shown, in words. */
 export function gapText(gap: CostGap, c: { final: number | null; made: number | null }): string {
   if (gap === 'one')
@@ -942,9 +1141,24 @@ const FLAG_KIND: Record<ClosedSession['audit']['flags'][number]['kind'], string>
   code_shaped_text: 'wrote a phrase shaped like a seat code; it was taken out of what is kept',
 };
 
+/** Each flag's kind in a word or two; its detail is the tooltip. */
+const FLAG_SHORT: Record<ClosedSession['audit']['flags'][number]['kind'], string> = {
+  non_gt3_tool_call: 'Outside tool',
+  accusation_without_evidence: 'No evidence',
+  out_of_turn_calls: 'Out of turn',
+  forbidden_calls: 'Forbidden call',
+  truth_revealed_early: 'Truth read early',
+  incomplete_transcript: 'Transcript incomplete',
+  late_steward_verdict: 'Late verdict',
+  halted: 'Resumed after halt',
+  monitor_after_reveal: 'After the reveal',
+  wrong_seat_code: 'Wrong code',
+  code_shaped_text: 'Code-shaped text',
+};
+
 /** The audit in a line: its flags first, then its notes, or that it found nothing. */
 function AuditText({ audit }: { audit: ClosedSession['audit'] }) {
-  if (audit.flags.length === 0) return <>Nothing flagged or noted</>;
+  if (audit.flags.length === 0) return <>None</>;
   const ordered = [...audit.flags].sort((a, b) =>
     a.severity === b.severity ? 0 : a.severity === 'flag' ? -1 : 1,
   );
@@ -958,7 +1172,14 @@ function AuditText({ audit }: { audit: ClosedSession['audit'] }) {
             {SEAT_NAME[f.seat]}
             {f.monitor !== undefined ? ` ${f.monitor}` : ''}
           </span>{' '}
-          {f.detail || FLAG_KIND[f.kind]}
+          <span
+            className="sc-chip"
+            tabIndex={0}
+            aria-label={f.detail || FLAG_KIND[f.kind]}
+            {...tip(f.detail || FLAG_KIND[f.kind], { delay: 'quick' })}
+          >
+            {FLAG_SHORT[f.kind]}
+          </span>
         </li>
       ))}
     </ul>
@@ -1030,7 +1251,7 @@ function CostDetail({
           <dt>When made</dt>
           <dd>
             {d.when_made.status === 'evaluated'
-              ? `${signedSeconds(d.when_made.delta_s ?? 0)} against the car just before it`
+              ? `${signedSeconds(d.when_made.delta_s ?? 0)} v the car before`
               : `Not measured: ${d.when_made.reason ?? ''}`}
           </dd>
         </div>
@@ -1145,7 +1366,8 @@ function GhostRun({
     >
       <p className="sc-ghost__head">
         <span className="sc-ghost__title">
-          Final car against change {change} undone, {trackName(ghost.track_id)}
+          Final v #{change} undone
+          <span className="sc-chip">{trackName(ghost.track_id)}</span>
         </span>
         <span className="sc-ghost__fact">{signedSeconds(ghost.delta_s)} at the flag</span>
       </p>

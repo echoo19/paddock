@@ -2818,3 +2818,148 @@
 .sc-start__more[aria-expanded='true'] .sc-board__fold-caret {
   transform: rotate(180deg);
 }
+
+/*
+ * The inquiry's answer as labelled figures (DESIGN.md section 19): the brief, the guess, the
+ * condition, the signed-off car; labels in the grey, figures in ink, no sentence. The hairline
+ * tags carry a word or two, the sentence in their tooltip.
+ */
+.sc-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
+  gap: var(--sp-3);
+  max-width: 960px;
+}
+
+.sc-tile {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+}
+
+.sc-tile__label {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+}
+
+.sc-tile__value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-tight);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.sc-tile__value .sc-tag--big {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+}
+
+.sc-tile__sub {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-inquiry[data-arrive='true'] .sc-tiles {
+  animation: sc-arrive var(--dur-2) var(--ease) backwards;
+}
+
+.sc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-1);
+  font-size: var(--fs-micro);
+  line-height: 20px;
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.sc-chip strong {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-chip--warn {
+  color: var(--caution);
+}
+
+.sc-chip--link {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.sc-chip--link:hover {
+  border-color: var(--edge);
+}
+
+.sc-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sc-key__tags,
+.sc-key__facts,
+.sc-cost__notes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.sc-key__tags {
+  grid-column: 2 / -1;
+}
+
+.sc-key__tags:empty {
+  display: none;
+}
+
+.sc-key__tags .sc-key__at {
+  grid-column: auto;
+}
+
+.sc-votes__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  margin-bottom: var(--sp-2);
+}
+
+.sc-votes__head .sc-sub {
+  margin: 0;
+}
+
+.sc-votes__head .sc-votes__agree {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0;
+}
+
+.sc-votes__head .sc-votes__all {
+  margin: 0 0 0 auto;
+}
+
+@media (max-width: 759px) {
+  .sc-key__tags {
+    grid-column: 1 / -1;
+  }
+}

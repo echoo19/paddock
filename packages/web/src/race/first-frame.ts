@@ -13,7 +13,7 @@
  */
 import { cameraAt, type CameraMode, type Rect, type Viewport } from './camera';
 import type { ReplayIndex } from './replay-index';
-import { devicePerArt, heldCar, modePpm, placeView } from '../pixel/pixel-camera';
+import { devicePerArt, heldCar, modePpm, placeView, stageDpr } from '../pixel/pixel-camera';
 import { PixelScene } from '../pixel/scene';
 
 /*
@@ -57,7 +57,7 @@ export function sceneKept(index: ReplayIndex): boolean {
 }
 
 function viewportOf(width: number, height: number, panels: Rect[]): Viewport {
-  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  const dpr = stageDpr();
   const P = devicePerArt(dpr);
   return {
     width: Math.max(1, Math.round(width)),
@@ -72,7 +72,7 @@ function viewportOf(width: number, height: number, panels: Rect[]): Viewport {
 
 /** One frame of the scene at time t, as the renderer would place it. */
 function frameAt(index: ReplayIndex, mode: CameraMode, t: number, vp: Viewport) {
-  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  const dpr = stageDpr();
   const P = devicePerArt(dpr);
   const artPx = P / dpr;
   const scene = sceneFor(index, null, null);

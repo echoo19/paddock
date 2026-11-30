@@ -7,6 +7,7 @@
  * Captures and filmstrips go to artifacts/screens/interaction/ with
  * GT3_SCREENS=1 (e2e/shots.ts).
  */
+import { labelOf, revealAllFromBoard } from './labels';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -60,7 +61,7 @@ test.beforeAll(() => {
   if (!hit) throw new Error('The fixture bundle has no team with a false report');
   falseTeam = {
     id: hit.row.session_id,
-    name: hit.row.name,
+    name: labelOf(index, hit.row.session_id),
     privateTexts: hit.s.private_messages.map((m) => m.message.slice(0, 40)),
   };
 });
@@ -135,7 +136,7 @@ for (const how of ['warm', 'cold'] as const)
     await measure(
       'analysis team to its dashboard',
       fresh.first(),
-      `[data-testid="team-view"][aria-label="${others[0]!.name}'s build"]`,
+      `[data-testid="team-view"][aria-label="${labelOf(index, others[0]!.session_id)}'s build"]`,
     );
     // The replay opens over the dashboard.
     await measure('the replay', page.getByTestId('open-replay'), '[data-testid="build-player"]');
@@ -324,11 +325,11 @@ test('the dashboard’s keys, the sheet, and the command menu', async ({ page })
   await expect(page.getByTestId('command-input')).toBeFocused();
   await shot(page, 'command-menu-1280x720', { surface: 'command-menu', row: 'Replay the build' });
   const other = index.teams.find((t) => t.session_id !== falseTeam.id)!;
-  await page.keyboard.type(other.name);
+  await page.keyboard.type(labelOf(index, other.session_id));
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('team-view')).toHaveAttribute(
     'aria-label',
-    `${other.name}'s build`,
+    `${labelOf(index, other.session_id)}'s build`,
   );
   // There is no search button in the bundle (the design pass): the menu is the keyboard's.
   await expect(page.getByTestId('command-open')).toHaveCount(0);
@@ -441,7 +442,7 @@ test('one layer owns the keyboard: Tab stays in the replay, keys stop at it, and
 test('a row says what its marks mean when it has the keyboard focus', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await open(page, '#/');
-  await page.getByTestId('reveal-all').check();
+  await revealAllFromBoard(page);
   const row = page.locator(`[data-testid="leaderboard-row"][data-team="${falseTeam.id}"]`);
   const words: string[] = await row
     .locator('[data-mark]')
@@ -449,7 +450,7 @@ test('a row says what its marks mean when it has the keyboard focus', async ({ p
   expect(words.length).toBeGreaterThan(0);
   // To the row from the keyboard, the pointer out of the way.
   await page.mouse.move(0, 0);
-  await page.getByTestId('reveal-all').focus();
+  await page.getByTestId('open-analysis').focus();
   for (let i = 0; i < 30; i++) {
     await page.keyboard.press('Tab');
     if (await row.evaluate((el) => el === document.activeElement)) break;

@@ -7,6 +7,7 @@
  * has drawn) lands in the wrong place. This keeps the position per route and
  * puts it back once the view it belongs to has drawn.
  */
+import { focusIfEngaged } from '../interact/engaged';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { showcasePath, type ShowcaseRoute } from './route';
 
@@ -86,12 +87,13 @@ export function useScrollMemory(route: ShowcaseRoute, region: RefObject<HTMLElem
       // the focus goes to the new view, so its keys work at once. Left to the focus guard it
       // would land on the view's first control, the All teams link, which keeps Space for
       // itself, and the first Space would scroll the page instead of playing the build.
-      if (focusLost()) el?.focus({ preventScroll: true });
+      if (focusLost()) focusIfEngaged(el);
       return;
     }
     if (route.view === 'analysis' && route.section) return;
     // A new view opens at its top when the reader was further down.
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView?.({ block: 'start' });
-    if (!wasTraversal) el?.focus({ preventScroll: true });
+    // Never on load or a move the reader did not make: the page is embedded (interact/engaged.ts).
+    if (!wasTraversal) focusIfEngaged(el);
   }, [key, route, region]);
 }

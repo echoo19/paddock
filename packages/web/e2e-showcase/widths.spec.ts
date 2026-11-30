@@ -207,3 +207,47 @@ for (const [mode, classic] of [
           expect(await sweep(page, order(SHOWCASE), ['.db-scroll', '.db-row'])).toEqual([]);
         }));
   });
+
+/**
+ * The post's embed sizes and the screens a reader opens the bundles on (2026-11-30): each first
+ * screen laid out at the real viewport, with nothing past its box either way on a landscape stage
+ * (the board scrolls inside itself), and nothing past it sideways on a portrait page. The
+ * showcase's iframe is 990x618 at most and 16:10 at the column's width below that; the lab's
+ * 734x458; full screen and a phone's own page as they come.
+ */
+const FULL: [number, number][] = [
+  [1920, 1080],
+  [390, 660],
+  [844, 340],
+];
+const SIZES: [string, string, string, [number, number][]][] = [
+  [
+    'the showcase',
+    SHOWCASE,
+    'showcase',
+    [[990, 618], [911, 569], [674, 421], [380, 237], [340, 212], [270, 169], ...FULL],
+  ],
+  ['the lab page', LAB, 'lab-page', [[734, 458], [380, 237], [340, 212], ...FULL]],
+];
+for (const [name, root, ready, sizes] of SIZES)
+  test(`${name}'s first screen fits each embed size`, async ({ page }) => {
+    const over: string[] = [];
+    for (const [w, h] of sizes) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.context().setOffline(true);
+      await page.goto(pathToFileURL(join(root, 'index.html')).href);
+      await expect(page.getByTestId(ready)).toHaveAttribute('data-state', 'ready');
+      await expect(
+        page.getByTestId('leaderboard').or(page.getByTestId('lab-leaderboard')),
+      ).toBeVisible();
+      const m = await measure(page, ['.db-scroll', '.db-row']);
+      for (const [what, by] of m) if (by > 0) over.push(`${w}x${h}: ${what} by ${by}px`);
+      if (w > h) {
+        const down = await page.evaluate(
+          () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+        );
+        if (down > 0) over.push(`${w}x${h}: the page scrolls down by ${down}px`);
+      }
+    }
+    expect(over).toEqual([]);
+  });

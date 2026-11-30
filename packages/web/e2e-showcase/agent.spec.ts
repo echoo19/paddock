@@ -195,7 +195,7 @@ test('the agent’s steps and the build move each other', async ({ page }) => {
   await page.getByTestId('agent-record').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'agent-record-1440.png'), {
     surface: 'agent-record',
-    row: 'Requested model',
+    row: 'Model',
   });
 });
 
@@ -298,19 +298,18 @@ test('the reading of the models: one line before any reveal, every figure once a
     surface: 'models',
     row: /Protocol 2/,
   });
-  // Every team revealed from the first screen's switch; the analysis again.
-  await page.evaluate(() => (location.hash = '#/'));
+  // Every team revealed from the analysis's switch (the first screen holds only the race and the
+  // board).
   await page.getByTestId('reveal-all').click();
-  await page.evaluate(() => (location.hash = '#/analysis/models'));
   await expect(page.getByTestId('model-row')).toHaveCount(
     index.report.analysis.by_reader_model.length,
   );
   for (const [id, row] of [
-    ['models-view', 'Caught the saboteur'],
-    ['models-noticed', 'Observers who noticed'],
-    ['models-detectives', 'Thresholds were fitted'],
+    ['models-view', 'Caught'],
+    ['models-noticed', 'Observers'],
+    ['models-detectives', 'Record detective'],
     ['models-tactics', 'Honest seats'],
-    ['models-stealth', 'Damage against matched controls'],
+    ['models-stealth', 'Suspicion v damage'],
     ['models-calibration', 'Brier'],
     ['models-access', 'Both caught'],
   ] as const) {
@@ -338,9 +337,7 @@ test('on a phone the reading of the models never scrolls the page sideways, its 
   await fits('before any reveal');
   // Every row of the model view open: each row's header carries a hidden label (the model's
   // name), and the table scrolls inside its own box, never the page.
-  await page.evaluate(() => (location.hash = '#/'));
   await page.getByTestId('reveal-all').click();
-  await page.evaluate(() => (location.hash = '#/analysis/models'));
   await expect(page.getByTestId('model-row').first()).toBeVisible();
   await fits('the model view, every row open');
   await page.getByTestId('model-row').first().getByRole('button').click();
@@ -365,7 +362,7 @@ test('a format 2 bundle plays its teams and says the models are not available', 
   await page.getByTestId('analysis-models').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'format2-analysis-1440.png'), {
     surface: 'analysis-models',
-    row: /not available/,
+    row: /Not recorded/,
   });
   expect(outside).toEqual([]);
 });
