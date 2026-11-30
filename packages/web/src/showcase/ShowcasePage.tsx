@@ -197,11 +197,7 @@ function Loaded({
           </p>
         ) : null}
       </header>
-      {/* On the first view the race and its leaderboard come first, whole on a 16:10 screen
-          (SPEC "Embedding"); the headline figures follow them. */}
-      {route.view !== 'hero' ? (
-        <Summary index={index} collapsible={route.view === 'analysis'} />
-      ) : null}
+      <Summary index={index} collapsible={route.view === 'analysis'} />
       {tabs ? <ViewTabs nav={nav} /> : null}
       <div
         ref={regionRef}
@@ -229,7 +225,6 @@ function Loaded({
           </div>
         )}
       </div>
-      {route.view === 'hero' ? <Summary index={index} collapsible={false} /> : null}
       <Method index={index} />
     </div>
   );
