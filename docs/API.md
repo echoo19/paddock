@@ -462,7 +462,7 @@ Every tool but `join_lab` is refused before the join, and every tool once the la
 | `data/replay-<run id>.js` | `replay/<run id>` | `Replay`: the network's race (with its `instinct` trace), and the standard driver's race of the same field and seed, whose car is drawn as the ghost |
 | `data/track-<track id>.js` | `track/<track id>` | `TrackGeometry` |
 
-Size: a row keeps its races of the first scoring design (`score-01`) on the three scoring tracks, with the standard driver's race of each as the ghost, shared by every row; the other nine designs, the solo runs and the public tracks are figures only.
+Size: a five-lap race of four cars with the instinct trace is about 1.5 MB of replay JSON, so a bundle keeps only each row's race of the first scoring design (`score-01`) on as many scoring tracks as fit 13 MiB of replays (at least one), with the standard driver's race of each as the ghost, shared by every row; every other race, the solo runs and the public tracks are figures only. Four entries and the reference row keep one track: 6 replays, 9.6 MB in all on the WASM simulator (measured by `packages/server/test/lab-wasm.test.ts`, which writes `.tmp/lab-bundle-size.json`); two entries keep two.
 
 ## Showcase bundle
 

@@ -143,7 +143,8 @@ describe('the lab bundle', () => {
     expect(steps.some((s) => s.kind === 'reasoning' && /join_lab/.test(s.text ?? ''))).toBe(true);
     expect(JSON.stringify(doc)).not.toContain(A.code);
     // Its races: the network with its trace, the standard driver as the ghost.
-    expect(doc.replays.length).toBe(scoringSet(p).tracks.length);
+    expect(doc.replays.length).toBeGreaterThanOrEqual(1);
+    expect(doc.replays.length).toBeLessThanOrEqual(scoringSet(p).tracks.length);
     for (const r of doc.replays) {
       const net = file(r.file)?.value as Replay;
       const ghost = file(r.ghost_file)?.value as Replay;

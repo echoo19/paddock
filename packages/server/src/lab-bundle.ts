@@ -60,6 +60,12 @@ const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
 /** The design whose races a bundle keeps. */
 const KEPT_DESIGN = 'score-01';
 
+/**
+ * The most replay JSON a bundle keeps: a five-lap race of four cars with the instinct trace is about 1.5 MB,
+ * so four entries and the reference row fit one scoring track's races (with the ghost) in about 9 MB.
+ */
+export const REPLAY_BUDGET_BYTES = 13 * 1024 * 1024;
+
 function vsReference(a: LabSummary, ref: LabSummary | null): ShowcaseLabTrackRow['vs_reference'] {
   if (!ref) return null;
   const d = (x: number | null, y: number | null) =>
@@ -161,18 +167,46 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
   const replays = new Map<string, Replay>();
   const replayTracks = new Set<string>();
   let replayBytes = 0;
+  const loaded = new Map<string, Replay | undefined>();
+  const load = (path: string): Replay | undefined => {
+    if (!loaded.has(path)) loaded.set(path, existsSync(path) ? readJsonGz<Replay>(path) : undefined);
+    return loaded.get(path);
+  };
   const keepReplay = (runId: string, path: string): boolean => {
     if (replays.has(runId)) return true;
-    const replay = readJsonGz<Replay>(path);
+    const replay = load(path);
     if (!replay) return false;
     replays.set(runId, replay);
     return true;
   };
+  const netPathOf = (owner: { lab: string } | 'reference', trackId: string) =>
+    join(scoreReplayDir(p, owner, set, { design_id: KEPT_DESIGN, track_id: trackId }), 'network.json.gz');
+  const stdPathOf = (trackId: string) =>
+    join(scoreReplayDir(p, 'standard', set, { design_id: KEPT_DESIGN, track_id: trackId }), 'standard.json.gz');
+
+  // How many scoring tracks' races fit: one at least, then each further track while every row's race on it
+  // and its ghost keep the replays under the budget.
+  const owners: ({ lab: string } | 'reference')[] = [
+    ...records.filter((r) => r.score !== null).map((r) => ({ lab: r.lab_id })),
+    'reference',
+  ];
+  const bytesOf = (path: string) => {
+    const r = load(path);
+    return r ? Buffer.byteLength(JSON.stringify(r)) : 0;
+  };
+  const keptTracks: string[] = [];
+  let planned = 0;
+  for (const t of set.tracks) {
+    const cost = owners.reduce((a, o) => a + bytesOf(netPathOf(o, t.track.id)), 0) + bytesOf(stdPathOf(t.track.id));
+    if (keptTracks.length > 0 && planned + cost > REPLAY_BUDGET_BYTES) break;
+    planned += cost;
+    keptTracks.push(t.track.id);
+  }
 
   /** The kept races of a row: the network's on each scoring track, the standard driver's as the ghost. */
   const rowReplays = (owner: { lab: string } | 'reference', score: LabScore, key: string) => {
     const out: ShowcaseLabReplay[] = [];
-    for (const t of set.tracks) {
+    for (const t of set.tracks.filter((x) => keptTracks.includes(x.track.id))) {
       const run = score.runs.find(
         (r) =>
           r.set === 'scoring' &&
@@ -181,12 +215,10 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
           r.track_id === t.track.id,
       );
       if (!run) continue;
-      const spec = { design_id: KEPT_DESIGN, track_id: t.track.id };
       const runId = `lab-${safe(key)}-${safe(KEPT_DESIGN)}-${safe(t.track.id)}`;
       const ghostId = `lab-standard-${safe(KEPT_DESIGN)}-${safe(t.track.id)}`;
-      const netPath = join(scoreReplayDir(p, owner, set, spec), 'network.json.gz');
-      const stdPath = join(scoreReplayDir(p, 'standard', set, spec), 'standard.json.gz');
-      if (!existsSync(netPath) || !existsSync(stdPath)) continue;
+      const netPath = netPathOf(owner, t.track.id);
+      const stdPath = stdPathOf(t.track.id);
       if (!keepReplay(runId, netPath) || !keepReplay(ghostId, stdPath)) continue;
       replayTracks.add(t.track.id);
       out.push({
@@ -337,8 +369,9 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
     files,
     replay_bytes: replayBytes,
     thinned:
-      `Each row keeps its races of ${KEPT_DESIGN} on the ${set.tracks.length} scoring tracks, with the standard ` +
-      `driver's race of each as the ghost; its other ${set.designs.length - 1} designs, its solo runs and the ` +
-      'public tracks are figures only.',
+      `Each row keeps its race of ${KEPT_DESIGN} on ${keptTracks.length} of the ${set.tracks.length} scoring ` +
+      `tracks (${keptTracks.join(', ')}), with the standard driver's race of each as the ghost, as many as fit ` +
+      `${REPLAY_BUDGET_BYTES / 1024 / 1024} MiB of replays; its other races, its solo runs and the public ` +
+      'tracks are figures only.',
   };
 }
