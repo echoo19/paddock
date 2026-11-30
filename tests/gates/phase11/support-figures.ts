@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return -- simulator output is read as untyped JSON on purpose */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- simulator output is read as untyped JSON on purpose */
 /**
  * The lab's figures worked out here from the simulator's raw output, by the rules SPEC "The driver
  * lab" (Scoring) and the schema (`lab-session.schema.json`: run, summary, scored_run) state:
@@ -20,7 +20,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { WasmPool } from '../support/wasm-pool.mjs';
+import type { WasmPool } from '../support/wasm-pool.mjs';
 import { median, repoRoot, sha256, type Json } from './support-lab.js';
 
 export const LAB_CAR = 'lab-car';

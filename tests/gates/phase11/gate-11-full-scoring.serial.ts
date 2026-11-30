@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call -- records are read as untyped JSON on purpose */
 /**
  * SPEC "The driver lab", Scoring, at its full size: "ten legal designs and three generated tracks ...
  * plus the public tracks, reported apart. For each design and track, with `balanced` held: a solo run

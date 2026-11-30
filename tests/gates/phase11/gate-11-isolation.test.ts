@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose */
 /**
  * BUILD "Phase 11", item 3: "No tool, prompt, error, progress report, practice or live event gives a
  * lab's agent any design or track of the scoring set, its seed, any other lab, or a score before its
@@ -28,7 +28,6 @@ import {
   agentFor,
   createLab,
   readLabBundle,
-  record,
   smallConfig,
   startLabServer,
   strings,

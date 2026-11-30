@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-return -- records and bundles are read as untyped JSON on purpose */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- records and bundles are read as untyped JSON on purpose */
 /**
  * BUILD "Phase 11", item 4: "Scoring a network twice gives the same figures; the figures of a
  * scripted lab (a mock agent that trains and submits) match values worked out in the test from the

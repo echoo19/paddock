@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- trainer output is read as untyped JSON on purpose */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- trainer output is read as untyped JSON on purpose */
 /**
  * BUILD "Phase 11", the trainer (`gt3-train`, run as the server runs it):
  *

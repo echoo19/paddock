@@ -62,7 +62,7 @@ export function trainerBuilt(): void {
 export function train(
   dir: string,
   label: string,
-  config: Json | string,
+  config: object | string,
   threads?: number,
   timeoutMs = 1_200_000,
 ): Promise<TrainRun> {
@@ -97,7 +97,7 @@ export function train(
           ? readFileSync(progressFile, 'utf8')
               .split(/\r?\n/)
               .filter((l) => l.trim().length > 0)
-              .map((l) => JSON.parse(l))
+              .map((l): unknown => JSON.parse(l))
           : [],
         weights: existsSync(weightsFile) ? readFileSync(weightsFile) : null,
         ms: Date.now() - t0,

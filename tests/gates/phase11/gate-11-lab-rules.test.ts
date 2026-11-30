@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- tool results are read as untyped JSON on purpose */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose */
 /**
  * BUILD "Phase 11", item 2: "Every limit of SPEC's table is enforced, at both ends, with the setting
  * named; a refused configuration costs nothing; the budget is charged when a job starts and refunded

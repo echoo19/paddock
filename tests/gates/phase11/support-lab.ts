@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment -- the product is driven as untyped JSON on purpose: the tests share no types with it */
+/* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- the product is driven as untyped JSON on purpose: the tests share no types with it */
 /**
  * Helpers for the Phase 11 gate (SPEC "The driver lab", BUILD "Phase 11").
  *
