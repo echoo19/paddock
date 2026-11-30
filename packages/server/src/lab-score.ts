@@ -19,15 +19,14 @@ import { join } from 'node:path';
 import { randomDesigns } from '@gt3/baselines';
 import {
   LAB_INPUT_GROUPS,
-  labGapPct,
+  labFiguresCurrent,
   labParameters,
-  labSummary,
+  labScoredFigures,
   type Design,
   type LabNetwork,
   type LabRun,
   type LabScore,
   type LabScoredRun,
-  type LabTrackFigures,
   type LabTrainConfig,
   type Track,
   type TrackGeometry,
@@ -268,32 +267,25 @@ export function committedConfig(): LabTrainConfig | null {
   return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as LabTrainConfig) : null;
 }
 
-/** The figures over scored runs: the two sets, and each track of each. */
+/** The figures over scored runs: each pair's, the two sets', and each track's of each. */
 export function scoreOf(
   set: ScoringSet,
   network: LabNetwork,
-  runs: LabScoredRun[],
+  runs: Omit<LabScoredRun, 'gap_pct' | 'lap_deficit'>[],
   at: string,
 ): LabScore {
-  const tracks: LabTrackFigures[] = [];
-  for (const which of ['scoring', 'public'] as const) {
-    const ids = (which === 'scoring' ? set.tracks : set.public).map((t) => t.track.id);
-    for (const tid of ids)
-      tracks.push({
-        set: which,
-        track_id: tid,
-        summary: labSummary(runs.filter((r) => r.set === which && r.track_id === tid)),
-      });
-  }
-  return {
-    scored_at: at,
-    set: setRecord(set),
-    network,
-    scoring: labSummary(runs.filter((r) => r.set === 'scoring')),
-    public: labSummary(runs.filter((r) => r.set === 'public')),
-    tracks,
-    runs,
-  };
+  return labScoredFigures({ scored_at: at, set: setRecord(set), network, runs });
+}
+
+/**
+ * Whether a stored score's runs are every run of this scoring set, so that its figures can be worked out
+ * again from them with no simulation.
+ */
+function runsComplete(set: ScoringSet, score: LabScore): boolean {
+  if (score.set.id !== set.id) return false;
+  const have = new Set(score.runs.map((r) => `${r.set}/${runKey(r)}`));
+  const specs = runSpecs(set);
+  return have.size === specs.length && specs.every((s) => have.has(`${s.set}/${runKey(s)}`));
 }
 
 /**
@@ -311,7 +303,7 @@ export async function scoreNetwork(
   const field = fieldOf(p);
   const specs = runSpecs(set);
   const runs = await Promise.all(
-    specs.map(async (s): Promise<LabScoredRun> => {
+    specs.map(async (s): Promise<Omit<LabScoredRun, 'gap_pct' | 'lap_deficit'>> => {
       const std = standard.get(runKey(s));
       if (!std)
         throw new ToolFailure('internal', 'A standard driver run of the scoring is missing.');
@@ -338,27 +330,34 @@ export async function scoreNetwork(
         seed: s.seed,
         network: net,
         standard: std,
-        gap_pct: labGapPct(s.kind, net, std),
       };
     }),
   );
   return scoreOf(set, network, runs, new Date().toISOString());
 }
 
-/** The reference row: the committed instinct scored the same way, once per installation. */
+/**
+ * The reference row: the committed instinct scored the same way, once per installation. A cached score of
+ * earlier rules has its figures worked out again from its runs (no simulation), and is cached so.
+ */
 export async function referenceScore(p: Gt3): Promise<LabScore> {
   const set = scoringSet(p);
   const key = `reference:${cacheScope(p, set)}`;
   const cached = cacheGet<LabScore>(p, key);
   if (
     cached &&
+    runsComplete(set, cached) &&
     runSpecs(set).every(
       (s) =>
         s.kind === 'solo' ||
         existsSync(join(scoreReplayDir(p, 'reference', set, s), 'network.json.gz')),
     )
-  )
-    return cached;
+  ) {
+    if (labFiguresCurrent(cached)) return cached;
+    const refigured = labScoredFigures(cached);
+    cachePut(p, key, refigured);
+    return refigured;
+  }
   const score = await scoreNetwork(p, null, committedNetwork(), 'reference');
   cachePut(p, key, score);
   return score;
@@ -367,15 +366,23 @@ export async function referenceScore(p: Gt3): Promise<LabScore> {
 /** The car id of the scored car in every scored replay. */
 export const SCORED_CAR_ID = LAB_CAR_ID;
 
+export interface ScoreLabOptions {
+  /**
+   * Work every figure out afresh from the stored runs by the current rules (`gt3 lab score --again`). The
+   * runs are simulated again only when they cannot be used: a score on another scoring set, or one missing
+   * runs.
+   */
+  again?: boolean;
+  /** Simulate every run again, then work the figures out (`gt3 lab score --again --resimulate`). */
+  resimulate?: boolean;
+}
+
 /**
  * Scores a closed lab's submission (in the background after `submit`, or `gt3 lab score`). A lab already
- * scored keeps its score unless `again`, which scores it afresh and stores the new figures.
+ * scored keeps its score, unless its figures are of earlier rules (they are worked out again from its stored
+ * runs), `again` (the same, whatever the rules), or `resimulate` (its runs simulated afresh).
  */
-export async function scoreLab(
-  p: Gt3,
-  id: string,
-  opts: { again?: boolean } = {},
-): Promise<LabScore> {
+export async function scoreLab(p: Gt3, id: string, opts: ScoreLabOptions = {}): Promise<LabScore> {
   return p.serial(`lab-score:${id}`, async () => {
     const s = p.labs.load(id);
     if (s.state !== 'closed')
@@ -388,7 +395,17 @@ export async function scoreLab(
         'conflict',
         `Lab ${id} closed with no submission: there is nothing to score.`,
       );
-    if (s.scoring === 'scored' && s.score && !opts.again) return s.score;
+    if (s.scoring === 'scored' && s.score && !opts.resimulate) {
+      if (!opts.again && labFiguresCurrent(s.score)) return s.score;
+      if (runsComplete(scoringSet(p), s.score)) {
+        const score = labScoredFigures(s.score);
+        s.score = score;
+        p.labs.save(id, s);
+        return score;
+      }
+      // Scored on another scoring set: kept as it is unless asked (the bundle refuses it, naming --again).
+      if (!opts.again) return s.score;
+    }
     const job = s.jobs.find((j) => j.job_id === s.submission?.job_id);
     if (!job?.result)
       throw new ToolFailure('internal', `Lab ${id}: the submitted job has no network.`);

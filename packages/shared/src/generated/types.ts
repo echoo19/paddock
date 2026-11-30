@@ -1856,7 +1856,7 @@ export interface LabPractice {
   network: LabRun;
   standard: LabRun;
   /**
-   * Solo: the best lap against the standard driver's; race: the total time against its. Percent, positive is slower; null when either did not finish or had no clean lap.
+   * Solo: the best lap against the standard driver's; race: the total time against its. Percent, positive is slower; null when either did not finish, (solo) either had no clean lap, or (race) the two completed different numbers of laps (a lapped car is classified at its next crossing after the leader finishes, so both can be `finished` over different distances).
    */
   gap_pct: number | null;
 }
@@ -1949,10 +1949,17 @@ export interface TeamUsage {
   reasoning_output_tokens?: number;
 }
 /**
- * The submitted network's figures. Ranked by `scoring.races_finished` (more first), then `scoring.median_race_gap_pct` (smaller first, null last). A gap is a measurement on these cars and tracks, not a property of a model.
+ * The submitted network's figures. Ranked by `scoring.races_finished` (more first), then `scoring.median_race_gap_pct` (smaller first, null last). A gap is a measurement on these cars and tracks, not a property of a model. Every figure but the runs themselves is worked out from `runs`, so `gt3 lab score --again` works them out afresh from the stored runs.
  */
 export interface LabScore {
+  /**
+   * When the runs were simulated. Working the figures out again from the stored runs keeps it.
+   */
   scored_at: string;
+  /**
+   * The rules the figures were worked out by. 2: a race pair whose cars completed different numbers of laps has no gap and is counted in `races_unequal_distance`; excursions are given solo and race apart; each median has its count. A score of earlier rules (no `figures_version`) is worked out again from its runs by `gt3 lab score`.
+   */
+  figures_version: 2;
   set: LabScoringSet;
   network: LabNetwork;
   scoring: LabSummary;
@@ -1982,7 +1989,7 @@ export interface LabScoringSet {
   }[];
 }
 /**
- * A network's figures over one set (the scoring set, or the public tracks), every design and track of it: counts of runs, runs finished and retirements, off-track excursions and incidents by kind over every run, and the medians of the gaps against the standard driver over the runs where both finished (percent, positive is slower; null when there is none).
+ * A network's figures over some scored pairs (one set, the scoring set or the public tracks, or one track of it), every design of it: counts of runs, runs finished and retirements, off-track excursions (solo and race apart, and both together) and incidents by kind over every run, and the medians of the gaps against the standard driver (percent, positive is slower; null when there is none), each with the count of pairs it is taken over. A race pair in which both cars finished but completed different numbers of laps has no gap: it is left out of the median race gap and its count, and counted in `races_unequal_distance`.
  */
 export interface LabSummary {
   solo_runs: number;
@@ -1994,9 +2001,17 @@ export interface LabSummary {
    */
   retirements: number;
   /**
-   * Off-track excursions over every run.
+   * Off-track excursions over every run, solo and race together: `excursions_solo` + `excursions_race`.
    */
   excursions: number;
+  /**
+   * Off-track excursions over the solo runs.
+   */
+  excursions_solo: number;
+  /**
+   * Off-track excursions over the races.
+   */
+  excursions_race: number;
   /**
    * Every incident of the car over every run, by kind: contacts, spins, off-track excursions, penalties (track-limits excursions).
    */
@@ -2006,8 +2021,26 @@ export interface LabSummary {
     off_track: number;
     penalty: number;
   };
+  /**
+   * The median of the solo gaps (best lap against best lap), to the thousandth; null when no solo pair has one.
+   */
   median_solo_gap_pct: number | null;
+  /**
+   * Solo pairs the median solo gap is taken over: both finished and both set a clean lap.
+   */
+  solo_gap_count: number;
+  /**
+   * The median of the race gaps (total time against total time) over the races both cars finished over the same number of laps, to the thousandth; null when there is none.
+   */
   median_race_gap_pct: number | null;
+  /**
+   * Race pairs the median race gap is taken over: both finished, with the same laps completed.
+   */
+  race_gap_count: number;
+  /**
+   * Race pairs both cars finished over different numbers of laps (one was lapped): no gap, left out of the median race gap and `race_gap_count`. Each such pair's `lap_deficit` is not 0.
+   */
+  races_unequal_distance: number;
 }
 /**
  * A network's figures on one track over every design of the set.
@@ -2032,9 +2065,13 @@ export interface LabScoredRun {
   network: LabRun;
   standard: LabRun;
   /**
-   * As `practice.gap_pct`.
+   * As `practice.gap_pct`: null when either did not finish, (solo) either had no clean lap, or (race) `lap_deficit` is not 0.
    */
   gap_pct: number | null;
+  /**
+   * When both finished: the standard driver's laps completed minus the network's (positive: the network was lapped and covered less distance; negative: the standard driver was; 0: the same distance). Null when either did not finish.
+   */
+  lap_deficit: number | null;
 }
 /**
  * The official result of a multi-car race. Everything needed to re-run it is recorded: simulator version, ruleset, track, seed, laps, and grid.
@@ -2748,7 +2785,7 @@ export interface ShowcaseLabLayer {
   }[];
 }
 /**
- * The figures on one track over every design of the set: the network's, and the reference row's on the same runs, with the differences of the medians (the network's minus the reference row's, percentage points; null when either is null).
+ * The figures on one track over every design of the set: the network's, and the reference row's on the same designs and seeds. Each summary's median gaps are against the standard driver, each over its own pairs (`solo_gap_count`, `race_gap_count`): the network and the reference row need not have finished the same races. `vs_reference` is a difference of medians (the network's minus the reference row's, percentage points; null when either is null), not a gap measured on matched runs.
  */
 export interface ShowcaseLabTrackRow {
   set: 'scoring' | 'public';
@@ -2971,6 +3008,14 @@ export interface ShowcaseLabReplay {
   ghost_car_id: string;
   network: LabRun;
   standard: LabRun;
+  /**
+   * The scored pair's race gap, as the score's run (`lab-session.schema.json#/$defs/scored_run`): null when either did not finish or `lap_deficit` is not 0.
+   */
+  gap_pct: number | null;
+  /**
+   * As the score's run: the standard driver's laps completed minus the network's when both finished; null otherwise.
+   */
+  lap_deficit: number | null;
 }
 /**
  * The index of a lab bundle (SPEC "The driver lab", The lab bundle), written by `gt3 lab export` as `data/lab-index.js` (key `lab-index`): the leaderboard of the entries and the reference row, the scoring set as revealed (every lab in the bundle has been scored, or closed with no submission), the baseline entries the races are run behind, and where each document, replay and track is. Each row's document (`showcase-lab-entry.schema.json`) is its own file (key `lab/<lab_id>`, the reference row's `lab/reference`), loaded when the viewer opens it. File paths are relative to the bundle's root, in the showcase's form. Data files are `__gt3Showcase.put(key, value)` calls, as in the showcase.
@@ -2985,10 +3030,24 @@ export interface ShowcaseLab {
    */
   demonstration: boolean;
   /**
-   * Every lab's budget in training laps.
+   * The labs in the bundle (the reference row is not one): how many, and how many submitted a network (the scored entries; the rest closed with no submission).
    */
-  budget_laps: number;
-  practice_budget: number;
+  labs: {
+    total: number;
+    submitted: number;
+  };
+  /**
+   * True when every lab in the bundle had the same budget in training laps (`budget_laps` is that budget); false when they differ (each row's `budget_laps` gives its own, and nothing may say the labs shared one).
+   */
+  budgets_equal: boolean;
+  /**
+   * The budget in training laps every lab in the bundle had, when `budgets_equal`; null otherwise.
+   */
+  budget_laps: number | null;
+  /**
+   * The practices every lab in the bundle had, when they all had the same; null otherwise.
+   */
+  practice_budget: number | null;
   /**
    * Laps of a scored solo run.
    */
@@ -2998,10 +3057,19 @@ export interface ShowcaseLab {
    */
   race_laps: number;
   /**
-   * The scoring set, revealed: the ten designs in full, and the three generated tracks and the public tracks by id with their names.
+   * The scoring set, revealed: the ten designs in full, and the three generated tracks and the public tracks by id with their names, and its size.
    */
   scoring_set: {
     id: string;
+    /**
+     * The scoring set's size: its designs and generated tracks, and the solo runs and races each network (and the standard driver) drove on it: every design on every track, solo and race. Every submitted network drove the same runs.
+     */
+    size: {
+      designs: number;
+      tracks: number;
+      solo_runs: number;
+      races: number;
+    };
     designs: {
       design_id: string;
       design: Design;
@@ -3018,7 +3086,7 @@ export interface ShowcaseLab {
     baseline: string;
   }[];
   /**
-   * The entries and the reference row, ranked: by races finished on the scoring set (more first), then by the median race gap on it (smaller first; none last), then by lab id. Labs with no submission come after every scored row, by lab id. The reference row (the committed instinct of "The driver", scored the same way) is placed where its figures rank it and takes no rank.
+   * The entries and the reference row, ranked: by races finished on the scoring set (more first), then by the median race gap on it (smaller first; none last); rows equal on both share a rank and are shown by lab id. Labs with no submission come after every scored row, by lab id. The reference row (the committed instinct of "The driver", scored the same way) is placed where its figures rank it (after the entries it ties) and takes no rank.
    */
   leaderboard: ShowcaseLabRow[];
   /**
@@ -3039,9 +3107,13 @@ export interface ShowcaseLabTrackRef {
  */
 export interface ShowcaseLabRow {
   /**
-   * 1-based among the scored entries; null for the reference row and for a lab with no submission.
+   * 1-based among the scored entries, shared by entries equal on races finished and the median race gap (standard competition ranking: 1, 2, 2, 4); null for the reference row and for a lab with no submission.
    */
   rank: number | null;
+  /**
+   * True when another entry shares this entry's rank (the page says "Tied 2nd"); false for an entry alone at its rank, the reference row and a lab with no submission.
+   */
+  tied: boolean;
   kind: 'entry' | 'reference';
   /**
    * Null for the reference row.
@@ -3069,7 +3141,7 @@ export interface ShowcaseLabRow {
    */
   public: null | LabSummary;
   /**
-   * How many runs each median gap of `scoring` and `public` is taken over: the runs of that kind where the network and the standard driver both finished (and, solo, both set a clean lap). Null with no submission.
+   * How many runs each median gap of `scoring` and `public` is taken over: the runs of that kind where the network and the standard driver both finished (solo, both set a clean lap; race, both over the same number of laps). The same as the summaries' `solo_gap_count` and `race_gap_count`. Null with no submission.
    */
   gap_counts: null | {
     scoring: ShowcaseLabGapCount;
@@ -3079,6 +3151,10 @@ export interface ShowcaseLabRow {
    * Jobs the lab started (0 for the reference row).
    */
   jobs: number;
+  /**
+   * The lab's budget in training laps; null for the reference row.
+   */
+  budget_laps: number | null;
   /**
    * Training laps charged, refunds taken off (for the reference row, the committed instinct's own training laps, or null when not known).
    */

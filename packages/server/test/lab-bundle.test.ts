@@ -25,6 +25,7 @@ let cleanup: () => Promise<void>;
 let A: { id: string; code: string };
 let B: { id: string; code: string };
 let C: { id: string; code: string };
+let D: { id: string };
 let bundle: LabBundle;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -65,6 +66,17 @@ beforeAll(async () => {
     call_id: c.call_id,
   }));
   importLabTranscript(p, A.id, labTranscript(A.code, calls), 'lab-a.jsonl');
+  // D: the mock lab again, with a larger budget: the same network as A's, so the same figures.
+  const rd = p.labs.create({
+    model: 'model-d',
+    harness: 'claude_code',
+    seed: 4,
+    budget_laps: 5000,
+  });
+  const d = await inProcessLabAgent(p, rd.file.text);
+  await d.play({ ...MOCK_LAB, poll_ms: 20 }, wait);
+  await p.settle();
+  D = { id: rd.lab_id };
   bundle = await buildLabBundle(p, [A.id, B.id]);
 }, 300_000);
 afterAll(async () => {
@@ -97,6 +109,7 @@ describe('the lab bundle', () => {
     expect(ref).toMatchObject({ rank: null, lab_id: null, submitted: true });
     expect(rows.find((r) => r.lab_id === A.id)).toMatchObject({
       rank: 1,
+      tied: false,
       submitted: true,
       model: 'model-a',
     });
@@ -205,7 +218,13 @@ describe('the lab bundle', () => {
     const a = index.leaderboard.find((r) => r.lab_id === A.id)!;
     const score = p.labs.record(A.id).score!;
     const n = (set: string, kind: string) =>
-      score.runs.filter((r) => r.set === set && r.kind === kind && r.gap_pct !== null).length;
+      score.runs.filter(
+        (r) =>
+          r.set === set &&
+          r.kind === kind &&
+          r.gap_pct !== null &&
+          (kind === 'solo' || r.lap_deficit === 0),
+      ).length;
     expect(a.gap_counts).toEqual({
       scoring: { solo: n('scoring', 'solo'), race: n('scoring', 'race') },
       public: { solo: n('public', 'solo'), race: n('public', 'race') },
@@ -235,6 +254,91 @@ describe('the lab bundle', () => {
     // Every row's race on a track is run against the one standard race of that track.
     const ghosts = new Set(docs.flatMap((d) => d.replays.map((r) => r.ghost_run_id)));
     expect(ghosts.size).toBe(docs[0]!.replays.length);
+  });
+
+  it('says what the opening copy may: the labs, those submitted, the shared budget, the set’s size', () => {
+    const index = file('data/lab-index.js')?.value as ShowcaseLab;
+    expect(index.labs).toEqual({ total: 2, submitted: 1 });
+    expect(index).toMatchObject({ budgets_equal: true, budget_laps: 4000, practice_budget: 20 });
+    const set = scoringSet(p);
+    expect(index.scoring_set.size).toEqual({
+      designs: set.designs.length,
+      tracks: set.tracks.length,
+      solo_runs: set.designs.length * set.tracks.length,
+      races: set.designs.length * set.tracks.length,
+    });
+    const score = p.labs.record(A.id).score!;
+    expect(score.runs.filter((r) => r.set === 'scoring' && r.kind === 'race').length).toBe(
+      index.scoring_set.size.races,
+    );
+    expect(index.leaderboard.map((r) => [r.kind, r.budget_laps])).toEqual([
+      ...index.leaderboard.map((r) => [r.kind, r.kind === 'reference' ? null : 4000]),
+    ]);
+  });
+
+  it('shares a rank between tied entries, says they are tied, and claims no shared budget that was not', async () => {
+    const a = p.labs.record(A.id).score!;
+    const d = p.labs.record(D.id).score!;
+    // The same mock network on the same runs: equal on every ranking key.
+    expect(d.scoring).toEqual(a.scoring);
+    const tied = await buildLabBundle(p, [D.id, A.id, B.id]);
+    const index = tied.files.find((f) => f.path === 'data/lab-index.js')?.value as ShowcaseLab;
+    expect(validate.showcaseLab(index).ok).toBe(true);
+    const rowA = index.leaderboard.find((r) => r.lab_id === A.id)!;
+    const rowD = index.leaderboard.find((r) => r.lab_id === D.id)!;
+    expect(rowA).toMatchObject({ rank: 1, tied: true });
+    expect(rowD).toMatchObject({ rank: 1, tied: true });
+    // Shown by lab id; the reference row unranked and not tied; the lab with no submission last.
+    const entries = index.leaderboard.filter((r) => r.kind === 'entry' && r.submitted);
+    expect(entries.map((r) => r.lab_id)).toEqual([A.id, D.id].sort());
+    expect(index.leaderboard.find((r) => r.kind === 'reference')).toMatchObject({
+      rank: null,
+      tied: false,
+    });
+    expect(index.leaderboard[index.leaderboard.length - 1]).toMatchObject({
+      lab_id: B.id,
+      rank: null,
+      tied: false,
+    });
+    // D had 5,000 training laps, A and B 4,000: no shared budget, each row its own.
+    expect(index).toMatchObject({ budgets_equal: false, budget_laps: null, practice_budget: 20 });
+    expect(rowD.budget_laps).toBe(5000);
+    expect(rowA.budget_laps).toBe(4000);
+    expect(index.labs).toEqual({ total: 3, submitted: 2 });
+  });
+
+  it('splits excursions into solo and race, and gives each per-track median its own count', () => {
+    const index = file('data/lab-index.js')?.value as ShowcaseLab;
+    const doc = file(`data/lab-${A.id}.js`)?.value as ShowcaseLabEntry;
+    const score = p.labs.record(A.id).score!;
+    for (const row of index.leaderboard.filter((r) => r.scoring !== null))
+      for (const sum of [row.scoring!, row.public!])
+        expect(sum.excursions).toBe(sum.excursions_solo + sum.excursions_race);
+    for (const t of doc.tracks) {
+      const runs = score.runs.filter((r) => r.set === t.set && r.track_id === t.track_id);
+      const off = (kind: string) =>
+        runs.filter((r) => r.kind === kind).reduce((a, r) => a + r.network.crashes.off_track, 0);
+      expect(t.network.excursions_solo).toBe(off('solo'));
+      expect(t.network.excursions_race).toBe(off('race'));
+      const n = (kind: string) => runs.filter((r) => r.kind === kind && r.gap_pct !== null).length;
+      expect(t.network.solo_gap_count).toBe(n('solo'));
+      expect(t.network.race_gap_count).toBe(n('race'));
+      // The reference row's figures on the same track, with their own counts.
+      expect(t.reference).not.toBeNull();
+      expect(typeof t.reference!.race_gap_count).toBe('number');
+      expect(typeof t.reference!.solo_gap_count).toBe('number');
+    }
+    // Each kept race carries its pair's gap and lap deficit, as the score has them.
+    for (const r of doc.replays) {
+      const run = score.runs.find(
+        (x) =>
+          x.set === r.set &&
+          x.kind === 'race' &&
+          x.design_id === r.design_id &&
+          x.track_id === r.track_id,
+      )!;
+      expect([r.gap_pct, r.lap_deficit]).toEqual([run.gap_pct, run.lap_deficit]);
+    }
   });
 
   it('says it is a demonstration when exported as one', async () => {

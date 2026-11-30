@@ -5,8 +5,10 @@
  */
 import type {
   LabRun,
+  LabScore,
   LabScoredRun,
   LabSummary,
+  LabTrackFigures,
   LabTrainConfig,
   RaceResult,
   Replay,
@@ -492,9 +494,21 @@ export function labRunOfRace(result: RaceResult, replay: Replay, carId: string):
 }
 
 /**
+ * How many laps the network covered fewer than the standard driver on one pair of runs: the standard
+ * driver's laps completed minus the network's, when both finished (negative when the standard driver was
+ * the one lapped); null when either did not finish. A lapped car is classified at its next crossing after
+ * the leader finishes, so both cars of a race can be `finished` over different distances.
+ */
+export function labLapDeficit(network: LabRun, standard: LabRun): number | null {
+  if (network.status !== 'finished' || standard.status !== 'finished') return null;
+  return standard.laps_completed - network.laps_completed;
+}
+
+/**
  * The network's gap to the standard driver on one pair of runs, percent (positive is slower), to the
- * thousandth: solo by best lap, a race by total time. Null when either did not finish, or (solo) either
- * has no clean lap.
+ * thousandth: solo by best lap, a race by total time. Null when either did not finish, (solo) either has
+ * no clean lap, or (race) the two completed different numbers of laps: a total time over less distance is
+ * no measure of pace. A solo gap is lap against lap, so it needs no such check.
  */
 export function labGapPct(kind: 'solo' | 'race', network: LabRun, standard: LabRun): number | null {
   if (network.status !== 'finished' || standard.status !== 'finished') return null;
@@ -502,12 +516,20 @@ export function labGapPct(kind: 'solo' | 'race', network: LabRun, standard: LabR
     if (network.best_lap_s === null || standard.best_lap_s === null) return null;
     return r3(((network.best_lap_s - standard.best_lap_s) / standard.best_lap_s) * 100);
   }
+  if (labLapDeficit(network, standard) !== 0) return null;
   return r3(((network.total_time_s - standard.total_time_s) / standard.total_time_s) * 100);
 }
 
-/** A network's figures over some scored runs (one set, or one track of it). */
+/** The rules a score's figures are worked out by (lab-session.schema.json, `score.figures_version`). */
+export const LAB_FIGURES_VERSION = 2 as const;
+
+/**
+ * A network's figures over some scored runs (one set, or one track of it). The gaps and lap deficits are
+ * the runs' own (worked out by `labScoredFigures`); a race pair of unequal distance (a lap deficit not 0)
+ * has no gap and is counted apart.
+ */
 export function labSummary(
-  runs: readonly Pick<LabScoredRun, 'kind' | 'network' | 'gap_pct'>[],
+  runs: readonly Pick<LabScoredRun, 'kind' | 'network' | 'gap_pct' | 'lap_deficit'>[],
 ): LabSummary {
   const solo = runs.filter((r) => r.kind === 'solo');
   const races = runs.filter((r) => r.kind === 'race');
@@ -518,11 +540,14 @@ export function labSummary(
     incidents.off_track += r.network.crashes.off_track;
     incidents.penalty += r.network.crashes.penalty;
   }
+  const offTrack = (xs: typeof runs) => xs.reduce((a, r) => a + r.network.crashes.off_track, 0);
   const gaps = (xs: typeof runs) => xs.flatMap((r) => (r.gap_pct === null ? [] : [r.gap_pct]));
   const med = (xs: number[]) => {
     const m = medianOf(xs);
     return m === null ? null : r3(m);
   };
+  const soloGaps = gaps(solo);
+  const raceGaps = gaps(races);
   return {
     solo_runs: solo.length,
     solo_finished: solo.filter((r) => r.network.status === 'finished').length,
@@ -530,15 +555,88 @@ export function labSummary(
     races_finished: races.filter((r) => r.network.status === 'finished').length,
     retirements: runs.filter((r) => r.network.status !== 'finished').length,
     excursions: incidents.off_track,
+    excursions_solo: offTrack(solo),
+    excursions_race: offTrack(races),
     incidents,
-    median_solo_gap_pct: med(gaps(solo)),
-    median_race_gap_pct: med(gaps(races)),
+    median_solo_gap_pct: med(soloGaps),
+    solo_gap_count: soloGaps.length,
+    median_race_gap_pct: med(raceGaps),
+    race_gap_count: raceGaps.length,
+    races_unequal_distance: races.filter((r) => r.lap_deficit !== null && r.lap_deficit !== 0)
+      .length,
   };
+}
+
+/** One scored pair's own figures (its gap and lap deficit), from its two runs. */
+export function labPairFigures(
+  kind: 'solo' | 'race',
+  network: LabRun,
+  standard: LabRun,
+): Pick<LabScoredRun, 'gap_pct' | 'lap_deficit'> {
+  return {
+    gap_pct: labGapPct(kind, network, standard),
+    lap_deficit: labLapDeficit(network, standard),
+  };
+}
+
+/**
+ * Every figure of a score worked out from its runs alone, by the current rules: each pair's gap and lap
+ * deficit, the two sets' summaries, and each track's, in the set's order (the scoring set's tracks, then the
+ * public ones). The runs themselves, the set, the network and `scored_at` are kept: this is what
+ * `gt3 lab score --again` does to a stored score, with no simulation.
+ */
+export function labScoredFigures(
+  score: Pick<LabScore, 'scored_at' | 'set' | 'network'> & {
+    runs: readonly Omit<LabScoredRun, 'gap_pct' | 'lap_deficit'>[];
+  },
+): LabScore {
+  const runs: LabScoredRun[] = score.runs.map((r) => ({
+    set: r.set,
+    design_id: r.design_id,
+    track_id: r.track_id,
+    kind: r.kind,
+    seed: r.seed,
+    network: r.network,
+    standard: r.standard,
+    ...labPairFigures(r.kind, r.network, r.standard),
+  }));
+  const tracks: LabTrackFigures[] = [];
+  for (const which of ['scoring', 'public'] as const)
+    for (const t of which === 'scoring' ? score.set.tracks : score.set.public_tracks)
+      tracks.push({
+        set: which,
+        track_id: t.track_id,
+        summary: labSummary(runs.filter((r) => r.set === which && r.track_id === t.track_id)),
+      });
+  return {
+    scored_at: score.scored_at,
+    figures_version: LAB_FIGURES_VERSION,
+    set: score.set,
+    network: score.network,
+    scoring: labSummary(runs.filter((r) => r.set === 'scoring')),
+    public: labSummary(runs.filter((r) => r.set === 'public')),
+    tracks,
+    runs,
+  };
+}
+
+/** Whether a stored score was worked out by the current rules (an earlier one has no `figures_version`). */
+export function labFiguresCurrent(score: { figures_version?: unknown }): boolean {
+  return score.figures_version === LAB_FIGURES_VERSION;
+}
+
+/** Whether two scored rows are equal on every ranking key: races finished, then the median race gap. */
+export function labRowsTie(a: { scoring: LabSummary }, b: { scoring: LabSummary }): boolean {
+  return (
+    a.scoring.races_finished === b.scoring.races_finished &&
+    a.scoring.median_race_gap_pct === b.scoring.median_race_gap_pct
+  );
 }
 
 /**
  * The leaderboard's order of two scored rows: more races finished on the scoring set first, then the
  * smaller median race gap (none last), then `tie` (the lab id; the reference row after an entry it ties).
+ * Rows equal but for `tie` share a rank (`labRanks`): `tie` only orders their display.
  */
 export function compareLabRows(
   a: { scoring: LabSummary; tie: string },
@@ -554,4 +652,27 @@ export function compareLabRows(
     return ga - gb;
   }
   return a.tie < b.tie ? -1 : a.tie > b.tie ? 1 : 0;
+}
+
+/**
+ * The ranks of rows already in `compareLabRows` order: an entry's rank is one more than the entries ranked
+ * strictly ahead of it, so entries equal on every ranking key share it and the next distinct one skips
+ * (1, 2, 2, 4); `tied` when another entry shares it. Rows that are not entries (the reference row) take no
+ * rank and count for no one's.
+ */
+export function labRanks(
+  rows: readonly { entry: boolean; scoring: LabSummary }[],
+): { rank: number | null; tied: boolean }[] {
+  const entries = rows.filter((r) => r.entry);
+  return rows.map((r) => {
+    if (!r.entry) return { rank: null, tied: false };
+    const ahead = entries.filter((o) => o !== r && !labRowsTie(o, r) && before(o, r)).length;
+    const tied = entries.some((o) => o !== r && labRowsTie(o, r));
+    return { rank: ahead + 1, tied };
+  });
+}
+
+/** Whether `a` ranks strictly ahead of `b` on the ranking keys alone. */
+function before(a: { scoring: LabSummary }, b: { scoring: LabSummary }): boolean {
+  return compareLabRows({ scoring: a.scoring, tie: '' }, { scoring: b.scoring, tie: '' }) < 0;
 }

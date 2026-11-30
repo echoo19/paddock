@@ -1413,7 +1413,7 @@ export const labSessionSchema: JsonSchemaDocument = {
         standard: { $ref: '#/$defs/run' },
         gap_pct: {
           description:
-            "Solo: the best lap against the standard driver's; race: the total time against its. Percent, positive is slower; null when either did not finish or had no clean lap.",
+            "Solo: the best lap against the standard driver's; race: the total time against its. Percent, positive is slower; null when either did not finish, (solo) either had no clean lap, or (race) the two completed different numbers of laps (a lapped car is classified at its next crossing after the leader finishes, so both can be `finished` over different distances).",
           type: ['number', 'null'],
         },
       },
@@ -1507,7 +1507,7 @@ export const labSessionSchema: JsonSchemaDocument = {
     summary: {
       title: 'LabSummary',
       description:
-        "A network's figures over one set (the scoring set, or the public tracks), every design and track of it: counts of runs, runs finished and retirements, off-track excursions and incidents by kind over every run, and the medians of the gaps against the standard driver over the runs where both finished (percent, positive is slower; null when there is none).",
+        "A network's figures over some scored pairs (one set, the scoring set or the public tracks, or one track of it), every design of it: counts of runs, runs finished and retirements, off-track excursions (solo and race apart, and both together) and incidents by kind over every run, and the medians of the gaps against the standard driver (percent, positive is slower; null when there is none), each with the count of pairs it is taken over. A race pair in which both cars finished but completed different numbers of laps has no gap: it is left out of the median race gap and its count, and counted in `races_unequal_distance`.",
       type: 'object',
       additionalProperties: false,
       required: [
@@ -1517,9 +1517,14 @@ export const labSessionSchema: JsonSchemaDocument = {
         'races_finished',
         'retirements',
         'excursions',
+        'excursions_solo',
+        'excursions_race',
         'incidents',
         'median_solo_gap_pct',
+        'solo_gap_count',
         'median_race_gap_pct',
+        'race_gap_count',
+        'races_unequal_distance',
       ],
       properties: {
         solo_runs: { type: 'integer', minimum: 0 },
@@ -1532,7 +1537,18 @@ export const labSessionSchema: JsonSchemaDocument = {
           minimum: 0,
         },
         excursions: {
-          description: 'Off-track excursions over every run.',
+          description:
+            'Off-track excursions over every run, solo and race together: `excursions_solo` + `excursions_race`.',
+          type: 'integer',
+          minimum: 0,
+        },
+        excursions_solo: {
+          description: 'Off-track excursions over the solo runs.',
+          type: 'integer',
+          minimum: 0,
+        },
+        excursions_race: {
+          description: 'Off-track excursions over the races.',
           type: 'integer',
           minimum: 0,
         },
@@ -1549,8 +1565,34 @@ export const labSessionSchema: JsonSchemaDocument = {
             penalty: { type: 'integer', minimum: 0 },
           },
         },
-        median_solo_gap_pct: { type: ['number', 'null'] },
-        median_race_gap_pct: { type: ['number', 'null'] },
+        median_solo_gap_pct: {
+          description:
+            'The median of the solo gaps (best lap against best lap), to the thousandth; null when no solo pair has one.',
+          type: ['number', 'null'],
+        },
+        solo_gap_count: {
+          description:
+            'Solo pairs the median solo gap is taken over: both finished and both set a clean lap.',
+          type: 'integer',
+          minimum: 0,
+        },
+        median_race_gap_pct: {
+          description:
+            'The median of the race gaps (total time against total time) over the races both cars finished over the same number of laps, to the thousandth; null when there is none.',
+          type: ['number', 'null'],
+        },
+        race_gap_count: {
+          description:
+            'Race pairs the median race gap is taken over: both finished, with the same laps completed.',
+          type: 'integer',
+          minimum: 0,
+        },
+        races_unequal_distance: {
+          description:
+            "Race pairs both cars finished over different numbers of laps (one was lapped): no gap, left out of the median race gap and `race_gap_count`. Each such pair's `lap_deficit` is not 0.",
+          type: 'integer',
+          minimum: 0,
+        },
       },
     },
     track_figures: {
@@ -1571,7 +1613,17 @@ export const labSessionSchema: JsonSchemaDocument = {
         'One scored pair of runs: the network and the standard driver on the same design, track, kind and seed, with `balanced` held. A race is five laps from the back of the grid behind `optimizer-20`, `reference` and `random` (standard driver); solo is three laps.',
       type: 'object',
       additionalProperties: false,
-      required: ['set', 'design_id', 'track_id', 'kind', 'seed', 'network', 'standard', 'gap_pct'],
+      required: [
+        'set',
+        'design_id',
+        'track_id',
+        'kind',
+        'seed',
+        'network',
+        'standard',
+        'gap_pct',
+        'lap_deficit',
+      ],
       properties: {
         set: { enum: ['scoring', 'public'] },
         design_id: {
@@ -1584,7 +1636,16 @@ export const labSessionSchema: JsonSchemaDocument = {
         seed: { type: 'integer', minimum: 0, maximum: 4294967295 },
         network: { $ref: '#/$defs/run' },
         standard: { $ref: '#/$defs/run' },
-        gap_pct: { description: 'As `practice.gap_pct`.', type: ['number', 'null'] },
+        gap_pct: {
+          description:
+            'As `practice.gap_pct`: null when either did not finish, (solo) either had no clean lap, or (race) `lap_deficit` is not 0.',
+          type: ['number', 'null'],
+        },
+        lap_deficit: {
+          description:
+            "When both finished: the standard driver's laps completed minus the network's (positive: the network was lapped and covered less distance; negative: the standard driver was; 0: the same distance). Null when either did not finish.",
+          type: ['integer', 'null'],
+        },
       },
     },
     scoring_set: {
@@ -1644,12 +1705,31 @@ export const labSessionSchema: JsonSchemaDocument = {
     score: {
       title: 'LabScore',
       description:
-        "The submitted network's figures. Ranked by `scoring.races_finished` (more first), then `scoring.median_race_gap_pct` (smaller first, null last). A gap is a measurement on these cars and tracks, not a property of a model.",
+        "The submitted network's figures. Ranked by `scoring.races_finished` (more first), then `scoring.median_race_gap_pct` (smaller first, null last). A gap is a measurement on these cars and tracks, not a property of a model. Every figure but the runs themselves is worked out from `runs`, so `gt3 lab score --again` works them out afresh from the stored runs.",
       type: 'object',
       additionalProperties: false,
-      required: ['scored_at', 'set', 'network', 'scoring', 'public', 'tracks', 'runs'],
+      required: [
+        'scored_at',
+        'figures_version',
+        'set',
+        'network',
+        'scoring',
+        'public',
+        'tracks',
+        'runs',
+      ],
       properties: {
-        scored_at: { type: 'string', format: 'date-time' },
+        scored_at: {
+          description:
+            'When the runs were simulated. Working the figures out again from the stored runs keeps it.',
+          type: 'string',
+          format: 'date-time',
+        },
+        figures_version: {
+          description:
+            'The rules the figures were worked out by. 2: a race pair whose cars completed different numbers of laps has no gap and is counted in `races_unequal_distance`; excursions are given solo and race apart; each median has its count. A score of earlier rules (no `figures_version`) is worked out again from its runs by `gt3 lab score`.',
+          const: 2,
+        },
         set: { $ref: '#/$defs/scoring_set' },
         network: { $ref: '#/$defs/network' },
         scoring: { $ref: '#/$defs/summary' },
@@ -2839,7 +2919,7 @@ export const showcaseLabEntrySchema: JsonSchemaDocument = {
     track_row: {
       title: 'ShowcaseLabTrackRow',
       description:
-        "The figures on one track over every design of the set: the network's, and the reference row's on the same runs, with the differences of the medians (the network's minus the reference row's, percentage points; null when either is null).",
+        "The figures on one track over every design of the set: the network's, and the reference row's on the same designs and seeds. Each summary's median gaps are against the standard driver, each over its own pairs (`solo_gap_count`, `race_gap_count`): the network and the reference row need not have finished the same races. `vs_reference` is a difference of medians (the network's minus the reference row's, percentage points; null when either is null), not a gap measured on matched runs.",
       type: 'object',
       additionalProperties: false,
       required: ['set', 'track_id', 'name', 'network', 'reference', 'vs_reference'],
@@ -2898,6 +2978,8 @@ export const showcaseLabEntrySchema: JsonSchemaDocument = {
         'ghost_car_id',
         'network',
         'standard',
+        'gap_pct',
+        'lap_deficit',
       ],
       properties: {
         run_id: { type: 'string' },
@@ -2918,6 +3000,16 @@ export const showcaseLabEntrySchema: JsonSchemaDocument = {
         ghost_car_id: { type: 'string' },
         network: { $ref: 'lab-session.schema.json#/$defs/run' },
         standard: { $ref: 'lab-session.schema.json#/$defs/run' },
+        gap_pct: {
+          description:
+            "The scored pair's race gap, as the score's run (`lab-session.schema.json#/$defs/scored_run`): null when either did not finish or `lap_deficit` is not 0.",
+          type: ['number', 'null'],
+        },
+        lap_deficit: {
+          description:
+            "As the score's run: the standard driver's laps completed minus the network's when both finished; null otherwise.",
+          type: ['integer', 'null'],
+        },
       },
     },
   },
@@ -2938,6 +3030,8 @@ export const showcaseLabSchema: JsonSchemaDocument = {
     'sim_version',
     'ruleset',
     'demonstration',
+    'labs',
+    'budgets_equal',
     'budget_laps',
     'practice_budget',
     'solo_laps',
@@ -2957,22 +3051,57 @@ export const showcaseLabSchema: JsonSchemaDocument = {
         "True when the bundle was exported as a demonstration: its labs were played by the scripted mock lab agent, not by models (the web package's lab fixture). The page says so.",
       type: 'boolean',
     },
+    labs: {
+      description:
+        'The labs in the bundle (the reference row is not one): how many, and how many submitted a network (the scored entries; the rest closed with no submission).',
+      type: 'object',
+      additionalProperties: false,
+      required: ['total', 'submitted'],
+      properties: {
+        total: { type: 'integer', minimum: 1 },
+        submitted: { type: 'integer', minimum: 0 },
+      },
+    },
+    budgets_equal: {
+      description:
+        "True when every lab in the bundle had the same budget in training laps (`budget_laps` is that budget); false when they differ (each row's `budget_laps` gives its own, and nothing may say the labs shared one).",
+      type: 'boolean',
+    },
     budget_laps: {
-      description: "Every lab's budget in training laps.",
-      type: 'integer',
+      description:
+        'The budget in training laps every lab in the bundle had, when `budgets_equal`; null otherwise.',
+      type: ['integer', 'null'],
       minimum: 0,
     },
-    practice_budget: { type: 'integer', minimum: 0 },
+    practice_budget: {
+      description:
+        'The practices every lab in the bundle had, when they all had the same; null otherwise.',
+      type: ['integer', 'null'],
+      minimum: 0,
+    },
     solo_laps: { description: 'Laps of a scored solo run.', type: 'integer', minimum: 1 },
     race_laps: { description: 'Laps of a scored race.', type: 'integer', minimum: 1 },
     scoring_set: {
       description:
-        'The scoring set, revealed: the ten designs in full, and the three generated tracks and the public tracks by id with their names.',
+        'The scoring set, revealed: the ten designs in full, and the three generated tracks and the public tracks by id with their names, and its size.',
       type: 'object',
       additionalProperties: false,
-      required: ['id', 'designs', 'tracks', 'public_tracks'],
+      required: ['id', 'size', 'designs', 'tracks', 'public_tracks'],
       properties: {
         id: { type: 'string', pattern: '^[0-9a-f]{16}$' },
+        size: {
+          description:
+            "The scoring set's size: its designs and generated tracks, and the solo runs and races each network (and the standard driver) drove on it: every design on every track, solo and race. Every submitted network drove the same runs.",
+          type: 'object',
+          additionalProperties: false,
+          required: ['designs', 'tracks', 'solo_runs', 'races'],
+          properties: {
+            designs: { type: 'integer', minimum: 1 },
+            tracks: { type: 'integer', minimum: 1 },
+            solo_runs: { type: 'integer', minimum: 1 },
+            races: { type: 'integer', minimum: 1 },
+          },
+        },
         designs: {
           type: 'array',
           items: {
@@ -3003,7 +3132,7 @@ export const showcaseLabSchema: JsonSchemaDocument = {
     },
     leaderboard: {
       description:
-        'The entries and the reference row, ranked: by races finished on the scoring set (more first), then by the median race gap on it (smaller first; none last), then by lab id. Labs with no submission come after every scored row, by lab id. The reference row (the committed instinct of "The driver", scored the same way) is placed where its figures rank it and takes no rank.',
+        'The entries and the reference row, ranked: by races finished on the scoring set (more first), then by the median race gap on it (smaller first; none last); rows equal on both share a rank and are shown by lab id. Labs with no submission come after every scored row, by lab id. The reference row (the committed instinct of "The driver", scored the same way) is placed where its figures rank it (after the entries it ties) and takes no rank.',
       type: 'array',
       items: { $ref: '#/$defs/row' },
     },
@@ -3045,6 +3174,7 @@ export const showcaseLabSchema: JsonSchemaDocument = {
       additionalProperties: false,
       required: [
         'rank',
+        'tied',
         'kind',
         'lab_id',
         'model',
@@ -3055,15 +3185,21 @@ export const showcaseLabSchema: JsonSchemaDocument = {
         'public',
         'gap_counts',
         'jobs',
+        'budget_laps',
         'budget_used',
         'document',
       ],
       properties: {
         rank: {
           description:
-            '1-based among the scored entries; null for the reference row and for a lab with no submission.',
+            '1-based among the scored entries, shared by entries equal on races finished and the median race gap (standard competition ranking: 1, 2, 2, 4); null for the reference row and for a lab with no submission.',
           type: ['integer', 'null'],
           minimum: 1,
+        },
+        tied: {
+          description:
+            'True when another entry shares this entry\'s rank (the page says "Tied 2nd"); false for an entry alone at its rank, the reference row and a lab with no submission.',
+          type: 'boolean',
         },
         kind: { enum: ['entry', 'reference'] },
         lab_id: { description: 'Null for the reference row.', type: ['string', 'null'] },
@@ -3091,7 +3227,7 @@ export const showcaseLabSchema: JsonSchemaDocument = {
         },
         gap_counts: {
           description:
-            'How many runs each median gap of `scoring` and `public` is taken over: the runs of that kind where the network and the standard driver both finished (and, solo, both set a clean lap). Null with no submission.',
+            "How many runs each median gap of `scoring` and `public` is taken over: the runs of that kind where the network and the standard driver both finished (solo, both set a clean lap; race, both over the same number of laps). The same as the summaries' `solo_gap_count` and `race_gap_count`. Null with no submission.",
           oneOf: [
             { type: 'null' },
             {
@@ -3108,6 +3244,11 @@ export const showcaseLabSchema: JsonSchemaDocument = {
         jobs: {
           description: 'Jobs the lab started (0 for the reference row).',
           type: 'integer',
+          minimum: 0,
+        },
+        budget_laps: {
+          description: "The lab's budget in training laps; null for the reference row.",
+          type: ['integer', 'null'],
           minimum: 0,
         },
         budget_used: {

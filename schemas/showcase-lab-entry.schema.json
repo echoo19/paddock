@@ -51,7 +51,7 @@
     },
     "track_row": {
       "title": "ShowcaseLabTrackRow",
-      "description": "The figures on one track over every design of the set: the network's, and the reference row's on the same runs, with the differences of the medians (the network's minus the reference row's, percentage points; null when either is null).",
+      "description": "The figures on one track over every design of the set: the network's, and the reference row's on the same designs and seeds. Each summary's median gaps are against the standard driver, each over its own pairs (`solo_gap_count`, `race_gap_count`): the network and the reference row need not have finished the same races. `vs_reference` is a difference of medians (the network's minus the reference row's, percentage points; null when either is null), not a gap measured on matched runs.",
       "type": "object",
       "additionalProperties": false,
       "required": ["set", "track_id", "name", "network", "reference", "vs_reference"],
@@ -90,7 +90,7 @@
       "description": "A scored race kept in the bundle: the race with the network in the car (its replay carries the `instinct` trace for the network panel), and the same race with the standard driver in the car, whose car `ghost_car_id` the page draws as a ghost (translucent, no collisions).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["run_id", "set", "design_id", "track_id", "car_id", "file", "ghost_run_id", "ghost_file", "ghost_car_id", "network", "standard"],
+      "required": ["run_id", "set", "design_id", "track_id", "car_id", "file", "ghost_run_id", "ghost_file", "ghost_car_id", "network", "standard", "gap_pct", "lap_deficit"],
       "properties": {
         "run_id": { "type": "string" },
         "set": { "enum": ["scoring", "public"] },
@@ -102,7 +102,9 @@
         "ghost_file": { "description": "The standard driver's race, same field and seed.", "$ref": "showcase.schema.json#/$defs/file" },
         "ghost_car_id": { "type": "string" },
         "network": { "$ref": "lab-session.schema.json#/$defs/run" },
-        "standard": { "$ref": "lab-session.schema.json#/$defs/run" }
+        "standard": { "$ref": "lab-session.schema.json#/$defs/run" },
+        "gap_pct": { "description": "The scored pair's race gap, as the score's run (`lab-session.schema.json#/$defs/scored_run`): null when either did not finish or `lap_deficit` is not 0.", "type": ["number", "null"] },
+        "lap_deficit": { "description": "As the score's run: the standard driver's laps completed minus the network's when both finished; null otherwise.", "type": ["integer", "null"] }
       }
     }
   }

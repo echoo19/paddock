@@ -83,6 +83,8 @@
         "races_finished": 2,
         "retirements": 0,
         "excursions": 0,
+        "excursions_solo": 0,
+        "excursions_race": 0,
         "incidents": {
           "contact": 1,
           "spin": 0,
@@ -90,7 +92,10 @@
           "penalty": 0
         },
         "median_solo_gap_pct": 0.212,
-        "median_race_gap_pct": 0.41
+        "solo_gap_count": 2,
+        "median_race_gap_pct": 0.41,
+        "race_gap_count": 2,
+        "races_unequal_distance": 0
       },
       "reference": null,
       "vs_reference": null
@@ -106,6 +111,8 @@
         "races_finished": 2,
         "retirements": 0,
         "excursions": 0,
+        "excursions_solo": 0,
+        "excursions_race": 0,
         "incidents": {
           "contact": 0,
           "spin": 0,
@@ -113,7 +120,10 @@
           "penalty": 0
         },
         "median_solo_gap_pct": 0.104,
-        "median_race_gap_pct": 0.322
+        "solo_gap_count": 2,
+        "median_race_gap_pct": 0.322,
+        "race_gap_count": 2,
+        "races_unequal_distance": 0
       },
       "reference": null,
       "vs_reference": null
@@ -139,10 +149,10 @@
         "penalty_s": 0,
         "laps_s": [
           71.2,
-          68.0,
+          68,
           67.9,
-          68.0,
-          68.0
+          68,
+          68
         ],
         "best_lap_s": 67.9,
         "crashes": {
@@ -158,10 +168,10 @@
         "status": "finished",
         "position": 2,
         "laps_completed": 5,
-        "total_time_s": 342.0,
+        "total_time_s": 342,
         "penalty_s": 0,
         "laps_s": [
-          71.0,
+          71,
           67.8,
           67.7,
           67.8,
@@ -176,7 +186,9 @@
           "retired": 0
         },
         "replay_hash": "4444444444444444444444444444444444444444444444444444444444444444"
-      }
+      },
+      "gap_pct": 0.409,
+      "lap_deficit": 0
     }
   ]
 }

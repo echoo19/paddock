@@ -140,6 +140,7 @@ import {
   type TeamReport,
   type TeamSession,
   type LabSession,
+  type LabSummary,
 } from '@gt3/shared';
 
 export const CLI_VERSION = '0.2.0';
@@ -245,8 +246,10 @@ Commands:
                               in target/release of the repository, or the program GT3_TRAIN names
   lab status <lab>            A lab's state, budget, jobs, practices and submission, and its score in
                               brief once scored (--json)
-  lab score <lab>             Score a submitted lab now, if its scoring needs a nudge (--again scores it
-                              afresh; the figures repeat)
+  lab score <lab>             Score a submitted lab now, if its scoring needs a nudge. --again works
+                              every figure out afresh from the stored runs by the current rules (no
+                              simulation; a score on another scoring set is simulated again);
+                              --resimulate simulates every run again first (the figures repeat)
   lab close <lab>             Close a lab now: a running job is stopped and refunded, no submission
   lab record <lab>            The lab's record (LabSession JSON; --out <file>, --no-calls,
                               --no-transcripts)
@@ -404,6 +407,7 @@ export const BOOL_FLAGS: ReadonlySet<string> = new Set([
   'team-only',
   'drive',
   'again',
+  'resimulate',
 ]);
 
 class UsageError extends Error {}
@@ -597,7 +601,7 @@ interface Garage {
   discardLab(id: string): Promise<void>;
   labStatus(id: string): Promise<LabStatus>;
   labRecord(id: string, calls: boolean, transcripts: boolean): Promise<LabSession>;
-  scoreLab(id: string, again: boolean): Promise<LabStatus>;
+  scoreLab(id: string, again: boolean, resimulate: boolean): Promise<LabStatus>;
   closeLab(id: string): Promise<LabStatus>;
   labTranscript(
     id: string,
@@ -701,9 +705,9 @@ function localGarage(p: Gt3): Garage {
         p.labs.applyDeadline(id);
         return p.labs.record(id, { calls, transcripts });
       }),
-    scoreLab: (id, again) =>
+    scoreLab: (id, again, resimulate) =>
       wrap(async () => {
-        await scoreLab(p, id, { again });
+        await scoreLab(p, id, { again, resimulate });
         return labStatus(p, id);
       }),
     closeLab: (id) =>
@@ -878,7 +882,8 @@ function remoteGarage(ref: OwnerRef): Garage {
       const q = [...(calls ? [] : ['calls=0']), ...(transcripts ? [] : ['transcripts=0'])];
       return call('GET', `/api/operator/labs/${id(l)}${q.length ? `?${q.join('&')}` : ''}`);
     },
-    scoreLab: (l, again) => call('POST', `/api/operator/labs/${id(l)}/score`, { again }),
+    scoreLab: (l, again, resimulate) =>
+      call('POST', `/api/operator/labs/${id(l)}/score`, { again, resimulate }),
     closeLab: (l) => call('POST', `/api/operator/labs/${id(l)}/close`),
     labTranscript: (l, text, fileName, mcpServer) =>
       call('POST', `/api/operator/labs/${id(l)}/transcripts`, {
@@ -2293,13 +2298,24 @@ function labLine(s: LabStatus): string {
     lines.push(
       `Network: ${s.score.network.hidden.join(' x ')} over ${s.score.network.inputs.join(', ') || 'speed and command'}, ` +
         `${s.score.network.parameters} parameters.`,
-      `Scoring set: ${f.races_finished} of ${f.races} races finished, median race gap ${num(f.median_race_gap_pct)} %, ` +
-        `median solo gap ${num(f.median_solo_gap_pct)} %, ${f.retirements} retirements, ${f.excursions} excursions.`,
-      `Public tracks: ${g.races_finished} of ${g.races} races finished, median race gap ${num(g.median_race_gap_pct)} %, ` +
-        `median solo gap ${num(g.median_solo_gap_pct)} %, ${g.retirements} retirements, ${g.excursions} excursions.`,
+      `Scoring set: ${figuresLine(f)}`,
+      `Public tracks: ${figuresLine(g)}`,
     );
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** A lab summary in one line: finishes, the medians with their counts, retirements, excursions solo and race. */
+function figuresLine(f: LabSummary): string {
+  const apart =
+    f.races_unequal_distance > 0
+      ? `, ${f.races_unequal_distance} finished a different number of laps (no gap)`
+      : '';
+  return (
+    `${f.races_finished} of ${f.races} races finished, median race gap ${num(f.median_race_gap_pct)} % ` +
+    `over ${f.race_gap_count}${apart}; median solo gap ${num(f.median_solo_gap_pct)} % over ${f.solo_gap_count}; ` +
+    `${f.retirements} retirements; excursions ${f.excursions_solo} solo, ${f.excursions_race} race.`
+  );
 }
 
 function readTranscriptFile(file: string): string {
@@ -2339,7 +2355,7 @@ async function cmdLab(parsed: Parsed, io: CliIo): Promise<number> {
       max(3);
       const id = lab();
       return withGarage(parsed, io, async (g) => {
-        const s = await g.scoreLab(id, parsed.flags.has('again'));
+        const s = await g.scoreLab(id, parsed.flags.has('again'), parsed.flags.has('resimulate'));
         io.stdout(parsed.flags.has('json') ? json(s) : labLine(s));
         return 0;
       });

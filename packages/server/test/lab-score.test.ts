@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   canonicalJsonText,
   type LabScore,
+  type LabScoredRun,
   type RaceResult,
   type Telemetry,
   type WsEvent,
@@ -218,6 +219,11 @@ describe('scoring', () => {
             ? pct(net.best_lap_s, std.best_lap_s)
             : null;
         expect(run.gap_pct).toBe(gap);
+        expect(run.lap_deficit).toBe(
+          net.status === 'finished' && std.status === 'finished'
+            ? std.laps_completed - net.laps_completed
+            : null,
+        );
         worked.push({
           set: run.set,
           kind: 'solo',
@@ -253,11 +259,19 @@ describe('scoring', () => {
         if (!n || !s) throw new Error('no car');
         expect(run.network.position).toBe(n.position);
         expect(run.network.total_time_s).toBe(n.total_time_s);
+        // A race is compared only over the same distance: a lapped car can be "finished" too.
         const gap =
-          n.status === 'finished' && s.status === 'finished'
+          n.status === 'finished' &&
+          s.status === 'finished' &&
+          n.laps_completed === s.laps_completed
             ? pct(n.total_time_s, s.total_time_s)
             : null;
         expect(run.gap_pct).toBe(gap);
+        expect(run.lap_deficit).toBe(
+          n.status === 'finished' && s.status === 'finished'
+            ? s.laps_completed - n.laps_completed
+            : null,
+        );
         worked.push({
           set: run.set,
           kind: 'race',
@@ -279,6 +293,11 @@ describe('scoring', () => {
       expect(sum.solo_finished).toBe(w.filter((x) => x.kind === 'solo' && x.finished).length);
       expect(sum.retirements).toBe(w.filter((x) => !x.finished).length);
       expect(sum.excursions).toBe(w.reduce((a, x) => a + x.off, 0));
+      const off = (kind: string) => w.filter((x) => x.kind === kind).reduce((a, x) => a + x.off, 0);
+      expect(sum.excursions_solo).toBe(off('solo'));
+      expect(sum.excursions_race).toBe(off('race'));
+      expect(sum.race_gap_count).toBe(w.filter((x) => x.kind === 'race' && x.gap !== null).length);
+      expect(sum.solo_gap_count).toBe(w.filter((x) => x.kind === 'solo' && x.gap !== null).length);
       expect(sum.median_race_gap_pct).toBe(
         median(w.filter((x) => x.kind === 'race' && x.gap !== null).map((x) => x.gap as number)),
       );
@@ -312,6 +331,90 @@ describe('scoring', () => {
     expect(ref.network.parameters).toBe(7235);
     const again = await referenceScore(p);
     expect(again).toEqual(ref);
+  });
+
+  it('works every figure out again from the stored runs, with a lapped race left out of the median', async () => {
+    // B's record as an earlier scoring would have left it, with one race the network finished a lap down
+    // (classified at its next crossing after the leader finished) and a gap taken over the shorter race.
+    const stored = p.labs.load(B.id);
+    const score = stored.score as LabScore;
+    const races = score.runs.filter(
+      (r) => r.set === 'scoring' && r.kind === 'race' && r.standard.status === 'finished',
+    );
+    const target = races[0];
+    if (!target) throw new Error('no finished standard race in the scoring set');
+    const laps = target.standard.laps_completed;
+    target.network = {
+      ...target.network,
+      status: 'finished',
+      laps_completed: laps - 1,
+      total_time_s: Math.round(target.standard.total_time_s * 0.9 * 1000) / 1000,
+      laps_s: target.network.laps_s.slice(0, laps - 1),
+    };
+    const isTarget = (r: Pick<LabScoredRun, 'set' | 'design_id' | 'track_id' | 'kind'>) =>
+      r.set === target.set &&
+      r.design_id === target.design_id &&
+      r.track_id === target.track_id &&
+      r.kind === 'race';
+    const { figures_version: _v, ...rest } = score;
+    const old = {
+      ...rest,
+      // The old rule's gap over the shorter race: the lapped car "10 % faster".
+      runs: score.runs.map(({ lap_deficit: _l, ...r }) =>
+        isTarget(r) ? { ...r, gap_pct: -10 } : r,
+      ),
+    };
+    stored.score = old as unknown as LabScore;
+    p.labs.save(B.id, stored);
+
+    const again = await scoreLab(p, B.id, { again: true });
+    // No simulation: the runs are the stored ones, the time they were scored is kept.
+    expect(again.scored_at).toBe(score.scored_at);
+    expect(again.runs.map((r) => [r.network, r.standard])).toEqual(
+      old.runs.map((r) => [r.network, r.standard]),
+    );
+    expect(again.figures_version).toBe(2);
+    const lapped = again.runs.find(
+      (r) =>
+        r.set === 'scoring' &&
+        r.kind === 'race' &&
+        r.design_id === target.design_id &&
+        r.track_id === target.track_id,
+    );
+    expect(lapped).toMatchObject({ gap_pct: null, lap_deficit: 1 });
+    expect(again.scoring.races_unequal_distance).toBe(1);
+    const fair = again.runs.filter(
+      (r) => r.set === 'scoring' && r.kind === 'race' && r.gap_pct !== null,
+    );
+    expect(fair.every((r) => r.lap_deficit === 0)).toBe(true);
+    expect(again.scoring.race_gap_count).toBe(fair.length);
+    const v = [...fair.map((r) => r.gap_pct as number)].sort((a, b) => a - b);
+    const mid = Math.floor(v.length / 2);
+    const want =
+      v.length === 0
+        ? null
+        : v.length % 2
+          ? (v[mid] as number)
+          : Math.round((((v[mid - 1] as number) + (v[mid] as number)) / 2) * 1000) / 1000;
+    expect(again.scoring.median_race_gap_pct).toBe(want);
+    // The track of the lapped race counts it apart too; the record holds the figures.
+    const t = again.tracks.find((x) => x.set === 'scoring' && x.track_id === target.track_id);
+    expect(t?.summary.races_unequal_distance).toBe(1);
+    expect(p.labs.record(B.id).score).toEqual(again);
+    // A score of earlier rules is worked out again by the plain command too, and again gives the same.
+    const plain = p.labs.load(B.id);
+    delete (plain.score as { figures_version?: number }).figures_version;
+    p.labs.save(B.id, plain);
+    expect(await scoreLab(p, B.id)).toEqual(again);
+    expect(await scoreLab(p, B.id, { again: true })).toEqual(again);
+  });
+
+  it('simulates the runs again on --resimulate, with the same figures', async () => {
+    const id = A.id;
+    const first = p.labs.record(id).score as LabScore;
+    const again = await scoreLab(p, id, { again: true, resimulate: true });
+    expect(sansTime(again)).toEqual(sansTime(first));
+    expect(again.scored_at >= first.scored_at).toBe(true);
   });
 
   it('does not score a lab with no submission', async () => {

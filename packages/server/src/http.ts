@@ -789,7 +789,8 @@ function buildRoutes(
   add('POST', '/api/operator/labs/:id/score', async (ctx) => {
     const b = await ctx.body();
     const again = isRecord(b) && b.again === true;
-    await scoreLab(p, param(ctx, 'id'), { again });
+    const resimulate = isRecord(b) && b.resimulate === true;
+    await scoreLab(p, param(ctx, 'id'), { again, resimulate });
     sendJson(ctx.res, 200, labStatus(p, param(ctx, 'id')));
   });
   add('POST', '/api/operator/labs/:id/transcripts', async (ctx) => {
