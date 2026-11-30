@@ -1254,7 +1254,9 @@ export class LabEngine {
             file_name: r.file_name,
             typed: true as const,
             runs: JSON.parse(r.runs_json) as LabSession['transcripts'][number]['runs'],
-            items: JSON.parse(r.items_json) as LabSession['transcripts'][number]['items'],
+            items: (
+              JSON.parse(r.items_json) as Omit<LabSession['transcripts'][number]['items'][number], 'i'>[]
+            ).map((it, i) => ({ i: i + 1, ...it })),
           }));
     return {
       format: 'gt3-lab-1',

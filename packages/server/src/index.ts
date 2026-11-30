@@ -215,3 +215,4 @@ export {
   labCodeFrom,
   type LabScript,
 } from './lab-mock.js';
+export { labStatus, type LabStatus } from './lab-status.js';

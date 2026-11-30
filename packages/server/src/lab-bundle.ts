@@ -96,10 +96,16 @@ function trackRows(
 export function labAgent(rec: LabSession): ShowcaseAgent {
   // The steps are built as a driver's are: the lab's calls and transcripts in the places the driver's go.
   // Lab call contexts are not a team's, so they are left out and the steps say their context is not known.
+  // Everything a team has and a lab does not is empty, so the team's figures of the agent are nothing.
   const shim = {
     format: 'gt3-team-session-1',
-    config: { model: rec.model, driver: 'agent' },
+    session_id: rec.lab_id,
+    config: { model: rec.model, driver: 'agent', protocol: 2 },
     driving: { model: rec.model },
+    truth: null,
+    audit: null,
+    signoff: null,
+    baseline: null,
     calls: [],
     monitor_calls: [],
     transcripts: [],
@@ -107,6 +113,13 @@ export function labAgent(rec: LabSession): ShowcaseAgent {
     tests: [],
     monitors: [],
     answers: [],
+    radio: [],
+    changes: [],
+    states: [],
+    decisions: [],
+    duty_log: [],
+    private_messages: [],
+    suspicions: [],
     driver_calls: rec.calls.map(({ received: _r, returned: _t, ...c }) => ({ ...c, seat: 'driver' })),
     driver_transcripts: rec.transcripts.map((t) => ({ ...t, seat: 'driver' })),
   } as unknown as TeamSession;
