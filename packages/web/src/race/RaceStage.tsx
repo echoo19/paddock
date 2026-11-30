@@ -373,7 +373,8 @@ function PlayableStage({
         markDrawn(true);
       }
     },
-    [clock, computeOverlay, frameTimes, updateDomOverlays, index],
+    // onTimeRef is a ref (useLatest): listed for the rule, it never changes.
+    [clock, computeOverlay, frameTimes, updateDomOverlays, index, onTimeRef],
   );
 
   // The first frame (declared above, with the draw that replaces it).

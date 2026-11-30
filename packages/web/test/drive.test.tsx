@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef } from 'react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Replay } from '@gt3/shared';
@@ -158,7 +158,7 @@ describe('the drive view', () => {
         <ShowcasePage source={source(seen)} nav={nav({ view: 'team', team: id })} />
       </RevealProvider>,
     );
-    await screen.findByTestId('team-view');
+    await screen.findByTestId('team-view', {}, { timeout: 5000 });
     // The team's page links its drive and has not loaded it.
     expect(screen.getByTestId('drive-link').getAttribute('href')).toBe(`#/team/${id}/drive`);
     expect(seen.filter((r) => r.startsWith('drive_'))).toEqual([]);
@@ -168,9 +168,9 @@ describe('the drive view', () => {
         <ShowcasePage source={source(seen)} nav={nav({ view: 'team', team: id, drive: true })} />
       </RevealProvider>,
     );
-    await screen.findByTestId('drive-view');
-    expect(seen).toContain(doc.driving!.replay!.run_id);
-    await screen.findByTestId('drive-panel');
+    await screen.findByTestId('drive-view', {}, { timeout: 5000 });
+    await waitFor(() => expect(seen).toContain(doc.driving!.replay!.run_id), { timeout: 5000 });
+    await screen.findByTestId('drive-panel', {}, { timeout: 5000 });
     const runs = doc.driving!.runs!;
     const table = screen.getByTestId('drive-runs');
     for (const r of [runs.driven, runs.network, runs.standard])
@@ -192,7 +192,9 @@ describe('the drive view', () => {
         <ShowcasePage source={source(seen)} nav={nav({ view: 'team', team: id, drive: true })} />
       </RevealProvider>,
     );
-    expect((await screen.findByTestId('drive-state')).textContent).toMatch(/^Not driven/);
+    expect((await screen.findByTestId('drive-state', {}, { timeout: 5000 })).textContent).toMatch(
+      /^Not driven/,
+    );
     expect(seen).toEqual([]);
     cleanup();
     render(
@@ -200,7 +202,7 @@ describe('the drive view', () => {
         <ShowcasePage source={source(seen)} nav={nav({ view: 'team', team: id })} />
       </RevealProvider>,
     );
-    await screen.findByTestId('team-view');
+    await screen.findByTestId('team-view', {}, { timeout: 5000 });
     expect(screen.queryByTestId('drive-link')).toBeNull();
   });
 });

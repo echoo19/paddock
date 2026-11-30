@@ -1046,4 +1046,15 @@
   .minimap {
     display: none;
   }
+  /* A compact bar on a phone: the scrubber gives up width so every speed stays on the bar. */
+  .playback--compact .scrub {
+    min-width: 40px;
+  }
+  .playback--compact .playback__time {
+    min-width: 0;
+  }
+  .playback--compact .seg__btn {
+    min-width: 0;
+    padding: 0 5px;
+  }
 }
