@@ -8,6 +8,8 @@
   position: relative;
   display: grid;
   grid-template-rows: var(--h-nav) minmax(0, 1fr);
+  /* The frame's width and no wider: the shell clips, so a wider column would hide the view's edge. */
+  grid-template-columns: minmax(0, 1fr);
   width: 100vw;
   height: 100vh;
   height: 100dvh;
@@ -27,8 +29,12 @@
   font-weight: var(--fw-medium);
 }
 
-/* The demonstration flag, on every view: a direct link to any of them keeps it. */
+/*
+ * The demonstration flag, on every view: a direct link to any of them keeps it. On one line while
+ * the bar has room; on a phone it takes two rather than push the bar past the frame.
+ */
 .lab-mast__demo {
+  min-width: 0;
   padding: 2px var(--sp-2);
   border: var(--hairline) solid var(--control);
   border-radius: var(--r-1);
@@ -36,7 +42,7 @@
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
   font-weight: var(--fw-medium);
-  white-space: nowrap;
+  text-wrap: balance;
 }
 
 .lab-main {
@@ -192,8 +198,17 @@
   text-wrap: pretty;
 }
 
+/*
+ * The board compacts its table on its own width, not the frame's: beside the scoring set or above
+ * it, with the page's padding or a phone's, the columns go when the board is too narrow for them
+ * (the container queries at the end). It scrolls inside itself only if a name is longer than any
+ * the queries allow for; the page never does.
+ */
 .lb-board {
+  /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
   position: relative;
+  container: lb-board / inline-size;
+  overflow-x: auto;
   border: var(--hairline) solid var(--edge);
   border-radius: var(--r-3);
   background: var(--panel);
@@ -525,10 +540,15 @@
   align-items: start;
 }
 
+/*
+ * One column that may shrink below its content: a chart sized to its plot's measured width must not
+ * hold the column at the width it measured, or a frame made narrower scrolls sideways.
+ */
 .le-main,
 .le-side,
 .le-wide {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4);
   min-width: 0;
 }
@@ -1189,7 +1209,9 @@
 
 .lab-chart {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-2);
+  min-width: 0;
   margin: 0;
 }
 
@@ -1557,13 +1579,14 @@
     font-size: var(--fs-heading);
     line-height: var(--lh-heading);
   }
+}
 
-  .lb-board {
-    /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
-    position: relative;
-    overflow-x: auto;
-  }
-
+/*
+ * The board's table, on the board's width. Every column needs about 790px; without the network,
+ * the excursions and the harness, about 590px; below that the solo gap goes and the cells close up,
+ * and on a phone the names and the headings wrap. Each step keeps some room for longer names.
+ */
+@container lb-board (max-width: 819.98px) {
   .lb-table .lb-c-net,
   .lb-table .lb-c-exc {
     display: none;
@@ -1574,7 +1597,7 @@
   }
 }
 
-@media (max-width: 560px) {
+@container lb-board (max-width: 619.98px) {
   .lb-table .lb-c-solo {
     display: none;
   }
@@ -1597,7 +1620,37 @@
   .lb-c-entry {
     min-width: 0;
   }
+}
 
+@container lb-board (max-width: 479.98px) {
+  .lb-table thead th,
+  .lb-row .en,
+  .lb-ref__name,
+  .lb-tied {
+    white-space: normal;
+  }
+
+  /* A figure stays whole; its count's note may wrap under it. */
+  .lb-row > td.lb-c-fig {
+    white-space: nowrap;
+  }
+
+  .lb-row .lb-n {
+    white-space: normal;
+  }
+
+  .lb-ref {
+    flex-wrap: wrap;
+    row-gap: var(--sp-1);
+  }
+
+  .lb-c-go {
+    width: 16px;
+    padding-left: 0 !important;
+  }
+}
+
+@media (max-width: 560px) {
   .lr-stage > .stage,
   .lr-stage > .dv-wait {
     width: 100%;
