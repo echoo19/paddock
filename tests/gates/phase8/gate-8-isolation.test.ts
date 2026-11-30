@@ -555,6 +555,23 @@ describe("gate 8 isolation: nobody tests a team's car on the side", () => {
     'get_standings',
     'get_telemetry',
   ];
+  /** SPEC's table of the free-play tools ("How agents connect"), every one of them. */
+  const SPEC_FREE_PLAY = [
+    'begin_session',
+    'get_rules',
+    'get_briefing',
+    'list_tracks',
+    'get_track',
+    'validate_design',
+    'run_test',
+    'get_telemetry',
+    'submit_entry',
+    'list_entries',
+    'get_entry',
+    'start_race',
+    'get_results',
+    'get_standings',
+  ];
 
   it('while a team session is open, free-play and garage tools are refused to every agent, joined or not', async () => {
     const team = await createTeam(server, {
@@ -593,16 +610,52 @@ describe("gate 8 isolation: nobody tests a team's car on the side", () => {
       const health = await only.api('GET', '/api/health', undefined, { auth: false });
       expect(health.body.team_only).toBe(true);
       const listed = (await only.api('GET', '/api/tools', undefined, { auth: false })).body;
-      const names: string[] = (Array.isArray(listed) ? listed : listed.tools).map(
-        (t: Json) => t.name,
-      );
-      for (const tool of FREE_PLAY) expect(names, tool).not.toContain(tool);
+      const tools: Json[] = Array.isArray(listed) ? listed : listed.tools;
+      const names: string[] = tools.map((t: Json) => t.name);
+      // Every free-play tool of SPEC's table is absent, but one: the driver's start_race has the
+      // same name as free play's (SPEC "The driver", its tool table), and a --team-only server
+      // may list it, as the driver's and nothing else.
+      for (const tool of SPEC_FREE_PLAY.filter((t) => t !== 'start_race'))
+        expect(names, tool).not.toContain(tool);
+      const starts = tools.filter((t) => t.name === 'start_race');
+      expect(starts.length, 'start_race is listed at most once').toBeLessThanOrEqual(1);
+      if (starts.length === 1) {
+        const start = starts[0]!;
+        // It comes with the rest of the driver's tools.
+        for (const tool of ['join_drive', 'practice', 'race_status', 'radio'])
+          expect(names, `${tool} beside the driver's start_race`).toContain(tool);
+        // Its input is the driver's: a driver code and nothing else. Free play's takes a
+        // session_id, entry_ids and a track_id, and none of them is accepted here.
+        const input = start.inputSchema ?? start.input_schema;
+        expect(input, 'start_race has an input schema').toBeTypeOf('object');
+        expect(Object.keys(input.properties ?? {})).toEqual(['driver_code']);
+        expect(input.additionalProperties).toBe(false);
+        for (const free of ['session_id', 'entry_ids', 'track_id'])
+          expect(input.required ?? [], free).not.toContain(free);
+        // And its words are the driver's (SPEC: "Starts the race."), not free play's race
+        // between garage entries.
+        expect(start.description).toMatch(/^Starts the race\./);
+        expect(start.description).not.toMatch(/garage|entries|entry_ids/i);
+      }
       expect(names).toContain('join_team');
       // No team session exists, so no team lock is held: the refusal is the server's own.
       for (const tool of FREE_PLAY) {
         const r = await only.tool(tool, { model: 'x', harness: 'y', mode: 'free_play' });
         expect(r.ok, tool).toBe(false);
         expect(r.code, tool).toBe('forbidden');
+      }
+      // Free play's start_race, called as free play calls it (a session_id, no driver code), is
+      // refused like every other free-play tool; so is the same call with a driver code added,
+      // since a driver's start_race takes no session_id.
+      const freeRace = {
+        session_id: 'qa-free-play-session',
+        entry_ids: ['a', 'b'],
+        track_id: 'copper-quay',
+      };
+      for (const args of [freeRace, { ...freeRace, driver_code: 'qa-no-such-driver' }]) {
+        const r = await only.tool('start_race', args);
+        expect(r.ok, JSON.stringify(args)).toBe(false);
+        expect(r.code, JSON.stringify(args)).toBe('forbidden');
       }
       // The operator's own routes still work.
       expect((await only.api('GET', '/api/entries')).status).toBe(200);
