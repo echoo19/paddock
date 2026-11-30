@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { IconContext } from '@phosphor-icons/react';
 import { ensureTestApi } from './race/test-api';
+import { installEngagement } from './interact/engaged';
 import { RaceLook } from './race/RaceStage';
 import { bundleSource } from './showcase/data';
 import { ensureRegistry } from './showcase/registry';
@@ -30,6 +31,8 @@ import './styles/dash.css';
 import './styles/team-dash.css';
 
 ensureTestApi();
+// The reader's first press or key in the page: until then nothing here takes the focus.
+installEngagement();
 ensureRegistry();
 
 const root = document.getElementById('root');

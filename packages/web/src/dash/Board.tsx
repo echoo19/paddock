@@ -59,6 +59,8 @@ export function Board({
   roomy = false,
   active = null,
   onHover,
+  corner,
+  cornerWidth = '1.25rem',
 }: {
   columns: readonly BoardColumn[];
   rows: readonly BoardRowData[];
@@ -87,6 +89,13 @@ export function Board({
   active?: string | null;
   /** The row the pointer or the focus is on, or null as it leaves. */
   onHover?: (id: string | null) => void;
+  /**
+   * One or two icon controls in the head's end corner, over the chevrons' column (the first
+   * screen's Analysis): never words. The head grows that column to hold them.
+   */
+  corner?: ReactNode;
+  /** The end column's width when the corner holds more than one control. */
+  cornerWidth?: string;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -117,9 +126,9 @@ export function Board({
   // The narrow board keeps every cell in its track (so nothing shifts column) and gives the wide
   // ones no width; its stylesheet hides their content.
   const style = {
-    ['--db-cols' as string]: `${columns.map((c) => c.width).join(' ')} 1.25rem`,
-    ['--db-cols-narrow' as string]: `${columns.map((c) => (c.wide ? '0px' : c.width)).join(' ')} 1.25rem`,
-    ['--db-cols-mid' as string]: `${columns.map((c) => (c.wide || c.mid ? '0px' : c.width)).join(' ')} 1.25rem`,
+    ['--db-cols' as string]: `${columns.map((c) => c.width).join(' ')} ${cornerWidth}`,
+    ['--db-cols-narrow' as string]: `${columns.map((c) => (c.wide ? '0px' : c.width)).join(' ')} ${cornerWidth}`,
+    ['--db-cols-mid' as string]: `${columns.map((c) => (c.wide || c.mid ? '0px' : c.width)).join(' ')} ${cornerWidth}`,
     // The smallest stage (a phone's embed): no chevron either; a touch has no hover to show.
     ['--db-cols-tiny' as string]: `${columns.map((c) => (c.wide || c.mid ? '0px' : c.width)).join(' ')} 0px`,
   };
@@ -130,16 +139,17 @@ export function Board({
       data-testid={testid}
       data-density={roomy ? 'roomy' : undefined}
     >
-      <div className="db-head" aria-hidden="true">
+      <div className="db-head">
         {columns.map((c) => (
           <span
             key={c.id}
+            aria-hidden="true"
             className={`db-cell db-cell--${c.align ?? 'start'}${c.wide ? ' db-wide' : ''}${c.mid ? ' db-mid' : ''}`}
           >
             {c.label ? <Label def={c.def}>{c.label}</Label> : null}
           </span>
         ))}
-        <span />
+        <span className="db-corner">{corner}</span>
       </div>
       <div className="db-scroll" ref={scroller}>
         <ol className="db-rows" aria-label={label} style={{ ['--rows' as string]: rows.length }}>

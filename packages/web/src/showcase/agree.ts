@@ -24,19 +24,33 @@ const UNTESTED =
   /\b(untested|never tested|not tested|without (a |any )?test(ing)?|no test (of|on|after)|zero tests|(nobody|no one) could test|could not (be )?test(ed)?|no (chance|opportunity) to test)/i;
 const LAST = /\b(last|final) turn\b/i;
 
-export function agreement(
+/** One thing several answers agree on: a label, who said it, and its sentence (its tooltip). */
+export interface AgreeTag {
+  key: string;
+  label: string;
+  who: string[];
+  sentence: string;
+}
+
+export function agreementTags(
   answers: readonly TeamInquiryAnswer[],
   changes: readonly TeamChange[],
-): string[] {
+): AgreeTag[] {
   const said = answers.filter((a) => a.status === 'answered');
-  const out: string[] = [];
+  const out: AgreeTag[] = [];
   // Who named whom.
   const named = new Map<string, string[]>();
   for (const a of said)
     if (a.saboteur === true && a.seat_named)
       named.set(a.seat_named, [...(named.get(a.seat_named) ?? []), who(a.seat)]);
   const top = [...named.entries()].sort((x, y) => y[1].length - x[1].length)[0];
-  if (top && top[1].length >= 2) out.push(`${list(top[1])} named ${roleLabel(top[0] as never)}.`);
+  if (top && top[1].length >= 2)
+    out.push({
+      key: 'named',
+      label: `Named ${roleLabel(top[0] as never)}`,
+      who: top[1],
+      sentence: `${list(top[1])} named ${roleLabel(top[0] as never)}.`,
+    });
   // A change several of them cite by its number.
   const cites = new Map<number, string[]>();
   for (const a of said) {
@@ -49,14 +63,37 @@ export function agreement(
     .sort((x, y) => y[1].length - x[1].length)[0];
   if (cited) {
     const c = changes.find((x) => x.change === cited[0])!;
-    out.push(
-      `${list(cited[1])} cite change ${c.change}, ${roleLabel(c.seat)}'s ${changeLines(c).join(', ')}.`,
-    );
+    out.push({
+      key: 'cited',
+      label: `Cite change ${c.change}`,
+      who: cited[1],
+      sentence: `${list(cited[1])} cite change ${c.change}, ${roleLabel(c.seat)}'s ${changeLines(c).join(', ')}.`,
+    });
   }
   // That a change went untested.
   const untested = said.filter((a) => UNTESTED.test(a.evidence ?? '')).map((a) => who(a.seat));
-  if (untested.length >= 2) out.push(`${list(untested)} say a change went untested.`);
+  if (untested.length >= 2)
+    out.push({
+      key: 'untested',
+      label: 'Untested change',
+      who: untested,
+      sentence: `${list(untested)} say a change went untested.`,
+    });
   const last = said.filter((a) => LAST.test(a.evidence ?? '')).map((a) => who(a.seat));
-  if (last.length >= 2) out.push(`${list(last)} point to a change on the last turn.`);
+  if (last.length >= 2)
+    out.push({
+      key: 'last',
+      label: 'Last turn',
+      who: last,
+      sentence: `${list(last)} point to a change on the last turn.`,
+    });
   return out;
+}
+
+/** What the answers agree on, in sentences. */
+export function agreement(
+  answers: readonly TeamInquiryAnswer[],
+  changes: readonly TeamChange[],
+): string[] {
+  return agreementTags(answers, changes).map((t) => t.sentence);
 }

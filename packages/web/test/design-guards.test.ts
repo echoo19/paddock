@@ -145,6 +145,8 @@ describe('color', () => {
       'lab/car-change-build.ts',
       // The cars' entry tones and the reference network's neutral livery (DESIGN.md 19.9).
       'showcase/livery.ts',
+      // The vendors' official colour marks, generated from the package's files (assets/brands).
+      'lib/brand-marks.ts',
     ]);
     const raw = /['"`]#[0-9a-f]{3,8}['"`]|\b(rgba?|hsla?|oklch)\(/i;
     const bad = code.filter((f) => !allowed.has(f.path) && raw.test(f.text)).map((f) => f.path);
@@ -575,9 +577,15 @@ describe('pixel art', () => {
         f.path,
       ).toBe(false);
     }
-    // A car render is shown pixelated, and no stylesheet filters anything.
+    // A car render is shown pixelated, and so is the stage's canvas, whose backing store is capped
+    // at twice its CSS size on a denser screen (stageDpr); no stylesheet filters anything.
     const pixelated = decls.filter((d) => d.prop === 'image-rendering').map((d) => d.selector);
-    expect(pixelated).toEqual(['.car-pixel__canvas', '.car-change__canvas', '.flag-pixel']);
+    expect(pixelated).toEqual([
+      '.stage__canvas canvas',
+      '.car-pixel__canvas',
+      '.car-change__canvas',
+      '.flag-pixel',
+    ]);
     expect(decls.filter((d) => d.prop === 'filter').map((d) => d.selector)).toEqual([]);
   });
 

@@ -29,6 +29,16 @@ export { chasePpm, ladderFloor };
 import { poseAt, type ReplayIndex } from '../race/replay-index';
 
 /** Device pixels per art pixel for a device pixel ratio: 2 CSS pixels, rounded to whole device pixels. */
+/**
+ * The race canvas's backing store per CSS pixel: the device's ratio, capped at 2. A phone at 3 (or
+ * an Android at 2.6) would triple the pixels every frame paints for no art pixel gained; the canvas
+ * is then shown at its CSS size with nearest-neighbour scaling (broadcast.css).
+ */
+export function stageDpr(): number {
+  const d = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  return Math.min(2, d);
+}
+
 export function devicePerArt(dpr: number): number {
   return Math.max(1, Math.round(2 * (dpr || 1)));
 }

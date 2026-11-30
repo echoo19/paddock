@@ -11,6 +11,7 @@ import { ArrowLeft } from '@phosphor-icons/react';
 import type { TeamRole } from '@gt3/shared';
 import type { AnalysisLinks } from './analysis/links';
 import { AnalysisDash } from './analysis/AnalysisDash';
+import { modelNamed } from './names';
 import { ErrorState } from '../components/ui';
 import {
   buildRecordOf,
@@ -31,7 +32,7 @@ import { Inquiry } from './Inquiry';
 import type { ReplayAgent } from './team/BuildReplay';
 import { DriveView } from './drive/DriveView';
 import { entryOf, rowHarness } from './entry';
-import { raceTones } from './FirstScreen';
+import { raceTones, RevealControl } from './FirstScreen';
 import { toneHex } from './livery';
 import { ACCESS_WORD, agentIdentities, agentName } from './agent/steps';
 import { trackTitle } from './text';
@@ -58,7 +59,7 @@ export interface ShowcaseNav {
 }
 
 export function ShowcasePage({
-  source,
+  source: raw,
   nav,
   demonstration = false,
 }: {
@@ -67,6 +68,8 @@ export function ShowcasePage({
   /** Say the bundle is a scripted demonstration even if its index does not (fixture mode). */
   demonstration?: boolean;
 }) {
+  // A team is its model: every view reads the teams by their labels, never their names.
+  const source = useMemo(() => modelNamed(raw), [raw]);
   const index = useAsync(
     () => source.index(),
     [],
@@ -146,10 +149,10 @@ function Loaded({
       label: t.name,
       detail:
         t.position === null
-          ? `${t.number}, ${t.model}, not in the race, total ${formatLapTime(t.final_time_s)}`
-          : `P${t.position}, ${t.number}, ${t.model}${t.best_lap_s !== null ? `, ${formatLapTime(t.best_lap_s)}` : ''}`,
+          ? `Not in the race, total ${formatLapTime(t.final_time_s)}`
+          : `P${t.position}${t.best_lap_s !== null ? `, ${formatLapTime(t.best_lap_s)}` : ''}`,
       group: 'Teams',
-      keywords: `team ${t.number} ${t.model}`,
+      keywords: `team ${t.model}`,
       run: () => nav.go({ view: 'team', team: t.session_id }),
     })),
   ]);
@@ -194,7 +197,11 @@ function Loaded({
         tabIndex={-1}
       >
         {route.view === 'analysis' ? (
-          <DashShell back={back} testid="analysis-dash">
+          <DashShell
+            back={back}
+            testid="analysis-dash"
+            controls={<RevealControl className="td-ctl" />}
+          >
             <AnalysisRegion index={index} nav={nav} />
           </DashShell>
         ) : row ? (
@@ -373,7 +380,7 @@ function Team({
       label: t.name,
       detail: t.model,
       group: 'Switch team',
-      keywords: `team ${t.number} ${t.model}`,
+      keywords: `team ${t.model}`,
       run: () => nav.go({ view: 'team', team: t.session_id }),
     })),
   );
@@ -458,6 +465,7 @@ function Team({
         />
       }
       focus={focus ? `${focus.kind}:${focus.seat}` : undefined}
+      analysisHref={nav.href({ view: 'analysis' })}
       {...(doc.data.driving?.state === 'finished'
         ? { driveHref: nav.href({ view: 'team', team: row.session_id, drive: true }) }
         : {})}

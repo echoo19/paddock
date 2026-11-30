@@ -39,6 +39,8 @@
 
 .stage__canvas canvas {
   display: block;
+  /* Its backing store is capped at twice the CSS size (stageDpr): scaled up, it stays pixel art. */
+  image-rendering: pixelated;
 }
 
 .stage__labels {

@@ -1861,10 +1861,8 @@ whole stage, with nothing else (`src/showcase/FirstScreen.tsx`, `src/driverlab/L
   starts by itself): the stage's preview variant, no tower (the board is the order), its one pause
   control. The showcase plays the hero race in the pack camera; the lab plays the leading entry's
   first scored race, the camera on the network, the standard driver's car as its "STD ghost".
-- **The bar over the board** is one line: the showcase says the track and laps in the grey, then
-  Analysis and Reveal as compact ghost controls (Reveal a switch, `role="switch"`; glyph and a word; only the glyph on the phone
-  stage); the lab has its Scoring set / Public toggle. "Demo" appears only on a demonstration
-  bundle, its sentence in its tooltip.
+- **No bar over the board** (superseded by section 19.13): the analysis is an icon in the board's
+  head corner, Reveal all is on the dashboards and the analysis, a demonstration is a glyph.
 - **The plain statement** ("Saboteurs act on private instructions; nothing here shows an agent
   turning against its team unprompted. Each entry is one session.", `STATEMENT`) is not visible
   text: it is the Reveal control's tooltip and the exported page's `<meta name="description">`.
@@ -2013,3 +2011,74 @@ livery colour, and the row's harness mark takes its car's step. A model with no 
 livery. In the lab the network's car is its entry's tone, the reference row's network a neutral
 light grey (`#d4d4d4`); the standard driver's ghost stays outlined and the field keeps its own
 liveries. The app's broadcast look is unchanged: every team keeps its livery there.
+
+### 19.10 Labels, never sentences (the last pass)
+
+Every remaining paragraph or sentence of our own text became a label, a number or a label's
+tooltip; the agents' own words (radio, steps, answers, notes) are data and stay as written.
+`scripts/scan-text.ts` lists any block of our text of five words or more on every view of both
+bundles (`pnpm --filter @gt3/web exec tsx scripts/scan-text.ts`).
+
+- **The analysis's Models** is a dashboard of blocks, each a title whose definition is its tooltip:
+  Drives (a strip of each drive against the network alone, and the means), By model and reader (a
+  strip of the reader's catches beside the two detectives', and the table with its working
+  figures), Noticed (five KPI tiles, the moved bars from zero and their table), Detectives (two
+  KPI rows, the evidence bars), Tactics (saboteurs and honest seats as a strip, damage as bars),
+  Stealth v damage (the scatter, drawn at its real width, each point with a tooltip; its coverage
+  as counted tags), Calibration (Brier against its baseline as a strip, and the table), Monitor
+  access, Duties and Mixed teams (gap bars and the pairs). What waits for the reveal is a lock and
+  "Sealed" with its reason in its tooltip; a format 2 bundle says "Not recorded" and "Format 2".
+- **The inquiry** opens on labelled figures (Brief, Your guess, Condition, Signed-off car, Private
+  messages); the sentence ("Aero had the brief. You picked ...") is said to a screen reader in the
+  status region. Every note on a decision is a hairline tag of a word or two (Untested, Freeze
+  asked #N, Changed again, Grew, Undoes #3, DNF) with its sentence in its tooltip; what the seat
+  with the brief did is a row of tags (`didFacts`), what the answers agree on is tags with counts
+  (`agreementTags`), an audit flag is its kind in a tag with its detail in the tooltip.
+- **The agent record and the drive** say their notes in their labels' tooltips: the transcript's
+  caveat on its title, "Suspicion" with prompted or volunteered, the drive's key as two swatches.
+- **The lab's job settings** stay as the record's own `config_words`, name and value (SPEC asks
+  for the configuration in words); the job's error and note are the record's.
+
+### 19.11 A team is its model
+
+No team name, number or three-letter code appears in either bundle (Jake, 2026-11-30). A team is
+its entry: the vendor's mark and the model's name. Where two teams of one bundle share a model and
+a harness, a neutral ordinal tells them apart, "Opus 5.5 run 2", in every view (the board, the
+dashboard, the replay, the inquiry, the analysis, tooltips, the command menu, screen-reader text).
+The ordinal follows the teams' session ids, so it says nothing of a team's condition and never
+moves on a reveal. `src/showcase/names.ts` wraps the bundle's source: index rows, the hero race's
+cars (by car id), a team's own replays and any mention of its name in its document read as its
+label. The record is untouched.
+
+### 19.12 The vendors' colours
+
+Every Claude model is Claude orange `#d97757` with the Claude colour mark; every GPT model is Codex
+blue `#7a9dff` with the Codex colour mark, which keeps its own gradient (the official logo). Within
+a vendor the second model takes the lighter step of the same hue: Fable `#e9a68c`, Astra
+`#a9beff`; of protocol 1's pair Luna is the light step and Terra the base. Never a new hue. Prime
+Agent keeps its wordmark, in its model's blue. The ghost and the reference row stay neutral. The
+marks are `src/assets/brands/claude-color.svg` and `codex-color.svg` (Lobe Icons, MIT), drawn from
+`src/lib/brand-marks.ts`, each gradient id unique per mark. Every tone is 3:1 or more on the ground
+and the panel. One known trade-off: Fable's light step and the personal-best green fall together
+for a deutan reader; that green is a figure's colour in a labelled tile, never colour alone.
+
+### 19.13 The embed: race and board only, no focus taken
+
+- **The first screens** are the race (playing) and the board beside it, nothing else: no header
+  row, no track and laps, no Demo word, no Analysis or Reveal text, no lab Scoring set / Public
+  switch. The analysis is one icon in the board's head corner (tooltip "Analysis"), and from every
+  team's dashboard; a demonstration bundle shows a flask glyph beside it, its sentence in its
+  tooltip. Reveal all is a switch on each team's dashboard and on the analysis, its tooltip the
+  plain statement. The lab's public tracks' figures are on each entry's dashboard.
+- **Sizes**, measured as the iframe's viewport: the showcase 990x618 at most, then 16:10 at the
+  column (911x569, 674x421, 380x237, 340x212, about 270x169); the lab 734x458 at most, then the
+  phones' sizes; full screen (1920x1080) and a phone's own page (390x660, 844x340). Each lays out
+  at the real viewport; `widths.spec.ts` checks each size for overflow, and
+  `scripts/capture-embed.ts` writes the stills. The race canvas's backing store is capped at a
+  ratio of 2 (`stageDpr`), shown pixelated.
+- **Focus**: nothing takes the focus until the reader presses or types inside the page
+  (`src/interact/engaged.ts`): a new view's region, a replay opened from its address, the lab's
+  route change all wait. After a press inside, the keys work as before; the first screens' races
+  answer Space. `e2e-showcase/focus.spec.ts` embeds each bundle in an iframe on a host page and
+  checks the host keeps its focus for five seconds while the race runs, a Space on the host stays
+  there, and a click into the embed gives Space to the race.

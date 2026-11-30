@@ -5,11 +5,12 @@
  * no paragraph. The board is in the scoring set's order (races finished, then the median race gap
  * against the standard driver), each entry with its harness mark and tone and its figures; the
  * committed instinct where its figures place it, marked as no entry and unranked; a lab that never
- * submitted, last, as it happened. The figures switch between the scoring set and the public
- * tracks, which are reported apart; the order is always the scoring set's. Every definition is in
- * the tooltip of its column head.
+ * submitted, last, as it happened. The figures are the scoring set's; the public tracks' are
+ * reported apart, on each entry's dashboard. Every definition is in the tooltip of its column
+ * head, and nothing but the race and the board is on the screen (Jake, 2026-11-30).
  */
-import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { Flask } from '@phosphor-icons/react';
 import { ErrorState } from '../components/ui';
 import { RaceStage } from '../race/RaceStage';
 import { tip } from '../interact/Tooltip';
@@ -40,8 +41,8 @@ export function boardRaceRow(index: ShowcaseLab): ShowcaseLabRow | null {
   );
 }
 
-/** The bar over the board and its column heads, in px: the room the board needs besides its rows. */
-const BOARD_CHROME = 44 + 28;
+/** The board's column heads, in px: the room the board needs besides its rows. */
+const BOARD_CHROME = 28;
 
 /**
  * How the race and the board share the stage: beside each other (`split`) while the board's rows
@@ -55,7 +56,6 @@ export function boardLayout(width: number, height: number, rows: number): 'split
 }
 
 export function LabBoard({ index, source }: { index: ShowcaseLab; source: LabSource }) {
-  const [set, setSet] = useState<FigureSet>('scoring');
   const [ref, size] = useSize<HTMLElement>();
   const layout = boardLayout(size.width, size.height, index.leaderboard.length);
   return (
@@ -70,50 +70,27 @@ export function LabBoard({ index, source }: { index: ShowcaseLab; source: LabSou
         <BoardRace index={index} source={source} />
       </div>
       <div className="fs-side">
-        <div className="fs-bar">
-          <div className="fs-controls fs-controls--start" role="group" aria-label="Figures from">
-            {(
-              [
-                [
-                  'scoring',
-                  'Scoring set',
-                  'Ten cars on three tracks no agent saw. The board is ranked on these.',
-                ],
-                [
-                  'public',
-                  'Public',
-                  'The public tracks every agent could practise on, reported apart and not ranked.',
-                ],
-              ] as const
-            ).map(([k, label, def]) => (
-              <button
-                key={k}
-                type="button"
-                className="fs-ctl"
-                aria-pressed={set === k}
-                onClick={() => setSet(k)}
-                data-testid={`lab-set-${k}`}
-                {...tip(def, { delay: 'quick' })}
+        <LabLeaderboard
+          index={index}
+          set="scoring"
+          corner={
+            index.demonstration ? (
+              <span
+                className="fs-icon fs-quiet"
+                tabIndex={0}
+                role="img"
+                aria-label="Scripted demonstration"
+                data-testid="lab-demonstration"
+                {...tip(
+                  'Scripted demonstration: the mock agent played these labs, not a model. The training, scoring and races are real runs.',
+                  { delay: 'quick' },
+                )}
               >
-                {label}
-              </button>
-            ))}
-          </div>
-          {index.demonstration ? (
-            <span
-              className="fs-ctl fs-quiet fs-demo"
-              tabIndex={0}
-              data-testid="lab-demonstration"
-              {...tip(
-                'Scripted demonstration: the mock agent played these labs, not a model. The training, scoring and races are real runs.',
-                { delay: 'quick' },
-              )}
-            >
-              Demo
-            </span>
-          ) : null}
-        </div>
-        <LabLeaderboard index={index} set={set} />
+                <Flask aria-hidden="true" />
+              </span>
+            ) : null
+          }
+        />
       </div>
     </section>
   );
@@ -150,6 +127,8 @@ function BoardRace({ index, source }: { index: ShowcaseLab; source: LabSource })
       loop
       hideTower
       testHooks
+      // Once the reader presses inside the embed, Space plays and pauses, as on every stage.
+      keyboard
       autoplay
       initialMode={{ kind: 'car', car: merged.car }}
       raceGhost={{ car: merged.ghost, label: 'STD' }}
@@ -157,7 +136,15 @@ function BoardRace({ index, source }: { index: ShowcaseLab; source: LabSource })
   );
 }
 
-function LabLeaderboard({ index, set }: { index: ShowcaseLab; set: FigureSet }) {
+function LabLeaderboard({
+  index,
+  set,
+  corner,
+}: {
+  index: ShowcaseLab;
+  set: FigureSet;
+  corner: ReactNode;
+}) {
   const columns: BoardColumn[] = [
     { id: 'rank', label: '', width: '1.75em', align: 'end' },
     {
@@ -299,6 +286,7 @@ function LabLeaderboard({ index, set }: { index: ShowcaseLab; set: FigureSet }) 
         label="Leaderboard"
         nameColumn="entry"
         rowTestid="lab-row"
+        corner={corner}
       />
     </div>
   );

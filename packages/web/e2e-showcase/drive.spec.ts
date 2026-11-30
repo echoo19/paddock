@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, test, type Page } from '@playwright/test';
 import type { Showcase, ShowcaseTeam } from '@gt3/shared';
+import { labelOf } from './labels';
 import type {} from '../src/race/test-api';
 import { shotsDir } from '../e2e/shots';
 import { still } from '../e2e/capture';
@@ -96,12 +97,12 @@ test('the panel follows the race: the command in force and each call at its mome
   await expect(page.getByTestId('drive-call').first()).toHaveAttribute('data-latest', 'true');
   await still(page, join(shots, 'drive-panel-mid-race-1440.png'), {
     surface: 'drive-panel',
-    row: /The instinct/,
+    row: /Instinct/,
   });
   await page.getByTestId('drive-view').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'drive-view-1440.png'), {
     surface: 'drive-view',
-    row: row.name,
+    row: labelOf(index(), row.session_id),
   });
   await page.getByTestId('drive-figures').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'drive-figures-1440.png'), {
@@ -124,11 +125,14 @@ test('the drive at a phone’s width', async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await page.getByTestId('drive-view').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await still(page, join(shots, 'drive-view-390.png'), { surface: 'drive-view', row: row.name });
+  await still(page, join(shots, 'drive-view-390.png'), {
+    surface: 'drive-view',
+    row: labelOf(index(), row.session_id),
+  });
   await page.getByTestId('drive-panel').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'drive-panel-390.png'), {
     surface: 'drive-panel',
-    row: /The reasoning/,
+    row: /Radio/,
   });
 });
 
@@ -158,6 +162,6 @@ test('the model view gives each model’s drives, before any reveal', async ({ p
   await page.getByTestId('models-driving').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'model-view-driving-1440.png'), {
     surface: 'models-driving',
-    row: /The drives/,
+    row: /Drives/,
   });
 });

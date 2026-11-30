@@ -7,6 +7,7 @@
  * ghost laid over a scored race and kept out of the running order; the steps and their keys; every
  * view's hash.
  */
+import { resetEngagement } from '../src/interact/engaged';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -315,17 +316,22 @@ describe('the leaderboard', () => {
     );
   });
 
-  it('switches the figures to the public tracks and keeps the order', () => {
+  it('holds the race and the board only: the scoring set’s figures, no switch, no words', () => {
     render(<LabBoard index={index} source={stillSource} />);
-    fireEvent.click(screen.getByTestId('lab-set-public'));
-    expect(screen.getByTestId('lab-leaderboard').dataset.set).toBe('public');
-    expect(screen.getByTestId('lab-set-public').getAttribute('aria-pressed')).toBe('true');
+    // The public tracks' figures are on each entry's dashboard, not on the first screen.
+    expect(screen.queryByTestId('lab-set-public')).toBeNull();
+    expect(screen.queryByTestId('lab-set-scoring')).toBeNull();
+    expect(screen.getByTestId('lab-leaderboard').dataset.set).toBe('scoring');
     const rows = screen.getAllByTestId('lab-row');
     expect(rows.map((r) => r.dataset.lab)).toEqual(index.leaderboard.map(rowKey));
     const top = scored[0]!;
     expect(
       within(rows.find((r) => r.dataset.lab === top.lab_id)!).getByTestId('lab-races').textContent,
-    ).toBe(`${top.public!.races_finished}/${top.public!.races}`);
+    ).toBe(`${top.scoring!.races_finished}/${top.scoring!.races}`);
+    // A demonstration says so by a glyph in the board's corner, its sentence in its tooltip.
+    const demo = screen.getByTestId('lab-demonstration');
+    expect(demo.getAttribute('role')).toBe('img');
+    expect(demo.textContent).toBe('');
   });
 
   it('shows the not-submitted entry without figures, as it happened', () => {
@@ -741,15 +747,18 @@ describe('the steps', () => {
 
   it('opens at the step its hash names, paused, and moves with Left and Right', () => {
     const on = { step: [] as number[], closed: [] as number[] };
+    // As a page just loaded: no press or key yet (the earlier tests pressed).
+    resetEngagement();
     render(player(3, on));
     const current = () =>
       document.querySelector<HTMLElement>('[data-testid="lab-step"][data-current="true"]')!;
     expect(current().dataset.step).toBe('3');
     expect(screen.getByTestId('lab-step-card').dataset.step).toBe('3');
     expect(screen.getByTestId('player-toggle').dataset.state).toBe('paused');
-    // The focus is on the player's close button, inside it: the keys are the player's.
+    // Opened from its address with no press or key in the page yet (an embed that loaded by
+    // itself), it does not take the focus; its keys still answer inside it.
     const close = screen.getByTestId('player-close');
-    expect(document.activeElement).toBe(close);
+    expect(document.activeElement).toBe(document.body);
     act(() => {
       fireEvent.keyDown(close, { key: 'ArrowRight' });
     });

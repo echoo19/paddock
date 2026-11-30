@@ -183,8 +183,11 @@ export function TeamTable({
                         href={links.team(t.pub.id)}
                         {...tip('Open dashboard', { delay: 'quick' })}
                       >
-                        <EntryTag entry={entryOf(t.pub.model, rowHarness(row))} compact />
-                        <span className="at-team__name">{t.pub.name}</span>
+                        <EntryTag
+                          entry={entryOf(t.pub.model, rowHarness(row))}
+                          compact
+                          name={t.pub.name}
+                        />
                       </a>
                       <Condition t={t} />
                     </th>

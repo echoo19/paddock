@@ -157,9 +157,12 @@ describe('the panel’s key and its held command', () => {
   it('says in a line what the grid’s colors and brightness mean', () => {
     render(<DrivePanel replay={replayOf(doc)} calls={doc.driving!.radio.calls} />);
     const key = screen.getByTestId('drive-layer-key');
-    expect(key.textContent).toMatch(/above zero/);
-    expect(key.textContent).toMatch(/below/);
-    expect(key.textContent).toMatch(/brighter is stronger/);
+    // Two swatches on the panel; what they mean is the key's tooltip and accessible name.
+    const said = key.getAttribute('data-tip') ?? '';
+    expect(said).toMatch(/Above zero/);
+    expect(said).toMatch(/below/);
+    expect(said).toMatch(/brighter is stronger/);
+    expect(key.getAttribute('aria-label')).toBe(said);
   });
 
   it('knows a race held one command from start to finish, and one that changed', () => {
@@ -239,7 +242,9 @@ describe('the drive view', () => {
       within(screen.getByTestId('drive-vs-standard')).getByTestId('kpi-value').textContent,
     ).toBe(`${vsStd > 0 ? '+' : vsStd < 0 ? '−' : ''}${Math.abs(vsStd).toFixed(3)}`);
     const fig = doc.driving!.radio.figures!;
-    expect(screen.getByTestId('drive-radio').textContent).toContain(`${fig.calls} calls`);
+    expect(within(screen.getByTestId('drive-radio')).getByTestId('kpi-value').textContent).toBe(
+      String(fig.calls),
+    );
   });
 
   it('a drive never raced says so, and its team links no drive', async () => {

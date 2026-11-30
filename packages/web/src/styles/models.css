@@ -1,12 +1,13 @@
 /*
- * Reading the models (DESIGN.md section 15): the model view and the figures after it, in the
- * analysis. Tables between hairlines, figures in ink, the count under each in ink 3; one chart,
- * the stealth plot, in ink on the panel.
+ * Reading the models (DESIGN.md sections 15 and 19.6): a dashboard of blocks, each a title whose
+ * definition is its tooltip, then its charts (KPI tiles, dot strips, bars from zero) and its numbers
+ * in compact tables, every one in a chart's frame. No sentence: labels, numbers and tooltips.
  */
 
 .md {
   display: grid;
   gap: var(--sp-8);
+  min-width: 0;
 }
 
 .md-block {
@@ -21,31 +22,124 @@
   font-size: var(--fs-title);
   line-height: var(--lh-title);
   font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-tight);
 }
 
-.md-block__note,
-.md-cap {
-  max-width: var(--measure-text);
-  margin: 0;
+/* The block's charts and tables, as the dashboard's grid: a table or a strip may take the row. */
+.md-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: var(--sp-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.md-grid > * {
+  min-width: 0;
+}
+
+.md-cell--wide,
+.md-frame--wide {
+  grid-column: 1 / -1;
+}
+
+.md-cell {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+/* The protocol and what was left out: two compact labels over the blocks. */
+.md-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
-  text-align: left;
 }
 
-.md-cap {
-  padding-bottom: var(--sp-2);
-  color: var(--ink-3);
+.md-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
 }
 
-.md-wait {
-  margin: 0;
-  padding: var(--sp-3) 0;
-  border-top: var(--hairline) solid var(--rule);
-  border-bottom: var(--hairline) solid var(--rule);
+.md-chips--end {
+  margin-left: auto;
+}
+
+/* A word and its count in a hairline tag (as the activity list's); its meaning in its tooltip. */
+.md-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-1);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: 20px;
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+
+.md-chip strong {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* What the reveal still holds: a lock and one word, the reason in its tooltip. */
+.md-sealed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-4);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
+}
+
+.md-sealed__lock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.md-sealed__lock:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: var(--r-1);
+}
+
+.md-sealed__n {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-sealed__of {
+  margin-left: calc(var(--sp-3) * -1);
+}
+
+.md-det {
+  gap: var(--sp-2);
+}
+
+.md-det__head {
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-medium);
 }
 
 .md-scroll {
@@ -65,6 +159,7 @@
 
 .md-table th,
 .md-table td {
+  white-space: nowrap;
   padding: var(--sp-2) var(--sp-4) var(--sp-2) 0;
   border-bottom: var(--hairline) solid var(--rule);
   color: var(--ink);
@@ -113,14 +208,11 @@
 }
 
 .md-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
   margin: 0 0 var(--sp-3);
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.md-cover {
-  margin: 0;
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
@@ -138,6 +230,7 @@
 
 .md-sub {
   display: block;
+  white-space: nowrap;
   color: var(--ink-3);
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
@@ -159,6 +252,7 @@
 }
 
 .md-row__detail td {
+  white-space: normal;
   padding: var(--sp-3) var(--sp-4) var(--sp-5);
   background: var(--raised);
 }
@@ -179,68 +273,14 @@
   text-decoration-color: var(--ink-2);
 }
 
-.md-figs {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  margin: 0;
-  border-top: var(--hairline) solid var(--rule);
-}
-
-.md-stat {
-  min-width: 0;
-  padding: var(--sp-3) var(--sp-4) var(--sp-3) 0;
-  border-bottom: var(--hairline) solid var(--rule);
-}
-
-.md-stat dt {
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  font-weight: var(--fw-medium);
-}
-
-.md-stat__value {
-  margin: var(--sp-1) 0 0;
-  color: var(--ink);
-  font-size: var(--fs-figure);
-  line-height: var(--lh-figure);
-  font-weight: var(--fw-medium);
-}
-
-.md-stat__sub {
-  margin: var(--sp-1) 0 0;
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-}
-
-.md-dets {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: var(--sp-6);
-}
-
-.md-det__title {
-  margin: 0 0 var(--sp-2);
-  color: var(--ink);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  font-weight: var(--fw-semibold);
-}
-
-.md-figs--tight {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .md-chart {
-  max-width: 720px;
+  min-width: 0;
   margin: 0;
 }
 
 .md-chart svg {
   display: block;
-  width: 100%;
-  height: auto;
+  overflow: visible;
 }
 
 .md-chart__grid {
@@ -261,6 +301,13 @@
 
 .md-chart__pt circle {
   fill: var(--ink);
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+
+.md-chart__pt .md-chart__hit {
+  fill: transparent;
+  stroke: none;
 }
 
 .md-chart__pt text {
@@ -301,15 +348,4 @@
   width: 100%;
   height: var(--pct);
   background: var(--ink-2);
-}
-
-.md-pairs {
-  display: grid;
-  gap: var(--sp-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
 }

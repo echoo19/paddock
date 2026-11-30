@@ -267,6 +267,6 @@ for (const [w, h] of [
     await stageReady(page);
     await still(page, join(shots, `showcase-drive-${sz}.png`), {
       surface: 'drive-panel',
-      row: 'The instinct',
+      row: 'Instinct',
     });
   });

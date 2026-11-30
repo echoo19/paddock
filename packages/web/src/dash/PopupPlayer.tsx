@@ -9,6 +9,7 @@
  * The timeline is the player's own clock (`duration`), or the stage's when the stage keeps one (a
  * race replay reports its time through `time`); the panels read whichever it is.
  */
+import { focusIfEngaged } from '../interact/engaged';
 import { X } from '@phosphor-icons/react';
 import {
   useCallback,
@@ -364,7 +365,8 @@ function PlayerBody({
       el.setAttribute('inert', '');
       inerted.push(el);
     }
-    closeRef.current?.focus({ preventScroll: true });
+    // Opened from its address on load, it waits for the reader before it takes the focus.
+    focusIfEngaged(closeRef.current);
     return () => {
       closing.current = true;
       for (const el of inerted) el.removeAttribute('inert');

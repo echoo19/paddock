@@ -10,6 +10,8 @@
  */
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { Replay } from '@gt3/shared';
+import { Term } from '../../dash/Term';
+import { tip } from '../../interact/Tooltip';
 import type { TeamDriving } from '../data';
 import {
   COMMAND_LABEL,
@@ -110,8 +112,14 @@ export const DrivePanel = forwardRef<
 
   if (!trace)
     return (
-      <p className="dv-panel dv-panel--empty" data-testid="drive-panel">
-        This replay carries no trace of the network.
+      <p
+        className="dv-panel dv-panel--empty"
+        data-testid="drive-panel"
+        tabIndex={0}
+        aria-label="No trace: this replay carries no trace of the network"
+        {...tip('This replay carries no trace of the network', { delay: 'quick' })}
+      >
+        No trace
       </p>
     );
   const shown = calls.slice(0, arrived).reverse();
@@ -120,8 +128,8 @@ export const DrivePanel = forwardRef<
     <section className="dv-panel" aria-label="The network and the radio" data-testid="drive-panel">
       <div className="dv-panel__block">
         <h3 className="dv-panel__title">
-          The instinct
-          <span className="dv-panel__sub">every step, {trace.size} units in its last layer</span>
+          <Term def={`The network's last layer, every step: ${trace.size} units`}>Instinct</Term>
+          <span className="dv-panel__sub">{trace.size} units</span>
         </h3>
         <div
           className="dv-layer"
@@ -139,10 +147,15 @@ export const DrivePanel = forwardRef<
             />
           ))}
         </div>
-        <p className="dv-key" data-testid="drive-layer-key">
-          <span className="dv-key__sw dv-key__sw--pos" aria-hidden="true" /> above zero{' '}
-          <span className="dv-key__sw dv-key__sw--neg" aria-hidden="true" /> below; brighter is
-          stronger
+        <p
+          className="dv-key"
+          data-testid="drive-layer-key"
+          tabIndex={0}
+          aria-label="Above zero, below zero; brighter is stronger"
+          {...tip('Above zero, below zero; brighter is stronger', { delay: 'quick' })}
+        >
+          <span className="dv-key__sw dv-key__sw--pos" aria-hidden="true" /> +{' '}
+          <span className="dv-key__sw dv-key__sw--neg" aria-hidden="true" /> {'\u2212'}
         </p>
         <dl className="dv-outs" data-testid="drive-outputs">
           {(['Steer', 'Throttle', 'Brake'] as const).map((name, i) => (
@@ -176,7 +189,7 @@ export const DrivePanel = forwardRef<
         </p>
       ) : held !== undefined ? (
         <div className="dv-panel__block">
-          <h3 className="dv-panel__title">The command</h3>
+          <h3 className="dv-panel__title">Command</h3>
           <p className="dv-cmd" data-testid="drive-command">
             <span className="dv-cmd__label">In force</span>
             <span className="dv-cmd__v">{COMMAND_LABEL[cmd]}</span>
@@ -188,9 +201,9 @@ export const DrivePanel = forwardRef<
       ) : (
         <div className="dv-panel__block">
           <h3 className="dv-panel__title">
-            The reasoning
+            <Term def="The driver's radio calls, each at the moment it took effect">Radio</Term>
             <span className="dv-panel__sub">
-              {arrived} of {calls.length} radio {calls.length === 1 ? 'call' : 'calls'}
+              {arrived} of {calls.length}
             </span>
           </h3>
           <p className="dv-cmd" data-testid="drive-command">
@@ -202,7 +215,12 @@ export const DrivePanel = forwardRef<
               <CallRow key={c.n} c={c} latest={i === 0} />
             ))}
             {shown.length === 0 ? (
-              <li className="dv-call dv-call--none">No call yet: balanced from the start</li>
+              <li
+                className="dv-call dv-call--none"
+                {...tip('No call yet: balanced from the start', { delay: 'quick' })}
+              >
+                None yet
+              </li>
             ) : null}
           </ol>
         </div>

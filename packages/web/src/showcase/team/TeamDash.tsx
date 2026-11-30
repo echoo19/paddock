@@ -10,8 +10,9 @@
  * figures; the private layer and the costs reach it only after (`priv`), and every chart that
  * needs them keeps its place sealed until then.
  */
+import { RevealControl } from '../FirstScreen';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { CarSimple, LockSimple, Play } from '@phosphor-icons/react';
+import { CarSimple, ChartLine, LockSimple, Play } from '@phosphor-icons/react';
 import { ActivityList } from '../../dash/ActivityList';
 import { Bars } from '../../dash/Bars';
 import { DashCell, DashGrid, DashShell } from '../../dash/DashShell';
@@ -70,6 +71,8 @@ export interface TeamDashProps {
   /** The analysis pointed at one seat's decisions or one vote. */
   focus?: string | undefined;
   driveHref?: string | undefined;
+  /** The analysis, every team side by side: an icon, for a reader who came from a small embed. */
+  analysisHref?: string | undefined;
   /** The stewards' inquiry (the truth, the votes, the readers, the costs), opened over the dashboard. */
   inquiry: ReactNode;
   /** The address of a moment of the build and the agent followed, for the replay's copy control. */
@@ -269,6 +272,18 @@ export function TeamDash(p: TeamDashProps) {
               <span className="td-ctl__word">Drive</span>
             </a>
           ) : null}
+          {p.analysisHref ? (
+            <a
+              className="td-ctl"
+              href={p.analysisHref}
+              aria-label="Analysis"
+              data-testid="dash-analysis"
+              {...tip('Analysis', { delay: 'quick' })}
+            >
+              <ChartLine aria-hidden="true" />
+            </a>
+          ) : null}
+          <RevealControl className="td-ctl" />
         </>
       }
     >
@@ -281,10 +296,9 @@ export function TeamDash(p: TeamDashProps) {
       >
         <header className="td-head">
           <h1 className="td-title">
-            <EntryTag entry={entry} />
+            <EntryTag entry={entry} name={row.name} />
           </h1>
           <span className="td-meta">
-            <span className="td-meta__team">{row.name}</span>
             {row.position !== null ? (
               <span
                 className="td-meta__pos"
@@ -427,7 +441,7 @@ export function TeamDash(p: TeamDashProps) {
         key={open ? `open-${openAt ?? 'start'}` : 'closed'}
         open={open}
         onClose={close}
-        title={`${entry.modelLabel}, ${row.name}`}
+        title={row.name}
         tl={tl}
         carColor={p.carColor ?? null}
         {...(p.momentHref ? { momentHref: p.momentHref } : {})}

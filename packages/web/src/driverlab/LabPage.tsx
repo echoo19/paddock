@@ -6,6 +6,7 @@
  * leaderboard, and every other view's only chrome is its back button. A view taller than the frame
  * scrolls inside its own region, so the page itself never scrolls and a race's stage is always whole.
  */
+import { focusIfEngaged } from '../interact/engaged';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DashShell } from '../dash/DashShell';
 import { ErrorState } from '../components/ui';
@@ -84,7 +85,8 @@ export function LabPage({ source }: { source: LabSource }) {
     const el = region.current;
     if (!el) return;
     el.scrollTop = 0;
-    el.focus({ preventScroll: true });
+    // Never on load: the lab is embedded, and only the reader's own press or key brings the focus in.
+    focusIfEngaged(el);
   }, [key]);
   const closeSteps = useCallback(
     (lab: string) => {
