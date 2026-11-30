@@ -336,9 +336,8 @@ network handed to a race or time trial as data.
 A network reads the always-read features and those of its groups **in feature order** (the
 order of the table's index column, not the order of the groups), so a network with every group
 reads the 78 features exactly as the committed one always has and evaluates to the same bits.
-The schema's description of `inputs` says "the network reads them in the order of this enum";
-that is the order a weights file names them in, not the order of a row's inputs (a wording
-change and the descriptions of `car_dynamics` and `landmarks` are proposed to the orchestrator).
+The schema's description of `inputs` says the same: a weights file names the groups in the
+order of the enum, and the network reads its features in feature order.
 
 ### Shapes and weights files
 
