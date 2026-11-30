@@ -227,7 +227,7 @@ export function labConfigWords(c: LabTrainConfig): string[] {
     `DAgger: ${c.iterations} iterations of ${c.runs} runs of ${c.laps} lap${c.laps === 1 ? '' : 's'} (${labCost(c)} training laps)`,
     `Cars: ${cars.join(', ')}`,
     `Tracks: ${tracks.join(', ')}`,
-    `Runs: ${pct(c.race_share)} races with ${rc.min === rc.max ? rc.min : `${rc.min} to ${rc.max}`} other cars; noise ${c.noise === false ? 'off' : 'on'}, kicks ${c.kicks === false ? 'off' : 'on'}`,
+    `Runs: ${c.race_share > 0 ? `${pct(c.race_share)} races with ${rc.min === rc.max ? rc.min : `${rc.min} to ${rc.max}`} other cars` : 'every run solo'}; noise ${c.noise === false ? 'off' : 'on'}, kicks ${c.kicks === false ? 'off' : 'on'}`,
     `Manners: push ${share(m.push)}, balanced ${share(m.balanced)}, save_tires ${share(m.save_tires)}, defend ${share(m.defend)}`,
     `Fit: ${c.fit.epochs} epochs per iteration, ${c.fit.final_epochs} final, learning rate ${c.fit.lr_start} to ${c.fit.lr_end}, batch ${c.fit.batch}`,
     `Seed: ${c.seed}`,
