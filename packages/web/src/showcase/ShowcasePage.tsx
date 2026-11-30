@@ -267,8 +267,11 @@ function useAhead(index: ShowcaseIndex, source: ShowcaseSource) {
       if (row) void source.team(row).catch(() => undefined);
     };
     const teamOf = (target: EventTarget | null): string | undefined => {
-      const a = (target as HTMLElement | null)?.closest?.('a[href]');
-      const m = a ? /\/team\/([^/?#]+)/.exec(a.getAttribute('href') ?? '') : null;
+      // A link, or a chart's mark that opens its team (a dot of the time strip).
+      const a = (target as Element | null)?.closest?.('a[href], [data-href]');
+      const m = a
+        ? /\/team\/([^/?#]+)/.exec(a.getAttribute('href') ?? a.getAttribute('data-href') ?? '')
+        : null;
       return m ? decodeURIComponent(m[1]!) : undefined;
     };
     const onIntent = (e: Event) => want(teamOf(e.target));

@@ -465,7 +465,8 @@
 }
 
 /* Five tiles fit the embed's stage (992 wide): a narrower tile, and a shorter sparkline in it. */
-.td .dk-row {
+.td .dk-row,
+.ad .dk-row {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
 }
 
@@ -778,7 +779,8 @@
 }
 
 /* The model view's tables scroll inside their frame, never the page. */
-.ad > * {
+.ad > *,
+.ad .ds-cell > * {
   min-width: 0;
 }
 
