@@ -70,7 +70,7 @@ async function everything(page: Page): Promise<string> {
 /** Every string of a team's agents that the team could not see. */
 function privateStrings(doc: ShowcaseTeam): string[] {
   const out = new Set<string>();
-  for (const a of doc.agents) {
+  for (const a of doc.agents.filter((x) => x.agent !== 'driver')) {
     for (const s of a.steps) {
       if (s.text && s.text.length > 24) out.add(s.text.slice(0, 60));
       if (s.call_id) out.add(s.call_id);
@@ -92,7 +92,8 @@ test('before the reveal no agent’s record is in the page, its names or its add
   page,
 }) => {
   for (const t of [mixed(), gapped()]) {
-    for (const a of t.doc.agents) {
+    // The driver's record is public (SPEC "The driver"): the team's own agents are what wait.
+    for (const a of t.doc.agents.filter((x) => x.agent !== 'driver')) {
       const outside = await open(page, B3, `#/team/${t.row.session_id}/agent/${keyOf(a)}`);
       await expect(page.getByTestId('agent-sealed')).toBeVisible();
       const text = await everything(page);

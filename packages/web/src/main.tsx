@@ -13,6 +13,7 @@ import './styles/collab.css';
 import './styles/interact.css';
 import './styles/agent.css';
 import './styles/models.css';
+import './styles/drive.css';
 
 // window.__gt3 exists from page load, with ready=false until a race draws.
 ensureTestApi();

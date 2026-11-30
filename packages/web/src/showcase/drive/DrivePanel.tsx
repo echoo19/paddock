@@ -23,7 +23,9 @@ export interface DrivePanelHandle {
 function CallRow({ c, latest }: { c: Call; latest: boolean }) {
   return (
     <li className="dv-call" data-testid="drive-call" data-latest={latest ? 'true' : undefined}>
-      <span className="dv-call__t">{c.effect_t_s === null ? "After" : clock(c.effect_t_s)}</span>
+      <span className="dv-call__t">
+        {c.effect_t_s === null ? 'After the finish' : clock(c.effect_t_s)}
+      </span>
       <span className="dv-call__cmd">{COMMAND_LABEL[c.command]}</span>
       <span className="dv-call__lat">
         {c.latency_s === null ? 'before any status' : `${c.latency_s.toFixed(1)} s after its read`}
@@ -65,15 +67,15 @@ export const DrivePanel = forwardRef<
           el.style.opacity = String(0.12 + 0.88 * Math.abs(v));
           el.dataset.sign = v < 0 ? 'neg' : 'pos';
         });
-        // Steer from the centre, either way; throttle and brake from the left.
         const outs = [s.steer, s.throttle, s.brake];
         outs.forEach((v, i) => {
           const bar = bars.current[i];
-          if (bar)
-            bar.style.transform =
-              i === 0
-                ? `translateX(${v < 0 ? (v * 50).toFixed(1) : '0'}%) scaleX(${Math.abs(v / 2).toFixed(3)})`
-                : `scaleX(${v.toFixed(3)})`;
+          if (bar) {
+            // Steer from the centre, either way; throttle and brake from the left. Set, never animated.
+            const w = i === 0 ? Math.abs(v) * 50 : v * 100;
+            bar.style.left = `${i === 0 ? (v < 0 ? 50 - w : 50) : 0}%`;
+            bar.style.width = `${w}%`;
+          }
           const out = vals.current[i];
           if (out) out.textContent = i === 0 ? signed(v) : `${Math.round(v * 100)}%`;
         });

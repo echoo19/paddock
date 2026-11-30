@@ -946,23 +946,10 @@
   line-height: var(--lh-small);
 }
 
-/* On a phone the waiting strip's labels run as one wrapped line, so the race keeps the first screen. */
+/* On a phone the waiting strip is its one line: the labels wait with their figures, and the race
+   keeps the first screen. */
 @media (max-width: 760px) {
   .sc-summary__strip[data-sealed='true'] {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-1) var(--sp-4);
-    padding: var(--sp-2) 0;
-  }
-
-  .sc-summary__strip[data-sealed='true'] .sc-headline {
-    padding: 0;
-    border: 0;
-  }
-
-  .sc-summary__strip[data-sealed='true'] .sc-headline__label {
-    margin: 0;
-    font-size: var(--fs-small);
-    line-height: var(--lh-small);
+    display: none;
   }
 }

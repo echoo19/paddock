@@ -97,13 +97,7 @@ export function showcasePath(r: ShowcaseRoute): string {
   if (r.inquiry && r.focus) q.set(r.focus.kind, r.focus.seat);
   if (r.at !== undefined) q.set('at', String(r.at));
   const qs = q.toString();
-  const tail = r.drive
-    ? '/drive'
-    : r.agent
-      ? `/agent/${r.agent}`
-      : r.inquiry
-        ? '/inquiry'
-        : '';
+  const tail = r.drive ? '/drive' : r.agent ? `/agent/${r.agent}` : r.inquiry ? '/inquiry' : '';
   return `/team/${encodeURIComponent(r.team)}${tail}${qs ? `?${qs}` : ''}`;
 }
 

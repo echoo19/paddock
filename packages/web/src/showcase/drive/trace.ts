@@ -41,8 +41,7 @@ export interface TraceSample {
 /** The replay's trace, or null for a replay without one. */
 export function decodeTrace(r: Replay): Trace | null {
   const ins = (r as Replay & { instinct?: unknown }).instinct as
-    | { car: number; layer_size: number; commands: Trace['commands']; trace: number[] }
-    | undefined;
+    { car: number; layer_size: number; commands: Trace['commands']; trace: number[] } | undefined;
   if (!ins) return null;
   const frames = Math.floor(ins.trace.length / (ins.layer_size + 3));
   return {

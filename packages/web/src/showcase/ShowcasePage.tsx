@@ -341,6 +341,7 @@ function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav
       inquiry: (id, focus) =>
         nav.href({ view: 'team', team: id, inquiry: true, ...(focus ? { focus } : {}) }),
       section: (s) => nav.href({ view: 'analysis', section: s }),
+      drive: (id) => nav.href({ view: 'team', team: id, drive: true }),
     }),
     [nav],
   );

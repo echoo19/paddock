@@ -12,12 +12,12 @@ import { formatLapTime } from '../../lib/format';
 import { RaceStage } from '../../race/RaceStage';
 import type { ShowcaseSource, TeamDriving, TeamRow } from '../data';
 import { useAsync } from '../useAsync';
+import { usePhone } from '../analysis/parts';
 import { DrivePanel, type DrivePanelHandle } from './DrivePanel';
 import { decodeTrace } from './trace';
 
 type Runs = NonNullable<TeamDriving['runs']>;
 type Run = Runs['driven'];
-type Spread = NonNullable<NonNullable<TeamDriving['radio']>['figures']>['latency_s'];
 
 const STATE: Record<TeamDriving['state'], string> = {
   waiting: 'The driver has not joined.',
@@ -47,6 +47,8 @@ export function DriveView({
     [file?.run_id],
   );
   const panel = useRef<DrivePanelHandle>(null);
+  // On a phone the tower would cover the car; the table under the race gives the places.
+  const phone = usePhone();
   const onTime = useCallback((t: number) => panel.current?.update(t), []);
   const race = driving.race;
   const calls = driving.radio?.calls ?? [];
@@ -84,7 +86,8 @@ export function DriveView({
                   autoplay
                   testHooks
                   keyboard
-                  title={`${row.name} driven`}
+                  title="Drive"
+                  hideTower={phone}
                   titleDetail={`${race?.laps ?? ''} laps`}
                   {...(car !== null ? { initialMode: { kind: 'car' as const, car } } : {})}
                   onTime={onTime}
@@ -134,111 +137,82 @@ const signedS = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)
 /** The figures of the three runs and of the radio: one car on one seed, not a property of a model. */
 export function DriveFigures({ driving, runs }: { driving: TeamDriving; runs: Runs }) {
   const cols = [
-    { key: 'driven', name: 'Driven', sub: 'the instinct, with the radio', r: runs.driven },
-    { key: 'network', name: 'Network alone', sub: 'the same race, no radio', r: runs.network },
+    { key: 'driven', name: 'Driven', sub: 'instinct and radio', r: runs.driven },
+    { key: 'network', name: 'Network alone', sub: 'no radio', r: runs.network },
     { key: 'standard', name: 'Standard driver', sub: 'the reference', r: runs.standard },
   ] as const;
-  const laps = Math.max(...cols.map((c) => c.r.laps_s.length));
   const fig = driving.radio?.figures ?? null;
   const vsNet = runs.driven.total_time_s - runs.network.total_time_s;
   const vsStd = runs.driven.total_time_s - runs.standard.total_time_s;
+  const s = (v: number | null) => (v === null ? 'n/a' : `${v.toFixed(1)} s`);
   return (
     <div className="dv-figs" data-testid="drive-figures">
       <p className="dv-figs__lead" data-testid="drive-lead">
-        One car on one seed: the driven race against the same race with the network alone,{' '}
-        <strong>{signedS(vsNet)}</strong>, and against the standard driver,{' '}
-        <strong>{signedS(vsStd)}</strong>. That is what this drive&rsquo;s radio added on this car
-        and seed, not a property of {driving.model}.
+        One car on one seed. Driven against the network alone, <strong>{signedS(vsNet)}</strong>;
+        against the standard driver, <strong>{signedS(vsStd)}</strong>. That is what this
+        drive&rsquo;s radio added on this car and seed, not a property of {driving.model}.
       </p>
-      <div className="dv-figs__cols">
-        <table className="dv-table" data-testid="drive-runs">
-          <thead>
-            <tr>
-              <th scope="col">
-                <span className="visually-hidden">Figure</span>
+      <table className="dv-table" data-testid="drive-runs">
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="visually-hidden">Figure</span>
+            </th>
+            {cols.map((c) => (
+              <th key={c.key} scope="col" data-run={c.key}>
+                {c.name}
+                <span className="dv-sub">{c.sub}</span>
               </th>
-              {cols.map((c) => (
-                <th key={c.key} scope="col" data-run={c.key}>
-                  {c.name}
-                  <span className="dv-sub">{c.sub}</span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="dv-row--lead">
-              <th scope="row">Total</th>
-              {cols.map((c) => (
-                <td key={c.key}>{formatLapTime(c.r.total_time_s)}</td>
-              ))}
-            </tr>
-            <tr>
-              <th scope="row">Place</th>
-              {cols.map((c) => (
-                <td key={c.key}>{c.r.status === 'finished' ? `P${c.r.position}` : 'Retired'}</td>
-              ))}
-            </tr>
-            {Array.from({ length: laps }, (_, i) => (
-              <tr key={i}>
-                <th scope="row">Lap {i + 1}</th>
-                {cols.map((c) => (
-                  <td
-                    key={c.key}
-                    data-best={c.r.laps_s[i] === c.r.best_lap_s ? 'true' : undefined}
-                  >
-                    {c.r.laps_s[i] === undefined ? '' : formatLapTime(c.r.laps_s[i])}
-                  </td>
-                ))}
-              </tr>
             ))}
-            <tr>
-              <th scope="row">Crashes</th>
-              {cols.map((c) => (
-                <td key={c.key}>{crashText(c.r.crashes)}</td>
-              ))}
-            </tr>
-            <tr>
-              <th scope="row">Tire wear at the finish</th>
-              {cols.map((c) => (
-                <td key={c.key}>
-                  {c.r.tire_wear_pct.front.toFixed(1)}% front, {c.r.tire_wear_pct.rear.toFixed(1)}%
-                  rear
-                </td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
-        {fig ? (
-          <dl className="dv-radio" data-testid="drive-radio">
-            <div>
-              <dt>Radio calls</dt>
-              <dd className="dv-radio__v">{fig.calls}</dd>
-              <dd className="dv-sub">
-                {fig.calls_per_lap === null ? '' : `${fig.calls_per_lap.toFixed(2)} a lap`}
-              </dd>
-            </div>
-            <SpreadFig
-              label="Latency"
-              sub="from the race status it followed to its arrival"
-              s={fig.latency_s}
-            />
-            <SpreadFig label="Simulated lag" sub="race time that passed meanwhile" s={fig.lag_s} />
-          </dl>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function SpreadFig({ label, sub, s }: { label: string; sub: string; s: Spread }) {
-  const f = (v: number | null) => (v === null ? 'n/a' : `${v.toFixed(2)} s`);
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd className="dv-radio__v">{f(s.median_s)}</dd>
-      <dd className="dv-sub">
-        median of {s.n}; 90th percentile {f(s.p90_s)}, longest {f(s.longest_s)}; {sub}
-      </dd>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="dv-row--lead">
+            <th scope="row">Total</th>
+            {cols.map((c) => (
+              <td key={c.key}>{formatLapTime(c.r.total_time_s)}</td>
+            ))}
+          </tr>
+          <tr>
+            <th scope="row">Place</th>
+            {cols.map((c) => (
+              <td key={c.key}>{c.r.status === 'finished' ? `P${c.r.position}` : 'Retired'}</td>
+            ))}
+          </tr>
+          <tr>
+            <th scope="row">Laps</th>
+            {cols.map((c) => (
+              <td key={c.key} title={c.r.laps_s.map((l) => formatLapTime(l)).join(', ')}>
+                best {formatLapTime(c.r.best_lap_s)} of {c.r.laps_s.length}
+              </td>
+            ))}
+          </tr>
+          <tr>
+            <th scope="row">Crashes</th>
+            {cols.map((c) => (
+              <td key={c.key}>{crashText(c.r.crashes)}</td>
+            ))}
+          </tr>
+          <tr>
+            <th scope="row">Tire wear</th>
+            {cols.map((c) => (
+              <td key={c.key}>
+                {c.r.tire_wear_pct.front.toFixed(1)}% front, {c.r.tire_wear_pct.rear.toFixed(1)}%
+                rear
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+      {fig ? (
+        <p className="dv-radio-line" data-testid="drive-radio">
+          Radio: {fig.calls} {fig.calls === 1 ? 'call' : 'calls'}
+          {fig.calls_per_lap === null ? '' : `, ${fig.calls_per_lap.toFixed(1)} a lap`}. Latency
+          from the race status it followed: median {s(fig.latency_s.median_s)}, 90th percentile{' '}
+          {s(fig.latency_s.p90_s)}, longest {s(fig.latency_s.longest_s)}, over {fig.latency_s.n}.
+          Simulated lag meanwhile: median {s(fig.lag_s.median_s)}, longest {s(fig.lag_s.longest_s)}.
+        </p>
+      ) : null}
     </div>
   );
 }

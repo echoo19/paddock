@@ -333,8 +333,7 @@ function PlayableStage({
   // The first frame, painted in the commit that mounts the stage when the race load drew it
   // ahead (first-frame.ts): the renderer's GPU setup takes a few frames more.
   const firstRef = useRef<HTMLCanvasElement | null>(null);
-  const onTimeRef = useRef(onTime);
-  onTimeRef.current = onTime;
+  const onTimeRef = useLatest(onTime);
   /** The stage says on itself whether a frame is on it (`data-drawn`), painted or rendered. */
   const markDrawn = (on: boolean) =>
     hostRef.current?.parentElement?.setAttribute('data-drawn', on ? 'true' : 'false');

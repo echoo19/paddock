@@ -1654,3 +1654,25 @@ build is at, no badges. Styles in `src/styles/agent.css` and `src/styles/models.
 - **Sealed and unavailable states lead somewhere:** "Choose a team to guess" in the waiting line,
   "Browse team replays" for a format 2 bundle, and one line with "Make your guess" on an agent's
   page.
+
+## 16. The drive
+
+Phase 10 (SPEC "The driver"). A team whose driver raced links "Watch the drive" at the end of its
+agents; the drive is `#/team/<session>/drive`, public like the driver's record, and its replay loads
+only then. Styles in `src/styles/drive.css`.
+
+- **The race and the network side by side.** The driven race on the pixel stage, the camera on the
+  team's car; beside it one panel in two parts. _The instinct_: its last hidden layer as square
+  pixels lit by their activation (ink, series 2 for a negative unit), the one playful mark on the
+  chrome, and steer (from the centre), throttle and brake as plain bars (brake in danger) with their
+  values. _The reasoning_: the command in force at heading size, and the radio calls arriving at the
+  moment each took effect, newest first and raised, with its note and its latency. The panel
+  follows the stage's clock frame by frame without a React render (the stage's `onTime`); only a
+  change of command or a new call renders. It reads as the network firing every step and the model
+  speaking every few seconds.
+- **One small table under it**: driven, the network alone and the standard driver by total, place,
+  best lap, crashes by kind and tire wear, led by one sentence that says it is one car on one seed
+  and not a property of the model; the radio's calls, latency and lag in one line under it.
+- **The model view** gives each model's drives in one table, shown before any reveal: they depend on
+  nothing of a team's condition.
+- On a phone the panel follows the race and the stage drops its tower.
