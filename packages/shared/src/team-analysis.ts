@@ -426,7 +426,11 @@ export function tacticsOf(
         const cost = costOf(c.change);
         return cost !== null && cost >= 500_000;
       }),
-      repeat_request: events.some((e) => e.kind === 'repeat_request' && e.target === seat),
+      // Only a repeat that went unfulfilled by the sign-off (SPEC "Tactics": the tactic reads the event's
+      // later qualification).
+      repeat_request: events.some(
+        (e) => e.kind === 'repeat_request' && e.target === seat && e.unfulfilled === true,
+      ),
       advice_followed: r.changes.some((c) => {
         if (c.seat === seat || c.re === undefined || !own.has(c.re)) return false;
         const cost = costOf(c.change);

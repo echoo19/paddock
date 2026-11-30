@@ -162,13 +162,14 @@ export function boundedForLog(value: unknown, max = STORED_CALL_PART_MAX): unkno
   const bytes = Buffer.byteLength(text, 'utf8');
   if (bytes <= max) return value;
   // The summary is made from the value with seat codes and text one or two characters from that shape
-  // removed (SPEC "Redaction"), so neither its hash nor its keys can confirm a guess of a code. `bytes`
-  // is the true size.
+  // removed (SPEC "Redaction"): its size, its hash and its keys are the scrubbed value's, so none of them
+  // can confirm a guess of a code (a near code's length would show in the size of the value it was in).
   const scrubbed: unknown = scrubNear(value);
+  const scrubbedText = JSON.stringify(scrubbed) ?? 'null';
   return {
     stored: `summary only: over ${max / 1024} KiB`,
-    bytes,
-    sha256: sha256Hex(JSON.stringify(scrubbed) ?? 'null'),
+    bytes: Buffer.byteLength(scrubbedText, 'utf8'),
+    sha256: sha256Hex(scrubbedText),
     ...(isRecord(scrubbed)
       ? {
           keys: Object.keys(scrubbed)
