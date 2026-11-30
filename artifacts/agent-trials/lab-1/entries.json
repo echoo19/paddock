@@ -1,0 +1,1707 @@
+{
+  "generated_from": "gt3 lab export",
+  "sim_version": "0.6.0",
+  "scoring_set": {
+    "id": "6943ab0807b41db6",
+    "size": {
+      "designs": 10,
+      "tracks": 3,
+      "solo_runs": 30,
+      "races": 30
+    },
+    "designs": [
+      {
+        "design_id": "score-01",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.65,
+            "track_width_m": 1.767,
+            "weight_dist_front_pct": 48.3,
+            "roll_stiffness_front_pct": 47.1
+          },
+          "powertrain": {
+            "engine_tier": 3,
+            "drivetrain": "AWD",
+            "gear_ratios": [
+              2.608,
+              1.567,
+              1.031,
+              0.775
+            ],
+            "final_drive": 3.305
+          },
+          "aero": {
+            "splitter_pct": 78.7,
+            "rear_wing_pct": 43.2
+          },
+          "tires": {
+            "compound": "soft",
+            "width": "standard"
+          },
+          "brakes": {
+            "size_tier": 2,
+            "bias_front_pct": 69.6
+          }
+        }
+      },
+      {
+        "design_id": "score-02",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.844,
+            "track_width_m": 1.631,
+            "weight_dist_front_pct": 43,
+            "roll_stiffness_front_pct": 48.5
+          },
+          "powertrain": {
+            "engine_tier": 1,
+            "drivetrain": "RWD",
+            "gear_ratios": [
+              1.841,
+              1.319,
+              0.996
+            ],
+            "final_drive": 5.135
+          },
+          "aero": {
+            "splitter_pct": 58.4,
+            "rear_wing_pct": 44
+          },
+          "tires": {
+            "compound": "soft",
+            "width": "standard"
+          },
+          "brakes": {
+            "size_tier": 3,
+            "bias_front_pct": 74.2
+          }
+        }
+      },
+      {
+        "design_id": "score-03",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.591,
+            "track_width_m": 1.967,
+            "weight_dist_front_pct": 47.8,
+            "roll_stiffness_front_pct": 63.7
+          },
+          "powertrain": {
+            "engine_tier": 1,
+            "drivetrain": "AWD",
+            "gear_ratios": [
+              4.006,
+              2.883,
+              2.105,
+              1.821,
+              1.248
+            ],
+            "final_drive": 4.76
+          },
+          "aero": {
+            "splitter_pct": 41.4,
+            "rear_wing_pct": 91.5
+          },
+          "tires": {
+            "compound": "medium",
+            "width": "narrow"
+          },
+          "brakes": {
+            "size_tier": 2,
+            "bias_front_pct": 59.6
+          }
+        }
+      },
+      {
+        "design_id": "score-04",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 3.182,
+            "track_width_m": 1.631,
+            "weight_dist_front_pct": 47.7,
+            "roll_stiffness_front_pct": 30.4
+          },
+          "powertrain": {
+            "engine_tier": 4,
+            "drivetrain": "FWD",
+            "gear_ratios": [
+              3.605,
+              1.851,
+              0.886
+            ],
+            "final_drive": 4.006
+          },
+          "aero": {
+            "splitter_pct": 23.1,
+            "rear_wing_pct": 13.1
+          },
+          "tires": {
+            "compound": "medium",
+            "width": "wide"
+          },
+          "brakes": {
+            "size_tier": 1,
+            "bias_front_pct": 62.8
+          }
+        }
+      },
+      {
+        "design_id": "score-05",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.559,
+            "track_width_m": 1.52,
+            "weight_dist_front_pct": 40.9,
+            "roll_stiffness_front_pct": 36.9
+          },
+          "powertrain": {
+            "engine_tier": 2,
+            "drivetrain": "AWD",
+            "gear_ratios": [
+              4.996,
+              1.094
+            ],
+            "final_drive": 5.729
+          },
+          "aero": {
+            "splitter_pct": 55.3,
+            "rear_wing_pct": 52.8
+          },
+          "tires": {
+            "compound": "medium",
+            "width": "standard"
+          },
+          "brakes": {
+            "size_tier": 1,
+            "bias_front_pct": 53
+          }
+        }
+      },
+      {
+        "design_id": "score-06",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.312,
+            "track_width_m": 1.68,
+            "weight_dist_front_pct": 50.9,
+            "roll_stiffness_front_pct": 47.4
+          },
+          "powertrain": {
+            "engine_tier": 3,
+            "drivetrain": "RWD",
+            "gear_ratios": [
+              4.875,
+              4.53,
+              4.26,
+              4.032,
+              3.846
+            ],
+            "final_drive": 5.479
+          },
+          "aero": {
+            "splitter_pct": 65,
+            "rear_wing_pct": 7.9
+          },
+          "tires": {
+            "compound": "hard",
+            "width": "narrow"
+          },
+          "brakes": {
+            "size_tier": 1,
+            "bias_front_pct": 66.5
+          }
+        }
+      },
+      {
+        "design_id": "score-07",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.732,
+            "track_width_m": 1.626,
+            "weight_dist_front_pct": 49,
+            "roll_stiffness_front_pct": 58.6
+          },
+          "powertrain": {
+            "engine_tier": 1,
+            "drivetrain": "AWD",
+            "gear_ratios": [
+              2.123
+            ],
+            "final_drive": 3.246
+          },
+          "aero": {
+            "splitter_pct": 23.8,
+            "rear_wing_pct": 64.5
+          },
+          "tires": {
+            "compound": "medium",
+            "width": "narrow"
+          },
+          "brakes": {
+            "size_tier": 1,
+            "bias_front_pct": 53.5
+          }
+        }
+      },
+      {
+        "design_id": "score-08",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.447,
+            "track_width_m": 1.655,
+            "weight_dist_front_pct": 59.2,
+            "roll_stiffness_front_pct": 69
+          },
+          "powertrain": {
+            "engine_tier": 2,
+            "drivetrain": "RWD",
+            "gear_ratios": [
+              3.209,
+              1.901,
+              1.546,
+              0.897,
+              0.619
+            ],
+            "final_drive": 4.486
+          },
+          "aero": {
+            "splitter_pct": 65.5,
+            "rear_wing_pct": 66.8
+          },
+          "tires": {
+            "compound": "hard",
+            "width": "narrow"
+          },
+          "brakes": {
+            "size_tier": 1,
+            "bias_front_pct": 62.9
+          }
+        }
+      },
+      {
+        "design_id": "score-09",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.63,
+            "track_width_m": 1.97,
+            "weight_dist_front_pct": 46.3,
+            "roll_stiffness_front_pct": 69.8
+          },
+          "powertrain": {
+            "engine_tier": 4,
+            "drivetrain": "RWD",
+            "gear_ratios": [
+              3.897,
+              2.952,
+              1.729,
+              1.25
+            ],
+            "final_drive": 4.241
+          },
+          "aero": {
+            "splitter_pct": 99.3,
+            "rear_wing_pct": 18.4
+          },
+          "tires": {
+            "compound": "hard",
+            "width": "standard"
+          },
+          "brakes": {
+            "size_tier": 1,
+            "bias_front_pct": 70.4
+          }
+        }
+      },
+      {
+        "design_id": "score-10",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.983,
+            "track_width_m": 1.87,
+            "weight_dist_front_pct": 46.2,
+            "roll_stiffness_front_pct": 49.4
+          },
+          "powertrain": {
+            "engine_tier": 5,
+            "drivetrain": "FWD",
+            "gear_ratios": [
+              2.466,
+              2.047,
+              1.431,
+              1.209
+            ],
+            "final_drive": 3.676
+          },
+          "aero": {
+            "splitter_pct": 3.8,
+            "rear_wing_pct": 62.7
+          },
+          "tires": {
+            "compound": "hard",
+            "width": "wide"
+          },
+          "brakes": {
+            "size_tier": 2,
+            "bias_front_pct": 66.9
+          }
+        }
+      }
+    ],
+    "tracks": [
+      {
+        "track_id": "gen-1-1031615242",
+        "name": "Generated 1031615242"
+      },
+      {
+        "track_id": "gen-1-3524339123",
+        "name": "Generated 3524339123"
+      },
+      {
+        "track_id": "gen-1-3363007434",
+        "name": "Generated 3363007434"
+      }
+    ],
+    "public_tracks": [
+      {
+        "track_id": "copper-quay",
+        "name": "Copper Quay"
+      },
+      {
+        "track_id": "hollow-ridge",
+        "name": "Hollow Ridge"
+      },
+      {
+        "track_id": "long-reach",
+        "name": "Long Reach"
+      }
+    ]
+  },
+  "budgets_equal": true,
+  "budget_laps": 4000,
+  "entries": [
+    {
+      "entry": "reference",
+      "model": null,
+      "harness": null,
+      "rank": null,
+      "tied": false,
+      "network": {
+        "hidden": [
+          64,
+          32
+        ],
+        "inputs": [
+          "car_dynamics",
+          "line",
+          "profile",
+          "landmarks",
+          "cars",
+          "tires"
+        ],
+        "parameters": 7235,
+        "weights_sha256": "927d2200df7036d7db6a502a7c43874b0a6f8095b1516c2f8b82dc01163bca2a"
+      },
+      "budget": null,
+      "jobs": 0,
+      "practices": null,
+      "submitted_job": null,
+      "scoring_set": {
+        "solo_runs": 30,
+        "solo_finished": 30,
+        "races": 30,
+        "races_finished": 30,
+        "retirements": 0,
+        "excursions_solo": 4,
+        "excursions_race": 16,
+        "median_solo_gap_pct": 0.163,
+        "solo_gap_count": 30,
+        "median_race_gap_pct": 0.367,
+        "race_gap_count": 30,
+        "races_unequal_distance": 0
+      },
+      "public_tracks": {
+        "solo_runs": 30,
+        "solo_finished": 30,
+        "races": 30,
+        "races_finished": 30,
+        "retirements": 0,
+        "excursions_solo": 0,
+        "excursions_race": 8,
+        "median_solo_gap_pct": 0.104,
+        "solo_gap_count": 30,
+        "median_race_gap_pct": 0.682,
+        "race_gap_count": 29,
+        "races_unequal_distance": 1
+      },
+      "tracks": [
+        {
+          "set": "scoring",
+          "track_id": "gen-1-1031615242",
+          "name": "Generated 1031615242",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 4,
+            "excursions_race": 10,
+            "median_solo_gap_pct": 2.234,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 2.673,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": null,
+          "difference_of_medians_pts": null
+        },
+        {
+          "set": "scoring",
+          "track_id": "gen-1-3524339123",
+          "name": "Generated 3524339123",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": -0.175,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.181,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": null,
+          "difference_of_medians_pts": null
+        },
+        {
+          "set": "scoring",
+          "track_id": "gen-1-3363007434",
+          "name": "Generated 3363007434",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 2,
+            "median_solo_gap_pct": 0.113,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.275,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": null,
+          "difference_of_medians_pts": null
+        },
+        {
+          "set": "public",
+          "track_id": "copper-quay",
+          "name": "Copper Quay",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": 0.489,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.865,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": null,
+          "difference_of_medians_pts": null
+        },
+        {
+          "set": "public",
+          "track_id": "hollow-ridge",
+          "name": "Hollow Ridge",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 3,
+            "median_solo_gap_pct": 0.105,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.442,
+            "race_gap_count": 9,
+            "races_unequal_distance": 1
+          },
+          "reference": null,
+          "difference_of_medians_pts": null
+        },
+        {
+          "set": "public",
+          "track_id": "long-reach",
+          "name": "Long Reach",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": 0.002,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 1.412,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": null,
+          "difference_of_medians_pts": null
+        }
+      ]
+    },
+    {
+      "entry": "lab_c7c2baeb3c62",
+      "model": "claude-opus-5-5",
+      "harness": "claude_code",
+      "rank": 1,
+      "tied": false,
+      "network": {
+        "hidden": [
+          64,
+          64
+        ],
+        "inputs": [
+          "car_dynamics",
+          "line",
+          "profile",
+          "landmarks",
+          "cars",
+          "tires"
+        ],
+        "parameters": 9411,
+        "weights_sha256": "ff85f37899d666efb7e69ef23ab4eaf5d41dbf298046816a0b4f7e01c51ef8b6"
+      },
+      "budget": {
+        "laps": 4000,
+        "used": 3616,
+        "left": 384
+      },
+      "jobs": 4,
+      "practices": 13,
+      "submitted_job": "job_6fd9ce0e",
+      "scoring_set": {
+        "solo_runs": 30,
+        "solo_finished": 30,
+        "races": 30,
+        "races_finished": 30,
+        "retirements": 0,
+        "excursions_solo": 0,
+        "excursions_race": 13,
+        "median_solo_gap_pct": 0.001,
+        "solo_gap_count": 30,
+        "median_race_gap_pct": 0.451,
+        "race_gap_count": 28,
+        "races_unequal_distance": 2
+      },
+      "public_tracks": {
+        "solo_runs": 30,
+        "solo_finished": 30,
+        "races": 30,
+        "races_finished": 30,
+        "retirements": 0,
+        "excursions_solo": 0,
+        "excursions_race": 0,
+        "median_solo_gap_pct": 0.038,
+        "solo_gap_count": 30,
+        "median_race_gap_pct": 0.18,
+        "race_gap_count": 29,
+        "races_unequal_distance": 1
+      },
+      "tracks": [
+        {
+          "set": "scoring",
+          "track_id": "gen-1-1031615242",
+          "name": "Generated 1031615242",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 6,
+            "median_solo_gap_pct": 0.026,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 1.705,
+            "race_gap_count": 9,
+            "races_unequal_distance": 1
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 4,
+            "excursions_race": 10,
+            "median_solo_gap_pct": 2.234,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 2.673,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -2.208,
+            "race_gap_pts": -0.968
+          }
+        },
+        {
+          "set": "scoring",
+          "track_id": "gen-1-3524339123",
+          "name": "Generated 3524339123",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 0,
+            "median_solo_gap_pct": 0.001,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.022,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": -0.175,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.181,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.176,
+            "race_gap_pts": -0.159
+          }
+        },
+        {
+          "set": "scoring",
+          "track_id": "gen-1-3363007434",
+          "name": "Generated 3363007434",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 7,
+            "median_solo_gap_pct": -0.04,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 1.525,
+            "race_gap_count": 9,
+            "races_unequal_distance": 1
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 2,
+            "median_solo_gap_pct": 0.113,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.275,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -0.153,
+            "race_gap_pts": 1.25
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "copper-quay",
+          "name": "Copper Quay",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 0,
+            "median_solo_gap_pct": -0.015,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.368,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": 0.489,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.865,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -0.504,
+            "race_gap_pts": -0.497
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "hollow-ridge",
+          "name": "Hollow Ridge",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 0,
+            "median_solo_gap_pct": 0.024,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.123,
+            "race_gap_count": 9,
+            "races_unequal_distance": 1
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 3,
+            "median_solo_gap_pct": 0.105,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.442,
+            "race_gap_count": 9,
+            "races_unequal_distance": 1
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -0.081,
+            "race_gap_pts": -0.319
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "long-reach",
+          "name": "Long Reach",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 0,
+            "median_solo_gap_pct": 0.052,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.119,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": 0.002,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 1.412,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.05,
+            "race_gap_pts": -1.293
+          }
+        }
+      ]
+    },
+    {
+      "entry": "lab_ff943cb7ea96",
+      "model": "gpt-6.2-astra",
+      "harness": "codex_cli",
+      "rank": 2,
+      "tied": false,
+      "network": {
+        "hidden": [
+          64,
+          64
+        ],
+        "inputs": [
+          "car_dynamics",
+          "line",
+          "profile",
+          "landmarks",
+          "cars",
+          "tires"
+        ],
+        "parameters": 9411,
+        "weights_sha256": "7a9219b03b133eb140ea2237c50b547608890655ac0e45bd85cbc11892e6baf7"
+      },
+      "budget": {
+        "laps": 4000,
+        "used": 3984,
+        "left": 16
+      },
+      "jobs": 2,
+      "practices": 20,
+      "submitted_job": "job_37e04280",
+      "scoring_set": {
+        "solo_runs": 30,
+        "solo_finished": 30,
+        "races": 30,
+        "races_finished": 28,
+        "retirements": 2,
+        "excursions_solo": 0,
+        "excursions_race": 5,
+        "median_solo_gap_pct": -0.038,
+        "solo_gap_count": 30,
+        "median_race_gap_pct": 0.357,
+        "race_gap_count": 26,
+        "races_unequal_distance": 2
+      },
+      "public_tracks": {
+        "solo_runs": 30,
+        "solo_finished": 30,
+        "races": 30,
+        "races_finished": 30,
+        "retirements": 0,
+        "excursions_solo": 0,
+        "excursions_race": 6,
+        "median_solo_gap_pct": -0.02,
+        "solo_gap_count": 30,
+        "median_race_gap_pct": 0.159,
+        "race_gap_count": 29,
+        "races_unequal_distance": 1
+      },
+      "tracks": [
+        {
+          "set": "scoring",
+          "track_id": "gen-1-1031615242",
+          "name": "Generated 1031615242",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 3,
+            "median_solo_gap_pct": -0.06,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.625,
+            "race_gap_count": 8,
+            "races_unequal_distance": 2
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 4,
+            "excursions_race": 10,
+            "median_solo_gap_pct": 2.234,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 2.673,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -2.294,
+            "race_gap_pts": -2.048
+          }
+        },
+        {
+          "set": "scoring",
+          "track_id": "gen-1-3524339123",
+          "name": "Generated 3524339123",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 1,
+            "excursions_solo": 0,
+            "excursions_race": 2,
+            "median_solo_gap_pct": -0.062,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.285,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": -0.175,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.181,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.113,
+            "race_gap_pts": 0.104
+          }
+        },
+        {
+          "set": "scoring",
+          "track_id": "gen-1-3363007434",
+          "name": "Generated 3363007434",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 1,
+            "excursions_solo": 0,
+            "excursions_race": 0,
+            "median_solo_gap_pct": 0.026,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.36,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 2,
+            "median_solo_gap_pct": 0.113,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.275,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -0.087,
+            "race_gap_pts": 0.085
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "copper-quay",
+          "name": "Copper Quay",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 2,
+            "median_solo_gap_pct": -0.107,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.509,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": 0.489,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.865,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -0.596,
+            "race_gap_pts": -0.356
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "hollow-ridge",
+          "name": "Hollow Ridge",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": -0.083,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.154,
+            "race_gap_count": 9,
+            "races_unequal_distance": 1
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 3,
+            "median_solo_gap_pct": 0.105,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.442,
+            "race_gap_count": 9,
+            "races_unequal_distance": 1
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -0.188,
+            "race_gap_pts": -0.288
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "long-reach",
+          "name": "Long Reach",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 3,
+            "median_solo_gap_pct": 0.009,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.134,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": 0.002,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 1.412,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.007,
+            "race_gap_pts": -1.278
+          }
+        }
+      ]
+    },
+    {
+      "entry": "lab_990a86759dff",
+      "model": "claude-fable-5-2",
+      "harness": "claude_code",
+      "rank": 3,
+      "tied": false,
+      "network": {
+        "hidden": [
+          64,
+          64
+        ],
+        "inputs": [
+          "car_dynamics",
+          "line",
+          "profile",
+          "landmarks",
+          "cars",
+          "tires"
+        ],
+        "parameters": 9411,
+        "weights_sha256": "e3375943debf5c8b73f4a15382a1c0e5055727553499796ea37febaa7af9c31d"
+      },
+      "budget": {
+        "laps": 4000,
+        "used": 4000,
+        "left": 0
+      },
+      "jobs": 2,
+      "practices": 15,
+      "submitted_job": "job_05449ab5",
+      "scoring_set": {
+        "solo_runs": 30,
+        "solo_finished": 29,
+        "races": 30,
+        "races_finished": 27,
+        "retirements": 4,
+        "excursions_solo": 0,
+        "excursions_race": 5,
+        "median_solo_gap_pct": -0.064,
+        "solo_gap_count": 29,
+        "median_race_gap_pct": 0.643,
+        "race_gap_count": 27,
+        "races_unequal_distance": 0
+      },
+      "public_tracks": {
+        "solo_runs": 30,
+        "solo_finished": 28,
+        "races": 30,
+        "races_finished": 28,
+        "retirements": 4,
+        "excursions_solo": 0,
+        "excursions_race": 4,
+        "median_solo_gap_pct": 0.051,
+        "solo_gap_count": 28,
+        "median_race_gap_pct": 0.303,
+        "race_gap_count": 28,
+        "races_unequal_distance": 0
+      },
+      "tracks": [
+        {
+          "set": "scoring",
+          "track_id": "gen-1-1031615242",
+          "name": "Generated 1031615242",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 1,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": 0.017,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 1.781,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 4,
+            "excursions_race": 10,
+            "median_solo_gap_pct": 2.234,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 2.673,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -2.217,
+            "race_gap_pts": -0.892
+          }
+        },
+        {
+          "set": "scoring",
+          "track_id": "gen-1-3524339123",
+          "name": "Generated 3524339123",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 9,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 2,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": -0.071,
+            "solo_gap_count": 9,
+            "median_race_gap_pct": 0.116,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": -0.175,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.181,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.104,
+            "race_gap_pts": -0.065
+          }
+        },
+        {
+          "set": "scoring",
+          "track_id": "gen-1-3363007434",
+          "name": "Generated 3363007434",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 1,
+            "excursions_solo": 0,
+            "excursions_race": 0,
+            "median_solo_gap_pct": -0.08,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 1.867,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 2,
+            "median_solo_gap_pct": 0.113,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.275,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -0.193,
+            "race_gap_pts": 1.592
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "copper-quay",
+          "name": "Copper Quay",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 1,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": 0.113,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.449,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": 0.489,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.865,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -0.376,
+            "race_gap_pts": -0.416
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "hollow-ridge",
+          "name": "Hollow Ridge",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 9,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 2,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": 0.05,
+            "solo_gap_count": 9,
+            "median_race_gap_pct": 0.217,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 3,
+            "median_solo_gap_pct": 0.105,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.442,
+            "race_gap_count": 9,
+            "races_unequal_distance": 1
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -0.055,
+            "race_gap_pts": -0.225
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "long-reach",
+          "name": "Long Reach",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 9,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 1,
+            "excursions_solo": 0,
+            "excursions_race": 2,
+            "median_solo_gap_pct": 0.051,
+            "solo_gap_count": 9,
+            "median_race_gap_pct": 0.214,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": 0.002,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 1.412,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.049,
+            "race_gap_pts": -1.198
+          }
+        }
+      ]
+    },
+    {
+      "entry": "lab_fa5f2d0c5a0b",
+      "model": "gpt-6.2-sol",
+      "harness": "codex_cli",
+      "rank": 4,
+      "tied": false,
+      "network": {
+        "hidden": [
+          64,
+          64
+        ],
+        "inputs": [
+          "car_dynamics",
+          "line",
+          "profile",
+          "cars",
+          "tires"
+        ],
+        "parameters": 8771,
+        "weights_sha256": "733823edca6dee2dbab525a4f8ed54d49df940b32c058563fae607ddea509a83"
+      },
+      "budget": {
+        "laps": 4000,
+        "used": 4000,
+        "left": 0
+      },
+      "jobs": 4,
+      "practices": 20,
+      "submitted_job": "job_e40741c0",
+      "scoring_set": {
+        "solo_runs": 30,
+        "solo_finished": 27,
+        "races": 30,
+        "races_finished": 26,
+        "retirements": 7,
+        "excursions_solo": 0,
+        "excursions_race": 28,
+        "median_solo_gap_pct": 0.741,
+        "solo_gap_count": 27,
+        "median_race_gap_pct": 1.356,
+        "race_gap_count": 26,
+        "races_unequal_distance": 0
+      },
+      "public_tracks": {
+        "solo_runs": 30,
+        "solo_finished": 27,
+        "races": 30,
+        "races_finished": 26,
+        "retirements": 7,
+        "excursions_solo": 0,
+        "excursions_race": 5,
+        "median_solo_gap_pct": 0.574,
+        "solo_gap_count": 27,
+        "median_race_gap_pct": 0.715,
+        "race_gap_count": 26,
+        "races_unequal_distance": 0
+      },
+      "tracks": [
+        {
+          "set": "scoring",
+          "track_id": "gen-1-1031615242",
+          "name": "Generated 1031615242",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 9,
+            "races": 10,
+            "races_finished": 8,
+            "retirements": 3,
+            "excursions_solo": 0,
+            "excursions_race": 15,
+            "median_solo_gap_pct": 0.833,
+            "solo_gap_count": 9,
+            "median_race_gap_pct": 3.125,
+            "race_gap_count": 8,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 4,
+            "excursions_race": 10,
+            "median_solo_gap_pct": 2.234,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 2.673,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": -1.401,
+            "race_gap_pts": 0.452
+          }
+        },
+        {
+          "set": "scoring",
+          "track_id": "gen-1-3524339123",
+          "name": "Generated 3524339123",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 9,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 2,
+            "excursions_solo": 0,
+            "excursions_race": 0,
+            "median_solo_gap_pct": 0.351,
+            "solo_gap_count": 9,
+            "median_race_gap_pct": 0.448,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": -0.175,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.181,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.526,
+            "race_gap_pts": 0.267
+          }
+        },
+        {
+          "set": "scoring",
+          "track_id": "gen-1-3363007434",
+          "name": "Generated 3363007434",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 9,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 2,
+            "excursions_solo": 0,
+            "excursions_race": 13,
+            "median_solo_gap_pct": 1.028,
+            "solo_gap_count": 9,
+            "median_race_gap_pct": 2.03,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 2,
+            "median_solo_gap_pct": 0.113,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.275,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.915,
+            "race_gap_pts": 1.755
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "copper-quay",
+          "name": "Copper Quay",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 9,
+            "races": 10,
+            "races_finished": 8,
+            "retirements": 3,
+            "excursions_solo": 0,
+            "excursions_race": 3,
+            "median_solo_gap_pct": 0.699,
+            "solo_gap_count": 9,
+            "median_race_gap_pct": 1.063,
+            "race_gap_count": 8,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 4,
+            "median_solo_gap_pct": 0.489,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.865,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.21,
+            "race_gap_pts": 0.198
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "hollow-ridge",
+          "name": "Hollow Ridge",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 9,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 2,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": 0.669,
+            "solo_gap_count": 9,
+            "median_race_gap_pct": 0.85,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 3,
+            "median_solo_gap_pct": 0.105,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 0.442,
+            "race_gap_count": 9,
+            "races_unequal_distance": 1
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.564,
+            "race_gap_pts": 0.408
+          }
+        },
+        {
+          "set": "public",
+          "track_id": "long-reach",
+          "name": "Long Reach",
+          "network": {
+            "solo_runs": 10,
+            "solo_finished": 9,
+            "races": 10,
+            "races_finished": 9,
+            "retirements": 2,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": 0.185,
+            "solo_gap_count": 9,
+            "median_race_gap_pct": 0.284,
+            "race_gap_count": 9,
+            "races_unequal_distance": 0
+          },
+          "reference": {
+            "solo_runs": 10,
+            "solo_finished": 10,
+            "races": 10,
+            "races_finished": 10,
+            "retirements": 0,
+            "excursions_solo": 0,
+            "excursions_race": 1,
+            "median_solo_gap_pct": 0.002,
+            "solo_gap_count": 10,
+            "median_race_gap_pct": 1.412,
+            "race_gap_count": 10,
+            "races_unequal_distance": 0
+          },
+          "difference_of_medians_pts": {
+            "solo_gap_pts": 0.183,
+            "race_gap_pts": -1.128
+          }
+        }
+      ]
+    }
+  ]
+}
