@@ -58,3 +58,15 @@ Tried: the default home; a throwaway profile under `~/.hermes/profiles/` (remove
 Not tried, on purpose: signing Hermes in again or copying the Codex CLI's credentials into it. Both change Jake's stored credentials, which is his to do. The fix is one interactive command: `hermes auth add openai-codex`.
 
 Until then the real sessions run through the Codex CLI only. `scripts/real-session.sh --harness hermes` is written but has never run.
+
+## Gate 10: the instinct's solo pace on one independent design (2026-11-29)
+
+qa-verifier's independent check on the trained network (`tests/gates/phase10/gate-10-instinct-race.test.ts`, ten legal designs drawn by its own seed, none seen in training or in the driver engineer's tuning) finds every Phase 10 item passing but one: on Copper Quay, design legal-9's solo lap is 2.06 percent slower than the standard driver's, against the 1.5 percent bar (the next largest there is 1.09 percent; Hollow Ridge at most 1.46, Long Reach at most 0.73). The race bar on Copper Quay passes for all eleven designs (at most +2.91 percent; one design was lapped by the leader in the standard driver's race and is compared per completed lap). Figures in `artifacts/gates/phase10/instinct-races.json`.
+
+**Approaches tried:** the driver engineer's ten training variants (traffic inputs, sample weighting, a larger first layer, averaged weights and others) were aimed at the race bars, not this item; no retraining was attempted for solo pace on unseen designs, by choice.
+
+**Best guess at the cause:** the network is trained on a spread of designs that does not cover legal-9's corner of the design space well (a softer, higher-downforce car), so it brakes early for that car on Copper Quay.
+
+**What would unblock it:** a wider spread of training designs and one retrain (about ten minutes, then the instinct pins, fixtures and gate re-run).
+
+**Why it is left:** every drive compares the driven race with the network alone, the same network, so this does not touch what the radio added; it moves only the standard-driver reference column by up to about 2 percent for such a car. Kept as an `it.fails` test with the gate's own bar, so it turns red if the network improves.

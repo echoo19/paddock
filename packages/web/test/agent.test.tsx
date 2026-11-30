@@ -292,6 +292,8 @@ describe('the agent view keeps every agent’s record out of the page until the 
       expect(await screen.findAllByTestId('agent-step')).toHaveLength(driver.steps.length);
       expect(screen.getByTestId('agent-record')).toBeTruthy();
       expect(screen.queryByTestId('agent-sealed')).toBeNull();
+      // A mean with nothing behind it is left out, never the word None.
+      expect(screen.getByTestId('working-figures').textContent).not.toMatch(/\bNone\b/);
       // And still nothing of the team's own agents (their texts in full, so a shared opening of the
       // scripted texts is not taken for one).
       const html = document.body.innerHTML;
