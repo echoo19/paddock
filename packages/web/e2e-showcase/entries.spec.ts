@@ -45,12 +45,13 @@ for (const [w, h] of [
       })),
     );
     // One tone per model, the post's chart colors: Astra in Codex and in Prime Agent share theirs,
-    // told apart by the harness's mark.
+    // told apart by the harness's mark, and the second of them is a lightness step off the tone,
+    // as its car on the track is (DESIGN.md 19.9), so a row and its car still match.
     expect(five.map((x) => x.tone)).toEqual(['1', '2', '3', '4', '3']);
     expect(five.map((x) => x.model)).toEqual(LABELS);
-    // Four colors for four models, and the teams after them neutral.
-    expect(new Set(five.map((x) => x.color)).size).toBe(4);
-    expect(five[4]!.color).toBe(five[2]!.color);
+    // Five colors for five cars, and the teams after them neutral.
+    expect(new Set(five.map((x) => x.color)).size).toBe(5);
+    expect(five[4]!.color).not.toBe(five[2]!.color);
     const marks = await tags.evaluateAll((els) =>
       els.slice(0, 5).map((e) => e.getAttribute('data-harness')),
     );

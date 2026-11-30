@@ -37,7 +37,7 @@ import { useAsync } from './useAsync';
 import { analysisTeams } from './analysis/model';
 import { TeamMarks, teamMarks } from './marks';
 import { EntryTag, entryOf, rowHarness } from './entry';
-import { tintReplay, toneLiveries } from './livery';
+import { tintReplay, toneHex, toneLiveries } from './livery';
 
 /** The plain statement (SPEC "Showcase"): the reveal's tooltip and the page's description. */
 export const STATEMENT =
@@ -343,6 +343,12 @@ function Leaderboard({
       : []),
   ];
   const tracks = index.tracks.length;
+  // A row's mark takes its car's colour only where the car is a step off its entry's tone (a second
+  // car of one tone); otherwise the tone's own token draws it.
+  const stepped = (t: TeamRow) => {
+    const c = t.car_id ? tones.get(t.car_id) : undefined;
+    return c !== undefined && c !== toneHex(entryOf(t.model, rowHarness(t)).tone);
+  };
   const rowOf = (t: TeamRow): BoardRowData => {
     const start = starts.get(t.session_id);
     const own = marks.get(t.session_id) ?? [];
@@ -394,7 +400,7 @@ function Leaderboard({
             <EntryTag
               entry={entryOf(t.model, rowHarness(t))}
               compact
-              {...(t.car_id && tones.get(t.car_id) ? { tint: tones.get(t.car_id)! } : {})}
+              {...(stepped(t) ? { tint: tones.get(t.car_id!)! } : {})}
             />
             {/* The team's name for a screen reader and the tests; the row shows the entry only. */}
             <span className="visually-hidden">, {t.name}</span>

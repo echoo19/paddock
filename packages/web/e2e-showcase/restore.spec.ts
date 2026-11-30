@@ -212,9 +212,21 @@ test('the first screen: a row rings its car, the car raises its row, both in the
   const row = page.locator(`[data-testid="leaderboard-row"][data-team="${team.session_id}"]`);
   await row.hover();
   await expect(ring).toBeVisible();
-  // The ring and the row's mark wear the car's colour: the entry's tone (Opus 5.5, #9887ef).
+  // The ring wears the car's colour, the entry's tone (Opus 5.5, #9887ef), the row's mark its token.
   await expect(ring).toHaveCSS('border-top-color', 'rgb(152, 135, 239)');
-  await expect(row.getByTestId('entry')).toHaveCSS('color', 'rgb(152, 135, 239)');
+  await expect(row.getByTestId('entry')).toHaveAttribute('data-tone', '2');
+  // The second car of one tone (GPT 6.2 Astra in Prime Agent) is a lightness step off it, on its
+  // car and its row's mark alike.
+  const astra = index.teams.filter((t) => t.car_id !== null && t.model === 'gpt-6.2-astra');
+  expect(astra.length).toBe(2);
+  const second = page
+    .locator(`[data-testid="leaderboard-row"][data-team="${astra[1]!.session_id}"]`)
+    .getByTestId('entry');
+  const first = page
+    .locator(`[data-testid="leaderboard-row"][data-team="${astra[0]!.session_id}"]`)
+    .getByTestId('entry');
+  expect(await first.getAttribute('style')).toBeNull();
+  expect(await second.getAttribute('style')).toMatch(/color/);
   // The car named on the track is that row's.
   await expect(stage.locator('.car-label.is-mark')).toContainText('claude-opus-5-5');
   // Point at the car itself: its row is raised.

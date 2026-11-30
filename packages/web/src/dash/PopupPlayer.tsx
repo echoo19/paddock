@@ -254,7 +254,10 @@ export function PopupPlayer({
   testid,
   tools,
   keys,
+  initialPanel,
 }: {
+  /** As tabs, the panel shown first (the agent an address follows); the first panel otherwise. */
+  initialPanel?: string;
   /** Compact controls in the head before Close (copy a link to this moment). */
   tools?: (clock: PlayerClock | null) => ReactNode;
   /** Keys the player answers while open, beyond its own (`{ c: copy }`); lower case. */
@@ -294,6 +297,7 @@ export function PopupPlayer({
       {...(testid ? { testid } : {})}
       {...(tools ? { tools } : {})}
       {...(keys ? { keys } : {})}
+      {...(initialPanel ? { initialPanel } : {})}
     />,
     document.body,
   );
@@ -314,7 +318,9 @@ function PlayerBody({
   testid,
   tools,
   keys,
+  initialPanel,
 }: {
+  initialPanel?: string;
   tools?: (clock: PlayerClock | null) => ReactNode;
   keys?: Readonly<Record<string, () => void>>;
   onClose: () => void;
@@ -346,7 +352,7 @@ function PlayerBody({
   // Set while closing, so giving the focus back to the opener is not pulled back inside.
   const closing = useRef(false);
   const tabbed = useMedia(PLAYER_TABS_QUERY) && panels.length > 1;
-  const [tab, setTab] = useState<string | null>(null);
+  const [tab, setTab] = useState<string | null>(initialPanel ?? null);
   const active = panels.find((p) => p.id === tab) ?? panels[0];
 
   // Open: remember the opener, make the page behind inert, put the focus on the close button.

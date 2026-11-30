@@ -190,6 +190,8 @@ export function BuildReplay({
       {...(at !== undefined ? { initialTime: timeOfSeq(tl, at) } : {})}
       autoplay={at === undefined}
       testid="build-player"
+      // Opened following an agent (its address), the agent's tab comes first on a short screen.
+      {...(agent !== null && agents.length ? { initialPanel: 'steps' } : {})}
       {...(momentHref
         ? {
             tools: (clock: PlayerClock | null) => (
