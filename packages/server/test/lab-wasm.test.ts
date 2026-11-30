@@ -3,10 +3,10 @@
  * practice and scoring in the worker pool, and the bundle of the four with the reference row, whose size
  * is measured (written to .tmp/lab-bundle-size.json for the report).
  *
- * STAND-IN: until the WASM `network` field is merged, the pool drops it (committedNetworkPool), so every
- * network drives as the committed instinct; the trainer is the stand-in too. The scoring set here has one
- * design on three generated tracks: the bundle keeps the races of the first design on each scoring track,
- * so its replays are what a full set's bundle keeps.
+ * The real trainer (target/release/gt3-train, `cargo build --release -p sim-core --bin gt3-train`) trains
+ * each lab's small job, and its weights drive every practice and scored run as `driver.network`. The
+ * scoring set here has one design on three generated tracks: the bundle keeps the races of the first design
+ * on the scoring tracks, so its replays are what a full set's bundle keeps.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +20,9 @@ import { referenceScore, scoreLab } from '../src/lab-score.js';
 import { WorkerSimPool } from '../src/sim-pool.js';
 import { showcaseFileText } from '../src/team-showcase.js';
 import { openGt3, repoRoot, tempDir } from './helpers.js';
-import { committedNetworkPool, standInTrainer } from './lab-helpers.js';
+import { defaultTrainerPath } from '../src/lab.js';
+import { MOCK_LAB_CONFIG } from '../src/lab-mock.js';
+import { existsSync } from 'node:fs';
 
 let p: Gt3;
 let cleanup: () => void;
@@ -33,15 +35,18 @@ beforeAll(async () => {
   p = await openGt3(t.dir, {
     sim: loadWasmSim(),
     simBackend: 'wasm',
-    pool: committedNetworkPool(new WorkerSimPool({ kind: 'wasm' }, 2)),
+    pool: new WorkerSimPool({ kind: 'wasm' }, 2),
     tracksDir: join(repoRoot, 'tracks'),
     baselinesDir: join(repoRoot, 'packages', 'baselines', 'entries'),
-    lab: { trainer: standInTrainer(), threads: 1, pollMs: 25, scoringSize: { designs: 1, tracks: 3 } },
+    lab: { threads: 2, pollMs: 50, scoringSize: { designs: 1, tracks: 3 } },
   });
+  if (!existsSync(defaultTrainerPath()))
+    throw new Error(`build the trainer first: cargo build --release -p sim-core --bin gt3-train`);
   for (let i = 0; i < 4; i++) {
     const r = p.labs.create({ model: `model-${i}`, harness: 'claude_code', seed: i });
     const a = await inProcessLabAgent(p, r.file.text);
-    await a.play({ ...MOCK_LAB, poll_ms: 25 }, (ms) => new Promise((x) => setTimeout(x, ms)));
+    const script = { ...MOCK_LAB, jobs: [{ config: { ...MOCK_LAB_CONFIG, seed: 100 + i } }], poll_ms: 50 };
+    await a.play(script, (ms) => new Promise((x) => setTimeout(x, ms)));
     ids.push(r.lab_id);
   }
   await p.settle();
@@ -66,9 +71,13 @@ describe('the lab on the WASM simulator', () => {
     const ref = await referenceScore(p);
     const score = p.labs.record(ids[0] as string).score as LabScore;
     expect(score.runs.length).toBe(1 * (3 + 3) * 2);
-    // With the network stand-in every network drives as the committed instinct: its runs are the
-    // reference row's, run for run.
-    expect(score.runs.map((r) => r.network.replay_hash)).toEqual(ref.runs.map((r) => r.network.replay_hash));
+    // The trained network drives: its runs are not the committed instinct's.
+    expect(score.network.weights_sha256).not.toBe(ref.network.weights_sha256);
+    expect(score.runs.map((r) => r.network.replay_hash)).not.toEqual(ref.runs.map((r) => r.network.replay_hash));
+    expect(ref.runs.map((r) => r.standard)).toEqual(score.runs.map((r) => r.standard));
+    // Each lab's network is its own job's: four seeds, four networks.
+    const nets = new Set(ids.map((id) => p.labs.record(id).score?.network.weights_sha256));
+    expect(nets.size).toBe(4);
   });
 
   it('scores a network twice to the same figures', async () => {

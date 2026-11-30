@@ -293,6 +293,8 @@ export class LabEngine {
   /** Called (outside the lab's queue) when a lab is submitted: scoring starts. Set by Gt3. */
   onSubmitted: ((id: string) => void) | undefined;
   private readonly running = new Map<string, RunningJob>();
+  /** Jobs waiting for the trainer, in the order they were accepted (one job trains at a time per server). */
+  private readonly queue: { id: string; jobId: string }[] = [];
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private stopped = false;
 
@@ -440,7 +442,7 @@ export class LabEngine {
       const s = this.load(id);
       let changed = false;
       for (const job of s.jobs) {
-        if (job.state !== 'running') continue;
+        if (job.state !== 'running' && job.state !== 'queued') continue;
         this.endJob(s, job, 'failed', 'The server stopped before the job finished.');
         changed = true;
       }
@@ -495,17 +497,21 @@ export class LabEngine {
 
   /** Closes a lab: by its submission, its deadline, or the operator. */
   private close(id: string, s: LabStore, by: 'submission' | 'deadline' | 'operator'): void {
-    const job = s.jobs.find((j) => j.state === 'running');
+    const job = s.jobs.find((j) => j.state === 'running' || j.state === 'queued');
     if (job) {
-      this.stopJob(id, undefined);
+      const wasRunning = job.state === 'running';
+      if (wasRunning) this.stopJob(id, undefined);
+      else {
+        const k = this.queue.findIndex((q) => q.id === id && q.jobId === job.job_id);
+        if (k >= 0) this.queue.splice(k, 1);
+      }
       this.endJob(
         s,
         job,
         'stopped',
-        by === 'deadline'
-          ? 'The deadline passed while the job ran.'
-          : 'The lab was closed while the job ran.',
+        `${by === 'deadline' ? 'The deadline passed' : 'The lab was closed'} while the job ${wasRunning ? 'ran' : 'waited for the trainer'}.`,
       );
+      if (wasRunning) setImmediate(() => this.startNext());
     }
     s.state = 'closed';
     s.closed_by = by;
@@ -540,7 +546,10 @@ export class LabEngine {
 
   private context(id: string): LabCallContext {
     const s = this.load(id);
-    return { state: s.state, job: s.jobs.find((j) => j.state === 'running')?.job_id ?? null };
+    return {
+      state: s.state,
+      job: s.jobs.find((j) => j.state === 'running' || j.state === 'queued')?.job_id ?? null,
+    };
   }
 
   private callId(id: string, seq: number): string {
@@ -808,11 +817,11 @@ export class LabEngine {
         `${check.message} The configuration was refused and nothing was charged.`,
         { setting: check.setting },
       );
-    const running = s.jobs.find((j) => j.state === 'running');
+    const running = s.jobs.find((j) => j.state === 'running' || j.state === 'queued');
     if (running)
       throw new ToolFailure(
         'conflict',
-        `Job ${running.job_id} is still running: one job runs at a time. Nothing was charged.`,
+        `Job ${running.job_id} is still ${running.state}: one job runs at a time. Nothing was charged.`,
       );
     if (check.cost > s.budget.left)
       throw new ToolFailure(
@@ -828,7 +837,8 @@ export class LabEngine {
       n: s.jobs.length + 1,
       config: check.config,
       note,
-      state: 'running',
+      // The server trains one job at a time, whatever its lab: a job waits while another trains.
+      state: this.trainerBusy() ? 'queued' : 'running',
       started_at: new Date(this.clock()).toISOString(),
       ended_at: null,
       laps_charged: check.cost,
@@ -841,14 +851,36 @@ export class LabEngine {
     s.budget.used += check.cost;
     s.budget.left -= check.cost;
     this.save(id, s);
-    this.start(id, jobId);
+    if (job.state === 'running') this.start(id, jobId);
+    else this.queue.push({ id, jobId });
     return {
       job_id: jobId,
-      state: 'running',
+      state: job.state,
       laps_charged: check.cost,
       parameters: check.parameters,
       budget: this.budgetView(s),
     };
+  }
+
+  /** Whether a job of any lab is training, or waiting to. */
+  private trainerBusy(): boolean {
+    return this.running.size > 0 || this.queue.length > 0;
+  }
+
+  /** Starts the next queued job, of whichever lab, once the trainer is free. */
+  private startNext(): void {
+    if (this.stopped || this.running.size > 0) return;
+    const next = this.queue.shift();
+    if (!next) return;
+    void this.p.serial(this.key(next.id), async () => {
+      const s = this.load(next.id);
+      const job = s.jobs.find((j) => j.job_id === next.jobId);
+      if (!job || job.state !== 'queued') return this.startNext();
+      job.state = 'running';
+      job.started_at = new Date(this.clock()).toISOString();
+      this.save(next.id, s);
+      this.start(next.id, next.jobId);
+    });
   }
 
   /** Starts gt3-train for a job that was just charged. */
@@ -882,6 +914,7 @@ export class LabEngine {
     } catch (err) {
       this.p.log(`lab ${id}: could not start the trainer: ${errorMessage(err)}`);
       this.finish(id, jobId, { code: null, spawnError: errorMessage(err) });
+      this.startNext();
       return;
     }
     let resolveExit: () => void = () => undefined;
@@ -910,8 +943,13 @@ export class LabEngine {
       void this.p
         .serial(this.key(id), async () => {
           if (this.running.get(id) === run) this.running.delete(id);
-          if (run.stopReason !== undefined) return;
-          this.finish(id, jobId, { code, stdout: run.stdout, ...(spawnError ? { spawnError } : {}) });
+          if (run.stopReason === undefined)
+            this.finish(id, jobId, {
+              code,
+              stdout: run.stdout,
+              ...(spawnError ? { spawnError } : {}),
+            });
+          this.startNext();
         })
         .finally(resolveExit);
     };
@@ -1120,8 +1158,8 @@ export class LabEngine {
     if (job.state !== 'done')
       throw new ToolFailure(
         'conflict',
-        job.state === 'running'
-          ? `Job ${job.job_id} is still running: wait for it to finish.`
+        job.state === 'running' || job.state === 'queued'
+          ? `Job ${job.job_id} is still ${job.state}: wait for it to finish.`
           : `Job ${job.job_id} ${job.state === 'failed' ? 'failed' : 'was stopped'}: it has no network.`,
       );
     return job;
@@ -1313,8 +1351,12 @@ export class LabEngine {
   async jobsIdle(id: string): Promise<void> {
     for (;;) {
       const run = this.running.get(id);
-      if (!run) return;
-      await run.exited;
+      if (run) {
+        await run.exited;
+        continue;
+      }
+      if (!this.queue.some((q) => q.id === id)) return;
+      await new Promise((r) => setTimeout(r, 20));
     }
   }
 

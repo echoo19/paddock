@@ -44,17 +44,17 @@ export const LAB_FIELD_ROLES = ['optimizer_20', 'reference', 'random'] as const;
 export type LabInputGroup = LabTrainConfig['inputs'][number];
 
 /**
- * The input groups, in the order the network reads them (the schema's enum), with their widths. The widths
- * mirror gt3-train's map of the committed network's 78 features onto the groups
- * (docs/briefs/phase11-trainer.md, item 1): speed and the command one-hot are always in (5), the
- * groups the other 73. The trainer is the authority on a network's parameter count: its `done` line is
- * what the record keeps; this table is for checking the cap before a job is charged.
+ * The input groups, in the schema's enum order, with their widths: gt3-train's map of the committed
+ * network's 78 features onto the groups (crates/sim-core/src/driver/instinct, `feature_group`; its test
+ * pins 18, 8, 8, 10, 27, 2): speed and the command one-hot are always in (5), the groups the other 73. The
+ * trainer is the authority on a network's parameter count (its `done` line is what the record keeps); this
+ * table checks the cap before a job is charged.
  */
 export const LAB_INPUT_GROUPS: readonly { group: LabInputGroup; units: number; what: string }[] = [
   {
     group: 'car_dynamics',
-    units: 19,
-    what: 'Sideslip, yaw rate, accelerations, the grip each axle has and uses, lock and spin, gear shifts, and the wheels off the road.',
+    units: 18,
+    what: 'Sideslip, yaw rate, accelerations, the grip each axle has and uses, lock and spin, wheels off the road, a shift in progress, the car’s place across the road and the room to the edge.',
   },
   {
     group: 'line',
@@ -68,8 +68,8 @@ export const LAB_INPUT_GROUPS: readonly { group: LabInputGroup; units: number; w
   },
   {
     group: 'landmarks',
-    units: 9,
-    what: 'The next corner, braking zone and timing gate.',
+    units: 10,
+    what: 'The next corner, braking zone and timing gate, which way the gate runs, and the heading against the track.',
   },
   {
     group: 'cars',
@@ -172,6 +172,11 @@ export function checkLabConfig(raw: unknown, publicTracks: readonly string[]): L
   const m = c.manners;
   if (m.push + m.balanced + m.save_tires + m.defend <= 0)
     return refuse('/manners', 'config.manners needs at least one weight above zero.');
+  if (c.training_cars.redraw === true && c.training_cars.random_designs < 1)
+    return refuse(
+      '/training_cars/redraw',
+      'config.training_cars.redraw needs random_designs of at least 1.',
+    );
   if (!c.training_cars.reference && !c.training_cars.baselines && c.training_cars.random_designs < 1)
     return refuse(
       '/training_cars',
@@ -193,7 +198,9 @@ export function labConfigWords(c: LabTrainConfig): string[] {
     ...(c.training_cars.reference ? ['the reference design'] : []),
     ...(c.training_cars.baselines ? ['the baseline entries'] : []),
     ...(c.training_cars.random_designs > 0
-      ? [`${c.training_cars.random_designs} random legal designs`]
+      ? [
+          `${c.training_cars.random_designs} random legal designs${c.training_cars.redraw ? ', drawn afresh for each run' : ''}`,
+        ]
       : []),
   ];
   const tracks = [

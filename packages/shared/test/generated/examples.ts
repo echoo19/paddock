@@ -40,6 +40,7 @@ import entryInspectedJson from '../../../../schemas/examples/entry.inspected.jso
 import inspectionExampleJson from '../../../../schemas/examples/inspection.example.json' with { type: 'json' };
 import labSessionExampleJson from '../../../../schemas/examples/lab-session.example.json' with { type: 'json' };
 import labSessionNotSubmittedJson from '../../../../schemas/examples/lab-session.not-submitted.json' with { type: 'json' };
+import labTrainConfigCommittedJson from '../../../../schemas/examples/lab-train-config.committed.json' with { type: 'json' };
 import labTrainConfigExampleJson from '../../../../schemas/examples/lab-train-config.example.json' with { type: 'json' };
 import raceResultExampleJson from '../../../../schemas/examples/race-result.example.json' with { type: 'json' };
 import replayExampleJson from '../../../../schemas/examples/replay.example.json' with { type: 'json' };
@@ -1442,6 +1443,23 @@ export const labSessionNotSubmittedExample = {
   score: null,
 } satisfies LabSession;
 
+export const labTrainConfigCommittedExample = {
+  seed: 20261129,
+  hidden: [64, 32],
+  inputs: ['car_dynamics', 'line', 'profile', 'landmarks', 'cars', 'tires'],
+  iterations: 14,
+  runs: 48,
+  laps: 3,
+  training_cars: { reference: false, baselines: true, random_designs: 32, redraw: true },
+  tracks: { public: ['copper-quay', 'hollow-ridge', 'long-reach'], generated: 3 },
+  race_share: 0.7,
+  race_cars: { min: 2, max: 4 },
+  noise: true,
+  kicks: true,
+  manners: { push: 0.25, balanced: 0.3, save_tires: 0.25, defend: 0.2 },
+  fit: { epochs: 4, final_epochs: 6, lr_start: 0.002, lr_end: 0.0001, batch: 256 },
+} satisfies LabTrainConfig;
+
 export const labTrainConfigExampleExample = {
   seed: 20261130,
   hidden: [32, 16],
@@ -1680,10 +1698,10 @@ export const showcaseLabEntryReferenceExample = {
       groups: [
         { group: 'speed', units: 1 },
         { group: 'command', units: 4 },
-        { group: 'car_dynamics', units: 19 },
+        { group: 'car_dynamics', units: 18 },
         { group: 'line', units: 8 },
         { group: 'profile', units: 8 },
-        { group: 'landmarks', units: 9 },
+        { group: 'landmarks', units: 10 },
         { group: 'cars', units: 27 },
         { group: 'tires', units: 2 },
       ],
@@ -49696,6 +49714,11 @@ export const typedExamples = {
     schema: 'labSession',
     value: labSessionNotSubmittedExample,
     json: labSessionNotSubmittedJson as unknown,
+  },
+  'lab-train-config.committed.json': {
+    schema: 'labTrainConfig',
+    value: labTrainConfigCommittedExample,
+    json: labTrainConfigCommittedJson as unknown,
   },
   'lab-train-config.example.json': {
     schema: 'labTrainConfig',

@@ -1670,7 +1670,7 @@ export interface LabBudget {
   left: number;
 }
 /**
- * One training job: its configuration as the agent sent it, its note, its state, its progress and its result. running: gt3-train is working on it. done: it wrote its weights. failed: the trainer reported an error or stopped (refunded). stopped: the lab closed while it ran (refunded).
+ * One training job: its configuration as the agent sent it, its note, its state, its progress and its result. queued: accepted and charged, waiting for the trainer, which trains one job at a time on a server whatever its lab. running: gt3-train is working on it. done: it wrote its weights. failed: the trainer reported an error or stopped (refunded). stopped: the lab closed while it ran (refunded).
  */
 export interface LabJob {
   /**
@@ -1683,11 +1683,14 @@ export interface LabJob {
   n: number;
   config: LabTrainConfig;
   note: string | null;
-  state: 'running' | 'done' | 'failed' | 'stopped';
+  state: 'queued' | 'running' | 'done' | 'failed' | 'stopped';
+  /**
+   * When the trainer started it; while queued, when it was accepted.
+   */
   started_at: string;
   ended_at: string | null;
   /**
-   * iterations x runs x laps, charged at the start.
+   * iterations x runs x laps, charged when `train` accepted it.
    */
   laps_charged: number;
   refunded: boolean;
@@ -1721,7 +1724,7 @@ export interface LabTrainConfig {
    */
   hidden: number[];
   /**
-   * The input groups the network reads, besides the car's own speed and the command in force, which it always reads. Each group at most once; the order does not matter (the network reads them in the order of this enum). car_dynamics: sideslip, yaw rate, accelerations, the grip each axle has and uses, lock and spin, wheels off the road. line: the lateral and heading error against the planned racing line, and its curvature ahead as the steering it needs. profile: the planned speed and the acceleration it asks for ahead, as pedal travel too, and the braking envelope. landmarks: the next corner, braking zone and timing gate. cars: the nearest cars (two ahead, one behind). tires: the tire wear.
+   * The input groups the network reads, besides the car's own speed and the command in force, which it always reads. Each group at most once; the order does not matter (a weights file names the groups in the order of this enum, and the network reads its features in feature order). car_dynamics: sideslip, yaw rate, accelerations, the grip each axle has and uses, lock and spin, wheels off the road, a shift in progress, the car's place across the road and the room to the edge. line: the lateral and heading error against the planned racing line, and its curvature ahead as the steering it needs. profile: the planned speed and the acceleration it asks for ahead, as pedal travel too, and the braking envelope. landmarks: the next corner, braking zone and timing gate, which way the gate runs, and the heading against the track. cars: the nearest cars (two ahead, one behind). tires: the tire wear.
    */
   inputs: ('car_dynamics' | 'line' | 'profile' | 'landmarks' | 'cars' | 'tires')[];
   /**
@@ -1749,6 +1752,10 @@ export interface LabTrainConfig {
      * Legal designs drawn at random from the job's seed.
      */
     random_designs: number;
+    /**
+     * When true, every run that takes a random design draws a fresh legal one (from the job's seed) instead of picking from the random_designs drawn once; needs random_designs of at least 1. Default false. The committed instinct was trained this way.
+     */
+    redraw?: boolean;
   };
   /**
    * At least one track in all.

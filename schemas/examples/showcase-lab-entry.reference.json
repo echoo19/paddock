@@ -34,7 +34,7 @@
         },
         {
           "group": "car_dynamics",
-          "units": 19
+          "units": 18
         },
         {
           "group": "line",
@@ -46,7 +46,7 @@
         },
         {
           "group": "landmarks",
-          "units": 9
+          "units": 10
         },
         {
           "group": "cars",

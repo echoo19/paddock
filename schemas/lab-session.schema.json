@@ -102,7 +102,7 @@
     },
     "job": {
       "title": "LabJob",
-      "description": "One training job: its configuration as the agent sent it, its note, its state, its progress and its result. running: gt3-train is working on it. done: it wrote its weights. failed: the trainer reported an error or stopped (refunded). stopped: the lab closed while it ran (refunded).",
+      "description": "One training job: its configuration as the agent sent it, its note, its state, its progress and its result. queued: accepted and charged, waiting for the trainer, which trains one job at a time on a server whatever its lab. running: gt3-train is working on it. done: it wrote its weights. failed: the trainer reported an error or stopped (refunded). stopped: the lab closed while it ran (refunded).",
       "type": "object",
       "additionalProperties": false,
       "required": ["job_id", "n", "config", "note", "state", "started_at", "ended_at", "laps_charged", "refunded", "progress", "result", "error"],
@@ -111,10 +111,10 @@
         "n": { "description": "1-based, in the order the jobs started.", "type": "integer", "minimum": 1 },
         "config": { "$ref": "lab-train-config.schema.json" },
         "note": { "type": ["string", "null"], "maxLength": 2000 },
-        "state": { "enum": ["running", "done", "failed", "stopped"] },
-        "started_at": { "type": "string", "format": "date-time" },
+        "state": { "enum": ["queued", "running", "done", "failed", "stopped"] },
+        "started_at": { "description": "When the trainer started it; while queued, when it was accepted.", "type": "string", "format": "date-time" },
         "ended_at": { "type": ["string", "null"], "format": "date-time" },
-        "laps_charged": { "description": "iterations x runs x laps, charged at the start.", "type": "integer", "minimum": 4 },
+        "laps_charged": { "description": "iterations x runs x laps, charged when `train` accepted it.", "type": "integer", "minimum": 4 },
         "refunded": { "type": "boolean" },
         "progress": { "type": "array", "items": { "$ref": "#/$defs/progress" } },
         "result": {

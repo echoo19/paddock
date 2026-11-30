@@ -328,6 +328,41 @@ describe('the tools', () => {
     await p.labs.jobsIdle(id);
   });
 
+  it("trains one job at a time on the server: a second lab's job waits, saying nothing of the first", async () => {
+    const one = newLab();
+    const two = newLab();
+    await ok('join_lab', { lab_code: one.code });
+    await ok('join_lab', { lab_code: two.code });
+    p.labs.trainer = standInTrainer({ GT3_STAND_IN_STEP_MS: '300' });
+    const a = await ok('train', { lab_code: one.code, config: smallConfig() });
+    expect(a.state).toBe('running');
+    const b = await ok('train', { lab_code: two.code, config: smallConfig() });
+    expect(b.state).toBe('queued');
+    expect(b.budget).toMatchObject({ used: 8 });
+    const waiting = await ok('job_status', { lab_code: two.code, job_id: b.job_id });
+    expect((waiting.job as { state: string }).state).toBe('queued');
+    expect(JSON.stringify(waiting)).not.toContain(one.id);
+    expect(JSON.stringify(waiting)).not.toContain(a.job_id as string);
+    // A second job of the waiting lab is refused while its first waits.
+    const again = await call('train', { lab_code: two.code, config: smallConfig() });
+    expect(again.ok).toBe(false);
+    const doneA = await waitJob(one.code, a.job_id as string);
+    expect(doneA.state).toBe('done');
+    const doneB = await waitJob(two.code, b.job_id as string);
+    expect(doneB.state).toBe('done');
+    // A queued job of a lab that closes is stopped and refunded.
+    const three = newLab();
+    await ok('join_lab', { lab_code: three.code });
+    const c = await ok('train', { lab_code: one.code, config: smallConfig() });
+    const d = await ok('train', { lab_code: three.code, config: smallConfig() });
+    expect(d.state).toBe('queued');
+    await p.labs.closeByOperator(three.id);
+    const rec = p.labs.record(three.id);
+    expect(rec.jobs[0]).toMatchObject({ state: 'stopped', refunded: true });
+    expect(rec.budget.used).toBe(0);
+    await waitJob(one.code, c.job_id as string);
+  });
+
   it('logs every call with its id and contexts, the code removed', async () => {
     const { code, id } = newLab();
     await ok('join_lab', { lab_code: code });

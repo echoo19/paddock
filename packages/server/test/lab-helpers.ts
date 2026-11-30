@@ -1,12 +1,13 @@
 /**
  * The driver lab in tests: a Gt3 on the stub simulator with the repository's public tracks (the trainer
- * reads its tracks from the repository), the fixture baselines, and the stand-in trainer (stand-ins/).
+ * reads its tracks from the repository), the fixture baselines, and the stand-in trainer (stand-ins/): a
+ * script of the real trainer's interface that answers in milliseconds and can be told to fail, so the
+ * server's handling of jobs is tested fast. The real trainer runs in lab-wasm.test.ts.
  */
 import { join } from 'node:path';
-import type { LabTrainConfig, RaceRequest, TimeTrialRequest } from '@gt3/shared';
+import type { LabTrainConfig } from '@gt3/shared';
 import type { Gt3 } from '../src/gt3.js';
 import { trainerCommand, type TrainerCommand } from '../src/lab.js';
-import type { SimPool } from '../src/sim-pool.js';
 import { openGt3, repoRoot, tempDir } from './helpers.js';
 import type { Gt3Options } from '../src/gt3.js';
 
@@ -59,25 +60,3 @@ export function smallConfig(over: Partial<LabTrainConfig> = {}): LabTrainConfig 
   };
 }
 
-/**
- * STAND-IN for the WASM network field until it is merged: a pool that drops `driver.network` from every
- * request, so the committed instinct drives whatever network is sent (docs/briefs/phase11-server.md). Used
- * only by the WASM tests; the stub simulator takes the field itself.
- */
-export function committedNetworkPool(inner: SimPool): SimPool {
-  const strip = <T extends { driver?: unknown }>(x: T): T => {
-    if (!x.driver || typeof x.driver !== 'object') return x;
-    const { network: _n, ...d } = x.driver as Record<string, unknown>;
-    return { ...x, driver: d };
-  };
-  return {
-    runTimeTrial: (req: TimeTrialRequest, opts) => inner.runTimeTrial(strip(req), opts),
-    runRace: (req: RaceRequest, opts) => inner.runRace({ ...req, cars: req.cars.map(strip) }, opts),
-    raceStatus: (req, opts) => inner.raceStatus({ ...req, cars: req.cars.map(strip) }, opts),
-    promote: (t) => inner.promote(t),
-    get busy() {
-      return inner.busy;
-    },
-    close: () => inner.close(),
-  };
-}

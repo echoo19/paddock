@@ -28,6 +28,7 @@ import {
   type LabScore,
   type LabScoredRun,
   type LabTrackFigures,
+  type LabTrainConfig,
   type Track,
   type TrackGeometry,
 } from '@gt3/shared';
@@ -255,6 +256,15 @@ export function committedNetwork(): LabNetwork {
     parameters: labParameters([64, 32], inputs),
     weights_sha256: existsSync(path) ? sha256Hex(readFileSync(path, 'utf8')) : '0'.repeat(64),
   };
+}
+
+/**
+ * The committed instinct's training configuration (schemas/examples/lab-train-config.committed.json, whose
+ * training through gt3-train reproduces the committed weights), or null when the file is missing.
+ */
+export function committedConfig(): LabTrainConfig | null {
+  const path = join(repoRoot(), 'schemas', 'examples', 'lab-train-config.committed.json');
+  return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as LabTrainConfig) : null;
 }
 
 /** The figures over scored runs: the two sets, and each track of each. */

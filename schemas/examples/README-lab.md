@@ -8,7 +8,7 @@ The figures are chosen by hand, not simulated (the hashes stand for runs nobody 
 
 The budget is 4,000 training laps. Job 1 (`job_0000a1b2`) is 1 iteration x 8 runs x 2 laps = **16** laps, charged at its start (`used` 16, `left` 3,984 in the `train` result); it failed and was refunded. Job 2 (`job_0000c3d4`) is 4 x 16 x 2 = **128** laps; it finished. Before job 1 a configuration with a hidden layer of 2 units was refused, naming `/hidden/0`, and cost nothing. At the end `used` is 16 + 128 − 16 = **128** and `left` 3,872.
 
-Parameters: job 2's network reads car_dynamics (19), line (8), profile (8), landmarks (9) and tires (2), plus speed (1) and the command (4): 51 inputs. With hidden layers of 32 and 16: 51 x 32 + 32 + 32 x 16 + 16 + 16 x 3 + 3 = 1,664 + 528 + 51 = **2,243**. Job 1's single layer of 8: 51 x 8 + 8 + 8 x 3 + 3 = **443**. The committed instinct reads all 78 inputs through 64 and 32 units: 78 x 64 + 64 + 64 x 32 + 32 + 32 x 3 + 3 = **7,235**.
+Parameters: job 2's network reads car_dynamics (18), line (8), profile (8), landmarks (10) and tires (2), plus speed (1) and the command (4): 51 inputs. With hidden layers of 32 and 16: 51 x 32 + 32 + 32 x 16 + 16 + 16 x 3 + 3 = 1,664 + 528 + 51 = **2,243**. Job 1's single layer of 8: 51 x 8 + 8 + 8 x 3 + 3 = **443**. The committed instinct reads all 78 inputs through 64 and 32 units: 78 x 64 + 64 + 64 x 32 + 32 + 32 x 3 + 3 = **7,235**.
 
 The practice (solo, `reference`, copper-quay): best laps 40.1 s and 40.0 s, a gap of 0.1 / 40.0 = **0.25 %**.
 

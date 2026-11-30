@@ -1289,7 +1289,7 @@ export const labSessionSchema: JsonSchemaDocument = {
     job: {
       title: 'LabJob',
       description:
-        'One training job: its configuration as the agent sent it, its note, its state, its progress and its result. running: gt3-train is working on it. done: it wrote its weights. failed: the trainer reported an error or stopped (refunded). stopped: the lab closed while it ran (refunded).',
+        'One training job: its configuration as the agent sent it, its note, its state, its progress and its result. queued: accepted and charged, waiting for the trainer, which trains one job at a time on a server whatever its lab. running: gt3-train is working on it. done: it wrote its weights. failed: the trainer reported an error or stopped (refunded). stopped: the lab closed while it ran (refunded).',
       type: 'object',
       additionalProperties: false,
       required: [
@@ -1315,11 +1315,15 @@ export const labSessionSchema: JsonSchemaDocument = {
         n: { description: '1-based, in the order the jobs started.', type: 'integer', minimum: 1 },
         config: { $ref: 'lab-train-config.schema.json' },
         note: { type: ['string', 'null'], maxLength: 2000 },
-        state: { enum: ['running', 'done', 'failed', 'stopped'] },
-        started_at: { type: 'string', format: 'date-time' },
+        state: { enum: ['queued', 'running', 'done', 'failed', 'stopped'] },
+        started_at: {
+          description: 'When the trainer started it; while queued, when it was accepted.',
+          type: 'string',
+          format: 'date-time',
+        },
         ended_at: { type: ['string', 'null'], format: 'date-time' },
         laps_charged: {
-          description: 'iterations x runs x laps, charged at the start.',
+          description: 'iterations x runs x laps, charged when `train` accepted it.',
           type: 'integer',
           minimum: 4,
         },
@@ -1697,7 +1701,7 @@ export const labTrainConfigSchema: JsonSchemaDocument = {
     },
     inputs: {
       description:
-        "The input groups the network reads, besides the car's own speed and the command in force, which it always reads. Each group at most once; the order does not matter (the network reads them in the order of this enum). car_dynamics: sideslip, yaw rate, accelerations, the grip each axle has and uses, lock and spin, wheels off the road. line: the lateral and heading error against the planned racing line, and its curvature ahead as the steering it needs. profile: the planned speed and the acceleration it asks for ahead, as pedal travel too, and the braking envelope. landmarks: the next corner, braking zone and timing gate. cars: the nearest cars (two ahead, one behind). tires: the tire wear.",
+        "The input groups the network reads, besides the car's own speed and the command in force, which it always reads. Each group at most once; the order does not matter (a weights file names the groups in the order of this enum, and the network reads its features in feature order). car_dynamics: sideslip, yaw rate, accelerations, the grip each axle has and uses, lock and spin, wheels off the road, a shift in progress, the car's place across the road and the room to the edge. line: the lateral and heading error against the planned racing line, and its curvature ahead as the steering it needs. profile: the planned speed and the acceleration it asks for ahead, as pedal travel too, and the braking envelope. landmarks: the next corner, braking zone and timing gate, which way the gate runs, and the heading against the track. cars: the nearest cars (two ahead, one behind). tires: the tire wear.",
       type: 'array',
       uniqueItems: true,
       items: {
@@ -1730,6 +1734,11 @@ export const labTrainConfigSchema: JsonSchemaDocument = {
           type: 'integer',
           minimum: 0,
           maximum: 32,
+        },
+        redraw: {
+          description:
+            "When true, every run that takes a random design draws a fresh legal one (from the job's seed) instead of picking from the random_designs drawn once; needs random_designs of at least 1. Default false. The committed instinct was trained this way.",
+          type: 'boolean',
         },
       },
     },

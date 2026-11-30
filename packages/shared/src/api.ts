@@ -1071,7 +1071,7 @@ export type WsEvent =
       type: 'lab_job';
       lab_id: string;
       job_id: string;
-      state: 'running' | 'done' | 'failed' | 'stopped';
+      state: 'queued' | 'running' | 'done' | 'failed' | 'stopped';
       iteration: number;
       of: number;
     }

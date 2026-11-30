@@ -18,6 +18,7 @@ import {
   agentSteps,
   compareLabRows,
   labConfigWords,
+  labCost,
   labLayers,
   type LabScore,
   type LabSession,
@@ -35,6 +36,7 @@ import { ToolFailure } from './errors.js';
 import type { Gt3 } from './gt3.js';
 import { LAB_CAR_ID } from './lab.js';
 import {
+  committedConfig,
   committedNetwork,
   referenceScore,
   scoreLab,
@@ -247,6 +249,7 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
     compareLabRows({ scoring: a.score.scoring, tie: a.tie }, { scoring: b.score.scoring, tie: b.tie }),
   );
   const leaderboard: ShowcaseLabRow[] = [];
+  const refConfig = committedConfig();
   let rank = 0;
   const budgetUsed = (r: LabSession) => r.budget.used;
   for (const row of ranked) {
@@ -278,7 +281,8 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
         scoring: ref.scoring,
         public: ref.public,
         jobs: 0,
-        budget_used: null,
+        // The committed instinct's own training, as a lab would have been charged for it.
+        budget_used: refConfig ? labCost(refConfig) : null,
         document: docFile('reference'),
       });
   }
