@@ -368,7 +368,7 @@ function minutes(s: number): string {
  * runs.
  */
 export function labPrompt(code: string, o: LabPromptOptions): string {
-  const groups = LAB_INPUT_GROUPS.map((g) => `   - ${g.group} (${g.units} inputs): ${g.what}`).join(
+  const groups = LAB_INPUT_GROUPS.map((g) => `     - ${g.group} (${g.units} inputs): ${g.what}`).join(
     '\n',
   );
   return `You are an engineer in the driver lab of Project: GT3, a racing simulator. Your job is to train the best driver network you can.

@@ -1,0 +1,145 @@
+{
+  "format": "gt3-lab-1",
+  "lab_id": "lab_00000000e5f6",
+  "model": "example-model-b",
+  "harness": "codex_cli",
+  "seed": 8,
+  "sim_version": "0.14.0",
+  "ruleset": "gt3-v1",
+  "ruleset_hash": "5555555555555555555555555555555555555555555555555555555555555555",
+  "created_at": "2026-11-30T09:58:00.000Z",
+  "joined_at": "2026-11-30T10:00:00.000Z",
+  "closed_at": "2026-11-30T13:00:00.000Z",
+  "closed_by": "deadline",
+  "state": "closed",
+  "deadline_s": 10800,
+  "deadline_at": "2026-11-30T13:00:00.000Z",
+  "budget": {
+    "laps": 4000,
+    "used": 0,
+    "left": 4000
+  },
+  "practice_budget": 20,
+  "jobs": [
+    {
+      "job_id": "job_0000e5f6",
+      "n": 1,
+      "config": {
+        "seed": 20261130,
+        "hidden": [
+          32,
+          16
+        ],
+        "inputs": [
+          "car_dynamics",
+          "line",
+          "profile",
+          "landmarks",
+          "tires"
+        ],
+        "iterations": 20,
+        "runs": 64,
+        "laps": 3,
+        "training_cars": {
+          "reference": true,
+          "baselines": true,
+          "random_designs": 8
+        },
+        "tracks": {
+          "public": [
+            "copper-quay",
+            "long-reach"
+          ],
+          "generated": 2
+        },
+        "race_share": 0.25,
+        "race_cars": {
+          "min": 1,
+          "max": 3
+        },
+        "noise": true,
+        "kicks": true,
+        "manners": {
+          "push": 0.25,
+          "balanced": 0.4,
+          "save_tires": 0.2,
+          "defend": 0.15
+        },
+        "fit": {
+          "epochs": 3,
+          "final_epochs": 6,
+          "lr_start": 0.003,
+          "lr_end": 0.0003,
+          "batch": 256
+        }
+      },
+      "note": null,
+      "state": "stopped",
+      "started_at": "2026-11-30T10:10:00.000Z",
+      "ended_at": "2026-11-30T13:00:00.000Z",
+      "laps_charged": 3840,
+      "refunded": true,
+      "progress": [
+        {
+          "iteration": 1,
+          "of": 4,
+          "laps_used": 32,
+          "samples": 76800,
+          "loss": 0.2481,
+          "rollouts": {
+            "runs": 16,
+            "finished": 16,
+            "excursions": 0,
+            "time_vs_teacher_pct": 0.0
+          }
+        },
+        {
+          "iteration": 2,
+          "of": 4,
+          "laps_used": 64,
+          "samples": 153600,
+          "loss": 0.1307,
+          "rollouts": {
+            "runs": 16,
+            "finished": 11,
+            "excursions": 5,
+            "time_vs_teacher_pct": 3.912
+          }
+        }
+      ],
+      "result": null,
+      "error": "The deadline passed while the job ran."
+    }
+  ],
+  "practices": [],
+  "submission": null,
+  "calls": [
+    {
+      "seq": 1,
+      "at": "2026-11-30T10:00:00.000Z",
+      "call_id": "c_000000000000000000000065",
+      "received": {
+        "state": "waiting",
+        "job": null
+      },
+      "returned": {
+        "state": "open",
+        "job": null
+      },
+      "tool": "join_lab",
+      "args": {
+        "lab_code": "(redacted)"
+      },
+      "ok": true,
+      "result": {
+        "stored": "summary only: over 8 KiB",
+        "bytes": 19212,
+        "sha256": "9999999999999999999999999999999999999999999999999999999999999999"
+      },
+      "result_truncated": true
+    }
+  ],
+  "transcripts": [],
+  "scoring": "not_submitted",
+  "score": null
+}
