@@ -155,7 +155,8 @@ export function AnalysisDash({
               items={teams.map((t) => ({
                 id: t.pub.id,
                 label: nameOf(t),
-                value: t.pub.usage?.tests ?? null,
+                // Revert tests among them, as its definition says.
+                value: t.pub.usage ? t.pub.usage.tests + t.pub.usage.revert_tests : null,
                 color: toneOf(t.pub.model, rowHarness(byId.get(t.pub.id)!)),
                 href: links.team(t.pub.id),
                 note: t.pub.model,
