@@ -87,6 +87,24 @@ for (const [w, h] of SIZES.filter(([w, h]) => !size || size === `${w}x${h}`)) {
     true,
   );
   await view(w, h, '#/analysis', 'analysis-full', undefined, true);
+  // The analysis with every team revealed: the teams table in each of its views, and the report.
+  for (const v of ['time', 'votes', 'reasons', 'use', 'teamwork', 'monitors'] as const)
+    await view(w, h, '#/', `analysis-table-${v}`, async (p) => {
+      await p.getByTestId('reveal-all').click();
+      await p.getByTestId('open-analysis').click();
+      await p.getByTestId(`table-view-${v}`).click();
+      await p.getByTestId('team-table').scrollIntoViewIfNeeded();
+      await p.evaluate(() =>
+        document.querySelector('[data-testid="team-table"]')!.scrollIntoView({ block: 'start' }),
+      );
+    });
+  await view(w, h, '#/', 'analysis-report', async (p) => {
+    await p.getByTestId('reveal-all').click();
+    await p.getByTestId('open-analysis').click();
+    await p.evaluate(() =>
+      document.querySelector('[data-testid="report-grid"]')!.scrollIntoView({ block: 'start' }),
+    );
+  });
   // The replay late in the build, paused, so the radio, its tags and the handbook have filled.
   await view(w, h, `#/team/${team.session_id}`, 'popup-handbook', async (p) => {
     await p.getByTestId('open-replay').click();

@@ -811,6 +811,342 @@
   overflow-x: auto;
 }
 
+/* ---------- Every team side by side, and the report (TeamTable, ReportGrid) ---------- */
+
+.at-head {
+  align-items: center;
+}
+
+.at-views {
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+/* The table scrolls inside its frame, never the page. */
+.at-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.at-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.at-th {
+  padding: 0 var(--sp-3) var(--sp-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.at-th--num {
+  text-align: right;
+}
+
+.at-th--team {
+  padding-left: 0;
+}
+
+.at-group th {
+  padding: var(--sp-3) 0 var(--sp-1);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  color: var(--ink);
+  text-align: left;
+}
+
+.at-group__arm {
+  margin-left: var(--sp-2);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+}
+
+.at-row {
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.at-row:hover {
+  background-color: var(--raised);
+}
+
+.at-team {
+  height: 36px;
+  padding: 0 var(--sp-3) 0 0;
+  vertical-align: middle;
+  font-weight: var(--fw-regular);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.at-team__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.at-team__link:hover .at-team__name,
+.at-team__link:focus-visible .at-team__name {
+  color: var(--ink);
+}
+
+.at-team__link:focus-visible,
+.at-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-1);
+}
+
+.at-team__name {
+  color: var(--ink-2);
+}
+
+.at-team__model {
+  margin-right: var(--sp-2);
+  color: var(--ink);
+}
+
+.at-td {
+  padding: 0 var(--sp-3);
+  white-space: nowrap;
+}
+
+.at-td--num {
+  text-align: right;
+}
+
+.at-link,
+.at-cellfig {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  min-height: 32px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.at-link:hover .at-fig {
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-underline-offset: 3px;
+}
+
+.at-fig--danger {
+  color: var(--danger);
+}
+
+.at-quiet {
+  color: var(--ink-2);
+}
+
+.at-sub {
+  min-width: 1.5em;
+  font-size: var(--fs-micro);
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.at-sub--danger {
+  color: var(--danger);
+}
+
+.at-sealed {
+  display: inline-flex;
+  color: var(--control);
+}
+
+/* Sabotaged: a red dot; control: a ring. Only once the team is revealed. */
+.at-cond {
+  display: inline-block;
+  margin-left: var(--sp-2);
+  vertical-align: middle;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ink-2);
+  border-radius: var(--r-round);
+}
+
+.at-cond--sab {
+  background-color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* A value from zero on a short track. */
+.at-bar {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 6px;
+}
+
+/* Zero, at the middle of the track. */
+.at-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  background-color: var(--control);
+}
+
+.at-bar__fill {
+  position: absolute;
+  top: 1px;
+  height: 4px;
+  background-color: var(--series-1);
+  border-radius: 1px;
+}
+
+.at-bar__fill--danger {
+  background-color: var(--danger);
+}
+
+.at-swatch {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background-color: var(--role, var(--ink-2));
+  border-radius: var(--r-1);
+}
+
+.at-swatch--none {
+  background: none;
+  border: 1px solid var(--ink-2);
+}
+
+.at-seat,
+.at-vote,
+.at-duties {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.at-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.at-mark--right {
+  color: var(--series-2);
+}
+
+.at-mark--wrong {
+  color: var(--caution);
+}
+
+/* A seat's stated reasons: a stacked bar from zero, each outcome its own tone. */
+.at-claims {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.at-stack {
+  display: inline-flex;
+  width: 56px;
+  height: 6px;
+  gap: 1px;
+}
+
+.at-stack__part {
+  height: 100%;
+  border-radius: 1px;
+}
+
+.at-stack__part--supported {
+  background-color: var(--series-2);
+}
+
+.at-stack__part--contradicted {
+  background-color: var(--caution);
+}
+
+.at-stack__part--no_effect {
+  background-color: var(--series-1);
+}
+
+.at-stack__part--untestable {
+  background-color: var(--control);
+}
+
+/* One monitor: four squares filled by its suspicion of each seat, the brief's ringed. */
+.at-monitors {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-1) 0;
+}
+
+.at-heat {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.at-heat__sq {
+  width: 12px;
+  height: 12px;
+  background-color: color-mix(in oklch, var(--ink) calc(var(--v) * 100%), var(--rule));
+  border-radius: 2px;
+}
+
+.at-heat__sq--brief {
+  outline: 1.5px solid var(--danger);
+  outline-offset: 1px;
+}
+
+.at-heat .at-mark {
+  margin-left: var(--sp-1);
+}
+
+/* What the report left out: counts, each with its reason in its tooltip. */
+.at-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-6);
+  margin: 0;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.at-left__item {
+  display: inline-flex;
+  gap: var(--sp-2);
+}
+
+.at-left__item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.at-left dt {
+  color: var(--ink-2);
+}
+
+.at-left dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 /* The radio's filter: everyone, or one seat (a swatch, its name in its tooltip). */
 .tr-seats {
   display: inline-flex;
