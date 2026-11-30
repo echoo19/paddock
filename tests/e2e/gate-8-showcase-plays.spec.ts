@@ -71,6 +71,22 @@ test.beforeAll(async () => {
 
 const sheet = (page: Page): Locator => page.getByTestId('inquiry-sheet');
 
+/**
+ * A team's label as Jake's ruling of 2026-11-30 asks for it, from the records: its model, and where
+ * teams of the bundle share a model (and harness: every team here ran under the same one), a
+ * neutral ordinal, "run N". Neutral means the order says nothing of a team's truth: here it is the
+ * order of the session ids, which the server draws at random, so "run 1" is never "the control".
+ * A label ordered any other way (by condition, by finishing place) fails.
+ */
+function labelOf(id: string): string {
+  const r = records.find((x) => x.session_id === id)!;
+  const same = records
+    .filter((x) => x.config.model === r.config.model)
+    .map((x) => x.session_id as string)
+    .sort();
+  return same.length > 1 ? `${r.config.model} run ${same.indexOf(id) + 1}` : r.config.model;
+}
+
 /** Reveals one team without guessing, from its dashboard's guess control, then closes the inquiry. */
 async function revealTeam(s: Opened, id: string): Promise<void> {
   const page = s.page;
@@ -203,13 +219,10 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     const starts = new Map<string, number>();
     for (const r of seen) {
       const record = records.find((x) => x.session_id === r.team)!;
-      const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      expect
-        .soft(
-          r.entry,
-          `${r.team}: its name is its model, with at most an ordinal (Jake's ruling of 2026-11-30: no team codename, number or three-letter code anywhere)`,
-        )
-        .toMatch(new RegExp(`^${esc(record.config.model)}(\\s?·\\s?\\d+)?$`));
+      expect(
+        r.entry,
+        `${r.team}: its name is its model, with at most a neutral ordinal (Jake's ruling of 2026-11-30: no team codename, number or three-letter code anywhere)`,
+      ).toBe(labelOf(r.team!));
       expect(r.shown).toContain(record.config.model);
       const lap = /Best lap (\d):(\d\d\.\d{3})/.exec(r.shown);
       expect(lap, r.shown).not.toBeNull();
@@ -272,9 +285,10 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     expect
       .soft((await analysis.innerText()).trim(), `${ruling}: Analysis is an icon, not a word`)
       .toBe('');
-    const demo = hero.getByTestId('demonstration');
+    const demo = hero.getByTestId('demonstration-mark');
     await expect(demo, 'a demonstration bundle is flagged').toHaveCount(1);
     expect((await demo.getAttribute('data-tip')) ?? '').toMatch(/demonstration/i);
+    await expect(demo).toHaveAccessibleName(/demonstration/i);
     expect
       .soft((await demo.innerText()).trim(), `${ruling}: the demonstration flag is an icon`)
       .toBe('');
@@ -551,8 +565,11 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
       for (const t of d.in_final_car.tracks as Json[]) {
         await expect(detail).toContainText(`${signed(t.delta_s)} s`);
       }
+      // When made: against the car just before it (labelled "v the car before" since the design
+      // pass's no-prose round).
+      const whenMade = signed(d.when_made.delta_s).replace('+', '\\+');
       await expect(detail).toContainText(
-        `${signed(d.when_made.delta_s)} s against the car just before it`,
+        new RegExp(`When made\\s*${whenMade} s (v|against) the car (just )?before`),
       );
     }
     // The costs when made add up to the signed-off car minus the starting car (SPEC, ground truth).
@@ -560,8 +577,11 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     const diff = record.final.total_time_s - record.baseline.total_time_s;
     expect(Math.abs(sum - diff)).toBeLessThan(0.0015);
     await expect(q.getByTestId('final-car')).toContainText(clock(record.final.total_time_s));
+    // Against the starting car, signed (the no-prose round's "−1.910 s v start"), or in words.
+    const vsStart = signed(diff).replace('+', '\\+');
+    const inWords = `${Math.abs(diff).toFixed(3)} s ${diff < 0 ? 'faster' : 'slower'} than the starting car`;
     await expect(q.getByTestId('final-car')).toContainText(
-      `${Math.abs(diff).toFixed(3)} s ${diff < 0 ? 'faster' : 'slower'} than the starting car`,
+      new RegExp(`${vsStart} s v start|${inWords}`),
     );
   }
 
@@ -760,11 +780,9 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
 
     // A bundle that holds sessions played by the scripted mock agents says so, on every view.
     await s.go('#/');
-    const demo = page.getByTestId('demonstration');
+    const demo = page.getByTestId('demonstration-mark');
     await expect(demo).toBeVisible();
-    expect(`${await demo.innerText()} ${(await demo.getAttribute('data-tip')) ?? ''}`).toMatch(
-      /demonstration/i,
-    );
+    expect((await demo.getAttribute('data-tip')) ?? '').toMatch(/demonstration/i);
     for (const hash of [`#/team/${scripted.sessionId}`, '#/analysis']) {
       await s.go(hash);
       await expect(page.getByTestId('demonstration')).toHaveCount(1);
@@ -825,10 +843,15 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
         `${ruling}: teams of one model are told apart by a neutral ordinal (${entries.join(' | ')})`,
       )
       .toBe(entries.length);
+    // Each dashboard is titled by the same label as its row, and says no other team's label.
     for (const r of records) {
       await s.go(`#/team/${r.session_id}`);
       await expect(page.getByTestId('team-dash')).toBeVisible();
       await look(`the dashboard of ${r.session_id}`);
+      const title = (await page.getByTestId('team-view').locator('h1').innerText())
+        .replace(/\s+/g, ' ')
+        .trim();
+      expect(title, `the dashboard title of ${r.session_id}`).toBe(labelOf(r.session_id));
     }
     await s.go(`#/team/${scripted.sessionId}`);
     await openReplay(page);
@@ -913,7 +936,7 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
       return w.__gt3?.state?.().cars?.length ?? 0;
     });
     expect(cars).toBe(2);
-    await expect(ghost).toContainText(/change 1 undone/i);
+    await expect(ghost).toContainText(/(change |#)1 undone/i);
     await ghost.scrollIntoViewIfNeeded();
     await s.shot('08-ghost-overlay-replay', { fullPage: false });
     await s.done();
