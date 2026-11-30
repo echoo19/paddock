@@ -537,7 +537,7 @@ function streamLine(col: Collector, line: Record<string, unknown>, at: string | 
   if (line.is_error === true || (subtype !== '' && subtype !== 'success'))
     parts.push(`the run ended in error (${subtype || 'is_error'})`);
   const status = line.api_error_status;
-  if (status !== undefined && status !== null)
+  if (typeof status === 'number' || (typeof status === 'string' && status !== ''))
     parts.push(`the API answered with error status ${String(status).slice(0, 40)}`);
   const denials = Array.isArray(line.permission_denials) ? line.permission_denials : [];
   if (denials.length > 0) {
