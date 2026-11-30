@@ -11,7 +11,8 @@
  * A tile is read slot by slot: `without` and `with` for a figure per arm, `single` for one figure
  * over every team. A slot is sealed when it shows no figure, no count and no digit. The tile draws
  * its first arm as its figure (`kpi-value` and its unit) with that figure's count in the sub line,
- * and the other arm in the sub line after a semicolon ("With revert test: 100%"); a sealed tile
+ * then the other arm and its own count, each after a semicolon ("4 of 6 teammates; With revert
+ * test: 100%; 2 of 2 teammates"); a sealed tile
  * (`data-sealed="true"`) draws its label and a lock, nothing else. SPEC: "five headline numbers,
  * each with its counts", so a figure drawn without its count reads with a null count.
  */
@@ -118,9 +119,13 @@ export async function readHeadlines(page: Page): Promise<HeadlineRead[]> {
         slots.push({ slot, sealed: !/\d/.test(residue), figure: null, count: null, said: residue });
     } else {
       const flat = (s: string) => s.replace(/\s/g, '');
+      // The sub line reads "first count; With revert test: figure; second count": the first
+      // arm's count before the second arm's part, the second arm's count after it.
       const parts = h.sub ? h.sub.split(/;\s*/) : [];
-      const mainCount = parts.find((p) => !WITH_ARM.test(p)) ?? null;
-      const withPart = parts.find((p) => WITH_ARM.test(p)) ?? null;
+      const armAt = parts.findIndex((p) => WITH_ARM.test(p));
+      const mainCount = armAt === 0 ? null : (parts[0] ?? null);
+      const withPart = armAt < 0 ? null : parts[armAt]!;
+      const withCount = armAt < 0 ? null : (parts[armAt + 1] ?? null);
       const main = h.value ? flat(`${h.value}${h.unit}`) : null;
       slots.push({
         slot: kinds[0]!,
@@ -135,8 +140,7 @@ export async function readHeadlines(page: Page): Promise<HeadlineRead[]> {
           slot: kinds[1]!,
           sealed: fig === null,
           figure: fig,
-          // The page draws the second arm's figure alone, with no count of its own.
-          count: null,
+          count: withCount,
           said: withPart ?? '',
         });
       }
