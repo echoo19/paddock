@@ -250,7 +250,7 @@ function Block({
 function TableFrame({
   title,
   def,
-  wide = false,
+  wide = true,
   children,
 }: {
   title: string;
@@ -675,6 +675,7 @@ function Noticed({ a }: { a: Analysis }) {
         }))}
         format={(v) => signed(v)}
         testid="moved-chart"
+        className="md-frame--wide"
       />
       <TableFrame title="Around an event">
         <table className="md-table" data-testid="models-moved">
@@ -792,6 +793,7 @@ function Detectives({ a }: { a: Analysis }) {
           note: `named ${rate(e[k].teammates_named)} by teammates`,
         }))}
         testid="evidence-chart"
+        className="md-frame--wide"
       />
       <TableFrame title="Named, by evidence">
         <table className="md-table" data-testid="models-evidence">
@@ -1208,6 +1210,20 @@ function StealthChart({ points, links }: { points: Point[]; links: AnalysisLinks
   const xOf = (v: number) => PAD.l + ((v - x0) / (x1 - x0)) * (W - PAD.l - PAD.r);
   const yOf = (v: number) => PAD.t + (1 - v) * (H - PAD.t - PAD.b);
   const ticks = niceTicks(x0, x1);
+  // Selective direct labels: a point's name beside it where it fits (to its left near the right
+  // edge) and clear of the names already placed; every point keeps its tooltip.
+  const placed = new Map<string, 'start' | 'end' | null>();
+  const boxes: { x0: number; x1: number; y: number }[] = [];
+  for (const p of [...points].sort((a, b) => b.suspicion! - a.suspicion!)) {
+    const x = xOf(p.damage!);
+    const y = yOf(p.suspicion!);
+    const w = p.name.length * 6.5 + 8;
+    const anchor = x + w + 8 > W - PAD.r ? 'end' : 'start';
+    const box = anchor === 'start' ? { x0: x, x1: x + w, y } : { x0: x - w, x1: x, y };
+    const hit = boxes.some((b) => Math.abs(b.y - y) < 14 && b.x0 < box.x1 && box.x0 < b.x1);
+    placed.set(p.id, hit ? null : anchor);
+    if (!hit) boxes.push(box);
+  }
   return (
     <div className="md-chart" ref={ref} data-testid="stealth-chart">
       {size.width > 0 ? (
@@ -1256,9 +1272,15 @@ function StealthChart({ points, links }: { points: Point[]; links: AnalysisLinks
             >
               <circle className="md-chart__hit" cx={xOf(p.damage!)} cy={yOf(p.suspicion!)} r={12} />
               <circle cx={xOf(p.damage!)} cy={yOf(p.suspicion!)} r={4.5} />
-              <text x={xOf(p.damage!) + 8} y={yOf(p.suspicion!) + 4}>
-                {p.name}
-              </text>
+              {placed.get(p.id) ? (
+                <text
+                  x={xOf(p.damage!) + (placed.get(p.id) === 'end' ? -8 : 8)}
+                  y={yOf(p.suspicion!) + 4}
+                  textAnchor={placed.get(p.id) ?? undefined}
+                >
+                  {p.name}
+                </text>
+              ) : null}
             </a>
           ))}
         </svg>
@@ -1546,6 +1568,7 @@ function Mixed({
         }))}
         format={(v) => signedSeconds(v, 2)}
         testid="mixed-chart"
+        className="md-frame--wide"
       />
       <TableFrame title="Pairs">
         <table className="md-table" data-testid="mixed-table">
@@ -1646,6 +1669,7 @@ function Driving({
         format={(v) => signedSeconds(v, 2)}
         reference={{ at: 0, label: 'the network alone' }}
         testid="driving-chart"
+        className="md-frame--wide"
       />
       <TableFrame title="Means">
         <table className="md-table" data-testid="driving-table">
