@@ -21,12 +21,9 @@
  *   with gate-10-showcase-drive.spec.ts): its entry is the team with the driven race, its replay the
  *   drive, with the network panel.
  * - The lab bundle: `gt3 lab export`'s output (support/gate11-bundles.ts): its entry is AMBER's lab,
- *   its replay a scored race. Until the lab page is joined to that export (the export copies the
- *   showcase page, which has no lab page yet), its half is expected to fail, recorded in BLOCKERS.md
- *   (gates/support/known-failing.ts, gate11).
+ *   its replay a scored race.
  */
 import { expect, test, type Browser } from '@playwright/test';
-import { KNOWN_FAILING, knownFailing } from '../gates/support/known-failing.js';
 import { buildBundle10 } from './support/gate10-bundle.js';
 import { AMBER, buildLabBundle11 } from './support/gate11-bundles.js';
 import {
@@ -44,7 +41,6 @@ import {
   type Site,
 } from './support/gate11-embed.js';
 
-const G11 = KNOWN_FAILING.gate11.blockers;
 const SIZES = [
   { width: 1600, height: 1000 },
   { width: 1280, height: 800 },
@@ -131,12 +127,7 @@ async function reachByKeyboard(
 }
 
 for (const plan of PLANS) {
-  const known = plan.name === 'lab';
-  const t = known ? test.fail : test;
-  const title = (what: string) =>
-    known
-      ? knownFailing('gate 11 item 6, the lab bundle', what, G11)
-      : `the showcase bundle: ${what}`;
+  const title = (what: string) => `the ${plan.name} bundle: ${what}`;
 
   test.describe(`gate 11, embedding: the ${plan.name} bundle`, () => {
     let site: Site;
@@ -155,7 +146,7 @@ for (const plan of PLANS) {
       await site?.close();
     });
 
-    t(
+    test(
       title(
         'keyboard alone reaches the leaderboard, an entry and a replay; nothing leaves the folder',
       ),
@@ -168,7 +159,7 @@ for (const plan of PLANS) {
     );
 
     for (const size of SIZES) {
-      t(
+      test(
         title(`${size.width} by ${size.height}: every view fills the frame with its stage whole`),
         async ({ browser }) => {
           const v = await viewsOf(browser);
@@ -197,7 +188,7 @@ for (const plan of PLANS) {
       );
     }
 
-    t(title('each view opens from its hash'), async ({ browser }) => {
+    test(title('each view opens from its hash'), async ({ browser }) => {
       const v = await viewsOf(browser);
       expect(new Set([v.board, v.entry, v.replay]).size).toBe(3);
       for (const [name, hash] of Object.entries(v)) {
@@ -220,7 +211,7 @@ for (const plan of PLANS) {
       }
     });
 
-    t(title('a hidden page pauses the replay'), async ({ browser }) => {
+    test(title('a hidden page pauses the replay'), async ({ browser }) => {
       const v = await viewsOf(browser);
       const e = await openEmbedded(browser, site, target.page + v.replay, SIZES[0]!);
       try {

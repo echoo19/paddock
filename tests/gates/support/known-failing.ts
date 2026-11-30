@@ -31,24 +31,6 @@ export const KNOWN_FAILING = {
     soloDesign: 'legal-9',
     measured: '2.06% slower than the standard driver (trained network, 2026-11-29)',
   },
-  /**
-   * Gate 11 items 5 and 6 for the lab bundle: `gt3 lab export` copies the showcase page, which has no
-   * lab page yet, so the exported lab bundle does not open as the lab page (the page is being joined
-   * to the export on another branch, 2026-11-30). Its browser tests are kept as Playwright
-   * `test.fail` tests in tests/e2e, each titled through knownFailing() with this section.
-   */
-  gate11: {
-    blockers: 'Gate 11: the lab page and the lab export (2026-11-30)',
-    /**
-     * The e2e specs that hold them, and how many times each says `test.fail`: four declarations in
-     * the lab bundle spec; in the embedding spec one, the declaration its loop over both bundles
-     * picks for the lab bundle's five tests (the showcase's run as plain tests).
-     */
-    specs: {
-      'e2e/gate-11-embedding.spec.ts': 1,
-      'e2e/gate-11-lab-bundle.spec.ts': 4,
-    },
-  },
   /** Tests marked `it.fails`: two in gate 3, one per public track in gate 4, one in gate 10. */
   count: 6,
 } as const;

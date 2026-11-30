@@ -4,8 +4,8 @@
  * failing in BLOCKERS.md, which is kept as an `it.fails` test with the gate's assertion
  * unchanged (gates/support/known-failing.ts). This file checks, on the sources of the gate and
  * golden suites, that nothing is skipped, focused or left as a todo, that `it.fails` appears
- * only where the five recorded items are, and that BLOCKERS.md still has the section they
- * point at.
+ * only where the recorded items are, and that BLOCKERS.md still has the sections they point at;
+ * and, on the browser suites, that no test is skipped, focused or marked as expected to fail.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -80,34 +80,19 @@ describe('known-failing gate items', () => {
     expect(s10).toContain(KNOWN_FAILING.gate10.soloDesign);
   });
 
-  it('in the browser suites, only the gate 11 lab bundle items are marked as expected to fail', () => {
+  it('in the browser suites, nothing is skipped, focused or marked as expected to fail', () => {
+    // The gate 11 lab bundle items were kept here as `test.fail` until the lab page became the
+    // export's index.html; they pass now, and no browser test is marked any more.
     const specs = readdirSync(join(testsRoot, 'e2e'))
       .filter((f) => f.endsWith('.spec.ts'))
       .map((f) => `e2e/${f}`);
     expect(specs.length).toBeGreaterThan(5);
-    const modifier = /\btest(?:\.\w+)*\.(skip|fixme|only)\b/g;
+    const modifier = /\btest(?:\.\w+)*\.(skip|fixme|only|fail)\b/g;
     expect(
       specs.flatMap((f) => [...read(f).matchAll(modifier)].map((m) => `${f}: ${m[0]}`)),
     ).toEqual([]);
-    // `test.fail` as a declaration or as the declaration a loop picks for the lab bundle's half.
-    const fails = /\btest\.fail\b/g;
-    const marked = Object.fromEntries(
-      specs.map((f) => [f, count(read(f), fails)] as const).filter(([, n]) => n > 0),
-    );
-    expect(marked).toEqual(KNOWN_FAILING.gate11.specs);
-    for (const file of Object.keys(marked)) {
-      const text = read(file);
-      expect(text, file).toContain('KNOWN_FAILING.gate11.blockers');
-      expect(count(text, /knownFailing\(/g), file).toBeGreaterThanOrEqual(1);
-    }
-    expect(knownFailing('gate 11 item 5', 'x', KNOWN_FAILING.gate11.blockers)).toContain(
-      KNOWN_FAILING.gate11.blockers,
-    );
-  });
-
-  it('BLOCKERS.md has the gate 11 section the lab bundle items point at', () => {
-    const blockers = readFileSync(join(testsRoot, '..', 'BLOCKERS.md'), 'utf8');
-    expect(blockers).toContain(`## ${KNOWN_FAILING.gate11.blockers}`);
+    // Nor is a browser test titled as a known failure.
+    expect(specs.filter((f) => /knownFailing\(|KNOWN_FAILING/.test(read(f)))).toEqual([]);
   });
 
   it('the speed test and the full-size lab scoring are not part of the parallel run', () => {
