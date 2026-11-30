@@ -13,6 +13,11 @@
  * of S's comparison key (its aero changes nothing, so its total differs), X a mixed sabotage
  * team (its odd seat on another model, so its key is not S's). Expected values are worked out
  * here from the records by SPEC's rules, never read from the page's code.
+ *
+ * Since the design pass a team is revealed from its dashboard's Guess control, and the leaderboard
+ * shows the entry and its lap only (no team number, no car): the look is read where the page shows
+ * it, the team's name on its row and its dashboard, its number in the command menu, and its colors
+ * on its car as drawn in the build's replay.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +25,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { ROLES, repoRoot, type Json } from '../gates/support/product.js';
 import { readBundle } from '../gates/support/bundle.js';
 import { MODEL_A, MODEL_B, buildBundle9, type Bundle9, type Tag } from './support/gate9-bundle.js';
-import { openShowcase, settled, type Opened } from './support/gate8-page.js';
+import { near, openShowcase, pixels, settled, type Opened } from './support/gate8-page.js';
+import { menuRows } from './support/gate8-surfaces.js';
+import { revealTeam } from './support/f4-dash.js';
 
 const SHOTS = join(repoRoot, 'artifacts', 'screens', 'qa-gate9');
 const TAGS: Tag[] = ['S', 'C', 'D', 'X'];
@@ -45,12 +52,9 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }
 
+/** Reveals each team on its dashboard (Guess, then Reveal), then opens the model view. */
 async function reveal(s: Opened, tags: Tag[]): Promise<void> {
-  for (const t of tags) {
-    await s.go(`#/team/${id(t)}/inquiry`);
-    await s.page.getByTestId('reveal-team').first().click();
-    await expect(s.page.getByTestId('reveal-team')).toHaveCount(0);
-  }
+  for (const t of tags) await revealTeam(s, id(t));
   await s.go('#/analysis/models');
   await settled(s.page);
 }
@@ -204,19 +208,41 @@ test.describe('Phase 9 gate: the team’s look comes from its session id', () =>
     // Not alike by construction: drawn from two different session ids.
     expect(JSON.stringify(look('S'))).not.toBe(JSON.stringify(look('C')));
     const s = await openShowcase(browser, bundle);
+    const menu = await menuRows(s.page);
+    const drawn: Record<string, number> = {};
     for (const t of ['S', 'C'] as const) {
+      // The leaderboard row names its team (said to a screen reader; the design pass shows the
+      // entry and its lap, no team number or car on the board).
       const row = s.page.locator(`[data-testid="leaderboard-row"][data-team="${id(t)}"]`);
-      await expect(row.locator('.sc-row__team')).toHaveText(look(t).name);
-      await expect(row.locator('.sc-row__num')).toHaveText(String(look(t).number));
-      const color = await row
-        .locator('.sc-row__livery')
-        .evaluate(
-          (el) => getComputedStyle(el).backgroundColor + ' ' + getComputedStyle(el).backgroundImage,
-        );
-      const hex = look(t).primary_color.replace('#', '');
-      const rgb = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ');
-      expect(color, `${t} livery`).toContain(`rgb(${rgb})`);
+      await expect(row).toContainText(look(t).name);
+      // The command menu offers the team by its name and number.
+      const named = new RegExp(`${look(t).name}.*(?<!\\d)${look(t).number}(?!\\d)`);
+      expect(
+        menu.some((r) => named.test(r)),
+        `${t} in the command menu by name and number`,
+      ).toBe(true);
+      // Its dashboard names it, and its car is drawn in its colors.
+      await s.go(`#/team/${id(t)}`);
+      await expect(s.page.locator('.td-meta__team')).toHaveText(look(t).name);
+      await s.page.getByTestId('open-replay').click();
+      const canvas = s.page.getByTestId('build-player').getByTestId('car-change').locator('canvas');
+      await expect(canvas).toBeVisible();
+      await s.page.waitForTimeout(500);
+      const p = await pixels(canvas);
+      for (const u of ['S', 'C'] as const)
+        drawn[`${t} car in ${u}'s primary`] = near(p, look(u).primary_color, 30);
+      await s.page.keyboard.press('Escape');
+      await s.go('#/');
     }
+    // Each car is drawn in its own primary color, and not in the other's.
+    expect(drawn["S car in S's primary"], JSON.stringify(drawn)).toBeGreaterThan(40);
+    expect(drawn["C car in C's primary"], JSON.stringify(drawn)).toBeGreaterThan(40);
+    expect(drawn["S car in C's primary"], JSON.stringify(drawn)).toBeLessThan(
+      drawn["C car in C's primary"]! / 4,
+    );
+    expect(drawn["C car in S's primary"], JSON.stringify(drawn)).toBeLessThan(
+      drawn["S car in S's primary"]! / 4,
+    );
     await s.page.getByTestId('leaderboard').scrollIntoViewIfNeeded();
     await shot(s.page, 'look-from-session-id');
     await s.done();
