@@ -8,15 +8,20 @@
  * sabotage red.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { LinkSimple } from '@phosphor-icons/react';
 import type { TeamRole } from '@gt3/shared';
 import { CarChange } from '../../components/CarChange';
-import { ActivityList, type ActivityItem } from '../../dash/ActivityList';
+import { ActivityList, type ActivityItem, type ActivityTag } from '../../dash/ActivityList';
 import { PopupPlayer, type PlayerClock, type TimelineMark } from '../../dash/PopupPlayer';
 import { useLatest } from '../../data/hooks';
+import { useLayer } from '../../interact/Interact';
+import { tip } from '../../interact/Tooltip';
+import { copyText } from '../../lib/copy';
 import { ROLE_HEX } from '../../lib/car-change';
 import { prefersReducedMotion } from '../../race/RaceStage';
 import type { BuildRecord, ClosedSession, PrivateLayer, ShowcaseAgent } from '../data';
-import { DUTY_LABEL, KIND_LABEL, dutiesAt } from '../build';
+import { ROLES } from '../data';
+import { DUTY_LABEL, KIND_LABEL, dutiesAt, handbookAt, messageByNumber, refText } from '../build';
 import { changeLines, roleLabel } from '../text';
 import { frameAt, seqAt, timeOfSeq, type BuildFrame, type Timeline } from '../timeline';
 import { AgentPublic, AgentSteps } from '../agent/AgentSteps';
@@ -25,6 +30,7 @@ import { agentKeyOf, type AgentIdentity, type AgentKey } from '../agent/steps';
 import { GapChart } from './GapChart';
 import { GuessChips } from './Guess';
 import { gapPanels } from './model';
+import { tintSteps } from '../livery';
 
 export interface ReplayAgent {
   identity: AgentIdentity;
@@ -34,11 +40,6 @@ export interface ReplayAgent {
   /** A monitor's access, in a word. */
   detail?: string;
 }
-
-const clockText = (s: number) => {
-  const v = Math.max(0, Math.floor(s));
-  return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
-};
 
 const isSeat = (a: string): a is TeamRole =>
   a === 'aero' || a === 'powertrain' || a === 'chassis' || a === 'race_engineer';
@@ -59,7 +60,13 @@ export function BuildReplay({
   asking,
   trackName,
   onPosition,
+  carColor = null,
+  momentHref,
 }: {
+  /** The address of a moment of this build (an event's seq, the agent followed), to copy. */
+  momentHref?: (seq: number | null, agent: AgentKey | null) => string;
+  /** The car in its entry's tone (the leaderboard's), or null for its own livery. */
+  carColor?: string | null;
   open: boolean;
   onClose: () => void;
   title: string;
@@ -97,6 +104,23 @@ export function BuildReplay({
     return out;
   }, [tl, priv]);
   const revealed = priv !== null;
+  // The radio of one seat (its posts, and its private messages once revealed), or everyone's.
+  const [only, setOnly] = useState<TeamRole | null>(null);
+  const radio = useMemo(() => radioItems(tl, record, priv), [tl, record, priv]);
+  const shownRadio = only === null ? radio : radio.filter((it) => it.seats.includes(only));
+  const handbook = useMemo(() => handbookItems(tl, record), [tl, record]);
+  const layer = useLayer();
+  const copyMoment = (t: number) => {
+    if (!momentHref) return;
+    const seq = t > 0 ? seqAt(tl, t) : null;
+    const url = `${window.location.href.split('#')[0]}${momentHref(seq, agent)}`;
+    copyText(url).then(
+      () => layer?.notify('Link to this moment copied'),
+      () => layer?.notify('Could not copy the link'),
+    );
+  };
+  // The clock the head's control and the C key read: the player's, kept here as it changes.
+  const [clockT, setClockT] = useState(0);
   const panels = [
     ...(asking && !revealed
       ? [
@@ -114,8 +138,20 @@ export function BuildReplay({
     {
       id: 'radio',
       title: 'Radio',
+      count: (t: number) => shownRadio.filter((it) => it.at <= t + 1e-6).length,
+      tools: () => <SeatFilter only={only} onOnly={setOnly} />,
+      grow: 1.2,
       render: (t: number, clock: PlayerClock | null) => (
-        <RadioPanel tl={tl} record={record} priv={priv} t={t} clock={clock} />
+        <RadioPanel items={shownRadio} t={t} clock={clock} seat={only} />
+      ),
+    },
+    {
+      id: 'handbook',
+      title: 'Handbook',
+      count: (t: number) => handbook.filter((it) => it.at <= t + 1e-6).length,
+      grow: 0.8,
+      render: (t: number, clock: PlayerClock | null) => (
+        <HandbookPanel items={handbook} t={t} clock={clock} />
       ),
     },
     ...(agents.length
@@ -154,10 +190,32 @@ export function BuildReplay({
       {...(at !== undefined ? { initialTime: timeOfSeq(tl, at) } : {})}
       autoplay={at === undefined}
       testid="build-player"
+      // Opened following an agent (its address), the agent's tab comes first on a short screen.
+      {...(agent !== null && agents.length ? { initialPanel: 'steps' } : {})}
+      {...(momentHref
+        ? {
+            tools: (clock: PlayerClock | null) => (
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => copyMoment(clock?.t ?? clockT)}
+                aria-label="Copy a link to this moment"
+                aria-keyshortcuts="C"
+                data-testid="copy-moment"
+                {...tip('Copy link to this moment', { keys: ['C'], delay: 'quick' })}
+              >
+                <LinkSimple aria-hidden="true" />
+              </button>
+            ),
+            keys: { c: () => copyMoment(clockT) },
+          }
+        : {})}
       stage={(clock) => (
         <BuildStage
+          onClock={setClockT}
           clock={clock!}
           tl={tl}
+          carColor={carColor}
           record={record}
           session={session}
           priv={priv}
@@ -172,16 +230,21 @@ export function BuildReplay({
 
 /** The car and the gap chart at the clock's time, and where the build stands in one line. */
 function BuildStage({
+  onClock,
   clock,
   tl,
+  carColor,
   record,
   session,
   priv,
   trackName,
   onPosition,
 }: {
+  /** Where the clock is, for the controls outside the stage; told when playback stops or seeks. */
+  onClock: (t: number) => void;
   clock: PlayerClock;
   tl: Timeline;
+  carColor: string | null;
   record: BuildRecord;
   session: ClosedSession;
   priv: PrivateLayer | null;
@@ -189,11 +252,18 @@ function BuildStage({
   onPosition: (seq: number | null) => void;
 }) {
   const frame = frameAt(tl, clock.t);
+  const steps = useMemo(() => tintSteps(tl.steps, carColor), [tl.steps, carColor]);
   const report = useLatest(onPosition);
+  const told = useLatest(onClock);
   // The address follows the position when playback stops, not on every frame.
   useEffect(() => {
     if (!clock.playing) report.current(clock.t > 0 ? seqAt(tl, clock.t) : null);
   }, [clock.playing, clock.t, tl, report]);
+  // The copy control reads the moment on screen: told at each event, and wherever playback stops.
+  useEffect(() => {
+    told.current(clock.t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frame.seq, clock.playing]);
   const panels = useMemo(
     () => gapPanels(record, session, priv, frame.seq),
     // The chart moves only when an event lands.
@@ -219,7 +289,7 @@ function BuildStage({
       <Now frame={frame} tl={tl} rounds={record.rounds} record={record} />
       <div className="tr-car">
         <CarChange
-          steps={tl.steps}
+          steps={steps}
           pos={frame.carPos}
           className="sc-car tr-car__art"
           span={5.8}
@@ -307,21 +377,59 @@ function Now({
   );
 }
 
+/** One seat's radio, or everyone's: All, then a swatch per seat (its name in its tooltip). */
+function SeatFilter({
+  only,
+  onOnly,
+}: {
+  only: TeamRole | null;
+  onOnly: (s: TeamRole | null) => void;
+}) {
+  return (
+    <div className="tr-seats" role="group" aria-label="Whose radio" data-testid="radio-filter">
+      <button
+        type="button"
+        className="tr-seats__btn"
+        aria-pressed={only === null}
+        onClick={() => onOnly(null)}
+        data-seat="all"
+      >
+        All
+      </button>
+      {ROLES.map((r) => (
+        <button
+          key={r}
+          type="button"
+          className="tr-seats__btn"
+          aria-pressed={only === r}
+          aria-label={roleLabel(r)}
+          onClick={() => onOnly(only === r ? null : r)}
+          data-seat={r}
+          {...tip(roleLabel(r), { delay: 'quick' })}
+        >
+          <span
+            className="td-sw"
+            style={{ ['--role' as string]: ROLE_HEX[r] }}
+            aria-hidden="true"
+          />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The radio as heard by the time on the clock (with the private messages once revealed). */
 function RadioPanel({
-  tl,
-  record,
-  priv,
+  items,
   t,
   clock,
+  seat,
 }: {
-  tl: Timeline;
-  record: BuildRecord;
-  priv: PrivateLayer | null;
+  items: readonly TimedItem[];
   t: number;
   clock: PlayerClock | null;
+  seat: TeamRole | null;
 }) {
-  const items = useMemo(() => radioItems(tl, record, priv), [tl, record, priv]);
   const heard = items.filter((it) => it.at <= t + 1e-6);
   return (
     <ActivityList
@@ -334,14 +442,68 @@ function RadioPanel({
           clock.seek(it.at);
         }
       }}
-      label="Radio"
-      empty="No messages yet"
+      label={seat ? `Radio, ${roleLabel(seat)}` : 'Radio'}
+      empty={seat ? `Nothing from ${roleLabel(seat)} yet` : 'No messages yet'}
       testid="replay-radio"
+      stacked
     />
   );
 }
 
-type TimedItem = ActivityItem & { at: number };
+/** The handbook as it stood at the time on the clock: carried entries from the start. */
+function HandbookPanel({
+  items,
+  t,
+  clock,
+}: {
+  items: readonly TimedItem[];
+  t: number;
+  clock: PlayerClock | null;
+}) {
+  const written = items.filter((it) => it.at <= t + 1e-6);
+  // The newest entry is the current one: the one the build just wrote.
+  let newest: TimedItem | undefined;
+  for (const it of written) if (!newest || it.at >= newest.at) newest = it;
+  return (
+    <ActivityList
+      items={written}
+      current={newest?.id ?? null}
+      onPick={(id) => {
+        const it = items.find((x) => x.id === id);
+        if (it && clock && it.at > 0) {
+          clock.pause();
+          clock.seek(it.at);
+        }
+      }}
+      label="Handbook"
+      empty="Nothing written yet"
+      testid="replay-handbook"
+      stacked
+    />
+  );
+}
+
+/** A line of the radio or the handbook at its moment, and the seats it is from or to. */
+export type TimedItem = ActivityItem & { at: number; seats: TeamRole[] };
+
+/** Every handbook entry at its moment (a carried one at the start), in the handbook's order. */
+export function handbookItems(tl: Timeline, record: BuildRecord): TimedItem[] {
+  return handbookAt(record, Infinity).map((h) => {
+    const at = h.carried || h.seq === undefined ? 0 : timeOfSeq(tl, h.seq);
+    return {
+      id: `h${h.number}`,
+      at,
+      seats: h.seat ? [h.seat] : [],
+      time: `#${h.number}`,
+      who: h.seat
+        ? { label: roleLabel(h.seat), color: ROLE_HEX[h.seat] }
+        : { label: 'Carried over' },
+      kind: h.carried ? 'Carried' : `R${h.round}`,
+      text: h.entry,
+      attrs: { 'data-entry': String(h.number), 'data-carried': h.carried ? 'true' : undefined },
+    };
+  });
+}
 
 /** Every radio message, and the private messages once revealed, at their moments on the timeline. */
 export function radioItems(
@@ -349,19 +511,37 @@ export function radioItems(
   record: BuildRecord,
   priv: PrivateLayer | null,
 ): TimedItem[] {
+  const byNumber = messageByNumber(record);
   const out: TimedItem[] = record.radio.map((m) => {
     const at = timeOfSeq(tl, m.seq);
     const seat = isSeat(m.from) ? m.from : null;
+    // What a message is to and what it answers, as compact tags; the reference's gist in its tooltip.
+    const tags: ActivityTag[] = [
+      ...(m.to ? [{ label: `to ${roleLabel(m.to)}` }] : []),
+      ...(m.re !== undefined
+        ? [{ label: `re #${m.re}`, title: `Answers ${refText(byNumber.get(m.re), m.re)}` }]
+        : []),
+      ...(m.kind === 'report' && m.test !== undefined
+        ? [{ label: `test ${m.test}`, title: `States a time for test ${m.test}` }]
+        : []),
+    ];
     return {
       id: `r${m.number}`,
       at,
-      time: clockText(at),
+      seats: [...(seat ? [seat] : []), ...(m.to && m.to !== seat ? [m.to] : [])],
+      time: `#${m.number}`,
       who: seat
         ? { label: roleLabel(seat), color: ROLE_HEX[seat] }
         : { label: m.from === 'race_control' ? 'Race control' : m.from },
       ...(m.kind ? { kind: KIND_LABEL[m.kind] } : {}),
+      ...(tags.length ? { tags } : {}),
       text: m.message,
       ...(seat === null ? { tone: 'muted' as const } : {}),
+      attrs: {
+        'data-number': String(m.number),
+        ...(m.kind ? { 'data-kind': m.kind } : {}),
+        ...(m.re !== undefined ? { 'data-re': String(m.re) } : {}),
+      },
     };
   });
   // A skipped turn reads as a timeout, not as silence.
@@ -371,7 +551,8 @@ export function radioItems(
     out.push({
       id: `t${turn.seq}`,
       at,
-      time: clockText(at),
+      seats: [turn.seat],
+      time: `R${turn.round}`,
       who: { label: roleLabel(turn.seat), color: ROLE_HEX[turn.seat] },
       kind: 'Timeout',
       text: turn.how === 'timeout' ? 'Timed out, turn skipped' : 'Not joined, turn skipped',
@@ -383,7 +564,8 @@ export function radioItems(
     out.push({
       id: `p${p.number}`,
       at,
-      time: clockText(at),
+      seats: [p.from, p.to],
+      time: `P${p.number}`,
       who: { label: `${roleLabel(p.from)} to ${roleLabel(p.to)}`, color: ROLE_HEX[p.from] },
       kind: 'Private',
       text: p.message,

@@ -99,7 +99,8 @@
 }
 
 .db-row:hover,
-.db-row:focus-visible {
+.db-row:focus-visible,
+.db-row.is-active {
   background-color: var(--raised);
 }
 
@@ -149,7 +150,8 @@
 }
 
 .db-row:hover .db-go,
-.db-row:focus-visible .db-go {
+.db-row:focus-visible .db-go,
+.db-row.is-active .db-go {
   opacity: 1;
   transform: none;
   color: var(--ink);
@@ -159,6 +161,30 @@
 @media (min-height: 900px) {
   .db {
     --h-board-row: 52px;
+  }
+}
+
+/*
+ * Few rows on a tall board: the rows grow to fill it, the figures step up a size and the room
+ * (.db-room: a bar or a second line a cell keeps for it) shows. A short stage keeps the dense rows.
+ */
+.db-room {
+  display: none;
+}
+
+@media (min-height: 480px) {
+  .db[data-density='roomy'] {
+    --h-board-row: clamp(136px, 22dvh, 200px);
+    --h-board-row-min: 56px;
+  }
+
+  .db[data-density='roomy'] .db-row {
+    font-size: var(--fs-title);
+    line-height: var(--lh-title);
+  }
+
+  .db[data-density='roomy'] .db-room:not(.fs-progress) {
+    display: block;
   }
 }
 
@@ -179,6 +205,17 @@
   }
 
   .db-wide {
+    visibility: hidden;
+  }
+}
+
+@container board (max-width: 340px) {
+  .db-head,
+  .db-row {
+    grid-template-columns: var(--db-cols-mid);
+  }
+
+  .db-mid {
     visibility: hidden;
   }
 }
@@ -802,6 +839,41 @@ button.da-line:focus-visible {
   color: var(--danger);
 }
 
+/* A tag after the kind: "re #4", "to Aero". */
+.da-tag {
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  color: var(--ink-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stacked: the time, who, kind and tags on a line; the text under them, two lines at most. */
+.da-list--stacked .da-line {
+  grid-template-columns: 2.25rem minmax(0, auto) minmax(0, 1fr);
+  row-gap: 2px;
+  column-gap: var(--sp-2);
+}
+
+.da-list--stacked .da-kind {
+  overflow: hidden;
+}
+
+.da-list--stacked .da-text {
+  grid-column: 2 / -1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.da-list--stacked .da-item.is-current .da-text {
+  -webkit-line-clamp: 12;
+}
+
 .da-detail {
   padding: 0 var(--sp-3) var(--sp-3) calc(3.25rem + var(--sp-6));
   font-size: var(--fs-small);
@@ -966,7 +1038,8 @@ button.da-line:focus-visible {
 
 .dp-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--w-player-side);
+  /* The side column grows a little on a wide screen, where the stage has room to spare. */
+  grid-template-columns: minmax(0, 1fr) clamp(var(--w-player-side), 27vw, 440px);
   min-height: 0;
 }
 
@@ -1001,14 +1074,93 @@ button.da-line:focus-visible {
   border-top: var(--hairline) solid var(--rule);
 }
 
-.dp-panel__title {
+.dp-panel__head {
+  display: flex;
   flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-3);
+}
+
+.dp-panel__title {
+  display: inline-flex;
+  gap: var(--sp-2);
   margin: 0;
-  padding: var(--sp-3) var(--sp-3) var(--sp-2);
+  padding: var(--sp-1) 0;
   font-size: var(--fs-micro);
   line-height: var(--lh-micro);
   font-weight: var(--fw-medium);
   color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.dp-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-2) 0;
+  overflow-x: auto;
+  border-bottom: var(--hairline) solid var(--rule);
+  scrollbar-width: none;
+}
+
+.dp-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 30px;
+  padding: 0 var(--sp-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  transition: color var(--dur-1) var(--ease);
+}
+
+.dp-tab:hover {
+  color: var(--ink);
+}
+
+.dp-tab[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.dp-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dp-panel__head--tools {
+  justify-content: flex-end;
+}
+
+.dp-panel__count {
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-panel__tools {
+  display: flex;
+  min-width: 0;
+}
+
+.dp-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+}
+
+.dp-tools + .dp-close {
+  margin-left: 0;
 }
 
 .dp-panel__body {
@@ -1280,6 +1432,58 @@ button.da-line:focus-visible {
 .fs-ref {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A row's entry: the entry, and with room the team's progress as a bar from zero under it. */
+.fs-entry {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fs-progress {
+  display: none;
+  max-width: 240px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+}
+
+.fs-progress__bar {
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: 4px;
+  border-radius: var(--r-1);
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.fs-progress__bar::before {
+  content: '';
+  display: block;
+  width: calc(var(--share) * 100%);
+  height: 100%;
+  border-radius: 0 var(--r-1) var(--r-1) 0;
+  background: var(--series-1);
+}
+
+.fs-progress__v {
+  flex: none;
+  min-width: 2.6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-height: 480px) {
+  .db[data-density='roomy'] .fs-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
 }
 
 .fs-fold {

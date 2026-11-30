@@ -29,7 +29,7 @@ import {
 import { leadRace, RefMark } from './LabEntry';
 import { useRaceReplays } from './RacePanel';
 import { labHref } from './route';
-import { int, rankText, signedPct } from './text';
+import { int, labCarColor, rankText, signedPct } from './text';
 
 /** The race the first screen plays: the leading submitted entry's first kept race. */
 export function boardRaceRow(index: ShowcaseLab): ShowcaseLabRow | null {
@@ -127,7 +127,7 @@ function BoardRace({ index, source }: { index: ShowcaseLab; source: LabSource })
     () => (row ? (source.peek(`lab/${rowKey(row)}`) as ShowcaseLabEntry | undefined) : undefined),
   );
   const race = doc.status === 'ok' && doc.data ? leadRace(doc.data) : null;
-  const { both, merged } = useRaceReplays(source, race);
+  const { both, merged } = useRaceReplays(source, race, row ? labCarColor(index, row) : null);
   if (doc.status === 'error' || both.status === 'error')
     return (
       <div className="fs-wait">

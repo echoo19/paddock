@@ -8,29 +8,24 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Replay } from '@gt3/shared';
 import { ErrorState } from '../components/ui';
 import { RaceStage } from '../race/RaceStage';
+import { useMedia } from '../lib/media';
 import { useAsync } from '../showcase/useAsync';
 import { mergeRace, type LabSource, type ShowcaseLabReplay } from './data';
+import { tintReplay } from '../showcase/livery';
 import { Instinct, type InstinctHandle } from './Instinct';
 
 /** The phone embed's stage (327x204), as lab.css names it. */
 const TINY = '(max-height: 360px) and (min-aspect-ratio: 1/1)';
 
-function useMedia(query: string): boolean {
-  const [on, setOn] = useState(
-    () => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches,
-  );
-  useEffect(() => {
-    const m = window.matchMedia?.(query);
-    if (!m) return;
-    const set = () => setOn(m.matches);
-    set();
-    m.addEventListener('change', set);
-    return () => m.removeEventListener('change', set);
-  }, [query]);
-  return on;
-}
-
-export function useRaceReplays(source: LabSource, race: ShowcaseLabReplay | null) {
+/**
+ * The scored race and its ghost, loaded and merged into one replay; `color` paints the network's
+ * car (its entry's tone), leaving the field and the ghost as they are.
+ */
+export function useRaceReplays(
+  source: LabSource,
+  race: ShowcaseLabReplay | null,
+  color: string | null = null,
+) {
   const both = useAsync<[Replay, Replay] | null>(
     () =>
       race
@@ -52,7 +47,10 @@ export function useRaceReplays(source: LabSource, race: ShowcaseLabReplay | null
   const merged = useMemo(() => {
     if (!loaded || !race) return null;
     try {
-      return { ...mergeRace(race, loaded), error: null };
+      const m = mergeRace(race, loaded);
+      const id = m.replay.cars[m.car]?.car_id;
+      const replay = color && id ? tintReplay(m.replay, new Map([[id, color]])) : m.replay;
+      return { ...m, replay, error: null };
     } catch (e) {
       return {
         replay: null,
@@ -61,7 +59,7 @@ export function useRaceReplays(source: LabSource, race: ShowcaseLabReplay | null
         error: e instanceof Error ? e : new Error(String(e)),
       };
     }
-  }, [loaded, race]);
+  }, [loaded, race, color]);
   return { both, merged };
 }
 
@@ -73,7 +71,10 @@ export function RacePanel({
   side,
   suspended = false,
   corner,
+  color = null,
 }: {
+  /** The network's car colour: its entry's tone. */
+  color?: string | null;
   source: LabSource;
   race: ShowcaseLabReplay;
   mode: 'hero' | 'full';
@@ -86,7 +87,7 @@ export function RacePanel({
   /** A compact control over the stage's top right corner (open the race's own view). */
   corner?: ReactNode;
 }) {
-  const { both, merged } = useRaceReplays(source, race);
+  const { both, merged } = useRaceReplays(source, race, color);
   const panel = useRef<InstinctHandle>(null);
   const now = useRef<number | undefined>(undefined);
   const onTime = useCallback((t: number) => {

@@ -459,7 +459,8 @@ describe('a dashboard', () => {
     expect(rows).toHaveLength(d.tracks.length);
     d.tracks.forEach((t, i) => {
       expect(rows[i]).toEqual([
-        `${t.name}${t.set === 'public' ? ' (public)' : ''}`,
+        // A scoring track by its place in the set ("Track 1"), never its generated seed name.
+        `${trackName(index, t.track_id)}${t.set === 'public' ? ' (public)' : ''}`,
         t.network.median_race_gap_pct === null ? 'None' : signedPct(t.network.median_race_gap_pct),
         String(t.network.race_gap_count),
         t.reference!.median_race_gap_pct === null
