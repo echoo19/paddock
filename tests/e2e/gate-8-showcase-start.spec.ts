@@ -33,6 +33,7 @@ import {
   SPLIT,
   lines,
   revealTeam,
+  expectedLabels,
   revealEvery,
   revealSwitch,
   visibleText,
@@ -188,6 +189,13 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     // stated, its question open beside the build.
     const index = indexOf(b.all);
     const list = index.where_to_start as Json[];
+    const labels = expectedLabels(
+      (index.teams as Json[]).map((t) => ({
+        session_id: t.session_id as string,
+        model: String(t.model),
+        harness: (t.harness as string | undefined) ?? null,
+      })),
+    );
     const s = await openShowcase(browser, b.all);
     const page = s.page;
     const read = async (p: Page) =>
@@ -251,8 +259,15 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       await expect
         .poll(() => page.url())
         .toMatch(new RegExp(`#/team/${x.session_id}(/inquiry)?\\?at=${x.seq}$`));
+      // The dashboard is that team's, named as its model (with its neutral ordinal), never by the
+      // codename the record gives it (Jake, 2026-11-30).
       const row = (index.teams as Json[]).find((t) => t.session_id === x.session_id);
-      await expect(page.getByTestId('team-view')).toContainText(row.name);
+      const view = page.getByTestId('team-view');
+      await expect(view).toHaveAttribute('aria-label', `${labels.get(x.session_id)!}'s build`);
+      await expect(view.getByTestId('entry').first()).toHaveAttribute('data-model', row.model);
+      expect
+        .soft(await view.innerText(), `no codename on ${x.session_id}'s dashboard`)
+        .not.toMatch(new RegExp(`\\b${String(row.name)}\\b`));
       const player = page.getByTestId('build-player');
       await expect(player).toBeVisible();
       await expect(player.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');

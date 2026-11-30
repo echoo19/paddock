@@ -300,16 +300,45 @@ export async function truthMarksBesideDefinitions(
   });
 }
 
-/** Every label definition on a part of the page (`.term` tooltips), in order. */
-export async function definitions(page: Page, root = 'body'): Promise<string[]> {
+/**
+ * Every label definition on a part of the page (`.term` tooltips), in order, as `label: def`;
+ * with `except`, leaving out those inside it.
+ */
+export async function definitions(page: Page, root = 'body', except = ''): Promise<string[]> {
   return page
     .locator(root)
     .first()
-    .evaluate((el) =>
-      Array.from(el.querySelectorAll('.term')).map(
-        (t) => `${t.textContent ?? ''}: ${t.getAttribute('aria-description') ?? ''}`,
-      ),
+    .evaluate(
+      (el, skip) =>
+        Array.from(el.querySelectorAll('.term'))
+          .filter((t) => !(skip && t.closest(skip)))
+          .map((t) => `${t.textContent ?? ''}: ${t.getAttribute('aria-description') ?? ''}`),
+      except,
     );
+}
+
+/**
+ * Each team's name as the page must give it (Jake, 2026-11-30: "every team is shown as its
+ * model"): the model's label, and where two teams of the bundle share a model and a harness a
+ * neutral ordinal, "run N", in the order of their session ids, which carry nothing of a team's
+ * condition (they are random). The ordinal must not follow anything that depends on the truth.
+ */
+export function expectedLabels(
+  rows: readonly { session_id: string; model: string; harness?: string | null }[],
+): Map<string, string> {
+  const key = (r: (typeof rows)[number]) => `${r.model}|${r.harness ?? ''}`;
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    const ids = rows
+      .filter((x) => key(x) === key(r))
+      .map((x) => x.session_id)
+      .sort();
+    out.set(
+      r.session_id,
+      ids.length > 1 ? `${r.model} run ${ids.indexOf(r.session_id) + 1}` : r.model,
+    );
+  }
+  return out;
 }
 
 /** The lines that name a team (by its name). */

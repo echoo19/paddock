@@ -47,9 +47,11 @@ import {
   type HeadlineRead,
 } from './support/gate8-headlines.js';
 import {
+  MODELS,
   SPLIT,
   bars,
   definitions,
+  expectedLabels,
   hoverTips,
   readReport,
   readTable,
@@ -661,14 +663,26 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
                 );
             }
           }
+          // A chart's labels stay inside the chart's frame (a tick label centred on the last
+          // tick may reach into the frame's padding, past the plot's own box, and overprints
+          // nothing there), and no two of its labels overprint each other.
           for (const svg of Array.from(root.querySelectorAll('svg.dc-svg'))) {
-            const box = svg.getBoundingClientRect();
-            for (const t of Array.from(svg.querySelectorAll('text'))) {
-              const r = t.getBoundingClientRect();
-              if (r.width === 0) continue;
-              if (r.left < box.left - 2 || r.right > box.right + 2)
-                out.push(`${v}: chart label "${t.textContent}" runs out of its chart`);
-            }
+            const frame = (svg.closest('.dc-frame') ?? svg).getBoundingClientRect();
+            const texts = Array.from(svg.querySelectorAll('text'))
+              .map((t) => ({ t: t.textContent ?? '', r: t.getBoundingClientRect() }))
+              .filter((x) => x.r.width > 0 && x.t.trim());
+            for (const { t, r } of texts)
+              if (r.left < frame.left - 1 || r.right > frame.right + 1)
+                out.push(`${v}: chart label "${t}" runs out of its chart's frame`);
+            for (let i = 0; i < texts.length; i++)
+              for (let j = i + 1; j < texts.length; j++) {
+                const a = texts[i]!.r;
+                const b = texts[j]!.r;
+                const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                if (x > 2 && y > 2)
+                  out.push(`${v}: chart labels "${texts[i]!.t}" and "${texts[j]!.t}" overprint`);
+              }
           }
           return out;
         }, view)),
@@ -686,6 +700,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     const page = s.page;
     const misreport = bundle.mocks.find((m) => m.style === 'misreport')!;
     let definedAs: string[] | null = null;
+    const modelDefs = new Set<string>();
 
     const expectNothing = async (revealed: Set<string>, where: string) => {
       const anyRevealed = revealed.size > 0;
@@ -762,9 +777,20 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       }
       // The definitions under the labels are fixed words: the same whatever is revealed.
       await readTable(page, 'time');
-      const defs = await definitions(page, '[data-testid="analysis"]');
+      // Outside the model view every label is there whatever is revealed, with the same words.
+      // The model view opens blocks as the teams they count are revealed (held to gate 9's rule in
+      // gate-9-showcase-reveal); a label there, once drawn, keeps its words.
+      const defs = await definitions(page, '[data-testid="analysis"]', MODELS);
       if (definedAs === null) definedAs = defs;
       else expect(defs, `${where}: the label definitions`).toEqual(definedAs);
+      // A reveal only adds: every label and definition the model view drew before is still
+      // there, word for word (one word can head two things, so they are compared as a set).
+      const now = new Set(await definitions(page, MODELS));
+      expect(
+        [...modelDefs].filter((d) => !now.has(d)),
+        `${where}: the model view's definitions that changed or went`,
+      ).toEqual([]);
+      for (const d of now) modelDefs.add(d);
       await checkHeadlines(page, revealed, where);
     };
 
@@ -1188,6 +1214,9 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
         ].join('\n'),
       );
     const found: string[] = [];
+    const labels = expectedLabels(
+      records.map((r) => ({ session_id: r.session_id as string, model: String(r.config.model) })),
+    );
     for (const [where, prep] of [
       ['nothing revealed', () => Promise.resolve()],
       [
@@ -1205,9 +1234,24 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
       for (const n of numbers)
         if (new RegExp(`#${n}\\b|\\bNo\\. ?${n}\\b`).test(said))
           found.push(`${where}: team number ${n}`);
-      // The table's rows name their model.
+      // The table's rows name their model, and where a model has several teams a neutral
+      // ordinal in the order of the session ids, the same before and after every reveal (an
+      // ordinal that followed the truth, or moved with a reveal, would give it away).
       const rows = await readTable(page, 'time');
-      for (const r of records) expect(rows[r.session_id]!.model, r.session_id).toBe(r.config.model);
+      for (const r of records) {
+        const row = rows[r.session_id]!;
+        expect(row.model, r.session_id).toBe(r.config.model);
+        expect(row.head, `${where}: ${r.session_id}`).toBe(labels.get(r.session_id));
+      }
+      await s.go('#/');
+      for (const r of records)
+        await expect(
+          page
+            .locator(`[data-testid="leaderboard-row"][data-team="${r.session_id}"]`)
+            .locator('[data-col="entry"]'),
+          `${where}: leaderboard ${r.session_id}`,
+        ).toHaveText(new RegExp(`^\\s*${labels.get(r.session_id)!}(?!\\d| run)`));
+      await s.go('#/analysis');
     }
     expect
       .soft(
