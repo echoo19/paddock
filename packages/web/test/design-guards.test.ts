@@ -65,6 +65,8 @@ const tokens = new Map(
 
 /** Variables a component sets for itself (a livery, a percentage, a lane). */
 const LOCAL_VARS = new Set([
+  // A stage's distance from the top of the document, for fitting it to the first screen (showcase/fit.ts).
+  '--stage-top',
   '--travel',
   '--role',
   '--car',

@@ -1,9 +1,10 @@
 /**
- * An entry: the harness an agent team ran in and the model it ran (DESIGN.md section 17). Each of
- * the five real entries has its own tone, used for its harness's mark wherever the entry appears
- * (the leaderboard, the team's head, the model view, the drive), so the five tell apart at a glance;
- * the model is named in words in ink beside it. An unknown harness or model gets the neutral tone
- * and no brand mark.
+ * An entry: the harness an agent ran in and the model it ran (DESIGN.md section 17). Each known model
+ * has its own tone, the hex the post's charts draw it in, used for its harness's mark wherever the
+ * entry appears (the leaderboard, the team's head, the model view, the drive, the lab), so the page
+ * and the charts agree; the model is named in words in ink beside it, and the harness's mark (or its
+ * name) tells two harnesses of one model apart. An unknown model gets the neutral tone, an unknown
+ * harness no brand mark.
  *
  * The harness is read from the index row's `harness` when the bundle carries it (proposed for the
  * contract; see the round's report), else from a team document's public driver agent; the model is
@@ -24,15 +25,18 @@ const MODEL_LABEL: Record<string, string> = {
   'claude-opus-5-5': 'Opus 5.5',
   'gpt-6.2-astra': 'GPT 6.2 Astra',
   'gpt-6.2-sol': 'GPT 6.2 Sol',
+  'gpt-6-luna': 'GPT 6 Luna',
+  'gpt-6.1-terra': 'GPT 6.1 Terra',
 };
 
-/** The five entries' tones, by harness and model (tokens --entry-1 to --entry-5). */
+/** Each model's tone (tokens --entry-1 to --entry-6, the post's chart colors; src/lib/theme.ts). */
 const TONE: Record<string, number> = {
-  'claude_code|claude-fable-5-2': 1,
-  'claude_code|claude-opus-5-5': 2,
-  'codex_cli|gpt-6.2-astra': 3,
-  'codex_cli|gpt-6.2-sol': 4,
-  'prime_agent|gpt-6.2-astra': 5,
+  'claude-fable-5-2': 1,
+  'claude-opus-5-5': 2,
+  'gpt-6.2-astra': 3,
+  'gpt-6.2-sol': 4,
+  'gpt-6-luna': 5,
+  'gpt-6.1-terra': 6,
 };
 
 export interface Entry {
@@ -41,7 +45,7 @@ export interface Entry {
   harnessRaw: string | null;
   model: string;
   modelLabel: string;
-  /** 1 to 5 for the five entries; null for any other (the neutral tone). */
+  /** 1 to 6 for the known models; null for any other (the neutral tone). */
   tone: number | null;
 }
 
@@ -55,14 +59,14 @@ export function entryOf(model: string, harness: string | null | undefined): Entr
     harnessRaw: h ? null : (harness ?? null),
     model,
     modelLabel: MODEL_LABEL[model] ?? model,
-    tone: h ? (TONE[`${h}|${model}`] ?? null) : null,
+    tone: TONE[model] ?? null,
   };
 }
 
 /**
  * A model label's entry over a bundle's teams, for a view keyed by model (the model view): its tone
- * and mark when every team of that model ran one harness; otherwise the model in words alone, as it
- * pools entries of several harnesses.
+ * always, and its harness's mark when every team of that model ran one harness; otherwise no mark,
+ * as it pools entries of several harnesses.
  */
 export function modelEntry(
   model: string,

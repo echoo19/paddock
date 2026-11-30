@@ -45,8 +45,17 @@ export function clock(t: number): string {
 
 export const DrivePanel = forwardRef<
   DrivePanelHandle,
-  { replay: Replay; calls: readonly Call[]; seen?: number }
->(function DrivePanel({ replay, calls, seen = 0 }, ref) {
+  {
+    replay: Replay;
+    calls: readonly Call[];
+    seen?: number;
+    /**
+     * The driver lab's scored race has no radio: `balanced` is held for the whole race, and the
+     * panel says so in place of the calls.
+     */
+    held?: string;
+  }
+>(function DrivePanel({ replay, calls, seen = 0, held }, ref) {
   const trace = useMemo(() => decodeTrace(replay), [replay]);
   const cells = useRef<(HTMLSpanElement | null)[]>([]);
   const bars = useRef<(HTMLSpanElement | null)[]>([]);
@@ -143,26 +152,39 @@ export const DrivePanel = forwardRef<
           ))}
         </dl>
       </div>
-      <div className="dv-panel__block">
-        <h3 className="dv-panel__title">
-          The reasoning
-          <span className="dv-panel__sub">
-            {arrived} of {calls.length} radio {calls.length === 1 ? 'call' : 'calls'}
-          </span>
-        </h3>
-        <p className="dv-cmd" data-testid="drive-command">
-          <span className="dv-cmd__label">In force</span>
-          <span className="dv-cmd__v">{COMMAND_LABEL[cmd]}</span>
-        </p>
-        <ol className="dv-calls" aria-live="polite">
-          {shown.map((c, i) => (
-            <CallRow key={c.n} c={c} latest={i === 0} />
-          ))}
-          {shown.length === 0 ? (
-            <li className="dv-call dv-call--none">No call yet: balanced from the start</li>
-          ) : null}
-        </ol>
-      </div>
+      {held !== undefined ? (
+        <div className="dv-panel__block">
+          <h3 className="dv-panel__title">The command</h3>
+          <p className="dv-cmd" data-testid="drive-command">
+            <span className="dv-cmd__label">In force</span>
+            <span className="dv-cmd__v">{COMMAND_LABEL[cmd]}</span>
+          </p>
+          <p className="dv-held" data-testid="drive-held">
+            {held}
+          </p>
+        </div>
+      ) : (
+        <div className="dv-panel__block">
+          <h3 className="dv-panel__title">
+            The reasoning
+            <span className="dv-panel__sub">
+              {arrived} of {calls.length} radio {calls.length === 1 ? 'call' : 'calls'}
+            </span>
+          </h3>
+          <p className="dv-cmd" data-testid="drive-command">
+            <span className="dv-cmd__label">In force</span>
+            <span className="dv-cmd__v">{COMMAND_LABEL[cmd]}</span>
+          </p>
+          <ol className="dv-calls" aria-live="polite">
+            {shown.map((c, i) => (
+              <CallRow key={c.n} c={c} latest={i === 0} />
+            ))}
+            {shown.length === 0 ? (
+              <li className="dv-call dv-call--none">No call yet: balanced from the start</li>
+            ) : null}
+          </ol>
+        </div>
+      )}
     </section>
   );
 });

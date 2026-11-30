@@ -1677,7 +1677,7 @@ only then. Styles in `src/styles/drive.css`.
   nothing of a team's condition.
 - On a phone the panel follows the race and the stage drops its tower.
 
-## 17. The five entries
+## 17. The entries
 
 An entry is the harness a team ran in and its model. Wherever an entry appears (the leaderboard,
 the team's head, the model view, the drive) it is one line: the harness's mark in the entry's tone,
@@ -1691,12 +1691,51 @@ alone. `src/showcase/entry.tsx`, `src/styles/entry.css`.
   `scripts/gen-brand-marks.ts`; a test holds the paths to the files. No package carries a Prime
   Intellect mark (`@lobehub/icons-static-svg` 1.106.0 and `simple-icons` 16.39.0 checked), so
   Prime Agent is the wordmark "Prime" in Archivo, condensed 600. Nothing is redrawn.
-- **Tones** (`--entry-1` to `--entry-5`, derived in `src/lib/theme.ts` with the rest of the
-  palette): Claude Code with Fable 5.2, Anthropic's coral; with Opus 5.5, Anthropic's sand; Codex
-  with GPT 6.2 Astra, OpenAI's teal, kept off the timing green; with GPT 6.2 Sol, a cool blue;
-  Prime Agent with GPT 6.2 Astra, a rose, as Prime Intellect's own palette is monochrome. Each is
-  3:1 or more on the ground and the panel; the five are held apart by a test.
-- **Unknown** harness or model: the neutral tone, a dot for a mark, the label as given. A view keyed
-  by model (the model view) gives a model its entry's tone only when every team of it ran in one
-  harness; GPT 6.2 Astra ran in two, so it is named in words alone there.
+- **Tones** (`--entry-1` to `--entry-6`, `ENTRY_HEX` in `src/lib/theme.ts`): one per model, the
+  exact hexes the post's charts draw them in (Jake approved them on 2026-11-30), so the embeds and
+  the charts agree: Fable 5.2 `#e76624`, Opus 5.5 `#9887ef`, GPT 6.2 Astra `#00a888`, GPT 6.2 Sol
+  `#338ced`, and the protocol 1 models GPT 6 Luna `#e24d8b` and GPT 6.1 Terra `#d28e05`. Two
+  harnesses of one model share its tone (Astra in Codex and in Prime Agent); the mark tells them
+  apart. Each is 3:1 or more on the ground and the panel, and 0.1 or more in OKLab from every
+  other (Fable and Terra, the post's own pair, are 0.098). The charts' sabotage red `#eb6263` is
+  0.03 from the danger red `#fb575d` and under the text floor on the pressed surface (4.41:1), so
+  the page uses the danger red for both.
+- **Timing colors moved for them, not the tones** (2026-11-30): the fastest-lap purple went from
+  0.68 0.2 305 to 0.69 0.22 312, the least move that puts it 0.1 from every tone (it was 0.07 from
+  Opus) while keeping the seat colors' distance. The personal-best green stays: it is 0.155 from
+  Astra, and 0.15 under simulated color-blind vision. Under deutan vision the fastest purple and the
+  Opus violet fold together whatever the hue, so a fastest lap is never color alone (the stopwatch
+  glyph in the tower, the filled tag in the banner), and an entry tone is only ever a harness mark.
+- **Unknown** model: the neutral tone and the label as given; an unknown harness: a dot for a mark.
+  A view keyed by model (the model view) gives a model its tone always and its harness's mark only
+  when every team of it ran in one harness; GPT 6.2 Astra ran in two, so it has no mark there.
 - The race canvas stays as it is: cars carry their liveries, not entry tones.
+
+## 18. The driver lab and embedding
+
+The lab page (`lab/index.html`, `src/driverlab/`, `src/styles/lab.css`) is the showcase's smaller
+sibling: the same type, tones, marks, components and keyboard model, and no new look. It is made
+for an iframe opened by a Play button in the post, and so is the showcase (SPEC "Embedding").
+
+- **The frame.** The lab's shell is the viewport, 100vw by 100vh: the masthead stays, each view
+  scrolls inside its own region, and the document never scrolls. The showcase keeps its page
+  scroll (its first-screen rule, section 10, holds the headline figures, the statement, the race and
+  a leaderboard row), and every stage in either page caps its height at what the viewport leaves
+  below its top (`src/showcase/fit.ts`), so a race is whole at 1600x1000, 1440x900 and 1280x800.
+- **The first view** is the leaderboard; every view has a hash, and a race's `?at=<s>` opens it
+  paused at that moment, for a poster frame. A hidden page pauses the replay, and it stays paused
+  until the reader plays it.
+- **The leaderboard** is a table, not cards: rank in the broadcast's condensed figure, the entry
+  in one line (section 17), the network as its widths and parameters, then the headline figures,
+  each with its count under it in ink 3. The reference row (the committed instinct) is separated by
+  a dashed rule, set in ink 2 and tagged "No entry"; it has no rank and opens nothing. An entry that
+  never submitted stays in its place at the end with one sentence in place of its figures. The
+  figures switch between the scoring set and the public tracks; the order is the scoring set's.
+- **Charts, two only.** The loss curves (every job on one axis, the submitted one in ink, others in
+  ink 3, a job that ended early dashed and closed with a danger cross) and the race gap by track
+  (the network's median a filled dot, the reference row's a ring, joined by a control-colored
+  line, zero on the axis). No entry tone on a chart: the tone stays on the harness mark.
+- **The scored race** is the drive's layout: the stage at 16:9 and the network panel beside it,
+  with the command held in place of the radio. The standard driver's car of the same race is drawn
+  as the ghost overlay's ghost (section 8), labelled "STD ghost", never in the tower or the leader
+  camera (`ReplayIndex.ghost`), and a line under the stage says what it is.

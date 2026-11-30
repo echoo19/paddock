@@ -1,0 +1,41 @@
+/**
+ * The exported lab page (vite.showcase.config.ts with GT3_PAGE=lab, lab/index.html): the lab
+ * bundle's own HTML file, a second entry point beside the showcase's. It owns the whole hash and
+ * reads the bundle beside it.
+ */
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { IconContext } from '@phosphor-icons/react';
+import { ensureTestApi } from './race/test-api';
+import { labSource } from './driverlab/data';
+import { LabPage } from './driverlab/LabPage';
+import { ensureRegistry } from './showcase/registry';
+import { InteractionRoot } from './interact/Interact';
+import './styles/tokens.css';
+import './styles/base.css';
+import './styles/broadcast.css';
+import './styles/screens.css';
+import './styles/audit.css';
+import './styles/showcase.css';
+import './styles/analysis.css';
+import './styles/interact.css';
+import './styles/agent.css';
+import './styles/drive.css';
+import './styles/entry.css';
+import './styles/lab.css';
+
+ensureTestApi();
+ensureRegistry();
+
+const root = document.getElementById('root');
+if (!root) throw new Error('missing #root element');
+
+createRoot(root).render(
+  <StrictMode>
+    <IconContext.Provider value={{ weight: 'regular', size: 16 }}>
+      <InteractionRoot>
+        <LabPage source={labSource('')} />
+      </InteractionRoot>
+    </IconContext.Provider>
+  </StrictMode>,
+);

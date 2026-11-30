@@ -1,8 +1,8 @@
 /**
  * The five entries on the leaderboard and wherever the entry appears (DESIGN.md section 17), on the
  * format 3 bundle with its first five teams labelled as the five (scripts/fixture-five.ts): each
- * row's harness mark in its own tone and its model in words, the other teams neutral, the same tone
- * at the team's head. Stills to artifacts/screens/phase10/ with GT3_SCREENS=1.
+ * row's harness mark in its model's tone (the post's chart colors) and its model in words, the other
+ * teams neutral, the same tone at the team's head. Stills to artifacts/screens/phase10/ with GT3_SCREENS=1.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,10 +44,17 @@ for (const [w, h] of [
         color: getComputedStyle(e).color,
       })),
     );
-    expect(five.map((x) => x.tone)).toEqual(['1', '2', '3', '4', '5']);
+    // One tone per model, the post's chart colors: Astra in Codex and in Prime Agent share theirs,
+    // told apart by the harness's mark.
+    expect(five.map((x) => x.tone)).toEqual(['1', '2', '3', '4', '3']);
     expect(five.map((x) => x.model)).toEqual(LABELS);
-    // Five colors, all different, and the teams after them neutral.
-    expect(new Set(five.map((x) => x.color)).size).toBe(5);
+    // Four colors for four models, and the teams after them neutral.
+    expect(new Set(five.map((x) => x.color)).size).toBe(4);
+    expect(five[4]!.color).toBe(five[2]!.color);
+    const marks = await tags.evaluateAll((els) =>
+      els.slice(0, 5).map((e) => e.getAttribute('data-harness')),
+    );
+    expect(marks[2]).not.toBe(marks[4]);
     await expect(tags.nth(5)).toHaveAttribute('data-tone', 'none');
     await page.getByTestId('leaderboard').scrollIntoViewIfNeeded();
     await still(page, join(shots, `leaderboard-five-${w}.png`), {

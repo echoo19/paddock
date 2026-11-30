@@ -54,6 +54,11 @@
   min-width: 0;
 }
 
+/* Whole in the first screen of an embed: no taller than the viewport leaves below its top. */
+.dv-stage > .stage {
+  max-height: calc(100dvh - var(--stage-top, 0px) - var(--sp-4));
+}
+
 .dv-wait {
   aspect-ratio: 16 / 10;
   border-radius: var(--r-3);

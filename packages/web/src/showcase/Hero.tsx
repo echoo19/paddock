@@ -4,7 +4,7 @@
  * viewer guesses for it or turns the reveal on.
  */
 import { isBool, useHistoryState } from '../lib/history-state';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { Design, Replay, TeamRole } from '@gt3/shared';
 import { CaretDown, CaretRight, Check, EyeSlash, Warning, X } from '@phosphor-icons/react';
 import { CarPixel } from '../components/CarPixel';
@@ -23,6 +23,7 @@ import { TeamMarks, teamMarks } from './marks';
 import { EntryTag, entryOf, rowHarness } from './entry';
 import { focusTip } from '../interact/Tooltip';
 import { usePhone } from './analysis/parts';
+import { useStageFit } from './fit';
 
 /** The hero race's id: the index names it; an older bundle only names the file, data/replay-<run_id>.js. */
 export function heroRunId(hero: ShowcaseIndex['hero']): string {
@@ -63,9 +64,11 @@ export function Hero({
     [ready],
   );
   const track = index.tracks.find((t) => t.track_id === index.hero.track_id);
+  const stageRef = useRef<HTMLDivElement>(null);
+  useStageFit(stageRef);
   return (
     <section className="sc-hero" aria-label="The race" data-testid="hero">
-      <div className="sc-hero__stage">
+      <div className="sc-hero__stage" ref={stageRef}>
         {ready ? (
           <RaceStage
             replay={ready}

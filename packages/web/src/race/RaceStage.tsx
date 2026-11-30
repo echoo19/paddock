@@ -77,6 +77,14 @@ export interface RaceStageProps {
    * network) can follow the same clock without a React render per frame.
    */
   onTime?: (t: number) => void;
+  /**
+   * A car of the race drawn as a ghost (the driver lab's scored race: the standard driver's car of
+   * the same race, laid over it): translucent, labelled, and never in the tower, the running order
+   * or the leader camera. It took no part in the race, so it touched nothing.
+   */
+  raceGhost?: { car: number; label: string };
+  /** Where playback starts, paused there unless `autoplay` (a poster frame named by a hash). */
+  initialTime?: number;
 }
 
 export interface GhostOptions {
@@ -202,8 +210,14 @@ function PlayableStage({
   ghost,
   hideTower = false,
   onTime,
+  raceGhost,
+  initialTime,
 }: RaceStageProps) {
-  const index = useMemo(() => buildReplayIndex(replay, result), [replay, result]);
+  const raceGhostCar = raceGhost?.car ?? null;
+  const index = useMemo(
+    () => buildReplayIndex(replay, result, raceGhostCar),
+    [replay, result, raceGhostCar],
+  );
   const clock = useMemo(() => new PlaybackClock(index.duration), [index]);
   const hostRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
@@ -228,10 +242,10 @@ function PlayableStage({
         ? { kind: 'leader' }
         : { kind: 'car', car: 0 });
   const ghostRef = useRef<GhostReadoutHandle>(null);
-  const ghostCar = ghost ? 1 - ghost.solid : null;
+  const ghostCar = ghost ? 1 - ghost.solid : index.ghost;
   const ghostCarRef = useRef(ghostCar);
   const ghostFrameRef = useRef(ghost?.frame);
-  const startAt = ghost?.startAt ?? 0;
+  const startAt = ghost?.startAt ?? Math.max(0, Math.min(initialTime ?? 0, index.duration));
   const isGhost = !!ghost;
   const syncAt = ghost?.syncAt;
   const syncLabel = ghost?.syncLabel;
@@ -448,23 +462,17 @@ function PlayableStage({
   }, [index, clock]);
 
   // The frame loop. It consumes the full wall time between frames; when the
-  // page is hidden, playback pauses explicitly and resumes on return.
+  // page is hidden, playback pauses and stays paused until the reader plays it
+  // again (SPEC "Embedding": a post scrolled past, or a tab left, does not
+  // come back to a race that ran on without them).
   useEffect(() => {
     let raf = 0;
     const frameLoop = new FrameLoop(clock);
-    let pausedByHide = false;
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
-        if (clock.isPlaying) {
-          pausedByHide = true;
-          clock.pause();
-        }
+        if (clock.isPlaying) clock.pause();
       } else {
         frameLoop.reanchor();
-        if (pausedByHide) {
-          pausedByHide = false;
-          clock.play();
-        }
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -637,14 +645,15 @@ function PlayableStage({
     drawNow(true);
   }, [clock, drawNow]);
   const restart = useCallback(() => {
-    // The ghost overlay's start is the lead-in to the section, not the grid.
-    if (startAt > 0) {
+    // The ghost overlay's start is the lead-in to the section, not the grid. A poster frame's
+    // start is only where it opened: Restart goes back to the grid.
+    if (startAt > 0 && ghost) {
       clock.seek(startAt);
       clock.play();
     } else clock.restart();
     rendererRef.current?.snap();
     drawNow(true);
-  }, [clock, drawNow, startAt]);
+  }, [clock, drawNow, startAt, ghost]);
 
   // Keyboard: the stage's keys are actions in the page's one registry, so the
   // shortcut sheet and the command menu list them and a field keeps its typing.
@@ -765,7 +774,14 @@ function PlayableStage({
               {index.cars.length > 1 && row && !ghost ? (
                 <span className="car-label__pos">{row.position}</span>
               ) : null}
-              <span className="car-label__code">{shortCode(car.name)}</span>
+              <span className="car-label__code">
+                {car.index === raceGhostCar ? raceGhost!.label : shortCode(car.name)}
+              </span>
+              {car.index === raceGhostCar ? (
+                <span className="car-label__ghost" data-testid="race-ghost-label">
+                  ghost
+                </span>
+              ) : null}
               {ghost && car.index !== ghostCar && ghostCar !== null ? (
                 <span className="car-label__code car-label__also">
                   {shortCode(index.cars[ghostCar]?.name ?? '')}
