@@ -666,6 +666,8 @@ Codex, stdio:       codex mcp add gt3 -- <node> <repo>/packages/cli/dist/bin.js 
 
 These are the command lines used in the first real-agent trials (`artifacts/agent-trials/wave-1.md`), for a server at `http://127.0.0.1:4700`. They run unattended in an empty directory and limit the agent to the Project: GT3 tools.
 
+They are kept as the record of wave 1. The command lines the later waves and the labs ran with, with every harness feature they turn off, are in `scripts/real-agent.sh` (`agent_launch`), and that file is the one to copy from.
+
 Codex CLI 0.171.0:
 
 ```sh
