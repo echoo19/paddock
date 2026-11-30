@@ -493,9 +493,7 @@ interface View {
   args_cut: boolean;
 }
 const viewOf = (s: Step): View | null =>
-  isObj(s.transcript_view) && 'args' in s.transcript_view
-    ? (s.transcript_view as unknown as View)
-    : null;
+  isObj(s.transcript_view) && 'args' in s.transcript_view ? s.transcript_view : null;
 
 /**
  * The caps on an agent's step bodies, applied in place: the allowances spent in step order, what they

@@ -2119,9 +2119,7 @@ export class TeamEngine {
    * `[reasoning]`), within the reasoning caps; one made before gives the merged text it was imported with,
    * whose kinds cannot be told apart (`typed` false).
    */
-  private transcriptReasoning(
-    id: string,
-  ): {
+  private transcriptReasoning(id: string): {
     seat: string;
     harness: string;
     reasoning: string;
