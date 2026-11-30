@@ -292,7 +292,7 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
     // A team's own number, looked for in a text with the neutral ordinals and the finishing
     // places ("P3", public: the leaderboard's order) taken out of it.
     const hasNumber = (t: Tag, text: string) =>
-      numberRe(t).test(text.replace(/ run \d+/g, '').replace(/P\d+/g, ''));
+      numberRe(t).test(text.replace(/ run \d+/g, '').replace(/\bP\d+\b/g, ''));
 
     const scanAll = async (phase: string) => {
       await s.go('#/');
