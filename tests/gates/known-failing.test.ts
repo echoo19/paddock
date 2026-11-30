@@ -38,25 +38,32 @@ describe('known-failing gate items', () => {
     expect(found).toEqual([]);
   });
 
-  it('only the five recorded items are marked as expected to fail', () => {
+  it('only the six recorded items are marked as expected to fail', () => {
     const fails = /\b(?:it|test|describe)(?:\.\w+)*\.fails\s*\(/g;
     const marked = Object.fromEntries(
       files.map((file) => [file, count(read(file), fails)] as const).filter(([, n]) => n > 0),
     );
-    // Two in gate 3 (items 2 and 3); one in gate 4, inside the loop over the public tracks.
+    // Two in gate 3 (items 2 and 3); one in gate 4, inside the loop over the public tracks; one in
+    // gate 10 (item 2, the solo lap of one design on one track).
     expect(marked).toEqual({
       'gates/phase3/gate-3-balance.test.ts': 2,
       'gates/phase4/gate-4-racing.test.ts': 1,
+      'gates/phase10/gate-10-instinct-race.test.ts': 1,
     });
     const tracks = publicTracks().map((t) => t.id);
     expect(tracks.sort()).toEqual(Object.keys(KNOWN_FAILING.gate4Item2).sort());
-    expect(2 + tracks.length).toBe(KNOWN_FAILING.count);
+    expect(tracks).toContain(KNOWN_FAILING.gate10.soloTrack);
+    expect(2 + tracks.length + 1).toBe(KNOWN_FAILING.count);
     // Every one of them is titled through knownFailing(), so it names its BLOCKERS.md section.
     for (const [file, n] of Object.entries(marked)) {
       expect(count(read(file), /\bit\.fails\(\s*knownFailing\(/g), file).toBe(n);
     }
     expect(knownFailing('gate 3 item 2', 'x')).toContain(KNOWN_FAILING_PREFIX);
     expect(knownFailing('gate 3 item 2', 'x')).toContain(KNOWN_FAILING.blockers);
+    // The gate 10 item names its own section.
+    expect(read('gates/phase10/gate-10-instinct-race.test.ts')).toMatch(
+      /it\.fails\(\s*knownFailing\([\s\S]*?G10\.blockers,\s*\)/,
+    );
   });
 
   it('BLOCKERS.md still records them, under the section the tests point at', () => {
@@ -65,6 +72,12 @@ describe('known-failing gate items', () => {
     const section = blockers.slice(blockers.indexOf(`## ${KNOWN_FAILING.blockers}`));
     expect(section).toMatch(/Gate 3 fails/);
     expect(section).toMatch(/Gate 4 fails/);
+    // Gate 10's item has a section of its own, which names the track and the design.
+    const g10 = `## ${KNOWN_FAILING.gate10.blockers}`;
+    expect(blockers).toContain(g10);
+    const s10 = blockers.slice(blockers.indexOf(g10)).split(/\n## /)[0]!;
+    expect(s10).toContain('Copper Quay');
+    expect(s10).toContain(KNOWN_FAILING.gate10.soloDesign);
   });
 
   it('the speed test is not part of the parallel run', () => {
