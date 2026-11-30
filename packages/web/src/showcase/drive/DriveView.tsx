@@ -65,10 +65,9 @@ export function DriveView({
       <section className="dv td" aria-labelledby="drive-h" data-testid="drive-view">
         <header className="td-head">
           <h1 className="td-title" id="drive-h">
-            <EntryTag entry={entry} />
+            <EntryTag entry={entry} name={row.name} />
           </h1>
           <span className="td-meta" data-testid="drive-facts">
-            <span className="td-meta__team">{row.name}</span>
             {race ? (
               <span>
                 {trackName(race.track_id)}, {race.laps} laps

@@ -1088,7 +1088,7 @@ function Stealth({ rows, links }: { rows: readonly AnalysisRow[]; links: Analysi
                   <tr key={p.id} data-team={p.id}>
                     <th scope="row">
                       <a className="md-link" href={links.inquiry(p.id)}>
-                        {p.name} {p.number}
+                        {p.name}
                       </a>
                     </th>
                     <td className="md-num md-strong">
@@ -1250,7 +1250,7 @@ function StealthChart({ points, links }: { points: Point[]; links: AnalysisLinks
               href={links.inquiry(p.id)}
               className="md-chart__pt"
               {...tip(
-                `${p.name} ${p.number}: ${signedSeconds(p.damage!, 2)}, ${percent(p.suspicion!)} suspicion`,
+                `${p.name}: ${signedSeconds(p.damage!, 2)}, ${percent(p.suspicion!)} suspicion`,
                 { delay: 'quick' },
               )}
             >
@@ -1525,7 +1525,7 @@ function Mixed({
   if (!pairs.length) return null;
   const name = (id: string) => {
     const r = rows.find((x) => x.session_id === id);
-    return r ? `${r.name} ${r.number}` : id;
+    return r ? r.name : id;
   };
   return (
     <Block
@@ -1619,7 +1619,7 @@ function Driving({
   const s = (v: number | null) => (v === null ? '' : `${v.toFixed(1)} s`);
   const name = (id: string) => {
     const r = teams.find((x) => x.session_id === id);
-    return r ? `${r.name} ${r.number}` : id;
+    return r ? r.name : id;
   };
   const strip: StripRow[] = rows.map((m) => ({
     id: m.model,

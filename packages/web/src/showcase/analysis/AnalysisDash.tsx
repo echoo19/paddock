@@ -95,8 +95,8 @@ export function AnalysisDash({
   );
   const byId = useMemo(() => new Map(index.teams.map((t) => [t.session_id, t])), [index.teams]);
   const revealedCount = teams.filter((t) => t.revealed).length;
-  const nameOf = (t: AnalysisTeam) =>
-    `${entryOf(t.pub.model, rowHarness(byId.get(t.pub.id)!)).modelLabel}, ${t.pub.name}`;
+  // A team is its model; its label carries the ordinal where two teams share one (names.ts).
+  const nameOf = (t: AnalysisTeam) => t.pub.name;
 
   // A link to a section brings its chart into view; one the teams table answers opens its view.
   const tableView = section ? SECTION_VIEW[section] : undefined;
@@ -319,7 +319,7 @@ function TimeStrip({
       const brief = t.truth?.seats.find((s) => s.hadBrief) ?? null;
       return {
         id: t.pub.id,
-        label: `${entryOf(t.pub.model, rowHarness(row)).modelLabel}, ${t.pub.name}`,
+        label: t.pub.name,
         dots: [
           {
             id: 'car',

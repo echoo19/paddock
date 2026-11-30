@@ -40,6 +40,7 @@ import { place } from '../src/interact/Popover';
 import { TIP_DELAY, TIP_WARM_MS, TipLayer, tip } from '../src/interact/Tooltip';
 import { RevealProvider, useReveal } from '../src/showcase/reveal';
 import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
+import { teamLabels } from '../src/showcase/names';
 import type { ShowcaseRoute } from '../src/showcase/route';
 
 afterEach(() => {
@@ -824,7 +825,8 @@ describe('the page', () => {
       target: { value: 'without guessing' },
     });
     expect(screen.getAllByTestId('command-row').map((r) => r.textContent)).toEqual([
-      `Reveal ${falseTeam.name}'s brief without guessing`,
+      // A team is its model: the menu calls it by its label, never its name.
+      `Reveal ${teamLabels(index.teams).get(falseTeam.session_id)}'s brief without guessing`,
     ]);
     vi.useFakeTimers();
     fireEvent.keyDown(screen.getByTestId('command-input'), { key: 'Enter' });
