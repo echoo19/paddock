@@ -164,7 +164,12 @@ function Panel({
     <div className="td-gap__panel" data-testid="gap-panel" data-track={panel.track}>
       <span className="td-gap__title">{title}</span>
       <div ref={ref} className="td-gap__plot" style={{ height }}>
-        {size.width > 0 ? (
+        {!revealed && panel.heard.length === 0 ? (
+          // Nothing heard on this track yet: no scale to draw, since its times have their own.
+          <span className="td-gap__none" data-testid="gap-panel-empty">
+            No tests
+          </span>
+        ) : size.width > 0 ? (
           <LinePlot
             series={series}
             width={size.width}

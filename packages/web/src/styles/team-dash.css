@@ -284,6 +284,16 @@
   min-width: 0;
 }
 
+.td-gap__none {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
+  border: var(--hairline) dashed var(--rule);
+  border-radius: var(--r-1);
+}
+
 .td-gap .dc-plot {
   height: auto;
 }
