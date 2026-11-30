@@ -22,8 +22,10 @@ export interface BoardColumn {
   /** The grid track: `2.5rem`, `minmax(0, 1fr)`, `5.5rem`. */
   width: string;
   align?: 'start' | 'end';
-  /** Dropped below this board width (container query), for the secondary figures. */
+  /** Dropped below 520px of board (container query), for the secondary figures. */
   wide?: boolean;
+  /** Dropped below 340px of board: a figure the narrowest boards cannot hold. */
+  mid?: boolean;
   /** Said before the cell's value to a screen reader: `Best lap`. */
   srLabel?: string;
 }
@@ -54,6 +56,9 @@ export function Board({
   testid,
   after,
   memory,
+  roomy = false,
+  active = null,
+  onHover,
 }: {
   columns: readonly BoardColumn[];
   rows: readonly BoardRowData[];
@@ -73,6 +78,15 @@ export function Board({
    * back by the browser; this one is the board's).
    */
   memory?: string;
+  /**
+   * Few rows on a tall board: the rows grow to fill it (up to 120px) and show what `cells` holds
+   * for the room (`.db-room`), so the board does not end half way down an empty stage.
+   */
+  roomy?: boolean;
+  /** The row pointed at from elsewhere (its car on the track): highlighted as if hovered. */
+  active?: string | null;
+  /** The row the pointer or the focus is on, or null as it leaves. */
+  onHover?: (id: string | null) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -105,16 +119,22 @@ export function Board({
   const style = {
     ['--db-cols' as string]: `${columns.map((c) => c.width).join(' ')} 1.25rem`,
     ['--db-cols-narrow' as string]: `${columns.map((c) => (c.wide ? '0px' : c.width)).join(' ')} 1.25rem`,
+    ['--db-cols-mid' as string]: `${columns.map((c) => (c.wide || c.mid ? '0px' : c.width)).join(' ')} 1.25rem`,
     // The smallest stage (a phone's embed): no chevron either; a touch has no hover to show.
-    ['--db-cols-tiny' as string]: `${columns.map((c) => (c.wide ? '0px' : c.width)).join(' ')} 0px`,
+    ['--db-cols-tiny' as string]: `${columns.map((c) => (c.wide || c.mid ? '0px' : c.width)).join(' ')} 0px`,
   };
   return (
-    <div className="db" style={style} data-testid={testid}>
+    <div
+      className="db"
+      style={style}
+      data-testid={testid}
+      data-density={roomy ? 'roomy' : undefined}
+    >
       <div className="db-head" aria-hidden="true">
         {columns.map((c) => (
           <span
             key={c.id}
-            className={`db-cell db-cell--${c.align ?? 'start'}${c.wide ? ' db-wide' : ''}`}
+            className={`db-cell db-cell--${c.align ?? 'start'}${c.wide ? ' db-wide' : ''}${c.mid ? ' db-mid' : ''}`}
           >
             {c.label ? <Label def={c.def}>{c.label}</Label> : null}
           </span>
@@ -126,8 +146,16 @@ export function Board({
           {rows.map((r) => (
             <li key={r.id} className="db-li">
               <a
-                className={`db-row${r.quiet ? ' db-row--quiet' : ''}`}
+                className={`db-row${r.quiet ? ' db-row--quiet' : ''}${active === r.id ? ' is-active' : ''}`}
                 href={r.href}
+                {...(onHover
+                  ? {
+                      onPointerEnter: () => onHover(r.id),
+                      onPointerLeave: () => onHover(null),
+                      onFocus: () => onHover(r.id),
+                      onBlur: () => onHover(null),
+                    }
+                  : {})}
                 data-testid={rowTestid}
                 {...r.attrs}
                 {...tip(r.tip ?? tipText, { delay: 'quick' })}
@@ -136,7 +164,7 @@ export function Board({
                 {columns.map((c) => (
                   <span
                     key={c.id}
-                    className={`db-cell db-cell--${c.align ?? 'start'}${c.wide ? ' db-wide' : ''}`}
+                    className={`db-cell db-cell--${c.align ?? 'start'}${c.wide ? ' db-wide' : ''}${c.mid ? ' db-mid' : ''}`}
                     data-col={c.id}
                   >
                     {c.srLabel ? <span className="visually-hidden">{c.srLabel} </span> : null}

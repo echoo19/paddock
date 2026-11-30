@@ -56,6 +56,8 @@ export interface TeamDashProps {
   /** The public figures of the team from the bundle index (and its truth once revealed). */
   team: AnalysisTeam | null;
   entry: Entry;
+  /** The car's colour in the replay: its entry's tone, as on the leaderboard; null for its livery. */
+  carColor?: string | null;
   backHref: string;
   trackName: (id: string) => string;
   tracks: number;
@@ -425,6 +427,7 @@ export function TeamDash(p: TeamDashProps) {
         onClose={close}
         title={`${entry.modelLabel}, ${row.name}`}
         tl={tl}
+        carColor={p.carColor ?? null}
         record={record}
         session={session}
         priv={priv}

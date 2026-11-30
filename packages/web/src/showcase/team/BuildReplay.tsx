@@ -25,6 +25,7 @@ import { agentKeyOf, type AgentIdentity, type AgentKey } from '../agent/steps';
 import { GapChart } from './GapChart';
 import { GuessChips } from './Guess';
 import { gapPanels } from './model';
+import { tintSteps } from '../livery';
 
 export interface ReplayAgent {
   identity: AgentIdentity;
@@ -59,7 +60,10 @@ export function BuildReplay({
   asking,
   trackName,
   onPosition,
+  carColor = null,
 }: {
+  /** The car in its entry's tone (the leaderboard's), or null for its own livery. */
+  carColor?: string | null;
   open: boolean;
   onClose: () => void;
   title: string;
@@ -158,6 +162,7 @@ export function BuildReplay({
         <BuildStage
           clock={clock!}
           tl={tl}
+          carColor={carColor}
           record={record}
           session={session}
           priv={priv}
@@ -174,6 +179,7 @@ export function BuildReplay({
 function BuildStage({
   clock,
   tl,
+  carColor,
   record,
   session,
   priv,
@@ -182,6 +188,7 @@ function BuildStage({
 }: {
   clock: PlayerClock;
   tl: Timeline;
+  carColor: string | null;
   record: BuildRecord;
   session: ClosedSession;
   priv: PrivateLayer | null;
@@ -189,6 +196,7 @@ function BuildStage({
   onPosition: (seq: number | null) => void;
 }) {
   const frame = frameAt(tl, clock.t);
+  const steps = useMemo(() => tintSteps(tl.steps, carColor), [tl.steps, carColor]);
   const report = useLatest(onPosition);
   // The address follows the position when playback stops, not on every frame.
   useEffect(() => {
@@ -219,7 +227,7 @@ function BuildStage({
       <Now frame={frame} tl={tl} rounds={record.rounds} record={record} />
       <div className="tr-car">
         <CarChange
-          steps={tl.steps}
+          steps={steps}
           pos={frame.carPos}
           className="sc-car tr-car__art"
           span={5.8}

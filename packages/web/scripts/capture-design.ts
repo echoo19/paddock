@@ -15,7 +15,7 @@ import { chromium, type Page } from '@playwright/test';
 import type { Showcase } from '@gt3/shared';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
-const bundle = join(repo, '.tmp', 'showcase-fixture-five');
+const bundle = process.env.GT3_BUNDLE ?? join(repo, '.tmp', 'showcase-fixture-five');
 const out = join(repo, 'artifacts', 'screens', 'design-pass');
 const prefix = process.argv[2] ?? 'showcase';
 const only = process.argv[3] && process.argv[3] !== 'all' ? process.argv[3] : undefined;

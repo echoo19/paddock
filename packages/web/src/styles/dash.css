@@ -99,7 +99,8 @@
 }
 
 .db-row:hover,
-.db-row:focus-visible {
+.db-row:focus-visible,
+.db-row.is-active {
   background-color: var(--raised);
 }
 
@@ -149,7 +150,8 @@
 }
 
 .db-row:hover .db-go,
-.db-row:focus-visible .db-go {
+.db-row:focus-visible .db-go,
+.db-row.is-active .db-go {
   opacity: 1;
   transform: none;
   color: var(--ink);
@@ -159,6 +161,30 @@
 @media (min-height: 900px) {
   .db {
     --h-board-row: 52px;
+  }
+}
+
+/*
+ * Few rows on a tall board: the rows grow to fill it, the figures step up a size and the room
+ * (.db-room: a bar or a second line a cell keeps for it) shows. A short stage keeps the dense rows.
+ */
+.db-room {
+  display: none;
+}
+
+@media (min-height: 480px) {
+  .db[data-density='roomy'] {
+    --h-board-row: 136px;
+    --h-board-row-min: 56px;
+  }
+
+  .db[data-density='roomy'] .db-row {
+    font-size: var(--fs-title);
+    line-height: var(--lh-title);
+  }
+
+  .db[data-density='roomy'] .db-room:not(.fs-progress) {
+    display: block;
   }
 }
 
@@ -179,6 +205,17 @@
   }
 
   .db-wide {
+    visibility: hidden;
+  }
+}
+
+@container board (max-width: 340px) {
+  .db-head,
+  .db-row {
+    grid-template-columns: var(--db-cols-mid);
+  }
+
+  .db-mid {
     visibility: hidden;
   }
 }
@@ -1280,6 +1317,58 @@ button.da-line:focus-visible {
 .fs-ref {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A row's entry: the entry, and with room the team's progress as a bar from zero under it. */
+.fs-entry {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fs-progress {
+  display: none;
+  max-width: 240px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+}
+
+.fs-progress__bar {
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.fs-progress__bar::before {
+  content: '';
+  display: block;
+  width: calc(var(--share) * 100%);
+  height: 100%;
+  border-radius: 0 2px 2px 0;
+  background: var(--series-1);
+}
+
+.fs-progress__v {
+  flex: none;
+  min-width: 2.6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-height: 480px) {
+  .db[data-density='roomy'] .fs-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
 }
 
 .fs-fold {
