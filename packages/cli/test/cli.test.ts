@@ -1451,7 +1451,12 @@ describe('team records from the command line', () => {
     expect(files.some((f) => f.startsWith('track-'))).toBe(true);
     if (!existsSync(join(showcasePageDir(), 'index.html')))
       expect(r.stdout).toMatch(/The showcase page has not been built/);
-    else expect(existsSync(join(showcase, 'index.html'))).toBe(true);
+    else {
+      expect(existsSync(join(showcase, 'index.html'))).toBe(true);
+      // The driver lab's page, built beside the showcase's, is not part of a showcase bundle.
+      expect(existsSync(join(showcase, 'lab.html'))).toBe(false);
+      expect(readdirSync(join(showcase, 'assets')).filter((f) => f.startsWith('lab-'))).toEqual([]);
+    }
 
     // Without the owner, the command opens the data directory itself and still reproduces the costs.
     await owner.close();

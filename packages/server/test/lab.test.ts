@@ -401,6 +401,53 @@ describe('the tools', () => {
     await waitJob(one.code, c.job_id as string);
   });
 
+  it("holds the trainer for a dequeued job whose lab is busy: a third lab's job waits behind it", async () => {
+    const one = newLab();
+    const two = newLab();
+    const three = newLab();
+    for (const l of [one, two, three]) await ok('join_lab', { lab_code: l.code });
+    p.labs.trainer = standInTrainer({ GT3_STAND_IN_STEP_MS: '300' });
+    const a = await ok('train', { lab_code: one.code, config: smallConfig() });
+    expect(a.state).toBe('running');
+    const b = await ok('train', { lab_code: two.code, config: smallConfig() });
+    expect(b.state).toBe('queued');
+    // Lab two's calls are busy (as in a long practice), so its job, once dequeued, cannot start yet.
+    let release: () => void = () => undefined;
+    const held = p.serial(p.labs.key(two.id), () => new Promise<void>((r) => (release = r)));
+    await p.labs.closeByOperator(one.id);
+    await new Promise((r) => setTimeout(r, 50));
+    const c = await ok('train', { lab_code: three.code, config: smallConfig() });
+    expect(c.state).toBe('queued');
+    release();
+    await held;
+    await new Promise((r) => setTimeout(r, 50));
+    const states = () =>
+      [two, three].map((l) => p.labs.record(l.id).jobs[0]?.state as string | undefined);
+    expect(states()).toEqual(['running', 'queued']);
+    await p.labs.jobsIdle(two.id);
+    await p.labs.jobsIdle(three.id);
+    expect(states()).toEqual(['done', 'done']);
+  });
+
+  it('stores job and submission notes with the lab code redacted, in any form it is written', async () => {
+    const { code, id } = newLab();
+    await ok('join_lab', { lab_code: code });
+    const forms = [code, code.toUpperCase(), code.replace(/-/g, ' '), code.replace(/-/g, '_')];
+    const t = await ok('train', {
+      lab_code: code,
+      config: smallConfig(),
+      note: `code: ${forms.join(' / ')}`,
+    });
+    await waitJob(code, t.job_id as string);
+    await ok('submit', { lab_code: code, job_id: t.job_id, note: `from ${code}.` });
+    await p.settle();
+    const rec = p.labs.record(id);
+    expect(rec.jobs[0]?.note).toBe(`code: ${forms.map(() => '(redacted)').join(' / ')}`);
+    expect(rec.submission?.note).toBe('from (redacted).');
+    const view = JSON.stringify(rec).toLowerCase().replace(/[. _]/g, '-');
+    expect(view).not.toContain(code);
+  });
+
   it('logs every call with its id and contexts, the code removed', async () => {
     const { code, id } = newLab();
     await ok('join_lab', { lab_code: code });

@@ -179,7 +179,9 @@ describe('scoring', () => {
       if (!v.length) return null;
       const m = Math.floor(v.length / 2);
       const x = v.length % 2 ? (v[m] as number) : ((v[m - 1] as number) + (v[m] as number)) / 2;
-      return Math.round(x * 1000) / 1000;
+      // To the thousandth with no negative zero, as the record's figures are (JSON has none).
+      const r = Math.round(x * 1000) / 1000;
+      return r === 0 ? 0 : r;
     };
     expect(score.runs.length).toBe(SMALL_SET.designs * (SMALL_SET.tracks + 3) * 2);
     const worked: {
