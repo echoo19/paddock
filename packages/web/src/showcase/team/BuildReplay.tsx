@@ -13,6 +13,7 @@ import type { TeamRole } from '@gt3/shared';
 import { CarChange } from '../../components/CarChange';
 import { ActivityList, type ActivityItem, type ActivityTag } from '../../dash/ActivityList';
 import { PopupPlayer, type PlayerClock, type TimelineMark } from '../../dash/PopupPlayer';
+import { useSize } from '../../dash/frame';
 import { useLatest } from '../../data/hooks';
 import { useLayer } from '../../interact/Interact';
 import { tip } from '../../interact/Tooltip';
@@ -253,6 +254,10 @@ function BuildStage({
 }) {
   const frame = frameAt(tl, clock.t);
   const steps = useMemo(() => tintSteps(tl.steps, carColor), [tl.steps, carColor]);
+  // The car keeps a height of its own at every size (a phone, the post's embeds): on a short
+  // stage the chart's panels are drawn lower, so the car is never squeezed out by them.
+  const [box, size] = useSize<HTMLDivElement>();
+  const chartH = size.height === 0 || size.height >= 520 ? 110 : size.height >= 400 ? 84 : 56;
   const report = useLatest(onPosition);
   const told = useLatest(onClock);
   // The address follows the position when playback stops, not on every frame.
@@ -285,7 +290,7 @@ function BuildStage({
     [brief, session.changes, frame.seq],
   );
   return (
-    <div className="tr-stage" data-testid="build-stage">
+    <div ref={box} className="tr-stage" data-testid="build-stage" data-chart-h={chartH}>
       <Now frame={frame} tl={tl} rounds={record.rounds} record={record} />
       <div className="tr-car">
         <CarChange
@@ -302,7 +307,7 @@ function BuildStage({
           trackName={trackName}
           states={Math.max(0, ...session.changes.map((c) => c.design_state))}
           marks={chartMarks}
-          height={110}
+          height={chartH}
           revealed={priv !== null}
           testid="replay-gap-chart"
         />

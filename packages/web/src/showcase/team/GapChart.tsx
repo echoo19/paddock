@@ -163,7 +163,10 @@ function Panel({
             ariaLabel={`${title}: gap to the starting car by change`}
             xDomain={xDomain}
             yDomain={yDomain}
-            xFormat={(x) => (x === 0 ? 'Start' : `Change ${Math.round(x)}`)}
+            // A panel a third of a phone wide: the end labels short, so they never run together.
+            xFormat={(x) =>
+              x === 0 ? 'Start' : `${size.width < 150 ? 'Ch' : 'Change'} ${Math.round(x)}`
+            }
             yFormat={(y) => `${signed(y)} s`}
             labels="none"
             hoverX={hoverX}
