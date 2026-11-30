@@ -18,6 +18,7 @@ import {
   labPage,
   runCli,
   SHOWCASE_MANIFEST,
+  showcasePage,
   showcasePageDir,
   USAGE,
   writeShowcase,
@@ -131,6 +132,56 @@ describe('the lab page a lab bundle copies', () => {
     expect(() => labPage(pageFolder('<a href="./index.html">showcase</a>').dir)).toThrow(
       /the showcase's page/,
     );
+  });
+
+  it("is, for export-showcase, index.html with its own script, stylesheet and fonts, and none of the lab page's files", () => {
+    const { dir, out } = pageFolder(LAB_HTML);
+    const page = showcasePage(dir);
+    expect(page && [...page.keys()].sort()).toEqual([
+      'assets/f-2.woff2',
+      'assets/showcase-1.css',
+      'assets/showcase-1.js',
+      'index.html',
+    ]);
+    writeShowcase(
+      out,
+      { left_out: [], files: [{ path: 'data/index.js', key: 'index', value: {} }] },
+      page,
+    );
+    expect(readdirSync(out).sort()).toEqual(['assets', 'data', 'gt3-showcase.json', 'index.html']);
+    expect(readdirSync(join(out, 'assets')).sort()).toEqual([
+      'f-2.woff2',
+      'showcase-1.css',
+      'showcase-1.js',
+    ]);
+    expect(showcasePage(join(dir, 'assets'))).toBeUndefined();
+    writeFileSync(join(dir, 'index.html'), '<a href="./lab.html">the lab</a>');
+    expect(() => showcasePage(dir)).toThrow(/the driver lab's page/);
+  });
+
+  it("is, for the built web package, every file of its folder but lab.html and the lab page's own files", () => {
+    const dir = showcasePageDir();
+    const page = showcasePage(dir);
+    if (!existsSync(join(dir, 'index.html'))) {
+      expect(page).toBeUndefined();
+      return;
+    }
+    const lab = labPage(dir);
+    const labOnly = new Set(
+      [...(lab?.keys() ?? [])].filter((k) => k !== 'index.html' && !page?.has(k)),
+    );
+    if (lab) labOnly.add('lab.html');
+    const all: string[] = [];
+    const walk = (rel: string): void => {
+      for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (e.isDirectory()) walk(r);
+        else if (!e.name.startsWith('.')) all.push(r);
+      }
+    };
+    walk('');
+    expect([...(page?.keys() ?? [])].sort()).toEqual(all.filter((f) => !labOnly.has(f)).sort());
+    for (const f of page?.keys() ?? []) expect(f).not.toMatch(/^lab\.html$|^assets\/lab-/);
   });
 });
 

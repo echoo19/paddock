@@ -429,7 +429,7 @@ describe('the tools', () => {
     expect(states()).toEqual(['done', 'done']);
   });
 
-  it("stores job and submission notes with the lab code redacted, in any form it is written", async () => {
+  it('stores job and submission notes with the lab code redacted, in any form it is written', async () => {
     const { code, id } = newLab();
     await ok('join_lab', { lab_code: code });
     const forms = [code, code.toUpperCase(), code.replace(/-/g, ' '), code.replace(/-/g, '_')];
