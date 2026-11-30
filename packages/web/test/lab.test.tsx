@@ -34,23 +34,27 @@ import {
   withGhost,
   type ShowcaseLabEntry,
 } from '../src/driverlab/data';
-import { LabBoard } from '../src/driverlab/LabBoard';
+import { boardLayout, LabBoard } from '../src/driverlab/LabBoard';
 import { LabEntry } from '../src/driverlab/LabEntry';
 import { LabPage } from '../src/driverlab/LabPage';
+import { LabRace } from '../src/driverlab/LabRace';
 import { gapChartRows, NO_FINISH } from '../src/driverlab/charts';
 import type { LabSource } from '../src/driverlab/data';
-import { labResultLine, LabSteps } from '../src/driverlab/LabSteps';
+import { labResultLine, stepAt, StepsPlayer, stepTimes } from '../src/driverlab/LabSteps';
 import { labPath, parseLabHash, type LabRoute } from '../src/driverlab/route';
 import {
   clockUtc,
   configLine,
+  designName,
   keptRaceText,
   openingText,
   ordinal,
   pairGapText,
+  raceFigures,
   rankText,
   signedPct,
   signedPts,
+  trackName,
 } from '../src/driverlab/text';
 import { InteractionRoot } from '../src/interact/Interact';
 import { buildReplayIndex } from '../src/race/replay-index';
@@ -228,14 +232,21 @@ describe('the leaderboard', () => {
     }
   });
 
-  it('gives each median its count in its tooltip', () => {
+  it('gives each median its count in its tooltip, and the lapped races apart', () => {
     render(<LabBoard index={index} source={stillSource} />);
     const ref = index.leaderboard.find((r) => r.kind === 'reference')!;
     expect(ref.scoring!.races_unequal_distance).toBeGreaterThan(0);
     const el = screen.getAllByTestId('lab-row').find((x) => x.dataset.kind === 'reference')!;
     const gap = within(el).getByTestId('lab-race-gap');
     expect(gap.textContent).toBe(signedPct(ref.scoring!.median_race_gap_pct));
-    expect(gap.getAttribute('data-tip')).toBe(`n ${ref.gap_counts!.scoring.race}`);
+    expect(gap.getAttribute('data-tip')).toBe(
+      `n ${ref.gap_counts!.scoring.race}, ${ref.scoring!.races_unequal_distance} lapped`,
+    );
+    const top = scored[0]!;
+    const row = screen.getAllByTestId('lab-row').find((x) => x.dataset.lab === top.lab_id)!;
+    expect(within(row).getByTestId('lab-race-gap').getAttribute('data-tip')).toBe(
+      `n ${top.gap_counts!.scoring.race}${top.scoring!.races_unequal_distance ? `, ${top.scoring!.races_unequal_distance} lapped` : ''}`,
+    );
   });
 
   it('draws the rows in that order, the reference row where it ranks and marked as no entry', () => {
@@ -248,8 +259,13 @@ describe('the leaderboard', () => {
     const ref = rows.find((r) => r.dataset.kind === 'reference')!;
     expect(ref.textContent).toContain('Committed instinct');
     expect(ref.textContent).toContain('no entry');
-    expect(ref.getAttribute('data-tip')).toMatch(/no entry, no rank/);
+    expect(ref.getAttribute('data-tip')).toBe(
+      'Reference: the driver’s own network, no entry. Open dashboard',
+    );
     expect(ref.dataset.rank).toBe('');
+    // It reads as the reference without a sentence: the ring the charts draw it with, for a rank.
+    expect(ref.querySelector('[data-col="rank"] .lab-ref-dot')).toBeTruthy();
+    expect(ref.querySelector('[data-col="rank"]')!.textContent).toBe('');
     // The row is the link: it opens its own record.
     expect(ref.tagName).toBe('A');
     expect(ref.getAttribute('href')).toBe(`#/lab/${REFERENCE_KEY}`);
@@ -324,115 +340,145 @@ describe('the leaderboard', () => {
 });
 
 describe('a dashboard', () => {
-  it('without a submission says so, keeps its jobs, and has no figures by track', () => {
-    const d = doc(unsubmitted.lab_id!);
-    expect(d.lab!.closed_by).toBe('operator');
-    render(<LabEntry row={unsubmitted} doc={d} index={index} />);
-    // It leads with how the lab closed and what was refunded.
-    const result = screen.getByTestId('lab-result');
-    expect(screen.getByTestId('lab-dashboard').firstElementChild).toBe(result);
-    const stopped = d.jobs.find((j) => j.job.state === 'stopped')!.job;
-    expect(within(result).getByTestId('lab-no-submission').textContent).toBe(
-      `Nothing was submitted. The operator closed the lab at ${clockUtc(d.lab!.closed_at)}, with ` +
-        `job ${stopped.n} still running: it was stopped and its ${stopped.laps_charged} laps ` +
-        `refunded. It had used ${d.lab!.budget.used.toLocaleString('en-US')} of its ` +
-        `${d.lab!.budget.laps.toLocaleString('en-US')} training laps.`,
+  const ranked = index.leaderboard.filter((r) => r.rank !== null).length;
+  const dash = (row: ShowcaseLabRow, d: ShowcaseLabEntry = doc(rowKey(row))) =>
+    render(
+      <InteractionRoot>
+        <LabEntry row={row} doc={d} index={index} source={stillSource} />
+      </InteractionRoot>,
     );
-    expect(result.textContent).toContain('Not submitted');
-    expect(screen.queryByTestId('lab-watch')).toBeNull();
-    expect(screen.getAllByTestId('lab-job')).toHaveLength(d.jobs.length);
-    expect(screen.queryByTestId('lab-tracks')).toBeNull();
-    const job = d.jobs.find((j) => j.job.state === 'stopped')!.job;
-    const card = screen.getAllByTestId('lab-job').find((j) => j.dataset.job === job.job_id)!;
-    expect(card.dataset.state).toBe('stopped');
-    expect(card.textContent).toMatch(/Stopped/);
-    expect(card.textContent).toMatch(/refunded/);
-    expect(within(card).getByTestId('lab-job-error').textContent).toBe(job.error);
-    // The budget counts only what stayed charged.
-    expect(d.lab!.budget.used).toBe(
-      d.jobs.filter((j) => !j.job.refunded).reduce((s, j) => s + j.job.laps_charged, 0),
+  /** A chart's table view (the plots measure their box, which jsdom has not). */
+  const table = (frame: HTMLElement) =>
+    [...within(frame).getByTestId('chart-table').querySelectorAll('tr')].map((tr) =>
+      [...tr.children].map((c) => c.textContent),
     );
-    expect(screen.getByTestId('lab-budget').textContent).toContain(
-      `${d.lab!.budget.used.toLocaleString('en-US')} of ${d.lab!.budget.laps.toLocaleString('en-US')}`,
+
+  it('has a back button and the Steps control as its only chrome, and no paragraph', () => {
+    const row = scored[0]!;
+    dash(row);
+    expect(screen.getByTestId('lab-back').getAttribute('href')).toBe('#/');
+    expect(screen.getByTestId('lab-tab-steps').getAttribute('href')).toBe(
+      `#/lab/${row.lab_id}/steps`,
     );
+    expect(screen.getByTestId('lab-tab-steps').textContent).toBe(
+      `Steps${doc(row.lab_id!).agent!.steps.length}`,
+    );
+    expect(document.querySelector('.lab-dash p, .lab-dash h1, .lab-dash h2, nav')).toBeNull();
+    expect(document.querySelector('.ds p, .ds nav, .ds h1')).toBeNull();
   });
 
-  it('scored, leads with the result: rank, finishes, the medians with their counts, the race', () => {
+  it('leads with its scored race, then the KPI tiles, then the charts', () => {
     const row = scored[0]!;
     const d = doc(row.lab_id!);
-    render(<LabEntry row={row} doc={d} index={index} />);
-    const dash = screen.getByTestId('lab-dashboard');
-    // The result, then the track comparison, then the training history.
-    expect(
-      [...dash.children].map((c) => (c as HTMLElement).dataset.testid ?? c.tagName.toLowerCase()),
-    ).toEqual(['lab-result', 'lab-tracks', 'lab-training', 'aside']);
-    const s = row.scoring!;
-    const ranked = index.leaderboard.filter((r) => r.rank !== null).length;
-    expect(screen.getByTestId('lab-rank').textContent).toBe(
-      `Rank${rankText(row)}of ${ranked} ranked`,
-    );
-    expect(screen.getByTestId('lab-result-races').textContent).toBe(
-      `Races finished${s.races_finished} of ${s.races}on the scoring set`,
-    );
-    expect(screen.getByTestId('lab-result-race-gap').textContent).toBe(
-      `Median race gap${signedPct(s.median_race_gap_pct)}n ${s.race_gap_count}`,
-    );
-    expect(screen.getByTestId('lab-result-excursions').textContent).toBe(
-      `Excursions${s.excursions}${s.excursions_solo} solo + ${s.excursions_race} race`,
-    );
+    dash(row, d);
+    const top = screen.getByTestId('lab-dashboard').firstElementChild!;
+    expect([...top.children].map((c) => (c as HTMLElement).dataset.testid)).toEqual([
+      'lab-result',
+      'lab-kpis',
+    ]);
+    // The race the dashboard plays is the scoring set's kept race, and it opens full size.
     const race = d.replays.find((r) => r.set === 'scoring')!;
+    expect(within(screen.getByTestId('lab-result')).getByTestId('lab-hero').dataset.run).toBe(
+      race.run_id,
+    );
     expect(screen.getByTestId('lab-watch').getAttribute('href')).toBe(
       `#/lab/${row.lab_id}/race/${race.run_id}`,
     );
-    expect(screen.getByTestId('lab-watch').textContent).toBe('Watch scored race');
-    // The training history keeps each job's configuration folded until opened.
-    for (const det of screen.getByTestId('lab-training').querySelectorAll('details'))
-      expect(det.open).toBe(false);
+    expect(screen.getByTestId('lab-hero-race').textContent).toBe(
+      `${trackName(index, race.track_id)}${designName(race.design_id)}`,
+    );
+    expect(screen.getByTestId('lab-rank').textContent).toBe(`${rankText(row)}of ${ranked}`);
+    // The charts: the gap by track, race and solo; the training record; the budget; the network;
+    // the jobs.
+    expect(
+      [...screen.getByTestId('lab-charts').children].map((c) => (c as HTMLElement).dataset.testid),
+    ).toEqual([
+      'lab-tracks-race',
+      'lab-tracks-solo',
+      'lab-training',
+      'lab-budget-cell',
+      'lab-network-cell',
+      'lab-jobs',
+    ]);
+  });
+
+  it('gives the scoring set’s figures as tiles, each median with its count', () => {
+    const row = index.leaderboard.find((r) => r.kind === 'reference')!;
+    dash(row);
+    const s = row.scoring!;
+    const tile = (id: string) => screen.getByTestId(id);
+    expect(tile('lab-kpi-races').textContent).toBe(`Finished${s.races_finished}of ${s.races}races`);
+    // A lapped race has no time gap: its count is said apart.
+    expect(s.races_unequal_distance).toBeGreaterThan(0);
+    expect(tile('lab-kpi-race-gap').textContent).toBe(
+      `Race gap${signedPct(s.median_race_gap_pct)}n ${s.race_gap_count}, ${s.races_unequal_distance} lapped`,
+    );
+    expect(tile('lab-kpi-solo-gap').textContent).toBe(
+      `Solo gap${signedPct(s.median_solo_gap_pct)}n ${s.solo_gap_count}`,
+    );
+    expect(tile('lab-kpi-network').textContent).toContain(
+      row.network!.parameters.toLocaleString('en-US'),
+    );
+    // Every definition is in its label's tooltip, not on the page.
+    const def = tile('lab-kpi-race-gap').querySelector('[data-tip]')!.getAttribute('data-tip');
+    expect(def).toMatch(/lapped in has no time gap and is counted apart/);
+    // A missing median is no number: "None", with its count of nought.
+    const none = scored.find((r) => r.scoring!.median_race_gap_pct === null)!;
+    cleanup();
+    dash(none);
+    expect(screen.getByTestId('lab-kpi-race-gap').textContent).toBe('Race gapNonen 0');
   });
 
   it('of a tied entry says “Tied 2nd”, as the leaderboard does', () => {
     const row = scored.find((r) => r.tied)!;
-    render(<LabEntry row={row} doc={doc(row.lab_id!)} index={index} />);
-    expect(screen.getByTestId('lab-rank').textContent).toMatch(
-      new RegExp(`^RankTied ${ordinal(row.rank!)}of \\d+ ranked$`),
+    dash(row);
+    expect(screen.getByTestId('lab-rank').textContent).toBe(
+      `Tied ${ordinal(row.rank!)}of ${ranked}`,
     );
   });
 
-  it('labels each track’s medians with their own counts, a difference of medians, and solo too', () => {
+  it('charts each track’s medians against the committed instinct’s, as a difference of medians', () => {
     const row = scored[0]!;
     const d = doc(row.lab_id!);
-    render(<LabEntry row={row} doc={d} index={index} />);
-    const tracks = screen.getByTestId('lab-tracks');
-    expect(tracks.textContent).toMatch(/difference of medians, not a gap on matched runs/);
-    expect(tracks.textContent).not.toMatch(/Against reference/);
-    expect(tracks.textContent).not.toMatch(/races both finished/);
-    const heads = within(screen.getByTestId('lab-track-table'))
-      .getAllByRole('columnheader')
-      .map((h) => h.textContent);
-    expect(heads.filter((h) => h === 'Differenceof medians')).toHaveLength(2);
-    expect(heads).toEqual(expect.arrayContaining(['Races', 'Solo runs', 'Excursions']));
-    // Both charts, race and solo.
-    expect(screen.getAllByTestId('lab-gap-chart').map((c) => c.dataset.kind)).toEqual([
-      'race',
-      'solo',
+    dash(row, d);
+    const charts = screen.getAllByTestId('lab-gap-chart');
+    expect(charts).toHaveLength(2);
+    // The definition says the two are each over their own finishes.
+    expect(charts[0]!.querySelector('.dc-title [data-tip]')!.getAttribute('data-tip')).toMatch(
+      /difference of medians/,
+    );
+    const [head, ...rows] = table(charts[0]!);
+    expect(head).toEqual([
+      'Track',
+      'Network',
+      'n',
+      'Committed instinct',
+      'n',
+      'Difference of medians',
     ]);
-    const rows = screen.getAllByTestId('lab-track-row');
+    expect(rows).toHaveLength(d.tracks.length);
     d.tracks.forEach((t, i) => {
-      const r = rows[i]!;
-      expect(within(r).getByTestId('lab-track-race-gap').textContent).toBe(
-        `${signedPct(t.network.median_race_gap_pct)}n ${t.network.race_gap_count}${t.network.races_unequal_distance ? `, ${t.network.races_unequal_distance} at unequal distance` : ''}`,
-      );
-      expect(within(r).getByTestId('lab-track-diff').textContent).toBe(
+      expect(rows[i]).toEqual([
+        `${t.name}${t.set === 'public' ? ' (public)' : ''}`,
+        t.network.median_race_gap_pct === null ? 'None' : signedPct(t.network.median_race_gap_pct),
+        String(t.network.race_gap_count),
+        t.reference!.median_race_gap_pct === null
+          ? 'None'
+          : signedPct(t.reference!.median_race_gap_pct),
+        String(t.reference!.race_gap_count),
         signedPts(t.vs_reference?.race_gap_pts),
-      );
-      // Excursions, by the same definition as the leaderboard's: solo and race apart.
-      expect(within(r).getByTestId('lab-track-exc-solo').textContent).toBe(
-        String(t.network.excursions_solo),
-      );
-      expect(within(r).getByTestId('lab-track-exc-race').textContent).toBe(
-        String(t.network.excursions_race),
-      );
+      ]);
     });
+    // The solo chart is the same, of the solo runs.
+    expect(
+      table(charts[1]!)
+        .slice(1)
+        .map((r) => r[1]),
+    ).toEqual(
+      d.tracks.map((t) =>
+        t.network.median_solo_gap_pct === null ? 'None' : signedPct(t.network.median_solo_gap_pct),
+      ),
+    );
   });
 
   it('draws each per-track dot as a median with its own count, and says when there is none', () => {
@@ -444,21 +490,24 @@ describe('a dashboard', () => {
         expect(r.dots.map((x) => x.who)).toEqual(['own', 'ref']);
         const pick = (s: typeof t.network) =>
           kind === 'race'
-            ? { v: s.median_race_gap_pct, n: s.race_gap_count }
-            : { v: s.median_solo_gap_pct, n: s.solo_gap_count };
+            ? { v: s.median_race_gap_pct, n: s.race_gap_count, l: s.races_unequal_distance }
+            : { v: s.median_solo_gap_pct, n: s.solo_gap_count, l: 0 };
         [t.network, t.reference!].forEach((s, j) => {
-          const { v, n } = pick(s);
+          const { v, n, l } = pick(s);
           expect(r.dots[j]!.label).toBe(v === null ? NO_FINISH : `${signedPct(v)} n ${n}`);
+          expect(r.dots[j]!.lapped).toBe(l);
         });
+        expect(r.diff).toBe(
+          (kind === 'race' ? t.vs_reference?.race_gap_pts : t.vs_reference?.solo_gap_pts) ?? null,
+        );
       });
     }
     // The fixture has a network with no finish on a track whose reference row has one.
     const none = gapChartRows(doc(scored.find((r) => r.tied)!.lab_id!).tracks, 'race', false);
     expect(none.some((r) => r.dots[0]!.label === NO_FINISH && r.dots[1]!.v !== null)).toBe(true);
-    // The reference row's own chart has its one dot.
-    expect(
-      gapChartRows(doc(REFERENCE_KEY).tracks, 'race', true).every((r) => r.dots.length === 1),
-    ).toBe(true);
+    // The reference row's own chart has its one dot, and no difference.
+    const own = gapChartRows(doc(REFERENCE_KEY).tracks, 'race', true);
+    expect(own.every((r) => r.dots.length === 1 && r.diff === null)).toBe(true);
   });
 
   it('says a lapped race’s lap deficit where its gap would be', () => {
@@ -472,7 +521,7 @@ describe('a dashboard', () => {
     const lapped = {
       ...r,
       network: fin(4, 4),
-      standard: { ...r.standard, status: 'finished' as const, laps_completed: 5 },
+      standard: { ...r.standard, status: 'finished' as const, laps_completed: 5, position: 2 },
       gap_pct: null,
       lap_deficit: 1,
     };
@@ -487,51 +536,139 @@ describe('a dashboard', () => {
       'P4, +1.50% to the standard driver',
     );
     expect(pairGapText(null, null)).toBeNull();
-    // On the dashboard, the kept race's line says it.
-    const d = doc(scored[0]!.lab_id!);
-    render(<LabEntry row={scored[0]!} doc={{ ...d, replays: [lapped] }} index={index} />);
-    expect(screen.getByTestId('lab-race-link').textContent).toContain(
-      '1 lap down on the standard driver, no gap',
+    expect(raceFigures(lapped)).toEqual({ network: 'P4', standard: 'P2', gap: '1 lap down' });
+    expect(raceFigures({ ...lapped, lap_deficit: -2 }).gap).toBe('2 laps up');
+    expect(raceFigures({ ...lapped, lap_deficit: 0, gap_pct: 1.5 }).gap).toBe('+1.50%');
+    expect(raceFigures(r).network).toBe(`Retired, lap ${r.network.laps_completed + 1}`);
+    // The race's own view says it as its final result.
+    render(
+      <InteractionRoot>
+        <LabRace index={index} row={scored[0]!} race={lapped} source={stillSource} at={undefined} />
+      </InteractionRoot>,
     );
-    expect(screen.getByTestId('lab-result').textContent).toContain(
-      'P4, 1 lap down on the standard driver, no gap',
+    expect(screen.getByTestId('lab-race-outcome').textContent).toBe(
+      'Final resultNetworkP4Standard driverP2Gap1 lap down',
     );
   });
 
-  it('scored, has every track against the standard driver and the reference, and its kept races', () => {
-    const row = scored[0]!;
+  it('lists its jobs in order, the picked one opening its configuration in the record’s words', () => {
+    const row = scored.find((r) => r.jobs > 1)!;
     const d = doc(row.lab_id!);
-    render(<LabEntry row={row} doc={d} index={index} />);
-    const rows = screen.getAllByTestId('lab-track-row');
-    expect(rows.map((r) => r.dataset.set)).toEqual(d.tracks.map((t) => t.set));
-    expect(rows).toHaveLength(
-      index.scoring_set.tracks.length + index.scoring_set.public_tracks.length,
-    );
-    expect(screen.getAllByTestId('lab-race-link')).toHaveLength(d.replays.length);
-    expect(d.replays.length).toBeGreaterThan(0);
-    expect(screen.getByTestId('lab-network-shape').textContent).toContain(
-      `${row.network!.parameters.toLocaleString('en-US')} parameters`,
-    );
-    // Its configuration, in the record's own words, one line per setting.
-    const config = screen.getAllByTestId('lab-job-config')[0]!;
+    dash(row, d);
+    const jobs = screen.getAllByTestId('lab-job');
+    expect(jobs.map((j) => j.dataset.job)).toEqual(d.jobs.map((j) => j.job.job_id));
+    // The submitted job is open first, its configuration one line a setting.
+    const sub = d.lab!.submission!.job_id;
+    const open = () => within(screen.getByTestId('lab-jobs')).getByTestId('lab-job-config');
+    expect(open().closest('[data-testid="lab-job"]')!.getAttribute('data-job')).toBe(sub);
+    const words = d.jobs.find((j) => j.job.job_id === sub)!.config_words;
     expect(
-      within(config)
+      within(open())
         .getAllByRole('term')
         .map((t) => t.textContent),
-    ).toEqual(d.jobs[0]!.config_words.map((l) => configLine(l).k));
+    ).toEqual(words.map((l) => configLine(l).k));
+    // Another, picked.
+    const other = d.jobs.find((j) => j.job.job_id !== sub)!;
+    fireEvent.click(
+      within(jobs.find((j) => j.dataset.job === other.job.job_id)!).getByRole('button'),
+    );
+    expect(open().closest('[data-testid="lab-job"]')!.getAttribute('data-job')).toBe(
+      other.job.job_id,
+    );
+    // The budget as parts of what was used, and the training record of every job with a line.
+    const budget = table(screen.getByTestId('lab-budget'));
+    expect(budget.at(-1)).toEqual([
+      'Used',
+      `${d.lab!.budget.used.toLocaleString('en-US')} of ${d.lab!.budget.laps.toLocaleString('en-US')}`,
+    ]);
+    expect(budget.slice(1, -1).map((r) => r[0])).toEqual(
+      d.jobs.map((j) => `Job ${j.job.n}${j.job.refunded ? ', refunded' : ''}`),
+    );
+    const record = screen.getByTestId('lab-loss-chart');
+    expect(record.querySelector('[data-tip]')!.getAttribute('data-tip')).toMatch(
+      /the record of the training, not a score/,
+    );
+    // The submitted job is named so in the chart's labels, its line in the entry's colour.
+    expect(table(record)[0]).toEqual([
+      'x',
+      ...d.jobs.map((j) => `Job ${j.job.n}${j.job.job_id === sub ? ', submitted' : ''}`),
+    ]);
   });
 
-  it('of the reference row: its network, its figures by track and its races, and no jobs', () => {
+  it('without a submission leads with how it closed, and has no figures by track', () => {
+    const d = doc(unsubmitted.lab_id!);
+    expect(d.lab!.closed_by).toBe('operator');
+    dash(unsubmitted, d);
+    const top = screen.getByTestId('lab-dashboard').firstElementChild!;
+    expect(top.firstElementChild).toBe(screen.getByTestId('lab-result'));
+    expect(within(screen.getByTestId('lab-result')).getByTestId('lab-session')).toBeTruthy();
+    const stopped = d.jobs.find((j) => j.job.state === 'stopped')!.job;
+    expect(screen.getByTestId('lab-no-submission').textContent).toBe(
+      `ClosedBy the operator${clockUtc(d.lab!.closed_at)}StoppedJob ${stopped.n}Refunded${stopped.laps_charged} laps`,
+    );
+    expect(screen.getByTestId('lab-rank').textContent).toBe('Not submitted');
+    expect(screen.queryByTestId('lab-watch')).toBeNull();
+    expect(screen.queryByTestId('lab-gap-chart')).toBeNull();
+    expect(screen.queryByTestId('lab-network-cell')).toBeNull();
+    // Its jobs as they happened: the stopped one, muted, with its error once picked.
+    const card = screen.getAllByTestId('lab-job').find((j) => j.dataset.job === stopped.job_id)!;
+    expect(card.dataset.state).toBe('stopped');
+    expect(card.className).toMatch(/da-item--muted/);
+    fireEvent.click(within(card).getByRole('button'));
+    expect(screen.getByTestId('lab-job-error').textContent).toBe(stopped.error);
+    // The budget counts only what stayed charged.
+    expect(d.lab!.budget.used).toBe(
+      d.jobs.filter((j) => !j.job.refunded).reduce((s, j) => s + j.job.laps_charged, 0),
+    );
+    expect(screen.getByTestId('lab-kpi-budget').textContent).toBe(
+      `Budget${d.lab!.budget.used}of ${d.lab!.budget.laps.toLocaleString('en-US')}laps`,
+    );
+    expect(screen.getByTestId('lab-kpi-jobs').textContent).toBe(
+      `Jobs${d.jobs.length}1 ended early`,
+    );
+  });
+
+  it('of the reference row: its race, its figures by track and its network, and no jobs', () => {
     const row = index.leaderboard.find((r) => r.kind === 'reference')!;
     const d = doc(REFERENCE_KEY);
-    render(<LabEntry row={row} doc={d} index={index} />);
+    dash(row, d);
+    expect(screen.getByTestId('lab-entry-title').textContent).toBe('Committed instinctReference');
+    expect(screen.getByTestId('lab-hero').dataset.run).toBe(d.replays[0]!.run_id);
     expect(screen.queryByTestId('lab-job')).toBeNull();
     expect(screen.queryByTestId('lab-budget')).toBeNull();
-    expect(screen.getByTestId('lab-network-shape').textContent).toContain(
-      `${d.network!.parameters.toLocaleString('en-US')} parameters`,
+    expect(screen.queryByTestId('lab-tab-steps')).toBeNull();
+    expect(screen.getByTestId('lab-kpi-budget').textContent).toBe(
+      `Training${row.budget_used!.toLocaleString('en-US')}laps`,
     );
-    expect(screen.getAllByTestId('lab-track-row')).toHaveLength(d.tracks.length);
-    expect(screen.getAllByTestId('lab-race-link')).toHaveLength(d.replays.length);
+    expect(table(screen.getByTestId('lab-network'))).toEqual([
+      ['Layer', 'Units'],
+      ...d.layers.map((l, i) => [
+        l.kind === 'input'
+          ? 'Inputs'
+          : l.kind === 'output'
+            ? 'Outputs'
+            : `Hidden ${d.layers.slice(0, i + 1).filter((x) => x.kind === 'hidden').length}`,
+        String(l.units),
+      ]),
+    ]);
+    // Its own medians, with nothing beside them to subtract.
+    const [head, ...rows] = table(screen.getAllByTestId('lab-gap-chart')[0]!);
+    expect(head).toEqual(['Track', 'Committed instinct', 'n']);
+    expect(rows).toHaveLength(d.tracks.length);
+  });
+});
+
+describe('the board and the race share the stage', () => {
+  it('beside each other on the inline and phone stages, stacked where the stage has room', () => {
+    const n = index.leaderboard.length;
+    expect(boardLayout(736, 460, n)).toBe('split');
+    expect(boardLayout(327, 204, n)).toBe('split');
+    expect(boardLayout(1600, 1000, n)).toBe('stack');
+    expect(boardLayout(1280, 800, n)).toBe('stack');
+    expect(boardLayout(1440, 900, n)).toBe('stack');
+    // Many rows fill a tall stage beside the race; a portrait screen is the page's own layout.
+    expect(boardLayout(1600, 1000, 14)).toBe('split');
+    expect(boardLayout(800, 1200, n)).toBe('split');
   });
 });
 
@@ -539,19 +676,48 @@ describe('the steps', () => {
   const row = scored.find((r) => r.model === 'claude-opus-5-5')!;
   const d = doc(row.lab_id!);
   const steps = d.agent!.steps;
+  const player = (step: number | undefined, on: { step?: number[]; closed?: number[] } = {}) => (
+    <InteractionRoot>
+      <StepsPlayer
+        doc={d}
+        lab={d.lab!}
+        title="Opus 5.5"
+        tone="var(--entry-2)"
+        step={step}
+        onStep={(n) => on.step?.push(n)}
+        onClose={() => on.closed?.push(1)}
+      />
+    </InteractionRoot>
+  );
 
-  it('lists every step in order, as the record has them', () => {
-    render(<LabSteps doc={d} lab={row.lab_id!} step={undefined} go={() => undefined} />);
-    const rows = screen.getAllByTestId('lab-step');
+  it('lists every step in order, as the record has them, beside the session’s timeline', () => {
+    render(player(undefined));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.getAttribute('aria-label')).toBe('Opus 5.5');
+    expect(within(dialog).getByTestId('lab-session')).toBeTruthy();
+    const rows = within(dialog).getAllByTestId('lab-step');
     expect(rows.map((s) => Number(s.dataset.step))).toEqual(steps.map((s) => s.i));
     expect(rows.map((s) => s.dataset.kind)).toEqual(steps.map((s) => s.kind));
+    // Each call names its tool; its line says what it returned.
+    steps.forEach((s, i) => {
+      if (s.kind === 'call') expect(rows[i]!.textContent).toContain(s.tool!);
+    });
     expect(steps.filter((s) => s.kind === 'call').map((s) => s.tool)).toEqual(
       expect.arrayContaining(['join_lab', 'train', 'job_status', 'practice', 'submit']),
     );
-    expect(screen.getByTestId('lab-steps-position').textContent).toContain(
-      `${steps.filter((s) => s.kind === 'call').length} calls`,
-    );
-    expect(screen.getByText(/No transcript was imported/)).toBeTruthy();
+    // No transcript was imported: the player says the steps are the server's log.
+    expect(d.agent!.transcript).toBeNull();
+    expect(dialog.textContent).toContain(`${steps.length} steps, server log`);
+  });
+
+  it('puts each step at its moment of the session, each after the one before', () => {
+    const times = stepTimes(d.lab!, steps);
+    expect(times).toHaveLength(steps.length);
+    expect(times[0]).toBeCloseTo(0, 3);
+    for (let i = 1; i < times.length; i++) expect(times[i]!).toBeGreaterThan(times[i - 1]!);
+    expect(stepAt(times, -1)).toBe(-1);
+    expect(stepAt(times, times[3]!)).toBe(3);
+    expect(stepAt(times, 1e9)).toBe(times.length - 1);
   });
 
   it('says what each lab call returned in a line', () => {
@@ -572,32 +738,38 @@ describe('the steps', () => {
     expect(labResultLine(cut)).toBeNull();
   });
 
-  it('moves to the previous and next step with Left and Right, as the showcase’s agent view', () => {
-    const moves: number[] = [];
-    const view = (step: number | undefined) => (
-      <InteractionRoot>
-        <LabSteps doc={d} lab={row.lab_id!} step={step} go={(s) => moves.push(s)} />
-      </InteractionRoot>
-    );
-    const { rerender } = render(view(3));
-    expect(screen.getByTestId('lab-step-next').getAttribute('aria-keyshortcuts')).toBe(
-      'ArrowRight',
-    );
-    expect(screen.getByTestId('lab-step-prev').getAttribute('aria-keyshortcuts')).toBe('ArrowLeft');
+  it('opens at the step its hash names, paused, and moves with Left and Right', () => {
+    const on = { step: [] as number[], closed: [] as number[] };
+    render(player(3, on));
+    const current = () =>
+      document.querySelector<HTMLElement>('[data-testid="lab-step"][data-current="true"]')!;
+    expect(current().dataset.step).toBe('3');
+    expect(screen.getByTestId('lab-step-card').dataset.step).toBe('3');
+    expect(screen.getByTestId('player-toggle').dataset.state).toBe('paused');
+    // The focus is on the player's close button, inside it: the keys are the player's.
+    const close = screen.getByTestId('player-close');
+    expect(document.activeElement).toBe(close);
     act(() => {
-      fireEvent.keyDown(window, { key: 'ArrowRight' });
+      fireEvent.keyDown(close, { key: 'ArrowRight' });
+    });
+    expect(current().dataset.step).toBe('4');
+    act(() => {
+      fireEvent.keyDown(close, { key: 'ArrowLeft' });
     });
     act(() => {
-      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      fireEvent.keyDown(close, { key: 'ArrowLeft' });
     });
-    expect(moves).toEqual([4, 2]);
-    // At the first step there is no previous one.
-    rerender(view(1));
+    expect(current().dataset.step).toBe('2');
+    expect(on.step).toEqual([4, 3, 2]);
+    // A step picked from the list is the current one.
+    fireEvent.click(within(document.querySelector('[data-step="5"]')!).getByRole('button'));
+    expect(current().dataset.step).toBe('5');
+    expect(on.step.at(-1)).toBe(5);
+    // Escape closes it.
     act(() => {
-      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      fireEvent.keyDown(close, { key: 'Escape' });
     });
-    expect(moves).toEqual([4, 2]);
-    expect(screen.getByTestId<HTMLButtonElement>('lab-step-prev').disabled).toBe(true);
+    expect(on.closed).toEqual([1]);
   });
 });
 

@@ -211,3 +211,32 @@ export function fieldText(index: ShowcaseLab): string {
 
 /** The committed instinct, as the leaderboard names the reference row. */
 export const REFERENCE_NAME = 'The committed instinct';
+
+/** "32 × 16": a network's hidden widths as a figure. */
+export const shape = (hidden: readonly number[]) => hidden.join(' × ');
+
+/** A span of seconds as a tile's figure and unit: 5.6 s, 38 min, 2.2 h. */
+export function spanParts(s: number): { value: string; unit: string } {
+  if (s < 60) return { value: s < 10 ? s.toFixed(1) : String(Math.round(s)), unit: 's' };
+  if (s < 3600) return { value: String(Math.round(s / 60)), unit: 'min' };
+  return { value: (s / 3600).toFixed(1), unit: 'h' };
+}
+
+/** A kept race's outcome as figures: each car's place or retirement, and the gap between them. */
+export function raceFigures(r: ShowcaseLabReplay): {
+  network: string;
+  standard: string;
+  gap: string | null;
+} {
+  const place = (x: ShowcaseLabReplay['network']) =>
+    x.status === 'finished' ? `P${x.position}` : `Retired, lap ${x.laps_completed + 1}`;
+  const gap =
+    r.gap_pct !== null
+      ? signedPct(r.gap_pct)
+      : r.lap_deficit
+        ? r.lap_deficit > 0
+          ? `${count(r.lap_deficit, 'lap')} down`
+          : `${count(-r.lap_deficit, 'lap')} up`
+        : null;
+  return { network: place(r.network), standard: place(r.standard), gap };
+}

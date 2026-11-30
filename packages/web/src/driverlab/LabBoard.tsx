@@ -9,25 +9,25 @@
  * tracks, which are reported apart; the order is always the scoring set's. Every definition is in
  * the tooltip of its column head.
  */
-import { useMemo, useState } from 'react';
-import type { Replay } from '@gt3/shared';
+import { useState } from 'react';
 import { ErrorState } from '../components/ui';
 import { RaceStage } from '../race/RaceStage';
 import { tip } from '../interact/Tooltip';
 import { Board, type BoardColumn, type BoardRowData } from '../dash/Board';
+import { useSize } from '../dash/frame';
 import { EntryTag, entryOf } from '../showcase/entry';
 import { useAsync } from '../showcase/useAsync';
 import {
-  carIndex,
   figuresOf,
   rowKey,
-  withGhost,
   type FigureSet,
   type LabSource,
   type ShowcaseLab,
   type ShowcaseLabEntry,
   type ShowcaseLabRow,
 } from './data';
+import { leadRace, RefMark } from './LabEntry';
+import { useRaceReplays } from './RacePanel';
 import { labHref } from './route';
 import { int, rankText, signedPct } from './text';
 
@@ -40,10 +40,32 @@ export function boardRaceRow(index: ShowcaseLab): ShowcaseLabRow | null {
   );
 }
 
+/** The bar over the board and its column heads, in px: the room the board needs besides its rows. */
+const BOARD_CHROME = 44 + 28;
+
+/**
+ * How the race and the board share the stage: beside each other (`split`) while the board's rows
+ * fill its column; on a stage tall enough to leave room under them, the race above at the stage's
+ * width and the board under it at its rows' height (`stack`), so no part of the stage is empty.
+ */
+export function boardLayout(width: number, height: number, rows: number): 'split' | 'stack' {
+  if (width < 900 || height < 560 || width <= height) return 'split';
+  const row = height >= 900 ? 52 : 40;
+  return (height - (BOARD_CHROME + rows * row)) / width >= 0.3 ? 'stack' : 'split';
+}
+
 export function LabBoard({ index, source }: { index: ShowcaseLab; source: LabSource }) {
   const [set, setSet] = useState<FigureSet>('scoring');
+  const [ref, size] = useSize<HTMLElement>();
+  const layout = boardLayout(size.width, size.height, index.leaderboard.length);
   return (
-    <section className="fs fs--lab" aria-label="The leaderboard" data-testid="lab-board">
+    <section
+      className="fs fs--lab"
+      aria-label="The leaderboard"
+      data-testid="lab-board"
+      data-layout={layout}
+      ref={ref}
+    >
       <div className="fs-race" data-testid="first-race">
         <BoardRace index={index} source={source} />
       </div>
@@ -104,34 +126,8 @@ function BoardRace({ index, source }: { index: ShowcaseLab; source: LabSource })
     [row ? rowKey(row) : ''],
     () => (row ? (source.peek(`lab/${rowKey(row)}`) as ShowcaseLabEntry | undefined) : undefined),
   );
-  const race = doc.status === 'ok' ? (doc.data?.replays[0] ?? null) : null;
-  const both = useAsync<[Replay, Replay] | null>(
-    () =>
-      race
-        ? Promise.all([
-            source.replay(race.run_id, race.file),
-            source.replay(race.ghost_run_id, race.ghost_file),
-          ])
-        : Promise.resolve(null),
-    [race?.run_id ?? ''],
-  );
-  const loaded = both.status === 'ok' ? both.data : null;
-  // One replay object for the life of the data: a new one would restart the race.
-  const merged = useMemo(() => {
-    if (!loaded || !race) return null;
-    try {
-      const car = carIndex(loaded[0], race.car_id, 'The scored race');
-      const ghostCar = carIndex(loaded[1], race.ghost_car_id, 'The ghost race');
-      const race0 = {
-        ...loaded[0],
-        cars: loaded[0].cars.map((c, i) => (i === car ? { ...c, name: 'Network' } : c)),
-      };
-      const replay = withGhost(race0, loaded[1], ghostCar);
-      return { replay, car, ghost: replay.cars.length - 1 };
-    } catch {
-      return null;
-    }
-  }, [loaded, race]);
+  const race = doc.status === 'ok' && doc.data ? leadRace(doc.data) : null;
+  const { both, merged } = useRaceReplays(source, race);
   if (doc.status === 'error' || both.status === 'error')
     return (
       <div className="fs-wait">
@@ -141,7 +137,7 @@ function BoardRace({ index, source }: { index: ShowcaseLab; source: LabSource })
         />
       </div>
     );
-  if (!merged || !race)
+  if (!merged?.replay || !race)
     return (
       <div className="fs-wait" role="status" data-testid="loading-state">
         <span className="visually-hidden">Loading the race</span>
@@ -214,9 +210,7 @@ function LabLeaderboard({ index, set }: { index: ShowcaseLab; set: FigureSet }) 
       href: labHref({ view: 'entry', lab: rowKey(r) }),
       quiet: isRef || !r.submitted,
       ...(isRef
-        ? {
-            tip: 'The driver’s own network, scored the same way: no entry, no rank. Open dashboard',
-          }
+        ? { tip: 'Reference: the driver’s own network, no entry. Open dashboard' }
         : !r.submitted
           ? { tip: 'Not submitted. Open dashboard' }
           : {}),
@@ -228,17 +222,20 @@ function LabLeaderboard({ index, set }: { index: ShowcaseLab; set: FigureSet }) 
         ...(r.tied ? { 'data-tied': 'true' } : {}),
       },
       cells: {
-        rank:
-          r.rank === null ? null : r.tied ? (
-            <span className="fs-pos" {...tip(rank ?? '', { delay: 'quick' })}>
-              ={r.rank}
-              <span className="visually-hidden" data-testid="lab-tied">
-                {rank}
-              </span>
+        rank: isRef ? (
+          <span className="fs-pos fs-pos--ref">
+            <RefMark />
+          </span>
+        ) : r.rank === null ? null : r.tied ? (
+          <span className="fs-pos" {...tip(rank ?? '', { delay: 'quick' })}>
+            ={r.rank}
+            <span className="visually-hidden" data-testid="lab-tied">
+              {rank}
             </span>
-          ) : (
-            <span className="fs-pos">{r.rank}</span>
-          ),
+          </span>
+        ) : (
+          <span className="fs-pos">{r.rank}</span>
+        ),
         entry: isRef ? (
           <span className="fs-ref">
             Committed instinct<span className="visually-hidden">, the reference row, no entry</span>
@@ -267,7 +264,10 @@ function LabLeaderboard({ index, set }: { index: ShowcaseLab; set: FigureSet }) 
           <span
             className="fs-fig"
             data-testid="lab-race-gap"
-            {...tip(`n ${figs.raceGapN}`, { delay: 'quick' })}
+            {...tip(
+              `n ${figs.raceGapN}${figs.summary.races_unequal_distance ? `, ${figs.summary.races_unequal_distance} lapped` : ''}`,
+              { delay: 'quick' },
+            )}
           >
             {signedPct(figs.summary.median_race_gap_pct)}
           </span>
