@@ -72,7 +72,13 @@ export { TrackCatalog } from './tracks.js';
 export type { LoadedTrack, Logger, ProtocolTrackStatus } from './tracks.js';
 export { startServer } from './http.js';
 export { TeamAgent, inProcessAgent, seatCodeFrom } from './team-mock-agents.js';
-export { MockDriver, MOCK_DRIVE, driverCodeFrom, type DriveScript } from './team-mock-driver.js';
+export {
+  MockDriver,
+  MOCK_DRIVE,
+  driverCodeFrom,
+  inProcessDriver,
+  type DriveScript,
+} from './team-mock-driver.js';
 export { DriveEngine, DRIVE_FIELD_ROLES } from './team-drive.js';
 export {
   playMockTeam,
