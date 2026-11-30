@@ -78,3 +78,10 @@ qa-verifier's Phase 11 gate passes every trainer, lab, isolation and scoring ite
 **Approaches tried:** the page was joined to the export's data and builds next to the showcase page (merged); the export still copies the whole showcase folder.
 
 **What would unblock it:** the export writes the lab page as `index.html` with only the assets it needs (server engineer, in progress), then the markers come off.
+
+## Lab exploit findings left open (2026-11-30)
+
+The exploit pass on the driver lab (`tests/exploits/lab-*.test.ts`) found four problems. Two are fixed by the server engineer (two jobs at once after a queue hand-over; lab codes in job and submission notes). Two are left, kept as known-failing tests that turn red when fixed:
+
+- **A later lab can train on the scoring tracks (medium).** A generated track's id carries its generator seed (`gen-<version>-<seed>`), and a job's generated tracks come from the same generator over the same 32-bit seeds, so an agent that has read a lab bundle can search job seeds (17 s) for one whose generated track is a scoring track. Left because it needs a published lab bundle, and every lab of this run is scored before any bundle exists, by agents with no file system or network. **Remedy:** draw the scoring tracks with a generator salt a job cannot reach, or name them without their seed, then rescore every lab.
+- **A queued job tells a lab that another lab is training (low).** One job runs per server and a lab's own second job is refused, so `queued` can only mean another lab. Left because the labs of this run are played one at a time, so no lab is ever queued. **Remedy:** let jobs of different labs train at once (memory permitting), or say it in SPEC.
