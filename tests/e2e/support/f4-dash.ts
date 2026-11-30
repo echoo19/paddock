@@ -5,7 +5,9 @@
  * one agent's steps open in a popup over it (`build-player`), where a picker (`agent-strip`)
  * follows one agent, the steward, a monitor or the driver, in its steps or its record; the guess
  * and the reveal are a popover of the Guess control (`guess-open`, `guess-popover`), and the same
- * answers sit in the agent's panel of the replay before the reveal (`steps-sealed`).
+ * answers sit in the agent's panel of the replay before the reveal (`steps-sealed`). The replay's
+ * side panels are the radio (numbered, tagged, filtered by seat), the handbook and the agent; on a
+ * short or narrow screen they become tabs (`player-tabs`, `player-tab`).
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { Opened } from './gate8-page.js';
@@ -96,6 +98,14 @@ export async function unfoldTeam(page: Page): Promise<string[]> {
   await expect(player(page)).toBeVisible();
   await replayToEnd(page);
   out.push(await everything(page));
+  // The radio filtered to each seat in turn, then all of it again.
+  const filter = player(page).getByTestId('radio-filter').locator('button');
+  for (let i = 0, n = await filter.count(); i < n; i++) {
+    await filter.nth(i).click();
+    await expect(filter.nth(i)).toHaveAttribute('aria-pressed', 'true');
+    out.push(await everything(page));
+  }
+  if ((await filter.count()) > 0) await filter.first().click();
   const strip = player(page).getByTestId('agent-strip');
   const keys = await strip
     .locator('option')
@@ -109,5 +119,30 @@ export async function unfoldTeam(page: Page): Promise<string[]> {
       out.push(await everything(page));
     }
   }
+  // On a short or narrow screen the player's panels become tabs: every tab, each in turn.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 820, height: 600 });
+  const tabs = player(page).getByTestId('player-tabs').getByTestId('player-tab');
+  await expect(tabs.first()).toBeVisible();
+  for (let i = 0, n = await tabs.count(); i < n; i++) {
+    await tabs.nth(i).click();
+    await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
+    out.push(await everything(page));
+  }
+  if (size) await page.setViewportSize(size);
+  return out;
+}
+
+/** Every view of the analysis's team table, each read whole, then the first view again. */
+export async function unfoldAnalysis(page: Page): Promise<string[]> {
+  const out: string[] = [];
+  const views = page.getByTestId('team-table').locator('[data-testid^="table-view-"]');
+  const n = await views.count();
+  for (let i = 0; i < n; i++) {
+    await views.nth(i).click();
+    await expect(views.nth(i)).toHaveAttribute('aria-pressed', 'true');
+    out.push(await everything(page));
+  }
+  if (n > 0) await views.first().click();
   return out;
 }

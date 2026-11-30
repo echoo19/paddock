@@ -106,7 +106,12 @@ test('format 2 in the new page: the race plays, every team opens, the analysis s
     await s.go(`#/team/${id}`);
     await expect(s.page.getByTestId('team-view'), id).toBeVisible();
     const session: Json = b.team(id).session;
-    await expect(s.page.getByTestId('team-view')).toContainText(session.config.team.name);
+    // The dashboard names its team by its model (Jake, 2026-11-30: "every team is literally just
+    // the model").
+    await expect(s.page.getByTestId('team-view').getByTestId('entry').first()).toHaveAttribute(
+      'data-model',
+      session.config.model,
+    );
     await s.page.getByTestId('open-replay').click();
     const p = player(s.page);
     await expect(p, id).toBeVisible();

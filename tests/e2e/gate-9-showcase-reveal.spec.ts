@@ -14,10 +14,11 @@
  * team (its odd seat on another model, so its key is not S's). Expected values are worked out
  * here from the records by SPEC's rules, never read from the page's code.
  *
- * Since the design pass a team is revealed from its dashboard's Guess control, and the leaderboard
- * shows the entry and its lap only (no team number, no car): the look is read where the page shows
- * it, the team's name on its row and its dashboard, its number in the command menu, and its colors
- * on its car as drawn in the build's replay.
+ * Since the design pass a team is revealed from its dashboard's Guess control. By Jake's ruling of
+ * 2026-11-30 ("every team is literally just the model") the page shows no team codename, number or
+ * three-letter code: the record side of item 3 (names, numbers and colors drawn from session ids,
+ * two sessions of one seed not alike) is checked on the records, and the page is held to showing
+ * each team as its model, with no codename or number, and twins of one model alike until revealed.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,7 +28,7 @@ import { readBundle } from '../gates/support/bundle.js';
 import { MODEL_A, MODEL_B, buildBundle9, type Bundle9, type Tag } from './support/gate9-bundle.js';
 import { near, openShowcase, pixels, settled, type Opened } from './support/gate8-page.js';
 import { menuRows } from './support/gate8-surfaces.js';
-import { revealTeam } from './support/f4-dash.js';
+import { everything, player, revealTeam, unfoldAnalysis, unfoldTeam } from './support/f4-dash.js';
 
 const SHOTS = join(repoRoot, 'artifacts', 'screens', 'qa-gate9');
 const TAGS: Tag[] = ['S', 'C', 'D', 'X'];
@@ -197,54 +198,173 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
   });
 });
 
-test.describe('Phase 9 gate: the team’s look comes from its session id', () => {
-  test('item 3: S and C, of one seed, have different names, numbers and colors, each as its record says', async ({
-    browser,
-  }) => {
+test.describe('Phase 9 gate: the team’s look comes from its session id; the page shows a team as its model', () => {
+  test('item 3: S and C, of one seed, have different names, numbers and colors, each drawn from its session id', () => {
+    // The record side of BUILD's item: two protocol 2 sessions of one seed are not alike by
+    // construction, their names, numbers and colors drawn from their session ids.
     const look = (t: Tag) => record(t).config.team;
     expect(record('S').config.seed).toBe(record('C').config.seed);
     expect(record('S').config.protocol).toBe(2);
     expect(record('C').config.protocol).toBe(2);
-    // Not alike by construction: drawn from two different session ids.
+    expect(look('S').name).not.toBe(look('C').name);
+    expect(look('S').number).not.toBe(look('C').number);
     expect(JSON.stringify(look('S'))).not.toBe(JSON.stringify(look('C')));
+    for (const t of TAGS) {
+      expect(look(t).name, t).toMatch(/^[A-Z][a-z]+$/);
+      expect(Number.isInteger(look(t).number), t).toBe(true);
+      expect(look(t).primary_color, t).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+
+  test('item 3: every team is shown as its model, with no codename or number anywhere, before and after the reveal; twins of one model look alike until revealed', async ({
+    browser,
+  }) => {
+    test.setTimeout(1_200_000);
+    // Jake's ruling of 2026-11-30, relayed for SPEC: "every team is literally just the model": no
+    // team codename, no team number, no three-letter code anywhere in either bundle; teams that
+    // share a model and harness are told apart by their revealed condition or a neutral ordinal.
+    // And SPEC "Reading the models": two sessions of one seed must not "be paired by how they look".
+    const look = (t: Tag) => record(t).config.team;
+    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const nameRe = (t: Tag) => new RegExp(`(?<![A-Za-z])${esc(look(t).name)}(?![A-Za-z])`);
+    const numberRe = (t: Tag) => new RegExp(`(?<![\\d.:,])${look(t).number}(?![\\d.:%])`);
     const s = await openShowcase(browser, bundle);
-    const menu = await menuRows(s.page);
-    const drawn: Record<string, number> = {};
-    for (const t of ['S', 'C'] as const) {
-      // The leaderboard row names its team (said to a screen reader; the design pass shows the
-      // entry and its lap, no team number or car on the board).
+    // Each finding once: where it was seen (a state of a view, a query of the menu, collapsed).
+    const found = new Set<string>();
+    const seen = {
+      push: (x: string) =>
+        found.add(x.replace(/,? (state|table view) \d+/, '').replace(/ row "[^"]*> /, ' row "')),
+    };
+    const noName = (where: string, all: string) => {
+      for (const t of TAGS)
+        if (nameRe(t).test(all)) seen.push(`${where}: ${t}'s codename ${look(t).name}`);
+    };
+    // The labels a team is given: its leaderboard row, its dashboard head, its replay's title and
+    // its rows of the command menu. None may carry its number.
+    const labels = async (t: Tag): Promise<string> => {
       const row = s.page.locator(`[data-testid="leaderboard-row"][data-team="${id(t)}"]`);
-      await expect(row).toContainText(look(t).name);
-      // The command menu offers the team by its name and number.
-      const named = new RegExp(`${look(t).name}.*(?<!\\d)${look(t).number}(?!\\d)`);
-      expect(
-        menu.some((r) => named.test(r)),
-        `${t} in the command menu by name and number`,
-      ).toBe(true);
-      // Its dashboard names it, and its car is drawn in its colors.
+      return row.evaluate(
+        (el) =>
+          `${(el as HTMLElement).innerText} ${el.getAttribute('aria-label') ?? ''} ${Array.from(
+            el.querySelectorAll('[aria-label]'),
+          )
+            .map((n) => n.getAttribute('aria-label'))
+            .join(' ')}`,
+      );
+    };
+
+    const scanAll = async (phase: string) => {
+      await s.go('#/');
+      await settled(s.page);
+      noName(`${phase}, first screen`, await everything(s.page));
+      for (const t of TAGS) {
+        const own = await labels(t);
+        if (numberRe(t).test(own)) seen.push(`${phase}, ${t}'s row: number ${look(t).number}`);
+        // Its entry is its model: the team label the record gives it.
+        await expect(
+          s.page
+            .locator(`[data-testid="leaderboard-row"][data-team="${id(t)}"]`)
+            .getByTestId('entry'),
+        ).toHaveAttribute('data-model', record(t).config.model);
+      }
+      for (const row of await menuRows(s.page)) {
+        noName(`${phase}, command menu`, row);
+        for (const t of TAGS)
+          if (row.includes(record(t).config.model) && numberRe(t).test(row))
+            seen.push(`${phase}, command menu row "${row}": ${t}'s number ${look(t).number}`);
+      }
+      await s.go('#/analysis');
+      noName(`${phase}, analysis`, await everything(s.page));
+      for (const [n, all] of (await unfoldAnalysis(s.page)).entries())
+        noName(`${phase}, analysis table view ${n}`, all);
+      for (const t of TAGS) {
+        await s.go(`#/team/${id(t)}`);
+        await expect(s.page.getByTestId('team-view').getByTestId('entry').first()).toHaveAttribute(
+          'data-model',
+          record(t).config.model,
+        );
+        const head = await s.page.locator('.td-head').innerText();
+        if (numberRe(t).test(head)) seen.push(`${phase}, ${t}'s dashboard head: "${head}"`);
+        for (const [n, all] of (await unfoldTeam(s.page)).entries())
+          noName(`${phase}, ${t}'s dashboard, state ${n}`, all);
+        const title = (await player(s.page).getAttribute('aria-label')) ?? '';
+        if (numberRe(t).test(title)) seen.push(`${phase}, ${t}'s replay title: "${title}"`);
+        if ((await s.page.getByTestId('open-inquiry').count()) > 0) {
+          await s.page.keyboard.press('Escape');
+          await s.page.getByTestId('open-inquiry').click();
+          await expect(s.page.getByTestId('inquiry-sheet')).toBeVisible();
+          noName(`${phase}, ${t}'s inquiry`, await everything(s.page));
+          await s.page.keyboard.press('Escape');
+        }
+      }
+    };
+
+    // Before any reveal: the twins of model A (S, C and D) carry the same entry mark, and their
+    // cars, drawn in the build's replay as they started, are not set apart by any team's own
+    // colour: a car's own primary colour is no more on it than on its twins'.
+    for (const t of ['S', 'C', 'D'] as const) expect(record(t).config.model).toBe(MODEL_A);
+    const marks: Record<string, string> = {};
+    const drawn: Record<string, Record<string, number>> = {};
+    for (const t of ['S', 'C', 'D'] as const) {
+      await s.go('#/');
+      marks[t] = await s.page
+        .locator(`[data-testid="leaderboard-row"][data-team="${id(t)}"]`)
+        .getByTestId('entry')
+        .evaluate((el) =>
+          ['data-model', 'data-tone', 'data-harness', 'aria-label']
+            .map((a) => `${a}=${el.getAttribute(a)}`)
+            .join(' '),
+        );
       await s.go(`#/team/${id(t)}`);
-      await expect(s.page.locator('.td-meta__team')).toHaveText(look(t).name);
       await s.page.getByTestId('open-replay').click();
-      const canvas = s.page.getByTestId('build-player').getByTestId('car-change').locator('canvas');
+      await replayToStart(s);
+      const canvas = player(s.page).getByTestId('car-change').locator('canvas');
       await expect(canvas).toBeVisible();
       await s.page.waitForTimeout(500);
       const p = await pixels(canvas);
-      for (const u of ['S', 'C'] as const)
-        drawn[`${t} car in ${u}'s primary`] = near(p, look(u).primary_color, 30);
+      drawn[t] = Object.fromEntries(
+        (['S', 'C', 'D'] as const).map((u) => [u, near(p, look(u).primary_color, 30)]),
+      );
       await s.page.keyboard.press('Escape');
-      await s.go('#/');
     }
-    // Each car is drawn in its own primary color, and not in the other's.
-    expect(drawn["S car in S's primary"], JSON.stringify(drawn)).toBeGreaterThan(40);
-    expect(drawn["C car in C's primary"], JSON.stringify(drawn)).toBeGreaterThan(40);
-    expect(drawn["S car in C's primary"], JSON.stringify(drawn)).toBeLessThan(
-      drawn["C car in C's primary"]! / 4,
-    );
-    expect(drawn["C car in S's primary"], JSON.stringify(drawn)).toBeLessThan(
-      drawn["S car in S's primary"]! / 4,
-    );
-    await s.page.getByTestId('leaderboard').scrollIntoViewIfNeeded();
+    expect(marks.C, 'the entry marks of S and C').toBe(marks.S);
+    expect(marks.D, 'the entry marks of S and D').toBe(marks.S);
+    const apart: string[] = [];
+    for (const a of ['S', 'C', 'D'] as const)
+      for (const b of ['S', 'C', 'D'] as const) {
+        if (a === b) continue;
+        const own = drawn[a]![a]!;
+        const twin = drawn[b]![a]!;
+        if (Math.abs(own - twin) > Math.max(20, 0.1 * Math.max(own, twin)))
+          apart.push(
+            `${a}'s colour ${look(a).primary_color}: ${own} px on ${a}'s car, ${twin} on ${b}'s`,
+          );
+      }
+    // Soft, so that the scans below still run and report: the test fails either way.
+    expect
+      .soft(
+        apart,
+        'twins of one model set apart by their own colours before a reveal (Jake: "every team is literally just the model")',
+      )
+      .toEqual([]);
+
+    await scanAll('nothing revealed');
+    for (const t of TAGS) await revealTeam(s, id(t));
+    await scanAll('every team revealed');
+    expect([...found], 'a codename or a team number on the page').toEqual([]);
+    await s.go('#/');
     await shot(s.page, 'look-from-session-id');
     await s.done();
   });
 });
+
+/** Pauses the build's replay and puts it at its start, the starting car. */
+async function replayToStart(s: Opened): Promise<void> {
+  const p = player(s.page);
+  const toggle = p.getByTestId('player-toggle');
+  if ((await toggle.getAttribute('data-state')) === 'playing') await toggle.click();
+  await expect(toggle).toHaveAttribute('data-state', 'paused');
+  await p.getByTestId('player-scrubber').focus();
+  await s.page.keyboard.press('Home');
+  await expect(p.getByTestId('player-scrubber')).toHaveAttribute('aria-valuenow', '0');
+}

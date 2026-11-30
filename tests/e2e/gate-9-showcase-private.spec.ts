@@ -13,7 +13,9 @@
  * seats, the steward and the monitors), its steps or its record; `#/team/<id>/agent/<key>` opens
  * that popup on that agent. So "reachable" is read here on every route and, on each team's
  * dashboard, in every state a reader can put it in without guessing: the guess popover open, the
- * replay at its end, every agent of the picker followed in each of its views.
+ * replay at its end (its radio with its tags and numbers, the handbook), the radio filtered to each
+ * seat, every agent of the picker followed in each of its views, and on a short screen every tab
+ * of the player; and on the analysis, every view of the team table and the report by model and arm.
  *
  * The bundle (support/gate9-bundle.ts) is four protocol 2 sessions played here, each agent with
  * an imported transcript whose reasoning and messages are sentinel text of its own team and
@@ -48,7 +50,14 @@ import {
   type Secret,
 } from './support/gate8-page.js';
 import { menuRows } from './support/gate8-surfaces.js';
-import { everything, follow, player, revealTeam, unfoldTeam } from './support/f4-dash.js';
+import {
+  everything,
+  follow,
+  player,
+  revealTeam,
+  unfoldAnalysis,
+  unfoldTeam,
+} from './support/f4-dash.js';
 
 const SHOTS = join(repoRoot, 'artifacts', 'screens', 'qa-gate9');
 const TAGS: Tag[] = ['S', 'C', 'D', 'X'];
@@ -127,10 +136,9 @@ function everySecret(): Secret[] {
   ]);
 }
 
-async function surfacesOn(page: Page): Promise<string[]> {
-  const out: string[] = [];
-  for (const id of PRIVATE_SURFACES) if ((await page.getByTestId(id).count()) > 0) out.push(id);
-  return out;
+/** The private surfaces drawn in a state read whole (its serialized DOM). */
+function surfacesIn(all: string): string[] {
+  return PRIVATE_SURFACES.filter((id) => all.includes(`data-testid="${id}"`));
 }
 
 /** The model badges on the page: every entry mark's model. */
@@ -208,7 +216,7 @@ test.describe('Phase 9 gate: nothing private on the page before a guess or revea
     const models = new Set<string>();
     const look = async (where: string, all: string) => {
       for (const label of found(all, secrets)) seen.push(`${where}: ${label}`);
-      for (const id of await surfacesOn(s.page)) seen.push(`${where}: shows ${id}`);
+      for (const id of surfacesIn(all)) seen.push(`${where}: shows ${id}`);
       for (const m of await badges(s.page)) models.add(m);
     };
     for (const r of routes()) {
@@ -230,6 +238,14 @@ test.describe('Phase 9 gate: nothing private on the page before a guess or revea
         const states = await unfoldTeam(s.page);
         expect(states.length, `${r}: states read`).toBeGreaterThan(8);
         for (const [n, all] of states.entries()) await look(`${where}, state ${n}`, all);
+      }
+      if (r.startsWith('#/analysis')) {
+        // Every team side by side and the report by model and arm, in each view of the table.
+        await expect(s.page.getByTestId('team-table'), r).toBeVisible();
+        await expect(s.page.getByTestId('report-grid'), r).toBeVisible();
+        const views = await unfoldAnalysis(s.page);
+        expect(views.length, `${r}: table views`).toBeGreaterThanOrEqual(5);
+        for (const [n, all] of views.entries()) await look(`${where}, table view ${n}`, all);
       }
     }
     expect(seen).toEqual([]);
@@ -292,6 +308,9 @@ test.describe('Phase 9 gate: nothing private on the page before a guess or revea
           for (const label of found(all, others)) seen.push(`${where}, state ${n}: ${label}`);
         await expect(s.page.getByTestId('agent-step'), r).toHaveCount(0);
       }
+      if (r.startsWith('#/analysis'))
+        for (const [n, all] of (await unfoldAnalysis(s.page)).entries())
+          for (const label of found(all, others)) seen.push(`${where}, table view ${n}: ${label}`);
     }
     expect(seen).toEqual([]);
     await s.done();
