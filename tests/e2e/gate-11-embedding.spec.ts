@@ -61,6 +61,8 @@ interface Plan {
   stage: { width: number; height: number };
   /** What a leaderboard row links to. */
   row: RegExp;
+  /** The leaderboard's own element, its column heads included (packages/web/README.md). */
+  board: string;
   build(): Promise<Target>;
 }
 
@@ -72,6 +74,7 @@ const PLANS: Plan[] = [
     name: 'showcase',
     stage: { width: 992, height: 620 },
     row: /#\/team\//,
+    board: 'leaderboard',
     async build() {
       const b = await buildBundle10();
       return {
@@ -86,6 +89,7 @@ const PLANS: Plan[] = [
     name: 'lab',
     stage: { width: 736, height: 460 },
     row: /#\/lab\//,
+    board: 'lab-leaderboard',
     async build() {
       const b = await buildLabBundle11();
       return {
@@ -241,47 +245,73 @@ for (const plan of PLANS) {
             await e.page.waitForTimeout(1500);
             // No input of any kind before this point: the race plays by itself.
             expect(await moving(e.page, 1500), `${where}: the race plays with no input`).toBe(true);
-            const m = await e.page.evaluate((rowSource) => {
-              const re = new RegExp(rowSource);
-              const d = document.documentElement;
-              const inView = (r: DOMRect) =>
-                r.width > 0 &&
-                r.height > 0 &&
-                r.left >= -1 &&
-                r.top >= -1 &&
-                r.right <= window.innerWidth + 1 &&
-                r.bottom <= window.innerHeight + 1;
-              const rows = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].filter(
-                (a) => re.test(a.getAttribute('href') ?? ''),
-              );
-              const stage = [...document.querySelectorAll('canvas')]
-                .map((c) => c.getBoundingClientRect())
-                .sort((a, b) => b.width * b.height - a.width * a.height)[0];
-              const marks = [...document.querySelectorAll<HTMLElement>('body *')]
-                .filter((el) => {
-                  const own = [
-                    el.getAttribute('aria-label') ?? '',
-                    el.getAttribute('alt') ?? '',
-                    el.getAttribute('title') ?? '',
-                  ].join(' ');
-                  return /project\s*:?\s*gt3/i.test(own);
-                })
-                .map((el) => el.outerHTML.slice(0, 120));
-              return {
-                scrollW: Math.max(d.scrollWidth, document.body.scrollWidth),
-                scrollH: Math.max(d.scrollHeight, document.body.scrollHeight),
-                innerW: window.innerWidth,
-                innerH: window.innerHeight,
-                scrollY: window.scrollY,
-                rows: rows.length,
-                rowsInView: rows.filter((a) => inView(a.getBoundingClientRect())).length,
-                rowText: rows.map((a) => a.innerText.replace(/\s+/g, ' ').trim()),
-                rowPictures: rows.filter((a) => a.querySelector('canvas, img')).length,
-                stageInView: stage ? inView(stage) : false,
-                text: document.body.innerText,
-                marks,
-              };
-            }, plan.row.source);
+            const m = await e.page.evaluate(
+              ([rowSource, boardId]) => {
+                const re = new RegExp(rowSource);
+                // Visible text outside the leaderboard and the race panel: header text, which the
+                // first screen must not have (only the race and the leaderboard).
+                const board = document.querySelector(`[data-testid="${boardId}"]`);
+                const race = document.querySelector('[data-testid="first-race"]');
+                const outsideText: string[] = [];
+                const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                  const t = (n.textContent ?? '').trim();
+                  const el = n.parentElement;
+                  if (!t || !el) continue;
+                  if ((board && board.contains(el)) || (race && race.contains(el))) continue;
+                  const box = el.getBoundingClientRect();
+                  const cs = getComputedStyle(el);
+                  const hidden =
+                    box.width < 2 ||
+                    box.height < 2 ||
+                    cs.visibility !== 'visible' ||
+                    cs.clipPath.includes('inset(50%)') ||
+                    cs.clip === 'rect(0px, 0px, 0px, 0px)';
+                  if (!hidden) outsideText.push(t);
+                }
+                const d = document.documentElement;
+                const inView = (r: DOMRect) =>
+                  r.width > 0 &&
+                  r.height > 0 &&
+                  r.left >= -1 &&
+                  r.top >= -1 &&
+                  r.right <= window.innerWidth + 1 &&
+                  r.bottom <= window.innerHeight + 1;
+                const rows = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].filter(
+                  (a) => re.test(a.getAttribute('href') ?? ''),
+                );
+                const stage = [...document.querySelectorAll('canvas')]
+                  .map((c) => c.getBoundingClientRect())
+                  .sort((a, b) => b.width * b.height - a.width * a.height)[0];
+                const marks = [...document.querySelectorAll<HTMLElement>('body *')]
+                  .filter((el) => {
+                    const own = [
+                      el.getAttribute('aria-label') ?? '',
+                      el.getAttribute('alt') ?? '',
+                      el.getAttribute('title') ?? '',
+                    ].join(' ');
+                    return /project\s*:?\s*gt3/i.test(own);
+                  })
+                  .map((el) => el.outerHTML.slice(0, 120));
+                return {
+                  scrollW: Math.max(d.scrollWidth, document.body.scrollWidth),
+                  scrollH: Math.max(d.scrollHeight, document.body.scrollHeight),
+                  innerW: window.innerWidth,
+                  innerH: window.innerHeight,
+                  scrollY: window.scrollY,
+                  rows: rows.length,
+                  rowsInView: rows.filter((a) => inView(a.getBoundingClientRect())).length,
+                  rowText: rows.map((a) => a.innerText.replace(/\s+/g, ' ').trim()),
+                  rowPictures: rows.filter((a) => a.querySelector('canvas, img')).length,
+                  stageInView: stage ? inView(stage) : false,
+                  text: document.body.innerText,
+                  marks,
+                  board: board !== null,
+                  outsideText,
+                };
+              },
+              [plan.row.source, plan.board] as const,
+            );
             const at = JSON.stringify({ ...m, text: undefined, rowText: undefined });
             expect(m.scrollY, `${where}: opened scrolled (${at})`).toBe(0);
             expect(m.scrollW, `${where}: the page scrolls sideways (${at})`).toBeLessThanOrEqual(
@@ -301,6 +331,12 @@ for (const plan of PLANS) {
             expect(m.rowPictures, `${where}: a car drawn in a leaderboard row`).toBe(0);
             for (const t of m.rowText)
               expect(t, `${where}: a three-letter code in a row`).not.toMatch(/\b[A-Z]{3}\b/);
+            // Only the race and the leaderboard: no header text, no text buttons, no tabs (SPEC
+            // "Showcase", item 2, as Jake ruled on 2026-11-30).
+            expect(m.board, `${where}: the leaderboard`).toBe(true);
+            expect(m.outsideText, `${where}: text outside the race and the leaderboard`).toEqual(
+              [],
+            );
             // No Project GT3 mark anywhere on the page (the document's title is not a mark).
             expect(m.text, `${where}: the Project GT3 mark`).not.toMatch(/project\s*:?\s*gt3/i);
             expect(m.marks, `${where}: the Project GT3 mark`).toEqual([]);
