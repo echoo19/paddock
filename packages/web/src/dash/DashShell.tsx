@@ -25,9 +25,14 @@ export function DashShell({
   return (
     <div className={`ds ${className}`} data-testid={testid ?? 'dash'}>
       <div className="ds-bar">
-        <a className="ds-back" href={back.href} data-testid={back.testid ?? 'dash-back'}>
+        <a
+          className="ds-back"
+          href={back.href}
+          aria-label={label}
+          data-testid={back.testid ?? 'dash-back'}
+        >
           <ArrowLeft aria-hidden="true" />
-          {label}
+          <span className="ds-back__word">{label}</span>
         </a>
         {controls ? <div className="ds-controls">{controls}</div> : null}
       </div>

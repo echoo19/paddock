@@ -195,7 +195,7 @@ test('the agent’s steps and the build move each other', async ({ page }) => {
   await page.getByTestId('agent-record').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'agent-record-1440.png'), {
     surface: 'agent-record',
-    row: 'Requested model',
+    row: 'Model',
   });
 });
 
@@ -362,7 +362,7 @@ test('a format 2 bundle plays its teams and says the models are not available', 
   await page.getByTestId('analysis-models').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'format2-analysis-1440.png'), {
     surface: 'analysis-models',
-    row: /not available/,
+    row: /Not recorded/,
   });
   expect(outside).toEqual([]);
 });

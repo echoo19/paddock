@@ -8,6 +8,7 @@
  *
  * Reads the bundles `pnpm showcase:fixture` assembles in <repo>/.tmp/.
  */
+import { labelOf } from './labels';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -210,8 +211,9 @@ test('the first screen: a row rings its car, the car raises its row, both in the
   const row = page.locator(`[data-testid="leaderboard-row"][data-team="${team.session_id}"]`);
   await row.hover();
   await expect(ring).toBeVisible();
-  // The ring wears the car's colour, the entry's tone (Opus 5.5, #9887ef), the row's mark its token.
-  await expect(ring).toHaveCSS('border-top-color', 'rgb(152, 135, 239)');
+  // The ring wears the car's colour, the entry's tone (Opus 5.5, Claude orange #d97757), the row's
+  // mark its vendor's.
+  await expect(ring).toHaveCSS('border-top-color', 'rgb(217, 119, 87)');
   await expect(row.getByTestId('entry')).toHaveAttribute('data-tone', '2');
   // The second car of one tone (GPT 6.2 Astra in Prime Agent) is a lightness step off it, on its
   // car and its row's mark alike.
@@ -225,8 +227,8 @@ test('the first screen: a row rings its car, the car raises its row, both in the
     .getByTestId('entry');
   expect(await first.getAttribute('style')).toBeNull();
   expect(await second.getAttribute('style')).toMatch(/color/);
-  // The car named on the track is that row's.
-  await expect(stage.locator('.car-label.is-mark')).toContainText('claude-opus-5-5');
+  // The car named on the track is that row's, by its label (a team is its model).
+  await expect(stage.locator('.car-label.is-mark')).toContainText(labelOf(index, team.session_id));
   // Point at the car itself: its row is raised.
   const box = (await ring.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

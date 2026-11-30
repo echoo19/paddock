@@ -186,7 +186,6 @@ export function RevealControl({ className = 'td-ctl' }: { className?: string }) 
       })}
     >
       {reveal.all ? <Eye aria-hidden="true" /> : <EyeSlash aria-hidden="true" />}
-      <span className="td-ctl__word">Reveal all</span>
     </button>
   );
 }

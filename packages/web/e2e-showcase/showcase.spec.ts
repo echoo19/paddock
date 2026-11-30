@@ -386,10 +386,8 @@ test('reveal all, and a timed-out seat and a missing steward read as such', asyn
   await expect(page.getByTestId('inquiry')).toHaveAttribute('data-revealed', 'true');
   const quiet = fx.timeout.s.answers.find((a) => a.status === 'timed_out')!;
   const timedOut = page.locator(`[data-testid=vote][data-seat=${quiet.seat}]`);
-  await expect(timedOut).toContainText('Timed out, no answer');
-  await expect(page.locator('[data-testid=vote][data-seat=steward]')).toContainText(
-    'No steward answer',
-  );
+  await expect(timedOut).toContainText('Timed out');
+  await expect(page.locator('[data-testid=vote][data-seat=steward]')).toContainText('No answer');
   expect(outside).toEqual([]);
 });
 

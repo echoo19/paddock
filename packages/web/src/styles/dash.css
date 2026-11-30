@@ -949,6 +949,17 @@ button.da-line:focus-visible {
   margin-left: auto;
 }
 
+/* A phone's bar: the back arrow alone (its word is its name) and the controls closer together. */
+@media (max-width: 479px) {
+  .ds-back__word {
+    display: none;
+  }
+
+  .ds-controls {
+    gap: 2px;
+  }
+}
+
 .ds-body {
   display: grid;
   gap: var(--sp-4);

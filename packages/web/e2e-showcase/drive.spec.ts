@@ -162,6 +162,6 @@ test('the model view gives each model’s drives, before any reveal', async ({ p
   await page.getByTestId('models-driving').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'model-view-driving-1440.png'), {
     surface: 'models-driving',
-    row: /The drives/,
+    row: /Drives/,
   });
 });
