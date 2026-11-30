@@ -65,6 +65,8 @@ const tokens = new Map(
 
 /** Variables a component sets for itself (a livery, a percentage, a lane). */
 const LOCAL_VARS = new Set([
+  // The lab race's free height for the stage (styles/lab.css).
+  '--lr-free',
   '--travel',
   '--role',
   '--car',

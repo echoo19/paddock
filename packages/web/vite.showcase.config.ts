@@ -6,7 +6,9 @@ import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
 /**
  * The showcase bundle (`pnpm --filter @gt3/web build:showcase`): a static
  * page in dist-showcase/ that `gt3 export-showcase` copies next to a
- * data/ folder (docs/API.md, "Showcase bundle").
+ * data/ folder (docs/API.md, "Showcase bundle"). The driver lab's page is
+ * the same kind of page from lab/index.html into dist-lab/ (vite.lab.config.ts),
+ * for `gt3 lab export`.
  *
  * It must open straight from disk. A page on `file://` cannot load ES modules
  * or anything marked `crossorigin` (both are CORS requests from an opaque
@@ -15,7 +17,6 @@ import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
  */
 
 const pkg = import.meta.dirname;
-const fixtureData = join(pkg, 'fixtures', 'showcase', 'data');
 
 /** Classic scripts and no crossorigin: what a page opened from disk can load. */
 function classicScripts(): Plugin {
@@ -36,7 +37,7 @@ function classicScripts(): Plugin {
 }
 
 /** In dev, serve the fixture bundle's data/ beside the page. */
-function devData(): Plugin {
+function devData(fixtureData: string): Plugin {
   return {
     name: 'gt3-showcase-dev-data',
     apply: 'serve',
@@ -55,14 +56,20 @@ function devData(): Plugin {
   };
 }
 
-export default defineConfig({
-  root: join(pkg, 'showcase'),
+/** A static page of the package: the showcase's or the driver lab's. */
+export function staticPage(page: 'showcase' | 'lab') {
+  return defineConfig({
+  root: join(pkg, page),
   base: './',
   publicDir: false,
-  plugins: [react(), classicScripts(), devData()],
+  plugins: [
+    react(),
+    classicScripts(),
+    devData(join(pkg, 'fixtures', page === 'lab' ? 'lab-1' : 'showcase', 'data')),
+  ],
   resolve: { conditions: ['@gt3/source', ...defaultClientConditions] },
   build: {
-    outDir: join(pkg, 'dist-showcase'),
+    outDir: join(pkg, `dist-${page}`),
     emptyOutDir: true,
     target: 'es2023',
     sourcemap: false,
@@ -75,9 +82,12 @@ export default defineConfig({
       output: {
         format: 'iife',
         inlineDynamicImports: true,
-        entryFileNames: 'assets/showcase-[hash].js',
+        entryFileNames: `assets/${page}-[hash].js`,
         assetFileNames: 'assets/[name]-[hash][extname]',
       },
     },
   },
-});
+  });
+}
+
+export default staticPage('showcase');

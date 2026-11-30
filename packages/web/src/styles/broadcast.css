@@ -128,6 +128,14 @@
   border-bottom-style: dashed;
 }
 
+/* A race ghost names itself: "STD ghost", the word after a hairline in its quiet ink. */
+.car-label__ghost {
+  padding: 0 4px;
+  border-left: var(--hairline) solid var(--rule);
+  color: var(--ink-3);
+  font-weight: var(--fw-medium);
+}
+
 /*
  * The two cars of the ghost overlay level on screen: the solid car's label
  * names both, the ghost's code in its quiet ink after a hairline.

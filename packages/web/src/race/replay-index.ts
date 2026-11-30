@@ -66,6 +66,12 @@ export interface ReplayIndex {
    * event), or its retirement.
    */
   settledAt: (number | undefined)[];
+  /**
+   * A car drawn over the race as a ghost (the lab's standard driver of the same race): drawn and
+   * labelled, never in the running order, the tower, the lap count or the leader camera. Null for
+   * none.
+   */
+  ghost: number | null;
 }
 
 export { TIRE_WIDTH_M };
@@ -99,7 +105,11 @@ function carInfo(car: Replay['cars'][number], index: number): CarInfo {
   };
 }
 
-export function buildReplayIndex(replay: Replay, result?: RaceResult): ReplayIndex {
+export function buildReplayIndex(
+  replay: Replay,
+  result?: RaceResult,
+  ghost: number | null = null,
+): ReplayIndex {
   const n = replay.cars.length;
   const finish: (FinishInfo | undefined)[] = new Array<FinishInfo | undefined>(n).fill(undefined);
   const retiredAt: (number | undefined)[] = new Array<number | undefined>(n).fill(undefined);
@@ -142,6 +152,7 @@ export function buildReplayIndex(replay: Replay, result?: RaceResult): ReplayInd
     laps: replay.laps,
     isRace: replay.kind === 'race',
     official: replay.cars.map((c) => result?.classification.find((r) => r.car_id === c.car_id)),
+    ghost: ghost !== null && ghost >= 0 && ghost < n ? ghost : null,
     winnerLaps: result?.classification[0]?.laps_completed,
     settledAt,
   };
