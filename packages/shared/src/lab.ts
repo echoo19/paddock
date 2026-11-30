@@ -405,7 +405,11 @@ Your deadline is ${minutes(o.deadline_s)} after you join. If it passes before yo
 // ---------------------------------------------------------------------------
 // Figures
 
-const r3 = (x: number): number => Math.round(x * 1000) / 1000;
+/** To the thousandth, with no negative zero (JSON has none, so a record read back would differ). */
+const r3 = (x: number): number => {
+  const v = Math.round(x * 1000) / 1000;
+  return v === 0 ? 0 : v;
+};
 
 /** The median (the mean of the middle two of an even count), or null for none. */
 export function medianOf(values: readonly number[]): number | null {

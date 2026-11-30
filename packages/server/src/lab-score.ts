@@ -38,6 +38,7 @@ import { LAB_CAR_ID, runOne, type PairArgs } from './lab.js';
 import type { LoadedTrack } from './tracks.js';
 import { canonicalJson, errorMessage, hashU32, sha256Hex } from './util.js';
 
+/** SPEC's scoring set: ten designs and three generated tracks (LabOptions.scoringSize). */
 export const SCORING_DESIGNS = 10;
 export const SCORING_TRACKS = 3;
 
@@ -72,7 +73,8 @@ export function scoringSet(p: Gt3): ScoringSet {
   const cached = sets.get(p);
   if (cached) return cached;
   const seed = scoringSeed(p);
-  const designs = randomDesigns(hashU32(`gt3-lab-set:${seed}:designs`), SCORING_DESIGNS, p.ruleset).map(
+  const size = p.labs.scoringSize;
+  const designs = randomDesigns(hashU32(`gt3-lab-set:${seed}:designs`), size.designs, p.ruleset).map(
     (design, i) => {
       const v = p.sim.validateDesign(design, p.ruleset);
       if (!v.valid)
@@ -86,8 +88,8 @@ export function scoringSet(p: Gt3): ScoringSet {
   );
   const tracks: ScoringTrack[] = [];
   const taken = new Set(p.tracks.publicTracks().map((t) => t.track.id));
-  for (let k = 0; tracks.length < SCORING_TRACKS; k++) {
-    if (k > SCORING_TRACKS * 10)
+  for (let k = 0; tracks.length < size.tracks; k++) {
+    if (k > size.tracks * 10 + 10)
       throw new ToolFailure('internal', 'The scoring set’s tracks could not be generated.');
     let track: Track;
     try {

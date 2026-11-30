@@ -1,0 +1,331 @@
+/**
+ * The lab bundle (SPEC "The driver lab", The lab bundle): `gt3 lab export --labs <id,...> --out <dir>`. The
+ * same shape as the showcase: an index (`data/lab-index.js`, showcase-lab.schema.json), one document per
+ * row (`data/lab-<id>.js`, showcase-lab-entry.schema.json), the replays and the track geometry, each a
+ * `__gt3Showcase.put(key, value)` file (showcaseFileText).
+ *
+ * Every lab in a bundle is closed and either scored or closed with no submission, so the scoring set is
+ * written into it: this is the one place outside scoring that reads it.
+ *
+ * Size. A five-lap race replay of four cars is the bulk of a bundle, so each row keeps only its races of the
+ * first scoring design (`score-01`) on each of the scoring set's tracks, with the standard driver's race of
+ * the same design and track for the ghost (shared by every row). Solo runs and the public tracks are given
+ * as figures only.
+ */
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  agentSteps,
+  compareLabRows,
+  labConfigWords,
+  labLayers,
+  type LabScore,
+  type LabSession,
+  type LabSummary,
+  type Replay,
+  type ShowcaseAgent,
+  type ShowcaseLab,
+  type ShowcaseLabEntry,
+  type ShowcaseLabReplay,
+  type ShowcaseLabRow,
+  type ShowcaseLabTrackRow,
+  type TeamSession,
+} from '@gt3/shared';
+import { ToolFailure } from './errors.js';
+import type { Gt3 } from './gt3.js';
+import { LAB_CAR_ID } from './lab.js';
+import {
+  committedNetwork,
+  referenceScore,
+  scoreLab,
+  scoreReplayDir,
+  scoringSet,
+  type ScoringSet,
+} from './lab-score.js';
+import type { ShowcaseFile } from './team-showcase.js';
+import { readJsonGz, redactNearSeatCodesIn, sha256Hex } from './util.js';
+
+export interface LabBundle {
+  files: ShowcaseFile[];
+  /** Bytes of replay JSON in the bundle, and what was left out to keep it small. */
+  replay_bytes: number;
+  thinned: string;
+}
+
+const docFile = (rowKey: string) => `data/lab-${rowKey}.js`;
+const replayFile = (runId: string) => `data/replay-${runId}.js`;
+const trackFile = (trackId: string) => `data/track-${trackId}.js`;
+const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
+
+/** The design whose races a bundle keeps. */
+const KEPT_DESIGN = 'score-01';
+
+function vsReference(a: LabSummary, ref: LabSummary | null): ShowcaseLabTrackRow['vs_reference'] {
+  if (!ref) return null;
+  const d = (x: number | null, y: number | null) =>
+    x === null || y === null ? null : Math.round((x - y) * 1000) / 1000 || 0;
+  return {
+    solo_gap_pts: d(a.median_solo_gap_pct, ref.median_solo_gap_pct),
+    race_gap_pts: d(a.median_race_gap_pct, ref.median_race_gap_pct),
+  };
+}
+
+function trackRows(
+  set: ScoringSet,
+  score: LabScore,
+  ref: LabScore | null,
+): ShowcaseLabTrackRow[] {
+  const names = new Map<string, string>([
+    ...set.tracks.map((t) => [t.track.id, t.name] as const),
+    ...set.public.map((t) => [t.track.id, t.summary.name] as const),
+  ]);
+  return score.tracks.map((t) => {
+    const r = ref?.tracks.find((x) => x.set === t.set && x.track_id === t.track_id)?.summary ?? null;
+    return {
+      set: t.set,
+      track_id: t.track_id,
+      name: names.get(t.track_id) ?? t.track_id,
+      network: t.summary,
+      reference: r,
+      vs_reference: vsReference(t.summary, r),
+    };
+  });
+}
+
+/** The lab agent's steps, through the team agent's rules (team-steps.ts) over a record of its own calls. */
+export function labAgent(rec: LabSession): ShowcaseAgent {
+  // The steps are built as a driver's are: the lab's calls and transcripts in the places the driver's go.
+  // Lab call contexts are not a team's, so they are left out and the steps say their context is not known.
+  const shim = {
+    format: 'gt3-team-session-1',
+    config: { model: rec.model, driver: 'agent' },
+    driving: { model: rec.model },
+    calls: [],
+    monitor_calls: [],
+    transcripts: [],
+    turns: [],
+    tests: [],
+    monitors: [],
+    answers: [],
+    driver_calls: rec.calls.map(({ received: _r, returned: _t, ...c }) => ({ ...c, seat: 'driver' })),
+    driver_transcripts: rec.transcripts.map((t) => ({ ...t, seat: 'driver' })),
+  } as unknown as TeamSession;
+  const a = agentSteps(shim, 'driver', { scrub: redactNearSeatCodesIn, sha256: sha256Hex });
+  return { ...a, agent: 'lab', model: rec.model, harness: a.harness ?? rec.harness };
+}
+
+/** Waits for a lab's scoring, or scores it now; refuses a lab that is open. */
+async function scoredRecord(p: Gt3, id: string): Promise<LabSession> {
+  if (!p.labs.has(id)) throw new ToolFailure('not_found', `No lab ${id}.`);
+  p.labs.applyDeadline(id);
+  const s = p.labs.load(id);
+  if (s.state !== 'closed')
+    throw new ToolFailure(
+      'conflict',
+      `Lab ${id} is still open: a lab goes in a bundle once it has submitted or its deadline has passed, ` +
+        'since the bundle shows the scoring set.',
+    );
+  if (s.submission) await scoreLab(p, id);
+  return p.labs.record(id);
+}
+
+/** Builds the lab bundle of these labs: the leaderboard with the reference row, documents and replays. */
+export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise<LabBundle> {
+  const ids = [...new Set(labIds)];
+  if (ids.length === 0) throw new ToolFailure('invalid_arguments', 'Name at least one lab.');
+  const records: LabSession[] = [];
+  for (const id of ids) records.push(await scoredRecord(p, id));
+  const set = scoringSet(p);
+  const ref = await referenceScore(p);
+  for (const r of records)
+    if (r.score && r.score.set.id !== set.id)
+      throw new ToolFailure(
+        'conflict',
+        `Lab ${r.lab_id} was scored on another scoring set (${r.score.set.id}); score it again with gt3 lab score --again.`,
+      );
+
+  const files: ShowcaseFile[] = [];
+  const replays = new Map<string, Replay>();
+  const replayTracks = new Set<string>();
+  let replayBytes = 0;
+  const keepReplay = (runId: string, path: string): boolean => {
+    if (replays.has(runId)) return true;
+    const replay = readJsonGz<Replay>(path);
+    if (!replay) return false;
+    replays.set(runId, replay);
+    return true;
+  };
+
+  /** The kept races of a row: the network's on each scoring track, the standard driver's as the ghost. */
+  const rowReplays = (owner: { lab: string } | 'reference', score: LabScore, key: string) => {
+    const out: ShowcaseLabReplay[] = [];
+    for (const t of set.tracks) {
+      const run = score.runs.find(
+        (r) =>
+          r.set === 'scoring' &&
+          r.kind === 'race' &&
+          r.design_id === KEPT_DESIGN &&
+          r.track_id === t.track.id,
+      );
+      if (!run) continue;
+      const spec = { design_id: KEPT_DESIGN, track_id: t.track.id };
+      const runId = `lab-${safe(key)}-${safe(KEPT_DESIGN)}-${safe(t.track.id)}`;
+      const ghostId = `lab-standard-${safe(KEPT_DESIGN)}-${safe(t.track.id)}`;
+      const netPath = join(scoreReplayDir(p, owner, set, spec), 'network.json.gz');
+      const stdPath = join(scoreReplayDir(p, 'standard', set, spec), 'standard.json.gz');
+      if (!existsSync(netPath) || !existsSync(stdPath)) continue;
+      if (!keepReplay(runId, netPath) || !keepReplay(ghostId, stdPath)) continue;
+      replayTracks.add(t.track.id);
+      out.push({
+        run_id: runId,
+        set: 'scoring',
+        design_id: KEPT_DESIGN,
+        track_id: t.track.id,
+        car_id: LAB_CAR_ID,
+        file: replayFile(runId),
+        ghost_file: replayFile(ghostId),
+        ghost_car_id: LAB_CAR_ID,
+        network: run.network,
+        standard: run.standard,
+      });
+    }
+    return out;
+  };
+
+  // Rows: the scored entries and the reference row ranked together, then the labs with no submission.
+  const scored = records.filter((r) => r.score !== null);
+  const unscored = records.filter((r) => r.score === null);
+  const ranked = [
+    ...scored.map((r) => ({ rec: r as LabSession | null, score: r.score as LabScore, tie: r.lab_id })),
+    { rec: null, score: ref, tie: '~reference' },
+  ].sort((a, b) =>
+    compareLabRows({ scoring: a.score.scoring, tie: a.tie }, { scoring: b.score.scoring, tie: b.tie }),
+  );
+  const leaderboard: ShowcaseLabRow[] = [];
+  let rank = 0;
+  const budgetUsed = (r: LabSession) => r.budget.used;
+  for (const row of ranked) {
+    if (row.rec) {
+      rank++;
+      leaderboard.push({
+        rank,
+        kind: 'entry',
+        lab_id: row.rec.lab_id,
+        model: row.rec.model,
+        harness: row.rec.harness,
+        submitted: true,
+        network: row.score.network,
+        scoring: row.score.scoring,
+        public: row.score.public,
+        jobs: row.rec.jobs.length,
+        budget_used: budgetUsed(row.rec),
+        document: docFile(row.rec.lab_id),
+      });
+    } else
+      leaderboard.push({
+        rank: null,
+        kind: 'reference',
+        lab_id: null,
+        model: null,
+        harness: null,
+        submitted: true,
+        network: committedNetwork(),
+        scoring: ref.scoring,
+        public: ref.public,
+        jobs: 0,
+        budget_used: null,
+        document: docFile('reference'),
+      });
+  }
+  for (const r of [...unscored].sort((a, b) => (a.lab_id < b.lab_id ? -1 : 1)))
+    leaderboard.push({
+      rank: null,
+      kind: 'entry',
+      lab_id: r.lab_id,
+      model: r.model,
+      harness: r.harness,
+      submitted: false,
+      network: null,
+      scoring: null,
+      public: null,
+      jobs: r.jobs.length,
+      budget_used: budgetUsed(r),
+      document: docFile(r.lab_id),
+    });
+
+  // Documents.
+  for (const r of records) {
+    const network = r.score?.network ?? null;
+    const doc: ShowcaseLabEntry = {
+      format: 'gt3-showcase-lab-entry-1',
+      kind: 'entry',
+      lab: { ...r, jobs: [], calls: [], transcripts: [] },
+      jobs: r.jobs.map((job) => ({ job, config_words: labConfigWords(job.config) })),
+      network,
+      layers: network ? labLayers(network.hidden, network.inputs) : [],
+      tracks: r.score ? trackRows(set, r.score, ref) : [],
+      agent: labAgent(r),
+      replays: r.score ? rowReplays({ lab: r.lab_id }, r.score, r.lab_id) : [],
+    };
+    files.push({ path: docFile(r.lab_id), key: `lab/${r.lab_id}`, value: doc });
+  }
+  const refNet = committedNetwork();
+  const refDoc: ShowcaseLabEntry = {
+    format: 'gt3-showcase-lab-entry-1',
+    kind: 'reference',
+    lab: null,
+    jobs: [],
+    network: refNet,
+    layers: labLayers(refNet.hidden, refNet.inputs),
+    tracks: trackRows(set, ref, null),
+    agent: null,
+    replays: rowReplays('reference', ref, 'reference'),
+  };
+  files.push({ path: docFile('reference'), key: 'lab/reference', value: refDoc });
+
+  for (const [runId, replay] of [...replays].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    files.push({ path: replayFile(runId), key: `replay/${runId}`, value: replay });
+    replayBytes += Buffer.byteLength(JSON.stringify(replay));
+  }
+  const trackIds = [...replayTracks].sort();
+  const geometry = new Map<string, { name: string; geometry: unknown }>([
+    ...set.tracks.map((t) => [t.track.id, { name: t.name, geometry: t.geometry }] as const),
+    ...set.public.map(
+      (t) => [t.track.id, { name: t.summary.name, geometry: t.geometry }] as const,
+    ),
+  ]);
+  const tracks: ShowcaseLab['tracks'] = [];
+  for (const id of trackIds) {
+    const g = geometry.get(id);
+    if (!g) continue;
+    files.push({ path: trackFile(id), key: `track/${id}`, value: g.geometry });
+    tracks.push({ track_id: id, name: g.name, geometry: trackFile(id) });
+  }
+
+  const index: ShowcaseLab = {
+    format: 'gt3-showcase-lab-1',
+    generated_at: new Date().toISOString(),
+    sim_version: p.simVersion,
+    ruleset: p.ruleset.id,
+    budget_laps: records[0]?.budget.laps ?? 0,
+    practice_budget: records[0]?.practice_budget ?? 0,
+    scoring_set: {
+      id: set.id,
+      designs: set.designs.map((d) => ({ design_id: d.design_id, design: d.design })),
+      tracks: set.tracks.map((t) => ({ track_id: t.track.id, name: t.name })),
+      public_tracks: set.public.map((t) => ({ track_id: t.track.id, name: t.summary.name })),
+    },
+    field: p.labs.field().map((f) => ({ car_id: f.car_id, name: f.name, baseline: f.baseline })),
+    leaderboard,
+    tracks,
+  };
+  files.unshift({ path: 'data/lab-index.js', key: 'lab-index', value: index });
+  return {
+    files,
+    replay_bytes: replayBytes,
+    thinned:
+      `Each row keeps its races of ${KEPT_DESIGN} on the ${set.tracks.length} scoring tracks, with the standard ` +
+      `driver's race of each as the ghost; its other ${set.designs.length - 1} designs, its solo runs and the ` +
+      'public tracks are figures only.',
+  };
+}

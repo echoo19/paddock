@@ -85,6 +85,11 @@ export interface LabOptions {
   threads?: number;
   /** How often a running job's progress file is read, in ms. Default 500. */
   pollMs?: number;
+  /**
+   * The size of the scoring set: SPEC's ten designs and three generated tracks unless a test asks for a
+   * smaller one to run faster. Never set by the CLI.
+   */
+  scoringSize?: { designs: number; tracks: number };
 }
 
 /** The trainer's binary as `cargo build --release -p sim-core --bin gt3-train` writes it. */
@@ -260,6 +265,7 @@ export class LabEngine {
   trainer: TrainerCommand;
   threads: number;
   pollMs: number;
+  readonly scoringSize: { designs: number; tracks: number };
   /** Called (outside the lab's queue) when a lab is submitted: scoring starts. Set by Gt3. */
   onSubmitted: ((id: string) => void) | undefined;
   private readonly running = new Map<string, RunningJob>();
@@ -276,6 +282,7 @@ export class LabEngine {
       Math.min(LAB_DEFAULTS.threads_max, Math.floor(opts.threads ?? defaultTrainerThreads())),
     );
     this.pollMs = opts.pollMs ?? 500;
+    this.scoringSize = opts.scoringSize ?? { designs: 10, tracks: 3 };
   }
 
   key(id: string): string {
@@ -1201,7 +1208,7 @@ export class LabEngine {
     s.scoring = 'pending';
     this.close(id, s, 'submission');
     // Scoring runs outside this call and outside the lab's queue; nothing of it comes back to the agent.
-    setImmediate(() => this.onSubmitted?.(id));
+    this.onSubmitted?.(id);
     return {
       submitted: true,
       job_id: job.job_id,
