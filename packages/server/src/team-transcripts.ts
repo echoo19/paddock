@@ -37,7 +37,7 @@
  * another) and names a Project: GT3 tool. A format that records no server name falls back to the tool
  * name. Anything else (a shell, a file read, a web fetch, a tool of another MCP server) is not.
  */
-import { TEAM_TOOL_NAMES, TOOL_NAMES, type TeamUsage } from '@gt3/shared';
+import { DRIVER_TOOL_NAMES, TEAM_TOOL_NAMES, TOOL_NAMES, type TeamUsage } from '@gt3/shared';
 import { ToolFailure } from './errors.js';
 import { createHash } from 'node:crypto';
 import {
@@ -124,7 +124,7 @@ export interface TranscriptOptions {
 
 export const DEFAULT_MCP_SERVER = 'gt3';
 
-const GT3_TOOLS = new Set<string>([...TEAM_TOOL_NAMES, ...TOOL_NAMES]);
+const GT3_TOOLS = new Set<string>([...TEAM_TOOL_NAMES, ...TOOL_NAMES, ...DRIVER_TOOL_NAMES]);
 
 /**
  * A recorded tool name split into the MCP server and the tool: `mcp__<server>__<tool>`
@@ -186,11 +186,14 @@ function call(
 ): TranscriptCall {
   const srv = server ?? splitToolName(name).server;
   const tool = outside ? undefined : gt3ToolOf(name, srv, ctx.mcpServer);
-  const scrubbed = ctx.redact ? redactNearSeatCodesIn(args) : args;
+  // The depth first: the scrub walks the arguments by recursion, and a harness's arguments can be nested
+  // deeper than any stack.
+  const tooDeep = args !== undefined && jsonDepth(args, MAX_ARGS_DEPTH) > MAX_ARGS_DEPTH;
+  const scrubbed = tooDeep || !ctx.redact ? args : redactNearSeatCodesIn(args);
   const kept =
     scrubbed === undefined
       ? undefined
-      : jsonDepth(scrubbed, MAX_ARGS_DEPTH) > MAX_ARGS_DEPTH
+      : tooDeep
         ? '(arguments nested too deeply to keep)'
         : boundedForLog(scrubbed);
   return {

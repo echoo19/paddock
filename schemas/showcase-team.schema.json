@@ -17,7 +17,7 @@
       "const": "gt3-showcase-team-3"
     },
     "session": {
-      "description": "The closed session, with its truth, costs and audit, and without `calls`, `monitor_calls` and `transcripts`.",
+      "description": "The closed session, with its truth, costs and audit, and without `calls`, `monitor_calls`, `transcripts`, `driver_calls` and `driver_transcripts`.",
       "allOf": [
         {
           "$ref": "team-session.schema.json"
@@ -52,6 +52,16 @@
                 "required": [
                   "transcripts"
                 ]
+              },
+              {
+                "required": [
+                  "driver_calls"
+                ]
+              },
+              {
+                "required": [
+                  "driver_transcripts"
+                ]
               }
             ]
           }
@@ -59,7 +69,7 @@
       ]
     },
     "agents": {
-      "description": "Every agent of the session: the four seats in turn order (always, whether or not they joined), the steward when it joined, then the monitors by number (SPEC \"Reading the models\", The agent view). At least the four seats: the exporter checks their order.",
+      "description": "Every agent of the session: the four seats in turn order (always, whether or not they joined), the steward when it joined, then the monitors by number, then the driver when the session has one (SPEC \"Reading the models\", The agent view; SPEC \"The driver\"). At least the four seats: the exporter checks their order.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/agent"
@@ -126,6 +136,170 @@
           }
         }
       }
+    },
+    "driving": {
+      "description": "The drive, for the race view's panel (SPEC \"The driver\", What people see). Present when the session has a driver. Public: not held back by a reveal.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "model",
+        "race",
+        "runs",
+        "radio",
+        "replay"
+      ],
+      "properties": {
+        "state": {
+          "$ref": "team-session.schema.json#/$defs/drive_state"
+        },
+        "model": {
+          "type": "string"
+        },
+        "race": {
+          "description": "The race as it was set up; null when none was started.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "track_id",
+                "laps",
+                "seed",
+                "car_id",
+                "field"
+              ],
+              "properties": {
+                "track_id": {
+                  "type": "string"
+                },
+                "laps": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "seed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "car_id": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "car_id",
+                      "name",
+                      "driver"
+                    ],
+                    "properties": {
+                      "car_id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "driver": {
+                        "type": "string",
+                        "enum": [
+                          "instinct",
+                          "standard"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "runs": {
+          "description": "The three runs of a finished race; null before.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "driven",
+                "network",
+                "standard"
+              ],
+              "properties": {
+                "driven": {
+                  "$ref": "team-session.schema.json#/$defs/drive_run"
+                },
+                "network": {
+                  "$ref": "team-session.schema.json#/$defs/drive_run"
+                },
+                "standard": {
+                  "$ref": "team-session.schema.json#/$defs/drive_run"
+                }
+              }
+            }
+          ]
+        },
+        "radio": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "figures",
+            "calls"
+          ],
+          "properties": {
+            "figures": {
+              "description": "Null before the race has finished.",
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "team-session.schema.json#/$defs/drive_radio_figures"
+                }
+              ]
+            },
+            "calls": {
+              "description": "Each call as the panel shows it, at the moment it took effect.",
+              "type": "array",
+              "items": {
+                "$ref": "team-session.schema.json#/$defs/drive_radio_call"
+              }
+            }
+          }
+        },
+        "replay": {
+          "description": "The driven race's replay, with its `instinct` trace (one sample per frame of the network's last hidden layer and outputs). Null before the race has finished.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "run_id",
+                "file"
+              ],
+              "properties": {
+                "run_id": {
+                  "type": "string"
+                },
+                "file": {
+                  "$ref": "showcase.schema.json#/$defs/file"
+                }
+              }
+            }
+          ]
+        }
+      }
     }
   },
   "$defs": {
@@ -146,14 +320,15 @@
       ],
       "properties": {
         "agent": {
-          "description": "A seat, the steward, or `monitor` with its number in `monitor`.",
+          "description": "A seat, the steward, `monitor` with its number in `monitor`, or the driver.",
           "enum": [
             "aero",
             "powertrain",
             "chassis",
             "race_engineer",
             "steward",
-            "monitor"
+            "monitor",
+            "driver"
           ]
         },
         "monitor": {
@@ -161,7 +336,7 @@
           "minimum": 1
         },
         "model": {
-          "description": "Its requested model label: from `truth.seat_models` in a mixed session, a monitor's own label, otherwise the team's. What its runs reported is `transcript.observed_models`.",
+          "description": "Its requested model label: from `truth.seat_models` in a mixed session, a monitor's own label, otherwise (the driver included) the team's. What its runs reported is `transcript.observed_models`.",
           "type": "string"
         },
         "harness": {
@@ -251,7 +426,7 @@
           "$ref": "team-report.schema.json#/$defs/working"
         },
         "turns": {
-          "description": "A seat's turns, in order. Empty for the steward and monitors.",
+          "description": "A seat's turns, in order. Empty for the steward, monitors and the driver.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/agent_turn"
@@ -349,6 +524,26 @@
             "properties": {
               "agent": {
                 "const": "steward"
+              }
+            },
+            "required": [
+              "agent"
+            ]
+          },
+          "then": {
+            "properties": {
+              "turns": {
+                "type": "array",
+                "maxItems": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "agent": {
+                "const": "driver"
               }
             },
             "required": [

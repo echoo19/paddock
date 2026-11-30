@@ -33,25 +33,6 @@ const valid = (agents: ShowcaseAgent[]): void => {
   expect(r.ok, r.ok ? '' : JSON.stringify(r.errors.slice(0, 5))).toBe(true);
 };
 
-/**
- * Where the example differs, and why: the example files write some whole numbers as floats (`120.0`,
- * `30.0`), so the hand count of their results' bytes counted two bytes for each. As compact JSON, the size
- * SPEC counts, `120.0` is `120`. These steps' `result_bytes`, and the agents' body totals by the same sum,
- * are the only differences.
- */
-const FLOAT_TEXT: { agent: string; i: number; got: number; want: number }[] = [
-  { agent: 'aero', i: 4, got: 271, want: 273 },
-  { agent: 'aero', i: 5, got: 1113, want: 1123 },
-  { agent: 'aero', i: 21, got: 285, want: 287 },
-  { agent: 'powertrain', i: 2, got: 279, want: 281 },
-  { agent: 'powertrain', i: 9, got: 291, want: 293 },
-  { agent: 'chassis', i: 2, got: 277, want: 279 },
-  { agent: 'chassis', i: 7, got: 288, want: 290 },
-  { agent: 'race_engineer', i: 2, got: 283, want: 285 },
-  { agent: 'race_engineer', i: 11, got: 293, want: 295 },
-  { agent: 'race_engineer', i: 18, got: 226, want: 228 },
-];
-
 describe('the steps of the example record', () => {
   const got = teamAgents(A, deps);
 
@@ -63,39 +44,14 @@ describe('the steps of the example record', () => {
     );
   });
 
-  it('gives the example agents but for the float-written result sizes', () => {
-    const want = clone(doc.agents);
-    for (const f of FLOAT_TEXT) {
-      const step = want.find((a) => a.agent === f.agent)?.steps[f.i - 1] as ShowcaseAgentStep;
-      expect(step.result_bytes).toBe(f.want);
-      step.result_bytes = f.got;
-    }
-    for (const a of want) {
-      const off = FLOAT_TEXT.filter((f) => f.agent === a.agent).reduce(
-        (s, f) => s + f.want - f.got,
-        0,
-      );
-      a.caps.body_bytes -= off;
-      a.caps.body_bytes_full -= off;
-    }
-    expect(got).toEqual(want);
+  it('gives the example agents', () => {
+    expect(got).toEqual(doc.agents);
   });
 
-  it('writes the same text as the example would without the float notation', () => {
-    // Key order too: the size gate is on the files as written.
-    const want = clone(doc.agents);
-    for (const f of FLOAT_TEXT)
-      (want.find((a) => a.agent === f.agent)?.steps[f.i - 1] as ShowcaseAgentStep).result_bytes =
-        f.got;
-    for (const a of want) {
-      const off = FLOAT_TEXT.filter((f) => f.agent === a.agent).reduce(
-        (s, f) => s + f.want - f.got,
-        0,
-      );
-      a.caps.body_bytes -= off;
-      a.caps.body_bytes_full -= off;
-    }
-    expect(JSON.stringify(got)).toBe(JSON.stringify(want));
+  it('writes the same text as the example, key order included', () => {
+    // The size gate is on the files as written. Sizes are of compact JSON, so a whole number the example
+    // writes as a float (`120.0`) counts as `120`.
+    expect(JSON.stringify(got)).toBe(JSON.stringify(doc.agents));
   });
 });
 
@@ -322,6 +278,8 @@ describe('the caps', () => {
     for (const s of aero.steps) {
       for (const p of ['args', 'result', 'text'] as const) if (p in s) kept += bytes(s[p]);
       if (s.error) kept += bytes(s.error.message);
+      // The transcript's view of a matched call's arguments is a body too.
+      if (s.transcript_view) kept += bytes(s.transcript_view.args);
     }
     expect(aero.caps.body_bytes).toBe(kept);
     expect(kept).toBeLessThanOrEqual(STEP_BODY_MAX);
@@ -361,6 +319,17 @@ describe('the caps', () => {
           expect(p in s, `step ${s.i} ${p} fits its allowance`).toBe(true);
         } else pending.push({ s, p, b });
       }
+      // The transcript's view of the arguments comes after the step's own parts, from the arguments'
+      // allowance; here every one of them is small and kept whole.
+      const view = s.transcript_view;
+      if (view) {
+        const b = bytes(view.args);
+        expect(b, `step ${s.i}'s transcript view fits its allowance`).toBeLessThanOrEqual(
+          left.args,
+        );
+        left.args -= b;
+        spent += b;
+      }
     }
     let pool = STEP_BODY_MAX - spent;
     for (const x of pending) {
@@ -388,5 +357,39 @@ describe('the caps', () => {
     }
     const t = aero.steps.find((s) => s.tool === 'test_car' && s.seq === 24) as ShowcaseAgentStep;
     expect(t.test).toBe(1);
+  });
+});
+
+describe('the caps on the transcript’s view of a call', () => {
+  // Every call aero's transcript holds carries arguments of 6,000 bytes: far over what its agent may keep.
+  const r = withAeroItems((items) =>
+    items.map((x) => (x.kind === 'call' ? { ...x, args: { note: 'n'.repeat(6000) } } : x)),
+  );
+  const aero = teamAgents(r, deps)[0] as ShowcaseAgent;
+  const views = aero.steps.flatMap((s) => (s.transcript_view ? [s.transcript_view] : []));
+
+  it('counts the view’s arguments in the 64 KiB, cutting what does not fit to its summary', () => {
+    expect(views.length).toBeGreaterThan(10);
+    let kept = 0;
+    for (const s of aero.steps) {
+      for (const p of ['args', 'result', 'text'] as const) if (p in s) kept += bytes(s[p]);
+      if (s.error) kept += bytes(s.error.message);
+      // A view cut to nothing keeps `null`, and that counts too.
+      if (s.transcript_view) kept += bytes(s.transcript_view.args);
+    }
+    expect(kept).toBe(aero.caps.body_bytes);
+    expect(kept).toBeLessThanOrEqual(STEP_BODY_MAX);
+    const cut = views.filter((v) => v.args_cut);
+    expect(cut.length).toBeGreaterThan(0);
+    for (const v of cut) {
+      expect(v.args_bytes).toBeGreaterThan(6000);
+      if (v.args !== null)
+        expect((v.args as { stored: string }).stored).toBe(
+          'summary only: over the 64 KiB of the agent’s steps',
+        );
+    }
+    expect(aero.caps.args_cut).toBeGreaterThanOrEqual(cut.length);
+    expect(aero.caps.body_bytes_full).toBeGreaterThan(aero.caps.body_bytes);
+    valid([aero, ...teamAgents(r, deps).slice(1)]);
   });
 });

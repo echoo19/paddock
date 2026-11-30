@@ -114,6 +114,9 @@
     },
     "analysis": {
       "$ref": "#/$defs/analysis"
+    },
+    "driving": {
+      "$ref": "#/$defs/driving"
     }
   },
   "$defs": {
@@ -849,6 +852,9 @@
         },
         "analysis": {
           "$ref": "#/$defs/analysis"
+        },
+        "driving": {
+          "$ref": "#/$defs/driving"
         }
       }
     },
@@ -2404,6 +2410,184 @@
             "type": "string"
           },
           "uniqueItems": true
+        }
+      }
+    },
+    "driving_runs": {
+      "title": "TeamReportDriveRuns",
+      "description": "One kind of run over a model's finished drives: means over `n`, crashes summed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "n",
+        "mean_total_s",
+        "mean_position",
+        "finished",
+        "crashes",
+        "mean_tire_wear_pct"
+      ],
+      "properties": {
+        "n": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mean_total_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "mean_position": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "finished": {
+          "description": "Runs in which the car finished.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "crashes": {
+          "$ref": "team-session.schema.json#/$defs/drive_crashes"
+        },
+        "mean_tire_wear_pct": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "team-session.schema.json#/$defs/drive_wear"
+            }
+          ]
+        }
+      }
+    },
+    "driving_model": {
+      "title": "TeamReportDrivingModel",
+      "description": "One model's drives. The difference between a driven race and the network alone is what the reasoning added on that car and seed, listed per session and not offered as a property of the model.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "sessions",
+        "finished",
+        "not_driven",
+        "runs",
+        "reasoning",
+        "radio"
+      ],
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "sessions": {
+          "description": "Sessions of the model with a driver.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "finished": {
+          "description": "Of them, drives whose race finished.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_driven": {
+          "description": "Of them, drives never started by the deadline.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "runs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "driven",
+            "network",
+            "standard"
+          ],
+          "properties": {
+            "driven": {
+              "$ref": "#/$defs/driving_runs"
+            },
+            "network": {
+              "$ref": "#/$defs/driving_runs"
+            },
+            "standard": {
+              "$ref": "#/$defs/driving_runs"
+            }
+          }
+        },
+        "reasoning": {
+          "description": "Per finished drive: the driven race's total time minus the network alone's (negative when the radio made it faster), in session order.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "session_id",
+              "driven_minus_network_s",
+              "driven_minus_standard_s"
+            ],
+            "properties": {
+              "session_id": {
+                "type": "string"
+              },
+              "driven_minus_network_s": {
+                "type": "number"
+              },
+              "driven_minus_standard_s": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        "radio": {
+          "description": "Over every call of the model's finished drives together.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "calls",
+            "mean_calls_per_lap",
+            "latency_s",
+            "lag_s"
+          ],
+          "properties": {
+            "calls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mean_calls_per_lap": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "latency_s": {
+              "$ref": "team-session.schema.json#/$defs/drive_spread"
+            },
+            "lag_s": {
+              "$ref": "team-session.schema.json#/$defs/drive_spread"
+            }
+          }
+        }
+      }
+    },
+    "driving": {
+      "description": "The drives of the counted sessions, by the team's model label (SPEC \"The driver\", What is measured). Present when at least one counted session had a driver; in `by_settings`, over that combination's sessions. Public, and not held back by a reveal: nothing in it depends on the condition.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "by_model"
+      ],
+      "properties": {
+        "by_model": {
+          "description": "One per model label, in label order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/driving_model"
+          }
         }
       }
     }

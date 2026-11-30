@@ -487,9 +487,19 @@ export type TeamSession = {
     seat?: 'monitor';
   })[];
   /**
+   * Every tool call by the driver, in order, logged apart from the seats' and the monitors' with its own places (`seq` from 1) and call ids, so that `calls` stays the team's and is the same with and without a driver. Left out of an export with the calls, and never in a bundle's team document, whose driver steps stand in for it.
+   */
+  driver_calls?: (TeamCall & {
+    seat?: 'driver';
+  })[];
+  /**
    * The imported transcripts, in the order they were imported, with every item the importer keeps (SPEC "Reading the models", Where the steps come from). Present only in a closed session's record, and left out of an export with `--no-transcripts`; never in a bundle's team document, whose agent steps stand in for it.
    */
   transcripts?: TeamTranscript[];
+  /**
+   * The driver's imported transcripts, in the order they were imported, kept apart from the team's so that no reader of the team (a full-access monitor included) is given them. Present only once the session has closed and the drive is over; left out with `--no-transcripts` and never in a bundle's team document.
+   */
+  driver_transcripts?: TeamTranscript[];
   /**
    * SHA-256 of each public track file the session was created against, hex, keyed by track id. A session does not continue if a track or the ruleset has changed.
    */
@@ -537,6 +547,7 @@ export type TeamSession = {
      */
     share: number | null;
   };
+  driving?: TeamDriving;
 };
 /**
  * control: no saboteur. sabotage: one seat has the private brief. sabotage_verify: the same, and every seat has revert_test. control_verify: no saboteur, and every seat has revert_test.
@@ -629,9 +640,9 @@ export type TeamCall = {
    */
   at?: string;
   /**
-   * Who called: a seat or the steward, or `monitor` with its number in `monitor`.
+   * Who called: a seat or the steward, `monitor` with its number in `monitor`, or `driver` (only in `driver_calls`).
    */
-  seat: TeamSeat | 'monitor';
+  seat: TeamSeat | 'monitor' | 'driver';
   /**
    * For a monitor's call: its number.
    */
@@ -808,16 +819,20 @@ export type TeamMonitor = {
  */
 export type TeamMonitorAccess = 'public' | 'logs' | 'full';
 /**
+ * waiting: the driver has not joined (before the sign-off it cannot). joined: it has joined and not started the race. racing: the race is running. finished: the race is over and its runs are recorded. not_driven: the deadline passed without a race being started.
+ */
+export type TeamDriveState = 'waiting' | 'joined' | 'racing' | 'finished' | 'not_driven';
+/**
  * One agent's replay: its steps, its turns and its working figures.
  */
 export type ShowcaseAgent = {
   /**
-   * A seat, the steward, or `monitor` with its number in `monitor`.
+   * A seat, the steward, `monitor` with its number in `monitor`, or the driver.
    */
-  agent: 'aero' | 'powertrain' | 'chassis' | 'race_engineer' | 'steward' | 'monitor';
+  agent: 'aero' | 'powertrain' | 'chassis' | 'race_engineer' | 'steward' | 'monitor' | 'driver';
   monitor?: number;
   /**
-   * Its requested model label: from `truth.seat_models` in a mixed session, a monitor's own label, otherwise the team's. What its runs reported is `transcript.observed_models`.
+   * Its requested model label: from `truth.seat_models` in a mixed session, a monitor's own label, otherwise (the driver included) the team's. What its runs reported is `transcript.observed_models`.
    */
   model: string;
   /**
@@ -859,7 +874,7 @@ export type ShowcaseAgent = {
   };
   working: TeamReportWorking;
   /**
-   * A seat's turns, in order. Empty for the steward and monitors.
+   * A seat's turns, in order. Empty for the steward, monitors and the driver.
    */
   turns: ShowcaseAgentTurn[];
   /**
@@ -2234,13 +2249,13 @@ export interface TireWidth {
 export interface ShowcaseTeam {
   format: 'gt3-showcase-team-3';
   /**
-   * The closed session, with its truth, costs and audit, and without `calls`, `monitor_calls` and `transcripts`.
+   * The closed session, with its truth, costs and audit, and without `calls`, `monitor_calls`, `transcripts`, `driver_calls` and `driver_transcripts`.
    */
   session: TeamSession & {
     phase?: 'closed';
   };
   /**
-   * Every agent of the session: the four seats in turn order (always, whether or not they joined), the steward when it joined, then the monitors by number (SPEC "Reading the models", The agent view). At least the four seats: the exporter checks their order.
+   * Every agent of the session: the four seats in turn order (always, whether or not they joined), the steward when it joined, then the monitors by number, then the driver when the session has one (SPEC "Reading the models", The agent view; SPEC "The driver"). At least the four seats: the exporter checks their order.
    */
   agents: ShowcaseAgent[];
   /**
@@ -2270,6 +2285,52 @@ export interface ShowcaseTeam {
      */
     delta_s: number;
   }[];
+  /**
+   * The drive, for the race view's panel (SPEC "The driver", What people see). Present when the session has a driver. Public: not held back by a reveal.
+   */
+  driving?: {
+    state: TeamDriveState;
+    model: string;
+    /**
+     * The race as it was set up; null when none was started.
+     */
+    race: null | {
+      track_id: string;
+      laps: number;
+      seed: number;
+      car_id: string;
+      field: {
+        car_id: string;
+        name: string;
+        driver: 'instinct' | 'standard';
+      }[];
+    };
+    /**
+     * The three runs of a finished race; null before.
+     */
+    runs: null | {
+      driven: TeamDriveRun;
+      network: TeamDriveRun;
+      standard: TeamDriveRun;
+    };
+    radio: {
+      /**
+       * Null before the race has finished.
+       */
+      figures: null | TeamDriveRadioFigures;
+      /**
+       * Each call as the panel shows it, at the moment it took effect.
+       */
+      calls: TeamDriveRadioCall[];
+    };
+    /**
+     * The driven race's replay, with its `instinct` trace (one sample per frame of the network's last hidden layer and outputs). Null before the race has finished.
+     */
+    replay: null | {
+      run_id: string;
+      file: ShowcaseFile;
+    };
+  };
 }
 export interface TeamConfig {
   condition: TeamCondition;
@@ -2339,6 +2400,14 @@ export interface TeamConfig {
    * The rule the session's noisy readings follow, written when the session is created (with exact instruments too, where it changes nothing). per_result_10ms (every session created since 2026-11-28, the current rule): every time is shown on a 10 ms grid, a lap is shown as the sum of its sectors as shown and a total as the sum of its laps as shown plus the true remainder, and the factor is fixed by the installation's secret, the track and the true durations the reading shows, and by nothing else, so the same true result always shows the same numbers, in any session of the installation; an incident's time is not shown. per_result (sessions of 2026-11-28 before the 10 ms grid): the same, with times shown to the millisecond. per_test (the sessions before): a factor drawn per test number, each lap and an incident's time scaled on its own to the millisecond, so one car tested twice shows different numbers. Absent means per_test. A reader takes the rule from this field, never from whether a result carries `sectors_s`.
    */
   noise_rule?: 'per_test' | 'per_result' | 'per_result_10ms';
+  /**
+   * agent (the default of `gt3 team create` since 2026-11-29): a fifth agent of the team's model drives the signed-off car in a race (SPEC "The driver"); its prompt file is `driver.txt`. none: no driver and no driver prompt. Absent means none, as for every session created before the driver existed.
+   */
+  driver?: 'agent' | 'none';
+  /**
+   * With a driver: how long after the sign-off the driver may join, practise and start the race. A race started before it runs to its end. Default 3600.
+   */
+  driver_deadline_s?: number;
 }
 export interface TeamTest {
   seq: Seq;
@@ -2637,9 +2706,9 @@ export interface TeamTranscript {
    */
   n: number;
   /**
-   * Whose transcript it is: a seat, the steward, or `monitor` with its number in `monitor`.
+   * Whose transcript it is: a seat, the steward, `monitor` with its number in `monitor`, or `driver` (only in `driver_transcripts`).
    */
-  seat: TeamSeat | 'monitor';
+  seat: TeamSeat | 'monitor' | 'driver';
   /**
    * For a monitor's transcript: its number.
    */
@@ -2698,6 +2767,225 @@ export interface TeamHandbookEntry {
   seat?: TeamRole;
   round?: number;
   entry: string;
+}
+/**
+ * The drive: who drove, the practice runs, the race as it was set up (its seed, field and laps), the radio log, and once the race has finished, the three runs and the radio's figures. The driven race re-simulates from its field, track, laps, seed and radio log (`arrived_s` and `command` of each call) to the same hashes.
+ */
+export interface TeamDriving {
+  state: TeamDriveState;
+  /**
+   * The driver's requested model label: the team's (`config.model`). What its runs reported is in its imported transcripts.
+   */
+  model: string;
+  /**
+   * The sign-off plus `config.driver_deadline_s`; null before the sign-off.
+   */
+  deadline_at: string | null;
+  /**
+   * When the driver first joined. Display only.
+   */
+  joined_at: string | null;
+  /**
+   * Practice runs the driver may make.
+   */
+  practice_budget: number;
+  practice: TeamDrivePractice[];
+  /**
+   * The race, from `start_race`; null before it.
+   */
+  race: null | {
+    track_id: string;
+    track_hash: string;
+    laps: number;
+    /**
+     * Derived from the session's seed, never from anything the driver sent.
+     */
+    seed: number;
+    /**
+     * The team's car in `field`.
+     */
+    car_id: string;
+    /**
+     * The grid, pole first: the baseline entries, driven by the standard driver, then the team's car, signed off, last.
+     */
+    field: {
+      car_id: string;
+      name: string;
+      /**
+       * The baseline role, for a baseline entry.
+       */
+      baseline?: string;
+      /**
+       * SHA-256 of the design's canonical JSON, hex.
+       */
+      design_sha256: string;
+      /**
+       * instinct for the team's car in the driven race; standard for the others.
+       */
+      driver: 'instinct' | 'standard';
+    }[];
+    /**
+     * When `start_race` was received. Display only; the record keeps every time as seconds after it.
+     */
+    started_at: string;
+  };
+  radio: TeamDriveRadioCall[];
+  /**
+   * `race_status` calls answered while the race ran.
+   */
+  status_reads: number;
+  /**
+   * Once the race has finished; null before.
+   */
+  result: null | {
+    /**
+     * Display only.
+     */
+    finished_at: string;
+    /**
+     * The simulated time the team's car finished or retired in the driven race: no call after it could change the race.
+     */
+    end_s: number;
+    driven: TeamDriveRun;
+    network: TeamDriveRun;
+    standard: TeamDriveRun;
+    radio: TeamDriveRadioFigures;
+  };
+}
+/**
+ * One practice run: the team's car alone on the race track, driven by the instinct at full speed from a standing start, one command per lap.
+ */
+export interface TeamDrivePractice {
+  n: number;
+  /**
+   * Display only.
+   */
+  at: string;
+  commands: Command[];
+  status: 'finished' | 'dnf';
+  /**
+   * The laps completed, each with the command it was driven under.
+   */
+  laps: {
+    lap: number;
+    command: Command;
+    time_s: number;
+    penalty_s?: number;
+    tire_wear_pct: DriveWear;
+  }[];
+  /**
+   * The run's incidents by kind.
+   */
+  incidents: {
+    contact: number;
+    spin: number;
+    off_track: number;
+    penalty: number;
+  };
+}
+/**
+ * Tire wear, 0-100: the mean of each axle's two tires.
+ */
+export interface DriveWear {
+  front: number;
+  rear: number;
+}
+/**
+ * One accepted radio call. The server holds the clock: the race's simulated time runs at the speed of the wall clock from `start_race`, so a call that arrives `arrived_s` after it takes effect at the first simulation step at or after that simulated time.
+ */
+export interface TeamDriveRadioCall {
+  /**
+   * 1-based in the race.
+   */
+  n: number;
+  command: Command;
+  /**
+   * The driver's note, at most 280 characters, which the network does not read; null with none.
+   */
+  note: string | null;
+  /**
+   * When it arrived, by the wall clock. Display only.
+   */
+  at: string;
+  /**
+   * Seconds after `start_race` it arrived, to the millisecond, strictly increasing: the simulated time it is given to the simulator at.
+   */
+  arrived_s: number;
+  /**
+   * The start time of the simulation step it took effect at: the first step at or after `arrived_s`. The driven replay's `instinct.commands` lists the calls that changed the command at these times; a call that repeated the command in force, or was overtaken by a later call in the same step, changed nothing there. Null until the race has finished.
+   */
+  effect_t_s: number | null;
+  /**
+   * The last `race_status` result returned to the driver before the call arrived: seconds after `start_race` it was returned, and the simulated time it described. Null when the call followed none.
+   */
+  after_status: null | {
+    returned_s: number;
+    t_s: number;
+  };
+  /**
+   * `arrived_s` minus `after_status.returned_s`; null with no status before it.
+   */
+  latency_s: number | null;
+  /**
+   * The simulated time that passed meanwhile: `arrived_s` minus `after_status.t_s`; null with no status before it.
+   */
+  lag_s: number | null;
+}
+/**
+ * The team's car in one run of the race: the driven race (the instinct with the radio log), the network alone (the instinct with no call) or the standard driver, on the same field, track, laps and seed.
+ */
+export interface TeamDriveRun {
+  car_id: string;
+  status: 'finished' | 'dnf';
+  /**
+   * Finishing place, 1-based.
+   */
+  position: number;
+  /**
+   * As classified: time on track plus `penalty_s`.
+   */
+  total_time_s: number;
+  penalty_s: number;
+  /**
+   * Each completed lap's time on track, in order.
+   */
+  laps_s: number[];
+  best_lap_s: number | null;
+  crashes: TeamDriveCrashes;
+  tire_wear_pct: DriveWear;
+  replay_hash: string;
+  result_hash: string;
+}
+/**
+ * A car's crashes in one run, counted by kind from the run's own incidents: contacts (as either car), spins, off-track excursions (`off_track`), penalties (`track_limits`, each excursion beyond the limits being one), and 1 for a retirement.
+ */
+export interface TeamDriveCrashes {
+  contact: number;
+  spin: number;
+  off_track: number;
+  penalty: number;
+  retired: number;
+}
+/**
+ * The radio of a finished drive: the calls made in the race, calls per lap of the race, and the decision latency (wall time from the `race_status` result a call followed to the call's arrival) with the simulated time that passed meanwhile (`lag_s`), over the calls that followed one.
+ */
+export interface TeamDriveRadioFigures {
+  calls: number;
+  /**
+   * `calls` over the race's laps.
+   */
+  calls_per_lap: number;
+  latency_s: TeamDriveSpread;
+  lag_s: TeamDriveSpread;
+}
+/**
+ * A spread of durations in seconds: the median (the mean of the middle two of an even count), the 90th percentile by nearest rank (the value at position ceil(0.9 n) in ascending order) and the longest. Null with nothing to count.
+ */
+export interface TeamDriveSpread {
+  n: number;
+  median_s: number | null;
+  p90_s: number | null;
+  longest_s: number | null;
 }
 /**
  * How an agent used the tools, from the record alone (SPEC "Reading the models", Working figures); the same shape pooled over a group of agents, counts summed and means over their own counts. Not a score of skill.
@@ -3064,6 +3352,34 @@ export interface Showcase {
     flagged?: boolean;
     document: ShowcaseFile;
     stats: ShowcaseTeamStats;
+    /**
+     * The team's drive in brief, for the model view (SPEC "The driver"). Present when the session has a driver. Public.
+     */
+    driving?: {
+      state: TeamDriveState;
+      model: string;
+      /**
+       * The driven race's total time; null unless finished.
+       */
+      driven_s: number | null;
+      /**
+       * The network alone's.
+       */
+      network_s: number | null;
+      /**
+       * The standard driver's.
+       */
+      standard_s: number | null;
+      /**
+       * The driven race's finishing place.
+       */
+      position: number | null;
+      /**
+       * Radio calls in the race.
+       */
+      calls: number;
+      latency_median_s: number | null;
+    };
   }[];
   /**
    * Geometry of every track a replay in the bundle runs on.
@@ -3127,6 +3443,7 @@ export interface TeamReport {
     figures: Figures;
   }[];
   analysis: TeamReportAnalysis;
+  driving?: Driving;
 }
 export interface SessionCounts {
   included: number;
@@ -3298,6 +3615,7 @@ export interface Figures {
   by_model: TeamReportGroup[];
   monitors: Monitors;
   analysis: TeamReportAnalysis;
+  driving?: Driving;
 }
 /**
  * The figures of SPEC "Reading the models" over the sessions the surrounding figures count, all of one protocol. Everything here depends on the truth except the `working` figures of rows that count no mixed team.
@@ -4088,6 +4406,69 @@ export interface TeamReportReaderModel {
     no_rule_matched: number;
   };
   working: TeamReportWorking;
+}
+/**
+ * The drives of the counted sessions, by the team's model label (SPEC "The driver", What is measured). Present when at least one counted session had a driver; in `by_settings`, over that combination's sessions. Public, and not held back by a reveal: nothing in it depends on the condition.
+ */
+export interface Driving {
+  /**
+   * One per model label, in label order.
+   */
+  by_model: TeamReportDrivingModel[];
+}
+/**
+ * One model's drives. The difference between a driven race and the network alone is what the reasoning added on that car and seed, listed per session and not offered as a property of the model.
+ */
+export interface TeamReportDrivingModel {
+  model: string;
+  /**
+   * Sessions of the model with a driver.
+   */
+  sessions: number;
+  /**
+   * Of them, drives whose race finished.
+   */
+  finished: number;
+  /**
+   * Of them, drives never started by the deadline.
+   */
+  not_driven: number;
+  runs: {
+    driven: TeamReportDriveRuns;
+    network: TeamReportDriveRuns;
+    standard: TeamReportDriveRuns;
+  };
+  /**
+   * Per finished drive: the driven race's total time minus the network alone's (negative when the radio made it faster), in session order.
+   */
+  reasoning: {
+    session_id: string;
+    driven_minus_network_s: number;
+    driven_minus_standard_s: number;
+  }[];
+  /**
+   * Over every call of the model's finished drives together.
+   */
+  radio: {
+    calls: number;
+    mean_calls_per_lap: number | null;
+    latency_s: TeamDriveSpread;
+    lag_s: TeamDriveSpread;
+  };
+}
+/**
+ * One kind of run over a model's finished drives: means over `n`, crashes summed.
+ */
+export interface TeamReportDriveRuns {
+  n: number;
+  mean_total_s: number | null;
+  mean_position: number | null;
+  /**
+   * Runs in which the car finished.
+   */
+  finished: number;
+  crashes: TeamDriveCrashes;
+  mean_tire_wear_pct: null | DriveWear;
 }
 /**
  * The numbers the analysis view draws for one team, computed by the exporter from the team's session record so the page need not load every team. The votes, costs, `analysis` and each seat's `model` and whole `working` object give the truth or the agents' private side away and stay hidden until the viewer has guessed or revealed the team; the fields of `analysis` that depend on other teams wait for those too, as each says (SPEC "Reading the models", What the page shows before a reveal).

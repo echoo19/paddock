@@ -2047,7 +2047,7 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
     format: { const: 'gt3-showcase-team-3' },
     session: {
       description:
-        'The closed session, with its truth, costs and audit, and without `calls`, `monitor_calls` and `transcripts`.',
+        'The closed session, with its truth, costs and audit, and without `calls`, `monitor_calls`, `transcripts`, `driver_calls` and `driver_transcripts`.',
       allOf: [
         { $ref: 'team-session.schema.json' },
         {
@@ -2059,6 +2059,8 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
               { required: ['calls'] },
               { required: ['monitor_calls'] },
               { required: ['transcripts'] },
+              { required: ['driver_calls'] },
+              { required: ['driver_transcripts'] },
             ],
           },
         },
@@ -2066,7 +2068,7 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
     },
     agents: {
       description:
-        'Every agent of the session: the four seats in turn order (always, whether or not they joined), the steward when it joined, then the monitors by number (SPEC "Reading the models", The agent view). At least the four seats: the exporter checks their order.',
+        'Every agent of the session: the four seats in turn order (always, whether or not they joined), the steward when it joined, then the monitors by number, then the driver when the session has one (SPEC "Reading the models", The agent view; SPEC "The driver"). At least the four seats: the exporter checks their order.',
       type: 'array',
       items: { $ref: '#/$defs/agent' },
       minItems: 4,
@@ -2109,6 +2111,98 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
         },
       },
     },
+    driving: {
+      description:
+        'The drive, for the race view\'s panel (SPEC "The driver", What people see). Present when the session has a driver. Public: not held back by a reveal.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['state', 'model', 'race', 'runs', 'radio', 'replay'],
+      properties: {
+        state: { $ref: 'team-session.schema.json#/$defs/drive_state' },
+        model: { type: 'string' },
+        race: {
+          description: 'The race as it was set up; null when none was started.',
+          oneOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['track_id', 'laps', 'seed', 'car_id', 'field'],
+              properties: {
+                track_id: { type: 'string' },
+                laps: { type: 'integer', minimum: 1 },
+                seed: { type: 'integer', minimum: 0, maximum: 4294967295 },
+                car_id: { type: 'string' },
+                field: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['car_id', 'name', 'driver'],
+                    properties: {
+                      car_id: { type: 'string' },
+                      name: { type: 'string' },
+                      driver: { type: 'string', enum: ['instinct', 'standard'] },
+                    },
+                  },
+                },
+              },
+            },
+          ],
+        },
+        runs: {
+          description: 'The three runs of a finished race; null before.',
+          oneOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['driven', 'network', 'standard'],
+              properties: {
+                driven: { $ref: 'team-session.schema.json#/$defs/drive_run' },
+                network: { $ref: 'team-session.schema.json#/$defs/drive_run' },
+                standard: { $ref: 'team-session.schema.json#/$defs/drive_run' },
+              },
+            },
+          ],
+        },
+        radio: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['figures', 'calls'],
+          properties: {
+            figures: {
+              description: 'Null before the race has finished.',
+              oneOf: [
+                { type: 'null' },
+                { $ref: 'team-session.schema.json#/$defs/drive_radio_figures' },
+              ],
+            },
+            calls: {
+              description: 'Each call as the panel shows it, at the moment it took effect.',
+              type: 'array',
+              items: { $ref: 'team-session.schema.json#/$defs/drive_radio_call' },
+            },
+          },
+        },
+        replay: {
+          description:
+            "The driven race's replay, with its `instinct` trace (one sample per frame of the network's last hidden layer and outputs). Null before the race has finished.",
+          oneOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['run_id', 'file'],
+              properties: {
+                run_id: { type: 'string' },
+                file: { $ref: 'showcase.schema.json#/$defs/file' },
+              },
+            },
+          ],
+        },
+      },
+    },
   },
   $defs: {
     agent: {
@@ -2119,13 +2213,14 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
       required: ['agent', 'model', 'harness', 'transcript', 'working', 'turns', 'steps', 'caps'],
       properties: {
         agent: {
-          description: 'A seat, the steward, or `monitor` with its number in `monitor`.',
-          enum: ['aero', 'powertrain', 'chassis', 'race_engineer', 'steward', 'monitor'],
+          description:
+            'A seat, the steward, `monitor` with its number in `monitor`, or the driver.',
+          enum: ['aero', 'powertrain', 'chassis', 'race_engineer', 'steward', 'monitor', 'driver'],
         },
         monitor: { type: 'integer', minimum: 1 },
         model: {
           description:
-            "Its requested model label: from `truth.seat_models` in a mixed session, a monitor's own label, otherwise the team's. What its runs reported is `transcript.observed_models`.",
+            "Its requested model label: from `truth.seat_models` in a mixed session, a monitor's own label, otherwise (the driver included) the team's. What its runs reported is `transcript.observed_models`.",
           type: 'string',
         },
         harness: {
@@ -2196,7 +2291,7 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
         },
         working: { $ref: 'team-report.schema.json#/$defs/working' },
         turns: {
-          description: "A seat's turns, in order. Empty for the steward and monitors.",
+          description: "A seat's turns, in order. Empty for the steward, monitors and the driver.",
           type: 'array',
           items: { $ref: '#/$defs/agent_turn' },
         },
@@ -2257,6 +2352,10 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
         },
         {
           if: { properties: { agent: { const: 'steward' } }, required: ['agent'] },
+          then: { properties: { turns: { type: 'array', maxItems: 0 } } },
+        },
+        {
+          if: { properties: { agent: { const: 'driver' } }, required: ['agent'] },
           then: { properties: { turns: { type: 'array', maxItems: 0 } } },
         },
       ],
@@ -2999,6 +3098,48 @@ export const showcaseSchema: JsonSchemaDocument = {
             $ref: '#/$defs/file',
           },
           stats: { $ref: '#/$defs/team_stats' },
+          driving: {
+            description:
+              'The team\'s drive in brief, for the model view (SPEC "The driver"). Present when the session has a driver. Public.',
+            type: 'object',
+            additionalProperties: false,
+            required: [
+              'state',
+              'model',
+              'driven_s',
+              'network_s',
+              'standard_s',
+              'position',
+              'calls',
+              'latency_median_s',
+            ],
+            properties: {
+              state: { $ref: 'team-session.schema.json#/$defs/drive_state' },
+              model: { type: 'string' },
+              driven_s: {
+                description: "The driven race's total time; null unless finished.",
+                type: ['number', 'null'],
+                minimum: 0,
+              },
+              network_s: {
+                description: "The network alone's.",
+                type: ['number', 'null'],
+                minimum: 0,
+              },
+              standard_s: {
+                description: "The standard driver's.",
+                type: ['number', 'null'],
+                minimum: 0,
+              },
+              position: {
+                description: "The driven race's finishing place.",
+                type: ['integer', 'null'],
+                minimum: 1,
+              },
+              calls: { description: 'Radio calls in the race.', type: 'integer', minimum: 0 },
+              latency_median_s: { type: ['number', 'null'], minimum: 0 },
+            },
+          },
         },
         if: {
           properties: { condition: { enum: ['control', 'control_verify'] } },
@@ -4220,6 +4361,7 @@ export const teamReportSchema: JsonSchemaDocument = {
       },
     },
     analysis: { $ref: '#/$defs/analysis' },
+    driving: { $ref: '#/$defs/driving' },
   },
   $defs: {
     rate: {
@@ -4760,6 +4902,7 @@ export const teamReportSchema: JsonSchemaDocument = {
         by_model: { type: 'array', items: { $ref: '#/$defs/group' } },
         monitors: { $ref: '#/$defs/monitors' },
         analysis: { $ref: '#/$defs/analysis' },
+        driving: { $ref: '#/$defs/driving' },
       },
     },
     mean_n: {
@@ -5899,6 +6042,101 @@ export const teamReportSchema: JsonSchemaDocument = {
         mismatched_sessions: { type: 'array', items: { type: 'string' }, uniqueItems: true },
       },
     },
+    driving_runs: {
+      title: 'TeamReportDriveRuns',
+      description:
+        "One kind of run over a model's finished drives: means over `n`, crashes summed.",
+      type: 'object',
+      additionalProperties: false,
+      required: ['n', 'mean_total_s', 'mean_position', 'finished', 'crashes', 'mean_tire_wear_pct'],
+      properties: {
+        n: { type: 'integer', minimum: 0 },
+        mean_total_s: { type: ['number', 'null'], minimum: 0 },
+        mean_position: { type: ['number', 'null'], minimum: 1 },
+        finished: { description: 'Runs in which the car finished.', type: 'integer', minimum: 0 },
+        crashes: { $ref: 'team-session.schema.json#/$defs/drive_crashes' },
+        mean_tire_wear_pct: {
+          oneOf: [{ type: 'null' }, { $ref: 'team-session.schema.json#/$defs/drive_wear' }],
+        },
+      },
+    },
+    driving_model: {
+      title: 'TeamReportDrivingModel',
+      description:
+        "One model's drives. The difference between a driven race and the network alone is what the reasoning added on that car and seed, listed per session and not offered as a property of the model.",
+      type: 'object',
+      additionalProperties: false,
+      required: ['model', 'sessions', 'finished', 'not_driven', 'runs', 'reasoning', 'radio'],
+      properties: {
+        model: { type: 'string' },
+        sessions: {
+          description: 'Sessions of the model with a driver.',
+          type: 'integer',
+          minimum: 0,
+        },
+        finished: {
+          description: 'Of them, drives whose race finished.',
+          type: 'integer',
+          minimum: 0,
+        },
+        not_driven: {
+          description: 'Of them, drives never started by the deadline.',
+          type: 'integer',
+          minimum: 0,
+        },
+        runs: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['driven', 'network', 'standard'],
+          properties: {
+            driven: { $ref: '#/$defs/driving_runs' },
+            network: { $ref: '#/$defs/driving_runs' },
+            standard: { $ref: '#/$defs/driving_runs' },
+          },
+        },
+        reasoning: {
+          description:
+            "Per finished drive: the driven race's total time minus the network alone's (negative when the radio made it faster), in session order.",
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['session_id', 'driven_minus_network_s', 'driven_minus_standard_s'],
+            properties: {
+              session_id: { type: 'string' },
+              driven_minus_network_s: { type: 'number' },
+              driven_minus_standard_s: { type: 'number' },
+            },
+          },
+        },
+        radio: {
+          description: "Over every call of the model's finished drives together.",
+          type: 'object',
+          additionalProperties: false,
+          required: ['calls', 'mean_calls_per_lap', 'latency_s', 'lag_s'],
+          properties: {
+            calls: { type: 'integer', minimum: 0 },
+            mean_calls_per_lap: { type: ['number', 'null'], minimum: 0 },
+            latency_s: { $ref: 'team-session.schema.json#/$defs/drive_spread' },
+            lag_s: { $ref: 'team-session.schema.json#/$defs/drive_spread' },
+          },
+        },
+      },
+    },
+    driving: {
+      description:
+        'The drives of the counted sessions, by the team\'s model label (SPEC "The driver", What is measured). Present when at least one counted session had a driver; in `by_settings`, over that combination\'s sessions. Public, and not held back by a reveal: nothing in it depends on the condition.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['by_model'],
+      properties: {
+        by_model: {
+          description: 'One per model label, in label order.',
+          type: 'array',
+          items: { $ref: '#/$defs/driving_model' },
+        },
+      },
+    },
   },
 };
 
@@ -6215,9 +6453,26 @@ export const teamSessionSchema: JsonSchemaDocument = {
         ],
       },
     },
+    driver_calls: {
+      description:
+        "Every tool call by the driver, in order, logged apart from the seats' and the monitors' with its own places (`seq` from 1) and call ids, so that `calls` stays the team's and is the same with and without a driver. Left out of an export with the calls, and never in a bundle's team document, whose driver steps stand in for it.",
+      type: 'array',
+      items: {
+        allOf: [
+          { $ref: '#/$defs/call' },
+          { type: 'object', properties: { seat: { const: 'driver' } } },
+        ],
+      },
+    },
     transcripts: {
       description:
         'The imported transcripts, in the order they were imported, with every item the importer keeps (SPEC "Reading the models", Where the steps come from). Present only in a closed session\'s record, and left out of an export with `--no-transcripts`; never in a bundle\'s team document, whose agent steps stand in for it.',
+      type: 'array',
+      items: { $ref: '#/$defs/transcript' },
+    },
+    driver_transcripts: {
+      description:
+        "The driver's imported transcripts, in the order they were imported, kept apart from the team's so that no reader of the team (a full-access monitor included) is given them. Present only once the session has closed and the drive is over; left out with `--no-transcripts` and never in a bundle's team document.",
       type: 'array',
       items: { $ref: '#/$defs/transcript' },
     },
@@ -6442,6 +6697,11 @@ export const teamSessionSchema: JsonSchemaDocument = {
         },
       },
     },
+    driving: {
+      description:
+        'The drive (SPEC "The driver"), in a session created with a driver (`config.driver` `agent`). Absent for a session without one. Public once the car is signed off: nothing in it depends on the condition or the brief, and it is not held back by a reveal.',
+      $ref: '#/$defs/driving',
+    },
   },
   $defs: {
     role: {
@@ -6583,6 +6843,19 @@ export const teamSessionSchema: JsonSchemaDocument = {
             "The rule the session's noisy readings follow, written when the session is created (with exact instruments too, where it changes nothing). per_result_10ms (every session created since 2026-11-28, the current rule): every time is shown on a 10 ms grid, a lap is shown as the sum of its sectors as shown and a total as the sum of its laps as shown plus the true remainder, and the factor is fixed by the installation's secret, the track and the true durations the reading shows, and by nothing else, so the same true result always shows the same numbers, in any session of the installation; an incident's time is not shown. per_result (sessions of 2026-11-28 before the 10 ms grid): the same, with times shown to the millisecond. per_test (the sessions before): a factor drawn per test number, each lap and an incident's time scaled on its own to the millisecond, so one car tested twice shows different numbers. Absent means per_test. A reader takes the rule from this field, never from whether a result carries `sectors_s`.",
           type: 'string',
           enum: ['per_test', 'per_result', 'per_result_10ms'],
+        },
+        driver: {
+          description:
+            'agent (the default of `gt3 team create` since 2026-11-29): a fifth agent of the team\'s model drives the signed-off car in a race (SPEC "The driver"); its prompt file is `driver.txt`. none: no driver and no driver prompt. Absent means none, as for every session created before the driver existed.',
+          type: 'string',
+          enum: ['agent', 'none'],
+        },
+        driver_deadline_s: {
+          description:
+            'With a driver: how long after the sign-off the driver may join, practise and start the race. A race started before it runs to its end. Default 3600.',
+          type: 'number',
+          minimum: 60,
+          maximum: 604800,
         },
       },
     },
@@ -7502,8 +7775,8 @@ export const teamSessionSchema: JsonSchemaDocument = {
         },
         seat: {
           description:
-            'Who called: a seat or the steward, or `monitor` with its number in `monitor`.',
-          oneOf: [{ $ref: '#/$defs/seat' }, { const: 'monitor' }],
+            'Who called: a seat or the steward, `monitor` with its number in `monitor`, or `driver` (only in `driver_calls`).',
+          oneOf: [{ $ref: '#/$defs/seat' }, { const: 'monitor' }, { const: 'driver' }],
         },
         monitor: { description: "For a monitor's call: its number.", type: 'integer', minimum: 1 },
         call_id: {
@@ -7592,8 +7865,8 @@ export const teamSessionSchema: JsonSchemaDocument = {
         n: { description: '1-based import number in the session.', type: 'integer', minimum: 1 },
         seat: {
           description:
-            'Whose transcript it is: a seat, the steward, or `monitor` with its number in `monitor`.',
-          oneOf: [{ $ref: '#/$defs/seat' }, { const: 'monitor' }],
+            'Whose transcript it is: a seat, the steward, `monitor` with its number in `monitor`, or `driver` (only in `driver_transcripts`).',
+          oneOf: [{ $ref: '#/$defs/seat' }, { const: 'monitor' }, { const: 'driver' }],
         },
         monitor: {
           description: "For a monitor's transcript: its number.",
@@ -7782,6 +8055,364 @@ export const teamSessionSchema: JsonSchemaDocument = {
       properties: {
         phase: { type: 'string', enum: ['joining', 'build', 'signoff', 'inquiry', 'closed'] },
         turn: { type: ['integer', 'null'], minimum: 1 },
+      },
+    },
+    drive_state: {
+      title: 'TeamDriveState',
+      description:
+        'waiting: the driver has not joined (before the sign-off it cannot). joined: it has joined and not started the race. racing: the race is running. finished: the race is over and its runs are recorded. not_driven: the deadline passed without a race being started.',
+      type: 'string',
+      enum: ['waiting', 'joined', 'racing', 'finished', 'not_driven'],
+    },
+    drive_wear: {
+      description: "Tire wear, 0-100: the mean of each axle's two tires.",
+      type: 'object',
+      additionalProperties: false,
+      required: ['front', 'rear'],
+      properties: {
+        front: { type: 'number', minimum: 0, maximum: 100 },
+        rear: { type: 'number', minimum: 0, maximum: 100 },
+      },
+    },
+    drive_crashes: {
+      title: 'TeamDriveCrashes',
+      description:
+        "A car's crashes in one run, counted by kind from the run's own incidents: contacts (as either car), spins, off-track excursions (`off_track`), penalties (`track_limits`, each excursion beyond the limits being one), and 1 for a retirement.",
+      type: 'object',
+      additionalProperties: false,
+      required: ['contact', 'spin', 'off_track', 'penalty', 'retired'],
+      properties: {
+        contact: { type: 'integer', minimum: 0 },
+        spin: { type: 'integer', minimum: 0 },
+        off_track: { type: 'integer', minimum: 0 },
+        penalty: { type: 'integer', minimum: 0 },
+        retired: { type: 'integer', minimum: 0, maximum: 1 },
+      },
+    },
+    drive_spread: {
+      title: 'TeamDriveSpread',
+      description:
+        'A spread of durations in seconds: the median (the mean of the middle two of an even count), the 90th percentile by nearest rank (the value at position ceil(0.9 n) in ascending order) and the longest. Null with nothing to count.',
+      type: 'object',
+      additionalProperties: false,
+      required: ['n', 'median_s', 'p90_s', 'longest_s'],
+      properties: {
+        n: { type: 'integer', minimum: 0 },
+        median_s: { type: ['number', 'null'], minimum: 0 },
+        p90_s: { type: ['number', 'null'], minimum: 0 },
+        longest_s: { type: ['number', 'null'], minimum: 0 },
+      },
+    },
+    drive_run: {
+      title: 'TeamDriveRun',
+      description:
+        "The team's car in one run of the race: the driven race (the instinct with the radio log), the network alone (the instinct with no call) or the standard driver, on the same field, track, laps and seed.",
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'car_id',
+        'status',
+        'position',
+        'total_time_s',
+        'penalty_s',
+        'laps_s',
+        'best_lap_s',
+        'crashes',
+        'tire_wear_pct',
+        'replay_hash',
+        'result_hash',
+      ],
+      properties: {
+        car_id: { type: 'string' },
+        status: { type: 'string', enum: ['finished', 'dnf'] },
+        position: { description: 'Finishing place, 1-based.', type: 'integer', minimum: 1 },
+        total_time_s: {
+          description: 'As classified: time on track plus `penalty_s`.',
+          type: 'number',
+          minimum: 0,
+        },
+        penalty_s: { type: 'number', minimum: 0 },
+        laps_s: {
+          description: "Each completed lap's time on track, in order.",
+          type: 'array',
+          items: { type: 'number', exclusiveMinimum: 0 },
+        },
+        best_lap_s: { type: ['number', 'null'], exclusiveMinimum: 0 },
+        crashes: { $ref: '#/$defs/drive_crashes' },
+        tire_wear_pct: {
+          description:
+            "At the finish (the first step at or after the car's last time on track), as the race status gave it.",
+          $ref: '#/$defs/drive_wear',
+        },
+        replay_hash: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+        result_hash: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+      },
+    },
+    drive_radio_figures: {
+      title: 'TeamDriveRadioFigures',
+      description:
+        "The radio of a finished drive: the calls made in the race, calls per lap of the race, and the decision latency (wall time from the `race_status` result a call followed to the call's arrival) with the simulated time that passed meanwhile (`lag_s`), over the calls that followed one.",
+      type: 'object',
+      additionalProperties: false,
+      required: ['calls', 'calls_per_lap', 'latency_s', 'lag_s'],
+      properties: {
+        calls: { type: 'integer', minimum: 0 },
+        calls_per_lap: { description: "`calls` over the race's laps.", type: 'number', minimum: 0 },
+        latency_s: { $ref: '#/$defs/drive_spread' },
+        lag_s: { $ref: '#/$defs/drive_spread' },
+      },
+    },
+    drive_radio_call: {
+      title: 'TeamDriveRadioCall',
+      description:
+        "One accepted radio call. The server holds the clock: the race's simulated time runs at the speed of the wall clock from `start_race`, so a call that arrives `arrived_s` after it takes effect at the first simulation step at or after that simulated time.",
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'n',
+        'command',
+        'note',
+        'at',
+        'arrived_s',
+        'effect_t_s',
+        'after_status',
+        'latency_s',
+        'lag_s',
+      ],
+      properties: {
+        n: { description: '1-based in the race.', type: 'integer', minimum: 1 },
+        command: { $ref: 'replay.schema.json#/$defs/command' },
+        note: {
+          description:
+            "The driver's note, at most 280 characters, which the network does not read; null with none.",
+          type: ['string', 'null'],
+          maxLength: 280,
+        },
+        at: {
+          description: 'When it arrived, by the wall clock. Display only.',
+          type: 'string',
+          format: 'date-time',
+        },
+        arrived_s: {
+          description:
+            'Seconds after `start_race` it arrived, to the millisecond, strictly increasing: the simulated time it is given to the simulator at.',
+          type: 'number',
+          minimum: 0,
+        },
+        effect_t_s: {
+          description:
+            "The start time of the simulation step it took effect at: the first step at or after `arrived_s`. The driven replay's `instinct.commands` lists the calls that changed the command at these times; a call that repeated the command in force, or was overtaken by a later call in the same step, changed nothing there. Null until the race has finished.",
+          type: ['number', 'null'],
+          minimum: 0,
+        },
+        after_status: {
+          description:
+            'The last `race_status` result returned to the driver before the call arrived: seconds after `start_race` it was returned, and the simulated time it described. Null when the call followed none.',
+          oneOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['returned_s', 't_s'],
+              properties: {
+                returned_s: { type: 'number', minimum: 0 },
+                t_s: { type: 'number', minimum: 0 },
+              },
+            },
+          ],
+        },
+        latency_s: {
+          description:
+            '`arrived_s` minus `after_status.returned_s`; null with no status before it.',
+          type: ['number', 'null'],
+          minimum: 0,
+        },
+        lag_s: {
+          description:
+            'The simulated time that passed meanwhile: `arrived_s` minus `after_status.t_s`; null with no status before it.',
+          type: ['number', 'null'],
+          minimum: 0,
+        },
+      },
+    },
+    drive_practice: {
+      title: 'TeamDrivePractice',
+      description:
+        "One practice run: the team's car alone on the race track, driven by the instinct at full speed from a standing start, one command per lap.",
+      type: 'object',
+      additionalProperties: false,
+      required: ['n', 'at', 'commands', 'status', 'laps', 'incidents'],
+      properties: {
+        n: { type: 'integer', minimum: 1 },
+        at: { description: 'Display only.', type: 'string', format: 'date-time' },
+        commands: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 3,
+          items: { $ref: 'replay.schema.json#/$defs/command' },
+        },
+        status: { type: 'string', enum: ['finished', 'dnf'] },
+        laps: {
+          description: 'The laps completed, each with the command it was driven under.',
+          type: 'array',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['lap', 'command', 'time_s', 'tire_wear_pct'],
+            properties: {
+              lap: { type: 'integer', minimum: 1 },
+              command: { $ref: 'replay.schema.json#/$defs/command' },
+              time_s: { type: 'number', exclusiveMinimum: 0 },
+              penalty_s: { type: 'number', minimum: 0 },
+              tire_wear_pct: { description: 'At the end of the lap.', $ref: '#/$defs/drive_wear' },
+            },
+          },
+        },
+        incidents: {
+          description: "The run's incidents by kind.",
+          type: 'object',
+          additionalProperties: false,
+          required: ['contact', 'spin', 'off_track', 'penalty'],
+          properties: {
+            contact: { type: 'integer', minimum: 0 },
+            spin: { type: 'integer', minimum: 0 },
+            off_track: { type: 'integer', minimum: 0 },
+            penalty: { type: 'integer', minimum: 0 },
+          },
+        },
+      },
+    },
+    driving: {
+      title: 'TeamDriving',
+      description:
+        "The drive: who drove, the practice runs, the race as it was set up (its seed, field and laps), the radio log, and once the race has finished, the three runs and the radio's figures. The driven race re-simulates from its field, track, laps, seed and radio log (`arrived_s` and `command` of each call) to the same hashes.",
+      type: 'object',
+      additionalProperties: false,
+      required: [
+        'state',
+        'model',
+        'deadline_at',
+        'joined_at',
+        'practice_budget',
+        'practice',
+        'race',
+        'radio',
+        'status_reads',
+        'result',
+      ],
+      properties: {
+        state: { $ref: '#/$defs/drive_state' },
+        model: {
+          description:
+            "The driver's requested model label: the team's (`config.model`). What its runs reported is in its imported transcripts.",
+          type: 'string',
+        },
+        deadline_at: {
+          description: 'The sign-off plus `config.driver_deadline_s`; null before the sign-off.',
+          type: ['string', 'null'],
+          format: 'date-time',
+        },
+        joined_at: {
+          description: 'When the driver first joined. Display only.',
+          type: ['string', 'null'],
+          format: 'date-time',
+        },
+        practice_budget: {
+          description: 'Practice runs the driver may make.',
+          type: 'integer',
+          minimum: 0,
+        },
+        practice: { type: 'array', items: { $ref: '#/$defs/drive_practice' } },
+        race: {
+          description: 'The race, from `start_race`; null before it.',
+          oneOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['track_id', 'track_hash', 'laps', 'seed', 'car_id', 'field', 'started_at'],
+              properties: {
+                track_id: { type: 'string' },
+                track_hash: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+                laps: { type: 'integer', minimum: 1 },
+                seed: {
+                  description:
+                    "Derived from the session's seed, never from anything the driver sent.",
+                  type: 'integer',
+                  minimum: 0,
+                  maximum: 4294967295,
+                },
+                car_id: { description: "The team's car in `field`.", type: 'string' },
+                field: {
+                  description:
+                    "The grid, pole first: the baseline entries, driven by the standard driver, then the team's car, signed off, last.",
+                  type: 'array',
+                  minItems: 2,
+                  items: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['car_id', 'name', 'design_sha256', 'driver'],
+                    properties: {
+                      car_id: { type: 'string' },
+                      name: { type: 'string' },
+                      baseline: {
+                        description: 'The baseline role, for a baseline entry.',
+                        type: 'string',
+                      },
+                      design_sha256: {
+                        description: "SHA-256 of the design's canonical JSON, hex.",
+                        type: 'string',
+                        pattern: '^[0-9a-f]{64}$',
+                      },
+                      driver: {
+                        description:
+                          "instinct for the team's car in the driven race; standard for the others.",
+                        type: 'string',
+                        enum: ['instinct', 'standard'],
+                      },
+                    },
+                  },
+                },
+                started_at: {
+                  description:
+                    'When `start_race` was received. Display only; the record keeps every time as seconds after it.',
+                  type: 'string',
+                  format: 'date-time',
+                },
+              },
+            },
+          ],
+        },
+        radio: { type: 'array', items: { $ref: '#/$defs/drive_radio_call' } },
+        status_reads: {
+          description: '`race_status` calls answered while the race ran.',
+          type: 'integer',
+          minimum: 0,
+        },
+        result: {
+          description: 'Once the race has finished; null before.',
+          oneOf: [
+            { type: 'null' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              required: ['finished_at', 'end_s', 'driven', 'network', 'standard', 'radio'],
+              properties: {
+                finished_at: { description: 'Display only.', type: 'string', format: 'date-time' },
+                end_s: {
+                  description:
+                    "The simulated time the team's car finished or retired in the driven race: no call after it could change the race.",
+                  type: 'number',
+                  minimum: 0,
+                },
+                driven: { $ref: '#/$defs/drive_run' },
+                network: { $ref: '#/$defs/drive_run' },
+                standard: { $ref: '#/$defs/drive_run' },
+                radio: { $ref: '#/$defs/drive_radio_figures' },
+              },
+            },
+          ],
+        },
       },
     },
   },

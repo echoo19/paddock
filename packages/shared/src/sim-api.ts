@@ -3,6 +3,7 @@
  * and baselines talk to the simulator only through SimEngine.
  */
 import type {
+  Command,
   Design,
   RaceResult,
   Replay,
@@ -38,6 +39,11 @@ export interface TimeTrialRequest {
    * measure the inspection's noise floors, never for scores, test runs, or inspections.
    */
   start_offset?: StartOffset;
+  /**
+   * Proposed for Phase 10 (practice, SPEC "The driver"): the car driven by the instinct network with this
+   * radio log instead of the standard driver. Absent means the standard driver and today's bytes.
+   */
+  driver?: InstinctDriver;
 }
 
 export interface StartOffset {
@@ -60,6 +66,61 @@ export interface RaceRequest {
   contact?: boolean;
   /** default true */
   record_replay?: boolean;
+  /**
+   * Phase 10. > 0. Run only until the first step at or after this simulated time and return a RaceStatus
+   * instead of a result (no replay, no classification). For the live drive.
+   */
+  stop_at_s?: number;
+}
+
+/** Phase 10 (SPEC "The driver"): a car with this block is driven by the instinct network. At most one per race. */
+export interface InstinctDriver {
+  kind: 'instinct';
+  /** t_s strictly increasing. Before the first call "balanced" is in force. */
+  radio: RadioCall[];
+}
+
+export interface RadioCall {
+  /** >= 0. Takes effect at the first step at or after t_s. */
+  t_s: number;
+  command: Command;
+}
+
+/** One car in a RaceStatus. */
+export interface RaceStatusCar {
+  car_id: string;
+  /** 1-based, by progress */
+  position: number;
+  /** laps completed */
+  lap: number;
+  /** lap * length + distance into the lap */
+  progress_m: number;
+  /** to the car one place ahead, null for the leader */
+  gap_ahead_s: number | null;
+  /** to the car one place behind, null for the last car */
+  gap_behind_s: number | null;
+  last_lap_s: number | null;
+  best_lap_s: number | null;
+  /** 0-100, mean of the axle's two tires */
+  tire_wear_pct: { front: number; rear: number };
+  finished: boolean;
+  retired: boolean;
+  incidents: { contact: number; spin: number; off_track: number; penalty: number };
+  /** the instinct car only */
+  command?: Command;
+}
+
+/** What the driver sees at stop_at_s, for every car in grid order. */
+export interface RaceStatus {
+  t_s: number;
+  cars: RaceStatusCar[];
+}
+
+/** A race request that stops early. */
+export type RaceStatusRequest = RaceRequest & { stop_at_s: number };
+
+export interface RaceStatusResponse {
+  status: RaceStatus;
 }
 
 /** Test and debugging export: one car, no driver, inputs played from a script. Never exposed to agents. */
@@ -121,6 +182,8 @@ export interface RaceCar {
    * is exactly what it was before the field existed.
    */
   penalty_s?: number;
+  /** Phase 10. Absent means the standard driver. */
+  driver?: InstinctDriver;
 }
 
 export interface TheoreticalLapResponse {
@@ -135,6 +198,20 @@ export interface TimeTrialResponse {
 export interface RaceResponse {
   result: RaceResult;
   replay?: Replay;
+}
+
+/**
+ * A race stopped early: `run_race` with `stop_at_s` answers `{ status }` in place of a result, through the
+ * same export (SIM_API.md "Stopping early").
+ */
+export function raceStatusOf(sim: SimEngine, req: RaceStatusRequest): RaceStatus {
+  const out: Partial<RaceStatusResponse> = sim.runRace(req);
+  if (!out || typeof out !== 'object' || !out.status || !Array.isArray(out.status.cars))
+    throw new SimError(
+      'not_implemented',
+      'This simulator build gives no race status for stop_at_s. Rebuild it with scripts/build-wasm.sh.',
+    );
+  return out.status;
 }
 
 /** Error codes of the envelope `{ ok: false, error: { code, message } }`. */
@@ -181,6 +258,12 @@ export interface SimEngine {
   generateTrack(seed: number): Track;
   theoreticalLap(req: TheoreticalLapRequest): TheoreticalLapResponse;
   runTimeTrial(req: TimeTrialRequest): TimeTrialResponse;
+  /**
+   * A race. With `stop_at_s` it stops at the first step at or after that time and answers its
+   * RaceStatus in place of a result (SIM_API.md, "Stopping early"). A car may carry the instinct
+   * `driver` with its radio.
+   */
+  runRace(req: RaceStatusRequest): RaceStatusResponse;
   runRace(req: RaceRequest): RaceResponse;
   /** Driverless scripted run for physics tests. The stub throws `not_implemented`. */
   runScripted(req: ScriptedRequest): ScriptedResponse;

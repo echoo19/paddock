@@ -324,10 +324,10 @@ describe('races', () => {
     const stub = createStubSim();
     const lying: SimEngine = {
       ...stub,
-      runRace: (req) => {
+      runRace: ((req: RaceRequest) => {
         const out = stub.runRace(req);
         return { ...out, result: { ...out.result, result_hash: 'f'.repeat(64) } };
-      },
+      }) as SimEngine['runRace'],
     };
     const p2 = await openGt3(t.dir, { sim: lying });
     cleanups.push(() => p2.close());

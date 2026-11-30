@@ -15,13 +15,21 @@ export interface ConnectOptions {
   cliCommand: string[];
   /** Agents need a key: the HTTP lines carry it from GT3_AGENT_KEY. */
   agentKey?: boolean;
+  /** The shell the stdio lines are quoted for: Windows' (cmd or PowerShell) or POSIX. Default: this one's. */
+  platform?: NodeJS.Platform;
 }
 
 /** The environment variable the connect lines read the agent key from. */
 export const AGENT_KEY_ENV = 'GT3_AGENT_KEY';
 
-/** POSIX shell quoting for one argument. */
-export function shellQuote(arg: string): string {
+/**
+ * Quoting for one argument of a line to paste into a shell. POSIX: single quotes. Windows: double quotes,
+ * which cmd and PowerShell both read as one argument (to cmd a single quote is no quote), so a path under
+ * `C:\Program Files` stays one argument; a backslash is a plain character there.
+ */
+export function shellQuote(arg: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'win32')
+    return /^[\w@+=:,./\\-]+$/u.test(arg) ? arg : `"${arg.replace(/"/g, '\\"')}"`;
   return /^[\w@%+=:,./-]+$/u.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
@@ -46,7 +54,7 @@ export function connectInfo(o: ConnectOptions, includeStdio: boolean): ConnectIn
   if (includeStdio) {
     const args = [...o.cliCommand, 'mcp', '--data-dir', o.dataDir];
     if (o.port !== DEFAULT_PORT) args.push('--port', String(o.port));
-    const command = args.map(shellQuote).join(' ');
+    const command = args.map((a) => shellQuote(a, o.platform)).join(' ');
     info.claude_code.stdio = `claude mcp add gt3 -- ${command}`;
     info.codex.stdio = `codex mcp add gt3 -- ${command}`;
   } else {

@@ -30,6 +30,14 @@ pub struct Replay {
     pub frames: Vec<Vec<i32>>,
     /// In time order.
     pub events: Vec<ReplayEvent>,
+    /// The instinct car's network trace, in a race replay with an instinct-driven car. Part of
+    /// the hash input.
+    #[serde(
+        default,
+        deserialize_with = "super::non_null",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub instinct: Option<super::ReplayInstinct>,
     /// SHA-256, lowercase hex, over the simulation inputs and all frame data.
     pub hash: String,
 }

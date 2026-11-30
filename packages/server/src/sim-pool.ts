@@ -27,6 +27,7 @@ import type { SimSpec } from './sim-spec.js';
 import {
   runTask,
   type RaceOutput,
+  type RaceStatusOutput,
   type SimTask,
   type SimTaskOutput,
   type TimeTrialOutput,
@@ -44,6 +45,11 @@ export interface SimRunOptions {
 export interface SimPool {
   runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions): Promise<TimeTrialOutput>;
   runRace(req: RaceRequest, opts?: SimRunOptions): Promise<RaceOutput>;
+  /** A race stopped at `stop_at_s`: its RaceStatus. */
+  raceStatus(
+    req: RaceRequest & { stop_at_s: number },
+    opts?: Pick<SimRunOptions, 'priority'>,
+  ): Promise<RaceStatusOutput>;
   /**
    * Moves a queued background task (by the promise its run returned) to the
    * interactive queue. Does nothing once it has started or for any other promise.
@@ -177,6 +183,13 @@ export class InlineSimPool implements SimPool {
   runRace(req: RaceRequest, opts: SimRunOptions = {}): Promise<RaceOutput> {
     const { priority = 'interactive', ...rest } = opts;
     return this.run({ op: 'race', req, ...rest }, priority);
+  }
+
+  raceStatus(
+    req: RaceRequest & { stop_at_s: number },
+    opts: Pick<SimRunOptions, 'priority'> = {},
+  ): Promise<RaceStatusOutput> {
+    return this.run({ op: 'raceStatus', req }, opts.priority ?? 'interactive');
   }
 
   promote(task: Promise<unknown>): void {
@@ -351,6 +364,13 @@ export class WorkerSimPool implements SimPool {
   runRace(req: RaceRequest, opts: SimRunOptions = {}): Promise<RaceOutput> {
     const { priority = 'interactive', ...rest } = opts;
     return this.run({ op: 'race', req, ...rest }, priority);
+  }
+
+  raceStatus(
+    req: RaceRequest & { stop_at_s: number },
+    opts: Pick<SimRunOptions, 'priority'> = {},
+  ): Promise<RaceStatusOutput> {
+    return this.run({ op: 'raceStatus', req }, opts.priority ?? 'interactive');
   }
 
   promote(task: Promise<unknown>): void {

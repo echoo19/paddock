@@ -369,6 +369,34 @@ CREATE TABLE IF NOT EXISTS team_demonstrations (
   at TEXT NOT NULL,
   how TEXT NOT NULL
 );
+-- The drive of a session with a driver (SPEC "The driver"): its code, stored hashed, and its state. Kept
+-- apart from the team's tables so that nothing of it reaches a seat's tools or the team's log.
+CREATE TABLE IF NOT EXISTS team_drives (
+  session_id TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL UNIQUE,
+  state_json TEXT NOT NULL
+);
+-- The driver's calls, numbered per session from 1 (their own places, so the team's call ids never move).
+CREATE TABLE IF NOT EXISTS team_drive_calls (
+  session_id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  data_json TEXT NOT NULL,
+  PRIMARY KEY (session_id, seq)
+);
+-- The driver's imported transcripts, like team_transcripts and apart from them.
+CREATE TABLE IF NOT EXISTS team_drive_transcripts (
+  session_id TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  harness TEXT NOT NULL,
+  imported_at TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  tool_calls_json TEXT NOT NULL,
+  reasoning TEXT,
+  summary_json TEXT,
+  items_json TEXT,
+  runs_json TEXT,
+  PRIMARY KEY (session_id, n)
+);
 `;
 
 export interface OpenedDb {
