@@ -27,6 +27,18 @@
   font-weight: var(--fw-medium);
 }
 
+/* The demonstration flag, on every view: a direct link to any of them keeps it. */
+.lab-mast__demo {
+  padding: 2px var(--sp-2);
+  border: var(--hairline) solid var(--control);
+  border-radius: var(--r-1);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
 .lab-main {
   /* The view's scroller is the containing block of its .visually-hidden labels. */
   position: relative;
@@ -352,6 +364,23 @@
   display: block;
 }
 
+/* Race pairs left out of the median: both finished, one lapped. */
+.lb-n--apart {
+  color: var(--ink-2);
+}
+
+.lb-ent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.lb-tied {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
 .lb-c-none {
   padding-inline: var(--sp-3);
   color: var(--ink-2);
@@ -510,10 +539,127 @@
   border-top: var(--hairline) solid var(--rule);
 }
 
-/* The reference row's dashboard has no jobs: its network card leads, at a card's measure. */
+/* After the result and the tracks, the training: set off by a rule, as the tracks are. */
+.le-main,
+.le-side {
+  padding-top: var(--sp-4);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+/* The reference row's dashboard has no jobs: its network card follows, at a card's measure. */
 .le-side--wide {
   grid-column: 1 / -1;
   max-width: 44rem;
+}
+
+/* ---------- The result, first ---------- */
+
+.le-result {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-8);
+  padding: var(--sp-4) var(--sp-5);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+  background: var(--panel);
+}
+
+.le-result--closed {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.le-result__rank {
+  display: grid;
+  min-width: 8.5rem;
+  padding-right: var(--sp-6);
+  border-right: var(--hairline) solid var(--rule);
+}
+
+.le-result__k {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.le-result__big {
+  color: var(--ink);
+  font-size: var(--fs-display);
+  line-height: var(--lh-display);
+  font-weight: var(--fw-strong);
+  font-stretch: var(--wdth-condensed);
+  white-space: nowrap;
+}
+
+.le-result--closed .le-result__big {
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+}
+
+.le-result__of {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.le-result__figs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3) var(--sp-5);
+  margin: 0;
+}
+
+.le-fig dt {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.le-fig dd {
+  display: grid;
+  margin: 0;
+}
+
+.le-fig__v {
+  color: var(--ink);
+  font-size: var(--fs-figure);
+  line-height: var(--lh-figure);
+  font-weight: var(--fw-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.le-fig__n {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.le-result__watch {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-2);
+  max-width: 17rem;
+}
+
+.le-result__race {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-wrap: pretty;
+}
+
+.le-result__closed {
+  max-width: var(--measure-text);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-prose);
+  line-height: var(--lh-prose);
+  text-wrap: pretty;
 }
 
 .le-sec__head {
@@ -650,6 +796,12 @@
   margin: 0;
 }
 
+/* A job's configuration, folded to its network's line until opened. */
+.le-cfg__lead {
+  margin-left: var(--sp-2);
+  color: var(--ink-3);
+}
+
 .le-config__row {
   display: grid;
   grid-template-columns: 5.5rem minmax(0, 1fr);
@@ -727,6 +879,40 @@
 
 .le-table tr[data-set='public'] td {
   color: var(--ink-2);
+}
+
+/* A median's count, beside it. */
+.le-table__n {
+  margin-left: var(--sp-2);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+
+.le-table-wrap {
+  /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
+  position: relative;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.le-table--tracks {
+  width: auto;
+  min-width: 100%;
+}
+
+.le-table__group th {
+  padding-top: 0;
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.le-table__group td {
+  border-bottom: 0;
+}
+
+/* Each group of columns starts a little apart from the last. */
+.le-table--tracks .le-g {
+  padding-left: var(--sp-5);
 }
 
 .le-card {
@@ -921,11 +1107,20 @@
   font-size: var(--fs-micro);
 }
 
-/* The table at its own width (generated tracks have long names), the chart in what is left. */
-.le-tracks {
+.le-tracks__lede {
+  max-width: var(--measure-text);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  text-wrap: pretty;
+}
+
+/* Race and solo side by side, each on its own axis. */
+.le-gaps {
   display: grid;
-  grid-template-columns: max-content minmax(280px, 1fr);
-  gap: var(--sp-6);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4) var(--sp-8);
   align-items: start;
 }
 
@@ -1089,19 +1284,25 @@
   font-size: var(--fs-micro);
 }
 
-.lab-gap__link {
-  stroke: var(--control);
-  stroke-width: 1.5;
-}
-
 .lab-gap__own {
   fill: var(--ink);
 }
 
 .lab-gap__ref {
-  fill: var(--panel);
+  fill: var(--ground);
   stroke: var(--ink-2);
   stroke-width: 1.5;
+}
+
+.lab-gap__val {
+  fill: var(--ink-2);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-gap__none {
+  fill: var(--ink-3);
+  font-size: var(--fs-micro);
 }
 
 .lab-dot {
@@ -1241,15 +1442,45 @@
   aspect-ratio: 16 / 9;
 }
 
+/* The final result, named so: the tower beside it is the running order. */
+.lr-head__final {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  color: var(--ink);
+}
+
+.lr-head__k {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
 .lr-ghost {
   display: flex;
   align-items: baseline;
   gap: var(--sp-2);
   max-width: var(--measure-text);
-  margin: 0;
   color: var(--ink-3);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
+}
+
+.lr-ghost__text {
+  margin: 0;
+}
+
+/* Where the ghost is now, from the two cars' recorded progress. */
+.lr-ghost__live {
+  margin-right: var(--sp-2);
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.lr-ghost__live:empty {
+  display: none;
 }
 
 .lr-ghost__swatch {
@@ -1276,10 +1507,21 @@
   }
 
   .le-grid,
-  .le-tracks,
+  .le-gaps,
   .lr-grid,
   .ls-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .le-result {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .le-result__watch {
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    max-width: none;
   }
 }
 
@@ -1290,6 +1532,25 @@
 
   .lab-mast__name {
     display: none;
+  }
+
+  .le-result,
+  .le-result--closed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .le-result__rank {
+    padding: 0 0 var(--sp-3);
+    border-right: 0;
+    border-bottom: var(--hairline) solid var(--rule);
+  }
+
+  .le-result__figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .le-result__watch {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .lb-head__title {

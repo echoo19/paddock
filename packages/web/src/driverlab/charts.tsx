@@ -4,14 +4,15 @@
  * - The loss curves: every job's fit loss after each DAgger iteration, on one axis so the jobs
  *   compare; the submitted job's line in ink, the others in ink 3, a job that failed or was stopped
  *   ending where it ended, with a cross.
- * - The per-track gaps: on each track, the network's median race gap to the standard driver and the
- *   reference row's on the same runs, on one signed percent axis with zero marked.
+ * - The per-track gaps, race and solo apart: on each track, the network's median gap to the standard
+ *   driver and the reference row's, each over the pairs it finished and labelled with its own count,
+ *   on one signed percent axis with zero marked. No line joins them: they are not matched pairs.
  *
  * Hairline grid, 1.5px marks, ticks at 12px, one series color; the labels say what each mark is.
  */
 import { useWidth } from '../components/charts';
 import { signedPct } from './text';
-import type { LabJob, ShowcaseLabTrackRow } from './data';
+import type { LabJob, LabSummary, ShowcaseLabTrackRow } from './data';
 import { endedEarly } from './text';
 
 function niceTicks(lo: number, hi: number, n = 4): number[] {
@@ -134,54 +135,95 @@ export function LossChart({
   );
 }
 
-const ROW = 30;
+/** One dot of the per-track chart: a median gap to the standard driver, with its own count. */
+export interface GapDot {
+  who: 'own' | 'ref';
+  v: number | null;
+  n: number;
+  /** "+2.39% n 3", or "No comparable finish" when there is no median. */
+  label: string;
+}
+
+export interface GapRow {
+  track_id: string;
+  name: string;
+  set: ShowcaseLabTrackRow['set'];
+  dots: GapDot[];
+}
+
+export const NO_FINISH = 'No comparable finish';
+
+/**
+ * Each track's dots for one kind of run: this network's median gap to the standard driver and the
+ * committed instinct's, each over the pairs it finished (its own count); the reference row's own
+ * chart has its one dot. A missing median says why it is missing, not a zero.
+ */
+export function gapChartRows(
+  tracks: readonly ShowcaseLabTrackRow[],
+  kind: 'race' | 'solo',
+  self: boolean,
+): GapRow[] {
+  const dot = (who: GapDot['who'], s: LabSummary): GapDot => {
+    const v = kind === 'race' ? s.median_race_gap_pct : s.median_solo_gap_pct;
+    const n = kind === 'race' ? s.race_gap_count : s.solo_gap_count;
+    return { who, v, n, label: v === null ? NO_FINISH : `${signedPct(v)} n ${n}` };
+  };
+  return tracks.map((t) => ({
+    track_id: t.track_id,
+    name: t.name,
+    set: t.set,
+    dots: [dot('own', t.network), ...(self || !t.reference ? [] : [dot('ref', t.reference)])],
+  }));
+}
+
+const LANE = 18;
+/** About a 12px tabular figure's advance, to keep a label inside the plot. */
+const CH_W = 6.6;
 
 export function GapChart({
   tracks,
+  kind,
   self = false,
 }: {
   tracks: readonly ShowcaseLabTrackRow[];
+  kind: 'race' | 'solo';
   /** The reference row's own chart: its medians only, with no reference beside them. */
   self?: boolean;
 }) {
   const [ref, width] = useWidth<HTMLDivElement>();
-  const rows = tracks.map((t) => ({
-    t,
-    own: t.network.median_race_gap_pct,
-    ref: t.reference?.median_race_gap_pct ?? null,
-    name: t.name,
-  }));
-  const vals = rows.flatMap((r) => [r.own, r.ref]).filter((v): v is number => v !== null);
+  const rows = gapChartRows(tracks, kind, self);
+  const lanes = self ? 1 : 2;
+  const ROW = lanes * LANE + 12;
+  const vals = rows.flatMap((r) => r.dots.map((d) => d.v)).filter((v): v is number => v !== null);
   const lo = Math.min(0, ...vals);
   const hi = Math.max(0.5, ...vals);
   const ticks = niceTicks(lo, hi, 4);
   // The name column fits the longest name and its set at the label's size (about 7px a character):
   // a generated track's name is long.
   const L = Math.max(
-    132,
-    ...rows.map((r) => Math.ceil((r.name.length + (r.t.set === 'public' ? 7 : 0)) * 7) + 20),
+    120,
+    ...rows.map((r) => Math.ceil((r.name.length + (r.set === 'public' ? 7 : 0)) * 7) + 16),
   );
-  const R = 24;
+  const R = 12;
   const w = Math.max(280, width);
-  const span = (ticks.at(-1) ?? hi) - Math.min(lo, ticks[0] ?? 0);
   const x0 = Math.min(lo, ticks[0] ?? 0);
+  const span = (ticks.at(-1) ?? hi) - x0;
   const x = (v: number) => L + ((v - x0) / (span || 1)) * (w - L - R);
-  const height = rows.length * ROW + 34;
+  const height = rows.length * ROW + 30;
+  const title = kind === 'race' ? 'Race gap by track' : 'Solo lap gap by track';
+  const who = (d: GapDot) =>
+    d.who === 'ref' ? 'the committed instinct ' : self ? '' : 'this network ';
   return (
-    <figure className="lab-chart" data-testid="lab-gap-chart">
+    <figure className="lab-chart" data-testid="lab-gap-chart" data-kind={kind}>
       <figcaption className="lab-chart__head">
-        <span className="lab-chart__title">Race gap by track</span>
+        <span className="lab-chart__title">{title}</span>
         <span className="lab-chart__fact">
           {self ? (
-            <>
-              <span className="lab-dot lab-dot--own" /> the committed instinct, median of the races
-              both finished
-            </>
+            'Median, to the standard driver'
           ) : (
             <>
               <span className="lab-dot lab-dot--own" /> this network{' '}
-              <span className="lab-dot lab-dot--ref" /> the committed instinct, median of the races
-              both finished
+              <span className="lab-dot lab-dot--ref" /> the committed instinct
             </>
           )}
         </span>
@@ -192,11 +234,8 @@ export function GapChart({
             width={w}
             height={height}
             role="img"
-            aria-label={`Race gap to the standard driver by track: ${rows
-              .map(
-                (r) =>
-                  `${r.name} ${signedPct(r.own)}${self ? '' : `, reference ${signedPct(r.ref)}`}`,
-              )
+            aria-label={`${title}, each a median gap to the standard driver with its count: ${rows
+              .map((r) => `${r.name}: ${r.dots.map((d) => `${who(d)}${d.label}`).join(', ')}`)
               .join('; ')}.`}
           >
             {ticks.map((v) => (
@@ -204,43 +243,66 @@ export function GapChart({
                 <line
                   x1={x(v)}
                   x2={x(v)}
-                  y1={4}
-                  y2={height - 26}
+                  y1={2}
+                  y2={height - 24}
                   className={v === 0 ? 'chart__zero' : 'chart__grid'}
                 />
-                <text x={x(v)} y={height - 8} className="lab-chart__tick" textAnchor="middle">
+                <text x={x(v)} y={height - 6} className="lab-chart__tick" textAnchor="middle">
                   {v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(v)}%`}
                 </text>
               </g>
             ))}
             {rows.map((r, i) => {
-              const cy = 8 + i * ROW + ROW / 2;
+              const top = 4 + i * ROW;
               return (
-                <g key={r.t.track_id} data-testid="lab-gap-row" data-track={r.t.track_id}>
-                  <text x={0} y={cy} dominantBaseline="middle" className="lab-gap__name">
+                <g key={r.track_id} data-testid="lab-gap-row" data-track={r.track_id}>
+                  <text
+                    x={0}
+                    y={top + (lanes * LANE) / 2}
+                    dominantBaseline="middle"
+                    className="lab-gap__name"
+                  >
                     {r.name}
-                    {r.t.set === 'public' ? <tspan className="lab-gap__set"> public</tspan> : null}
+                    {r.set === 'public' ? <tspan className="lab-gap__set"> public</tspan> : null}
                   </text>
-                  {r.own !== null && r.ref !== null ? (
-                    <line x1={x(r.ref)} x2={x(r.own)} y1={cy} y2={cy} className="lab-gap__link" />
-                  ) : null}
-                  {r.ref !== null ? (
-                    <circle cx={x(r.ref)} cy={cy} r={4} className="lab-gap__ref" />
-                  ) : null}
-                  {r.own !== null ? (
-                    <circle cx={x(r.own)} cy={cy} r={4.5} className="lab-gap__own" />
-                  ) : (
-                    <text
-                      x={w - R}
-                      y={cy}
-                      dominantBaseline="middle"
-                      textAnchor="end"
-                      className="lab-chart__tick"
-                      data-testid="lab-gap-none"
-                    >
-                      no race finished
-                    </text>
-                  )}
+                  {r.dots.map((d, lane) => {
+                    const cy = top + lane * LANE + LANE / 2;
+                    if (d.v === null)
+                      return (
+                        <text
+                          key={d.who}
+                          x={x(0) + 8}
+                          y={cy}
+                          dominantBaseline="middle"
+                          className="lab-gap__none"
+                          data-testid="lab-gap-none"
+                          data-who={d.who}
+                        >
+                          {d.label}
+                        </text>
+                      );
+                    const cx = x(d.v);
+                    const right = cx + 9 + d.label.length * CH_W <= w;
+                    return (
+                      <g key={d.who} data-testid="lab-gap-dot" data-who={d.who}>
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={d.who === 'own' ? 4.5 : 4}
+                          className={d.who === 'own' ? 'lab-gap__own' : 'lab-gap__ref'}
+                        />
+                        <text
+                          x={right ? cx + 9 : cx - 9}
+                          y={cy}
+                          dominantBaseline="middle"
+                          textAnchor={right ? 'start' : 'end'}
+                          className="lab-gap__val"
+                        >
+                          {d.label}
+                        </text>
+                      </g>
+                    );
+                  })}
                 </g>
               );
             })}

@@ -7,8 +7,7 @@
  * reference row's (the committed instinct): its network, its figures by track and its races. A lab
  * that never submitted and a job that ended early are shown as they happened.
  */
-import { ArrowLeft, CaretRight, FlagCheckered, Warning, X } from '@phosphor-icons/react';
-import { labGapPct } from '@gt3/shared';
+import { ArrowLeft, CaretRight, FlagCheckered, Play, Warning, X } from '@phosphor-icons/react';
 import { EntryTag, entryOf } from '../showcase/entry';
 import { formatLapTime } from '../lib/format';
 import { GapChart, LossChart } from './charts';
@@ -33,6 +32,9 @@ import {
   int,
   JOB_STATE,
   ofN,
+  keptRaceText,
+  raceCountText,
+  rankText,
   REFERENCE_NAME,
   runText,
   signedPct,
@@ -81,9 +83,9 @@ export function EntryHead({
         <p className="le-head__facts" data-testid="lab-entry-facts">
           {row.kind === 'reference' ? (
             <span>The network every lab is measured beside, scored on the same runs</span>
-          ) : row.rank !== null ? (
-            <span>
-              Rank {row.rank} of {ranked}
+          ) : tab === 'entry' ? null : row.rank !== null ? (
+            <span data-testid="lab-entry-rank">
+              {row.tied ? rankText(row) : `Ranked ${rankText(row)}`} of {ranked}
             </span>
           ) : (
             <span className="le-head__unsub">Not submitted</span>
@@ -152,19 +154,22 @@ export function LabEntry({
   const lab = doc.lab;
   const submitted = lab?.submission?.job_id ?? null;
   const key = rowKey(row);
+  const ended = doc.jobs.filter((j) => j.job.refunded).length;
   return (
     <div className="le-grid" data-testid="lab-dashboard" data-lab={key} data-kind={row.kind}>
+      <Result row={row} doc={doc} index={index} />
+
+      {doc.tracks.length ? <ByTrack row={row} doc={doc} index={index} /> : null}
+
       {lab ? (
-        <section className="le-main" aria-labelledby="le-jobs-h">
+        <section className="le-main" aria-labelledby="le-jobs-h" data-testid="lab-training">
           <header className="le-sec__head">
             <h2 className="le-sec__title" id="le-jobs-h">
-              Jobs
+              Training
             </h2>
             <span className="le-sec__fact">
               {count(doc.jobs.length, 'job')} in the order started
-              {doc.jobs.some((j) => j.job.refunded)
-                ? `, ${doc.jobs.filter((j) => j.job.refunded).length} ended early and refunded`
-                : ''}
+              {ended ? `, ${ended} ended early and refunded` : ''}
             </span>
           </header>
           {doc.jobs.length ? (
@@ -185,137 +190,307 @@ export function LabEntry({
         aria-label={lab ? 'Budget, network and practices' : 'Network'}
       >
         {lab ? <Budget lab={lab} jobs={doc.jobs} /> : null}
-        <section className="le-card" aria-labelledby="le-net-h" data-testid="lab-network">
-          <h2 className="le-card__title" id="le-net-h">
-            {lab ? 'Submitted network' : 'Its network'}
-          </h2>
-          {doc.network ? (
-            <>
-              {lab?.submission ? (
-                <p className="le-card__fact">
-                  Job {doc.jobs.find((j) => j.job.job_id === submitted)?.job.n}, submitted{' '}
-                  {clockUtc(lab.submission.at)}
-                </p>
-              ) : (
-                <p className="le-card__fact">
-                  Trained by the repository’s own command from a fixed seed, and committed with the
-                  simulator.
-                </p>
-              )}
-              <NetworkDiagram net={doc.network} layers={doc.layers} />
-              {lab?.submission?.note ? <q className="le-note">{lab.submission.note}</q> : null}
-            </>
-          ) : lab ? (
-            <p className="le-card__none" data-testid="lab-no-submission">
-              Nothing was submitted.{' '}
-              {lab.closed_by === 'operator'
-                ? `The operator closed the lab at ${clockUtc(lab.closed_at)}`
-                : `The lab closed at its deadline, ${clockUtc(lab.deadline_at)}`}
-              {doc.jobs.some((j) => j.job.state === 'stopped')
-                ? ', with a job still running, which was stopped and refunded'
-                : ', with no job chosen'}
-              . It is shown as not submitted and was not scored.
-            </p>
-          ) : null}
-        </section>
+        {doc.network ? (
+          <section className="le-card" aria-labelledby="le-net-h" data-testid="lab-network">
+            <h2 className="le-card__title" id="le-net-h">
+              {lab ? 'Submitted network' : 'Its network'}
+            </h2>
+            {lab?.submission ? (
+              <p className="le-card__fact">
+                Job {doc.jobs.find((j) => j.job.job_id === submitted)?.job.n}, submitted{' '}
+                {clockUtc(lab.submission.at)}
+              </p>
+            ) : (
+              <p className="le-card__fact">
+                Trained by the repository’s own command from a fixed seed, and committed with the
+                simulator.
+              </p>
+            )}
+            <NetworkDiagram net={doc.network} layers={doc.layers} />
+            {lab?.submission?.note ? <q className="le-note">{lab.submission.note}</q> : null}
+          </section>
+        ) : null}
         {lab ? <Practices lab={lab} jobs={doc.jobs} index={index} /> : null}
       </aside>
-
-      {doc.tracks.length ? (
-        <section className="le-wide" aria-labelledby="le-tracks-h" data-testid="lab-tracks">
-          <header className="le-sec__head">
-            <h2 className="le-sec__title" id="le-tracks-h">
-              By track
-            </h2>
-            <span className="le-sec__fact">
-              {index.scoring_set.designs.length} designs a track, {index.solo_laps} laps solo and{' '}
-              {index.race_laps} from the back behind {fieldText(index)}; balanced held
-            </span>
-          </header>
-          <div className="le-tracks">
-            <table className="le-table" data-testid="lab-track-table">
-              <thead>
-                <tr>
-                  <th scope="col">Track</th>
-                  <th scope="col" className="num-col">
-                    Races finished
-                  </th>
-                  <th scope="col" className="num-col">
-                    Race gap
-                    <span className="lb-th__sub">to standard</span>
-                  </th>
-                  {row.kind === 'entry' ? (
-                    <th scope="col" className="num-col">
-                      Against reference
-                      <span className="lb-th__sub">race gap</span>
-                    </th>
-                  ) : null}
-                  <th scope="col" className="num-col">
-                    Solo finished
-                  </th>
-                  <th scope="col" className="num-col">
-                    Solo lap gap
-                  </th>
-                  <th scope="col" className="num-col">
-                    Off track
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {doc.tracks.map((t) => (
-                  <tr key={`${t.set}/${t.track_id}`} data-set={t.set} data-testid="lab-track-row">
-                    <th scope="row">
-                      {t.name}
-                      <span className="le-table__set">{t.set}</span>
-                    </th>
-                    <td className="num">{ofN(t.network.races_finished, t.network.races)}</td>
-                    <td className="num">{signedPct(t.network.median_race_gap_pct)}</td>
-                    {row.kind === 'entry' ? (
-                      <td className="num">{signedPts(t.vs_reference?.race_gap_pts)}</td>
-                    ) : null}
-                    <td className="num">{ofN(t.network.solo_finished, t.network.solo_runs)}</td>
-                    <td className="num">{signedPct(t.network.median_solo_gap_pct)}</td>
-                    <td className="num">{t.network.excursions}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <GapChart tracks={doc.tracks} self={row.kind === 'reference'} />
-          </div>
-          <h3 className="le-sub">Scored races kept with their replays</h3>
-          {doc.replays.length ? (
-            <ul className="le-races" data-testid="lab-races-kept">
-              {doc.replays.map((r) => {
-                const gap = labGapPct('race', r.network, r.standard);
-                return (
-                  <li key={r.run_id}>
-                    <a
-                      className="le-race"
-                      href={labHref({ view: 'race', lab: key, run: r.run_id })}
-                      data-testid="lab-race-link"
-                    >
-                      <FlagCheckered className="le-race__icon" aria-hidden="true" />
-                      <span className="le-race__what">
-                        {trackName(index, r.track_id)}, {designName(r.design_id)}
-                      </span>
-                      <span className="le-race__fig num">
-                        {r.network.status === 'finished'
-                          ? `P${r.network.position}`
-                          : `Retired on lap ${r.network.laps_completed + 1}`}
-                        {gap !== null ? `, ${signedPct(gap)} to the standard driver` : ''}
-                      </span>
-                      <CaretRight className="le-race__go" aria-hidden="true" />
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="le-empty">No race of this row was kept in the bundle.</p>
-          )}
-        </section>
-      ) : null}
     </div>
+  );
+}
+
+/** The kept race the dashboard offers first: the scoring set's, else any. */
+function leadRace(doc: ShowcaseLabEntry) {
+  return doc.replays.find((r) => r.set === 'scoring') ?? doc.replays[0] ?? null;
+}
+
+/**
+ * The dashboard's lead: the result where the reader looks first. A scored row's rank (shared when
+ * tied), its scoring-set finishes, its median gaps each with their count, its excursions solo and
+ * race, and the way to watch its scored race; a lab that never submitted, how it closed.
+ */
+function Result({
+  row,
+  doc,
+  index,
+}: {
+  row: ShowcaseLabRow;
+  doc: ShowcaseLabEntry;
+  index: ShowcaseLab;
+}) {
+  const key = rowKey(row);
+  const lab = doc.lab;
+  if (lab && !row.submitted) {
+    const stopped = doc.jobs.filter((j) => j.job.state === 'stopped');
+    const back = stopped.reduce((a, j) => a + (j.job.refunded ? j.job.laps_charged : 0), 0);
+    return (
+      <section
+        className="le-result le-result--closed"
+        aria-labelledby="le-result-h"
+        data-testid="lab-result"
+      >
+        <div className="le-result__rank">
+          <h2 className="le-result__k" id="le-result-h">
+            Result
+          </h2>
+          <span className="le-result__big">Not submitted</span>
+          <span className="le-result__of">not scored, so not ranked</span>
+        </div>
+        <p className="le-result__closed" data-testid="lab-no-submission">
+          Nothing was submitted.{' '}
+          {lab.closed_by === 'operator'
+            ? `The operator closed the lab at ${clockUtc(lab.closed_at)}`
+            : `The lab closed at its deadline, ${clockUtc(lab.deadline_at)}`}
+          {stopped.length
+            ? `, with ${stopped.map((j) => `job ${j.job.n}`).join(' and ')} still running: it was stopped and ${back ? `its ${count(back, 'lap')}` : 'its laps'} refunded`
+            : ', with no job chosen'}
+          . It had used {int(lab.budget.used)} of its {int(lab.budget.laps)} training laps.
+        </p>
+      </section>
+    );
+  }
+  const s = row.scoring;
+  if (!s) return null;
+  const ranked = index.leaderboard.filter((r) => r.rank !== null).length;
+  const race = leadRace(doc);
+  const rc = raceCountText(s);
+  return (
+    <section className="le-result" aria-labelledby="le-result-h" data-testid="lab-result">
+      <div className="le-result__rank" data-testid="lab-rank">
+        <h2 className="le-result__k" id="le-result-h">
+          {row.kind === 'reference' ? 'Reference row' : 'Rank'}
+        </h2>
+        <span className="le-result__big">
+          {row.kind === 'reference' ? 'Unranked' : (rankText(row) ?? '')}
+        </span>
+        <span className="le-result__of">
+          {row.kind === 'reference' ? 'no entry, measured the same way' : `of ${ranked} ranked`}
+        </span>
+      </div>
+      <dl className="le-result__figs" aria-label="On the scoring set">
+        <div className="le-fig" data-testid="lab-result-races">
+          <dt>Races finished</dt>
+          <dd>
+            <span className="le-fig__v num">{ofN(s.races_finished, s.races)}</span>
+            <span className="le-fig__n">on the scoring set</span>
+          </dd>
+        </div>
+        <div className="le-fig" data-testid="lab-result-race-gap">
+          <dt>Median race gap</dt>
+          <dd>
+            <span className="le-fig__v num">{signedPct(s.median_race_gap_pct)}</span>
+            <span className="le-fig__n">
+              {rc.n}
+              {rc.unequal ? `, ${rc.unequal}` : ''}
+            </span>
+          </dd>
+        </div>
+        <div className="le-fig">
+          <dt>Median solo lap gap</dt>
+          <dd>
+            <span className="le-fig__v num">{signedPct(s.median_solo_gap_pct)}</span>
+            <span className="le-fig__n">n {s.solo_gap_count}</span>
+          </dd>
+        </div>
+        <div className="le-fig" data-testid="lab-result-excursions">
+          <dt>Excursions</dt>
+          <dd>
+            <span className="le-fig__v num">{s.excursions}</span>
+            <span className="le-fig__n">
+              {s.excursions_solo} solo + {s.excursions_race} race
+            </span>
+          </dd>
+        </div>
+      </dl>
+      {race ? (
+        <div className="le-result__watch">
+          <a
+            className="btn btn--primary"
+            href={labHref({ view: 'race', lab: key, run: race.run_id })}
+            data-testid="lab-watch"
+          >
+            <Play weight="fill" aria-hidden="true" />
+            Watch scored race
+          </a>
+          <span className="le-result__race">
+            {trackName(index, race.track_id)}, {designName(race.design_id)}:{' '}
+            {keptRaceText(race).replace(/^Retired/, 'retired')}
+          </span>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * The figures on each track: every figure a median gap to the standard driver over the runs both
+ * finished, with its own count; this network's and the committed instinct's side by side, each over
+ * its own finishes, so their difference is a difference of medians and never a matched gap.
+ */
+function ByTrack({
+  row,
+  doc,
+  index,
+}: {
+  row: ShowcaseLabRow;
+  doc: ShowcaseLabEntry;
+  index: ShowcaseLab;
+}) {
+  const key = rowKey(row);
+  const self = row.kind === 'reference';
+  return (
+    <section className="le-wide" aria-labelledby="le-tracks-h" data-testid="lab-tracks">
+      <header className="le-sec__head">
+        <h2 className="le-sec__title" id="le-tracks-h">
+          By track
+        </h2>
+        <span className="le-sec__fact">
+          {index.scoring_set.size.designs} designs a track, {index.solo_laps} laps solo and{' '}
+          {index.race_laps} from the back behind {fieldText(index)}; balanced held
+        </span>
+      </header>
+      <p className="le-tracks__lede">
+        Each figure is a median gap to the standard driver in the same car, over the runs both
+        finished, with its count (n).
+        {self
+          ? ''
+          : ' This network and the committed instinct are each measured over their own finishes, so the difference between them is a difference of medians, not a gap on matched runs.'}
+      </p>
+      <div className="le-gaps">
+        <GapChart tracks={doc.tracks} kind="race" self={self} />
+        <GapChart tracks={doc.tracks} kind="solo" self={self} />
+      </div>
+      <div className="le-table-wrap">
+        <table className="le-table le-table--tracks" data-testid="lab-track-table">
+          <thead>
+            <tr className="le-table__group">
+              <td />
+              <th scope="colgroup" className="le-g" colSpan={self ? 2 : 3}>
+                Races
+              </th>
+              <th scope="colgroup" className="le-g" colSpan={self ? 2 : 3}>
+                Solo runs
+              </th>
+              <th scope="colgroup" className="le-g" colSpan={2}>
+                Excursions
+              </th>
+            </tr>
+            <tr>
+              <th scope="col">Track</th>
+              <th scope="col" className="num-col le-g">
+                Finished
+              </th>
+              <th scope="col" className="num-col">
+                Median gap
+              </th>
+              {self ? null : (
+                <th scope="col" className="num-col">
+                  Difference
+                  <span className="lb-th__sub">of medians</span>
+                </th>
+              )}
+              <th scope="col" className="num-col le-g">
+                Finished
+              </th>
+              <th scope="col" className="num-col">
+                Median lap gap
+              </th>
+              {self ? null : (
+                <th scope="col" className="num-col">
+                  Difference
+                  <span className="lb-th__sub">of medians</span>
+                </th>
+              )}
+              <th scope="col" className="num-col le-g">
+                Solo
+              </th>
+              <th scope="col" className="num-col">
+                Race
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {doc.tracks.map((t) => {
+              const n = t.network;
+              const rc = raceCountText(n);
+              return (
+                <tr key={`${t.set}/${t.track_id}`} data-set={t.set} data-testid="lab-track-row">
+                  <th scope="row">
+                    {t.name}
+                    <span className="le-table__set">{t.set}</span>
+                  </th>
+                  <td className="num le-g">{ofN(n.races_finished, n.races)}</td>
+                  <td className="num" data-testid="lab-track-race-gap">
+                    {signedPct(n.median_race_gap_pct)}
+                    <span className="le-table__n">
+                      {rc.n}
+                      {rc.unequal ? `, ${rc.unequal}` : ''}
+                    </span>
+                  </td>
+                  {self ? null : (
+                    <td className="num" data-testid="lab-track-diff">
+                      {signedPts(t.vs_reference?.race_gap_pts)}
+                    </td>
+                  )}
+                  <td className="num le-g">{ofN(n.solo_finished, n.solo_runs)}</td>
+                  <td className="num">
+                    {signedPct(n.median_solo_gap_pct)}
+                    <span className="le-table__n">n {n.solo_gap_count}</span>
+                  </td>
+                  {self ? null : <td className="num">{signedPts(t.vs_reference?.solo_gap_pts)}</td>}
+                  <td className="num le-g" data-testid="lab-track-exc-solo">
+                    {n.excursions_solo}
+                  </td>
+                  <td className="num" data-testid="lab-track-exc-race">
+                    {n.excursions_race}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <h3 className="le-sub">Scored races kept with their replays</h3>
+      {doc.replays.length ? (
+        <ul className="le-races" data-testid="lab-races-kept">
+          {doc.replays.map((r) => (
+            <li key={r.run_id}>
+              <a
+                className="le-race"
+                href={labHref({ view: 'race', lab: key, run: r.run_id })}
+                data-testid="lab-race-link"
+              >
+                <FlagCheckered className="le-race__icon" aria-hidden="true" />
+                <span className="le-race__what">
+                  {trackName(index, r.track_id)}, {designName(r.design_id)}
+                </span>
+                <span className="le-race__fig num">{keptRaceText(r)}</span>
+                <CaretRight className="le-race__go" aria-hidden="true" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="le-empty">No race of this row was kept in the bundle.</p>
+      )}
+    </section>
   );
 }
 
@@ -393,17 +568,25 @@ function JobCard({
           {job.error}
         </p>
       ) : null}
-      <dl className="le-config" data-testid="lab-job-config">
-        {config_words.map((line) => {
-          const l = configLine(line);
-          return (
-            <div key={line} className="le-config__row">
-              <dt>{l.k}</dt>
-              <dd>{l.v}</dd>
-            </div>
-          );
-        })}
-      </dl>
+      <details className="le-iters le-cfg">
+        <summary data-testid="lab-job-config-summary">
+          Configuration
+          {config_words[0] ? (
+            <span className="le-cfg__lead">{configLine(config_words[0]).v}</span>
+          ) : null}
+        </summary>
+        <dl className="le-config" data-testid="lab-job-config">
+          {config_words.map((line) => {
+            const l = configLine(line);
+            return (
+              <div key={line} className="le-config__row">
+                <dt>{l.k}</dt>
+                <dd>{l.v}</dd>
+              </div>
+            );
+          })}
+        </dl>
+      </details>
       <details className="le-iters">
         <summary data-testid="lab-job-iterations">
           {job.progress.length} of {job.config.iterations} iterations reported
@@ -425,7 +608,7 @@ function JobCard({
                 Rollouts finished
               </th>
               <th scope="col" className="num-col">
-                Off track
+                Excursions
               </th>
               <th scope="col" className="num-col">
                 Against the teacher

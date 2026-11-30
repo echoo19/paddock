@@ -10,12 +10,14 @@
  *   data/lab-reference.js     put('lab/reference', ShowcaseLabEntry), the reference row's
  *   data/replay-<run_id>.js   put('replay/<run_id>', Replay)
  */
-import type {
-  LabSummary,
-  Replay,
-  ShowcaseLab,
-  ShowcaseLabEntry,
-  ShowcaseLabRow,
+import {
+  FLAG,
+  interpolateCar,
+  type LabSummary,
+  type Replay,
+  type ShowcaseLab,
+  type ShowcaseLabEntry,
+  type ShowcaseLabRow,
 } from '@gt3/shared';
 import { ensureRegistry, loadKey } from '../showcase/registry';
 import { narrowReplay, ShowcaseDataError } from '../showcase/data';
@@ -210,4 +212,22 @@ export function withGhost(race: Replay, ghost: Replay, ghostCar: number): Replay
     cars: [...race.cars, { ...car, car_id: `${car.car_id}#ghost`, name: 'Standard driver' }],
     frames: [...race.frames, frames],
   };
+}
+
+/**
+ * Where the standard driver's ghost is against the network at time `t`, in a line, from the two
+ * cars' recorded race progress (laps times the length plus the distance along the centerline):
+ * "Standard driver 84 m ahead", "... 12 m behind", "Level with the standard driver"; once either
+ * car has retired or finished, that instead, as a distance after it means nothing.
+ */
+export function ghostGapText(replay: Replay, net: number, ghost: number, t: number): string {
+  const a = interpolateCar(replay, net, t);
+  const b = interpolateCar(replay, ghost, t);
+  if (a.flags & FLAG.retired) return 'The network has retired';
+  if (b.flags & FLAG.retired) return 'The standard driver has retired';
+  if (a.flags & FLAG.finished) return 'The network has finished';
+  if (b.flags & FLAG.finished) return 'The standard driver has finished';
+  const m = Math.round((b.progress_cm - a.progress_cm) / 100);
+  if (m === 0) return 'Level with the standard driver';
+  return `Standard driver ${Math.abs(m).toLocaleString('en-US')} m ${m > 0 ? 'ahead' : 'behind'}`;
 }

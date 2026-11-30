@@ -88,6 +88,16 @@ export function LabPage({ source }: { source: LabSource }) {
           <Wordmark />
         </a>
         <span className="lab-mast__name">Driver lab</span>
+        {index.status === 'ok' && index.data.demonstration ? (
+          // On every view, so a direct link to a dashboard, the steps or a race poster keeps it.
+          <span
+            className="lab-mast__demo"
+            data-testid="lab-mast-demonstration"
+            title="The scripted mock agent played these labs, not a model. Their training jobs, scoring and races are real runs."
+          >
+            Scripted demonstration
+          </span>
+        ) : null}
         <CommandButton className="sc-mast__cmd" />
       </header>
       <main className="lab-main" ref={region} tabIndex={-1} data-view={route.view}>

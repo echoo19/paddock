@@ -7,7 +7,7 @@
  */
 import { useCallback, useMemo, useRef } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
-import { labGapPct, type Replay } from '@gt3/shared';
+import type { Replay } from '@gt3/shared';
 import { ErrorState } from '../components/ui';
 import { RaceStage } from '../race/RaceStage';
 import { DrivePanel, type DrivePanelHandle } from '../showcase/drive/DrivePanel';
@@ -17,6 +17,7 @@ import { useStageFit } from '../showcase/fit';
 import { EntryTag, entryOf } from '../showcase/entry';
 import {
   carIndex,
+  ghostGapText,
   rowKey,
   withGhost,
   type LabSource,
@@ -25,7 +26,7 @@ import {
   type ShowcaseLabRow,
 } from './data';
 import { labHref } from './route';
-import { designName, fieldText, REFERENCE_NAME, signedPct, trackName } from './text';
+import { designName, fieldText, keptRaceText, REFERENCE_NAME, trackName } from './text';
 
 export function LabRace({
   index,
@@ -73,11 +74,24 @@ export function LabRace({
   const panel = useRef<DrivePanelHandle>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   useStageFit(stageRef);
-  const onTime = useCallback((t: number) => panel.current?.update(t), []);
   const phone = usePhone();
   const ghostCar = merged?.replay ? merged.replay.cars.length - 1 : null;
-  const gap = labGapPct('race', race.network, race.standard);
-  const n = race.network;
+  // The distance to the ghost follows the stage's clock as the panel does: set in place, no render.
+  const live = useRef<HTMLSpanElement>(null);
+  const last = useRef('');
+  const onTime = useCallback(
+    (t: number) => {
+      panel.current?.update(t);
+      const el = live.current;
+      if (!el || !merged?.replay || ghostCar === null) return;
+      const text = ghostGapText(merged.replay, merged.car, ghostCar, t);
+      if (text !== last.current) {
+        last.current = text;
+        el.textContent = text;
+      }
+    },
+    [merged, ghostCar],
+  );
   return (
     <section className="lr" aria-labelledby="lr-h" data-testid="lab-race" data-run={race.run_id}>
       <header className="lr-head">
@@ -102,13 +116,16 @@ export function LabRace({
             {index.race_laps} laps from the back behind {fieldText(index)}
             {loaded ? `, seed ${loaded[0].seed}` : ''}
           </span>
-          <span data-testid="lab-race-outcome">
-            {n.status === 'finished' ? `P${n.position}` : `Retired on lap ${n.laps_completed + 1}`}
-            {gap !== null
-              ? `, ${signedPct(gap)} to the standard driver`
-              : race.standard.status === 'finished'
-                ? '; the standard driver finished'
-                : ''}
+          <span className="lr-head__final" data-testid="lab-race-outcome">
+            <span className="lr-head__k">Final result</span>
+            {keptRaceText(race)}
+            {race.standard.status === 'finished'
+              ? race.network.status === 'finished'
+                ? ''
+                : '; the standard driver finished'
+              : race.network.status === 'finished'
+                ? '; the standard driver retired'
+                : '; the standard driver retired too'}
           </span>
         </p>
       </header>
@@ -142,11 +159,17 @@ export function LabRace({
               <span className="visually-hidden">Loading the race</span>
             </div>
           )}
-          <p className="lr-ghost" data-testid="lab-ghost-note">
+          <div className="lr-ghost">
             <span className="lr-ghost__swatch" aria-hidden="true" />
-            The pale car labelled STD ghost is the standard driver in the same car, from the same
-            race run again with it at the wheel. It is drawn over this race and took no part in it.
-          </p>
+            <p className="lr-ghost__text">
+              <span className="lr-ghost__live" ref={live} data-testid="lab-ghost-gap" />
+              <span data-testid="lab-ghost-note">
+                The pale car labelled STD ghost is the standard driver in the same car, from the
+                same race run again with it at the wheel. It is drawn over this race and took no
+                part in it.
+              </span>
+            </p>
+          </div>
         </div>
         {merged?.replay ? (
           <DrivePanel
