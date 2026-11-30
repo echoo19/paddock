@@ -1188,6 +1188,7 @@ export interface SchemaTypeMap {
   design: Design;
   entry: Entry;
   inspection: Inspection;
+  labTrainConfig: LabTrainConfig;
   raceResult: RaceResult;
   replay: Replay;
   ruleset: Ruleset;
@@ -1575,6 +1576,103 @@ export interface Mention {
    * The matched passage.
    */
   text: string;
+}
+/**
+ * One training job of the driver lab (SPEC "The driver lab"): what a lab's agent passes to train(config), and what the server hands to gt3-train. The limits are SPEC's table. The parameter cap (at most 10,000 weights and biases over the network) is checked beside the schema, since it depends on the input groups and the widths together. gt3-train refuses anything this schema or the cap refuses, naming the setting.
+ */
+export interface LabTrainConfig {
+  /**
+   * Draws the job's random designs, generated tracks, run schedules and initial weights.
+   */
+  seed: number;
+  /**
+   * Widths of the hidden layers, first to last. The last one is the layer the replay's trace shows.
+   */
+  hidden: number[];
+  /**
+   * The input groups the network reads, besides the car's own speed and the command in force, which it always reads. Each group at most once; the order does not matter (the network reads them in the order of this enum). car_dynamics: sideslip, yaw rate, accelerations, the grip each axle has and uses, lock and spin, wheels off the road. line: the lateral and heading error against the planned racing line, and its curvature ahead as the steering it needs. profile: the planned speed and the acceleration it asks for ahead, as pedal travel too, and the braking envelope. landmarks: the next corner, braking zone and timing gate. cars: the nearest cars (two ahead, one behind). tires: the tire wear.
+   */
+  inputs: ('car_dynamics' | 'line' | 'profile' | 'landmarks' | 'cars' | 'tires')[];
+  /**
+   * DAgger iterations; the first is driven by the teacher.
+   */
+  iterations: number;
+  /**
+   * Runs per iteration.
+   */
+  runs: number;
+  /**
+   * Laps per run. The job costs iterations x runs x laps training laps.
+   */
+  laps: number;
+  training_cars: {
+    /**
+     * The reference design.
+     */
+    reference: boolean;
+    /**
+     * The baseline entries' designs.
+     */
+    baselines: boolean;
+    /**
+     * Legal designs drawn at random from the job's seed.
+     */
+    random_designs: number;
+  };
+  /**
+   * At least one track in all.
+   */
+  tracks: {
+    /**
+     * Ids of public tracks, each at most once.
+     */
+    public: string[];
+    /**
+     * Tracks generated from the job's seed.
+     */
+    generated: number;
+  };
+  /**
+   * The share of runs that are races; the rest are solo.
+   */
+  race_share: number;
+  /**
+   * How many other cars a race run has, drawn between min and max. Default 1 to 4.
+   */
+  race_cars?: {
+    min: number;
+    max: number;
+  };
+  /**
+   * Noise on the teacher's controls in the runs it drives. Default true.
+   */
+  noise?: boolean;
+  /**
+   * Short steering kicks in some runs, to teach recovery. Default true.
+   */
+  kicks?: boolean;
+  /**
+   * How often each manner is the command in force. At least one weight above zero.
+   */
+  manners: {
+    push: number;
+    balanced: number;
+    save_tires: number;
+    defend: number;
+  };
+  fit: {
+    /**
+     * Passes over the aggregated data after each iteration.
+     */
+    epochs: number;
+    /**
+     * Passes after the last iteration.
+     */
+    final_epochs: number;
+    lr_start: number;
+    lr_end: number;
+    batch: number;
+  };
 }
 /**
  * The official result of a multi-car race. Everything needed to re-run it is recorded: simulator version, ruleset, track, seed, laps, and grid.

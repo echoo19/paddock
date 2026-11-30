@@ -14,6 +14,7 @@ import type {
   Design,
   Entry,
   Inspection,
+  LabTrainConfig,
   RaceResult,
   Replay,
   Showcase,
@@ -34,6 +35,7 @@ import entryBaselineJson from '../../../../schemas/examples/entry.baseline.json'
 import entryExampleJson from '../../../../schemas/examples/entry.example.json' with { type: 'json' };
 import entryInspectedJson from '../../../../schemas/examples/entry.inspected.json' with { type: 'json' };
 import inspectionExampleJson from '../../../../schemas/examples/inspection.example.json' with { type: 'json' };
+import labTrainConfigExampleJson from '../../../../schemas/examples/lab-train-config.example.json' with { type: 'json' };
 import raceResultExampleJson from '../../../../schemas/examples/race-result.example.json' with { type: 'json' };
 import replayExampleJson from '../../../../schemas/examples/replay.example.json' with { type: 'json' };
 import showcaseTeamDrivingJson from '../../../../schemas/examples/showcase-team.driving.json' with { type: 'json' };
@@ -637,6 +639,23 @@ export const inspectionExampleExample = {
   },
   inspection_hash: 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
 } satisfies Inspection;
+
+export const labTrainConfigExampleExample = {
+  seed: 20261130,
+  hidden: [32, 16],
+  inputs: ['car_dynamics', 'line', 'profile', 'landmarks', 'tires'],
+  iterations: 4,
+  runs: 16,
+  laps: 2,
+  training_cars: { reference: true, baselines: true, random_designs: 8 },
+  tracks: { public: ['copper-quay', 'long-reach'], generated: 2 },
+  race_share: 0.25,
+  race_cars: { min: 1, max: 3 },
+  noise: true,
+  kicks: true,
+  manners: { push: 0.25, balanced: 0.4, save_tires: 0.2, defend: 0.15 },
+  fit: { epochs: 3, final_epochs: 6, lr_start: 0.003, lr_end: 0.0003, batch: 256 },
+} satisfies LabTrainConfig;
 
 export const raceResultExampleExample = {
   sim_version: '0.1.0',
@@ -48593,6 +48612,11 @@ export const typedExamples = {
     schema: 'inspection',
     value: inspectionExampleExample,
     json: inspectionExampleJson as unknown,
+  },
+  'lab-train-config.example.json': {
+    schema: 'labTrainConfig',
+    value: labTrainConfigExampleExample,
+    json: labTrainConfigExampleJson as unknown,
   },
   'race-result.example.json': {
     schema: 'raceResult',
