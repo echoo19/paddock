@@ -169,13 +169,24 @@ export function gapOf(kind: 'solo' | 'race', net: Json, std: Json): number | nul
   return ((net.total_time_s - std.total_time_s) / std.total_time_s) * 100;
 }
 
-/** A summary over pairs `{kind, network, gap_pct}`. */
+/**
+ * A summary over pairs `{kind, network, gap_pct}`. The medians are taken over the gaps as published,
+ * to the thousandth, and given to the thousandth, as the hand-scored examples do
+ * (`schemas/examples/README-lab.md`: "the median solo gap is the mean of 0.309 and 0.607, 0.458").
+ */
 export function summaryOf(pairs: { kind: string; network: Json; gap_pct: number | null }[]): Json {
   const solo = pairs.filter((p) => p.kind === 'solo');
   const race = pairs.filter((p) => p.kind === 'race');
   const sum = (k: string) => pairs.reduce((s, p) => s + p.network.crashes[k], 0);
   const gaps = (ps: typeof pairs) =>
-    ps.map((p) => p.gap_pct).filter((g): g is number => g !== null);
+    ps
+      .map((p) => p.gap_pct)
+      .filter((g): g is number => g !== null)
+      .map(r3);
+  const med = (xs: number[]) => {
+    const m = median(xs);
+    return m === null ? null : r3(m);
+  };
   return {
     solo_runs: solo.length,
     solo_finished: solo.filter((p) => p.network.status === 'finished').length,
@@ -189,8 +200,8 @@ export function summaryOf(pairs: { kind: string; network: Json; gap_pct: number 
       off_track: sum('off_track'),
       penalty: sum('penalty'),
     },
-    median_solo_gap_pct: median(gaps(solo)),
-    median_race_gap_pct: median(gaps(race)),
+    median_solo_gap_pct: med(gaps(solo)),
+    median_race_gap_pct: med(gaps(race)),
   };
 }
 
