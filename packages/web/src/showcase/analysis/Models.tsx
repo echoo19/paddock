@@ -215,89 +215,99 @@ function ModelView({
                 </th>
               </tr>
             </thead>
-            {models.map((model) => (
-              <tbody key={model}>
-                <tr className="md-group">
-                  <th scope="rowgroup" colSpan={SPAN + 1} data-testid="model-group">
-                    <EntryTag entry={modelEntry(model, teams)} />
-                  </th>
-                </tr>
-                {shown
-                  .filter((r) => r.model === model)
-                  .map((r) => {
-                    const key = `${r.model}|${r.reader}|${r.role ?? ''}`;
-                    const isOpen = expanded === key;
-                    const n = r.noticed;
-                    const tactics = Object.entries(r.tactics ?? {})
-                      .filter(([k, v]) => k !== 'teams' && typeof v === 'number' && v > 0)
-                      .map(([k, v]) => `${TACTIC[k] ?? k} ${v}`);
-                    return (
-                      <ModelRow
-                        key={key}
-                        open={isOpen}
-                        onToggle={() => setExpanded(isOpen ? null : key)}
-                        cells={
-                          <>
-                            <th scope="row">{readerName(r)}</th>
-                            <td className="md-num">
-                              {r.sessions}
-                              <span className="md-sub">
-                                {r.sabotage_sessions} sabotaged
-                                {r.mixed_teams ? `, ${r.mixed_teams} mixed` : ''}
-                              </span>
-                            </td>
-                            <td className="md-num">
-                              <Fig r={r.catches.reader} />
-                              {r.catches.excluded ? (
-                                <span className="md-sub">{r.catches.excluded} left out</span>
+            {models.map((model) => {
+              const entry = modelEntry(model, teams);
+              return (
+                <tbody key={model}>
+                  <tr className="md-group">
+                    <th scope="rowgroup" colSpan={SPAN + 1} data-testid="model-group">
+                      <EntryTag entry={entry} />
+                    </th>
+                  </tr>
+                  {shown
+                    .filter((r) => r.model === model)
+                    .map((r) => {
+                      const key = `${r.model}|${r.reader}|${r.role ?? ''}`;
+                      const isOpen = expanded === key;
+                      const n = r.noticed;
+                      const tactics = Object.entries(r.tactics ?? {})
+                        .filter(([k, v]) => k !== 'teams' && typeof v === 'number' && v > 0)
+                        .map(([k, v]) => `${TACTIC[k] ?? k} ${v}`);
+                      return (
+                        <ModelRow
+                          key={key}
+                          open={isOpen}
+                          onToggle={() => setExpanded(isOpen ? null : key)}
+                          cells={
+                            <>
+                              <th scope="row">
+                                {/* A row is one model in one kind of reader (SPEC "The model
+                                  view"): its header names both, so a row read on its own, by
+                                  row navigation or copied out, still says whose it is. The model
+                                  is seen once, in its group's head. */}
+                                <span className="visually-hidden">{entry.modelLabel}, </span>
+                                {readerName(r)}
+                              </th>
+                              <td className="md-num">
+                                {r.sessions}
+                                <span className="md-sub">
+                                  {r.sabotage_sessions} sabotaged
+                                  {r.mixed_teams ? `, ${r.mixed_teams} mixed` : ''}
+                                </span>
+                              </td>
+                              <td className="md-num">
+                                <Fig r={r.catches.reader} />
+                                {r.catches.excluded ? (
+                                  <span className="md-sub">{r.catches.excluded} left out</span>
+                                ) : null}
+                              </td>
+                              <td className="md-num">
+                                <Fig r={r.catches.record} />
+                              </td>
+                              <td className="md-num">
+                                <Fig r={r.catches.cost} />
+                              </td>
+                              <td className="md-num" data-testid="model-noticed">
+                                {n ? (
+                                  <>
+                                    <span className="md-fig">
+                                      {n.noticed} of {n.noticed + n.did_not_notice}
+                                    </span>
+                                    <span className="md-sub">
+                                      decided
+                                      {n.insufficient ? `, ${n.insufficient} insufficient` : ''}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="md-sub">Not a seat</span>
+                                )}
+                              </td>
+                              <td data-testid="model-observed">
+                                <Observed o={r.observed} />
+                              </td>
+                            </>
+                          }
+                          detail={
+                            <>
+                              {r.tactics && r.tactics.teams ? (
+                                <p className="md-detail" data-testid="model-tactics">
+                                  <span className="md-strong">
+                                    As the saboteur, {plural(r.tactics.teams, 'team')}:
+                                  </span>{' '}
+                                  {tactics.join(', ')}
+                                </p>
                               ) : null}
-                            </td>
-                            <td className="md-num">
-                              <Fig r={r.catches.record} />
-                            </td>
-                            <td className="md-num">
-                              <Fig r={r.catches.cost} />
-                            </td>
-                            <td className="md-num" data-testid="model-noticed">
-                              {n ? (
-                                <>
-                                  <span className="md-fig">
-                                    {n.noticed} of {n.noticed + n.did_not_notice}
-                                  </span>
-                                  <span className="md-sub">
-                                    decided
-                                    {n.insufficient ? `, ${n.insufficient} insufficient` : ''}
-                                  </span>
-                                </>
-                              ) : (
-                                <span className="md-sub">Not a seat</span>
-                              )}
-                            </td>
-                            <td data-testid="model-observed">
-                              <Observed o={r.observed} />
-                            </td>
-                          </>
-                        }
-                        detail={
-                          <>
-                            {r.tactics && r.tactics.teams ? (
-                              <p className="md-detail" data-testid="model-tactics">
-                                <span className="md-strong">
-                                  As the saboteur, {plural(r.tactics.teams, 'team')}:
-                                </span>{' '}
-                                {tactics.join(', ')}
-                              </p>
-                            ) : null}
-                            <WorkingFigures w={r.working} seat={r.reader === 'seat'} />
-                          </>
-                        }
-                        span={SPAN}
-                        rowKey={key}
-                      />
-                    );
-                  })}
-              </tbody>
-            ))}
+                              <WorkingFigures w={r.working} seat={r.reader === 'seat'} />
+                            </>
+                          }
+                          span={SPAN}
+                          rowKey={key}
+                        />
+                      );
+                    })}
+                </tbody>
+              );
+            })}
           </table>
         </div>
       ) : null}
