@@ -340,8 +340,11 @@ const topLevelKeys = {
       'generated_at',
       'sim_version',
       'ruleset',
-      // The page's opening demonstration and the lap counts of the solo and race runs.
+      // The page's opening: the demonstration flag, the labs and how many submitted, whether every
+      // lab had the same budget (review 33, must-fix 5), and the lap counts of the solo and race runs.
       'demonstration',
+      'labs',
+      'budgets_equal',
       'budget_laps',
       'practice_budget',
       'solo_laps',
