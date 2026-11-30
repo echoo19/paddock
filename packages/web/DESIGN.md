@@ -1676,3 +1676,27 @@ only then. Styles in `src/styles/drive.css`.
 - **The model view** gives each model's drives in one table, shown before any reveal: they depend on
   nothing of a team's condition.
 - On a phone the panel follows the race and the stage drops its tower.
+
+## 17. The five entries
+
+An entry is the harness a team ran in and its model. Wherever an entry appears (the leaderboard,
+the team's head, the model view, the drive) it is one line: the harness's mark in the entry's tone,
+the model in words in ink at 500 ("Fable 5.2", "Opus 5.5", "GPT 6.2 Astra", "GPT 6.2 Sol"), the
+harness's name in ink 3 where there is room. No pill, no logo wall: the tone is spent on the mark
+alone. `src/showcase/entry.tsx`, `src/styles/entry.css`.
+
+- **Marks.** Claude Code and Codex are the official marks from `@lobehub/icons-static-svg` 1.106.0
+  (MIT, LobeHub; the marks are their owners' trademarks), vendored unchanged in
+  `src/assets/brands/` with a NOTICE, their path data written to `src/lib/brand-marks.ts` by
+  `scripts/gen-brand-marks.ts`; a test holds the paths to the files. No package carries a Prime
+  Intellect mark (`@lobehub/icons-static-svg` 1.106.0 and `simple-icons` 16.39.0 checked), so
+  Prime Agent is the wordmark "Prime" in Archivo, condensed 600. Nothing is redrawn.
+- **Tones** (`--entry-1` to `--entry-5`, derived in `src/lib/theme.ts` with the rest of the
+  palette): Claude Code with Fable 5.2, Anthropic's coral; with Opus 5.5, Anthropic's sand; Codex
+  with GPT 6.2 Astra, OpenAI's teal, kept off the timing green; with GPT 6.2 Sol, a cool blue;
+  Prime Agent with GPT 6.2 Astra, a rose, as Prime Intellect's own palette is monochrome. Each is
+  3:1 or more on the ground and the panel; the five are held apart by a test.
+- **Unknown** harness or model: the neutral tone, a dot for a mark, the label as given. A view keyed
+  by model (the model view) gives a model its entry's tone only when every team of it ran in one
+  harness; GPT 6.2 Astra ran in two, so it is named in words alone there.
+- The race canvas stays as it is: cars carry their liveries, not entry tones.

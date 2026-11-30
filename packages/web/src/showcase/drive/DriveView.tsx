@@ -15,6 +15,7 @@ import { useAsync } from '../useAsync';
 import { usePhone } from '../analysis/parts';
 import { DrivePanel, type DrivePanelHandle } from './DrivePanel';
 import { decodeTrace } from './trace';
+import { EntryTag, type Entry } from '../entry';
 
 type Runs = NonNullable<TeamDriving['runs']>;
 type Run = Runs['driven'];
@@ -29,12 +30,14 @@ const STATE: Record<TeamDriving['state'], string> = {
 
 export function DriveView({
   row,
+  entry,
   driving,
   source,
   teamHref,
   trackName,
 }: {
   row: TeamRow;
+  entry: Entry;
   driving: TeamDriving;
   source: ShowcaseSource;
   teamHref: string;
@@ -65,7 +68,8 @@ export function DriveView({
           The drive
         </h2>
         <p className="dv-head__facts" data-testid="drive-facts">
-          {row.name} {row.number}&rsquo;s signed-off car, driven by {driving.model}
+          {row.name} {row.number}&rsquo;s signed-off car, driven by{' '}
+          <EntryTag entry={entry} compact />
           {race
             ? `, against the three reference cars on ${trackName(race.track_id)}, ${race.laps} laps from the back of the grid, seed ${race.seed}`
             : ''}

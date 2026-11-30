@@ -13,6 +13,7 @@
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { composeFive } from './fixture-five';
 
 const pkg = join(import.meta.dirname, '..');
 const repo = join(pkg, '..', '..');
@@ -61,4 +62,6 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
       `Showcase bundle at ${relative(process.cwd(), b.out) || '.'}: page ${mb(size(page))} MB, data ${mb(size(b.data))} MB`,
     );
   }
+  // The five entries' labels on the format 3 bundle, for the leaderboard's suite and stills.
+  console.log(`Showcase bundle at ${relative(process.cwd(), composeFive())}: the five entries`);
 }
