@@ -261,10 +261,11 @@ test('before every team is revealed the page counts no conditions, at a desktop 
       for (const c of COUNTS) expect(text, `${hash} ${tag}: ${c}`).not.toMatch(c);
       await expect(page.getByTestId('headline-figure')).toHaveCount(0);
     }
-    await open(page, B3, '#/');
-    await still(page, join(shots, `hero-before-reveal-${tag}.png`), {
+    // The headlines are the analysis's now (the design pass): sealed there before any reveal.
+    await open(page, B3, '#/analysis');
+    await still(page, join(shots, `headlines-before-reveal-${tag}.png`), {
       surface: 'summary',
-      row: /headline figures open as you reveal teams/,
+      row: tag === '390' ? /headline results/ : /headline figures open as you reveal teams/,
     });
   }
   await page.setViewportSize({ width: 1440, height: 900 });

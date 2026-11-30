@@ -241,7 +241,7 @@ function LabLeaderboard({ index, set }: { index: ShowcaseLab; set: FigureSet }) 
           ),
         entry: isRef ? (
           <span className="fs-ref">
-            Committed instinct<span className="visually-hidden">, no entry</span>
+            Committed instinct<span className="visually-hidden">, the reference row, no entry</span>
           </span>
         ) : (
           <>

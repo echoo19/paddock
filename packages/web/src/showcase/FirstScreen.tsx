@@ -290,6 +290,7 @@ function Leaderboard({
       nameColumn="entry"
       rowTestid="leaderboard-row"
       testid="leaderboard"
+      memory="boardScroll"
       after={
         others.length ? (
           <button

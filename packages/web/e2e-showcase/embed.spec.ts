@@ -159,7 +159,8 @@ for (const [w, h] of [
     await open(page);
     await stageReady(page);
     const box = (await page.getByTestId('race-stage').boundingBox())!;
-    expect(box.y).toBeGreaterThan(0);
+    // Full bleed: the race panel starts at the frame's top, with no masthead over it.
+    expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height, 'the stage ends inside the frame').toBeLessThanOrEqual(h);
     expect(box.x + box.width).toBeLessThanOrEqual(w);
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -173,6 +174,39 @@ for (const [w, h] of [
     expect(d.y).toBeGreaterThanOrEqual(0);
     expect(d.y + d.height, 'the drive stage ends inside the frame').toBeLessThanOrEqual(h);
     await expect(page.getByTestId('drive-panel')).toBeInViewport();
+  });
+
+for (const [w, h] of [
+  [992, 620],
+  [736, 460],
+  [327, 204],
+] as const)
+  test(`${w}x${h}, the post's stages: the race plays with no input, the leaderboard beside it, nothing scrolls`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await open(page);
+    await stageReady(page);
+    // The top embed takes no focus and no input: the race is already playing.
+    await page.waitForFunction(() => window.__gt3!.state()!.playing === true);
+    const t0 = await page.evaluate(() => window.__gt3!.time());
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => window.__gt3!.time())).toBeGreaterThan(t0);
+    const m = await page.evaluate(() => ({
+      sh: document.documentElement.scrollHeight,
+      sw: document.documentElement.scrollWidth,
+    }));
+    expect(m.sh).toBeLessThanOrEqual(h);
+    expect(m.sw).toBeLessThanOrEqual(w);
+    const stage = (await page.getByTestId('race-stage').boundingBox())!;
+    expect(stage.y + stage.height).toBeLessThanOrEqual(h);
+    expect(stage.x + stage.width).toBeLessThanOrEqual(w);
+    // Every racing row whole on the two stages; the top rows on the phone's.
+    const rows = page.getByTestId('leaderboard-row');
+    const whole = w < 400 ? 4 : await rows.count();
+    for (let i = 0; i < whole; i++) await expect(rows.nth(i)).toBeInViewport({ ratio: 1 });
+    // No car, no code and no number on a row.
+    await expect(page.locator('.sc-row__car, .sc-row__code, .sc-row__num')).toHaveCount(0);
   });
 
 test('a phone still works: no sideways page scroll, the race and its leaderboard', async ({
@@ -216,7 +250,7 @@ for (const [w, h] of [
     const sz = `${w}x${h}`;
     await still(page, join(shots, `showcase-leaderboard-${sz}.png`), {
       surface: 'leaderboard',
-      row: 'Final classification',
+      row: 'Best lap',
     });
     await go(page, `#/?at=${HERO_POSTER_AT}`);
     await expect
@@ -224,7 +258,7 @@ for (const [w, h] of [
       .toBeCloseTo(HERO_POSTER_AT, 1);
     await still(page, join(shots, `showcase-hero-poster-${sz}.png`), {
       surface: 'hero',
-      row: 'Final classification',
+      row: 'Best lap',
     });
     await go(page, `#/team/${driven().session_id}/drive`);
     await stageReady(page);

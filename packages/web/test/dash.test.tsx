@@ -239,6 +239,22 @@ describe('the leaderboard', () => {
   });
 });
 
+describe('the leaderboard remembers how far it was scrolled', () => {
+  it('puts the board back where this history entry left it', () => {
+    history.replaceState({ boardScroll: 120 }, '');
+    const { container } = render(
+      <Board
+        columns={[{ id: 'entry', label: 'Entry', width: '1fr' }]}
+        rows={[{ id: 'a', href: '#/a', cells: { entry: 'A' } }]}
+        label="Board"
+        nameColumn="entry"
+        memory="boardScroll"
+      />,
+    );
+    expect((container.querySelector('.db-scroll') as HTMLElement).scrollTop).toBe(120);
+  });
+});
+
 describe('the KPI tile', () => {
   it('is a label, one figure, its unit and count, and a sparkline', () => {
     render(

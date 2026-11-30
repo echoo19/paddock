@@ -10,7 +10,7 @@
  * own tooltip, which wins over the row's while pointed at.
  */
 import { CaretRight } from '@phosphor-icons/react';
-import type { ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { tip } from '../interact/Tooltip';
 import { Label } from './Term';
 
@@ -53,6 +53,7 @@ export function Board({
   rowTestid = 'board-row',
   testid,
   after,
+  memory,
 }: {
   columns: readonly BoardColumn[];
   rows: readonly BoardRowData[];
@@ -66,7 +67,39 @@ export function Board({
   testid?: string;
   /** Under the last row, inside the scroll: a fold of more rows. */
   after?: ReactNode;
+  /**
+   * A key under which the board keeps how far it is scrolled in the current history entry, so
+   * back from a row's dashboard finds the board where it was left (the page's own scroll is put
+   * back by the browser; this one is the board's).
+   */
+  memory?: string;
 }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || !memory || typeof history === 'undefined') return;
+    const st: unknown = history.state;
+    const top = st && typeof st === 'object' ? (st as Record<string, unknown>)[memory] : undefined;
+    if (typeof top === 'number') el.scrollTop = top;
+  }, [memory]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || !memory) return;
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const st: unknown = history.state;
+        const base = st && typeof st === 'object' ? (st as Record<string, unknown>) : {};
+        history.replaceState({ ...base, [memory]: el.scrollTop }, '');
+      });
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener('scroll', onScroll);
+    };
+  }, [memory]);
   // The narrow board keeps every cell in its track (so nothing shifts column) and gives the wide
   // ones no width; its stylesheet hides their content.
   const style = {
@@ -88,7 +121,7 @@ export function Board({
         ))}
         <span />
       </div>
-      <div className="db-scroll">
+      <div className="db-scroll" ref={scroller}>
         <ol className="db-rows" aria-label={label} style={{ ['--rows' as string]: rows.length }}>
           {rows.map((r) => (
             <li key={r.id} className="db-li">
