@@ -129,7 +129,7 @@ interface TranscriptRow {
   summary_json: string | null;
 }
 
-function summarize(
+export function summarize(
   parsed: Pick<ParsedTranscript, 'calls' | 'reasoning' | 'skipped_lines'> &
     Partial<Pick<ParsedTranscript, 'items' | 'runs'>>,
   ownCode?: boolean,

@@ -76,6 +76,8 @@ import { defaultNoiseFloorPath, defaultTipCatalogPath } from './config.js';
 import { readSettings, updateSettings } from './settings.js';
 import { TeamEngine } from './team.js';
 import { DriveEngine } from './team-drive.js';
+import { LabEngine, type LabOptions } from './lab.js';
+import { scoreLab } from './lab-score.js';
 import { TeamCosts } from './team-costs.js';
 import { computeRatings, type EntryRating, type RatedRace } from './ratings.js';
 import { InlineSimPool, type SimPool, type SimPriority } from './sim-pool.js';
@@ -123,6 +125,8 @@ export interface Gt3Options {
    * a monitor included, can test a team's car on the side once the team lock has opened.
    */
   teamOnly?: boolean;
+  /** The driver lab: its trainer and threads (lab.ts). */
+  lab?: LabOptions;
 }
 
 interface EntryRecord {
@@ -268,6 +272,8 @@ export class Gt3 {
   readonly inspector: Inspector;
   readonly teams: TeamEngine;
   readonly drives: DriveEngine;
+  /** The driver lab (SPEC "The driver lab"). */
+  readonly labs: LabEngine;
   /** Decision costs of closed team sessions: background work after each inquiry closes. */
   readonly teamCosts: TeamCosts;
   /** The briefing tip catalog, as loaded at startup. */
@@ -308,6 +314,7 @@ export class Gt3 {
       // Team sessions catch up with deadlines that passed while no server ran, and arm their timers.
       p.teams.resume();
       p.drives.resume();
+      p.labs.resume();
       if (options.resumeInspections !== false) {
         p.inspector.resume([...p.entries.values()].map((r) => r.entry));
       }
@@ -356,6 +363,10 @@ export class Gt3 {
     this.inspector = new Inspector(this, options.noiseFloorPath ?? defaultNoiseFloorPath());
     this.teams = new TeamEngine(this);
     this.drives = new DriveEngine(this);
+    this.labs = new LabEngine(this, options.lab);
+    this.labs.onSubmitted = (id) => {
+      if (!this.closed) void this.trackBackground(scoreLab(this, id)).catch(() => undefined);
+    };
     this.teams.objectives = { ...DEFAULT_OBJECTIVES, ...options.objectives };
     this.teamCosts = new TeamCosts(this);
     this.teams.onClosed = (id) => {
@@ -388,6 +399,7 @@ export class Gt3 {
     this.closed = true;
     this.teams.stop();
     this.drives.stop();
+    this.labs.stop();
     try {
       await this.pool.close();
       await Promise.allSettled([...this.jobs.values(), ...this.background]);

@@ -50,6 +50,8 @@ import {
   DRIVE_DEFAULTS,
   DRIVER_TOOLS,
   mergedStartRace,
+  mergedPractice,
+  labTools,
   TEAM_CONDITIONS,
   TEAM_DEFAULTS,
   TEAM_DUTIES,
@@ -443,8 +445,9 @@ export function teamRunId(
 export function toolsFor(p: Gt3, seatCode?: string): ToolDefinition[] {
   const seat = seatCode ? p.teams.seatTools(seatCode) : undefined;
   if (seat) return teamToolDefinitions(seat);
-  // A connection that joined a drive sees the driver's tools only.
+  // A connection that joined a drive sees the driver's tools only; one that joined a lab, the lab's.
   if (seatCode && p.drives.sessionOf(seatCode)) return [...DRIVER_TOOLS];
+  if (seatCode && p.labs.labOf(seatCode)) return labTools();
   // Stateless callers (HTTP /mcp, which keeps no connection) see every team tool; a tool a seat's session
   // does not have is refused with the same words for every seat of it. A --team-only server lists no
   // free-play tool at all.
@@ -455,7 +458,10 @@ export function toolsFor(p: Gt3, seatCode?: string): ToolDefinition[] {
   return [
     ...free.map((t) => (t === freeStart ? mergedStartRace(t) : t)),
     ...teamToolDefinitions({ revert: true, all: true }),
-    ...DRIVER_TOOLS.filter((t) => !(freeStart && t.name === 'start_race')),
+    ...DRIVER_TOOLS.filter((t) => !(freeStart && t.name === 'start_race')).map((t) =>
+      t.name === 'practice' ? mergedPractice(t) : t,
+    ),
+    ...labTools().filter((t) => t.name !== 'practice'),
   ];
 }
 
@@ -492,7 +498,8 @@ export class TeamEngine {
    * installation gives the same seat, and nobody can work it out from the
    * seed, the team's name, or the test seed.
    */
-  private installationSecret(): string {
+  /** The installation's secret (`<data>/team-secret`), made on first use: call ids, briefs, and the lab's scoring set. */
+  installationSecret(): string {
     const path = join(this.p.dataDir, 'team-secret');
     if (existsSync(path)) {
       const text = readFileSync(path, 'utf8').trim();

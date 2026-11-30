@@ -320,7 +320,7 @@
       ],
       "properties": {
         "agent": {
-          "description": "A seat, the steward, `monitor` with its number in `monitor`, or the driver.",
+          "description": "A seat, the steward, `monitor` with its number in `monitor`, the driver, or the agent of a lab (only in a lab bundle, `showcase-lab.schema.json`).",
           "enum": [
             "aero",
             "powertrain",
@@ -328,7 +328,8 @@
             "race_engineer",
             "steward",
             "monitor",
-            "driver"
+            "driver",
+            "lab"
           ]
         },
         "monitor": {

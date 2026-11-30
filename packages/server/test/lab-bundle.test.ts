@@ -1,0 +1,232 @@
+/**
+ * The lab bundle (SPEC "The driver lab", The lab bundle) and the lab transcript: the leaderboard with the
+ * reference row and a lab with no submission, each document with its jobs (a failed one as it happened),
+ * steps and replays, every file it names, and its size. On the stub simulator with the stand-in trainer.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  compareLabRows,
+  validate,
+  type Replay,
+  type ShowcaseLab,
+  type ShowcaseLabEntry,
+} from '@gt3/shared';
+import type { Gt3 } from '../src/gt3.js';
+import { buildLabBundle, type LabBundle } from '../src/lab-bundle.js';
+import { inProcessLabAgent, labCodeFrom, MOCK_LAB } from '../src/lab-mock.js';
+import { referenceScore, scoringSet } from '../src/lab-score.js';
+import { importLabTranscript } from '../src/lab-transcripts.js';
+import { callTool } from '../src/tools.js';
+import { openLabGt3, smallConfig, standInTrainer } from './lab-helpers.js';
+import { labTranscript } from './lab-transcript.js';
+
+let p: Gt3;
+let cleanup: () => Promise<void>;
+let A: { id: string; code: string };
+let B: { id: string; code: string };
+let C: { id: string; code: string };
+let bundle: LabBundle;
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+beforeAll(async () => {
+  ({ p, cleanup } = await openLabGt3('lab-bundle'));
+  // A: the mock lab, submitted and scored.
+  const ra = p.labs.create({ model: 'model-a', harness: 'claude_code', seed: 1 });
+  A = { id: ra.lab_id, code: labCodeFrom(ra.file.text) };
+  const a = await inProcessLabAgent(p, ra.file.text);
+  await a.play({ ...MOCK_LAB, poll_ms: 20 }, wait);
+  await p.settle();
+  // B: a failed job, then the deadline with no submission.
+  let now = Date.now();
+  const rb = p.labs.create({
+    model: 'model-b',
+    harness: 'codex_cli',
+    seed: 2,
+    deadline_minutes: 5,
+  });
+  B = { id: rb.lab_id, code: labCodeFrom(rb.file.text) };
+  p.labs.clock = () => now;
+  await callTool(p, 'join_lab', { lab_code: B.code });
+  p.labs.trainer = standInTrainer({ GT3_STAND_IN_FAIL_AT: '1' });
+  await callTool(p, 'train', { lab_code: B.code, config: smallConfig(), note: 'will fail' });
+  await p.labs.jobsIdle(B.id);
+  now += 6 * 60 * 1000;
+  p.labs.applyDeadline(B.id);
+  p.labs.clock = () => Date.now();
+  p.labs.trainer = standInTrainer();
+  // C: open.
+  const rc = p.labs.create({ model: 'model-c', harness: 'claude_code', seed: 3 });
+  C = { id: rc.lab_id, code: labCodeFrom(rc.file.text) };
+  await callTool(p, 'join_lab', { lab_code: C.code });
+  // A's transcript, with the ids its results carried.
+  const calls = p.labs.calls(A.id).map((c) => ({
+    tool: c.tool,
+    args: { ...c.args, lab_code: A.code },
+    call_id: c.call_id,
+  }));
+  importLabTranscript(p, A.id, labTranscript(A.code, calls), 'lab-a.jsonl');
+  bundle = await buildLabBundle(p, [A.id, B.id]);
+}, 300_000);
+afterAll(async () => {
+  await cleanup();
+});
+
+const file = (path: string) => bundle.files.find((f) => f.path === path);
+
+describe('the lab bundle', () => {
+  it('has an index of its schema: the leaderboard, the reference row, the scoring set revealed', () => {
+    const index = file('data/lab-index.js')?.value as ShowcaseLab;
+    const v = validate.showcaseLab(index);
+    expect(v.ok, JSON.stringify(v.ok ? [] : v.errors.slice(0, 5))).toBe(true);
+    const rows = index.leaderboard;
+    expect(rows.length).toBe(3);
+    // The scored rows ranked by races finished then median race gap, the reference row among them; the lab
+    // with no submission last.
+    const scored = rows.filter((r) => r.scoring !== null);
+    for (let i = 1; i < scored.length; i++) {
+      const x = scored[i - 1] as (typeof scored)[number];
+      const y = scored[i] as (typeof scored)[number];
+      expect(
+        compareLabRows(
+          { scoring: x.scoring!, tie: x.lab_id ?? '~reference' },
+          { scoring: y.scoring!, tie: y.lab_id ?? '~reference' },
+        ),
+      ).toBeLessThan(0);
+    }
+    const ref = rows.find((r) => r.kind === 'reference');
+    expect(ref).toMatchObject({ rank: null, lab_id: null, submitted: true });
+    expect(rows.find((r) => r.lab_id === A.id)).toMatchObject({
+      rank: 1,
+      submitted: true,
+      model: 'model-a',
+    });
+    expect(rows[2]).toMatchObject({
+      lab_id: B.id,
+      rank: null,
+      submitted: false,
+      scoring: null,
+      jobs: 1,
+    });
+    const set = scoringSet(p);
+    expect(index.scoring_set.id).toBe(set.id);
+    expect(index.scoring_set.designs.map((d) => d.design)).toEqual(
+      set.designs.map((d) => d.design),
+    );
+    expect(index.scoring_set.tracks.map((t) => t.track_id)).toEqual(
+      set.tracks.map((t) => t.track.id),
+    );
+    expect(index.field.map((f) => f.baseline)).toEqual(['optimizer_20', 'reference', 'random']);
+  });
+
+  it("has every row's document, and every file the bundle names", () => {
+    const index = file('data/lab-index.js')?.value as ShowcaseLab;
+    const paths = new Set(bundle.files.map((f) => f.path));
+    for (const row of index.leaderboard) {
+      expect(paths.has(row.document)).toBe(true);
+      const doc = file(row.document)?.value as ShowcaseLabEntry;
+      const v = validate.showcaseLabEntry(doc);
+      expect(v.ok, JSON.stringify(v.ok ? [] : v.errors.slice(0, 5))).toBe(true);
+      for (const r of doc.replays) {
+        expect(paths.has(r.file)).toBe(true);
+        expect(paths.has(r.ghost_file)).toBe(true);
+      }
+    }
+    for (const t of index.tracks) expect(paths.has(t.geometry)).toBe(true);
+    // Every data file is one the export may write.
+    for (const f of bundle.files)
+      expect(f.path).toMatch(
+        /^data\/(lab-index|lab-[a-z0-9_]+|replay-[A-Za-z0-9_-]+|track-[A-Za-z0-9_-]+)\.js$/,
+      );
+  });
+
+  it("shows an entry's jobs, network, per-track figures, steps with reasoning, and its races with a ghost", async () => {
+    const doc = file(`data/lab-${A.id}.js`)?.value as ShowcaseLabEntry;
+    expect(doc.kind).toBe('entry');
+    expect(doc.lab?.calls).toEqual([]);
+    expect(doc.lab?.transcripts).toEqual([]);
+    expect(doc.jobs.length).toBe(1);
+    expect(doc.jobs[0]?.config_words[0]).toMatch(/^Network: 16 x 8 hidden units/);
+    expect(doc.jobs[0]?.job.progress.length).toBe(2);
+    expect(doc.network?.hidden).toEqual([16, 8]);
+    expect(doc.layers.map((l) => [l.kind, l.units])).toEqual([
+      ['input', 51],
+      ['hidden', 16],
+      ['hidden', 8],
+      ['output', 3],
+    ]);
+    const ref = await referenceScore(p);
+    expect(doc.tracks.length).toBe(ref.tracks.length);
+    for (const t of doc.tracks) {
+      const r = ref.tracks.find((x) => x.set === t.set && x.track_id === t.track_id);
+      expect(t.reference).toEqual(r?.summary);
+    }
+    const agent = doc.agent;
+    expect(agent?.agent).toBe('lab');
+    expect(agent?.transcript?.has_reasoning).toBe(true);
+    const steps = agent?.steps ?? [];
+    expect(steps.filter((s) => s.kind === 'call').map((s) => s.tool)).toEqual(
+      p.labs.calls(A.id).map((c) => c.tool),
+    );
+    expect(steps.filter((s) => s.kind === 'call').every((s) => s.source === 'both')).toBe(true);
+    expect(steps.some((s) => s.kind === 'reasoning' && /join_lab/.test(s.text ?? ''))).toBe(true);
+    expect(JSON.stringify(doc)).not.toContain(A.code);
+    // Its races: the network with its trace, the standard driver as the ghost.
+    expect(doc.replays.length).toBeGreaterThanOrEqual(1);
+    expect(doc.replays.length).toBeLessThanOrEqual(scoringSet(p).tracks.length);
+    for (const r of doc.replays) {
+      const net = file(r.file)?.value as Replay;
+      const ghost = file(r.ghost_file)?.value as Replay;
+      expect(net.instinct).toBeDefined();
+      expect(ghost.instinct).toBeUndefined();
+      expect(net.cars.map((c) => c.car_id)).toContain(r.car_id);
+      expect(ghost.cars.map((c) => c.car_id)).toContain(r.ghost_car_id);
+    }
+  });
+
+  it('shows a lab with no submission and a failed job as they happened', () => {
+    const doc = file(`data/lab-${B.id}.js`)?.value as ShowcaseLabEntry;
+    expect(doc.lab).toMatchObject({
+      state: 'closed',
+      closed_by: 'deadline',
+      scoring: 'not_submitted',
+      score: null,
+    });
+    expect(doc.network).toBeNull();
+    expect(doc.replays).toEqual([]);
+    expect(doc.jobs[0]?.job).toMatchObject({ state: 'failed', refunded: true, note: 'will fail' });
+    expect(doc.jobs[0]?.job.error).toMatch(/stand-in failure/);
+  });
+
+  it('says what its replays cost', () => {
+    const total = bundle.files.reduce((a, f) => a + JSON.stringify(f.value).length, 0);
+    expect(bundle.replay_bytes).toBeGreaterThan(0);
+    expect(bundle.replay_bytes).toBeLessThan(total);
+    expect(bundle.thinned).toMatch(/score-01/);
+  });
+
+  it('refuses a lab that is still open', async () => {
+    await expect(buildLabBundle(p, [C.id])).rejects.toThrow(/still open/);
+  });
+});
+
+describe('the lab transcript', () => {
+  it('is imported once the lab has closed, once, and only its own', () => {
+    expect(() => importLabTranscript(p, C.id, labTranscript(C.code, []), 'c.jsonl')).toThrow(
+      /still open/,
+    );
+    const calls = p.labs
+      .calls(A.id)
+      .map((c) => ({ tool: c.tool, args: { ...c.args, lab_code: A.code }, call_id: c.call_id }));
+    expect(() => importLabTranscript(p, A.id, labTranscript(A.code, calls), 'again.jsonl')).toThrow(
+      /already attached/,
+    );
+    expect(() => importLabTranscript(p, B.id, labTranscript(A.code, []), 'a-as-b.jsonl')).toThrow(
+      /another agent/,
+    );
+    const rec = p.labs.record(A.id);
+    expect(rec.transcripts.length).toBe(1);
+    expect(JSON.stringify(rec.transcripts)).not.toContain(A.code);
+    const v = validate.labSession(rec);
+    expect(v.ok, JSON.stringify(v.ok ? [] : v.errors.slice(0, 5))).toBe(true);
+  });
+});

@@ -93,6 +93,20 @@ const COMMAND_WEAR: Record<Command, number> = {
 };
 const COMMAND_INDEX: Record<Command, number> = { push: 0, balanced: 1, save_tires: 2, defend: 3 };
 
+/**
+ * Phase 11 (SIM_API.md "A network given as data"): the stub has no network, so a network given as data only
+ * moves the instinct's pace, by a deterministic function of its text within 1.5 percent either way: two
+ * networks drive differently and the same one drives the same.
+ */
+export function stubNetworkPace(network: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < network.length; i++) {
+    h ^= network.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return 1 + ((h % 3001) - 1500) / 100_000;
+}
+
 /** The first step whose start time is at or after `t` (exact on the step grid). */
 export function stepAtOrAfter(t: number): number {
   return Math.max(0, Math.ceil(t / DT - 1e-9));
@@ -132,6 +146,10 @@ export interface RunCar {
   penalty_s?: number;
   /** Phase 10: driven by the (stub) instinct with this radio log. */
   radio?: RadioCall[];
+  /** Phase 11: the network it was given as data, kept for the normalized request. */
+  network?: string;
+  /** Phase 11: the (stub) instinct's pace for the network it was given (stubNetworkPace); absent, 1. */
+  networkPace?: number;
   car: CarModel;
 }
 
@@ -523,7 +541,7 @@ export function simulate(input: RunInput): RunOutput {
       ? (col === 0 ? -1 : 1) * (width / 4)
       : (input.startOffset?.lateral_m ?? 0);
     const laneTarget = race ? (rng() * 2 - 1) * (width / 6) : 0;
-    const pace = basePace * (1 - (race ? 0.002 : 0.001) * rng());
+    const pace = basePace * (1 - (race ? 0.002 : 0.001) * rng()) * (spec.networkPace ?? 1);
     const state: CarState = {
       index,
       command: spec.radio ? 'balanced' : undefined,

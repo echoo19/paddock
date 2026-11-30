@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt3.invalid/schemas/showcase-lab-entry.schema.json",
+  "title": "ShowcaseLabEntry",
+  "description": "One row's document: for an entry its lab (the record with `jobs`, `calls` and `transcripts` left empty: `jobs` here holds the jobs, and `agent.steps` stands in for the calls and transcripts), its jobs on the dashboard, the submitted network's layers, the per-track figures against the standard driver and the reference row, the agent's steps, and the scored races kept as replays. The reference row's document has no lab and no agent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "kind", "lab", "jobs", "network", "layers", "tracks", "agent", "replays"],
+  "properties": {
+    "format": { "const": "gt3-showcase-lab-entry-1" },
+    "kind": { "enum": ["entry", "reference"] },
+    "lab": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "allOf": [
+            { "$ref": "lab-session.schema.json" },
+            { "type": "object", "properties": { "jobs": { "type": "array", "maxItems": 0 }, "calls": { "type": "array", "maxItems": 0 }, "transcripts": { "type": "array", "maxItems": 0 } } }
+          ]
+        }
+      ]
+    },
+    "jobs": { "type": "array", "items": { "$ref": "#/$defs/job" } },
+    "network": { "oneOf": [{ "type": "null" }, { "$ref": "lab-session.schema.json#/$defs/network" }] },
+    "layers": { "type": "array", "items": { "$ref": "#/$defs/layer" } },
+    "tracks": { "type": "array", "items": { "$ref": "#/$defs/track_row" } },
+    "agent": { "description": "The lab agent's steps, as a team agent's (`agent` is `lab`); null for the reference row.", "oneOf": [{ "type": "null" }, { "$ref": "showcase-team.schema.json#/$defs/agent" }] },
+    "replays": { "type": "array", "items": { "$ref": "#/$defs/replay" } }
+  },
+  "$defs": {
+    "layer": {
+      "title": "ShowcaseLabLayer",
+      "description": "One layer of a network, input to output: the inputs (with the groups that make them up), each hidden layer, and the three outputs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "units"],
+      "properties": {
+        "kind": { "enum": ["input", "hidden", "output"] },
+        "units": { "type": "integer", "minimum": 1 },
+        "groups": {
+          "description": "For the input layer: the groups read, with their widths, always-in ones (`speed`, `command`) included.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["group", "units"],
+            "properties": { "group": { "type": "string" }, "units": { "type": "integer", "minimum": 1 } }
+          }
+        }
+      }
+    },
+    "track_row": {
+      "title": "ShowcaseLabTrackRow",
+      "description": "The figures on one track over every design of the set: the network's, and the reference row's on the same runs, with the differences of the medians (the network's minus the reference row's, percentage points; null when either is null).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["set", "track_id", "name", "network", "reference", "vs_reference"],
+      "properties": {
+        "set": { "enum": ["scoring", "public"] },
+        "track_id": { "type": "string" },
+        "name": { "type": "string" },
+        "network": { "$ref": "lab-session.schema.json#/$defs/summary" },
+        "reference": { "description": "Null in the reference row's own document.", "oneOf": [{ "type": "null" }, { "$ref": "lab-session.schema.json#/$defs/summary" }] },
+        "vs_reference": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["solo_gap_pts", "race_gap_pts"],
+              "properties": { "solo_gap_pts": { "type": ["number", "null"] }, "race_gap_pts": { "type": ["number", "null"] } }
+            }
+          ]
+        }
+      }
+    },
+    "job": {
+      "title": "ShowcaseLabJob",
+      "description": "A job on the dashboard: the record's job, and its configuration in words, one line per setting.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job", "config_words"],
+      "properties": {
+        "job": { "$ref": "lab-session.schema.json#/$defs/job" },
+        "config_words": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "replay": {
+      "title": "ShowcaseLabReplay",
+      "description": "A scored race kept in the bundle: the race with the network in the car (its replay carries the `instinct` trace for the network panel), and the same race with the standard driver in the car, whose car `ghost_car_id` the page draws as a ghost (translucent, no collisions).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "set", "design_id", "track_id", "car_id", "file", "ghost_file", "ghost_car_id", "network", "standard"],
+      "properties": {
+        "run_id": { "type": "string" },
+        "set": { "enum": ["scoring", "public"] },
+        "design_id": { "type": "string" },
+        "track_id": { "type": "string" },
+        "car_id": { "description": "The scored car in `file`'s replay.", "type": "string" },
+        "file": { "$ref": "showcase.schema.json#/$defs/file" },
+        "ghost_file": { "description": "The standard driver's race, same field and seed.", "$ref": "showcase.schema.json#/$defs/file" },
+        "ghost_car_id": { "type": "string" },
+        "network": { "$ref": "lab-session.schema.json#/$defs/run" },
+        "standard": { "$ref": "lab-session.schema.json#/$defs/run" }
+      }
+    }
+  }
+}

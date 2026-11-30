@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt3.invalid/schemas/showcase-lab.schema.json",
+  "title": "ShowcaseLab",
+  "description": "The index of a lab bundle (SPEC \"The driver lab\", The lab bundle), written by `gt3 lab export` as `data/lab-index.js` (key `lab-index`): the leaderboard of the entries and the reference row, the scoring set as revealed (every lab in the bundle has been scored, or closed with no submission), the baseline entries the races are run behind, and where each document, replay and track is. Each row's document (`showcase-lab-entry.schema.json`) is its own file (key `lab/<lab_id>`, the reference row's `lab/reference`), loaded when the viewer opens it. File paths are relative to the bundle's root, in the showcase's form. Data files are `__gt3Showcase.put(key, value)` calls, as in the showcase.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "generated_at", "sim_version", "ruleset", "budget_laps", "practice_budget", "scoring_set", "field", "leaderboard", "tracks"],
+  "properties": {
+    "format": { "const": "gt3-showcase-lab-1" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "sim_version": { "type": "string" },
+    "ruleset": { "type": "string" },
+    "budget_laps": { "description": "Every lab's budget in training laps.", "type": "integer", "minimum": 0 },
+    "practice_budget": { "type": "integer", "minimum": 0 },
+    "scoring_set": {
+      "description": "The scoring set, revealed: the ten designs in full, and the three generated tracks and the public tracks by id with their names.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "designs", "tracks", "public_tracks"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "designs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["design_id", "design"],
+            "properties": { "design_id": { "type": "string" }, "design": { "$ref": "design.schema.json" } }
+          }
+        },
+        "tracks": { "type": "array", "items": { "$ref": "#/$defs/track_ref" } },
+        "public_tracks": { "type": "array", "items": { "$ref": "#/$defs/track_ref" } }
+      }
+    },
+    "field": {
+      "description": "The cars every scored race is run behind, pole first, driven by the standard driver; the scored car starts last.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["car_id", "name", "baseline"],
+        "properties": { "car_id": { "type": "string" }, "name": { "type": "string" }, "baseline": { "type": "string" } }
+      }
+    },
+    "leaderboard": {
+      "description": "The entries and the reference row, ranked: by races finished on the scoring set (more first), then by the median race gap on it (smaller first; none last), then by lab id. Labs with no submission come after every scored row, by lab id. The reference row (the committed instinct of \"The driver\", scored the same way) is placed where its figures rank it and takes no rank.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/row" }
+    },
+    "tracks": {
+      "description": "Geometry of every track a replay in the bundle runs on.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["track_id", "name", "geometry"],
+        "properties": { "track_id": { "type": "string" }, "name": { "type": "string" }, "geometry": { "$ref": "showcase.schema.json#/$defs/file" } }
+      }
+    }
+  },
+  "$defs": {
+    "track_ref": {
+      "title": "ShowcaseLabTrackRef",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["track_id", "name"],
+      "properties": { "track_id": { "type": "string" }, "name": { "type": "string" } }
+    },
+    "row": {
+      "title": "ShowcaseLabRow",
+      "description": "One row of the leaderboard: an entry (one lab: one harness and model) or the reference row.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rank", "kind", "lab_id", "model", "harness", "submitted", "network", "scoring", "public", "jobs", "budget_used", "document"],
+      "properties": {
+        "rank": { "description": "1-based among the scored entries; null for the reference row and for a lab with no submission.", "type": ["integer", "null"], "minimum": 1 },
+        "kind": { "enum": ["entry", "reference"] },
+        "lab_id": { "description": "Null for the reference row.", "type": ["string", "null"] },
+        "model": { "description": "The entry's model label; null for the reference row.", "type": ["string", "null"] },
+        "harness": { "type": ["string", "null"] },
+        "submitted": { "description": "False for a lab that closed with no submission (shown, not ranked). True for the reference row.", "type": "boolean" },
+        "network": { "description": "The scored network's shape; null with no submission.", "oneOf": [{ "type": "null" }, { "$ref": "lab-session.schema.json#/$defs/network" }] },
+        "scoring": { "description": "Its figures on the scoring set; null with no submission.", "oneOf": [{ "type": "null" }, { "$ref": "lab-session.schema.json#/$defs/summary" }] },
+        "public": { "description": "Its figures on the public tracks, reported apart; null with no submission.", "oneOf": [{ "type": "null" }, { "$ref": "lab-session.schema.json#/$defs/summary" }] },
+        "jobs": { "description": "Jobs the lab started (0 for the reference row).", "type": "integer", "minimum": 0 },
+        "budget_used": { "description": "Training laps charged, refunds taken off (for the reference row, the committed instinct's own training laps, or null when not known).", "type": ["integer", "null"], "minimum": 0 },
+        "document": { "description": "File holding its document (`showcase-lab-entry.schema.json`).", "$ref": "showcase.schema.json#/$defs/file" }
+      }
+    }
+  }
+}

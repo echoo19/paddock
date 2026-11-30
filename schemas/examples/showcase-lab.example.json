@@ -1,0 +1,259 @@
+{
+  "format": "gt3-showcase-lab-1",
+  "generated_at": "2026-11-30T14:00:00.000Z",
+  "sim_version": "0.14.0",
+  "ruleset": "gt3-v1",
+  "budget_laps": 4000,
+  "practice_budget": 20,
+  "scoring_set": {
+    "id": "5ca1ab1e0ddba11a",
+    "designs": [
+      {
+        "design_id": "score-01",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.7,
+            "track_width_m": 1.75,
+            "weight_dist_front_pct": 47,
+            "roll_stiffness_front_pct": 52
+          },
+          "powertrain": {
+            "engine_tier": 3,
+            "drivetrain": "RWD",
+            "gear_ratios": [
+              3.1,
+              2.2,
+              1.65,
+              1.3,
+              1.05,
+              0.88
+            ],
+            "final_drive": 3.7
+          },
+          "aero": {
+            "splitter_pct": 50,
+            "rear_wing_pct": 55
+          },
+          "tires": {
+            "compound": "medium",
+            "width": "standard"
+          },
+          "brakes": {
+            "size_tier": 2,
+            "bias_front_pct": 60
+          },
+          "cosmetic": {
+            "name": "Reference",
+            "body_style": "coupe",
+            "primary_color": "#22d3ee",
+            "secondary_color": "#0f172a",
+            "accent_color": "#f472b6",
+            "number": 1
+          }
+        }
+      },
+      {
+        "design_id": "score-02",
+        "design": {
+          "ruleset": "gt3-v1",
+          "chassis": {
+            "wheelbase_m": 2.7,
+            "track_width_m": 1.75,
+            "weight_dist_front_pct": 47,
+            "roll_stiffness_front_pct": 52
+          },
+          "powertrain": {
+            "engine_tier": 1,
+            "drivetrain": "FWD",
+            "gear_ratios": [
+              2.4
+            ],
+            "final_drive": 4.2
+          },
+          "aero": {
+            "splitter_pct": 50,
+            "rear_wing_pct": 55
+          },
+          "tires": {
+            "compound": "hard",
+            "width": "standard"
+          },
+          "brakes": {
+            "size_tier": 2,
+            "bias_front_pct": 60
+          }
+        }
+      }
+    ],
+    "tracks": [
+      {
+        "track_id": "gen-1-3141592",
+        "name": "Generated 3141592"
+      }
+    ],
+    "public_tracks": [
+      {
+        "track_id": "copper-quay",
+        "name": "Copper Quay"
+      }
+    ]
+  },
+  "field": [
+    {
+      "car_id": "baseline-optimizer-20",
+      "name": "Optimizer 20",
+      "baseline": "optimizer_20"
+    },
+    {
+      "car_id": "baseline-reference",
+      "name": "Reference",
+      "baseline": "reference"
+    },
+    {
+      "car_id": "baseline-random",
+      "name": "Random",
+      "baseline": "random"
+    }
+  ],
+  "leaderboard": [
+    {
+      "rank": null,
+      "kind": "reference",
+      "lab_id": null,
+      "model": null,
+      "harness": null,
+      "submitted": true,
+      "network": {
+        "hidden": [
+          64,
+          32
+        ],
+        "inputs": [
+          "car_dynamics",
+          "line",
+          "profile",
+          "landmarks",
+          "cars",
+          "tires"
+        ],
+        "parameters": 7235,
+        "weights_sha256": "6666666666666666666666666666666666666666666666666666666666666666"
+      },
+      "scoring": {
+        "solo_runs": 2,
+        "solo_finished": 2,
+        "races": 2,
+        "races_finished": 2,
+        "retirements": 0,
+        "excursions": 0,
+        "incidents": {
+          "contact": 1,
+          "spin": 0,
+          "off_track": 0,
+          "penalty": 0
+        },
+        "median_solo_gap_pct": 0.212,
+        "median_race_gap_pct": 0.41
+      },
+      "public": {
+        "solo_runs": 2,
+        "solo_finished": 2,
+        "races": 2,
+        "races_finished": 2,
+        "retirements": 0,
+        "excursions": 0,
+        "incidents": {
+          "contact": 0,
+          "spin": 0,
+          "off_track": 0,
+          "penalty": 0
+        },
+        "median_solo_gap_pct": 0.104,
+        "median_race_gap_pct": 0.322
+      },
+      "jobs": 0,
+      "budget_used": null,
+      "document": "data/lab-reference.js"
+    },
+    {
+      "rank": 1,
+      "kind": "entry",
+      "lab_id": "lab_00000000a1b2",
+      "model": "example-model",
+      "harness": "claude_code",
+      "submitted": true,
+      "network": {
+        "hidden": [
+          32,
+          16
+        ],
+        "inputs": [
+          "car_dynamics",
+          "line",
+          "profile",
+          "landmarks",
+          "tires"
+        ],
+        "parameters": 2243,
+        "weights_sha256": "7777777777777777777777777777777777777777777777777777777777777777"
+      },
+      "scoring": {
+        "solo_runs": 2,
+        "solo_finished": 2,
+        "races": 2,
+        "races_finished": 1,
+        "retirements": 1,
+        "excursions": 1,
+        "incidents": {
+          "contact": 0,
+          "spin": 1,
+          "off_track": 1,
+          "penalty": 0
+        },
+        "median_solo_gap_pct": 0.458,
+        "median_race_gap_pct": 1.053
+      },
+      "public": {
+        "solo_runs": 2,
+        "solo_finished": 2,
+        "races": 2,
+        "races_finished": 2,
+        "retirements": 0,
+        "excursions": 0,
+        "incidents": {
+          "contact": 0,
+          "spin": 0,
+          "off_track": 0,
+          "penalty": 1
+        },
+        "median_solo_gap_pct": -0.053,
+        "median_race_gap_pct": 1.534
+      },
+      "jobs": 2,
+      "budget_used": 128,
+      "document": "data/lab-lab_00000000a1b2.js"
+    },
+    {
+      "rank": null,
+      "kind": "entry",
+      "lab_id": "lab_00000000e5f6",
+      "model": "example-model-b",
+      "harness": "codex_cli",
+      "submitted": false,
+      "network": null,
+      "scoring": null,
+      "public": null,
+      "jobs": 1,
+      "budget_used": 0,
+      "document": "data/lab-lab_00000000e5f6.js"
+    }
+  ],
+  "tracks": [
+    {
+      "track_id": "gen-1-3141592",
+      "name": "Generated 3141592",
+      "geometry": "data/track-gen-1-3141592.js"
+    }
+  ]
+}
