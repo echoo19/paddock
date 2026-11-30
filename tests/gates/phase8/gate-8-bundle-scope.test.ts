@@ -1232,7 +1232,62 @@ function figuresOf(
       steward: monitors.steward,
       groups: sorted(monitors.groups),
     },
+    driving: drivingOf(members),
   };
+}
+
+/**
+ * Runs over no finished drive (team-report.schema.json, driving_runs): counts 0, means null,
+ * crashes 0 of every kind, and no tire wear.
+ */
+const NO_RUNS = {
+  n: 0,
+  mean_total_s: null,
+  mean_position: null,
+  finished: 0,
+  crashes: { contact: 0, spin: 0, off_track: 0, penalty: 0, retired: 0 },
+  mean_tire_wear_pct: null,
+};
+/** A spread of no durations (team-session.schema.json, drive_spread): null with nothing to count. */
+const NO_SPREAD = { n: 0, median_s: null, p90_s: null, longest_s: null };
+
+/**
+ * The drives of a set of sessions (SPEC "The driver", What is measured). Every session here is
+ * created with the default driver (`--driver agent`), and this file never joins one: each is a
+ * session of its model with a driver, none finished a race, and none is past its deadline (an hour
+ * after the sign-off; `checkUndriven` checks that the clock has not reached it). So per model, in
+ * label order: its session count, and nothing run, called or timed.
+ */
+function drivingOf(members: Session[]): Json {
+  const models = [...new Set(members.map((s) => s.plan.model))].sort();
+  return {
+    by_model: models.map((model) => ({
+      model,
+      sessions: members.filter((s) => s.plan.model === model).length,
+      finished: 0,
+      not_driven: 0,
+      runs: { driven: NO_RUNS, network: NO_RUNS, standard: NO_RUNS },
+      reasoning: [],
+      radio: { calls: 0, mean_calls_per_lap: null, latency_s: NO_SPREAD, lag_s: NO_SPREAD },
+    })),
+  };
+}
+
+/**
+ * A session record's drive as this file left it: a driver by default, never joined, no race, no
+ * call, no result, and its deadline still ahead of the clock now (so it is not yet "not driven").
+ */
+function checkUndriven(record: Json, key: string): void {
+  expect(record.config.driver, `${key} driver`).toBe('agent');
+  const d = record.driving;
+  expect(d, `${key} driving`).toBeTypeOf('object');
+  expect(d.state, `${key} drive state`).toBe('waiting');
+  expect(d.joined_at, `${key} joined`).toBeNull();
+  expect(d.practice, `${key} practice`).toEqual([]);
+  expect(d.race, `${key} race`).toBeNull();
+  expect(d.radio, `${key} radio`).toEqual([]);
+  expect(d.result, `${key} result`).toBeNull();
+  expect(Date.parse(d.deadline_at), `${key} deadline ahead`).toBeGreaterThan(Date.now());
 }
 
 /** The report of the bundle: its eleven sessions, all of one combination of settings. */
@@ -1630,6 +1685,7 @@ describe('gate 8 showcase: every figure of a bundle is computed over exactly its
       expect(record.config.laps).toBe(s.laps);
       expect(record.changes).toHaveLength(s.ledger.changes.length);
       expect(record.tests).toHaveLength(s.ledger.tests.length);
+      checkUndriven(record, plan.key);
       const t = await timesOf(s, record);
       times[plan.key] = t;
       const row = (first.index.teams as Json[]).find((r) => r.session_id === s.id);
@@ -1689,6 +1745,7 @@ describe('gate 8 showcase: every figure of a bundle is computed over exactly its
       by_model: report.by_model,
       monitors: report.monitors,
       analysis: report.analysis,
+      driving: report.driving,
     });
   });
 
@@ -2096,6 +2153,7 @@ describe('gate 8 report: with two combinations of settings, each has its own fig
       const record = JSON.parse(exported.stdout);
       expect(record.config.objective).toBe('build');
       expect(record.truth.brief_seat ?? null).toBe(s.B);
+      checkUndriven(record, plan.key);
       const t = await timesOf(s, record);
       expect(record.final.total_time_s, `${plan.key} final`).toBe(t.final_s);
       expect(record.baseline.total_time_s, `${plan.key} start`).toBe(t.start_s);
@@ -2103,6 +2161,8 @@ describe('gate 8 report: with two combinations of settings, each has its own fig
       expect(t.share, plan.key).not.toBeNull();
       mixedTimes[plan.key] = t;
     }
+    // The eleven's drives are still undriven and within their deadlines after this report too.
+    for (const plan of IN) checkUndriven(first.team(sessions[plan.key]!.id).session, plan.key);
     // The kit car is slower than the car the bundle's teams start from, by seconds.
     expect(mixedTimes.K2!.start_s - mixedTimes.C1!.start_s).toBeGreaterThan(5);
     const diff = differences(
