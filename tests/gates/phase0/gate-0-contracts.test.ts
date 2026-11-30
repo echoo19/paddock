@@ -340,7 +340,8 @@ const topLevelKeys = {
   showcaseTeam: {
     // SPEC "Reading the models", the agent view: format 3 carries every agent with its steps.
     required: ['format', 'session', 'agents', 'replays', 'ghosts'],
-    optional: [],
+    // SPEC "The driver": a team with a driver carries its drive; optional, the format stays 3.
+    optional: ['driving'],
   },
   showcase: {
     required: [
@@ -369,7 +370,8 @@ const topLevelKeys = {
       'by_settings',
       'analysis',
     ],
-    optional: [],
+    // SPEC "The driver": present only when a counted session had a driver.
+    optional: ['driving'],
   },
   teamSession: {
     required: [
@@ -414,6 +416,11 @@ const topLevelKeys = {
       'demonstration',
       // Only where a best known time exists, and only once the session has closed.
       'progress',
+      // SPEC "The driver": the drive, the driver's own call log apart from the team's, and its
+      // transcripts kept apart from the team's.
+      'driving',
+      'driver_calls',
+      'driver_transcripts',
     ],
   },
   telemetry: {
