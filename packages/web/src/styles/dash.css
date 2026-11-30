@@ -174,7 +174,7 @@
 
 @media (min-height: 480px) {
   .db[data-density='roomy'] {
-    --h-board-row: 136px;
+    --h-board-row: clamp(136px, 22dvh, 200px);
     --h-board-row-min: 56px;
   }
 

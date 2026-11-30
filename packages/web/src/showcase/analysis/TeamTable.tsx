@@ -504,7 +504,7 @@ function cell(
           })}
         </span>
       );
-    return node;
+    return <span className="at-cellfig">{node}</span>;
   }
   // Monitors.
   if (!tr) return <Sealed />;
