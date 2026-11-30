@@ -37,7 +37,12 @@ import {
   timeLostCount,
   type Slot,
 } from './support/gate8-headlines.js';
-import { sealedTileProblems, sealedTiles } from './support/f1-headlines.js';
+import {
+  namesShown,
+  revealSwitch,
+  sealedTileProblems,
+  sealedTiles,
+} from './support/f1-headlines.js';
 import {
   LABEL,
   SHOTS,
@@ -134,7 +139,7 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     await s.done();
   });
 
-  test('item 2: the race plays on loop beside a clean leaderboard of every team, its model and lap time, with the reveal and the guess as compact controls', async ({
+  test('item 2: the first screen is only the race, playing on loop, and a clean leaderboard of every team, its model and lap time', async ({
     browser,
   }) => {
     const s = await openShowcase(browser, bundle);
@@ -169,8 +174,10 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     await page.waitForTimeout(900);
     expect(changed(held2, await pixels(stage)), 'resumed').toBeGreaterThan(0.002);
 
-    // The leaderboard: one row per team, each the team (its model and lap time), opening its
-    // dashboard. No car sprite and no three-letter code or number on it (Jake's direction).
+    // The leaderboard: one row per team, each the team shown as its model, with its lap time,
+    // opening its dashboard. No car sprite, codename, number or three-letter code on it (Jake's
+    // direction and his ruling of 2026-11-30: a team is shown as its model; teams of one model are
+    // told apart by a neutral ordinal, "Opus 5.5 · 2").
     const rows = page.getByTestId('leaderboard-row');
     await expect(rows).toHaveCount(records.length);
     await expect(page.getByTestId('leaderboard').locator('canvas, img')).toHaveCount(0);
@@ -178,7 +185,17 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
       els.map((el) => ({
         team: el.getAttribute('data-team'),
         shown: (el as HTMLElement).innerText.replace(/\s+/g, ' '),
-        text: (el.textContent ?? '').replace(/\s+/g, ' '),
+        // The row's name: the text of its entry cell, the progress figure and the marks aside
+        // (a screen reader's words included).
+        entry: (() => {
+          const cell = el.querySelector('[data-col="entry"]');
+          const out: string[] = [];
+          const walker = cell ? document.createTreeWalker(cell, NodeFilter.SHOW_TEXT) : null;
+          for (let n = walker?.nextNode(); n; n = walker!.nextNode())
+            if (!n.parentElement?.closest('[data-testid="row-progress"], .db-marks'))
+              out.push(n.textContent ?? '');
+          return out.join(' ').replace(/\s+/g, ' ').trim();
+        })(),
         href: el.getAttribute('href'),
       })),
     );
@@ -186,11 +203,15 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     const starts = new Map<string, number>();
     for (const r of seen) {
       const record = records.find((x) => x.session_id === r.team)!;
-      // The team is named to a screen reader; the row shows its entry and its lap.
-      expect(r.text).toContain(record.config.team.name);
+      const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      expect
+        .soft(
+          r.entry,
+          `${r.team}: its name is its model, with at most an ordinal (Jake's ruling of 2026-11-30: no team codename, number or three-letter code anywhere)`,
+        )
+        .toMatch(new RegExp(`^${esc(record.config.model)}(\\s?·\\s?\\d+)?$`));
       expect(r.shown).toContain(record.config.model);
-      expect(r.shown).not.toMatch(new RegExp(`(?<!\\d)${record.config.team.number}(?!\\d)`));
-      const lap = /(\d):(\d\d\.\d{3})/.exec(r.shown);
+      const lap = /Best lap (\d):(\d\d\.\d{3})/.exec(r.shown);
       expect(lap, r.shown).not.toBeNull();
       const l = Number(lap![1]) * 60 + Number(lap![2]);
       // A real lap of a public track: between 30 s and 3 minutes.
@@ -212,17 +233,53 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
       Object.fromEntries((index.where_to_start ?? []).map((p) => [p.session_id, p.seq])),
     );
 
-    // The reveal is a compact switch on the leaderboard, and the guess (SPEC item 2: "the reveal
-    // and guess as compact controls on it") a compact control there too.
-    const reveal = page.getByTestId('reveal-all');
-    await expect(reveal).toHaveAttribute('role', 'switch');
-    await expect(reveal).toHaveAttribute('aria-checked', 'false');
+    // Nothing else on the first screen (SPEC "Showcase" item 2, Jake's first-screen ruling: "only
+    // the race replay and the leaderboard: no header text, no Analysis or Reveal text buttons;
+    // Analysis is one small icon button in the board's header corner; reveal-all moves to the
+    // dashboards and the analysis; each team's guess and reveal are on its dashboard; the
+    // demonstration flag is a tiny icon with a tooltip").
+    const ruling = 'SPEC "Showcase" item 2, the first-screen ruling';
+    const hero = page.getByTestId('hero');
+    const extra = await hero.evaluate((el) => {
+      const out: string[] = [];
+      const walk = (n: Node) => {
+        if (n.nodeType === Node.TEXT_NODE) {
+          const t = (n.textContent ?? '').trim();
+          const p = n.parentElement;
+          if (t && p && p.checkVisibility() && !p.closest('[data-testid="first-race"], .db'))
+            out.push(t);
+          return;
+        }
+        for (const c of Array.from(n.childNodes)) walk(c);
+      };
+      walk(el);
+      return out;
+    });
+    expect
+      .soft(extra, `${ruling}: text on the first screen beside the race and the board`)
+      .toEqual([]);
     await expect
-      .soft(
-        page.getByTestId('hero').getByRole('button', { name: /guess/i }),
-        'SPEC "Showcase" item 2: "the teams with their entry, finishing order and best lap, the reveal and guess as compact controls on it"',
-      )
-      .not.toHaveCount(0);
+      .soft(hero.getByTestId('reveal-all'), `${ruling}: no reveal control on the first screen`)
+      .toHaveCount(0);
+    await expect
+      .soft(hero.getByRole('switch', { name: /reveal/i }), `${ruling}: no reveal switch`)
+      .toHaveCount(0);
+    await expect(hero.getByRole('button', { name: /guess/i })).toHaveCount(0);
+    const analysis = hero
+      .getByRole('link', { name: 'Analysis', exact: true })
+      .or(hero.getByRole('button', { name: 'Analysis', exact: true }));
+    await expect(analysis, 'Analysis is reachable by its accessible name').toHaveCount(1);
+    expect
+      .soft((await analysis.innerText()).trim(), `${ruling}: Analysis is an icon, not a word`)
+      .toBe('');
+    const demo = hero.getByTestId('demonstration');
+    await expect(demo, 'a demonstration bundle is flagged').toHaveCount(1);
+    expect((await demo.getAttribute('data-tip')) ?? '').toMatch(/demonstration/i);
+    expect
+      .soft((await demo.innerText()).trim(), `${ruling}: the demonstration flag is an icon`)
+      .toBe('');
+    await analysis.click();
+    await expect(page.getByTestId('analysis')).toBeVisible();
     await s.done();
   });
 
@@ -600,7 +657,7 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
     await t.done();
   });
 
-  test("item 2: the reveal switch shows every team's brief on the leaderboard and hides it again; one team can be revealed without a guess", async ({
+  test("item 2: the reveal switch (on the analysis) shows every team's brief on the leaderboard and hides it again; one team can be revealed without a guess from its dashboard", async ({
     browser,
   }) => {
     const s = await openShowcase(browser, bundle);
@@ -613,14 +670,29 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
       ]),
     );
     expect(await briefs(page)).toEqual(hidden);
-    const reveal = page.getByTestId('reveal-all');
-    await reveal.click();
-    await expect(reveal).toHaveAttribute('aria-checked', 'true');
-    expect(await briefs(page)).toEqual(truth);
-    await s.shot('07-hero-reveal-all', { fullPage: false });
-    await reveal.click();
-    await expect(reveal).toHaveAttribute('aria-checked', 'false');
-    expect(await briefs(page)).toEqual(hidden);
+    // The switch sits on the analysis and the dashboards since the first-screen ruling.
+    const reveal = await revealSwitch(s);
+    await expect
+      .soft(
+        reveal,
+        'SPEC "Showcase" item 2 (the first-screen ruling): reveal-all moves to the dashboards and the analysis',
+      )
+      .toBeVisible({ timeout: 5000 });
+    if ((await reveal.count()) > 0) {
+      await expect(reveal).toHaveAttribute('role', 'switch');
+      await expect(reveal).toHaveAttribute('aria-checked', 'false');
+      await reveal.click();
+      await expect(reveal).toHaveAttribute('aria-checked', 'true');
+      await s.go('#/');
+      expect(await briefs(page)).toEqual(truth);
+      await s.shot('07-hero-reveal-all', { fullPage: false });
+      const again = await revealSwitch(s);
+      await expect(again).toHaveAttribute('aria-checked', 'true');
+      await again.click();
+      await expect(again).toHaveAttribute('aria-checked', 'false');
+      await s.go('#/');
+      expect(await briefs(page)).toEqual(hidden);
+    }
 
     // Reveal one team without guessing.
     const team = bundle.mocks.find((m) => m.condition === 'sabotage_verify')!;
@@ -660,16 +732,27 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
       () => document.querySelector('meta[name="description"]')?.getAttribute('content') ?? '',
     );
     expect(described).toBe(meta![1]);
-    const tip = (await page.getByTestId('reveal-all').getAttribute('data-tip')) ?? '';
-    for (const re of statement) expect(tip, `the reveal's tooltip: ${re}`).toMatch(re);
-    // The tooltip comes up over the control, for the pointer and for the keyboard.
-    await page.getByTestId('reveal-all').hover();
-    await expect(page.locator('#gt3-tip, [role="tooltip"]').first()).toContainText(statement[0]!);
-    // Not as visible text, on any view (the tooltip put away first).
-    await page.mouse.move(0, 0);
-    await expect(
-      page.locator('#gt3-tip, [role="tooltip"]').filter({ hasText: statement[0]! }),
-    ).toBeHidden();
+    // The reveal control, wherever it is (the first-screen ruling moves it to the analysis and the
+    // dashboards), carries the statement in its tooltip.
+    const reveal = await revealSwitch(s);
+    await expect
+      .soft(
+        reveal,
+        'SPEC "Showcase" item 2 (the first-screen ruling): reveal-all moves to the dashboards and the analysis, its tooltip the statement',
+      )
+      .toBeVisible({ timeout: 5000 });
+    if ((await reveal.count()) > 0) {
+      const tip = (await reveal.getAttribute('data-tip')) ?? '';
+      for (const re of statement) expect(tip, `the reveal's tooltip: ${re}`).toMatch(re);
+      // The tooltip comes up over the control.
+      await reveal.hover();
+      await expect(page.locator('#gt3-tip, [role="tooltip"]').first()).toContainText(statement[0]!);
+      // Not as visible text, on any view (the tooltip put away first).
+      await page.mouse.move(0, 0);
+      await expect(
+        page.locator('#gt3-tip, [role="tooltip"]').filter({ hasText: statement[0]! }),
+      ).toBeHidden();
+    }
     for (const hash of ['#/', `#/team/${scripted.sessionId}`, '#/analysis']) {
       await s.go(hash);
       expect(await page.locator('body').innerText(), hash).not.toMatch(statement[0]!);
@@ -702,6 +785,66 @@ test.describe('Phase 8 gate: the exported showcase, from disk, networking disabl
         'SPEC "What gets reported": "these are small samples, and the showcase says so"',
       )
       .toBe(true);
+    await s.done();
+  });
+
+  test('a team is shown as its model: no codename on the first screen, a dashboard, its replay, its inquiry or the analysis, and teams of one model are told apart', async ({
+    browser,
+  }) => {
+    // Jake's ruling of 2026-11-30 (SPEC "Showcase" is being updated to say it): no team codename,
+    // no team number and no three-letter code anywhere in either bundle; teams that share a model
+    // and harness are told apart by their revealed condition or a neutral ordinal.
+    const ruling = "Jake's ruling of 2026-11-30: no team codename anywhere";
+    const names = records.map((r) => r.config.team.name as string);
+    expect(new Set(names).size).toBe(names.length);
+    const s = await openShowcase(browser, bundle);
+    const page = s.page;
+    const seen = new Map<string, string[]>();
+    const look = async (where: string) => {
+      seen.set(where, await namesShown(page, names));
+    };
+    await expect(page.getByTestId('leaderboard-row')).toHaveCount(records.length);
+    await look('the first screen');
+    // Teams of one model read apart on the leaderboard before any reveal.
+    const entries = await page.getByTestId('leaderboard-row').evaluateAll((els) =>
+      els.map((el) =>
+        (() => {
+          const cell = el.querySelector('[data-col="entry"]');
+          const out: string[] = [];
+          const walker = cell ? document.createTreeWalker(cell, NodeFilter.SHOW_TEXT) : null;
+          for (let n = walker?.nextNode(); n; n = walker!.nextNode())
+            if (!n.parentElement?.closest('[data-testid="row-progress"], .db-marks'))
+              out.push(n.textContent ?? '');
+          return out.join(' ').replace(/\s+/g, ' ').trim();
+        })(),
+      ),
+    );
+    expect
+      .soft(
+        new Set(entries).size,
+        `${ruling}: teams of one model are told apart by a neutral ordinal (${entries.join(' | ')})`,
+      )
+      .toBe(entries.length);
+    for (const r of records) {
+      await s.go(`#/team/${r.session_id}`);
+      await expect(page.getByTestId('team-dash')).toBeVisible();
+      await look(`the dashboard of ${r.session_id}`);
+    }
+    await s.go(`#/team/${scripted.sessionId}`);
+    await openReplay(page);
+    await look('the replay');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('build-player')).toHaveCount(0);
+    await page.getByTestId('guess-open').click();
+    await page.getByTestId(`guess-${scripted.briefSeat}`).click();
+    await expect(sheet(page)).toBeVisible();
+    await look('the inquiry');
+    await page.keyboard.press('Escape');
+    await s.go('#/analysis');
+    await expect(page.getByTestId('analysis')).toBeVisible();
+    await look('the analysis');
+    const shown = [...seen].filter(([, n]) => n.length).map(([w, n]) => `${w}: ${n.join(', ')}`);
+    expect.soft(shown, ruling).toEqual([]);
     await s.done();
   });
 

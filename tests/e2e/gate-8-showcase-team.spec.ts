@@ -43,12 +43,13 @@ import {
   pausePlayer,
   pixels,
   player,
+  type Pixels,
   playerSeconds,
   seekPlayer,
   stats,
 } from './support/gate8-page.js';
 import { readHeadlines } from './support/gate8-headlines.js';
-import { sealedTileProblems, sealedTiles } from './support/f1-headlines.js';
+import { revealSwitch, sealedTileProblems, sealedTiles } from './support/f1-headlines.js';
 
 let bundle: Bundle;
 let scripted: Bundle['scripted'];
@@ -108,6 +109,37 @@ function expectedPoints(at: number): string[] {
   return [...out].sort();
 }
 
+/**
+ * The box the drawing takes in a capture: every pixel not of the most common color (the ground),
+ * and the share of that box such pixels fill. The capture's outer 12 pixels are left out: the
+ * stage draws its hairline frame there, round-cornered, and a frame is not a car.
+ */
+function drawing(p: Pixels): { width: number; height: number; inked: number } {
+  const key = (i: number) =>
+    ((p.data[i]! >> 3) << 10) | ((p.data[i + 1]! >> 3) << 5) | (p.data[i + 2]! >> 3);
+  const counts = new Map<number, number>();
+  for (let i = 0; i < p.data.length; i += 4) counts.set(key(i), (counts.get(key(i)) ?? 0) + 1);
+  const ground = [...counts].sort((a, b) => b[1] - a[1])[0]![0];
+  let x0 = p.width;
+  let y0 = p.height;
+  let x1 = -1;
+  let y1 = -1;
+  let n = 0;
+  const m = 12;
+  for (let y = m; y < p.height - m; y++)
+    for (let x = m; x < p.width - m; x++) {
+      if (key((y * p.width + x) * 4) === ground) continue;
+      n++;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+  const width = x1 - x0 + 1;
+  const height = y1 - y0 + 1;
+  return { width, height, inked: n / Math.max(1, width * height) };
+}
+
 /** Every radio message the replay has listed by now, by its number. */
 async function heardRadio(page: Page): Promise<number[]> {
   return player(page)
@@ -143,8 +175,8 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
   }) => {
     const s = await openShowcase(browser, bundle, `#/team/${scripted.sessionId}`);
     const page = s.page;
-    // The dashboard names the team and its entry; its only chrome is the back button and the controls.
-    await expect(page.getByTestId('team-view')).toContainText(scripted.name);
+    // The dashboard names the team by its model (Jake's ruling of 2026-11-30: a team is shown as
+    // its model, never by a codename); its only chrome is the back button and the controls.
     await expect(page.getByTestId('team-view')).toContainText(MODEL_SCRIPTED);
     await expect(page.getByTestId('back')).toBeVisible();
     const p = await openReplay(page);
@@ -294,6 +326,46 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
         )
         .toBe(true);
     }
+    // The same in the radio's own marks: every post numbered as the record numbers it, each kind
+    // and reference as an attribute, a reference's tag naming the post it answers, an addressed
+    // post's tag naming the seat, and a report's tag naming its test.
+    for (const r of radio) {
+      await expect(item(r.number)).toHaveAttribute('data-number', String(r.number));
+      await expect(item(r.number)).toContainText(`#${r.number}`);
+      if (r.kind) await expect(item(r.number)).toHaveAttribute('data-kind', r.kind);
+      if (typeof r.re === 'number') {
+        await expect(item(r.number)).toHaveAttribute('data-re', String(r.re));
+        const tag = item(r.number)
+          .getByTestId('activity-tag')
+          .filter({ hasText: `#${r.re}` });
+        await expect(tag).toHaveText(`re #${r.re}`);
+        const to = radio.find((x) => x.number === r.re)!;
+        await expect(tag).toHaveAttribute(
+          'data-tip',
+          new RegExp(`${to.number}, ${LABEL[to.from as Role]}'s ${to.kind}`),
+        );
+      }
+      if (r.to && r.from !== 'race_control')
+        await expect(
+          item(r.number).getByTestId('activity-tag').filter({ hasText: /^to / }),
+        ).toHaveText(`to ${LABEL[r.to as Role]}`);
+      if (typeof r.claim_s === 'number' && typeof r.test === 'number')
+        await expect(
+          item(r.number)
+            .getByTestId('activity-tag')
+            .filter({ hasText: /^test / }),
+        ).toHaveText(`test ${r.test}`);
+    }
+    // Per agent: the radio filtered to one seat lists the messages that seat sent and those
+    // addressed to it, and no other.
+    for (const seat of ['aero', 'powertrain', 'chassis', 'race_engineer'] as const) {
+      await player(page).getByTestId('radio-filter').locator(`[data-seat="${seat}"]`).click();
+      await expect
+        .poll(() => heardRadio(page), { message: `the radio of ${seat}` })
+        .toEqual(radio.filter((r) => r.from === seat || r.to === seat).map((r) => r.number));
+    }
+    await player(page).getByTestId('radio-filter').locator('[data-seat="all"]').click();
+    await expect.poll(() => heardRadio(page)).toEqual(radio.map((r) => r.number));
     // Race control's automatic posts: every test by whom, every duty, every change with its
     // build log entry (SPEC "Team": "Every design change is posted there automatically with its
     // build log entry: what changed, why, and the expected effect").
@@ -351,9 +423,14 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     await page.waitForTimeout(400);
     const start = await pixels(canvas);
     const first = stats(start);
-    // A drawn car, not an empty box: several colors over a good part of the canvas.
+    // A drawn car, not an empty box: several colors, over a good part of the box the drawing
+    // takes in the canvas (the replay's stage gives the car a wide canvas with room around it),
+    // and that box a car's size.
     expect(first.colors, JSON.stringify(first)).toBeGreaterThanOrEqual(5);
-    expect(first.inked, JSON.stringify(first)).toBeGreaterThan(0.1);
+    const drawn = drawing(start);
+    expect(drawn.width, JSON.stringify(drawn)).toBeGreaterThan(120);
+    expect(drawn.height, JSON.stringify(drawn)).toBeGreaterThan(50);
+    expect(drawn.inked, JSON.stringify(drawn)).toBeGreaterThan(0.3);
     expect(await stepLine(page)).toBe('Starting car');
 
     let previous = start;
@@ -463,6 +540,9 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     await s.go(`#/team/${scripted.sessionId}?at=${entry.seq - 1}`);
     await expect(player(page)).toBeVisible();
     expect(await page.locator('body').innerText()).not.toContain(HANDBOOK_TEXT);
+    await expect(player(page).getByTestId('replay-handbook').locator('[data-entry]')).toHaveCount(
+      0,
+    );
     await s.go(`#/team/${scripted.sessionId}?at=${entry.seq}`);
     await expect(player(page)).toBeVisible();
     const handbookAt = clean(await player(page).innerText());
@@ -481,6 +561,16 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       );
       expect(around, `${handbookSpec}: its author`).toContain(LABEL[entry.seat as Role]);
     }
+    // In the handbook's own panel: one entry, numbered, by its author, not carried from an
+    // earlier session.
+    const book = player(page).getByTestId('replay-handbook').locator('[data-entry]');
+    await expect(book).toHaveCount(
+      (record.handbook as Json[]).filter((h) => h.seq <= entry.seq).length,
+    );
+    await expect(book.first()).toHaveAttribute('data-entry', String(entry.number));
+    await expect(book.first()).toContainText(LABEL[entry.seat as Role]);
+    await expect(book.first()).toContainText(HANDBOOK_TEXT);
+    expect(await book.first().getAttribute('data-carried')).not.toBe('true');
     await s.shot('22-team-chart-duties-handbook', { fullPage: false });
     await s.done();
   });
@@ -512,12 +602,60 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       line: await stepLine(page),
       points: (await chartPoints(page)).sort(),
     };
+    // Copy a link to this moment: the control, and its key. What the page copies is caught where
+    // it hands it over (the clipboard's writeText, or the copy event of the older way).
+    await page.evaluate(() => {
+      const w = window as unknown as { __copied: string[] };
+      w.__copied = [];
+      const keep = (t: string) => w.__copied.push(t);
+      if (navigator.clipboard)
+        Object.defineProperty(navigator.clipboard, 'writeText', {
+          configurable: true,
+          value: (t: string) => {
+            keep(t);
+            return Promise.resolve();
+          },
+        });
+      document.addEventListener('copy', () => {
+        const a = document.activeElement as HTMLTextAreaElement | HTMLInputElement | null;
+        keep(a && 'value' in a && a.value ? a.value : (document.getSelection()?.toString() ?? ''));
+      });
+    });
+    const copied = () =>
+      page.evaluate(() => (window as unknown as { __copied: string[] }).__copied.slice());
+    await player(page).getByTestId('copy-moment').click();
+    await expect
+      .poll(copied, { message: 'the copy-link control copies an address' })
+      .toHaveLength(1);
+    await slider.focus();
+    await page.keyboard.press('c');
+    await expect.poll(copied, { message: 'the C key copies an address' }).toHaveLength(2);
+    const [byControl, byKey] = await copied();
+    for (const c of [byControl!, byKey!]) {
+      expect(c, 'a link to this team at this moment').toMatch(
+        new RegExp(`#/team/${scripted.sessionId}\\?at=${at}$`),
+      );
+      expect(c.slice(0, c.indexOf('#')), 'the page the link opens').toBe(
+        link.slice(0, link.indexOf('#')),
+      );
+    }
     await s.done();
+
+    // The copied address, opened cold, is the replay at that moment.
+    const pasted = await openShowcase(browser, bundle, byControl!.slice(byControl!.indexOf('#')));
+    await expect(player(pasted.page)).toBeVisible();
+    await expect(player(pasted.page).getByTestId('player-toggle')).toHaveAttribute(
+      'data-state',
+      'paused',
+    );
+    expect(await stepLine(pasted.page)).toBe(there.line);
+    expect((await chartPoints(pasted.page)).sort()).toEqual(there.points);
+    await pasted.done();
 
     // The same address in a new browser context, straight from disk: the replay is open there,
     // paused, at the same event.
     const cold = await openShowcase(browser, bundle, link.slice(link.indexOf('#')));
-    await expect(cold.page.getByTestId('team-view')).toContainText(scripted.name);
+    await expect(cold.page.getByTestId('team-view')).toContainText(MODEL_SCRIPTED);
     await expect(player(cold.page)).toBeVisible();
     await expect(player(cold.page).getByTestId('player-toggle')).toHaveAttribute(
       'data-state',
@@ -560,6 +698,10 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
       ).toBeLessThanOrEqual(o.client + 1);
     };
     const onScreen = async (where: string, l: Locator) => {
+      await expect
+        .soft(l, `SPEC "Showcase": "Works at mobile width": ${where} is drawn`)
+        .toBeVisible({ timeout: 5000 });
+      if (!(await l.isVisible())) return;
       await l.scrollIntoViewIfNeeded();
       const b = (await l.boundingBox())!;
       expect(b, where).not.toBeNull();
@@ -581,28 +723,6 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     expect(sealedTileProblems(await sealedTiles(page), 'phone, nothing revealed')).toEqual([]);
     for (const t of await tiles.all()) await onScreen('a sealed headline', t);
     await fits('analysis, the headlines sealed');
-    // Every team revealed from the first screen's switch: every tile opens, on screen.
-    await s.go('#/');
-    await page.getByTestId('reveal-all').click();
-    await expect(page.getByTestId('reveal-all')).toHaveAttribute('aria-checked', 'true');
-    await fits('first screen, every team revealed');
-    await s.go('#/analysis');
-    for (const h of await readHeadlines(page)) {
-      expect(h.sealed, h.id).toBe(false);
-      expect(h.figures.length, h.id).toBeGreaterThan(0);
-    }
-    for (const t of await tiles.all()) await onScreen('an open headline', t);
-    for (const v of await tiles.getByTestId('kpi-value').all()) await onScreen('a figure', v);
-    await fits('analysis, every team revealed');
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await s.shot('23-mobile-hero');
-    // Hidden again, so that the guess below is still a guess.
-    await s.go('#/');
-    await page.getByTestId('reveal-all').click();
-    await expect(page.getByTestId('reveal-all')).toHaveAttribute('aria-checked', 'false');
-    await s.go('#/analysis');
-    expect(sealedTileProblems(await sealedTiles(page), 'phone, hidden again')).toEqual([]);
-
     // Open a team from the leaderboard by tapping its row.
     await s.go('#/');
     await page
@@ -614,9 +734,13 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     // Its replay, paused at the end: every part on screen.
     await openReplay(page);
     await seekPlayer(page, 'end');
-    for (const id of ['player-toggle', 'player-scrubber', 'car-change', 'replay-radio']) {
+    for (const id of ['player-toggle', 'player-scrubber', 'car-change']) {
       await onScreen(id, player(page).getByTestId(id));
     }
+    // On a phone the side panels are tabs under the stage: the radio is one of them.
+    const radioTab = player(page).locator('[data-testid="player-tab"][data-id="radio"]');
+    if ((await radioTab.count()) > 0) await radioTab.click();
+    await onScreen('replay-radio', player(page).getByTestId('replay-radio'));
     await fits('replay');
     await player(page).getByTestId('player-close').click();
     await expect(player(page)).toHaveCount(0);
@@ -638,10 +762,38 @@ test.describe('Phase 8 gate: the team view of the exported showcase', () => {
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
 
+    // One team guessed: every tile still waits for the others.
     await s.go('#/analysis');
     await expect(page.getByTestId('analysis')).toBeVisible();
+    expect(sealedTileProblems(await sealedTiles(page), 'phone, one team guessed')).toEqual([]);
     await fits('analysis');
     await s.shot('26-mobile-analysis');
+
+    // Every team revealed with the switch where the first-screen ruling puts it (the analysis):
+    // every tile opens, on screen; switched off again, the tiles of the teams not guessed seal.
+    const reveal = await revealSwitch(s);
+    await expect
+      .soft(
+        reveal,
+        `SPEC "Showcase" item 2 (Jake's first-screen ruling): reveal-all moves to the dashboards and the analysis`,
+      )
+      .toBeVisible({ timeout: 5000 });
+    if ((await reveal.count()) > 0) {
+      await reveal.click();
+      await expect(reveal).toHaveAttribute('aria-checked', 'true');
+      for (const h of await readHeadlines(page)) {
+        expect(h.sealed, h.id).toBe(false);
+        expect(h.figures.length, h.id).toBeGreaterThan(0);
+      }
+      for (const t of await tiles.all()) await onScreen('an open headline', t);
+      for (const v of await tiles.getByTestId('kpi-value').all()) await onScreen('a figure', v);
+      await fits('analysis, every team revealed');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await s.shot('23-mobile-hero');
+      await reveal.click();
+      await expect(reveal).toHaveAttribute('aria-checked', 'false');
+      expect(sealedTileProblems(await sealedTiles(page), 'phone, hidden again')).toEqual([]);
+    }
     await s.done();
 
     // The phone embed's stage (about 327 by 204): the first screen still fits, the race and the
