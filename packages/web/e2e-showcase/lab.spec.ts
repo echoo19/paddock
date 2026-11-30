@@ -302,6 +302,52 @@ test('the keyboard alone reaches the leaderboard, an entry, its steps and a repl
   await expect.poll(() => page.evaluate(() => window.__gt3!.state()!.playing)).toBe(false);
 });
 
+test('a view opened by a click or by Enter has the keyboard at once: its first key is its own', async ({
+  page,
+}) => {
+  await open(page);
+  const region = page.locator('main.lab-main');
+  const entryRow = page
+    .locator('[data-testid="lab-row"][data-kind="entry"] [data-testid="lab-row-link"]')
+    .first();
+  const current = page.locator('[data-testid="lab-step"][data-current="true"]');
+  // An entry from a click: the focus is on the new view, not on the row that opened it.
+  await entryRow.click();
+  await expect(page.getByTestId('lab-dashboard')).toBeVisible();
+  await expect(region).toBeFocused();
+  // Its steps from a click on the tab: the first Right is the steps'.
+  await page.getByTestId('lab-tab-steps').click();
+  await expect(page.getByTestId('lab-steps')).toBeVisible();
+  await expect(region).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(current).toHaveAttribute('data-step', '1');
+  // A race from a click: the first Space pauses it.
+  await page.goBack();
+  await expect(page.getByTestId('lab-dashboard')).toBeVisible();
+  await page.getByTestId('lab-race-link').first().click();
+  await expect(page.getByTestId('lab-race')).toBeVisible();
+  await expect(region).toBeFocused();
+  await raceReady(page);
+  await page.waitForFunction(() => window.__gt3!.state()!.playing === true);
+  await page.keyboard.press('Space');
+  await expect.poll(() => page.evaluate(() => window.__gt3!.state()!.playing)).toBe(false);
+  // The same from the keyboard: Enter on the row, Enter on the race link, then Space.
+  await go(page, '#/');
+  await expect(page.getByTestId('lab-board')).toBeVisible();
+  await entryRow.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('lab-dashboard')).toBeVisible();
+  await expect(region).toBeFocused();
+  await page.getByTestId('lab-race-link').first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('lab-race')).toBeVisible();
+  await expect(region).toBeFocused();
+  await raceReady(page);
+  await page.waitForFunction(() => window.__gt3!.state()!.playing === true);
+  await page.keyboard.press('Space');
+  await expect.poll(() => page.evaluate(() => window.__gt3!.state()!.playing)).toBe(false);
+});
+
 for (const [w, h] of [
   [1600, 1000],
   [1280, 800],
