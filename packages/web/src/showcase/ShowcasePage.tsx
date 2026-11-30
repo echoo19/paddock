@@ -30,6 +30,7 @@ import { Method, Summary } from './Summary';
 import { TeamView, type AgentLink, type AgentSlot } from './TeamView';
 import { AgentPublic, AgentSteps } from './agent/AgentSteps';
 import { AgentRecord } from './agent/AgentRecord';
+import { DriveView } from './drive/DriveView';
 import { ACCESS_WORD, agentIdentities, agentKeyOf, agentName } from './agent/steps';
 import { Verdict } from './Verdict';
 import { trackTitle } from './text';
@@ -546,6 +547,19 @@ function Team({
       </div>
     );
   }
+  // The drive is public: it opens whatever is revealed, and its replay loads only now.
+  if (route?.drive && doc.data.driving)
+    return (
+      <div ref={teamRef} className="sc-team-anchor">
+        <DriveView
+          row={row}
+          driving={doc.data.driving}
+          source={source}
+          teamHref={nav.href({ view: 'team', team: row.session_id })}
+          trackName={trackName}
+        />
+      </div>
+    );
   return (
     <div ref={teamRef} className="sc-team-anchor">
       <TeamView
@@ -573,6 +587,9 @@ function Team({
         momentHref={momentHref}
         agents={agentLinks}
         agent={agentSlot}
+        {...(doc.data.driving?.state === 'finished'
+          ? { driveHref: nav.href({ view: 'team', team: row.session_id, drive: true }) }
+          : {})}
         switcher={{
           items: teams.map((t) => ({
             id: t.session_id,
