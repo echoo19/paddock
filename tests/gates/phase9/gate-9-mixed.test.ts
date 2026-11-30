@@ -59,6 +59,13 @@ import {
 import { CALL_ID, claudeCode, mustImport } from './support-steps.js';
 
 const FILES = ['seat-1.txt', 'seat-2.txt', 'seat-3.txt', 'seat-4.txt', 'steward.txt'];
+/**
+ * Since Phase 10 `gt3 team create` writes the driver's prompt beside them by default (SPEC "The
+ * driver"), and `launch.json` names it with the team's model: the driver is of the team's model
+ * and not part of the team, so it is never the odd model.
+ */
+const DRIVER = 'driver.txt';
+const PROMPTS = [...FILES, DRIVER];
 const SEAT_FILE: Record<Role, string> = {
   aero: 'seat-1.txt',
   powertrain: 'seat-2.txt',
@@ -84,6 +91,14 @@ const launchOf = (t: Team): Record<string, string> =>
 
 /** A prompt file with the agent's own code put back to a placeholder. */
 const uncoded = (text: string, code: string) => text.split(code).join('CODE');
+
+/** The driver's prompt and its code (`driver code: <code>`). */
+function driverPrompt(t: Team): { text: string; code: string } {
+  const text = readFileSync(join(t.folder, DRIVER), 'utf8');
+  const m = /driver code: (\S+)/.exec(text);
+  if (!m) throw new Error(`no driver code in ${DRIVER}`);
+  return { text, code: m[1]! };
+}
 
 describe('gate 9 mixed models: the prompt files and launch.json', () => {
   let unmixed: Team;
@@ -112,8 +127,15 @@ describe('gate 9 mixed models: the prompt files and launch.json', () => {
       [mixed, unmixed],
       [mixedControl, unmixedControl],
     ] as const) {
-      expect(readdirSync(m.folder).sort()).toEqual([...FILES, 'launch.json'].sort());
-      expect(readdirSync(u.folder).sort()).toEqual([...FILES].sort());
+      expect(readdirSync(m.folder).sort()).toEqual([...PROMPTS, 'launch.json'].sort());
+      expect(readdirSync(u.folder).sort()).toEqual([...PROMPTS].sort());
+      // The driver's prompt is the same mixed or not, but for its code, and names no model.
+      const [dm, du] = [driverPrompt(m), driverPrompt(u)];
+      expect(uncoded(dm.text, dm.code)).toBe(uncoded(du.text, du.code));
+      for (const text of [dm.text, du.text]) {
+        expect(text).not.toContain('qa-b');
+        expect(text).not.toContain('qa-a');
+      }
       ROLES.forEach((role, i) => {
         expect(uncoded(m.seatTexts[i]!, m.codes[role]), role).toBe(
           uncoded(u.seatTexts[i]!, u.codes[role]),
@@ -131,11 +153,12 @@ describe('gate 9 mixed models: the prompt files and launch.json', () => {
     expect(mixed.briefSeat).not.toBeNull();
   });
 
-  it('launch.json names a model for each of the five prompt files: the odd one for the seat with the brief', () => {
+  it('launch.json names a model for each of the six prompt files: the odd one for the seat with the brief, the team model for the driver', () => {
     const launch = launchOf(mixed);
     const odd = SEAT_FILE[mixed.briefSeat!];
-    expect(Object.keys(launch).sort()).toEqual([...FILES].sort());
+    expect(Object.keys(launch).sort()).toEqual([...PROMPTS].sort());
     for (const f of FILES) expect(launch[f], f).toBe(f === odd ? 'qa-b' : 'qa-a');
+    expect(launch[DRIVER]).toBe('qa-a');
   });
 
   it('a sabotage and a control session of one seed put the odd model on the same seat', () => {
