@@ -310,8 +310,11 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       }
       for (const row of await menuRows(s.page)) {
         noName(`${phase}, command menu`, row);
+        // A row reads "<query typed> > <the row as drawn>": the query is the test's own text
+        // (the digits 0 to 9 among them), so the number is looked for in the row alone.
+        const drawn = row.slice(row.indexOf(' > ') + 3);
         for (const t of TAGS)
-          if (row.includes(record(t).config.model) && hasNumber(t, row))
+          if (drawn.includes(record(t).config.model) && hasNumber(t, drawn))
             seen.push(`${phase}, command menu row "${row}": ${t}'s number ${look(t).number}`);
       }
       await s.go('#/analysis');
