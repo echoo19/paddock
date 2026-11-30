@@ -36,6 +36,7 @@ import { headlineParts, percent, roleLabel } from '../text';
 import { entryOf, rowHarness } from '../entry';
 import { ACCESS_SHORT } from '../Readers';
 import type { AnalysisLinks } from './links';
+import { Models } from './Models';
 import {
   CLAIM_KINDS,
   OUTCOME_LABEL,
@@ -152,7 +153,7 @@ export function AnalysisDash({
           </div>
         </DashCell>
         <DashCell testid="cell-radio">
-          <div id="analysis-models">
+          <div>
             <Bars
               title="Radio by team"
               def="Messages each team's seats posted on the team radio"
@@ -169,6 +170,24 @@ export function AnalysisDash({
           </div>
         </DashCell>
       </DashGrid>
+
+      {/* The reading of the models (SPEC "Reading the models", the model view): its rows wait for
+          the teams they count, as they do in the app. */}
+      <section
+        className="dc-frame ad-models"
+        id="analysis-models"
+        aria-label="Models"
+        data-testid="analysis-models"
+      >
+        <div className="dc-head">
+          <span className="dc-title">
+            <Label def="Each model and kind of reader over every session in the bundle: calibration, what it noticed, how it moved, its catches beside the two detectives', its tactics with the brief and how it worked. A row waits for every team it counts">
+              Models
+            </Label>
+          </span>
+        </div>
+        <Models index={index} rows={index.teams} links={links} />
+      </section>
     </div>
   );
 }
@@ -347,7 +366,7 @@ function Votes({
         title={title}
         def={def}
         reason="Opens as you reveal teams"
-        testid={`votes-${kind}`}
+        testid={kind === 'sabotage' ? 'votes-sabotage' : 'votes-control'}
       />
     );
   const slices: Slice[] = groups.map((g) => ({
@@ -367,7 +386,7 @@ function Votes({
         value: total ? percent(right / total) : '0%',
         label: `right, ${n} ${n === 1 ? 'team' : 'teams'}`,
       }}
-      testid={`votes-${kind}`}
+      testid={kind === 'sabotage' ? 'votes-sabotage' : 'votes-control'}
     />
   );
 }

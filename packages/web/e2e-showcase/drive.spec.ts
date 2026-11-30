@@ -101,12 +101,12 @@ test('the panel follows the race: the command in force and each call at its mome
   await page.getByTestId('drive-view').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'drive-view-1440.png'), {
     surface: 'drive-view',
-    row: /The drive/,
+    row: row.name,
   });
   await page.getByTestId('drive-figures').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'drive-figures-1440.png'), {
     surface: 'drive-figures',
-    row: /One car on one seed/,
+    row: /Vs network/,
   });
 });
 
@@ -124,7 +124,7 @@ test('the drive at a phone’s width', async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   await page.getByTestId('drive-view').evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await still(page, join(shots, 'drive-view-390.png'), { surface: 'drive-view', row: /The drive/ });
+  await still(page, join(shots, 'drive-view-390.png'), { surface: 'drive-view', row: row.name });
   await page.getByTestId('drive-panel').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'drive-panel-390.png'), {
     surface: 'drive-panel',
@@ -140,11 +140,10 @@ test('the driver’s agent view opens before any reveal', async ({ page }) => {
   await expect(page.getByTestId('agent-step')).toHaveCount(driver.steps.length);
   await expect(page.getByTestId('agent-sealed')).toHaveCount(0);
   // The team's own agents stay sealed.
-  await page.getByTestId('agent-link-aero').click();
+  await page.getByTestId('agent-strip').selectOption('aero');
   await expect(page.getByTestId('agent-sealed')).toBeVisible();
-  await page.getByTestId('agent-link-driver').click();
+  await page.getByTestId('agent-strip').selectOption('driver');
   await expect(page.getByTestId('agent-step')).toHaveCount(driver.steps.length);
-  await page.getByTestId('agent-strip').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'driver-agent-view-1440.png'), {
     surface: 'agent-steps',
     row: /Driver/,

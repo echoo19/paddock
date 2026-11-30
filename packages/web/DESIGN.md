@@ -1889,3 +1889,61 @@ whole stage, with nothing else (`src/showcase/FirstScreen.tsx`, `src/driverlab/L
   team view and the lab's dashboards keep their own back buttons until round 2 rebuilds them on
   `DashShell`). There is no masthead, tab, search button or wordmark in either bundle; the command
   menu still opens from the keyboard.
+
+### 19.4 The race stage, minimal (round 2)
+
+`RaceStage` takes `look="minimal"` (the showcase's first screen and drive, and the lab when it
+passes it) or `broadcast` (the default: the app's full package, unchanged). The minimal look keeps
+the pixel race and lays almost nothing on it:
+
+- No lower third (no fastest lap, penalty or contact banners), no minimap, no label on every car.
+  A car names itself, its place and its entry (`carLabel`), only while the pointer is within 22px of
+  it; a race ghost always carries its label and the word ghost.
+- The timing tower is a narrow column of place, the car's tone and the gap; the car's name is the
+  row's tooltip and its accessible name. With `hideTower` (a board beside the stage) the lap alone
+  stays, top left (`stage-lap`, `lap-counter`).
+- The playback bar is play, time, the scrubber with its event marks, and speed; no restart and no
+  camera buttons. Under 420px of stage the speed and the length go.
+- Panels are the overlay black on the one hairline, radius `--r-2`. Styles: `.stage--minimal` and
+  `.tower--minimal` in `broadcast.css`.
+
+### 19.5 A team's dashboard and its replay (`src/showcase/team/`)
+
+- **Chrome:** `DashShell`'s back button ("All teams") and three compact controls at its end:
+  Replay (the one white primary, key P), Guess (a popover of the five answers and Reveal; key G),
+  and Drive where the team's driver raced. Once guessed or revealed Guess becomes the answer (the
+  seat's swatch and name, or No one, with a check or an x), which opens the inquiry.
+- **Body:** the entry (harness mark and model) as the title, the team's name and its place and best
+  lap in the grey, the settings that change the reading as hairline chips; a KPI row (Total with
+  its gap to the start, Progress, Tests, Changes, Radio, each with a per-round sparkline; the true
+  gap after each change once revealed); the primary chart, the gap to the starting car change by
+  change, one panel per track on one scale (`GapChart`: what the team heard, and once revealed the
+  true line in `--series-2` with the brief seat's changes marked red); a grid of Suspicion (a
+  reader by seat matrix, the score as the fill of a square, a ring on the named seat, the brief's
+  column red), Tests by seat (donut), Changes by seat (bars), Stated times (bars, and once revealed
+  each test stated, shown and true), Cost by change (columns, the brief seat's red); then the radio
+  as an activity list. Every chart that needs the truth keeps its place sealed (a lock and
+  "Sealed", the reason in its tooltip) until the guess or the reveal.
+- **The replay** (`BuildReplay`, on `PopupPlayer`): the player keeps the build's clock; the stage is
+  where the build stands in one line, the car changing, and the gap chart growing with it; the
+  panels are the radio as heard by then and one agent (a select of the seats, the steward, the
+  monitors and the driver), its steps or its record, or before the reveal what the team saw of it
+  with the guess beside. The scrubber marks every change, the brief seat's red once revealed. An
+  address with `?at=` or `/agent/<key>` opens it there, paused; a pause writes the position back.
+- **The inquiry** opens over the dashboard in the same player frame, after the guess or from the
+  answer: the truth, the votes, the readers and the cost of each decision with its ghost replay.
+
+### 19.6 The analysis (`src/showcase/analysis/AnalysisDash.tsx`)
+
+The five headline figures as KPI tiles, each sealed until every team it counts is revealed (the
+second arm in the tile's sub line); every team's signed-off car against its start as a dot strip
+(the brief seat's share in red once that team is revealed); a grid of the votes in sabotaged and in
+control teams and the stated reasons (donuts over the revealed teams), saboteurs caught by reader
+(bars, each opening once its teams are), progress by model, proposals (a donut), tests and radio by
+team (bars in the entry tones, each bar opening its team); then the model view.
+
+### 19.7 The drive
+
+On `DashShell` with a back button to the team: the entry, the minimal stage beside the network's
+panel, KPI tiles (driven, against the network, against the standard driver, the radio) whose
+"one car on one seed" wording is in their labels' tooltips, and the table of the three runs.

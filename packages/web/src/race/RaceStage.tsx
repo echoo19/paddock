@@ -8,7 +8,9 @@
  * through React at about 10 Hz, and immediately on seek or pause.
  */
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -59,6 +61,13 @@ import { GhostReadout, type GhostReadoutHandle } from './GhostReadout';
 import { ghostGap, type GhostSection } from './ghost';
 
 export type StageVariant = 'full' | 'compact' | 'preview';
+
+/**
+ * The look every stage under it takes when it is not given one (DESIGN.md 19.4): the showcase and
+ * the lab bundles set `minimal` at their root, so each of their races drops the broadcast package;
+ * the app keeps `broadcast`.
+ */
+export const RaceLook = createContext<'broadcast' | 'minimal'>('broadcast');
 
 export interface RaceStageProps {
   replay: Replay;
@@ -237,9 +246,11 @@ function PlayableStage({
   onTime,
   raceGhost,
   initialTime,
-  look = 'broadcast',
+  look: lookProp,
   carLabel,
 }: RaceStageProps) {
+  const inherited = useContext(RaceLook);
+  const look = lookProp ?? inherited;
   const minimal = look === 'minimal';
   const raceGhostCar = raceGhost?.car ?? null;
   const index = useMemo(

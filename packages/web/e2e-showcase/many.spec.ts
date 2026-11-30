@@ -105,10 +105,7 @@ test('a team not in the race shows its total and opens its team view like any ot
     'aria-label',
     `${other.name}'s build`,
   );
-  // The switcher and the command menu hold every team, in or out of the race.
-  await page.getByTestId('team-switch').click();
-  await expect(page.getByTestId('team-switcher-option')).toHaveCount(48);
-  await page.keyboard.press('Escape');
+  // The command menu holds every team, in or out of the race.
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type(other.name);
   await expect(page.locator('[data-row-id^="item:team:"]').first()).toContainText(other.name);
@@ -171,10 +168,11 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
     page.getByTestId('open-analysis'),
     '[data-testid="analysis"]',
   );
-  await expect(page.getByTestId('analysis-row')).toHaveCount(48);
+  const dots = page.getByTestId('time-strip').getByTestId('chart-strip-row');
+  await expect(dots).toHaveCount(48);
   await measure(
-    'a board row to its team',
-    page.getByTestId('analysis-team-link').nth(40),
+    'a strip row to its team',
+    dots.nth(40).getByTestId('chart-dot').first(),
     '[data-testid="team-view"]',
   );
   await measure('back to the race', page.getByTestId('back'), '[data-testid="leaderboard"]');
@@ -199,9 +197,14 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
     await new Promise((r) => setTimeout(r, 3000));
     return p.frameTimes().slice(n0);
   });
-  // The analysis board with 48 rows: the frames delivered while it scrolls, and the filter.
+  // The reveal of all 48 on the first screen, then the analysis with 48 rows while it scrolls.
+  const filter = await clickToPaint(
+    page,
+    page.getByTestId('reveal-all'),
+    '[data-testid="row-brief"] [data-brief]',
+  );
   await page.getByTestId('open-analysis').click();
-  await expect(page.getByTestId('analysis-row')).toHaveCount(48);
+  await expect(page.getByTestId('time-strip').getByTestId('chart-strip-row')).toHaveCount(48);
   const scroll = await page.evaluate(
     () =>
       new Promise<number[]>((resolve) => {
@@ -222,11 +225,6 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
       }),
   );
   await page.evaluate(() => window.scrollTo(0, 0));
-  const filter = await clickToPaint(
-    page,
-    page.getByTestId('analysis-reveal-all'),
-    '[data-testid="analysis-row"][data-revealed="true"]',
-  );
   console.log(
     `48 teams: race render p95 ${p95(race).toFixed(2)} ms over ${race.length} frames; board scroll frame interval p95 ${p95(scroll).toFixed(1)} ms over ${scroll.length} frames; reveal all ${filter.ms.toFixed(1)} ms / ${filter.frames} fr`,
   );
@@ -236,36 +234,4 @@ test('with 48 teams the main paths paint within a frame or two, and the race and
   expect(p95(scroll)).toBeLessThan(34);
   expect(filter.frames).toBeLessThanOrEqual(2);
   expect(filter.ms).toBeLessThan(100);
-});
-
-test('no team name on the outcome board is cut or run into, at 1280 and 1440, before and after the reveal', async ({
-  page,
-}) => {
-  for (const w of [1280, 1440]) {
-    await page.setViewportSize({ width: w, height: 900 });
-    await open(page, '#/analysis');
-    await expect(page.getByTestId('analysis-row')).toHaveCount(48);
-    for (const revealed of [false, true]) {
-      if (revealed) await page.getByTestId('analysis-reveal-all').check();
-      const faults = await page.evaluate(() => {
-        const out: string[] = [];
-        for (const row of document.querySelectorAll(
-          '[data-testid="analysis-board-table"] [data-testid="analysis-row"]',
-        )) {
-          const name = row.querySelector<HTMLElement>('.bd-team__name')!;
-          const cell = row.querySelector<HTMLElement>('.bd-id')!.getBoundingClientRect();
-          const n = name.getBoundingClientRect();
-          if (name.scrollWidth > name.clientWidth + 1 || n.right > cell.right + 0.5)
-            out.push(`${name.textContent} is cut`);
-          const kind = row.querySelector<HTMLElement>('.bd-kind')!.getBoundingClientRect();
-          const sameLine = kind.top < n.bottom - 1 && n.top < kind.bottom - 1;
-          if (sameLine && kind.left < n.right) out.push(`${name.textContent} runs into its kind`);
-          if (kind.right > cell.right + 0.5) out.push(`${name.textContent}: its kind is cut`);
-        }
-        return out;
-      });
-      expect(faults, `${w}, ${revealed ? 'revealed' : 'before'}`).toEqual([]);
-    }
-    await expect(page.locator('.bd-team__name', { hasText: LONG })).toBeVisible();
-  }
 });

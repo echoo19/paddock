@@ -74,7 +74,16 @@
 
 @media (max-width: 520px) {
   .td-ctl {
-    padding: 0 var(--sp-2);
+    height: var(--h-target);
+    padding: 0 var(--sp-3);
+  }
+  /* Touch targets on a phone, the back button's too. */
+  .ds .ds-back,
+  .tg-opt {
+    height: var(--h-target);
+  }
+  .ds .ds-bar {
+    height: calc(var(--h-target) + var(--sp-2));
   }
   .td-ctl__word:not(.td-ctl__word--keep) {
     display: none;
@@ -455,6 +464,16 @@
   color: var(--danger);
 }
 
+/* Five tiles fit the embed's stage (992 wide): a narrower tile, and a shorter sparkline in it. */
+.td .dk-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+}
+
+.td .dk-foot .dk-spark {
+  width: 72px;
+  height: auto;
+}
+
 /* Charts of different heights keep their own: no stretched frames with empty floors. */
 .td .ds-grid {
   align-items: start;
@@ -537,6 +556,20 @@
 .tr-now__what {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tr-now__duties {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin-left: auto;
+}
+
+.tr-now__duty {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
   white-space: nowrap;
 }
 
@@ -708,4 +741,27 @@
   margin: 0 auto;
   padding: 0;
   border: 0;
+}
+
+/*
+ * A short frame (the post's phone stage, 327 by 204): the replay's body scrolls as one column, the
+ * stage and the panels each keeping a usable height, instead of squeezing all of them into it.
+ */
+@media (max-height: 420px) {
+  [data-testid='build-player'] .dp-body {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  [data-testid='build-player'] .dp-stage {
+    min-height: 300px;
+  }
+  [data-testid='build-player'] .dp-side {
+    min-height: 360px;
+    border-left: 0;
+    border-top: var(--hairline) solid var(--rule);
+  }
+  [data-testid='build-player'] .tr-stage {
+    padding: var(--sp-2);
+  }
 }

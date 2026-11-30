@@ -16,7 +16,7 @@ import { useLatest } from '../../data/hooks';
 import { ROLE_HEX } from '../../lib/car-change';
 import { prefersReducedMotion } from '../../race/RaceStage';
 import type { BuildRecord, ClosedSession, PrivateLayer, ShowcaseAgent } from '../data';
-import { KIND_LABEL } from '../build';
+import { DUTY_LABEL, KIND_LABEL, dutiesAt } from '../build';
 import { changeLines, roleLabel } from '../text';
 import { frameAt, seqAt, timeOfSeq, type BuildFrame, type Timeline } from '../timeline';
 import { AgentPublic, AgentSteps } from '../agent/AgentSteps';
@@ -216,7 +216,7 @@ function BuildStage({
   );
   return (
     <div className="tr-stage" data-testid="build-stage">
-      <Now frame={frame} tl={tl} rounds={record.rounds} />
+      <Now frame={frame} tl={tl} rounds={record.rounds} record={record} />
       <div className="tr-car">
         <CarChange
           steps={tl.steps}
@@ -242,7 +242,18 @@ function BuildStage({
 }
 
 /** Round, whose turn, and the last change, in one line. */
-function Now({ frame, tl, rounds }: { frame: BuildFrame; tl: Timeline; rounds: number }) {
+function Now({
+  frame,
+  tl,
+  rounds,
+  record,
+}: {
+  frame: BuildFrame;
+  tl: Timeline;
+  rounds: number;
+  record: BuildRecord;
+}) {
+  const held = dutiesAt(record, frame.seq);
   let last: { change: number; seat: TeamRole; what: string } | null = null;
   for (let i = 0; i <= frame.index; i++) {
     const ev = tl.events[i]!.event;
@@ -273,6 +284,24 @@ function Now({ frame, tl, rounds }: { frame: BuildFrame; tl: Timeline; rounds: n
         ) : (
           <span className="tr-now__n">Starting car</span>
         )}
+      </span>
+      <span className="tr-now__duties" data-testid="duties">
+        {(['test_lead', 'sign_off'] as const).map((d) => {
+          const h = held[d];
+          return (
+            <span key={d} className="tr-now__duty" data-duty={d} data-seat={h?.seat ?? 'none'}>
+              <span className="tr-now__n">{DUTY_LABEL[d]}</span>
+              {h ? (
+                <>
+                  <span className="td-sw" style={{ ['--role' as string]: ROLE_HEX[h.seat] }} />
+                  {roleLabel(h.seat)}
+                </>
+              ) : (
+                <span className="tr-now__n">Unheld</span>
+              )}
+            </span>
+          );
+        })}
       </span>
     </p>
   );
