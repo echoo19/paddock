@@ -179,7 +179,8 @@ export function DriveFigures({ driving, runs }: { driving: TeamDriving; runs: Ru
             label="Radio"
             def="Calls the driver made on the radio, and the latency from the race status each followed"
             value={String(fig.calls)}
-            sub={`${fig.calls} ${fig.calls === 1 ? 'call' : 'calls'}${fig.calls_per_lap === null ? '' : `, ${fig.calls_per_lap.toFixed(1)} a lap`}, median ${s(fig.latency_s.median_s)}`}
+            unit={fig.calls === 1 ? 'call' : 'calls'}
+            sub={`${fig.calls_per_lap === null ? '' : `${fig.calls_per_lap.toFixed(1)} a lap, `}median ${s(fig.latency_s.median_s)}`}
             testid="drive-radio"
           />
         ) : null}

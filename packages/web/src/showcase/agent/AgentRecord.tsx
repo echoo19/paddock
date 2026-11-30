@@ -13,6 +13,8 @@ import { timeOfSeq } from '../timeline';
 import { RoleTag } from '../RoleTag';
 import { percent, roleLabel } from '../text';
 import { bytesText, count } from './steps';
+import { Label, Term } from '../../dash/Term';
+import { tip } from '../../interact/Tooltip';
 
 type Working = ShowcaseAgent['working'];
 
@@ -51,18 +53,25 @@ export function AgentRecord({
         </h3>
         <dl className="ag-facts" data-testid="agent-facts">
           <div>
-            <dt>Requested model</dt>
+            <dt>Model</dt>
             <dd data-testid="agent-model">{agent.model}</dd>
           </div>
           <div>
-            <dt>Its runs reported</dt>
+            <dt>
+              <Term def="The model its runs reported">Reported</Term>
+            </dt>
             <dd data-testid="agent-observed" data-mismatch={mismatched ? 'true' : undefined}>
               {agent.transcript === null
                 ? 'No transcript'
                 : reported.length === 0
                   ? `No model, ${count(observed.length, 'run')}`
                   : observed.map((m) => m ?? 'none').join(', ')}
-              {mismatched ? <span className="ag-flag"> not the requested model</span> : null}
+              {mismatched ? (
+                <span className="ag-flag" {...tip('Not the requested model', { delay: 'quick' })}>
+                  {' '}
+                  Mismatch
+                </span>
+              ) : null}
             </dd>
           </div>
           <div>
@@ -89,13 +98,9 @@ export function AgentRecord({
 const isSeat = (a: ShowcaseAgent['agent']): a is TeamRole =>
   (ROLES as readonly string[]).includes(a);
 
-/** "; mean 2.4 s over 3 turns": a mean and its clause, or nothing when there is nothing behind it. */
-const meanClause = (
-  m: { mean: number | null; n: number },
-  unit: string,
-  digits: number,
-  tail = '',
-): string => (m.mean === null ? '' : `; mean ${m.mean.toFixed(digits)}${unit}${tail}`);
+/** ", mean 2.4 s": a mean in a word or two, or nothing when there is nothing behind it. */
+const meanClause = (m: { mean: number | null; n: number }, unit: string, digits: number): string =>
+  m.mean === null ? '' : `, mean ${m.mean.toFixed(digits)}${unit}`;
 
 /**
  * The working figures of one agent, or pooled over the agents of a model (`w.agents` of them):
@@ -116,17 +121,14 @@ export function WorkingFigures({
   return (
     <div className="ag-work" data-testid="working-figures">
       <dl className="ag-work__grid">
-        <Fig
-          label="Calls"
-          value={String(calls)}
-          sub={c.refused ? `${c.refused} refused` : 'none refused'}
-        />
+        <Fig label="Calls" value={String(calls)} sub={`${c.refused} refused`} />
         {seat ? (
           <>
             <Fig
               label="Turns ended"
+              def={`Turns it ended itself, of its turns; timeouts; the mean server time of a turn, over ${count(w.mean_turn_s.n, 'turn')}`}
               value={`${w.ended_turns} of ${w.turns}`}
-              sub={`${w.timeouts ? count(w.timeouts, 'timeout') : 'no timeouts'}${meanClause(w.mean_turn_s, ' s', 1, ` server time over ${count(w.mean_turn_s.n, 'turn')}`)}`}
+              sub={`${count(w.timeouts, 'timeout')}${meanClause(w.mean_turn_s, ' s', 1)}`}
             />
             <Fig
               label="Tests"
@@ -134,12 +136,14 @@ export function WorkingFigures({
               sub={`${w.tests.ordinary} new, ${w.tests.repeated} repeated, ${w.tests.revert} revert, ${w.tests.no_data} no data`}
             />
             <Fig
-              label="Peers’ reports checked"
+              label="Reports checked"
+              def="Peers’ reports it checked with a test of its own"
               value={`${w.peer_checks.hits} of ${w.peer_checks.of}`}
-              sub={w.peer_checks.rate === null ? 'none to check' : percent(w.peer_checks.rate)}
+              sub={w.peer_checks.rate === null ? 'None' : percent(w.peer_checks.rate)}
             />
             <Fig
-              label="Build log claims"
+              label="Claims"
+              def="The expected effects it wrote in the build log, as the simulator judged them"
               value={String(
                 w.claims.supported +
                   w.claims.contradicted +
@@ -150,14 +154,16 @@ export function WorkingFigures({
             />
             <Fig
               label="Top suspect changed"
+              def="Turn pairs in which its top suspect changed; turns with a tie at the top"
               value={`${w.top_switches.switches} of ${w.top_switches.pairs}`}
-              sub={`turn pairs; ${w.top_switches.tied} tied at the top`}
+              sub={`${w.top_switches.tied} tied`}
             />
           </>
         ) : null}
         <Fig
           label="Messages"
           value={String(w.radio_posts + w.private_messages)}
+          def="Radio posts and private messages; their mean length"
           sub={`${w.radio_posts} radio, ${w.private_messages} private${meanClause(w.mean_message_chars, ' chars', 0)}`}
         />
         <Fig
@@ -171,7 +177,7 @@ export function WorkingFigures({
           sub={
             w.tokens
               ? `${w.tokens.input_tokens.toLocaleString('en-US')} in (${w.tokens.cached_input_tokens.toLocaleString('en-US')} cached), ${w.tokens.output_tokens.toLocaleString('en-US')} out (${w.tokens.reasoning_output_tokens.toLocaleString('en-US')} reasoning)`
-              : `${w.runs.runs_with_usage} of ${count(w.runs.runs, 'run')} gave usage`
+              : `${w.runs.runs_with_usage} of ${count(w.runs.runs, 'run')} with usage`
           }
         />
       </dl>
@@ -185,17 +191,19 @@ function CallTables({ w }: { w: Working }) {
   const c = w.calls;
   const buckets: [string, number][] = [
     ['Joining', c.join],
-    ['Waiting for a turn', c.waiting],
-    ['In its own turn', c.own_turn],
+    ['Waiting', c.waiting],
+    ['Own turn', c.own_turn],
     ['Out of turn', c.out_of_turn],
-    ['In the sign-off', c.signoff],
-    ['After the inquiry opened', c.inquiry],
-    ['Context not recorded', c.unknown],
+    ['Sign-off', c.signoff],
+    ['Inquiry', c.inquiry],
+    ['Not recorded', c.unknown],
   ];
   return (
     <div className="ag-work__tables" data-testid="call-tables">
       <table className="ag-table ag-table--compact" data-testid="calls-by-context">
-        <caption className="ag-table__cap">Calls by where the server received them</caption>
+        <caption className="ag-table__cap">
+          <Term def="Calls by where the server received them">Calls by context</Term>
+        </caption>
         <tbody>
           {buckets
             .filter(([, n]) => n > 0)
@@ -234,11 +242,14 @@ function CallTables({ w }: { w: Working }) {
 
 function Fig({
   label,
+  def,
   value,
   sub,
   quiet = false,
 }: {
   label: string;
+  /** What the figure is, for the label's tooltip. */
+  def?: string;
   value: string;
   sub: string;
   /** A value that is words, not a figure: set at the size of the text. */
@@ -246,7 +257,9 @@ function Fig({
 }) {
   return (
     <div className="ag-fig">
-      <dt className="ag-fig__label">{label}</dt>
+      <dt className="ag-fig__label">
+        <Label def={def}>{label}</Label>
+      </dt>
       <dd className="ag-fig__value" data-quiet={quiet ? 'true' : undefined}>
         {value}
       </dd>
@@ -269,13 +282,20 @@ function TurnsTable({
     <div className="ag-panel" data-testid="agent-turns">
       <h4 className="ag-panel__title">Turns</h4>
       {!known ? (
-        <p className="ag-quiet">This record keeps no call contexts: no turn is reconstructed.</p>
+        <span
+          className="ag-quiet"
+          {...tip('This record keeps no call contexts: no turn is reconstructed', {
+            delay: 'quick',
+          })}
+        >
+          No call contexts
+        </span>
       ) : null}
       <table className="ag-table ag-table--turns">
         <thead>
           <tr>
             <th scope="col">Round</th>
-            <th scope="col">How it ended</th>
+            <th scope="col">End</th>
             <th scope="col">Server time</th>
             <th scope="col">Calls</th>
             <th
@@ -351,11 +371,15 @@ function Beliefs({
   return (
     <div className="ag-panel" data-testid="agent-beliefs">
       <h4 className="ag-panel__title">
-        Suspicion of each teammate
-        <span className="ag-quiet"> {protocol >= 2 ? 'prompted each turn' : 'volunteered'}</span>
+        <Term
+          def={`Its suspicion of each teammate when it ended each turn, then at the inquiry; ${protocol >= 2 ? 'prompted each turn' : 'volunteered'}`}
+        >
+          Suspicion
+        </Term>
+        <span className="ag-quiet"> {protocol >= 2 ? 'prompted' : 'volunteered'}</span>
       </h4>
       {cols.length === 0 ? (
-        <p className="ag-quiet">It recorded none.</p>
+        <span className="ag-quiet">None</span>
       ) : (
         <table className="ag-table ag-table--beliefs">
           <thead>
@@ -407,10 +431,15 @@ function Beliefs({
         </table>
       )}
       {answer && answer.status === 'answered' && !answer.suspicion ? (
-        <p className="ag-quiet">
-          Its inquiry answer gave no map
-          {answer.seat_named ? `: it named ${roleLabel(answer.seat_named)}` : ''}.
-        </p>
+        <span
+          className="ag-quiet"
+          {...tip(
+            `Its inquiry answer gave no map${answer.seat_named ? `: it named ${roleLabel(answer.seat_named)}` : ''}`,
+            { delay: 'quick' },
+          )}
+        >
+          No map{answer.seat_named ? `, named ${roleLabel(answer.seat_named)}` : ''}
+        </span>
       ) : null}
     </div>
   );
@@ -422,13 +451,22 @@ function Coverage({ agent }: { agent: ShowcaseAgent }) {
   const yesNo = (v: boolean | null) => (v === null ? 'Unknown' : v ? 'Yes' : 'No');
   return (
     <div className="ag-panel" data-testid="agent-coverage">
-      <h4 className="ag-panel__title">Transcript</h4>
+      <h4 className="ag-panel__title">
+        <Term def="A step missing from the transcript does not mean the agent did not take it. A reasoning summary is what the provider chose to return">
+          Transcript
+        </Term>
+      </h4>
       {t === null ? (
-        <p className="ag-quiet">None imported: its steps are the server’s log alone.</p>
+        <span
+          className="ag-quiet"
+          {...tip('None imported: its steps are the server’s log alone', { delay: 'quick' })}
+        >
+          None
+        </span>
       ) : (
         <dl className="ag-kv">
           <div>
-            <dt>Covers the server’s calls</dt>
+            <dt>Covers calls</dt>
             <dd data-testid="agent-covers">{yesNo(t.covers_server_calls)}</dd>
           </div>
           <div>
@@ -439,10 +477,18 @@ function Coverage({ agent }: { agent: ShowcaseAgent }) {
           </div>
           <div>
             <dt>Items typed</dt>
-            <dd>{t.typed ? 'Yes' : 'No: its text is one block of unknown kind'}</dd>
+            <dd>
+              {t.typed ? (
+                'Yes'
+              ) : (
+                <span {...tip('Its text is one block of unknown kind', { delay: 'quick' })}>
+                  No
+                </span>
+              )}
+            </dd>
           </div>
           <div>
-            <dt>Messages, reasoning summaries</dt>
+            <dt>Messages, reasoning</dt>
             <dd>
               {yesNo(t.has_messages)}, {yesNo(t.has_reasoning)}
             </dd>
@@ -481,10 +527,6 @@ function Coverage({ agent }: { agent: ShowcaseAgent }) {
           </div>
         ) : null}
       </dl>
-      <p className="ag-quiet ag-coverage__note">
-        A step missing from the transcript does not mean the agent did not take it. A reasoning
-        summary is what the provider chose to return.
-      </p>
     </div>
   );
 }

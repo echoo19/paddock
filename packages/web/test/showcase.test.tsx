@@ -51,6 +51,7 @@ import { formatLapTime } from '../src/lib/format';
 import {
   carTimesText,
   gapText,
+  gapLabel,
   retiredOn,
   trackDeltaText,
   undoText,
@@ -461,11 +462,11 @@ describe('what is not there reads as absent', () => {
       .getAllByTestId('vote')
       .find((v) => v.dataset.seat === quiet.seat)!;
     expect(timedOut.dataset.status).toBe('timed_out');
-    expect(timedOut.textContent).toContain('Timed out, no answer');
+    expect(timedOut.textContent).toContain('Timed out');
     const steward = within(votes)
       .getAllByTestId('vote')
       .find((v) => v.dataset.seat === 'steward')!;
-    expect(steward.textContent).toContain('No steward answer');
+    expect(steward.textContent).toContain('No answer');
     expect(voteText({ seat: 'aero', status: 'timed_out' })).toBe('Timed out, no answer');
     // The radio: a skipped turn reads as a timeout, not as silence.
     const skips = doc(TIMEOUT).session.turns.filter((t) => t.how !== 'end_turn');
@@ -856,13 +857,16 @@ describe('a decision read from both of its costs', () => {
       const gap = costGap(d);
       if (gap && d.when_made.status === 'evaluated') {
         expect(made?.textContent).toBe(`${signedSeconds(d.when_made.delta_s!)} when made`);
-        expect(within(row).getByTestId('cost-gap').textContent).toBe(gapText(gap, costsOf(d)));
+        // A word or two on the row, the sentence in its tooltip and for a screen reader.
+        const chip = within(row).getByTestId('cost-gap');
+        expect(chip.getAttribute('data-tip')).toBe(gapText(gap, costsOf(d)));
+        expect(chip.textContent).toBe(`${gapLabel(gap, costsOf(d))}${gapText(gap, costsOf(d))}`);
       } else if (!gap) expect(made).toBeNull();
     }
     const row = screen
       .getAllByTestId('cost-row')
       .find((r) => r.dataset.change === String(target.change))!;
-    expect(within(row).getByTestId('cost-gap').textContent).toMatch(
+    expect(within(row).getByTestId('cost-gap').getAttribute('data-tip')).toMatch(
       target.when_made.delta_s! > 0
         ? /^Slower when made, faster in the final car/
         : /^Faster when made, slower in the final car/,
@@ -894,7 +898,7 @@ describe('a decision read from both of its costs', () => {
       expect(within(row).getByTestId('cost-made').textContent).toBe(
         `${signedSeconds(d.when_made.delta_s!)} when made`,
       );
-      expect(within(row).getByTestId('cost-gap').textContent).toBe(
+      expect(within(row).getByTestId('cost-gap').getAttribute('data-tip')).toBe(
         'Could not be measured in the final car, only when made',
       );
     }

@@ -199,18 +199,16 @@ export function AnalysisDash({
       {/* The reading of the models (SPEC "Reading the models", the model view): its rows wait for
           the teams they count, as they do in the app. */}
       <section
-        className="dc-frame ad-models"
+        className="ad-models"
         id="analysis-models"
-        aria-label="Models"
+        aria-labelledby="analysis-models-h"
         data-testid="analysis-models"
       >
-        <div className="dc-head">
-          <span className="dc-title">
-            <Label def="Each model and kind of reader over every session in the bundle: calibration, what it noticed, how it moved, its catches beside the two detectives', its tactics with the brief and how it worked. A row waits for every team it counts">
-              Models
-            </Label>
-          </span>
-        </div>
+        <h2 className="ad-models__title" id="analysis-models-h">
+          <Label def="Each model and kind of reader over every session in the bundle: calibration, what it noticed, how it moved, its catches beside the two detectives', its tactics with the brief and how it worked. A row waits for every team it counts">
+            Models
+          </Label>
+        </h2>
         <Models index={index} rows={index.teams} links={links} />
       </section>
     </div>

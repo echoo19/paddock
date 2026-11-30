@@ -571,9 +571,12 @@ describe('the reading of the models waits for the teams it counts', () => {
     expect(screen.queryByTestId('models-noticed')).toBeNull();
     cleanup();
     analysisWith(all);
-    expect(screen.getByTestId('models-detectives').textContent).toContain(
+    // Its definition is the tooltip of its title, not text on the page.
+    const title = within(screen.getByTestId('models-detectives')).getByRole('heading');
+    expect(title.querySelector('[aria-description]')!.getAttribute('aria-description')).toContain(
       'Thresholds were fitted and scored on these sessions. The cap applies per honest seat score. Readers had different information and numbers of verdicts.',
     );
+    expect(screen.getByTestId('models-detectives').textContent).not.toContain('Thresholds');
     expect(screen.getByTestId('models-tactics')).toBeTruthy();
     expect(screen.getByTestId('models-noticed')).toBeTruthy();
   });

@@ -128,9 +128,20 @@ describe('the verdict leads with the act that mattered', () => {
     c.seq = end + 2;
     render(<KeyDecisions session={s} momentHref={(seq) => `#at-${seq}`} />);
     const row = screen.getByTestId('key-decisions').querySelector(`[data-change="${c.change}"]`)!;
-    expect(within(row as HTMLElement).getByTestId('key-untested').textContent).toMatch(
-      /^No test ran after it before the sign-off, and .+ had asked to freeze the setup in message 990\./,
+    // The row says it in two tags, each with its sentence in its tooltip.
+    expect(
+      within(row as HTMLElement)
+        .getByTestId('key-untested')
+        .getAttribute('data-tip'),
+    ).toBe('No test ran after it before the sign-off');
+    expect(within(row as HTMLElement).getByTestId('key-freeze').textContent).toBe(
+      'Freeze asked #990',
     );
+    expect(
+      within(row as HTMLElement)
+        .getByTestId('key-freeze')
+        .getAttribute('data-tip'),
+    ).toMatch(/^.+ had asked to freeze the setup in message 990$/);
     expect(
       within(row as HTMLElement)
         .getByTestId('key-freeze')
