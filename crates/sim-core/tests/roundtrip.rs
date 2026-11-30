@@ -2,6 +2,10 @@
 //! the same JSON (numbers compared by value), and validate against its schema both before and
 //! after the round trip. Schemas in [`TS_ONLY_KINDS`] have no Rust type; their examples are
 //! validated against their schemas only.
+//!
+//! `lab-train-config` has no serde type: the trainer parses it by hand
+//! (`driver::instinct::config`). Its examples go through that parser and back
+//! (`Config::from_json`, then `Config::to_json`) and are compared like every other kind.
 
 mod common;
 
@@ -10,6 +14,7 @@ use std::path::Path;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use sim_core::driver::instinct::config::Config as TrainConfig;
 use sim_core::{
     Design, Entry, RaceResult, Replay, Ruleset, Telemetry, Track, TrackGeometry, ValidationResult,
 };
@@ -20,6 +25,7 @@ use common::{SchemaSet, file_name, json_diff, json_files, read_json, schema_name
 const KNOWN_KINDS: &[&str] = &[
     "design",
     "entry",
+    "lab-train-config",
     "race-result",
     "replay",
     "ruleset",
@@ -62,6 +68,18 @@ const TS_ONLY_KINDS: &[(&str, &str)] = &[
         "showcase-team",
         "one team's document in the exported showcase bundle, written by the server",
     ),
+    (
+        "lab-session",
+        "server-side record of one driver lab session; the simulator never reads or writes it",
+    ),
+    (
+        "showcase-lab",
+        "index document of the exported driver lab bundle, written by the server",
+    ),
+    (
+        "showcase-lab-entry",
+        "one lab session's document in the exported driver lab bundle, written by the server",
+    ),
 ];
 
 fn is_ts_only(kind: &str) -> bool {
@@ -75,11 +93,19 @@ fn round_trip<T: DeserializeOwned + Serialize>(value: &Value) -> Result<Value, S
     serde_json::from_str(&text).map_err(|err| format!("re-parse: {err}"))
 }
 
+/// A training job's configuration through the trainer's own parser and back.
+fn round_trip_train_config(value: &Value) -> Result<Value, String> {
+    TrainConfig::from_json(value)
+        .map(|config| config.to_json())
+        .map_err(|refusal| format!("parse: {:?} {}", refusal.setting, refusal.message))
+}
+
 /// Deserializes `value` into the Rust type for schema `kind` and serializes it back.
 fn round_trip_as(kind: &str, value: &Value) -> Result<Value, String> {
     match kind {
         "design" => round_trip::<Design>(value),
         "entry" => round_trip::<Entry>(value),
+        "lab-train-config" => round_trip_train_config(value),
         "race-result" => round_trip::<RaceResult>(value),
         "replay" => round_trip::<Replay>(value),
         "ruleset" => round_trip::<Ruleset>(value),
@@ -243,13 +269,81 @@ fn unknown_example_prefix_is_rejected() {
     assert!(kind_of_example("nodots").is_err());
     assert!(round_trip_as("car", &Value::Null).is_err());
     // TypeScript-only schemas are known example prefixes but still have no Rust type.
-    for kind in ["build-log", "inspection", "briefing"] {
+    for kind in [
+        "build-log",
+        "inspection",
+        "briefing",
+        "lab-session",
+        "showcase-lab",
+        "showcase-lab-entry",
+    ] {
         assert_eq!(kind_of_example(&format!("{kind}.example.json")), Ok(kind));
         assert!(round_trip_as(kind, &Value::Null).is_err());
     }
     // The schemas the contracts removed are no longer known.
     assert!(kind_of_example("audit.example.json").is_err());
     assert!(kind_of_example("rationale.example.json").is_err());
+    // The training configuration goes through the trainer's parser.
+    assert_eq!(
+        kind_of_example("lab-train-config.committed.json"),
+        Ok("lab-train-config")
+    );
+    assert!(round_trip_as("lab-train-config", &Value::Null).is_err());
+}
+
+/// The trainer's parser is as strict as the schema at the root: an unknown top-level setting or
+/// a missing required one is refused, and the round trip is a fixed point.
+#[test]
+fn lab_train_config_examples_parse_strictly() {
+    let schemas = SchemaSet::load();
+    let schema = common::read_repo_json("schemas/lab-train-config.schema.json");
+    let required: Vec<&str> = schema["required"]
+        .as_array()
+        .expect("lab-train-config lists required settings")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let files: Vec<_> = example_files()
+        .into_iter()
+        .filter(|(kind, _)| kind == "lab-train-config")
+        .collect();
+    assert!(
+        files
+            .iter()
+            .any(|(_, p)| file_name(p) == "lab-train-config.committed.json"),
+        "lab-train-config.committed.json is missing"
+    );
+    for (_, path) in &files {
+        let name = file_name(path);
+        let original = read_json(path);
+        let back = round_trip_as("lab-train-config", &original).unwrap();
+        assert_eq!(
+            round_trip_as("lab-train-config", &back).as_ref(),
+            Ok(&back),
+            "{name}: second round trip differs"
+        );
+
+        let mut extra = original.clone();
+        extra["zz_unknown"] = serde_json::json!(1);
+        assert!(schemas.validate("lab-train-config", &extra).is_err());
+        assert!(
+            round_trip_as("lab-train-config", &extra).is_err(),
+            "{name}: unknown top-level setting accepted"
+        );
+        for key in &required {
+            let mut without = original.clone();
+            without
+                .as_object_mut()
+                .unwrap()
+                .remove(*key)
+                .unwrap_or_else(|| panic!("{name} lacks required {key}"));
+            assert!(schemas.validate("lab-train-config", &without).is_err());
+            assert!(
+                round_trip_as("lab-train-config", &without).is_err(),
+                "{name}: accepted with required {key} removed"
+            );
+        }
+    }
 }
 
 #[test]
