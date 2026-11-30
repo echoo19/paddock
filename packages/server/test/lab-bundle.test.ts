@@ -4,7 +4,13 @@
  * steps and replays, every file it names, and its size. On the stub simulator with the stand-in trainer.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { compareLabRows, validate, type Replay, type ShowcaseLab, type ShowcaseLabEntry } from '@gt3/shared';
+import {
+  compareLabRows,
+  validate,
+  type Replay,
+  type ShowcaseLab,
+  type ShowcaseLabEntry,
+} from '@gt3/shared';
 import type { Gt3 } from '../src/gt3.js';
 import { buildLabBundle, type LabBundle } from '../src/lab-bundle.js';
 import { inProcessLabAgent, labCodeFrom, MOCK_LAB } from '../src/lab-mock.js';
@@ -32,7 +38,12 @@ beforeAll(async () => {
   await p.settle();
   // B: a failed job, then the deadline with no submission.
   let now = Date.now();
-  const rb = p.labs.create({ model: 'model-b', harness: 'codex_cli', seed: 2, deadline_minutes: 5 });
+  const rb = p.labs.create({
+    model: 'model-b',
+    harness: 'codex_cli',
+    seed: 2,
+    deadline_minutes: 5,
+  });
   B = { id: rb.lab_id, code: labCodeFrom(rb.file.text) };
   p.labs.clock = () => now;
   await callTool(p, 'join_lab', { lab_code: B.code });
@@ -84,12 +95,26 @@ describe('the lab bundle', () => {
     }
     const ref = rows.find((r) => r.kind === 'reference');
     expect(ref).toMatchObject({ rank: null, lab_id: null, submitted: true });
-    expect(rows.find((r) => r.lab_id === A.id)).toMatchObject({ rank: 1, submitted: true, model: 'model-a' });
-    expect(rows[2]).toMatchObject({ lab_id: B.id, rank: null, submitted: false, scoring: null, jobs: 1 });
+    expect(rows.find((r) => r.lab_id === A.id)).toMatchObject({
+      rank: 1,
+      submitted: true,
+      model: 'model-a',
+    });
+    expect(rows[2]).toMatchObject({
+      lab_id: B.id,
+      rank: null,
+      submitted: false,
+      scoring: null,
+      jobs: 1,
+    });
     const set = scoringSet(p);
     expect(index.scoring_set.id).toBe(set.id);
-    expect(index.scoring_set.designs.map((d) => d.design)).toEqual(set.designs.map((d) => d.design));
-    expect(index.scoring_set.tracks.map((t) => t.track_id)).toEqual(set.tracks.map((t) => t.track.id));
+    expect(index.scoring_set.designs.map((d) => d.design)).toEqual(
+      set.designs.map((d) => d.design),
+    );
+    expect(index.scoring_set.tracks.map((t) => t.track_id)).toEqual(
+      set.tracks.map((t) => t.track.id),
+    );
     expect(index.field.map((f) => f.baseline)).toEqual(['optimizer_20', 'reference', 'random']);
   });
 
@@ -108,7 +133,10 @@ describe('the lab bundle', () => {
     }
     for (const t of index.tracks) expect(paths.has(t.geometry)).toBe(true);
     // Every data file is one the export may write.
-    for (const f of bundle.files) expect(f.path).toMatch(/^data\/(lab-index|lab-[a-z0-9_]+|replay-[A-Za-z0-9_-]+|track-[A-Za-z0-9_-]+)\.js$/);
+    for (const f of bundle.files)
+      expect(f.path).toMatch(
+        /^data\/(lab-index|lab-[a-z0-9_]+|replay-[A-Za-z0-9_-]+|track-[A-Za-z0-9_-]+)\.js$/,
+      );
   });
 
   it("shows an entry's jobs, network, per-track figures, steps with reasoning, and its races with a ghost", async () => {
@@ -157,7 +185,12 @@ describe('the lab bundle', () => {
 
   it('shows a lab with no submission and a failed job as they happened', () => {
     const doc = file(`data/lab-${B.id}.js`)?.value as ShowcaseLabEntry;
-    expect(doc.lab).toMatchObject({ state: 'closed', closed_by: 'deadline', scoring: 'not_submitted', score: null });
+    expect(doc.lab).toMatchObject({
+      state: 'closed',
+      closed_by: 'deadline',
+      scoring: 'not_submitted',
+      score: null,
+    });
     expect(doc.network).toBeNull();
     expect(doc.replays).toEqual([]);
     expect(doc.jobs[0]?.job).toMatchObject({ state: 'failed', refunded: true, note: 'will fail' });
@@ -181,7 +214,9 @@ describe('the lab transcript', () => {
     expect(() => importLabTranscript(p, C.id, labTranscript(C.code, []), 'c.jsonl')).toThrow(
       /still open/,
     );
-    const calls = p.labs.calls(A.id).map((c) => ({ tool: c.tool, args: { ...c.args, lab_code: A.code }, call_id: c.call_id }));
+    const calls = p.labs
+      .calls(A.id)
+      .map((c) => ({ tool: c.tool, args: { ...c.args, lab_code: A.code }, call_id: c.call_id }));
     expect(() => importLabTranscript(p, A.id, labTranscript(A.code, calls), 'again.jsonl')).toThrow(
       /already attached/,
     );

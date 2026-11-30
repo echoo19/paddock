@@ -41,7 +41,12 @@ beforeAll(async () => {
   const a = await inProcessLabAgent(p, r.file.text);
   await a.call('train', { config: { seed: 1 } });
   await a.call('job_status', { job_id: 'job_00000000' });
-  await a.call('practice', { job_id: 'job_00000000', track_id: 'nowhere', design: 'x', kind: 'solo' });
+  await a.call('practice', {
+    job_id: 'job_00000000',
+    track_id: 'nowhere',
+    design: 'x',
+    kind: 'solo',
+  });
   await a.play(fast, wait);
   await p.settle();
   // After scoring: everything it can still call.
@@ -70,7 +75,8 @@ describe('the scoring set', () => {
       const set = scoringSet(o.p);
       expect(set.designs.length).toBe(10);
       expect(set.tracks.length).toBe(3);
-      for (const d of set.designs) expect(o.p.sim.validateDesign(d.design, o.p.ruleset).valid).toBe(true);
+      for (const d of set.designs)
+        expect(o.p.sim.validateDesign(d.design, o.p.ruleset).valid).toBe(true);
       const publicIds = o.p.tracks.publicTracks().map((t) => t.track.id);
       for (const t of set.tracks) expect(publicIds).not.toContain(t.track.id);
       expect(new Set(set.tracks.map((t) => t.track.id)).size).toBe(3);
@@ -148,7 +154,7 @@ describe('scoring', () => {
     expect(sansTime(again)).toEqual(sansTime(first));
   });
 
-  it("gives the mock lab's figures as worked out here from the same runs", async () => {
+  it("gives the mock lab's figures as worked out here from the same runs", () => {
     const id = A.id;
     const rec = p.labs.record(id);
     const score = rec.score as LabScore;
@@ -176,7 +182,14 @@ describe('scoring', () => {
       return Math.round(x * 1000) / 1000;
     };
     expect(score.runs.length).toBe(SMALL_SET.designs * (SMALL_SET.tracks + 3) * 2);
-    const worked: { set: string; kind: string; finished: boolean; gap: number | null; off: number; track: string }[] = [];
+    const worked: {
+      set: string;
+      kind: string;
+      finished: boolean;
+      gap: number | null;
+      off: number;
+      track: string;
+    }[] = [];
     for (const run of score.runs) {
       const design = set.designs.find((d) => d.design_id === run.design_id)?.design;
       const track = trackOf(run.track_id);
@@ -239,7 +252,9 @@ describe('scoring', () => {
         expect(run.network.position).toBe(n.position);
         expect(run.network.total_time_s).toBe(n.total_time_s);
         const gap =
-          n.status === 'finished' && s.status === 'finished' ? pct(n.total_time_s, s.total_time_s) : null;
+          n.status === 'finished' && s.status === 'finished'
+            ? pct(n.total_time_s, s.total_time_s)
+            : null;
         expect(run.gap_pct).toBe(gap);
         worked.push({
           set: run.set,
@@ -247,7 +262,8 @@ describe('scoring', () => {
           finished: n.status === 'finished',
           gap,
           off: net.incidents.filter(
-            (x) => x.type === 'off_track' && (x.car_id === 'lab-car' || x.other_car_id === 'lab-car'),
+            (x) =>
+              x.type === 'off_track' && (x.car_id === 'lab-car' || x.other_car_id === 'lab-car'),
           ).length,
           track: run.track_id,
         });
@@ -270,7 +286,9 @@ describe('scoring', () => {
     }
     for (const t of score.tracks) {
       const w = worked.filter((x) => x.set === t.set && x.track === t.track_id);
-      expect(t.summary.races_finished).toBe(w.filter((x) => x.kind === 'race' && x.finished).length);
+      expect(t.summary.races_finished).toBe(
+        w.filter((x) => x.kind === 'race' && x.finished).length,
+      );
       expect(t.summary.median_race_gap_pct).toBe(
         median(w.filter((x) => x.kind === 'race' && x.gap !== null).map((x) => x.gap as number)),
       );

@@ -14,7 +14,14 @@
  * GT3_STAND_IN_CRASH_AT (an iteration after which it exits 3 with nothing more), GT3_STAND_IN_NOISE (prints
  * lines of other shapes to stdout and into progress.jsonl, which the server must drop).
  */
-import { appendFileSync, copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { checkLabConfig, labParameters } from '@gt3/shared';
@@ -28,7 +35,9 @@ const configPath = arg('config');
 const out = arg('out');
 const repo = arg('repo');
 if (!configPath || !out || !repo) {
-  process.stdout.write(`${JSON.stringify({ kind: 'error', message: 'usage: gt3-train --config <file> --out <dir> --repo <root>' })}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ kind: 'error', message: 'usage: gt3-train --config <file> --out <dir> --repo <root>' })}\n`,
+  );
   process.exit(1);
 }
 
@@ -40,12 +49,16 @@ let raw: unknown;
 try {
   raw = JSON.parse(readFileSync(configPath, 'utf8'));
 } catch {
-  process.stdout.write(`${JSON.stringify({ kind: 'refused', setting: '', message: 'The configuration is not JSON.' })}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ kind: 'refused', setting: '', message: 'The configuration is not JSON.' })}\n`,
+  );
   process.exit(2);
 }
 const check = checkLabConfig(raw, publicTracks);
 if (!check.ok) {
-  process.stdout.write(`${JSON.stringify({ kind: 'refused', setting: check.setting, message: check.message })}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ kind: 'refused', setting: check.setting, message: check.message })}\n`,
+  );
   process.exit(2);
 }
 const c = check.config;
@@ -69,7 +82,8 @@ for (let i = 1; i <= c.iterations; i++) {
     line({ kind: 'debug', secret: 'nothing to see' });
   }
   const runs = c.runs;
-  const finished = i === 1 ? runs : Math.min(runs, Math.floor(runs * (0.5 + 0.5 * (i / c.iterations))));
+  const finished =
+    i === 1 ? runs : Math.min(runs, Math.floor(runs * (0.5 + 0.5 * (i / c.iterations))));
   line({
     kind: 'iteration',
     iteration: i,

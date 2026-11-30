@@ -14,7 +14,12 @@ export interface LabScript {
   /** The jobs to train, in order; each waits for the one before it. */
   jobs: { config: LabTrainConfig; note?: string }[];
   /** Practices of the job at `job` (an index into `jobs`), after it has finished. */
-  practice: { job: number; track_id: string | 'first'; design: string; kind: 'solo' | 'race' }[];
+  practice: {
+    job: number; /** A public track id, or `first` for the first that join_lab lists. */
+    track_id: string;
+    design: string;
+    kind: 'solo' | 'race';
+  }[];
   /** The job to submit (an index into `jobs`), or null to submit nothing. */
   submit: number | null;
   /** Milliseconds between job_status reads while a job runs. */
@@ -96,7 +101,8 @@ export class MockLabAgent {
   ): Promise<{ jobs: string[]; submitted: boolean }> {
     const j = await this.call('join_lab');
     if (j.isError) throw new Error(`join_lab failed: ${JSON.stringify(j.body)}`);
-    const firstTrack = ((j.body as { public_tracks?: { id: string }[] }).public_tracks ?? [])[0]?.id;
+    const firstTrack = ((j.body as { public_tracks?: { id: string }[] }).public_tracks ?? [])[0]
+      ?.id;
     const jobs: string[] = [];
     for (const job of script.jobs) {
       const t = await this.call('train', {

@@ -37,8 +37,13 @@
  * another) and names a Project: GT3 tool. A format that records no server name falls back to the tool
  * name. Anything else (a shell, a file read, a web fetch, a tool of another MCP server) is not.
  */
-import { DRIVER_TOOL_NAMES,
-  LAB_TOOL_NAMES, TEAM_TOOL_NAMES, TOOL_NAMES, type TeamUsage } from '@gt3/shared';
+import {
+  DRIVER_TOOL_NAMES,
+  LAB_TOOL_NAMES,
+  TEAM_TOOL_NAMES,
+  TOOL_NAMES,
+  type TeamUsage,
+} from '@gt3/shared';
 import { ToolFailure } from './errors.js';
 import { createHash } from 'node:crypto';
 import {

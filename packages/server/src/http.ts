@@ -751,7 +751,8 @@ function buildRoutes(
   // The driver lab (SPEC "The driver lab"). All operator-only.
   add('POST', '/api/operator/labs', async (ctx) => {
     const b = await ctx.body();
-    if (!isRecord(b)) throw new ToolFailure('invalid_arguments', 'Send the lab options as an object.');
+    if (!isRecord(b))
+      throw new ToolFailure('invalid_arguments', 'Send the lab options as an object.');
     sendJson(ctx.res, 200, p.labs.create(b as unknown as CreateLabArgs));
   });
   add('GET', '/api/operator/labs', ({ res }) =>
@@ -815,7 +816,7 @@ function buildRoutes(
     const labs = isRecord(b) ? b.labs : undefined;
     if (!Array.isArray(labs) || labs.length === 0 || !labs.every((x) => typeof x === 'string'))
       throw new ToolFailure('invalid_arguments', 'Send { "labs": ["<lab id>", ...] }.');
-    sendJson(ctx.res, 200, await buildLabBundle(p, labs as string[]));
+    sendJson(ctx.res, 200, await buildLabBundle(p, labs));
   });
   // `gt3 team monitor`: a monitor for a session whose car is signed off; returns its prompt file.
   add('POST', '/api/operator/teams/:id/monitors', async (ctx) =>

@@ -41,14 +41,12 @@ import {
   type LabCall,
   type LabCallContext,
   type LabJob,
-  type LabNetwork,
   type LabPractice,
   type LabProgress,
   type LabRun,
   type LabSession,
   type LabState,
   type LabToolName,
-  type LabTrainConfig,
   type RaceCar,
   type Replay,
 } from '@gt3/shared';
@@ -219,7 +217,7 @@ export function parseProgressLine(text: string): ProgressLine | undefined {
           runs: r.runs,
           finished: r.finished,
           excursions: r.excursions,
-          time_vs_teacher_pct: r.time_vs_teacher_pct as number | null,
+          time_vs_teacher_pct: r.time_vs_teacher_pct,
         },
       },
     };
@@ -335,7 +333,11 @@ export class LabEngine {
   create(raw: CreateLabArgs): CreateLabResult {
     const label = (v: unknown, what: string): string => {
       if (typeof v !== 'string' || v.trim().length === 0 || v.length > 200)
-        throw new ToolFailure('invalid_arguments', `${what} must be a label of 1 to 200 characters.`);
+        throw new ToolFailure(
+          'invalid_arguments',
+          `${what} must be a label of 1 to 200 characters.`,
+        );
+      // eslint-disable-next-line no-control-regex
       if (/[\u0000-\u001f\u007f]/.test(v))
         throw new ToolFailure('invalid_arguments', `${what} must be one line of printable text.`);
       return v.trim();
@@ -349,7 +351,10 @@ export class LabEngine {
       throw new ToolFailure('invalid_arguments', 'deadline must be 1 to 10080 minutes.');
     const budget = raw.budget_laps ?? LAB_DEFAULTS.budget_laps;
     if (!Number.isInteger(budget) || budget < 0 || budget > 1_000_000)
-      throw new ToolFailure('invalid_arguments', 'budget must be a whole number of laps, 0 to 1000000.');
+      throw new ToolFailure(
+        'invalid_arguments',
+        'budget must be a whole number of laps, 0 to 1000000.',
+      );
     const id = `lab_${randomBytes(6).toString('hex')}`;
     const code = newLabCode();
     const deadlineS = Math.round(minutes * 60);
@@ -406,8 +411,7 @@ export class LabEngine {
   labOf(code: string): string | undefined {
     if (code.length === 0 || code.length > 200) return undefined;
     const row = this.p.db.prepare('SELECT id FROM labs WHERE code_hash = ?').get(codeHash(code)) as
-      | { id: string }
-      | undefined;
+      { id: string } | undefined;
     return row?.id;
   }
 
@@ -423,8 +427,7 @@ export class LabEngine {
 
   load(id: string): LabStore {
     const row = this.p.db.prepare('SELECT state_json FROM labs WHERE id = ?').get(id) as
-      | { state_json: string }
-      | undefined;
+      { state_json: string } | undefined;
     if (!row) throw new ToolFailure('not_found', `No lab ${id}.`);
     return JSON.parse(row.state_json) as LabStore;
   }
@@ -457,7 +460,8 @@ export class LabEngine {
     this.stopped = true;
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
-    for (const [id] of this.running) this.stopJob(id, 'The server stopped before the job finished.');
+    for (const [id] of this.running)
+      this.stopJob(id, 'The server stopped before the job finished.');
   }
 
   private clearTimer(id: string): void {
@@ -477,9 +481,7 @@ export class LabEngine {
     const t = setTimeout(
       () => {
         this.timers.delete(id);
-        void this.p.serial(this.key(id), async () => {
-          this.applyDeadline(id);
-        });
+        void this.p.serial(this.key(id), () => Promise.resolve(this.applyDeadline(id)));
       },
       Math.max(0, Math.min(at - this.clock(), 2 ** 31 - 1)),
     );
@@ -523,10 +525,10 @@ export class LabEngine {
 
   /** `gt3 lab close`: the operator closes a lab now. */
   async closeByOperator(id: string): Promise<LabStore> {
-    return this.p.serial(this.key(id), async () => {
+    return this.p.serial(this.key(id), () => {
       const s = this.load(id);
       if (s.state !== 'closed') this.close(id, s, 'operator');
-      return this.load(id);
+      return Promise.resolve(this.load(id));
     });
   }
 
@@ -744,8 +746,18 @@ export class LabEngine {
         'five-lap races from the back of the grid behind the baseline entries: first by races finished, ' +
         'then by the median race gap to the standard driver.',
       input_groups: [
-        ...LAB_ALWAYS_IN.map((g) => ({ group: g.group, units: g.units, what: g.what, always: true })),
-        ...LAB_INPUT_GROUPS.map((g) => ({ group: g.group, units: g.units, what: g.what, always: false })),
+        ...LAB_ALWAYS_IN.map((g) => ({
+          group: g.group,
+          units: g.units,
+          what: g.what,
+          always: true,
+        })),
+        ...LAB_INPUT_GROUPS.map((g) => ({
+          group: g.group,
+          units: g.units,
+          what: g.what,
+          always: false,
+        })),
       ],
       limits: {
         hidden: 'One or two hidden layers, each 4 to 64 units.',
@@ -757,7 +769,8 @@ export class LabEngine {
         generated_tracks: { min: 0, max: 6 },
         race_share: { min: 0, max: 1 },
         race_cars: { min: 1, max: 4 },
-        manners: 'A weight 0 to 1 for each of push, balanced, save_tires, defend; at least one above 0.',
+        manners:
+          'A weight 0 to 1 for each of push, balanced, save_tires, defend; at least one above 0.',
         fit: {
           epochs: { min: 1, max: 8 },
           final_epochs: { min: 1, max: 12 },
@@ -767,7 +780,10 @@ export class LabEngine {
         seed: { min: 0, max: 4294967295 },
         config_schema: 'The train tool’s input schema is the configuration’s full JSON Schema.',
       },
-      budget: { ...this.budgetView(s), cost: 'iterations x runs x laps, charged when a job starts' },
+      budget: {
+        ...this.budgetView(s),
+        cost: 'iterations x runs x laps, charged when a job starts',
+      },
       public_tracks: this.publicTracks().map((t) => t.summary),
       reference_design: reference ? { entry_id: reference.id, design: reference.design } : null,
       baseline_entries: this.baselines().map((e) => ({
@@ -786,7 +802,8 @@ export class LabEngine {
       jobs: s.jobs.length,
       submitted: s.submission !== null,
       deadline_at: s.deadline_at,
-      deadline_in_s: deadline === null ? null : Math.max(0, Math.round((deadline - this.clock()) / 1000)),
+      deadline_in_s:
+        deadline === null ? null : Math.max(0, Math.round((deadline - this.clock()) / 1000)),
     };
   }
 
@@ -872,14 +889,18 @@ export class LabEngine {
     if (this.stopped || this.running.size > 0) return;
     const next = this.queue.shift();
     if (!next) return;
-    void this.p.serial(this.key(next.id), async () => {
+    void this.p.serial(this.key(next.id), () => {
       const s = this.load(next.id);
       const job = s.jobs.find((j) => j.job_id === next.jobId);
-      if (!job || job.state !== 'queued') return this.startNext();
+      if (!job || job.state !== 'queued') {
+        this.startNext();
+        return Promise.resolve();
+      }
       job.state = 'running';
       job.started_at = new Date(this.clock()).toISOString();
       this.save(next.id, s);
       this.start(next.id, next.jobId);
+      return Promise.resolve();
     });
   }
 
@@ -924,7 +945,7 @@ export class LabEngine {
       stdout: '',
       exited,
       timer: setInterval(() => {
-        void this.p.serial(this.key(id), async () => this.readProgress(id, jobId));
+        void this.p.serial(this.key(id), () => Promise.resolve(this.readProgress(id, jobId)));
       }, this.pollMs),
     };
     run.timer.unref?.();
@@ -941,7 +962,7 @@ export class LabEngine {
       settled = true;
       clearInterval(run.timer);
       void this.p
-        .serial(this.key(id), async () => {
+        .serial(this.key(id), () => {
           if (this.running.get(id) === run) this.running.delete(id);
           if (run.stopReason === undefined)
             this.finish(id, jobId, {
@@ -950,6 +971,7 @@ export class LabEngine {
               ...(spawnError ? { spawnError } : {}),
             });
           this.startNext();
+          return Promise.resolve();
         })
         .finally(resolveExit);
     };
@@ -959,7 +981,7 @@ export class LabEngine {
       if (child.pid === undefined) settle(null);
     });
     child.on('close', (code) => settle(code));
-    this.p.trackBackground(exited);
+    void this.p.trackBackground(exited);
   }
 
   /** Kills a lab's running job, if any; its record is updated by the caller. */
@@ -1015,12 +1037,7 @@ export class LabEngine {
     }
   }
 
-  private endJob(
-    s: LabStore,
-    job: LabJob,
-    state: 'failed' | 'stopped',
-    error: string,
-  ): void {
+  private endJob(s: LabStore, job: LabJob, state: 'failed' | 'stopped', error: string): void {
     job.state = state;
     job.error = error;
     job.ended_at = new Date(this.clock()).toISOString();
@@ -1042,12 +1059,10 @@ export class LabEngine {
     if (!job || job.state !== 'running') return;
     const lines = this.progressLines(id, jobId);
     job.progress = lines.flatMap((l) => (l.kind === 'iteration' ? [l.progress] : []));
-    const done = lines.find((l) => l.kind === 'done') as
-      | Extract<ProgressLine, { kind: 'done' }>
-      | undefined;
-    const error = lines.find((l) => l.kind === 'error') as
-      | Extract<ProgressLine, { kind: 'error' }>
-      | undefined;
+    const done = lines.find((l): l is Extract<ProgressLine, { kind: 'done' }> => l.kind === 'done');
+    const error = lines.find(
+      (l): l is Extract<ProgressLine, { kind: 'error' }> => l.kind === 'error',
+    );
     const weightsPath = join(this.jobDir(id, jobId), 'weights.txt');
     let fail: string | undefined;
     if (how.spawnError !== undefined) {
@@ -1077,7 +1092,8 @@ export class LabEngine {
       fail = 'The trainer finished without writing its weights.';
     } else {
       const sha = sha256Hex(readFileSync(weightsPath, 'utf8'));
-      if (sha !== done.weights_sha256) fail = 'The weights file does not match the trainer’s report.';
+      if (sha !== done.weights_sha256)
+        fail = 'The weights file does not match the trainer’s report.';
       else if (done.parameters > LAB_DEFAULTS.parameters_max)
         fail = `The network has ${done.parameters} parameters, over the cap of ${LAB_DEFAULTS.parameters_max}.`;
     }
@@ -1315,7 +1331,10 @@ export class LabEngine {
             typed: true as const,
             runs: JSON.parse(r.runs_json) as LabSession['transcripts'][number]['runs'],
             items: (
-              JSON.parse(r.items_json) as Omit<LabSession['transcripts'][number]['items'][number], 'i'>[]
+              JSON.parse(r.items_json) as Omit<
+                LabSession['transcripts'][number]['items'][number],
+                'i'
+              >[]
             ).map((it, i) => ({ i: i + 1, ...it })),
           }));
     return {
@@ -1398,11 +1417,7 @@ export function instinctDriver(network: string | null): {
 }
 
 /** One run of the car: the network (or the committed instinct) or the standard driver. */
-export async function runOne(
-  p: Gt3,
-  a: PairArgs,
-  who: 'network' | 'standard',
-): Promise<LabRun> {
+export async function runOne(p: Gt3, a: PairArgs, who: 'network' | 'standard'): Promise<LabRun> {
   const driver = who === 'network' ? { driver: instinctDriver(a.network) } : {};
   const priority = a.priority;
   if (a.kind === 'solo') {
@@ -1444,10 +1459,7 @@ export async function runOne(
   return labRunOfRace(out.result, replay, LAB_CAR_ID);
 }
 
-export async function runPair(
-  p: Gt3,
-  a: PairArgs,
-): Promise<{ network: LabRun; standard: LabRun }> {
+export async function runPair(p: Gt3, a: PairArgs): Promise<{ network: LabRun; standard: LabRun }> {
   const [network, standard] = await Promise.all([
     runOne(p, a, 'network'),
     a.standard ? Promise.resolve(a.standard) : runOne(p, a, 'standard'),

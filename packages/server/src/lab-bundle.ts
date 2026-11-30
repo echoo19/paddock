@@ -78,17 +78,14 @@ function vsReference(a: LabSummary, ref: LabSummary | null): ShowcaseLabTrackRow
   };
 }
 
-function trackRows(
-  set: ScoringSet,
-  score: LabScore,
-  ref: LabScore | null,
-): ShowcaseLabTrackRow[] {
+function trackRows(set: ScoringSet, score: LabScore, ref: LabScore | null): ShowcaseLabTrackRow[] {
   const names = new Map<string, string>([
     ...set.tracks.map((t) => [t.track.id, t.name] as const),
     ...set.public.map((t) => [t.track.id, t.summary.name] as const),
   ]);
   return score.tracks.map((t) => {
-    const r = ref?.tracks.find((x) => x.set === t.set && x.track_id === t.track_id)?.summary ?? null;
+    const r =
+      ref?.tracks.find((x) => x.set === t.set && x.track_id === t.track_id)?.summary ?? null;
     return {
       set: t.set,
       track_id: t.track_id,
@@ -128,7 +125,10 @@ export function labAgent(rec: LabSession): ShowcaseAgent {
     duty_log: [],
     private_messages: [],
     suspicions: [],
-    driver_calls: rec.calls.map(({ received: _r, returned: _t, ...c }) => ({ ...c, seat: 'driver' })),
+    driver_calls: rec.calls.map(({ received: _r, returned: _t, ...c }) => ({
+      ...c,
+      seat: 'driver',
+    })),
     driver_transcripts: rec.transcripts.map((t) => ({ ...t, seat: 'driver' })),
   } as unknown as TeamSession;
   const a = agentSteps(shim, 'driver', { scrub: redactNearSeatCodesIn, sha256: sha256Hex });
@@ -171,7 +171,8 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
   let replayBytes = 0;
   const loaded = new Map<string, Replay | undefined>();
   const load = (path: string): Replay | undefined => {
-    if (!loaded.has(path)) loaded.set(path, existsSync(path) ? readJsonGz<Replay>(path) : undefined);
+    if (!loaded.has(path))
+      loaded.set(path, existsSync(path) ? readJsonGz<Replay>(path) : undefined);
     return loaded.get(path);
   };
   const keepReplay = (runId: string, path: string): boolean => {
@@ -182,9 +183,15 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
     return true;
   };
   const netPathOf = (owner: { lab: string } | 'reference', trackId: string) =>
-    join(scoreReplayDir(p, owner, set, { design_id: KEPT_DESIGN, track_id: trackId }), 'network.json.gz');
+    join(
+      scoreReplayDir(p, owner, set, { design_id: KEPT_DESIGN, track_id: trackId }),
+      'network.json.gz',
+    );
   const stdPathOf = (trackId: string) =>
-    join(scoreReplayDir(p, 'standard', set, { design_id: KEPT_DESIGN, track_id: trackId }), 'standard.json.gz');
+    join(
+      scoreReplayDir(p, 'standard', set, { design_id: KEPT_DESIGN, track_id: trackId }),
+      'standard.json.gz',
+    );
 
   // How many scoring tracks' races fit: one at least, then each further track while every row's race on it
   // and its ghost keep the replays under the budget.
@@ -199,7 +206,9 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
   const keptTracks: string[] = [];
   let planned = 0;
   for (const t of set.tracks) {
-    const cost = owners.reduce((a, o) => a + bytesOf(netPathOf(o, t.track.id)), 0) + bytesOf(stdPathOf(t.track.id));
+    const cost =
+      owners.reduce((a, o) => a + bytesOf(netPathOf(o, t.track.id)), 0) +
+      bytesOf(stdPathOf(t.track.id));
     if (keptTracks.length > 0 && planned + cost > REPLAY_BUDGET_BYTES) break;
     planned += cost;
     keptTracks.push(t.track.id);
@@ -243,10 +252,17 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
   const scored = records.filter((r) => r.score !== null);
   const unscored = records.filter((r) => r.score === null);
   const ranked = [
-    ...scored.map((r) => ({ rec: r as LabSession | null, score: r.score as LabScore, tie: r.lab_id })),
+    ...scored.map((r) => ({
+      rec: r,
+      score: r.score as LabScore,
+      tie: r.lab_id,
+    })),
     { rec: null, score: ref, tie: '~reference' },
   ].sort((a, b) =>
-    compareLabRows({ scoring: a.score.scoring, tie: a.tie }, { scoring: b.score.scoring, tie: b.tie }),
+    compareLabRows(
+      { scoring: a.score.scoring, tie: a.tie },
+      { scoring: b.score.scoring, tie: b.tie },
+    ),
   );
   const leaderboard: ShowcaseLabRow[] = [];
   const refConfig = committedConfig();
@@ -339,9 +355,7 @@ export async function buildLabBundle(p: Gt3, labIds: readonly string[]): Promise
   const trackIds = [...replayTracks].sort();
   const geometry = new Map<string, { name: string; geometry: unknown }>([
     ...set.tracks.map((t) => [t.track.id, { name: t.name, geometry: t.geometry }] as const),
-    ...set.public.map(
-      (t) => [t.track.id, { name: t.summary.name, geometry: t.geometry }] as const,
-    ),
+    ...set.public.map((t) => [t.track.id, { name: t.summary.name, geometry: t.geometry }] as const),
   ]);
   const tracks: ShowcaseLab['tracks'] = [];
   for (const id of trackIds) {

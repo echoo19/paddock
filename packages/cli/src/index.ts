@@ -2481,21 +2481,19 @@ async function cmdLabPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<nu
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const ref = await owner(parsed);
   let played: { jobs: string[]; submitted: boolean };
-  let calls = 0;
   io.stderr(`gt3 lab play-mock: the scripted mock lab agent, no model, plays lab ${id}.\n`);
   if (ref) {
     const a = new MockLabAgent(prompt);
     await httpMcpConnector(ref.url)(a);
     try {
       played = await a.play(MOCK_LAB, wait);
-      calls = a.seen.length;
     } catch (err) {
       throw new CliFailure((err as Error).message);
     } finally {
       await a.client.close();
     }
     io.stdout(
-      `Played lab ${id} with the mock lab agent on ${ref.url}: ${played.jobs.length} job, ${calls} tool calls, ` +
+      `Played lab ${id} with the mock lab agent on ${ref.url}: ${played.jobs.length} job, ${a.seen.length} tool calls, ` +
         `${played.submitted ? 'submitted' : 'not submitted'}. Scoring runs on the server; follow it with gt3 lab status ${id}.\n`,
     );
     return 0;
@@ -2542,7 +2540,11 @@ async function cmdLabExport(parsed: Parsed, io: CliIo): Promise<number> {
   checkShowcaseFolder(out, undefined, built ? page : undefined);
   return withGarage(parsed, io, async (g) => {
     const bundle = await g.labBundle(ids);
-    const written = writeShowcase(out, { files: bundle.files, left_out: [] }, built ? page : undefined);
+    const written = writeShowcase(
+      out,
+      { files: bundle.files, left_out: [] },
+      built ? page : undefined,
+    );
     const lab = built ? labPageFile(page) : undefined;
     io.stdout(
       `Wrote ${bundle.files.length} data files (${(written.data_bytes / 1024 / 1024).toFixed(2)} MiB, of which ` +

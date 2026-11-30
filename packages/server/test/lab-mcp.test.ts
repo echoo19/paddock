@@ -10,7 +10,13 @@ import { inProcessLabAgent, MOCK_LAB } from '../src/lab-mock.js';
 import { toolsFor } from '../src/team.js';
 import { callTool } from '../src/tools.js';
 import { openGt3 } from './helpers.js';
-import { openLabGt3, repoTracksDir, smallConfig, standInTrainer, SMALL_SET } from './lab-helpers.js';
+import {
+  openLabGt3,
+  repoTracksDir,
+  smallConfig,
+  standInTrainer,
+  SMALL_SET,
+} from './lab-helpers.js';
 
 let p: Gt3;
 let dir: string;
@@ -41,7 +47,11 @@ describe('the lab over MCP', () => {
     // A tool that is not the lab's is refused and logged against the lab.
     const other = await a.call('join_team');
     expect(other.isError).toBe(true);
-    expect(p.labs.record(r.lab_id).calls.map((c) => c.tool)).toEqual(['join_lab', 'job_status', 'join_team']);
+    expect(p.labs.record(r.lab_id).calls.map((c) => c.tool)).toEqual([
+      'join_lab',
+      'job_status',
+      'join_team',
+    ]);
   });
 
   it("routes a stateless practice by its code: the driver's without one, the lab's with one", async () => {
@@ -52,7 +62,13 @@ describe('the lab over MCP', () => {
     if (!driver.ok) expect(driver.error.message).toMatch(/driver_code/);
     const r = p.labs.create({ model: 'mock', harness: 'mock', seed: 1 });
     const code = /lab code: (\S+)/.exec(r.file.text)?.[1] as string;
-    const lab = await callTool(p, 'practice', { lab_code: code, job_id: 'job_x', track_id: 'x', design: 'x', kind: 'solo' });
+    const lab = await callTool(p, 'practice', {
+      lab_code: code,
+      job_id: 'job_x',
+      track_id: 'x',
+      design: 'x',
+      kind: 'solo',
+    });
     expect(lab.ok).toBe(false);
     if (!lab.ok) expect(lab.error.message).toMatch(/join_lab/);
     expect(p.labs.record(r.lab_id).calls.length).toBe(1);
@@ -61,7 +77,10 @@ describe('the lab over MCP', () => {
   it('plays the mock lab to its submission', async () => {
     const r = p.labs.create({ model: 'mock', harness: 'mock', seed: 1 });
     const a = await inProcessLabAgent(p, r.file.text);
-    const out = await a.play({ ...MOCK_LAB, poll_ms: 20 }, (ms) => new Promise((x) => setTimeout(x, ms)));
+    const out = await a.play(
+      { ...MOCK_LAB, poll_ms: 20 },
+      (ms) => new Promise((x) => setTimeout(x, ms)),
+    );
     expect(out.submitted).toBe(true);
     expect(a.seen.filter((s) => s.isError)).toEqual([]);
     await p.settle();

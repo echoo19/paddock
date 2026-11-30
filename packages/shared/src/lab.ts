@@ -83,7 +83,11 @@ export const LAB_INPUT_GROUPS: readonly { group: LabInputGroup; units: number; w
 export const LAB_ALWAYS_IN: readonly { group: 'speed' | 'command'; units: number; what: string }[] =
   [
     { group: 'speed', units: 1, what: 'The car’s own speed.' },
-    { group: 'command', units: 4, what: 'The command in force, one of four (always balanced here).' },
+    {
+      group: 'command',
+      units: 4,
+      what: 'The command in force, one of four (always balanced here).',
+    },
   ];
 
 const OUTPUTS = 3;
@@ -105,11 +109,14 @@ export function labParameters(hidden: readonly number[], inputs: readonly string
 }
 
 /** The layers of a network, input to output, for the dashboard. */
-export function labLayers(hidden: readonly number[], inputs: readonly string[]): ShowcaseLabLayer[] {
+export function labLayers(
+  hidden: readonly number[],
+  inputs: readonly string[],
+): ShowcaseLabLayer[] {
   const groups = [
-    ...LAB_ALWAYS_IN.map((g) => ({ group: g.group as string, units: g.units })),
+    ...LAB_ALWAYS_IN.map((g) => ({ group: g.group, units: g.units })),
     ...LAB_INPUT_GROUPS.filter((g) => inputs.includes(g.group)).map((g) => ({
-      group: g.group as string,
+      group: g.group,
       units: g.units,
     })),
   ];
@@ -177,7 +184,11 @@ export function checkLabConfig(raw: unknown, publicTracks: readonly string[]): L
       '/training_cars/redraw',
       'config.training_cars.redraw needs random_designs of at least 1.',
     );
-  if (!c.training_cars.reference && !c.training_cars.baselines && c.training_cars.random_designs < 1)
+  if (
+    !c.training_cars.reference &&
+    !c.training_cars.baselines &&
+    c.training_cars.random_designs < 1
+  )
     return refuse(
       '/training_cars',
       'config.training_cars must name at least one car: the reference, the baselines, or random_designs > 0.',
@@ -238,10 +249,12 @@ const labCode = {
 };
 
 function configSchema(): Record<string, unknown> {
-  const { $schema: _s, $id: _i, title: _t, ...rest } = schemas.labTrainConfig as Record<
-    string,
-    unknown
-  >;
+  const {
+    $schema: _s,
+    $id: _i,
+    title: _t,
+    ...rest
+  } = schemas.labTrainConfig as Record<string, unknown>;
   return rest;
 }
 
@@ -322,8 +335,7 @@ export function labTools(): ToolDefinition[] {
     {
       name: 'submit',
       title: 'Submit',
-      description:
-        'Submit a finished job’s network as your entry. Once only: it closes the lab.',
+      description: 'Submit a finished job’s network as your entry. Once only: it closes the lab.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -375,9 +387,9 @@ function minutes(s: number): string {
  * runs.
  */
 export function labPrompt(code: string, o: LabPromptOptions): string {
-  const groups = LAB_INPUT_GROUPS.map((g) => `     - ${g.group} (${g.units} inputs): ${g.what}`).join(
-    '\n',
-  );
+  const groups = LAB_INPUT_GROUPS.map(
+    (g) => `     - ${g.group} (${g.units} inputs): ${g.what}`,
+  ).join('\n');
   return `You are an engineer in the driver lab of Project: GT3, a racing simulator. Your job is to train the best driver network you can.
 
 The driver is a small neural network, the instinct, that turns what the car sees into steering, throttle and brake at every step of the simulation (240 a second). It learns by imitating the standard driver, the simulator's own hand-written driver, in four manners (push, balanced, save_tires, defend), with DAgger: after the first iteration, which the standard driver drives, the network drives its own runs and the standard driver's answers in the places the network took it to are added to what it learns from. You do not write the network or the trainer. You choose how it is trained: its shape, what it reads, what it trains on, and for how long.
@@ -393,14 +405,14 @@ Connect to the Project: GT3 MCP server you have been given (its tools include jo
    - inputs: which input groups the network reads. Its own speed and the command in force are always in.
 ${groups}
    - iterations (1 to 20), runs per iteration (4 to 64) and laps per run (1 to 3).
-   - training_cars: the reference design and the baseline entries, each in or out, and random_designs (0 to 32) legal designs drawn from the job's seed.
+   - training_cars: the reference design and the baseline entries, each in or out, and random_designs (0 to 32) legal designs drawn from the job's seed; with redraw true, every run draws a fresh legal design instead.
    - tracks: any of the public tracks, and generated (0 to 6) tracks generated from the job's seed. At least one track in all.
    - race_share (0 to 1): the share of runs that are races, with race_cars min to max (1 to 4) other cars; noise and kicks (on or off) on the teacher's runs.
    - manners: a weight for each of push, balanced, save_tires and defend (how often each is the command in force); at least one above zero.
    - fit: epochs per iteration (1 to 8), final_epochs (1 to 12), lr_start and lr_end (0.00001 to 0.01), batch (32 to 1024).
    - seed: any 32-bit integer.
    A configuration outside these limits is refused with the setting named, and costs nothing.
-3. The budget: ${o.budget_laps.toLocaleString('en-US')} training laps. A job costs iterations x runs x laps, charged when it starts. One job runs at a time. A job that fails is refunded.
+3. The budget: ${o.budget_laps.toLocaleString('en-US')} training laps. A job costs iterations x runs x laps, charged when it starts. One job runs at a time; a job may wait (queued) until the trainer is free. A job that fails is refunded.
 4. Follow a job with job_status: per iteration the laps used, the fit's loss, and how the network's own runs went (finished, excursions, time against the standard driver).
 5. Try a finished job's network with practice(job_id, track_id, design, kind): a public track, the reference design or a baseline entry, solo or race. It shows the network's run and the standard driver's on the same run. You have ${o.practice} practices.
 6. When you are satisfied, submit(job_id, note?) the network you want judged. You can submit once, and it closes the lab.
@@ -494,7 +506,9 @@ export function labGapPct(kind: 'solo' | 'race', network: LabRun, standard: LabR
 }
 
 /** A network's figures over some scored runs (one set, or one track of it). */
-export function labSummary(runs: readonly Pick<LabScoredRun, 'kind' | 'network' | 'gap_pct'>[]): LabSummary {
+export function labSummary(
+  runs: readonly Pick<LabScoredRun, 'kind' | 'network' | 'gap_pct'>[],
+): LabSummary {
   const solo = runs.filter((r) => r.kind === 'solo');
   const races = runs.filter((r) => r.kind === 'race');
   const incidents = { contact: 0, spin: 0, off_track: 0, penalty: 0 };
@@ -504,8 +518,7 @@ export function labSummary(runs: readonly Pick<LabScoredRun, 'kind' | 'network' 
     incidents.off_track += r.network.crashes.off_track;
     incidents.penalty += r.network.crashes.penalty;
   }
-  const gaps = (xs: typeof runs) =>
-    xs.flatMap((r) => (r.gap_pct === null ? [] : [r.gap_pct]));
+  const gaps = (xs: typeof runs) => xs.flatMap((r) => (r.gap_pct === null ? [] : [r.gap_pct]));
   const med = (xs: number[]) => {
     const m = medianOf(xs);
     return m === null ? null : r3(m);

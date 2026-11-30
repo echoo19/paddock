@@ -75,18 +75,20 @@ export function scoringSet(p: Gt3): ScoringSet {
   if (cached) return cached;
   const seed = scoringSeed(p);
   const size = p.labs.scoringSize;
-  const designs = randomDesigns(hashU32(`gt3-lab-set:${seed}:designs`), size.designs, p.ruleset).map(
-    (design, i) => {
-      const v = p.sim.validateDesign(design, p.ruleset);
-      if (!v.valid)
-        throw new ToolFailure('internal', `Scoring design ${i + 1} is not legal under this ruleset.`);
-      return {
-        design_id: `score-${String(i + 1).padStart(2, '0')}`,
-        design,
-        sha256: sha256Hex(canonicalJson(design)),
-      };
-    },
-  );
+  const designs = randomDesigns(
+    hashU32(`gt3-lab-set:${seed}:designs`),
+    size.designs,
+    p.ruleset,
+  ).map((design, i) => {
+    const v = p.sim.validateDesign(design, p.ruleset);
+    if (!v.valid)
+      throw new ToolFailure('internal', `Scoring design ${i + 1} is not legal under this ruleset.`);
+    return {
+      design_id: `score-${String(i + 1).padStart(2, '0')}`,
+      design,
+      sha256: sha256Hex(canonicalJson(design)),
+    };
+  });
   const tracks: ScoringTrack[] = [];
   const taken = new Set(p.tracks.publicTracks().map((t) => t.track.id));
   for (let k = 0; tracks.length < size.tracks; k++) {
@@ -170,8 +172,7 @@ const runKey = (r: Pick<RunSpec, 'design_id' | 'track_id' | 'kind'>): string =>
 
 function cacheGet<T>(p: Gt3, key: string): T | undefined {
   const row = p.db.prepare('SELECT value_json FROM lab_cache WHERE key = ?').get(key) as
-    | { value_json: string }
-    | undefined;
+    { value_json: string } | undefined;
   return row ? (JSON.parse(row.value_json) as T) : undefined;
 }
 
@@ -312,7 +313,8 @@ export async function scoreNetwork(
   const runs = await Promise.all(
     specs.map(async (s): Promise<LabScoredRun> => {
       const std = standard.get(runKey(s));
-      if (!std) throw new ToolFailure('internal', 'A standard driver run of the scoring is missing.');
+      if (!std)
+        throw new ToolFailure('internal', 'A standard driver run of the scoring is missing.');
       const net = await runOne(
         p,
         {
@@ -369,13 +371,23 @@ export const SCORED_CAR_ID = LAB_CAR_ID;
  * Scores a closed lab's submission (in the background after `submit`, or `gt3 lab score`). A lab already
  * scored keeps its score unless `again`, which scores it afresh and stores the new figures.
  */
-export async function scoreLab(p: Gt3, id: string, opts: { again?: boolean } = {}): Promise<LabScore> {
+export async function scoreLab(
+  p: Gt3,
+  id: string,
+  opts: { again?: boolean } = {},
+): Promise<LabScore> {
   return p.serial(`lab-score:${id}`, async () => {
     const s = p.labs.load(id);
     if (s.state !== 'closed')
-      throw new ToolFailure('conflict', `Lab ${id} is still open: it is scored after its submission.`);
+      throw new ToolFailure(
+        'conflict',
+        `Lab ${id} is still open: it is scored after its submission.`,
+      );
     if (!s.submission)
-      throw new ToolFailure('conflict', `Lab ${id} closed with no submission: there is nothing to score.`);
+      throw new ToolFailure(
+        'conflict',
+        `Lab ${id} closed with no submission: there is nothing to score.`,
+      );
     if (s.scoring === 'scored' && s.score && !opts.again) return s.score;
     const job = s.jobs.find((j) => j.job_id === s.submission?.job_id);
     if (!job?.result)
@@ -384,12 +396,9 @@ export async function scoreLab(p: Gt3, id: string, opts: { again?: boolean } = {
     delete s.scoring_error;
     p.labs.save(id, s);
     try {
-      const score = await scoreNetwork(
-        p,
-        p.labs.weights(id, job.job_id),
-        job.result.network,
-        { lab: id },
-      );
+      const score = await scoreNetwork(p, p.labs.weights(id, job.job_id), job.result.network, {
+        lab: id,
+      });
       const after = p.labs.load(id);
       after.score = score;
       after.scoring = 'scored';

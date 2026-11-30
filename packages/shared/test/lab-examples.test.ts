@@ -29,7 +29,11 @@ import { readJson } from './helpers.js';
 const lab = readJson('schemas', 'examples', 'lab-session.example.json') as LabSession;
 const quiet = readJson('schemas', 'examples', 'lab-session.not-submitted.json') as LabSession;
 const index = readJson('schemas', 'examples', 'showcase-lab.example.json') as ShowcaseLab;
-const refDoc = readJson('schemas', 'examples', 'showcase-lab-entry.reference.json') as ShowcaseLabEntry;
+const refDoc = readJson(
+  'schemas',
+  'examples',
+  'showcase-lab-entry.reference.json',
+) as ShowcaseLabEntry;
 const config = readJson('schemas', 'examples', 'lab-train-config.example.json') as LabTrainConfig;
 const PUBLIC = ['copper-quay', 'hollow-ridge', 'long-reach'];
 
@@ -47,7 +51,11 @@ describe('the lab example, scored by hand', () => {
       expect(
         labSummary(score.runs.filter((r) => r.set === t.set && r.track_id === t.track_id)),
       ).toEqual(t.summary);
-    expect(score.scoring).toMatchObject({ races_finished: 1, median_solo_gap_pct: 0.458, median_race_gap_pct: 1.053 });
+    expect(score.scoring).toMatchObject({
+      races_finished: 1,
+      median_solo_gap_pct: 0.458,
+      median_race_gap_pct: 1.053,
+    });
     expect(score.public).toMatchObject({ median_solo_gap_pct: -0.053, median_race_gap_pct: 1.534 });
   });
 
@@ -65,9 +73,19 @@ describe('the lab example, scored by hand', () => {
     expect(labParameters(net.hidden, net.inputs)).toBe(2243);
     expect(net.parameters).toBe(2243);
     expect(labParameters(lab.jobs[0]!.config.hidden, lab.jobs[0]!.config.inputs)).toBe(443);
-    expect(labParameters([64, 32], LAB_INPUT_GROUPS.map((g) => g.group))).toBe(7235);
+    expect(
+      labParameters(
+        [64, 32],
+        LAB_INPUT_GROUPS.map((g) => g.group),
+      ),
+    ).toBe(7235);
     expect(refDoc.network?.parameters).toBe(7235);
-    expect(refDoc.layers).toEqual(labLayers([64, 32], LAB_INPUT_GROUPS.map((g) => g.group)));
+    expect(refDoc.layers).toEqual(
+      labLayers(
+        [64, 32],
+        LAB_INPUT_GROUPS.map((g) => g.group),
+      ),
+    );
   });
 
   it('ranks the leaderboard as the rule does', () => {
@@ -90,7 +108,10 @@ describe('the lab example, scored by hand', () => {
 
 describe('the limits', () => {
   it('counts 78 inputs over every group, as the committed network reads', () => {
-    expect(LAB_ALWAYS_IN.reduce((a, g) => a + g.units, 0) + LAB_INPUT_GROUPS.reduce((a, g) => a + g.units, 0)).toBe(78);
+    expect(
+      LAB_ALWAYS_IN.reduce((a, g) => a + g.units, 0) +
+        LAB_INPUT_GROUPS.reduce((a, g) => a + g.units, 0),
+    ).toBe(78);
   });
 
   it('accepts the example and refuses each limit at both ends, naming the setting', () => {
@@ -108,13 +129,23 @@ describe('the limits', () => {
       [{ seed: 1.5 }, '/seed'],
       [{ race_share: 2 }, '/race_share'],
       [{ race_cars: { min: 2, max: 1 } }, '/race_cars/min'],
-      [{ training_cars: { reference: true, baselines: true, random_designs: -1 } }, '/training_cars/random_designs'],
-      [{ training_cars: { reference: false, baselines: false, random_designs: 0 } }, '/training_cars'],
+      [
+        { training_cars: { reference: true, baselines: true, random_designs: -1 } },
+        '/training_cars/random_designs',
+      ],
+      [
+        { training_cars: { reference: false, baselines: false, random_designs: 0 } },
+        '/training_cars',
+      ],
       [{ tracks: { public: ['copper-quay', 'copper-quay'], generated: 0 } }, '/tracks/public'],
       [{ tracks: { public: ['mars'], generated: 0 } }, '/tracks/public/0'],
       [{ inputs: ['line', 'line'] }, '/inputs'],
       [{ manners: { push: 0, balanced: 0, save_tires: 0, defend: 0 } }, '/manners'],
       [{ extra: 1 }, '/extra'],
+      [
+        { training_cars: { reference: true, baselines: true, random_designs: 0, redraw: true } },
+        '/training_cars/redraw',
+      ],
     ];
     for (const [over, setting] of bad) {
       const r = checkLabConfig({ ...config, ...over }, PUBLIC);
@@ -128,26 +159,39 @@ describe('the limits', () => {
 
   it('keeps every legal shape under the 10,000-parameter cap', () => {
     // Two layers of 64 over every input group is the largest legal network.
-    expect(labParameters([64, 64], LAB_INPUT_GROUPS.map((g) => g.group))).toBe(9411);
+    expect(
+      labParameters(
+        [64, 64],
+        LAB_INPUT_GROUPS.map((g) => g.group),
+      ),
+    ).toBe(9411);
   });
 
   it('describes a configuration in words', () => {
     const w = labConfigWords(config);
-    expect(w[0]).toBe('Network: 32 x 16 hidden units over car_dynamics, line, profile, landmarks, tires (2243 parameters)');
+    expect(w[0]).toBe(
+      'Network: 32 x 16 hidden units over car_dynamics, line, profile, landmarks, tires (2243 parameters)',
+    );
     expect(w[1]).toBe('DAgger: 4 iterations of 16 runs of 2 laps (128 training laps)');
   });
 });
 
 describe('the prompt and the tools', () => {
   it('names the tools, limits, budget, practices and deadline, and no scoring set', () => {
-    const text = labPrompt('abcdef-ghijkm-npqrst-uvwxyz23', { budget_laps: 4000, practice: 20, deadline_s: 10800 });
+    const text = labPrompt('abcdef-ghijkm-npqrst-uvwxyz23', {
+      budget_laps: 4000,
+      practice: 20,
+      deadline_s: 10800,
+    });
     for (const t of labTools()) expect(text).toContain(t.name);
     expect(text).toContain('4,000 training laps');
     expect(text).toContain('20 practices');
     expect(text).toContain('180 minutes');
     expect(text).toContain('abcdef-ghijkm-npqrst-uvwxyz23');
     for (const g of LAB_INPUT_GROUPS) expect(text).toContain(g.group);
-    expect(text).not.toMatch(/scoring set|score-\d|gen-1-|ten designs|three tracks|other lab|other entr|leaderboard/i);
+    expect(text).not.toMatch(
+      /scoring set|score-\d|gen-1-|ten designs|three tracks|other lab|other entr|leaderboard/i,
+    );
   });
 
   it('lists one practice for a caller that has not said who it is', () => {

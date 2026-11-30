@@ -62,7 +62,11 @@ describe('creating a lab', () => {
     const { id } = newLab();
     const rec = p.labs.record(id);
     expect(rec.state).toBe('waiting');
-    expect(rec.budget).toEqual({ laps: LAB_DEFAULTS.budget_laps, used: 0, left: LAB_DEFAULTS.budget_laps });
+    expect(rec.budget).toEqual({
+      laps: LAB_DEFAULTS.budget_laps,
+      used: 0,
+      left: LAB_DEFAULTS.budget_laps,
+    });
     expect(validate.labSession(rec).ok).toBe(true);
   });
 });
@@ -119,7 +123,10 @@ describe('the tools', () => {
       [{ tracks: { public: ['nowhere'], generated: 0 } }, '/tracks/public/0'],
       [{ tracks: { public: [], generated: 7 } }, '/tracks/generated'],
       [{ tracks: { public: [], generated: 0 } }, '/tracks'],
-      [{ training_cars: { reference: false, baselines: false, random_designs: 33 } }, '/training_cars/random_designs'],
+      [
+        { training_cars: { reference: false, baselines: false, random_designs: 33 } },
+        '/training_cars/random_designs',
+      ],
       [{ manners: { push: 0, balanced: 0, save_tires: 0, defend: 0 } }, '/manners'],
       [{ manners: { push: 1.5, balanced: 0, save_tires: 0, defend: 0 } }, '/manners/push'],
       [{ seed: -1 }, '/seed'],
@@ -131,7 +138,9 @@ describe('the tools', () => {
       expect(r.ok, JSON.stringify(over)).toBe(false);
       if (!r.ok) {
         expect(r.error.code).toBe('invalid_arguments');
-        expect((r.error.details as { setting: string }).setting, JSON.stringify(over)).toBe(setting);
+        expect((r.error.details as { setting: string }).setting, JSON.stringify(over)).toBe(
+          setting,
+        );
         expect(r.error.message).toMatch(/nothing was charged/);
       }
     }
@@ -217,7 +226,10 @@ describe('the tools', () => {
     const rec = p.labs.record(id);
     expect(rec.budget).toEqual({ laps: 100, used: 24, left: 76 });
     // A job over the budget left is refused and costs nothing.
-    const big = await call('train', { lab_code: code, config: smallConfig({ iterations: 10, runs: 4, laps: 2 }) });
+    const big = await call('train', {
+      lab_code: code,
+      config: smallConfig({ iterations: 10, runs: 4, laps: 2 }),
+    });
     expect(big.ok).toBe(false);
     if (!big.ok) expect(big.error.code).toBe('budget_exhausted');
     expect(p.labs.record(id).budget.used).toBe(24);

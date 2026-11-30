@@ -59,4 +59,3 @@ export function smallConfig(over: Partial<LabTrainConfig> = {}): LabTrainConfig 
     ...over,
   };
 }
-

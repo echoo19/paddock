@@ -74,13 +74,25 @@ describe('gt3 lab', () => {
     const o = await owner(t.dir);
     const out = join(t.dir, 'prompts');
     // Inside a checkout without the flag: refused, and nothing is created.
-    const inside = await cli(['lab', 'create', '--model', 'm', '--harness', 'h', '--seed', '1', '--out', out, ...common]);
+    const inside = await cli([
+      'lab',
+      'create',
+      '--model',
+      'm',
+      '--harness',
+      'h',
+      '--seed',
+      '1',
+      '--out',
+      out,
+      ...common,
+    ]);
     expect(inside.code).toBe(1);
     expect(inside.stderr).toMatch(/inside the git checkout/);
     expect(o.gt3.labs.ids()).toEqual([]);
-    expect((await cli(['lab', 'create', '--harness', 'h', '--seed', '1', ...common])).stderr).toMatch(
-      /needs --model/,
-    );
+    expect(
+      (await cli(['lab', 'create', '--harness', 'h', '--seed', '1', ...common])).stderr,
+    ).toMatch(/needs --model/);
     const made = await cli([
       'lab',
       'create',
@@ -106,7 +118,8 @@ describe('gt3 lab', () => {
     const prompt = readFileSync(join(folder, 'lab.txt'), 'utf8');
     expect(prompt).toContain('500 training laps');
     expect(prompt).toContain('30 minutes');
-    if (process.platform !== 'win32') expect(statSync(join(folder, 'lab.txt')).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32')
+      expect(statSync(join(folder, 'lab.txt')).mode & 0o777).toBe(0o600);
 
     const played = await cli(['lab', 'play-mock', id, '--from', folder, ...common]);
     expect(played.code, played.stderr).toBe(0);
@@ -116,14 +129,20 @@ describe('gt3 lab', () => {
 
     const status = await cli(['lab', 'status', id, '--json', ...common]);
     expect(status.code, status.stderr).toBe(0);
-    const s = JSON.parse(status.stdout) as { state: string; scoring: string; budget: { used: number } };
+    const s = JSON.parse(status.stdout) as {
+      state: string;
+      scoring: string;
+      budget: { used: number };
+    };
     expect(s).toMatchObject({ state: 'closed', scoring: 'scored', budget: { used: 8 } });
     const text = await cli(['lab', 'status', id, ...common]);
     expect(text.stdout).toMatch(/Scoring set: \d+ of \d+ races finished/);
 
     const again = await cli(['lab', 'score', id, '--again', '--json', ...common]);
     expect(again.code, again.stderr).toBe(0);
-    expect(JSON.parse(again.stdout).score).toEqual((JSON.parse(status.stdout) as { score: unknown }).score);
+    expect(JSON.parse(again.stdout).score).toEqual(
+      (JSON.parse(status.stdout) as { score: unknown }).score,
+    );
 
     const recPath = join(t.dir, 'record.json');
     const rec = await cli(['lab', 'record', id, '--out', recPath, ...common]);
@@ -138,7 +157,11 @@ describe('gt3 lab', () => {
       tr,
       labTranscript(
         code,
-        record.calls.map((c) => ({ tool: c.tool, args: { ...c.args, lab_code: code }, call_id: c.call_id })),
+        record.calls.map((c) => ({
+          tool: c.tool,
+          args: { ...c.args, lab_code: code },
+          call_id: c.call_id,
+        })),
       ),
     );
     const imp = await cli(['lab', 'import-transcript', id, tr, ...common]);
@@ -153,14 +176,41 @@ describe('gt3 lab', () => {
     expect(existsSync(join(bundleDir, 'data', `lab-${id}.js`))).toBe(true);
     expect(existsSync(join(bundleDir, SHOWCASE_MANIFEST))).toBe(true);
     // Exporting again over the previous export works; an open lab is refused.
-    expect((await cli(['lab', 'export', '--labs', id, '--out', bundleDir, ...common])).code).toBe(0);
-    const open = await cli(['lab', 'create', '--model', 'x', '--harness', 'y', '--seed', '1', '--out', out, '--allow-inside-checkout', ...common]);
+    expect((await cli(['lab', 'export', '--labs', id, '--out', bundleDir, ...common])).code).toBe(
+      0,
+    );
+    const open = await cli([
+      'lab',
+      'create',
+      '--model',
+      'x',
+      '--harness',
+      'y',
+      '--seed',
+      '1',
+      '--out',
+      out,
+      '--allow-inside-checkout',
+      ...common,
+    ]);
     const openId = open.stdout.trim().split('\n')[1] as string;
-    const refused = await cli(['lab', 'export', '--labs', `${id},${openId}`, '--out', bundleDir, ...common]);
+    const refused = await cli([
+      'lab',
+      'export',
+      '--labs',
+      `${id},${openId}`,
+      '--out',
+      bundleDir,
+      ...common,
+    ]);
     expect(refused.code).toBe(1);
     expect(refused.stderr).toMatch(/still open/);
     const closed = await cli(['lab', 'close', openId, '--json', ...common]);
-    expect(JSON.parse(closed.stdout)).toMatchObject({ state: 'closed', closed_by: 'operator', scoring: 'not_submitted' });
+    expect(JSON.parse(closed.stdout)).toMatchObject({
+      state: 'closed',
+      closed_by: 'operator',
+      scoring: 'not_submitted',
+    });
     expect(USAGE).toMatch(/lab play-mock <lab> --from <folder>[\s\S]*no model is involved/);
   }, 240_000);
 });

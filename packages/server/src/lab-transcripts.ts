@@ -9,7 +9,11 @@ import { transaction } from './db.js';
 import { ToolFailure } from './errors.js';
 import type { Gt3 } from './gt3.js';
 import { summarize, transcriptFingerprint, TRANSCRIPT_MAX_BYTES } from './team-audit.js';
-import { parseTranscript, type TranscriptHarness, type TranscriptOptions } from './team-transcripts.js';
+import {
+  parseTranscript,
+  type TranscriptHarness,
+  type TranscriptOptions,
+} from './team-transcripts.js';
 
 export interface LabTranscriptImport {
   lab_id: string;
@@ -68,7 +72,9 @@ export function importLabTranscript(
     .all(id) as unknown as { summary_json: string | null }[];
   if (
     stored.some(
-      (r) => r.summary_json && (JSON.parse(r.summary_json) as { sha256?: string }).sha256 === fingerprint,
+      (r) =>
+        r.summary_json &&
+        (JSON.parse(r.summary_json) as { sha256?: string }).sha256 === fingerprint,
     )
   )
     throw new ToolFailure(

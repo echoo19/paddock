@@ -24,7 +24,10 @@ export function labTranscript(
   };
   push({
     type: 'user',
-    message: { role: 'user', content: `You are an engineer in the driver lab... lab code: ${code}` },
+    message: {
+      role: 'user',
+      content: `You are an engineer in the driver lab... lab code: ${code}`,
+    },
   });
   calls.forEach((c, i) => {
     push({
@@ -35,7 +38,11 @@ export function labTranscript(
         role: 'assistant',
         model: 'claude-model',
         content: [
-          { type: 'thinking', thinking: `Step ${i + 1}: I will call ${c.tool} next.`, signature: 's' },
+          {
+            type: 'thinking',
+            thinking: `Step ${i + 1}: I will call ${c.tool} next.`,
+            signature: 's',
+          },
           { type: 'tool_use', id: `toolu_${i}`, name: `mcp__gt3__${c.tool}`, input: c.args },
         ],
         stop_reason: 'tool_use',

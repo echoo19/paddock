@@ -32,7 +32,14 @@ import { formatIssues, validateAs } from '../validate.js';
 import { buildCarModel, validateDesignStub } from './design.js';
 import { generateTrackStub, selfIntersects } from './generator.js';
 import { buildGeometry, geometryToJson, type Geometry } from './geometry.js';
-import { profileLapTime, radioSchedule, simulate, stubNetworkPace, speedProfile, type RunCar } from './run.js';
+import {
+  profileLapTime,
+  radioSchedule,
+  simulate,
+  stubNetworkPace,
+  speedProfile,
+  type RunCar,
+} from './run.js';
 import { isRecord, round } from './util.js';
 
 export const STUB_SIM_VERSION = '0.0.0-stub';
@@ -239,7 +246,10 @@ function checkDriver(value: unknown, label: string): InstinctDriver | undefined 
   });
   const extra = Object.keys(d).filter((k) => k !== 'kind' && k !== 'radio' && k !== 'network');
   if (extra.length)
-    throw new SimError('invalid_request', `${label}.${extra[0]} is not a field of the instinct driver.`);
+    throw new SimError(
+      'invalid_request',
+      `${label}.${extra[0]} is not a field of the instinct driver.`,
+    );
   if (d.network !== undefined) {
     const n = d.network;
     if (typeof n !== 'string' || !/^gt3-instinct-[12]\r?\n/.test(n))

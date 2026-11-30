@@ -45,7 +45,11 @@ beforeAll(async () => {
   for (let i = 0; i < 4; i++) {
     const r = p.labs.create({ model: `model-${i}`, harness: 'claude_code', seed: i });
     const a = await inProcessLabAgent(p, r.file.text);
-    const script = { ...MOCK_LAB, jobs: [{ config: { ...MOCK_LAB_CONFIG, seed: 100 + i } }], poll_ms: 50 };
+    const script = {
+      ...MOCK_LAB,
+      jobs: [{ config: { ...MOCK_LAB_CONFIG, seed: 100 + i } }],
+      poll_ms: 50,
+    };
     await a.play(script, (ms) => new Promise((x) => setTimeout(x, ms)));
     ids.push(r.lab_id);
   }
@@ -73,7 +77,9 @@ describe('the lab on the WASM simulator', () => {
     expect(score.runs.length).toBe(1 * (3 + 3) * 2);
     // The trained network drives: its runs are not the committed instinct's.
     expect(score.network.weights_sha256).not.toBe(ref.network.weights_sha256);
-    expect(score.runs.map((r) => r.network.replay_hash)).not.toEqual(ref.runs.map((r) => r.network.replay_hash));
+    expect(score.runs.map((r) => r.network.replay_hash)).not.toEqual(
+      ref.runs.map((r) => r.network.replay_hash),
+    );
     expect(ref.runs.map((r) => r.standard)).toEqual(score.runs.map((r) => r.standard));
     // Each lab's network is its own job's: four seeds, four networks.
     const nets = new Set(ids.map((id) => p.labs.record(id).score?.network.weights_sha256));
@@ -109,13 +115,17 @@ describe('the lab on the WASM simulator', () => {
       replays: bundle.files.filter((f) => f.path.startsWith('data/replay-')).length,
       replay_bytes: bytes('data/replay-'),
       per_replay_bytes: Math.round(
-        bytes('data/replay-') / bundle.files.filter((f) => f.path.startsWith('data/replay-')).length,
+        bytes('data/replay-') /
+          bundle.files.filter((f) => f.path.startsWith('data/replay-')).length,
       ),
       tracks_bytes: bytes('data/track-'),
       thinned: bundle.thinned,
     };
     mkdirSync(join(repoRoot, '.tmp'), { recursive: true });
-    writeFileSync(join(repoRoot, '.tmp', 'lab-bundle-size.json'), `${JSON.stringify(sizes, null, 2)}\n`);
+    writeFileSync(
+      join(repoRoot, '.tmp', 'lab-bundle-size.json'),
+      `${JSON.stringify(sizes, null, 2)}\n`,
+    );
     // Four entries and the reference row: aim at under 15 MB.
     expect(sizes.total_bytes).toBeLessThan(15 * 1024 * 1024);
   });
