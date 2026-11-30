@@ -1163,6 +1163,10 @@ export class TeamEngine {
    */
   async operatorView(id: string): Promise<Record<string, unknown>> {
     const row = this.row(id);
+    // The drive brought up to the clock (its deadline, a race whose time has passed): its state and deadline
+    // are public once the car is signed off (SPEC "The driver").
+    await this.p.drives.settle(id);
+    const driving = this.p.drives.summary(id);
     return this.p.serial(this.key(id), () => {
       this.advance(id);
       const state = this.state(id);
@@ -1176,6 +1180,7 @@ export class TeamEngine {
         // gives nothing away, and the app can load the record at once.
         truth_read: !!state.truth_read_at,
         ...(problem ? { halted: true, cannot_continue: problem } : {}),
+        ...(driving ? { driving } : {}),
         events: this.publicLog(id).map((r) => ({
           seq: r.seq,
           at: r.at,
