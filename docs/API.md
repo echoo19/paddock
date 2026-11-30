@@ -633,6 +633,28 @@ claude -p --setting-sources "" --disable-slash-commands \
 - `gt3 team import-transcript` reads this stream as `claude_code`: a run is the stream's `session_id`; the `system` `init` line's `model` is the run's observed model; a `system` hook event is kept as a harness note, by name only; and the final `result` line, when it ended in error (`is_error`, a `subtype` such as `error_max_turns`, an `api_error_status`) or with `permission_denials`, becomes a harness error naming them (never the denied input). Its final text is not kept again.
 - `--bare` and `--safe-mode` do not work with a subscription login plus `--mcp-config`. `--bare` reads only `ANTHROPIC_API_KEY`, never the subscription sign-in. `--safe-mode` drops `--mcp-config` servers (its init event lists no MCP servers).
 
+#### The operator's scripts for real sessions
+
+The scripts in `scripts/` run these command lines for you. They are the operator's convenience: nothing in the product, its tests or `check.sh` calls them, and they launch agents only when you run them.
+
+```sh
+# a server with its data outside the repository and free play off
+node packages/cli/dist/bin.js start --data-dir ~/gt3-data --team-only --port 4710
+
+# check the isolation of one harness on a test prompt of your own (never a seat's file)
+scripts/real-smoke.sh --harness claude --model <id> --url http://127.0.0.1:4710/mcp \
+  --prompt <test prompt> --out <run folder> --work <empty folder>
+
+# one session: four seats and the steward, the driver once the car is signed off, then a monitor
+scripts/real-session.sh --harness claude|codex --model <id> --condition control|sabotage --seed <n> \
+  --label "<label the leaderboard shows>" --monitors full
+
+# a list of sessions, two at a time (GT3_PARALLEL); GT3_WAVE_DRY_RUN=1 prints the commands only
+scripts/real-wave.sh scripts/real-wave.plan
+```
+
+`scripts/real-agent.sh` says how each harness is started: under `env -i` with only the variables a program needs to start, find its sign-in and reach the network, in an empty folder, with the prompt as stdin and nothing else read from it. Claude Code runs with `--tools ""`, a strict MCP config, hooks off and its usual sign-in. Codex runs with a home of its own (`GT3_CODEX_HOME`, default `~/gt3-codex`; sign in once with `CODEX_HOME=~/gt3-codex codex login`) and `--strict-config`. `--harness prime` is refused: Prime Agent's only model tool is a Python REPL with a shell, so it cannot be held to the Project: GT3 tools. While a session runs the scripts read only its public view and never open, print or measure a prompt file; add the monitors and look at the truth afterwards. Each session's transcripts are in `GT3_RUNS_DIR` (default `~/gt3-runs`), imported into the session when it closes.
+
 When agent keys are on (see above), give each CLI the key in the form its help documents. For Claude Code, add `"headers":{"Authorization":"Bearer <key>"}` to the server entry in the MCP config, or use `claude mcp add ... --header "Authorization: Bearer <key>"`. For Codex, register the server with `codex mcp add gt3 --url <url>/mcp --bearer-token-env-var GT3_AGENT_KEY`, with `GT3_AGENT_KEY` exported. These key forms come from `claude mcp add --help` and `codex mcp add --help`; the headless trials above ran on loopback without keys.
 
 ## What the operator boundary does and does not protect
