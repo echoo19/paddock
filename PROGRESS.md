@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** gates and hardening (2026-11-26, evening). The project is now called Project: GT3 (identifiers `gt3`); the rename is merged with proof that no result changed. `build/v1` holds the collaboration round (server, web after two outside visual reviews, exploit suite at 151), the balance data for simulator 0.6.0, the kit car and best known times, and the gate 0, 3 and 4 tests. Every step of `./check.sh` is green on it, though not yet in one uninterrupted run. Gates 3 and 4 were verified independently and fail on recorded items (`BLOCKERS.md`); their failing items are expected-fail tests, so the check stays a regression check. In progress, each in its own worktree: qa-verifier on gates 5, 6 and 8 (`track/qa-gates-568`), the exploit-hunter on the physical lower bound that gate 3 still lacks (`track/exploits-5`), the balance-engineer on two stale report sections (`track/balance-report`). After that: one full `./check.sh`, tags, a last exploit pass, hardening (clean clone, the README checked command by command, `REPORT.md`), then real sessions with Codex and Hermes on the GPT models.
+**Current phase:** done for the post (2026-11-30). `build/v1` holds Phases 0 to 11, tagged per gate (gates 3 and 4 fail on recorded items, gate 10 on one; `BLOCKERS.md`). The real sessions and labs are played and written up, the post's v3 bundles are exported, and `REPORT.md` is the closing report. The history below is kept as it was written.
 
 | Gate | Status | Tag |
 | --- | --- | --- |
