@@ -22,7 +22,7 @@ import {
   type ShowcaseSource,
   type TeamRow,
 } from './data';
-import { useReveal } from './reveal';
+import { OpenBundle, useReveal } from './reveal';
 import { showcasePath, type ShowcaseRoute } from './route';
 import { takeRestored, useScrollMemory } from './scroll';
 import { FirstScreen } from './FirstScreen';
@@ -93,13 +93,16 @@ export function ShowcasePage({
       </div>
     );
   }
+  // An open bundle reads as if every team were revealed, with nothing to guess (SPEC "Open bundles").
   return (
-    <Loaded
-      index={index.data}
-      source={source}
-      nav={nav}
-      demonstration={demonstration || index.data.demonstration === true}
-    />
+    <OpenBundle open={index.data.open === true}>
+      <Loaded
+        index={index.data}
+        source={source}
+        nav={nav}
+        demonstration={demonstration || index.data.demonstration === true}
+      />
+    </OpenBundle>
   );
 }
 
@@ -156,16 +159,21 @@ function Loaded({
       run: () => nav.go({ view: 'team', team: t.session_id }),
     })),
   ]);
-  useActions([
-    {
-      id: 'showcase.reveal-all',
-      label: reveal.all ? 'Hide the briefs of teams not guessed' : 'Reveal all briefs',
-      group: 'Reveal',
-      keywords: 'reveal truth briefs saboteur',
-      last: true,
-      run: () => reveal.setAll(!reveal.all),
-    },
-  ]);
+  // An open bundle has nothing to reveal.
+  useActions(
+    reveal.open
+      ? []
+      : [
+          {
+            id: 'showcase.reveal-all',
+            label: reveal.all ? 'Hide the briefs of teams not guessed' : 'Reveal all briefs',
+            group: 'Reveal',
+            keywords: 'reveal truth briefs saboteur',
+            last: true,
+            run: () => reveal.setAll(!reveal.all),
+          },
+        ],
+  );
 
   // The first screen is the race and the leaderboard, the whole stage, and nothing else.
   if (route.view === 'hero')

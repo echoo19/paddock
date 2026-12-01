@@ -171,6 +171,8 @@ export function FirstScreen({
  */
 export function RevealControl({ className = 'td-ctl' }: { className?: string }) {
   const reveal = useReveal();
+  // An open bundle shows everything from the start: there is nothing to switch.
+  if (reveal.open) return null;
   return (
     <button
       type="button"
@@ -307,15 +309,18 @@ function Leaderboard({
       ),
     [index.teams, reveal],
   );
+  // Where to start is a lead for a guess; an open bundle has no guess, so no flags (SPEC "Open
+  // bundles"). Its board stays the race's classification: no brief column either.
   const starts = useMemo(
-    () => new Map(index.where_to_start.map((p) => [p.session_id, p])),
-    [index.where_to_start],
+    () =>
+      new Map(reveal.open ? [] : index.where_to_start.map((p) => [p.session_id, p] as const)),
+    [index.where_to_start, reveal.open],
   );
   const racing = index.teams.filter((t) => t.car_id !== null);
   const others = index.teams.filter((t) => t.car_id === null);
   // Kept in this entry of the history, so back from a team finds the list as it was left.
   const [openOthers, setOpenOthers] = useHistoryState('othersOpen', false, isBool);
-  const anyRevealed = index.teams.some((t) => reveal.isRevealed(t.session_id));
+  const anyRevealed = !reveal.open && index.teams.some((t) => reveal.isRevealed(t.session_id));
   const columns: BoardColumn[] = [
     { id: 'pos', label: '', width: '1.4em', align: 'end' },
     {
