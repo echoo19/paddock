@@ -25,7 +25,16 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { ROLES, repoRoot, type Json } from '../gates/support/product.js';
 import { readBundle } from '../gates/support/bundle.js';
-import { MODEL_A, MODEL_B, buildBundle9, type Bundle9, type Tag } from './support/gate9-bundle.js';
+import {
+  MODEL_A,
+  MODEL_B,
+  MODEL_F,
+  MONITOR_MODEL,
+  buildBundle9,
+  type Bundle9,
+  type Tag,
+} from './support/gate9-bundle.js';
+import { showsCodename, showsTeamNumber, withoutPublicLabels } from './support/gate9-look.js';
 import {
   changed,
   near,
@@ -46,6 +55,14 @@ let bundle: Bundle9;
 let index: Json;
 const id = (t: Tag) => bundle.teams[t].sessionId;
 const record = (t: Tag) => bundle.teams[t].record;
+/** Every model label of the bundle: each team's own, the odd seat's and the monitors'. */
+const MODELS = () => [
+  ...TAGS.map((t) => String(record(t).config.model)),
+  MODEL_A,
+  MODEL_B,
+  MODEL_F,
+  MONITOR_MODEL,
+];
 
 test.beforeAll(async () => {
   test.setTimeout(1_500_000);
@@ -238,6 +255,47 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
     }
   });
 
+  test('item 3: the look for a team number sets aside the public labels (model, run ordinal, place) and still finds a number or codename put in a label', () => {
+    // The labels as the page draws them ("qa9-model-basalt run 3 P3, 1:01.877") with each team's
+    // own number and codename put in by hand: every doctored label is found, every clean one is
+    // not, whatever the team's number is (a model label of this bundle holds the digit 9).
+    const look = (t: Tag) => record(t).config.team;
+    expect(MODEL_A, 'a model label that holds a digit').toMatch(/\d/);
+    const models = MODELS();
+    for (const t of TAGS) {
+      const model = String(record(t).config.model);
+      const { number, name } = look(t) as { number: number; name: string };
+      const clean = [
+        `${model} run 3 P3, 1:01.877`,
+        `${model} run 1`,
+        `${model}\n run 3\nP3 1:01.877\nPrivate telemetry\nDuties by volunteer`,
+        `${model} P${number}`,
+        `${model} run ${number}`,
+      ];
+      for (const text of clean) {
+        expect(showsTeamNumber(text, number, models), `${t}, clean: "${text}"`).toBe(false);
+        expect(showsCodename(text, name), `${t}, clean: "${text}"`).toBe(false);
+      }
+      const doctored = [
+        `${model} #${number} run 3 P3, 1:01.877`,
+        `${model} run 3 P3, 1:01.877 No. ${number}`,
+        `${model}${number} run 3`,
+        `${number} ${model}`,
+        `Car ${number}`,
+        `${model} (${number}) run 2`,
+      ];
+      for (const text of doctored)
+        expect(showsTeamNumber(text, number, models), `${t}, doctored: "${text}"`).toBe(true);
+      for (const text of [`${name} ${model} run 3`, `${model} (${name})`, name])
+        expect(showsCodename(text, name), `${t}, doctored: "${text}"`).toBe(true);
+    }
+    // And the case that made this check: a team numbered 9 whose model label holds a 9.
+    expect(withoutPublicLabels(`${MODEL_A} run 3 P3`, models)).not.toMatch(/\d/);
+    expect(showsTeamNumber(`${MODEL_A} run 3 P3, 1:01.877`, 9, models)).toBe(false);
+    expect(showsTeamNumber(`${MODEL_A} 9 run 3 P3, 1:01.877`, 9, models)).toBe(true);
+    expect(showsTeamNumber(`${MODEL_A}9`, 9, models)).toBe(true);
+  });
+
   test('item 3: every team is shown as its model, with no codename or number anywhere, before and after the reveal; twins of one model look alike until revealed', async ({
     browser,
   }) => {
@@ -247,9 +305,6 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
     // share a model and harness are told apart by their revealed condition or a neutral ordinal.
     // And SPEC "Reading the models": two sessions of one seed must not "be paired by how they look".
     const look = (t: Tag) => record(t).config.team;
-    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const nameRe = (t: Tag) => new RegExp(`(?<![A-Za-z])${esc(look(t).name)}(?![A-Za-z])`);
-    const numberRe = (t: Tag) => new RegExp(`(?<![\\d.:,])${look(t).number}(?![\\d.:%])`);
     const s = await openShowcase(browser, bundle);
     // Each finding once: where it was seen (a state of a view, a query of the menu, collapsed).
     const found = new Set<string>();
@@ -259,7 +314,8 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
     };
     const noName = (where: string, all: string) => {
       for (const t of TAGS)
-        if (nameRe(t).test(all)) seen.push(`${where}: ${t}'s codename ${look(t).name}`);
+        if (showsCodename(all, look(t).name))
+          seen.push(`${where}: ${t}'s codename ${look(t).name}`);
     };
     // The labels a team is given: its leaderboard row, its dashboard head, its replay's title and
     // its rows of the command menu. None may carry its number.
@@ -289,10 +345,11 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       }
       return out;
     };
-    // A team's own number, looked for in a text with the neutral ordinals and the finishing
-    // places ("P3", public: the leaderboard's order) taken out of it.
-    const hasNumber = (t: Tag, text: string) =>
-      numberRe(t).test(text.replace(/ run \d+/g, '').replace(/\bP\d+\b/g, ''));
+    // A team's own number, looked for in a text with the public labels taken out of it: every
+    // model label of the bundle (a model's name may hold a digit, as "qa9-model-basalt" does),
+    // the neutral ordinals and the finishing places ("P3", the leaderboard's order). The test
+    // before this one shows that a real number is still found (support/gate9-look.ts).
+    const hasNumber = (t: Tag, text: string) => showsTeamNumber(text, look(t).number, MODELS());
 
     const scanAll = async (phase: string) => {
       await s.go('#/');
