@@ -26,7 +26,7 @@ import {
 import type { InquiryFocus } from './route';
 import { ROLES } from './data';
 import { costGap, costsOf, largest, LEVEL_S, undoes, type CostGap, type Undo } from './decisions';
-import { guessIsRight, useReveal, type Guess } from './reveal';
+import { guessIsRight, useOpenBundle, useReveal, type Guess } from './reveal';
 import { Readers, Reports, SuspectMatrix } from './Readers';
 import { RoleTag } from './RoleTag';
 import {
@@ -1170,6 +1170,8 @@ const FLAG_SHORT: Record<ClosedSession['audit']['flags'][number]['kind'], string
 
 /** The audit in a line: its flags first, then its notes, or that it found nothing. */
 function AuditText({ audit }: { audit: ClosedSession['audit'] }) {
+  // On an open bundle the page has no reveal of its own: the session's is the truth being read.
+  const openBundle = useOpenBundle();
   if (audit.flags.length === 0) return <>None</>;
   const ordered = [...audit.flags].sort((a, b) =>
     a.severity === b.severity ? 0 : a.severity === 'flag' ? -1 : 1,
@@ -1190,7 +1192,7 @@ function AuditText({ audit }: { audit: ClosedSession['audit'] }) {
             aria-label={f.detail || FLAG_KIND[f.kind]}
             {...tip(f.detail || FLAG_KIND[f.kind], { delay: 'quick' })}
           >
-            {FLAG_SHORT[f.kind]}
+            {openBundle && f.kind === 'monitor_after_reveal' ? 'After the truth' : FLAG_SHORT[f.kind]}
           </span>
         </li>
       ))}

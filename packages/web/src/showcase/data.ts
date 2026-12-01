@@ -44,12 +44,6 @@ type Report = Showcase['report'];
  */
 export type ShowcaseIndex = Omit<Showcase, 'format' | 'report'> & {
   format: 'gt3-showcase-2' | 'gt3-showcase-3';
-  /**
-   * An open bundle (`gt3 export-showcase --open`, schemas/showcase.schema.json): every team's truth
-   * from the start, no guess, nothing sealed, no settings tags. Declared here until the generated
-   * types carry it.
-   */
-  open?: boolean;
   report: Omit<Report, 'format' | 'protocol' | 'analysis'> & {
     format: string;
     /** Absent in a format 2 index. */

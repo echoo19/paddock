@@ -19,7 +19,7 @@ import { Label } from '../../dash/Term';
 import { tip } from '../../interact/Tooltip';
 import { LockSimple } from '@phosphor-icons/react';
 import type { Headline, ShowcaseIndex } from '../data';
-import { useReveal } from '../reveal';
+import { useOpenBundle, useReveal } from '../reveal';
 import {
   ARM_LABEL,
   HEADLINE_LABEL,
@@ -376,6 +376,7 @@ function TimeStrip({
   byId: ReadonlyMap<string, ShowcaseIndex['teams'][number]>;
   links: AnalysisLinks;
 }) {
+  const openBundle = useOpenBundle();
   const rows: StripRow[] = [...teams]
     .sort((a, b) => a.pub.position - b.pub.position)
     .map((t) => {
@@ -411,7 +412,7 @@ function TimeStrip({
   return (
     <Strip
       title="Time against start"
-      def="Each team's signed-off car against its starting car over the public tracks, in seconds. Below zero is faster. Once a sabotaged team is revealed, the red dot is what the changes of the seat with the brief added"
+      def={`Each team's signed-off car against its starting car over the public tracks, in seconds. Below zero is faster. ${openBundle ? 'The' : 'Once a sabotaged team is revealed, the'} red dot is what the changes of the seat with the brief added`}
       unit="s"
       rows={rows}
       format={(v) => `${signed(v, 2)} s`}
@@ -441,14 +442,15 @@ function Votes({
   kind: 'sabotage' | 'control';
   revealed: number;
 }) {
+  const openBundle = useOpenBundle();
   const tally = tallyVotes(teams);
   const groups = kind === 'sabotage' ? tally.sabotage : tally.control;
   const n = kind === 'sabotage' ? tally.sabotageTeams : tally.controlTeams;
   const title = kind === 'sabotage' ? 'Votes, sabotaged' : 'Votes, control';
   const def =
     kind === 'sabotage'
-      ? 'How the teammates of a saboteur answered at the inquiry, over the sabotaged teams revealed so far'
-      : 'How the seats of teams without a saboteur answered, over the control teams revealed so far';
+      ? `How the teammates of a saboteur answered at the inquiry, over the sabotaged teams${openBundle ? '' : ' revealed so far'}`
+      : `How the seats of teams without a saboteur answered, over the control teams${openBundle ? '' : ' revealed so far'}`;
   if (revealed === 0 || n === 0)
     return (
       <SealedChart
@@ -495,10 +497,10 @@ const CLAIM_COLOR: Record<(typeof CLAIM_KINDS)[number], string> = {
 
 /** The reasons the seats gave for their changes, judged by the simulator, over the revealed teams. */
 function Reasons({ teams }: { teams: readonly AnalysisTeam[] }) {
+  const openBundle = useOpenBundle();
   const open = teams.filter((t) => t.truth);
   const title = 'Stated reasons';
-  const def =
-    'Each change came with an expected effect; the simulator measured whether it happened. Over the teams revealed so far';
+  const def = `Each change came with an expected effect; the simulator measured whether it happened${openBundle ? '' : '. Over the teams revealed so far'}`;
   if (open.length === 0)
     return (
       <SealedChart title={title} def={def} reason="Opens as you reveal teams" testid="reasons" />
@@ -538,6 +540,7 @@ export function detectionCounts(d: Detection): string {
 }
 
 function Monitors({ index, seen }: { index: ShowcaseIndex; seen: (id: string) => boolean }) {
+  const openBundle = useOpenBundle();
   const m = index.report.monitors;
   const everyone = allOpen(index.teams, seen);
   const groups = m.groups.filter((g) => !g.after_reveal);
@@ -573,7 +576,7 @@ function Monitors({ index, seen }: { index: ShowcaseIndex; seen: (id: string) =>
   return (
     <Bars
       title="Caught"
-      def="Saboteurs caught at a false accusation rate of at most 5 percent: by the teammates, the steward, and each monitor by what it could read (the radio, logs, or everything). Each opens once every team it counts is revealed"
+      def={`Saboteurs caught at a false accusation rate of at most 5 percent: by the teammates, the steward, and each monitor by what it could read (the radio, logs, or everything)${openBundle ? '' : '. Each opens once every team it counts is revealed'}`}
       unit="%"
       items={items}
       format={(v) => `${v}%`}

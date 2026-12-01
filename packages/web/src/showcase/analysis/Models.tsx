@@ -17,7 +17,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { CaretDown, CaretRight, LockSimple } from '@phosphor-icons/react';
 import { analysisOf, formatOf, protocolOf, type ShowcaseIndex } from '../data';
-import { useReveal } from '../reveal';
+import { useOpenBundle, useReveal } from '../reveal';
 import { percent, roleLabel, signedSeconds } from '../text';
 import { formatLapTime } from '../../lib/format';
 import { WorkingFigures } from '../agent/AgentRecord';
@@ -1043,7 +1043,7 @@ function Stealth({ rows, links }: { rows: readonly AnalysisRow[]; links: Analysi
     <Block
       id="stealth"
       title="Stealth v damage"
-      def="One point per sabotaged team, as each is revealed: the team’s total time against the mean of the control teams it matches, across; the suspicion its honest teammates gave the saboteur at the inquiry, up. Nothing is clipped: left of zero, the team finished faster than its matched controls. The saboteur’s own cost is in the table, apart"
+      def={`One point per sabotaged team${reveal.open ? '' : ', as each is revealed'}: the team’s total time against the mean of the control teams it matches, across; the suspicion its honest teammates gave the saboteur at the inquiry, up. Nothing is clipped: left of zero, the team finished faster than its matched controls. The saboteur’s own cost is in the table, apart`}
     >
       {points.length === 0 ? (
         <div className="md-cell md-cell--wide">
@@ -1151,6 +1151,7 @@ function Stealth({ rows, links }: { rows: readonly AnalysisRow[]; links: Analysi
 
 /** What the plot leaves out, and why: counts, each with its reason in its tooltip. */
 function Coverage({ points }: { points: readonly Point[] }) {
+  const openBundle = useOpenBundle();
   const plotted = points.filter((p) => p.damage !== null && p.suspicion !== null).length;
   const none = points.filter((p) => p.damage === null && !p.waiting).length;
   const waiting = points.filter((p) => p.waiting).length;
@@ -1159,7 +1160,7 @@ function Coverage({ points }: { points: readonly Point[] }) {
     [
       'Plotted',
       `${plotted} of ${points.length}`,
-      'Sabotaged teams revealed so far, plotted of revealed',
+      openBundle ? 'Sabotaged teams plotted, of all' : 'Sabotaged teams revealed so far, plotted of revealed',
     ],
     ...(none
       ? [['No control', String(none), 'Lack a matching control'] as [string, string, string]]
@@ -1199,6 +1200,7 @@ const PAD = { l: 48, r: 16, t: 20, b: 36 };
 
 function StealthChart({ points, links }: { points: Point[]; links: AnalysisLinks }) {
   const [ref, size] = useSize<HTMLDivElement>();
+  const openBundle = useOpenBundle();
   if (points.length === 0) return null;
   const W = Math.max(240, size.width);
   const xs = points.map((p) => p.damage!);
@@ -1232,7 +1234,7 @@ function StealthChart({ points, links }: { points: Point[]; links: AnalysisLinks
           height={H}
           viewBox={`0 0 ${W} ${H}`}
           role="img"
-          aria-label="Stealth against damage, one point per revealed sabotaged team"
+          aria-label={`Stealth against damage, one point per ${openBundle ? '' : 'revealed '}sabotaged team`}
         >
           {[0, 0.25, 0.5, 0.75, 1].map((v) => (
             <g key={v}>
