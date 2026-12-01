@@ -880,6 +880,7 @@ function buildRoutes(
         ...(teamList ? { teams: teamList } : {}),
         ...(raceList ? { race: raceList } : {}),
         ...(protocol !== undefined ? { protocol } : {}),
+        ...(b.open === true ? { open: true } : {}),
         includeFlagged: b.include_flagged === true,
       }),
     );
