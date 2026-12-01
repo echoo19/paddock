@@ -1,0 +1,4 @@
+# Text files are LF in the repository and in every checkout, whatever core.autocrlf says.
+# The codegen and format checks compare bytes, so a CRLF checkout (Git for Windows defaults to
+# core.autocrlf=true) would fail them in a fresh clone.
+* text=auto eol=lf
