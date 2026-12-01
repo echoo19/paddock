@@ -15,6 +15,7 @@ import { LockSimple } from '@phosphor-icons/react';
 import { Label } from '../../dash/Term';
 import { tip } from '../../interact/Tooltip';
 import type { ShowcaseIndex } from '../data';
+import { useOpenBundle } from '../reveal';
 import { armsRun } from '../Summary';
 import { modelEntry } from '../entry';
 import type { AnalysisTeam } from './model';
@@ -167,6 +168,10 @@ export function ReportGrid({
   );
   // Each combination of settings once more, when the rows above pool more than one.
   const combos = settingsRows(index, teams, arms);
+  // An open bundle shows no settings tags (SPEC "Open bundles"): a combination's row is a number,
+  // and what it was is in the row head's tooltip.
+  const openBundle = useOpenBundle();
+  const comboNo = new Map([...new Set(combos.map((r) => r.key))].map((k, i) => [k, i + 1]));
   const s = report.sessions;
   const left = [
     {
@@ -271,7 +276,13 @@ export function ReportGrid({
                   data-open={r.open ? 'true' : 'false'}
                 >
                   <th scope="row" className="at-team">
-                    <span className="at-team__model">{r.label}</span>
+                    {openBundle ? (
+                      <span className="at-team__model">
+                        <Label def={r.label}>{`Settings ${comboNo.get(r.key) ?? ''}`}</Label>
+                      </span>
+                    ) : (
+                      <span className="at-team__model">{r.label}</span>
+                    )}
                     <span className="at-team__name">
                       {r.arm === 'with' ? 'revert test' : 'no revert test'}
                     </span>
