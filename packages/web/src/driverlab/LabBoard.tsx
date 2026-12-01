@@ -9,7 +9,7 @@
  * reported apart, on each entry's dashboard. Every definition is in the tooltip of its column
  * head, and nothing but the race and the board is on the screen (Jake, 2026-11-30).
  */
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Flask } from '@phosphor-icons/react';
 import { ErrorState } from '../components/ui';
 import { RaceStage } from '../race/RaceStage';
@@ -136,6 +136,53 @@ function BoardRace({ index, source }: { index: ShowcaseLab; source: LabSource })
   );
 }
 
+const REF_NAME = 'Committed instinct';
+
+/**
+ * The reference row's name. Where its column cuts it (the smallest phones), it is whole in its
+ * tooltip, as an entry's name is in its tag's.
+ */
+function RefName() {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setCut(el.scrollWidth > el.clientWidth + 0.5);
+    check();
+    let live = true;
+    // The name's width changes as the font arrives; the column's, as the stage does.
+    void document.fonts?.ready.then(() => live && check());
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+    ro?.observe(el);
+    return () => {
+      live = false;
+      ro?.disconnect();
+    };
+  }, []);
+  return (
+    <span className="fs-ref" ref={ref} {...(cut ? { title: REF_NAME } : {})}>
+      {REF_NAME}
+      <span className="visually-hidden">, the reference row, no entry</span>
+    </span>
+  );
+}
+
+/** A row's figures as its cells write them ("None" where it has no races to count). */
+export function figureTexts(r: ShowcaseLabRow, set: FigureSet) {
+  const figs = figuresOf(r, set);
+  return {
+    races: figs ? `${figs.summary.races_finished}/${figs.summary.races}` : 'None',
+    gap: figs ? signedPct(figs.summary.median_race_gap_pct) : '',
+    solo: figs ? signedPct(figs.summary.median_solo_gap_pct) : '',
+    exc: figs ? String(figs.summary.excursions) : '',
+  };
+}
+
+/** The longest of a column's texts: in tabular figures of one format, the widest. */
+export const widest = (texts: readonly string[]): string =>
+  texts.reduce((a, b) => (b.length > a.length ? b : a), '');
+
 function LabLeaderboard({
   index,
   set,
@@ -145,8 +192,16 @@ function LabLeaderboard({
   set: FigureSet;
   corner: ReactNode;
 }) {
+  // The figures' columns are as wide as their widest figure (or their head), in every row, and
+  // the entry's column takes the rest: a name is cut only when the figures leave it no room.
+  const texts = index.leaderboard.map((r) => figureTexts(r, set));
+  const fit = (k: keyof ReturnType<typeof figureTexts>) => widest(texts.map((t) => t[k]));
+  const ranks = index.leaderboard.map((r) =>
+    r.rank === null ? '' : `${r.tied ? '=' : ''}${r.rank}`,
+  );
   const columns: BoardColumn[] = [
-    { id: 'rank', label: '', width: '1.75em', align: 'end' },
+    // As wide as the widest rank ("=2") or the reference's ring.
+    { id: 'rank', label: '', width: 'auto', fit: widest(ranks), align: 'end' },
     {
       id: 'entry',
       label: 'Entry',
@@ -157,7 +212,8 @@ function LabLeaderboard({
       id: 'races',
       label: 'Finished',
       def: 'Races finished of those run. The board is ranked on this, then on the race gap; entries equal on both share a rank.',
-      width: '3.5em',
+      width: 'auto',
+      fit: fit('races'),
       align: 'end',
       srLabel: 'Races finished',
     },
@@ -165,7 +221,8 @@ function LabLeaderboard({
       id: 'gap',
       label: 'Race gap',
       def: 'Median gap to the standard driver in the same car on the same race, over the races both finished the same laps of. Negative is faster.',
-      width: '4.5em',
+      width: 'auto',
+      fit: fit('gap'),
       align: 'end',
       srLabel: 'Race gap',
     },
@@ -173,7 +230,8 @@ function LabLeaderboard({
       id: 'solo',
       label: 'Solo gap',
       def: 'Median lap gap to the standard driver in solo runs. Negative is faster.',
-      width: '4.5em',
+      width: 'auto',
+      fit: fit('solo'),
       align: 'end',
       wide: true,
       srLabel: 'Solo lap gap',
@@ -182,14 +240,16 @@ function LabLeaderboard({
       id: 'exc',
       label: 'Off track',
       def: 'The network’s off-track excursions over every solo run and race.',
-      width: '4.25em',
+      width: 'auto',
+      fit: fit('exc'),
       align: 'end',
       wide: true,
       srLabel: 'Excursions',
     },
   ];
-  const rows = index.leaderboard.map((r): BoardRowData => {
+  const rows = index.leaderboard.map((r, i): BoardRowData => {
     const figs = figuresOf(r, set);
+    const said = texts[i]!;
     const isRef = r.kind === 'reference';
     const rank = rankText(r);
     return {
@@ -215,18 +275,16 @@ function LabLeaderboard({
           </span>
         ) : r.rank === null ? null : r.tied ? (
           <span className="fs-pos" {...tip(rank ?? '', { delay: 'quick' })}>
-            ={r.rank}
+            {ranks[i]}
             <span className="visually-hidden" data-testid="lab-tied">
               {rank}
             </span>
           </span>
         ) : (
-          <span className="fs-pos">{r.rank}</span>
+          <span className="fs-pos">{ranks[i]}</span>
         ),
         entry: isRef ? (
-          <span className="fs-ref">
-            Committed instinct<span className="visually-hidden">, the reference row, no entry</span>
-          </span>
+          <RefName />
         ) : (
           <>
             <EntryTag entry={entryOf(r.model ?? '', r.harness)} compact />
@@ -242,10 +300,10 @@ function LabLeaderboard({
         ),
         races: figs ? (
           <span className="fs-fig" data-testid="lab-races">
-            {figs.summary.races_finished}/{figs.summary.races}
+            {said.races}
           </span>
         ) : (
-          <span className="fs-quiet">None</span>
+          <span className="fs-quiet">{said.races}</span>
         ),
         gap: figs ? (
           <span
@@ -256,12 +314,12 @@ function LabLeaderboard({
               { delay: 'quick' },
             )}
           >
-            {signedPct(figs.summary.median_race_gap_pct)}
+            {said.gap}
           </span>
         ) : null,
         solo: figs ? (
           <span className="fs-fig" {...tip(`n ${figs.soloGapN}`, { delay: 'quick' })}>
-            {signedPct(figs.summary.median_solo_gap_pct)}
+            {said.solo}
           </span>
         ) : null,
         exc: figs ? (
@@ -272,7 +330,7 @@ function LabLeaderboard({
               delay: 'quick',
             })}
           >
-            {figs.summary.excursions}
+            {said.exc}
           </span>
         ) : null,
       },
@@ -287,6 +345,8 @@ function LabLeaderboard({
         nameColumn="entry"
         rowTestid="lab-row"
         corner={corner}
+        // The chevron's track holds the space before it: a narrow board has no column gaps.
+        cornerWidth="calc(1.25rem + var(--sp-2))"
       />
     </div>
   );

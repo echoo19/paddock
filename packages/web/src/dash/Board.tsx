@@ -28,7 +28,18 @@ export interface BoardColumn {
   mid?: boolean;
   /** Said before the cell's value to a screen reader: `Best lap`. */
   srLabel?: string;
+  /**
+   * The widest text the column's cells hold. With an `auto` width the track is then as wide as
+   * that text and the head's label, in the head and in every row alike (each cell carries both as
+   * invisible sizers, `.db-cell[data-fit]`), so a figure is never cut and the columns stay in line
+   * while the name column takes what is left.
+   */
+  fit?: string;
 }
+
+/** A column's sizers, on its head cell and on each of its cells. */
+const fitAttrs = (c: BoardColumn) =>
+  c.fit === undefined ? {} : { 'data-fit': c.fit, 'data-fit-head': c.label };
 
 export interface BoardRowData {
   id: string;
@@ -145,6 +156,7 @@ export function Board({
             key={c.id}
             aria-hidden="true"
             className={`db-cell db-cell--${c.align ?? 'start'}${c.wide ? ' db-wide' : ''}${c.mid ? ' db-mid' : ''}`}
+            {...fitAttrs(c)}
           >
             {c.label ? <Label def={c.def}>{c.label}</Label> : null}
           </span>
@@ -176,6 +188,7 @@ export function Board({
                     key={c.id}
                     className={`db-cell db-cell--${c.align ?? 'start'}${c.wide ? ' db-wide' : ''}${c.mid ? ' db-mid' : ''}`}
                     data-col={c.id}
+                    {...fitAttrs(c)}
                     {...(c.id === nameColumn ? { 'data-name': '' } : {})}
                   >
                     {c.srLabel ? <span className="visually-hidden">{c.srLabel} </span> : null}
