@@ -1925,3 +1925,83 @@ describe('export-showcase with more than twelve teams', () => {
     expect(fewIndex.teams.every((t) => t.position !== null)).toBe(true);
   }, 600_000);
 });
+
+describe('export-showcase --open', () => {
+  /** The index document: the JSON inside `__gt3Showcase.put("index", <json>);`. */
+  const indexOf = (out: string): Record<string, unknown> => {
+    const m = /^__gt3Showcase\.put\("index", ([\s\S]*)\);\n$/.exec(
+      readFileSync(join(out, 'data', 'index.js'), 'utf8'),
+    );
+    if (!m) throw new Error(`${out} has no showcase index`);
+    return JSON.parse(m[1] as string) as Record<string, unknown>;
+  };
+
+  it('writes open: true with --open, over the server and in this process, and no open key without it', async () => {
+    const { dir, common } = await setup('showcase-open');
+    const floors = tempDir('cli-showcase-open-floors');
+    cleanups.push(floors.cleanup);
+    const floorPath = writeFloors(floors.dir, createStubSim().version(), TEST_FLOORS, {
+      tracks: floorTracks(),
+    });
+    const owner = await ownerFor(dir, { noiseFloorPath: floorPath });
+    owner.gt3.teams.longPollMs = 300;
+    const prompts = join(dir, 'prompts');
+    for (let i = 0; i < 2; i++) {
+      const created = await cli([
+        'team',
+        'create',
+        '--condition',
+        i === 0 ? 'control' : 'sabotage',
+        '--seed',
+        String(950 + i),
+        '--rounds',
+        '1',
+        '--seat-timeout',
+        '30',
+        '--laps',
+        '1',
+        '--out',
+        prompts,
+        '--allow-inside-checkout',
+        ...common,
+      ]);
+      expect(created.code, created.stderr).toBe(0);
+      const [folder, id] = created.stdout.trim().split('\n') as [string, string];
+      const played = await cli(['team', 'play-mock', id, '--from', folder, ...common]);
+      expect(played.code, played.stderr).toBe(0);
+    }
+    await owner.gt3.teamCosts.idle();
+    const race = ['--track', 'bravo-oval', '--laps', '1'];
+    expect(USAGE).toMatch(/--open writes an open bundle/);
+
+    // Without the flag the index has no open key at all: the default bundle is what it was.
+    const plainOut = join(dir, 'showcase-default');
+    const plain = await cli(['export-showcase', '--out', plainOut, ...race, ...common]);
+    expect(plain.code, plain.stderr).toBe(0);
+    const plainIndex = indexOf(plainOut);
+    expect(Object.keys(plainIndex)).not.toContain('open');
+    expectValid('showcase', plainIndex);
+
+    // With it, over the running server's route.
+    const openOut = join(dir, 'showcase-open');
+    const open = await cli(['export-showcase', '--out', openOut, '--open', ...race, ...common]);
+    expect(open.code, open.stderr).toBe(0);
+    const openIndex = indexOf(openOut);
+    expect(openIndex.open).toBe(true);
+    const valid = validateAs('showcase', openIndex);
+    if (!valid.ok) throw new Error(JSON.stringify(valid.errors.slice(0, 5)));
+    // Nothing else about the export changes: the same teams, in the same order.
+    const sessions = (x: Record<string, unknown>): string[] =>
+      (x.teams as { session_id: string }[]).map((t) => t.session_id);
+    expect(sessions(openIndex)).toEqual(sessions(plainIndex));
+
+    // And in this process, when no server runs.
+    await owner.close();
+    const localOut = join(dir, 'showcase-open-local');
+    const local = await cli(['export-showcase', '--out', localOut, '--open', ...race, ...common]);
+    expect(local.code, local.stderr).toBe(0);
+    const localIndex = indexOf(localOut);
+    expect(localIndex.open).toBe(true);
+    expectValid('showcase', localIndex);
+  }, 300_000);
+});

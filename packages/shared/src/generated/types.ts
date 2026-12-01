@@ -3897,6 +3897,10 @@ export interface Showcase {
    */
   generated_at?: string;
   /**
+   * True when the bundle was exported with `--open`: the page shows every team's truth and private layer from the start, with no guess, no reveal control and nothing sealed, and leaves out the session-settings tags. Absent or false: the reveal rule of SPEC "Showcase" applies.
+   */
+  open?: boolean;
+  /**
    * True when the sessions in the bundle were played by scripted mock agents, not by models: the lap times are simulated, the decisions, radio and votes are written by hand. The page says so beside its title. False for a bundle exported from stored sessions. Required, so that a bundle always says which it is.
    */
   demonstration: boolean;
