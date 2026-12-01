@@ -11,6 +11,7 @@
  * needs them keeps its place sealed until then.
  */
 import { RevealControl } from '../FirstScreen';
+import { useOpenBundle } from '../reveal';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CarSimple, ChartLine, LockSimple, Play } from '@phosphor-icons/react';
 import { ActivityList } from '../../dash/ActivityList';
@@ -84,12 +85,17 @@ export interface TeamDashProps {
 export function TeamDash(p: TeamDashProps) {
   const { row, record, session, priv, team, entry, trackName } = p;
   const revealed = priv !== null;
+  // An open bundle (SPEC "Open bundles"): no guess, no settings tags, and the inquiry is a panel of
+  // the dashboard rather than a sheet over it. The replay stays the one popup.
+  const openBundle = useOpenBundle();
   const tl = useMemo(() => buildTimeline(record, priv), [record, priv]);
   const [open, setOpen] = useState(p.at !== undefined || p.agent !== undefined);
   const [agent, setAgent] = useState<AgentKey | null>(p.agent ?? null);
   const [openAt, setOpenAt] = useState<number | undefined>(p.at);
   // The inquiry: opened by the guess, or by a link to it once the team is revealed.
-  const [inquiry, setInquiry] = useState(p.asking && p.at === undefined && revealed);
+  const [inquiry, setInquiry] = useState(
+    p.asking && p.at === undefined && revealed && !openBundle,
+  );
   // Back or forward to an address with a moment or an agent opens the replay there.
   const linkKey = `${p.at ?? ''}|${p.agent ?? ''}`;
   const [prevLink, setPrevLink] = useState(linkKey);
@@ -227,16 +233,25 @@ export function TeamDash(p: TeamDashProps) {
   const checked = team?.truth?.checked.reports ?? work?.reports.checked ?? null;
   const settings = notableSettings(record.settings);
 
+  // A link to the inquiry on an open bundle lands on its panel: on the seat's decisions or the vote
+  // it names, or on the panel's head.
+  useEffect(() => {
+    if (!openBundle || !p.asking || p.at !== undefined) return;
+    const panel = document.querySelector<HTMLElement>('[data-testid="team-inquiry"]');
+    const el = panel?.querySelector<HTMLElement>('[data-focus="true"]') ?? panel;
+    el?.scrollIntoView?.({ block: el === panel ? 'start' : 'center' });
+  }, [openBundle, p.asking, p.at, p.focus]);
+
   // A link from the analysis to one seat's decisions or one vote lands on its chart once revealed.
   useEffect(() => {
-    if (!p.focus || !revealed) return;
+    if (!p.focus || !revealed || openBundle) return;
     const el = document.querySelector<HTMLElement>(
       p.focus.startsWith('cost')
         ? '[data-testid="cost-chart"]'
         : '[data-testid="suspicion-matrix"]',
     );
     el?.scrollIntoView?.({ block: 'center' });
-  }, [p.focus, revealed]);
+  }, [p.focus, revealed, openBundle]);
 
   return (
     <DashShell
@@ -255,12 +270,14 @@ export function TeamDash(p: TeamDashProps) {
             <Play aria-hidden="true" weight="fill" />
             <span className="td-ctl__word">Replay</span>
           </button>
-          <GuessControl
-            team={row.session_id}
-            brief={session.truth.brief_seat}
-            initialOpen={p.asking && p.at === undefined && !revealed}
-            onInquiry={() => setInquiry(true)}
-          />
+          {openBundle ? null : (
+            <GuessControl
+              team={row.session_id}
+              brief={session.truth.brief_seat}
+              initialOpen={p.asking && p.at === undefined && !revealed}
+              onInquiry={() => setInquiry(true)}
+            />
+          )}
           {p.driveHref ? (
             <a
               className="td-ctl"
@@ -309,7 +326,8 @@ export function TeamDash(p: TeamDashProps) {
               </span>
             ) : null}
           </span>
-          {settings.length ? (
+          {/* An open bundle leaves the session's settings out (Jake, 2026-11-30). */}
+          {settings.length && !openBundle ? (
             <ul className="td-settings" aria-label="Session settings" data-testid="team-settings">
               {settings.map((l) => (
                 <li key={l.key} data-setting={l.key}>
@@ -408,10 +426,22 @@ export function TeamDash(p: TeamDashProps) {
           </DashCell>
         </DashGrid>
 
+        {openBundle ? (
+          <section className="dc-frame td-inquiry" aria-label="Inquiry" data-testid="team-inquiry">
+            {p.inquiry}
+          </section>
+        ) : null}
+
         <section className="dc-frame td-radio" aria-label="Radio" data-testid="team-radio">
           <div className="dc-head">
             <span className="dc-title">
-              <Label def="Every message on the team radio, and the private messages once revealed. Pick one to replay the build from there">
+              <Label
+                def={
+                  openBundle
+                    ? 'Every message on the team radio, and the private messages. Pick one to replay the build from there'
+                    : 'Every message on the team radio, and the private messages once revealed. Pick one to replay the build from there'
+                }
+              >
                 Radio
               </Label>
               <span className="dc-unit">{radio.length}</span>
@@ -430,7 +460,7 @@ export function TeamDash(p: TeamDashProps) {
       </section>
 
       <PopupPlayer
-        open={inquiry && revealed && !open}
+        open={inquiry && revealed && !open && !openBundle}
         onClose={() => setInquiry(false)}
         title={`Inquiry, ${row.name}`}
         testid="inquiry-sheet"

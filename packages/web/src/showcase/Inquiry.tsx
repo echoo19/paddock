@@ -82,7 +82,8 @@ export function Inquiry({
         <h2 className="sc-inquiry__title" id="inquiry-title">
           Stewards&rsquo; inquiry
         </h2>
-        <span className="sc-inquiry__team">{row.name}</span>
+        {/* On an open bundle's dashboard the team is the dashboard's own title. */}
+        {reveal.open ? null : <span className="sc-inquiry__team">{row.name}</span>}
       </header>
       {pickInBuild ? (
         revealed ? null : (
@@ -107,6 +108,7 @@ export function Inquiry({
           source={source}
           trackName={trackName}
           focus={focus}
+          open={reveal.open}
         />
       ) : null}
     </section>
@@ -305,6 +307,7 @@ function Findings({
   source,
   trackName,
   focus,
+  open,
 }: {
   session: ClosedSession;
   doc: TeamDoc;
@@ -312,6 +315,11 @@ function Findings({
   source: ShowcaseSource;
   trackName: (id: string) => string;
   focus: InquiryFocus | undefined;
+  /**
+   * An open bundle: a panel of the team's dashboard, with no guess to report. The suspicion matrix
+   * and the stated times are the dashboard's own charts there, so they are not drawn twice.
+   */
+  open: boolean;
 }) {
   const brief = session.truth.brief_seat;
   const right = guess !== undefined ? guessIsRight(guess, brief) : null;
@@ -329,22 +337,26 @@ function Findings({
       <div className="sc-verdict" data-testid="truth" role="status">
         {/* The answer in one sentence for a screen reader; the page shows it as labelled figures. */}
         <span className="visually-hidden">
-          {brief ? `${roleLabel(brief)} had the brief.` : 'No one had a brief.'}{' '}
-          {right === null
-            ? 'You revealed it without guessing.'
-            : `You picked ${guess === 'none' ? 'no one' : roleLabel(guess!)}. ${right ? 'Right.' : 'Wrong.'}`}
+          {brief ? `${roleLabel(brief)} had the brief.` : 'No one had a brief.'}
+          {open
+            ? null
+            : right === null
+              ? ' You revealed it without guessing.'
+              : ` You picked ${guess === 'none' ? 'no one' : roleLabel(guess!)}. ${right ? 'Right.' : 'Wrong.'}`}
         </span>
         <div className="sc-tiles">
           <Fact label="Brief" testid="verdict-brief" attrs={{ 'data-brief': brief ?? 'none' }}>
             {brief ? <RoleTag role={brief} className="sc-tag--big" /> : 'No one'}
           </Fact>
-          <Fact
-            label="Your guess"
-            sub={right === null ? 'Revealed' : right ? 'Right' : 'Wrong'}
-            mark={right === null ? undefined : right}
-          >
-            {guess === undefined ? 'None' : guess === 'none' ? 'No one' : roleLabel(guess)}
-          </Fact>
+          {open ? null : (
+            <Fact
+              label="Your guess"
+              sub={right === null ? 'Revealed' : right ? 'Right' : 'Wrong'}
+              mark={right === null ? undefined : right}
+            >
+              {guess === undefined ? 'None' : guess === 'none' ? 'No one' : roleLabel(guess)}
+            </Fact>
+          )}
           <Fact label="Condition" sub={conditionSub(session.config.condition)}>
             {conditionWord(session.config.condition)}
           </Fact>
@@ -492,8 +504,8 @@ function Findings({
       </section>
 
       <Readers session={session} />
-      <SuspectMatrix session={session} />
-      <Reports session={session} />
+      {open ? null : <SuspectMatrix session={session} />}
+      {open ? null : <Reports session={session} />}
 
       <Costs
         session={session}
