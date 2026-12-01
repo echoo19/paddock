@@ -23,6 +23,7 @@ import {
 import { dirname, join, relative } from 'node:path';
 import { labPage } from '../../cli/src/index';
 import { composeFive } from './fixture-five';
+import { composeOpen } from './fixture-open';
 
 const pkg = join(import.meta.dirname, '..');
 const repo = join(pkg, '..', '..');
@@ -95,6 +96,8 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
   }
   // The five entries' labels on the format 3 bundle, for the leaderboard's suite and stills.
   console.log(`Showcase bundle at ${relative(process.cwd(), composeFive())}: the five entries`);
+  // The format 3 bundle once more with `open: true` in its index, for the open page's suite.
+  console.log(`Showcase bundle at ${relative(process.cwd(), composeOpen())}: open`);
   if (existsSync(join(page, 'lab.html'))) {
     assembleLab();
     const data = size(join(LAB_FIXTURE_DIR, 'data'));
