@@ -5,9 +5,10 @@
  *
  * Reads the bundle `pnpm showcase:fixture` assembles in <repo>/.tmp/showcase-fixture-open/: the
  * format 3 fixture with `"open": true` in its index (scripts/fixture-open.ts), nothing else changed.
+ * `GT3_OPEN_BUNDLE=<folder>` runs the same checks on another open bundle (an exported one).
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { expect, test, type Page } from '@playwright/test';
@@ -15,7 +16,9 @@ import type { Showcase, ShowcaseTeam } from '@gt3/shared';
 import type {} from '../src/race/test-api';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
-const bundle = join(repo, '.tmp', 'showcase-fixture-open');
+const bundle = process.env.GT3_OPEN_BUNDLE
+  ? resolve(process.env.GT3_OPEN_BUNDLE)
+  : join(repo, '.tmp', 'showcase-fixture-open');
 const page0 = pathToFileURL(join(bundle, 'index.html')).href;
 const bundleRoot = pathToFileURL(bundle).href + '/';
 
@@ -117,8 +120,8 @@ test('the first screen is the race and the classification: no reveal, no leads, 
   const outside = await open(page, '#/');
   await expect(page.getByTestId('leaderboard')).toBeVisible();
   await expect(page.getByTestId('open-analysis')).toBeVisible();
-  // The fixture is a demonstration, and says so as before.
-  await expect(page.getByTestId('demonstration-mark')).toBeVisible();
+  // A demonstration still says so (the fixture is one); a bundle of models has no mark.
+  await expect(page.getByTestId('demonstration-mark')).toHaveCount(index().demonstration ? 1 : 0);
   // No column but the race's: position, entry, gap, best lap.
   await expect(page.getByTestId('row-brief')).toHaveCount(0);
   await expect(page.getByTestId('start-mark')).toHaveCount(0);

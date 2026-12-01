@@ -345,6 +345,12 @@
   white-space: nowrap;
 }
 
+/* Words in a figure's place ("Not measured") wrap between them rather than leave the tile. */
+.dk-value--words {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .dk-unit,
 .dk-sub {
   font-size: var(--fs-small);

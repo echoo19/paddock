@@ -131,7 +131,11 @@ export function Kpi({
         </span>
       ) : (
         <span className={`dk-figure${tone ? ` dk-figure--${tone}` : ''}`}>
-          <span className="dk-value" data-testid="kpi-value">
+          {/* Words in the figure's place ("Not measured") wrap; a figure never does. */}
+          <span
+            className={`dk-value${/[a-z]\s+[a-z]/i.test(value) ? ' dk-value--words' : ''}`}
+            data-testid="kpi-value"
+          >
             {value}
           </span>
           {unit ? <span className="dk-unit">{unit}</span> : null}
