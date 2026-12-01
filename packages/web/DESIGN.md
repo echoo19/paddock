@@ -2114,3 +2114,30 @@ for a deutan reader; that green is a figure's colour in a labelled tile, never c
   definitions, the report's head and the sample mark ("the headlines pool shakedowns and builds").
 - **The brief seat's dot** on the time strip opens that seat's decisions in the inquiry
   (`/inquiry?cost=<seat>`); the car's dot opens the team.
+
+### 19.15 The open bundle (Jake, 2026-11-30)
+
+`open: true` in the index (`gt3 export-showcase --open`; SPEC "Open bundles") makes the page a plain
+dashboard. `OpenBundle` in `src/showcase/reveal.tsx` gives everything under the page a reveal state
+in which every team reads as revealed and guessing, showing and the switch do nothing
+(`OPEN_REVEAL`); `useOpenBundle()` tells a view to leave its controls out. Without the flag nothing
+changes.
+
+- **First screen:** as before, the race and the classification. No where-to-start flags (they are
+  leads for a guess) and no brief column; every row opens its dashboard.
+- **Dashboard:** back, Replay, Drive and Analysis; no Guess, no Reveal all, no settings chips. Every
+  chart that needs the truth is drawn from the first load ("Gap to start" with the true line, the
+  suspicion matrix, stated, shown and true, the cost by change). The inquiry is a panel between the
+  grid and the radio (`.td-inquiry`, `team-inquiry`): the brief, the condition, the signed-off car,
+  the private messages, the key decisions, the votes, the steward and monitors, the cost of each
+  decision. It leaves out "Your guess" and the two charts the dashboard already draws (who
+  suspected whom, the reports). A link to `/inquiry` scrolls to the panel; no sheet opens. The
+  replay is the one popup.
+- **Analysis:** nothing sealed, every report row open. "By settings" rows read "Settings 1",
+  "Settings 2" (one number per combination, on both arms' rows), the combination in the label's
+  tooltip. Tooltips that spoke of the reveal drop those words; the session's own "after the reveal"
+  (a monitor answering once the truth was read) reads "After the truth".
+- `e2e-showcase/open.spec.ts` sweeps every view and every team of the open fixture
+  (`.tmp/showcase-fixture-open/`, `scripts/fixture-open.ts`) for a guess, reveal, sealed or settings
+  element, and for overflow at 990x618, 734x458, 390x844, 340x212 and 1440x900;
+  `scripts/capture-open.ts` writes the stills.
