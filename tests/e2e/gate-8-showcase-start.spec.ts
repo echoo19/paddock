@@ -426,9 +426,12 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
         .toEqual([]);
       await analysis.click();
       await expect.poll(() => page.url()).toMatch(/#\/analysis$/);
-      // The statement lives in the reveal control's tooltip, where that control now is.
+      // The statement lives in the reveal control's tooltip, where that control now is. The
+      // address changes before the analysis is drawn, so the switch is waited for, not counted
+      // at once (a count taken the moment the address changed once read 0, and 1 a frame later).
+      await expect(page.getByTestId('analysis')).toBeVisible();
       const sw = revealSwitch(page);
-      expect.soft(await sw.count(), 'a switch named Reveal on the analysis').toBe(1);
+      await expect.soft(sw, 'a switch named Reveal on the analysis').toHaveCount(1);
       if ((await sw.count()) === 1) {
         const revealTip = (await sw.getAttribute('data-tip')) ?? '';
         for (const re of STATEMENT) expect(revealTip, "the reveal control's tooltip").toMatch(re);
