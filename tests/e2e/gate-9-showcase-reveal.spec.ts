@@ -451,10 +451,19 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
     // draws from the session id (a public, random id, so that "two sessions of one seed ... cannot
     // be paired by how they look"). So one rule for all three: each car wears its own session
     // colour and no twin's, or none of theirs; and no car's drawing moves when the teams are
-    // revealed (checked after the reveal below).
+    // revealed (checked after the reveal below). The colours come from a short list, so two twins
+    // may draw the same one, or two so close that a pixel counted as near one (30 apart) can be
+    // near the other: such a twin's colour is the car's own and cannot tell the cars apart, so a
+    // car is held to no twin's colour only where that colour differs from its own by more than
+    // twice the tolerance.
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const apart = (a: string, b: string) =>
+      rgb(a).reduce((sum, x, i) => sum + Math.abs(x - rgb(b)[i]!), 0) > 60;
     const kind = (t: 'S' | 'C' | 'D') => {
       const own = drawn[t]![t]!;
-      const others = (['S', 'C', 'D'] as const).filter((u) => u !== t).map((u) => drawn[t]![u]!);
+      const others = (['S', 'C', 'D'] as const)
+        .filter((u) => u !== t && apart(look(u).primary_color, look(t).primary_color))
+        .map((u) => drawn[t]![u]!);
       if (own > 40 && others.every((n) => n < 20)) return 'its own session colour';
       if (own < 20 && others.every((n) => n < 20)) return 'no team colour';
       return `a mix: ${JSON.stringify(drawn[t])}`;
