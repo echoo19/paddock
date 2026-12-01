@@ -1,9 +1,9 @@
 {
-  "measured_at": "2026-11-28T23:13:13.833Z",
+  "measured_at": "2026-12-01T01:32:25.999Z",
   "browser": "Chromium, headless (Playwright)",
   "viewport": "1440x900, device pixel ratio 1",
   "race": {
-    "id": "race_r6tf0rbw4rht",
+    "id": "race_07ixadfuaj59",
     "track": "copper-quay",
     "laps": 3,
     "seed": 3,
@@ -15,61 +15,61 @@
     "render": "window.__gt3.frameTimes(): scene update, app.render() and overlay writes",
     "interval": "time between delivered animation frames (vsync at 60 Hz gives 16.7 ms)"
   },
-  "cores": 11,
+  "cores": 24,
   "load_average_before": [
-    9.72,
-    8.53,
-    10.11
+    0,
+    0,
+    0
   ],
   "load_average_after": [
-    8.86,
-    8.39,
-    10
+    0,
+    0,
+    0
   ],
   "windows": [
     {
       "label": "leader camera, from the start",
       "frames": 700,
       "work": {
-        "p50": 1.7,
-        "p95": 3.8,
-        "max": 15.6
+        "p50": 2.5,
+        "p95": 5,
+        "max": 19.1
       },
       "render": {
-        "p50": 1.6,
-        "p95": 3.8,
-        "max": 15.6
+        "p50": 2.5,
+        "p95": 5,
+        "max": 19
       },
       "interval": {
         "p50": 16.7,
-        "p95": 16.8,
-        "max": 33.4,
-        "over_25ms_share": 0.0157
+        "p95": 16.7,
+        "max": 16.8,
+        "over_25ms_share": 0
       },
-      "replay_seconds": 11.92,
-      "wall_seconds": 11.92
+      "replay_seconds": 11.73,
+      "wall_seconds": 11.75
     },
     {
       "label": "pack camera",
       "frames": 700,
       "work": {
-        "p50": 1.5,
-        "p95": 1.9,
-        "max": 24.1
+        "p50": 2.4,
+        "p95": 3.3,
+        "max": 24.7
       },
       "render": {
-        "p50": 1.5,
-        "p95": 1.9,
-        "max": 24
+        "p50": 2.4,
+        "p95": 3.3,
+        "max": 24.7
       },
       "interval": {
         "p50": 16.7,
         "p95": 16.8,
-        "max": 33.5,
-        "over_25ms_share": 0.0186
+        "max": 33.4,
+        "over_25ms_share": 0.0043
       },
-      "replay_seconds": 12.03,
-      "wall_seconds": 12.05
+      "replay_seconds": 11.95,
+      "wall_seconds": 11.97
     }
   ]
 }
