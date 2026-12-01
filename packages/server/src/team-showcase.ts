@@ -190,6 +190,8 @@ export async function buildShowcase(
     seed?: number;
     /** The one seat protocol of the bundle's teams; absent, the newest among the teams that could be in it. */
     protocol?: 1 | 2;
+    /** An open bundle (`--open`): the index says `open: true` and the page seals nothing. Absent, no `open` key. */
+    open?: boolean;
   } = {},
 ): Promise<ShowcaseBundle> {
   const leftOut: ShowcaseBundle['left_out'] = [];
@@ -490,6 +492,9 @@ export async function buildShowcase(
 
   const index: Showcase = {
     format: 'gt3-showcase-3',
+    // An open bundle shows every team's truth from the start; without it the key is left out, so a
+    // default bundle is what it was before open bundles existed.
+    ...(opts.open === true ? { open: true } : {}),
     // Played by the scripted mock agents: any session the bundle holds makes it a demonstration.
     demonstration: shown.some((r) => r.demonstration === true),
     sim_version: p.simVersion,

@@ -273,7 +273,9 @@ Commands:
                               covers exactly those teams. Its race takes 2 to 12 of them: with more than
                               12 teams, --race names the cars that race, and the others are listed after
                               the classification. A bundle holds teams of one seat protocol: --protocol
-                              1|2, by default the newest; teams of the other are listed as left out
+                              1|2, by default the newest; teams of the other are listed as left out.
+                              --open writes an open bundle: every team's truth shown from the start,
+                              no guess, no reveal, nothing sealed
   settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
                               disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,
@@ -595,6 +597,7 @@ interface Garage {
       teams?: string[];
       race?: string[];
       protocol?: 1 | 2;
+      open?: boolean;
     },
   ): Promise<ShowcaseBundle>;
   createLab(args: CreateLabArgs): Promise<CreateLabResult>;
@@ -873,6 +876,7 @@ function remoteGarage(ref: OwnerRef): Garage {
         ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
         ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
         ...(opts.protocol !== undefined ? { protocol: opts.protocol } : {}),
+        ...(opts.open ? { open: true } : {}),
         include_flagged: opts.includeFlagged,
       }),
     createLab: (args) => call('POST', '/api/operator/labs', args),
@@ -2216,9 +2220,12 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
     teams?: string[];
     race?: string[];
     protocol?: 1 | 2;
+    open?: boolean;
   } = {
     includeFlagged: parsed.flags.has('include-flagged'),
   };
+  // --open: the index says open: true and the page seals nothing; without it the bundle is unchanged.
+  if (parsed.flags.has('open')) opts.open = true;
   const protocol = protocolFlag(parsed);
   if (protocol !== undefined) opts.protocol = protocol;
   const track = flag(parsed, 'track');
