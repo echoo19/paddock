@@ -35,7 +35,7 @@ import {
   withGhost,
   type ShowcaseLabEntry,
 } from '../src/driverlab/data';
-import { boardLayout, LabBoard } from '../src/driverlab/LabBoard';
+import { boardLayout, figureTexts, LabBoard, widest } from '../src/driverlab/LabBoard';
 import { LabEntry } from '../src/driverlab/LabEntry';
 import { LabPage } from '../src/driverlab/LabPage';
 import { LabRace } from '../src/driverlab/LabRace';
@@ -284,6 +284,44 @@ describe('the leaderboard', () => {
     expect(first.querySelector('canvas, .sc-row__car, .sc-row__code, .sc-row__num')).toBeNull();
     expect(first.getAttribute('data-tip')).toBe('Open dashboard');
     expect(screen.getByTestId('lab-demonstration').getAttribute('data-tip')).toMatch(/mock agent/);
+  });
+
+  it('sizes each figure column to its widest figure, in the head and every row alike', () => {
+    render(<LabBoard index={index} source={stillSource} />);
+    const board = screen.getByTestId('lab-leaderboard');
+    const rows = screen.getAllByTestId('lab-row');
+    const texts = index.leaderboard.map((r) => figureTexts(r, 'scoring'));
+    const heads = [...board.querySelectorAll<HTMLElement>('.db-head .db-cell')];
+    const cols = ['rank', 'entry', 'races', 'gap', 'solo', 'exc'] as const;
+    for (const col of ['races', 'gap', 'solo', 'exc'] as const) {
+      const want = widest(texts.map((t) => t[col]));
+      // The widest is one of the column's own figures, and no figure is longer.
+      expect(texts.map((t) => t[col])).toContain(want);
+      for (const t of texts) expect(t[col].length).toBeLessThanOrEqual(want.length);
+      const head = heads[cols.indexOf(col)]!;
+      expect(head.dataset.fit).toBe(want);
+      expect(head.dataset.fitHead).toBe(head.textContent);
+      for (const row of rows) {
+        const cell = row.querySelector<HTMLElement>(`[data-col="${col}"]`)!;
+        expect(cell.dataset.fit).toBe(want);
+        expect(cell.dataset.fitHead).toBe(head.textContent);
+      }
+    }
+    // Each row writes its figures as the sizer counts them.
+    for (const [i, r] of index.leaderboard.entries()) {
+      const row = rows.find((x) => x.dataset.lab === rowKey(r))!;
+      if (figuresOf(r, 'scoring'))
+        expect(within(row).getByTestId('lab-races').textContent).toBe(texts[i]!.races);
+      else expect(row.querySelector('[data-col="races"]')!.textContent).toContain('None');
+    }
+    // The rank's column holds its widest rank; the entry's takes the rest of the row.
+    const ranks = index.leaderboard.map((r) =>
+      r.rank === null ? '' : `${r.tied ? '=' : ''}${r.rank}`,
+    );
+    expect(heads[0]!.dataset.fit).toBe(widest(ranks));
+    expect(heads[1]!.dataset.fit).toBeUndefined();
+    expect(widest(['30/30', '9/30', 'None'])).toBe('30/30');
+    expect(widest(['+0.37%', '−0.04%', '+12.50%'])).toBe('+12.50%');
   });
 
   it('opens with the race and the board and no paragraph', () => {

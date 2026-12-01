@@ -397,19 +397,51 @@ for (const [w, h] of [
     await expect(page.getByTestId('lab-instinct')).toBeInViewport();
   });
 
-test('the phone stage: long names fit the board, and the dashboard is its race', async ({
+/**
+ * Each board name as it shows: its text, whether it takes more than one line, whether its column
+ * cuts it, and the tooltip its cell gives it.
+ */
+function boardNames(page: Page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="lab-row"] [data-col="entry"]')].map((c) => {
+      const el = c.querySelector<HTMLElement>('.kt__head, .fs-ref')!;
+      const name = el.classList.contains('fs-ref') ? el.firstChild!.textContent! : el.textContent;
+      return {
+        name,
+        lines: Math.round(
+          el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+        ),
+        cut: el.scrollWidth > el.clientWidth + 0.5,
+        title: c.querySelector('[title]')?.getAttribute('title') ?? null,
+      };
+    }),
+  );
+}
+
+test('the post’s embed: every name on the board whole, on one line', async ({ page }) => {
+  await page.setViewportSize({ width: 734, height: 458 });
+  await open(page);
+  const names = await boardNames(page);
+  expect(names.length).toBe(index().leaderboard.length);
+  for (const n of names) {
+    expect(n.lines, n.name).toBe(1);
+    expect(n.cut, n.name).toBe(false);
+  }
+});
+
+test('the phone stage: names on one line, a cut one whole in its tooltip, and the dashboard is its race', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 327, height: 204 });
   await open(page);
-  // Every name is whole: a long one takes a second line rather than lose its end.
-  const cut = await page.evaluate(() =>
-    [...document.querySelectorAll('[data-testid="lab-row"] [data-col="entry"]')]
-      .map((c) => c.querySelector<HTMLElement>('.en__model, .fs-ref'))
-      .filter((el): el is HTMLElement => !!el && el.scrollHeight > el.clientHeight + 1)
-      .map((el) => el.textContent),
-  );
-  expect(cut).toEqual([]);
+  // A name is one line; where the figures leave it too little room it is cut, whole in its tooltip.
+  for (const n of await boardNames(page)) {
+    expect(n.lines, n.name).toBe(1);
+    if (n.cut)
+      expect(n.title ?? '', n.name).toMatch(
+        new RegExp(`^${n.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
+      );
+  }
   await expect(page.getByTestId('lab-row').last()).toBeInViewport({ ratio: 1 });
   await go(page, `#/lab/${key(top())}`);
   await raceReady(page);

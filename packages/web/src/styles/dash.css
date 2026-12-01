@@ -141,6 +141,41 @@
   text-align: right;
 }
 
+/*
+ * A column sized to its widest text (BoardColumn `fit`): each of its cells, the head's too, holds
+ * that text and the head's label as two invisible lines of no height, so its `auto` track is as
+ * wide in every row as the widest of them. The head's label is at the head's size, the text at
+ * the cell's; a board whose figures are set larger says so on `::after`.
+ */
+.db-cell[data-fit] {
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.db-cell--end[data-fit] {
+  align-items: flex-end;
+}
+
+.db-cell[data-fit]::before,
+.db-cell[data-fit]::after {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}
+
+.db-cell[data-fit]::before {
+  content: attr(data-fit-head);
+  font-size: var(--fs-micro);
+}
+
+.db-cell[data-fit]::after {
+  content: attr(data-fit);
+}
+
 .db-marks {
   display: inline-flex;
   flex: none;

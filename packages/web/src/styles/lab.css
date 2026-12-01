@@ -108,24 +108,47 @@
   font-size: var(--fs-title);
 }
 
-/* A long name takes two lines rather than lose its end; a row is tall enough for two. */
-.fs--lab .db-cell[data-col='entry'] .en,
+/*
+ * A name is one line. The figures' columns are as wide as their widest figure and no wider
+ * (LabBoard's `fit`), so the name has the rest of the row; only where that is still too little
+ * (the smallest phones) is it cut, whole in its tooltip.
+ */
 .fs--lab .db-cell[data-col='entry'] .fs-ref {
-  white-space: normal;
+  min-width: 0;
+  white-space: nowrap;
 }
 
-.fs--lab .db-cell[data-col='entry'] .en__model,
-.fs--lab .db-cell[data-col='entry'] .fs-ref {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
+/* The rank's column holds the reference's ring, and its widest rank at the rows' size. */
+.fs--lab .db-cell[data-fit-head=''] {
+  min-width: 9px;
 }
 
-.fs--lab .fs-fig {
+.fs--lab .db-head .db-cell[data-fit]::after {
+  font-size: var(--fs-body);
+}
+
+/* The figures' columns (each with a head) hold their widest figure at the figures' size. */
+.fs--lab .fs-fig,
+.fs--lab .db-cell[data-fit]:not([data-fit-head=''])::after {
   font-size: var(--fs-title);
   font-weight: var(--fw-medium);
+}
+
+/*
+ * A board of the race's height and less (beside the race; the phone's): the solo gap and the
+ * excursions keep their tracks at no width, so the gaps beside them go too; each cell after the
+ * rank keeps its own space before it. The end of the row stays 12px clear of the frame's corner.
+ */
+@container board (max-width: 520px) {
+  .fs--lab .db-head,
+  .fs--lab .db-row {
+    column-gap: 0;
+    padding: 0 var(--sp-3) 0 var(--sp-2);
+  }
+
+  .fs--lab .db-cell + .db-cell:not(.db-wide) {
+    padding-left: var(--sp-2);
+  }
 }
 
 /* The reference row reads as one: its ring for a rank, dashed rules above and below, in the grey. */
@@ -1148,9 +1171,20 @@
     --h-board-row: 44px;
   }
 
+  /* The rank sits closer to the race's edge, which is no corner of the frame: the names' room. */
+  .fs--lab .db-row {
+    padding-left: var(--sp-1);
+  }
+
   .fs--lab .db-row .en__model,
-  .fs--lab .fs-fig {
+  .fs--lab .fs-fig,
+  .fs--lab .db-cell[data-fit]:not([data-fit-head=''])::after {
     font-size: var(--fs-micro);
+  }
+
+  /* The board's head is not shown here, so its words take no room in the figures' columns. */
+  .fs--lab .db-cell[data-fit]::before {
+    display: none;
   }
 
   .le-dash .ds-bar {
