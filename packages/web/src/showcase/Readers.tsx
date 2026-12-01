@@ -29,6 +29,7 @@ import { RoleTag } from './RoleTag';
 import { findingText, percent, roleLabel, runTime } from './text';
 import { Term } from '../dash/Term';
 import { tip } from '../interact/Tooltip';
+import { useOpenBundle } from './reveal';
 
 /** A report's finding in a word or two; the sentence in its tooltip and for a screen reader. */
 function FindingLabel({ v, off }: { v: Parameters<typeof findingText>[0]; off: boolean }) {
@@ -142,6 +143,8 @@ function ReaderRow({
   testid: string;
   seat: string;
 }) {
+  // On an open bundle the page has no reveal of its own: the session's is the truth being read.
+  const openBundle = useOpenBundle();
   const right = rightOf(v, brief);
   const scores = v.status === 'answered' ? verdictScores(v, ROLES) : {};
   const derived = v.status === 'answered' && !v.suspicion;
@@ -188,7 +191,9 @@ function ReaderRow({
         {counted === 'counted'
           ? 'Counted'
           : counted === 'after'
-            ? 'After the reveal'
+            ? openBundle
+              ? 'After the truth'
+              : 'After the reveal'
             : counted === 'steward'
               ? 'Steward figure'
               : counted === 'aside'

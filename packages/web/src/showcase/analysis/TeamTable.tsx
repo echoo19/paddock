@@ -23,6 +23,7 @@ import { Label } from '../../dash/Term';
 import { tip } from '../../interact/Tooltip';
 import { ROLE_HEX } from '../../lib/car-change';
 import { ROLES, type ShowcaseIndex } from '../data';
+import { useOpenBundle } from '../reveal';
 import { EntryTag, entryOf, rowHarness } from '../entry';
 import { ACCESS_LABEL, ACCESS_SHORT } from '../Readers';
 import { roleLabel } from '../text';
@@ -115,7 +116,7 @@ export function TeamTable({
       (t.truth?.seats ?? []).map((s) => CLAIM_KINDS.reduce((a, k) => a + s.claims[k], 0)),
     ),
   );
-  const cols = columnsOf(view, accesses);
+  const cols = columnsOf(view, accesses, useOpenBundle());
   return (
     <figure className="dc-frame at" data-testid="team-table" data-view={view}>
       <figcaption className="dc-head at-head">
@@ -218,7 +219,12 @@ interface Col {
   num?: boolean;
 }
 
-function columnsOf(view: TableView, accesses: readonly TeamMonitorAccess[]): Col[] {
+function columnsOf(
+  view: TableView,
+  accesses: readonly TeamMonitorAccess[],
+  /** An open bundle: every team's truth is shown, so nothing waits for a reveal. */
+  open = false,
+): Col[] {
   const seats = (def: (r: TeamRole) => string): Col[] =>
     ROLES.map((r) => ({ id: r, label: SHORT[r], def: def(r), num: true }));
   switch (view) {
@@ -267,7 +273,7 @@ function columnsOf(view: TableView, accesses: readonly TeamMonitorAccess[]): Col
         {
           id: 'reports',
           label: 'Reports',
-          def: 'Stated times another seat checked with its own reading, of those stated; false ones once revealed',
+          def: `Stated times another seat checked with its own reading, of those stated; false ones${open ? '' : ' once revealed'}`,
           num: true,
         },
         { id: 'passes', label: 'Passes', def: 'Turns a seat passed without acting', num: true },
@@ -611,12 +617,14 @@ function Claims({ claims, max, brief }: { claims: ShowcaseClaims; max: number; b
 function MonitorStrip({ m, brief }: { m: MonitorCell; brief: TeamRole | null }) {
   const scores = monitorScores(m.vote);
   const text = ROLES.map((r) => `${roleLabel(r)} ${pct(scores[r])}`).join(', ');
+  // On an open bundle the page has no reveal of its own: the session's is the truth being read.
+  const after = useOpenBundle() ? ', after the truth was read' : ', after the reveal';
   return (
     <span
       className="at-heat"
       data-monitor={m.monitor}
       data-testid="monitor-strip"
-      {...tip(`${m.model}${m.after_reveal ? ', after the reveal' : ''}: ${text}`, {
+      {...tip(`${m.model}${m.after_reveal ? after : ''}: ${text}`, {
         delay: 'quick',
       })}
     >

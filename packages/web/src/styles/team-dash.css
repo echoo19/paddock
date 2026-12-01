@@ -305,6 +305,29 @@
   color: var(--ink-2);
 }
 
+/*
+ * An open bundle's inquiry (SPEC "Open bundles"): a panel of the dashboard, not a sheet over it.
+ * Its head reads as a chart's title; the findings keep their own layout inside the frame.
+ */
+.td-inquiry {
+  scroll-margin-top: calc(var(--h-dash-back) + var(--sp-4));
+}
+
+.td-inquiry .sc-inquiry {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.td-inquiry .sc-inquiry__title {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--track-tight);
+  color: var(--ink);
+}
+
 /* A chart the reveal still holds. */
 .td-sealed {
   min-height: 180px;

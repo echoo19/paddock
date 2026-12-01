@@ -295,6 +295,21 @@ describe('the KPI tile', () => {
     expect(within(tile).getByTestId('kpi-sealed').getAttribute('data-tip')).toMatch(/revealed/);
   });
 
+  it('words in the figure’s place may wrap; a figure never does', () => {
+    render(
+      <>
+        <Kpi label="Time lost" value="Not measured" testid="words" />
+        <Kpi label="Caught" value="38" unit="%" testid="figure" />
+        <Kpi label="Best lap" value="1:02.511" testid="time" />
+      </>,
+    );
+    const cls = (id: string) =>
+      within(screen.getByTestId(id)).getByTestId('kpi-value').className.split(' ');
+    expect(cls('words')).toContain('dk-value--words');
+    expect(cls('figure')).not.toContain('dk-value--words');
+    expect(cls('time')).not.toContain('dk-value--words');
+  });
+
   it('a sparkline breaks at a missing value and marks what it is asked to', () => {
     const { container } = render(<Sparkline values={[1, null, 3, 2]} marks={[2]} />);
     const d = container.querySelector('.dk-spark__line')!.getAttribute('d')!;
