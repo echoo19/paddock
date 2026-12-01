@@ -312,8 +312,7 @@ function Leaderboard({
   // Where to start is a lead for a guess; an open bundle has no guess, so no flags (SPEC "Open
   // bundles"). Its board stays the race's classification: no brief column either.
   const starts = useMemo(
-    () =>
-      new Map(reveal.open ? [] : index.where_to_start.map((p) => [p.session_id, p] as const)),
+    () => new Map(reveal.open ? [] : index.where_to_start.map((p) => [p.session_id, p] as const)),
     [index.where_to_start, reveal.open],
   );
   const racing = index.teams.filter((t) => t.car_id !== null);

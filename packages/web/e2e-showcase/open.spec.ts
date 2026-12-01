@@ -163,9 +163,9 @@ test('a sabotaged team’s dashboard shows its truth from the first load, the in
   await expect(inquiry.getByTestId('truth')).toContainText('Sabotage');
   await expect(inquiry.getByTestId('votes')).toBeVisible();
   await expect(inquiry.getByTestId('costs')).toBeVisible();
-  await expect(inquiry.getByTestId('cost-row').and(page.locator('[data-brief="true"]'))).toHaveCount(
-    s.decisions!.filter((d) => d.seat === brief).length,
-  );
+  await expect(
+    inquiry.getByTestId('cost-row').and(page.locator('[data-brief="true"]')),
+  ).toHaveCount(s.decisions!.filter((d) => d.seat === brief).length);
   await expect(page.getByTestId('inquiry-sheet')).toHaveCount(0);
   // The private messages are on the radio list from the start.
   for (const m of s.private_messages)

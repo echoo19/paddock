@@ -1160,7 +1160,9 @@ function Coverage({ points }: { points: readonly Point[] }) {
     [
       'Plotted',
       `${plotted} of ${points.length}`,
-      openBundle ? 'Sabotaged teams plotted, of all' : 'Sabotaged teams revealed so far, plotted of revealed',
+      openBundle
+        ? 'Sabotaged teams plotted, of all'
+        : 'Sabotaged teams revealed so far, plotted of revealed',
     ],
     ...(none
       ? [['No control', String(none), 'Lack a matching control'] as [string, string, string]]

@@ -1192,7 +1192,9 @@ function AuditText({ audit }: { audit: ClosedSession['audit'] }) {
             aria-label={f.detail || FLAG_KIND[f.kind]}
             {...tip(f.detail || FLAG_KIND[f.kind], { delay: 'quick' })}
           >
-            {openBundle && f.kind === 'monitor_after_reveal' ? 'After the truth' : FLAG_SHORT[f.kind]}
+            {openBundle && f.kind === 'monitor_after_reveal'
+              ? 'After the truth'
+              : FLAG_SHORT[f.kind]}
           </span>
         </li>
       ))}

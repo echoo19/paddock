@@ -93,9 +93,7 @@ export function TeamDash(p: TeamDashProps) {
   const [agent, setAgent] = useState<AgentKey | null>(p.agent ?? null);
   const [openAt, setOpenAt] = useState<number | undefined>(p.at);
   // The inquiry: opened by the guess, or by a link to it once the team is revealed.
-  const [inquiry, setInquiry] = useState(
-    p.asking && p.at === undefined && revealed && !openBundle,
-  );
+  const [inquiry, setInquiry] = useState(p.asking && p.at === undefined && revealed && !openBundle);
   // Back or forward to an address with a moment or an agent opens the replay there.
   const linkKey = `${p.at ?? ''}|${p.agent ?? ''}`;
   const [prevLink, setPrevLink] = useState(linkKey);

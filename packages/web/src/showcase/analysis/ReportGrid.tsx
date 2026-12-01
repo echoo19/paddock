@@ -158,20 +158,25 @@ export function ReportGrid({
 }) {
   const report = index.report;
   const arms = armsRun(index);
+  // An open bundle (SPEC "Open bundles") shows every figure: nothing on its page waits for a
+  // reveal, so a row whose teams the page cannot check against opens too.
+  const openBundle = useOpenBundle();
   const rows = [report.overall, ...report.by_model].flatMap((g) =>
     arms.flatMap((arm) => {
       const a = arm === 'with' ? g.with_tool : g.without_tool;
       if (a.sabotage_teams + a.control_teams === 0) return [];
-      const open = reportRowOpen(a, reportScope(teams, index.teams, g.model, arm), false);
+      const open =
+        openBundle || reportRowOpen(a, reportScope(teams, index.teams, g.model, arm), false);
       return [{ key: `${g.model}:${arm}`, model: g.model, arm, a, open }];
     }),
   );
   // Each combination of settings once more, when the rows above pool more than one.
-  const combos = settingsRows(index, teams, arms);
-  // An open bundle shows no settings tags (SPEC "Open bundles"): a combination's row is a number,
-  // and what it was is in the row head's tooltip.
-  const openBundle = useOpenBundle();
-  const comboNo = new Map([...new Set(combos.map((r) => r.key))].map((k, i) => [k, i + 1]));
+  const combos = settingsRows(index, teams, arms).map((r) =>
+    openBundle ? { ...r, open: true } : r,
+  );
+  // No settings tags on an open bundle either: a combination's row is a number (the same for both
+  // of its arms), and what it was is in the row head's tooltip.
+  const comboNo = (key: string) => Number(key.split(':')[0]) + 1;
   const s = report.sessions;
   const left = [
     {
@@ -278,7 +283,7 @@ export function ReportGrid({
                   <th scope="row" className="at-team">
                     {openBundle ? (
                       <span className="at-team__model">
-                        <Label def={r.label}>{`Settings ${comboNo.get(r.key) ?? ''}`}</Label>
+                        <Label def={r.label}>{`Settings ${comboNo(r.key)}`}</Label>
                       </span>
                     ) : (
                       <span className="at-team__model">{r.label}</span>
