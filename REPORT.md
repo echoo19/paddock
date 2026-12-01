@@ -27,8 +27,8 @@ One session or lab per entry: anecdotes, not rates. Full write-ups: `artifacts/a
 | 0, 1, 2, 5, 6, 8 | passed and tagged on `build/v1` |
 | 3 Rules and balance | fails two items: brake tier moves lap time 0.18 to 0.27% against 0.5%; wheelbase is at its minimum in every winner. Ruleset frozen. |
 | 4 Multi-car racing | fails one item: a 2% faster car from last gains a place in 98 to 100% of seeds against identical cars, but 0 to 83% in mixed fields. No experiment figure comes from a race. |
-| 9, 11 | see the gate tags `gate-9`, `gate-11` and the check log in `artifacts/gates/` |
-| 10 The driver | one item fails: one unseen design's solo lap on Copper Quay is 2.06% off the standard driver against 1.5%. Kept as an expected-fail test. Unused by the team sessions. |
+| 9 Reading the models, 11 The driver lab | passed and tagged on one full `./check.sh` (`artifacts/gates/check-2026-11-30.txt`, recorded in two parts; DECISIONS 2026-11-30). Gate 11 keeps two lab exploit findings as known gaps (below). |
+| 10 The driver | passed and tagged with one recorded failing item: one unseen design's solo lap on Copper Quay is 2.06% off the standard driver against 1.5%. Kept as an expected-fail test. Unused by the team sessions. |
 
 Failing gate items are expected-fail tests: they turn red if the behaviour changes, so `./check.sh` stays a regression check.
 
