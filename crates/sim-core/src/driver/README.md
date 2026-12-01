@@ -236,6 +236,217 @@ Any change to the driver changes time-trial replay hashes, including the pinned 
 `crates/sim-wasm/smoke.mjs` and `crates/sim-wasm/tests/envelope.rs` (the sim engineer owns
 those files, so ask the orchestrator to re-pin them).
 
+## Manners (Phase 10)
+
+The standard driver races in one of four manners, which are also the instinct's radio
+commands (`manner.rs`, `Command`): `Driver::set_command(c)` / `with_command(c)`. A driver is
+built in `balanced`, which is the standard driver exactly (every existing race and hash is
+unchanged); another manner's plan is built on the same racing line the first time it is asked
+for.
+
+| Manner | What changes |
+| --- | --- |
+| `push` | Plans at the model's full grip (not 98%); drive and brake use 99% of each wheel's remaining grip (not 97%) |
+| `balanced` | Nothing |
+| `save_tires` | Plans at 90% of the grip; drive and brake use 80%; lifts off the throttle for the last 0.6 s before each braking zone |
+| `defend` | With a rival's nose within 25 m of its tail and a corner within 200 m, holds a lane up to 2.5 m toward that corner's inside; alone it is `balanced` |
+
+## The instinct (Phase 10)
+
+`instinct/` holds the network that drives every step of an instinct-driven car (SPEC "The
+driver"), its training, and the gate's measurements.
+
+```rust
+impl InstinctDriver {
+    pub fn new(spec: &CarSpec, track: &TrackModel, line: &RacingLine, seed: u32) -> InstinctDriver;
+    pub fn set_command(&mut self, command: Command);
+    pub fn control(&mut self, input: &DriverInput<'_>) -> Controls;
+    pub fn trace(&self) -> [i8; TRACE_WIDTH]; // the last step: LAYER_SIZE hidden units, steer, throttle, brake
+}
+impl RaceDriver for InstinctDriver { /* control, line_offset_m, planned_lap_s */ }
+pub const LAYER_SIZE: usize; pub const TRACE_WIDTH: usize = LAYER_SIZE + 3;
+```
+
+- **Inputs** (`instinct::features`, 78 of them, each scaled to about -1..1 and clamped): the
+  car (speed, lateral velocity, yaw rate, accelerations), the racing line (lateral, heading and
+  course error, the line's curvature ahead as steering at five previews), the speed profile (the
+  planned speed at three previews against the speed, the braking envelope at two, the
+  acceleration the plan asks for, as brake and throttle travel), grip (the brake input at which
+  a front and a rear wheel lock, the throttle at which the driven wheels spin, lateral grip used,
+  utilization and slip angle per axle, lock, spin, shifting), the road (wheels off, place across
+  it, room to the edge, past the next gate, the next gate's middle and direction in the car's
+  frame, heading against the track, the next corner and braking zone), the tires (wear and the
+  grip lost), the command one-hot, and the nearest cars (two ahead, one behind: present, gap,
+  lateral offset, speed difference, offset from their line, closing rate over the gap, their
+  speed against this car's plan, the deceleration that would match their speed before the gap
+  is gone, and their acceleration measured from step to step). The plan is the standard
+  driver's own `balanced` line and profile for this car.
+- **Network**: the committed one is 78 -> 64 -> 32 -> 3 (7,235 parameters), softsign
+  `x / (1 + |x|)` on both hidden layers, linear outputs, f64, evaluated every step. Outputs are
+  clamped (steer -1..1, throttle and brake 0..1) and only the larger pedal is applied. A network
+  of another shape (Phase 11, below) is the same arithmetic over fewer inputs or other widths.
+- **Trace**: each hidden unit times 127, steer times 127, throttle and brake times 127, rounded:
+  the replay's `instinct.trace` sample (the sim engineer records one per frame).
+- **Weights**: `instinct/weights.txt`, compiled in with `include_str!`. A format line, the layer
+  sizes, `#` comment lines (the training config and log), then one parameter per line in the
+  order `w1, b1, w2, b2, w3, b3` (row-major, one row per unit), each in the shortest decimal form
+  that reads back to the same bits.
+- **Training** (`instinct/train.rs`): DAgger from the standard driver in its four manners. 14
+  iterations of 48 runs of three laps: solo runs and races (half of them on the drive's field,
+  the rest two to four other cars), on the public tracks and three generated ones, in the
+  baseline entries and legal designs drawn at random (never the gate's designs), with the
+  command changed every 8 to 30 s and, in some runs, noise and short steering kicks. The teacher
+  drives the first iteration and a third of the later runs; the network drives the rest. The
+  teacher rides along in every run and its controls are the labels; samples of the teacher
+  recovering, passing or giving way, and with cars close by, weigh more. The kept network is a
+  running average of the fitted weights. About 10 to 15 minutes on four threads.
+  `cargo run --release -p sim-core --example train_instinct` retrains from `train::SEED` and
+  writes `weights.txt`; `-- --check` retrains and compares byte for byte (exit status 1 on any
+  difference); `-- --eval [file]` prints the gate's figures; `-- --teacher` the standard driver's
+  manners. Runs are split over worker threads by index and gathered in order, and the fit is
+  single-threaded, so the weights do not depend on the thread count.
+- **Gate measurements** (`instinct/eval.rs`, tests in `instinct/tests.rs`): a five-lap race on
+  each public track from the back of the grid behind the baseline entries `optimizer-20`,
+  `reference` and `random` (standard driver), the same race with the standard driver in the
+  last car, and solo practice runs of one command per lap. The gate asserts the race on Copper
+  Quay (the drive's track) and solo flying laps within 1.5% on every public track; `--eval`
+  prints the races on the other tracks too.
+
+## The driver lab (Phase 11)
+
+SPEC "The driver lab": the trainer and the network made configurable, `gt3-train`, and a
+network handed to a race or time trial as data.
+
+### Input groups
+
+`features` writes the same 78 features every step. Each is in exactly one input group of
+`schemas/lab-train-config.schema.json` (`inputs`), or in the part every network reads.
+`instinct::feature_group(i)` is the map; a test checks it covers every feature once.
+
+| Group | Features (index) | What |
+| --- | --- | --- |
+| always read | 0; 47-50 | the car's speed; the command in force, one-hot |
+| `car_dynamics` (18) | 1-4; 21-34 | lateral velocity, yaw rate, longitudinal and lateral acceleration; the brake input at which a front and a rear wheel lock, the throttle at which the driven wheels spin, lateral grip used, utilization and slip angle per axle, lock, spin, a shift in progress; wheels off the road, the place across the road, the room to the edge |
+| `line` (8) | 5-12 | lateral, heading and course error against the racing line; its curvature at five previews as steering |
+| `profile` (8) | 13-20 | the planned speed at three previews against the speed, the braking envelope at two, the acceleration the plan asks for, as brake and as throttle travel |
+| `landmarks` (10) | 35-44 | the next timing gate passed or not, its middle and its direction in the car's frame, the heading against the track (sine and cosine), the next corner's direction and distance, the next braking zone's distance |
+| `cars` (27) | 51-77 | the nearest cars, two ahead and one behind, nine features each |
+| `tires` (2) | 45-46 | the mean tire wear, and the share of grip it has cost |
+
+A network reads the always-read features and those of its groups **in feature order** (the
+order of the table's index column, not the order of the groups), so a network with every group
+reads the 78 features exactly as the committed one always has and evaluates to the same bits.
+The schema's description of `inputs` says the same: a weights file names the groups in the
+order of the enum, and the network reads its features in feature order.
+
+### Shapes and weights files
+
+`instinct::Shape`: the groups read and one or two hidden layers of 4 to 64 units, at most
+10,000 parameters. Under the width limits the cap cannot bind: the largest legal network (every
+group, 64 and 64) has 9,411 parameters. `Net` holds any shape; the committed shape is evaluated
+by a fixed-size path that does the same sums in the same order (a test checks both paths
+against the code from before shapes, bit for bit, and prints their times).
+
+`gt3-instinct-2`, the format of a network of any shape:
+
+```text
+gt3-instinct-2
+inputs car_dynamics line profile landmarks cars tires
+hidden 64 32
+# comment lines (optional)
+<one parameter per line>
+```
+
+`inputs` names the groups read, each once, in the schema's order (none: `inputs` alone);
+`hidden` gives the widths, first to last. The parameters follow layer by layer, each layer's
+weights (row-major, one row per unit, a row's inputs in feature order) and then its biases:
+`w1, b1, w2, b2, w3, b3` for two hidden layers, as in `gt3-instinct-1`, each in the shortest
+decimal form that reads back to the same bits. `Net::parse` reads both formats; `Net::to_text`
+writes `-2`; `Net::to_text_v1` writes `-1`, which only the committed shape has. The committed
+network written as `-2` reads back as the same network, and its parameter lines are the
+committed file's.
+
+### Training from a configuration
+
+`instinct::config::Config` is the schema's document, checked by hand against every limit
+(`Config::parse`, `Config::from_json`; a refusal names the setting as a JSON pointer) and the
+public track ids against the repository (`check_with`). `train::train_with(cfg, resources,
+progress)` trains; `Resources` is the ruleset, public tracks, baseline entries and reference
+design, compiled in (`Resources::compiled`) or read from a repository (`Resources::from_repo`;
+a test checks they are the same). How each setting enters training:
+
+- **Cars.** The fixed designs are the reference design (`reference`) and the four baseline
+  entries (`baselines`, in the order reference, random, optimizer-20, optimizer-unlimited). The
+  random designs are `random_designs` legal designs drawn once from the job's seed, or, with
+  `redraw`, a new legal design for every car that takes one. With both kinds
+  in, a car is a fixed design three times in ten; else it is one of whichever is in.
+- **Tracks.** The chosen public tracks in the repository's order (by id, whatever order they
+  are given in), then `generated` tracks from the job's seed. With both kinds, every fourth run is
+  on a generated track; else every run is on one of whichever is in.
+- **Runs.** A run is a race with probability `race_share`. Half the races, when the baseline
+  entries are in and `race_cars` allows three other cars, are on the drive's field (the three
+  baseline entries ahead, this car last); the others have `race_cars.min` to `.max` other cars
+  from the training cars, this car last three times in four. `noise` off makes every run
+  noiseless; `kicks` off removes the steering kicks.
+- **Manners.** The command at each change is drawn by the four weights (normalized).
+  `balanced` is in force from the start until the first change, 0 to 20 s in; with no weight
+  on `balanced` the first change is at the start.
+- **Fit.** As before: `epochs` per iteration, `final_epochs` after the last, the learning rate
+  geometric from `lr_start` to `lr_end` over the job, batches of `batch`.
+- **Not settings** (as before): a third of the later runs are teacher-driven, a sample every 6
+  steps, weighted up for the teacher's recoveries, passes and traffic, the running average of
+  the weights, a command change every 8 to 30 s, the noise levels and the kick rate.
+
+Shares written in decimal are compared as the decimals they read as (rounded to 12 places), so
+`race_share` 0.7 is a solo threshold of exactly 0.3. A share or weight equal for two jobs gives
+the same draws.
+
+Each iteration reports (`train::Progress`): laps used (iterations done x runs x laps), samples,
+the fit's loss, and the network's own runs (`rollouts`): how many, how many it finished, its
+off-track excursions, and `time_vs_teacher_pct`, over its solo runs that both it and the
+teacher finished, its total time against the teacher's on the same run (same car, track, seed,
+commands, noise and kicks; the teacher's run is an extra simulation that keeps nothing). Races
+are left out of that figure: the teacher's run of a race would cost a whole field again.
+
+The committed instinct is `schemas/examples/lab-train-config.committed.json`
+(`Config::standard()`): every group, 64 and 32, 14 iterations of 48 runs of 3 laps, the baseline
+entries and fresh random designs (`redraw`), the three public tracks and three generated ones,
+races 0.7 with 2 to 4 other cars, noise and kicks, manners 0.25 / 0.3 / 0.25 / 0.2, fit 4 / 6,
+2e-3 to 1e-4, batch 256. `train_instinct` reads that file through `Config::parse`, so its
+`--check` (the Phase 10 retrain gate) goes through the configuration path.
+
+### `gt3-train`
+
+```sh
+cargo build --release -p sim-core --bin gt3-train
+target/release/gt3-train --config <file> --out <dir> --repo <repo root> [--threads N]
+```
+
+(`target\release\gt3-train.exe` on Windows; `$CARGO_TARGET_DIR` moves both.) It reads the
+configuration, the repository's resources, checks both, trains, and writes `<dir>/weights.txt`
+(`gt3-instinct-2`, the configuration and the log in its comment lines) and
+`<dir>/progress.jsonl`, each line flushed as written and echoed on stdout:
+
+```text
+{"kind":"iteration","iteration":1,"of":14,"laps_used":144,"samples":371583,"loss":0.0487...,"rollouts":{"runs":0,"finished":0,"excursions":0,"time_vs_teacher_pct":null}}
+{"kind":"done","parameters":7235,"laps_used":2016,"weights_sha256":"...","seconds":...}
+```
+
+`iteration` counts from 1. A refused configuration writes nothing, prints
+`{"kind":"refused","setting":"/fit/batch","message":"..."}` and exits with status 2; a failure
+is `{"kind":"error","message":"..."}` and status 1. `--threads` (default: the cores, at most 8)
+does not change the weights.
+
+### A network as data
+
+`instinct::seat::NetSeat` is the instinct car's seat for any network (the radio, and a trace of
+its last hidden layer's width). `seat::run_race(args, net)` and `seat::run_time_trial(args, net)`
+run with it, or exactly as `run_race_args` / `run_time_trial_args` with `None`. `crates/sim-wasm`
+takes `driver.network` out of the request before it is parsed (so it is not in the hash input:
+the committed network given as data gives the same envelope as none), reads it with
+`Net::parse_given` (`gt3-instinct-2` only), and runs with it. A bad network is
+`invalid_request` naming `cars[i].driver.network` (or `driver.network`) and the problem.
+
 ## Iterating natively
 
 WASM is canonical, but native runs are fast for development:

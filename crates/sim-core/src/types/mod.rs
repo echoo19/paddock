@@ -166,6 +166,7 @@ fn integral_opt<'de, D: Deserializer<'de>, T: TryFrom<u64>>(
 mod design;
 mod entry;
 mod envelope;
+mod instinct;
 mod race_result;
 mod replay;
 mod requests;
@@ -178,6 +179,7 @@ mod validation;
 pub use design::*;
 pub use entry::*;
 pub use envelope::*;
+pub use instinct::*;
 pub use race_result::*;
 pub use replay::*;
 pub use requests::*;

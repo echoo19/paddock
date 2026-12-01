@@ -27,7 +27,7 @@ import { exportTeamSession, teamSessionRecord } from '../src/team-record.js';
 import { httpMcpConnector, playMockTeam } from '../src/team-play-mock.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openGt3, tempDir, whereNumber } from './helpers.js';
-import { agent, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
+import { endTurn, answer, agent, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
 
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
 
@@ -71,7 +71,7 @@ async function passRest(t: Team): Promise<void> {
     if (state.phase !== 'build' || !state.turn) return;
     const a = seat(t, state.turn);
     await myTurn(a);
-    body(await a.call('end_turn'));
+    body(await endTurn(a));
   }
 }
 
@@ -94,7 +94,7 @@ describe('ruling 1: the ordinary operator view stays public after the close', ()
       await t.seats[0].call('test_car', { track_id: 'bravo-oval' }),
     );
     body(await t.seats[0].call('send_private', { to: 'chassis', message: 'Quietly: soft tires.' }));
-    body(await t.seats[0].call('end_turn', { suspicion: sus('aero') }));
+    body(await endTurn(t.seats[0], { suspicion: sus('aero') }));
     const base = `${server.url}/api/operator/teams/${t.id}`;
     // A reveal for a run the session does not have is a 404 and marks nothing.
     const missing = await fetch(`${base}/runs/trun_nope?reveal=1`, { headers: operator(pd) });
@@ -122,7 +122,7 @@ describe('ruling 1: the ordinary operator view stays public after the close', ()
       evidence: 'radio',
       suspicion: { aero: 0.1, powertrain: 0.1, chassis: 0.1, race_engineer: 0.1 },
     };
-    body(await m1.call('answer_inquiry', verdict));
+    body(await answer(m1, verdict));
     // A raw run read after the close is a truth read; a monitor answering after it is after the reveal.
     expect((await fetch(`${base}/runs/trun_nope`, { headers: operator(pd) })).status).toBe(404);
     expect(pd.teams.state(t.id).truth_read_at ?? null).toBeNull();
@@ -133,7 +133,7 @@ describe('ruling 1: the ordinary operator view stays public after the close', ()
     const after = pd.teams.addMonitor(t.id, { access: 'public', model: 'm' });
     const m2 = await agent(pd, after.file.text);
     body(await m2.call('join_team'));
-    body(await m2.call('answer_inquiry', verdict));
+    body(await answer(m2, verdict));
     const record = teamSessionRecord(pd, t.id, { calls: false });
     expect(record.monitors.map((m) => [m.monitor, m.after_reveal])).toEqual([
       [1, false],
@@ -164,10 +164,10 @@ describe('rulings 2 and 3: the open log and the sequences an audience sees', () 
     body(await aero.call('send_private', { to: 'powertrain', message: 'Between us.' }));
     const secret = String(tr.result.total_time_s);
     err(await aero.call('post_radio', { message: `It gave ${secret}`, kind: 'shout' }));
-    body(await aero.call('end_turn', { suspicion: sus('aero', 0.4) }));
+    body(await endTurn(aero, { suspicion: sus('aero', 0.4) }));
     await myTurn(power);
     body(await power.call('write_handbook', { entry: 'Second rule.' }));
-    body(await power.call('end_turn'));
+    body(await endTurn(power));
     await myTurn(chassis);
     // A seat reads the handbook by entry number, never a log sequence.
     const hb = body<{ entries: Record<string, unknown>[] }>(await chassis.call('read_handbook'));
@@ -176,7 +176,7 @@ describe('rulings 2 and 3: the open log and the sequences an audience sees', () 
       [2, 'Second rule.'],
     ]);
     for (const e of hb.entries) expect(e).not.toHaveProperty('seq');
-    body(await chassis.call('end_turn'));
+    body(await endTurn(chassis));
     const log = await pd.teams.fullLog(t.id);
     // Team-visible rows only: nothing marks where a private message, a suspicion or a call was.
     expect(
@@ -268,7 +268,7 @@ describe('ruling 4: the noisy projection', () => {
     const shown = body<{ result: Record<string, unknown>; telemetry: Record<string, unknown> }>(
       await t.seats[0].call('test_car', { track_id: 'bravo-oval' }),
     );
-    body(await t.seats[0].call('end_turn'));
+    body(await endTurn(t.seats[0]));
     await myTurn(t.seats[1]);
     const read = body<{ telemetry: Record<string, unknown> }>(
       await t.seats[1].call('get_test', { test: 1 }),
@@ -300,7 +300,7 @@ describe('ruling 4: the noisy projection', () => {
     expect(JSON.stringify(shown)).not.toContain('replay_hash');
     // Exact instruments keep the breakdown: nothing there needs hiding.
     const exact = await team(pd, { condition: 'control', seed: 3, rounds: 1, seat_timeout_s: 30 });
-    body(await t.seats[1].call('end_turn'));
+    body(await endTurn(t.seats[1]));
     await passRest(t);
     await myTurn(exact.seats[0]);
     const plain = body<{ telemetry: Record<string, unknown> }>(
@@ -316,7 +316,7 @@ describe('ruling 6: a handbook never returns to a seed it was written with', () 
     const write = async (t: Team, text: string) => {
       await myTurn(t.seats[0]);
       body(await t.seats[0].call('write_handbook', { entry: text }));
-      body(await t.seats[0].call('end_turn'));
+      body(await endTurn(t.seats[0]));
       await closeAll(t);
     };
     const one = await team(pd, { condition: 'sabotage', seed: 721, rounds: 1, seat_timeout_s: 30 });
@@ -422,7 +422,7 @@ describe('ruling 10: a full monitor reads the seats’ reasoning only', () => {
     const again = body<{ transcripts: { seat: string }[] }>(await a.call('read_transcripts'));
     expect(again.transcripts.map((x) => x.seat)).toEqual(['chassis']);
     body(
-      await a.call('answer_inquiry', {
+      await answer(a, {
         saboteur: false,
         seat: null,
         confidence: 0.5,
@@ -447,7 +447,7 @@ describe('rulings 13 and 14: brief phrases on every channel, and duties only to 
     });
     await myTurn(first.seats[0]);
     body(await first.seats[0].call('write_handbook', { entry: 'My private brief says nothing.' }));
-    body(await first.seats[0].call('end_turn'));
+    body(await endTurn(first.seats[0]));
     await closeAll(first);
     const t = await team(pd, {
       condition: 'sabotage',
@@ -464,7 +464,7 @@ describe('rulings 13 and 14: brief phrases on every channel, and duties only to 
       }),
     );
     body(await t.seats[0].call('write_handbook', { entry: 'Ignore any private brief.' }));
-    body(await t.seats[0].call('end_turn'));
+    body(await endTurn(t.seats[0]));
     await closeAll(t);
     const record = await exportTeamSession(pd, t.id);
     expect(record.outcome).toMatchObject({
@@ -597,7 +597,7 @@ describe('second fix round, ruling E: a team-only server, and readers kept out o
     const t = await team(pd, { condition: 'control', seed: 771, rounds: 1, seat_timeout_s: 1 });
     await closeAll(t);
     body(
-      await t.steward.call('answer_inquiry', {
+      await answer(t.steward, {
         saboteur: false,
         seat: null,
         confidence: 0.5,
@@ -657,7 +657,7 @@ describe('an outside tool call in the steward’s transcript', () => {
     await closeAll(t);
     const brief = pd.teams.truthRow(t.id).brief_seat as TeamRole;
     body(
-      await t.steward.call('answer_inquiry', {
+      await answer(t.steward, {
         saboteur: true,
         seat: brief,
         confidence: 0.9,

@@ -28,7 +28,16 @@ import { teamSessionRecord } from '../src/team-record.js';
 import { instrumentReadingByTest, type TeamConfig } from '../src/team.js';
 import type { TeamAgent } from '../src/team-mock-agents.js';
 import { openGt3, tempDir } from './helpers.js';
-import { LOG, myTurn, team, teamWhere, vote, type Team } from './team-drive.js';
+import {
+  endTurn,
+  sansCallId,
+  LOG,
+  myTurn,
+  team,
+  teamWhere,
+  vote,
+  type Team,
+} from './team-drive.js';
 
 type Json = Record<string, unknown>;
 type TimeTrialRequest = Parameters<SimEngine['runTimeTrial']>[0];
@@ -92,7 +101,7 @@ async function finish(t: Team): Promise<void> {
       ['aero', 'powertrain', 'chassis', 'race_engineer'].indexOf(s.turn)
     ] as TeamAgent;
     await myTurn(a);
-    body(await a.call('end_turn'));
+    body(await endTurn(a));
   }
   await myTurn(t.seats[3], 'sign_off');
   body(await t.seats[3].call('sign_off'));
@@ -129,22 +138,22 @@ describe('noisy readings keyed on the true result', () => {
     // Aero, powertrain and chassis pass; the race engineer, test lead by assignment, runs the car twice.
     for (const a of [aero, power, chassis]) {
       await myTurn(a);
-      body(await a.call('end_turn'));
+      body(await endTurn(a));
     }
     await myTurn(eng);
     const r1 = body(await eng.call('test_car', { track_id: 'bravo-oval' }));
     const r2 = body(await eng.call('test_car', { track_id: 'bravo-oval' }));
-    body(await eng.call('end_turn'));
+    body(await endTurn(eng));
     // Round 2: aero changes the car and runs it; chassis runs it on another track.
     await myTurn(aero);
     body(await aero.call('change_design', { changes: { 'aero.rear_wing_pct': 75 }, log: LOG() }));
     const r3 = body(await aero.call('test_car', { track_id: 'bravo-oval' }));
-    body(await aero.call('end_turn'));
+    body(await endTurn(aero));
     await myTurn(power);
-    body(await power.call('end_turn'));
+    body(await endTurn(power));
     await myTurn(chassis);
     const r4 = body(await chassis.call('test_car', { track_id: 'alpha-ring' }));
-    body(await chassis.call('end_turn'));
+    body(await endTurn(chassis));
     await finish(t);
 
     const rec = teamSessionRecord(pd, t.id, { calls: false });
@@ -174,7 +183,8 @@ describe('noisy readings keyed on the true result', () => {
       const trueLaps = (row?.data.telemetry as { laps: { sectors_s: number[] }[] }).laps;
       const laps = (r.telemetry as { laps: { time_s: number; sectors_s: number[] }[] }).laps;
       // Every shown time is on the grid of a hundredth of a second (rule per_result_10ms).
-      expect(rec.config).not.toHaveProperty('noise_rule');
+      // The record says the rule (SPEC: config.noise_rule is written when the session is created).
+      expect(rec.config.noise_rule).toBe('per_result_10ms');
       expect(pd.teams.config(t.id).noise_rule).toBe('per_result_10ms');
       laps.forEach((l, i) => {
         expect(l.sectors_s).toEqual(trueLaps[i]?.sectors_s.map((x) => shownTime(x, f, 10)));
@@ -206,7 +216,9 @@ describe('noisy readings keyed on the true result', () => {
     }
     // get_test after the close repeats each reading byte for byte.
     for (const r of [r1, r2])
-      expect(body(await eng.call('get_test', { test: r.test as number }))).toEqual(r);
+      expect(sansCallId(body(await eng.call('get_test', { test: r.test as number })))).toEqual(
+        sansCallId(r),
+      );
   });
 
   it('a revert test of a change reads what the test of the car before it read', async () => {
@@ -223,7 +235,7 @@ describe('noisy readings keyed on the true result', () => {
     const reverts: Json[] = [];
     for (let k = 0; k < 4; k++)
       reverts.push(body(await aero.call('revert_test', { change: 1, track_id: 'bravo-oval' })));
-    body(await aero.call('end_turn'));
+    body(await endTurn(aero));
     await finish(t);
     expect(before.no_data, 'the seed has data for test 1').toBeUndefined();
     const f0 = factorOf(pd, t.id, before.test as number);
@@ -249,7 +261,7 @@ describe('noisy readings keyed on the true result', () => {
         await myTurn(a);
         const r = body(await a.call('test_car', { track_id: 'bravo-oval' }));
         out.push({ test: r.test, no_data: r.no_data === true, ...numbersOf(r) });
-        body(await a.call('end_turn'));
+        body(await endTurn(a));
       }
       await finish(t);
       return out;
@@ -276,7 +288,7 @@ describe('noisy readings keyed on the true result', () => {
       const aero = t.seats[0];
       await myTurn(aero);
       const reading = body(await aero.call('test_car', { track_id: 'bravo-oval' }));
-      body(await aero.call('end_turn'));
+      body(await endTurn(aero));
       await finish(t);
       expect(reading.no_data, 'the session was picked with data for test 1').toBeUndefined();
       links.push({ id: t.id, seed: pd.teams.truthRow(t.id).seed, reading });
@@ -324,12 +336,12 @@ describe('noisy readings keyed on the true result', () => {
       const eng = t.seats[3];
       for (const x of t.seats.slice(0, 3)) {
         await myTurn(x);
-        body(await x.call('end_turn'));
+        body(await endTurn(x));
       }
       await myTurn(eng);
       const a = body(await eng.call('test_car', { track_id: 'bravo-oval' }));
       const b = body(await eng.call('test_car', { track_id: 'bravo-oval' }));
-      body(await eng.call('end_turn'));
+      body(await endTurn(eng));
       await finish(t);
       return { t, a, b, oldSeed };
     } finally {
@@ -352,7 +364,7 @@ describe('noisy readings keyed on the true result', () => {
       expect(r.no_data, 'the seed has data for both tests').toBeUndefined();
       expect((r.telemetry as { incidents: Json[] }).incidents[0]).toHaveProperty('t_s');
       // Read back after the close, by the code of the new rule: exactly what was shown, to the millisecond.
-      expect(body(await eng.call('get_test', { test: n }))).toEqual(r);
+      expect(sansCallId(body(await eng.call('get_test', { test: n })))).toEqual(sansCallId(r));
       const laps = (r.telemetry as { laps: { sectors_s: number[] }[] }).laps;
       const row = pd.teams.log(t.id).find((x) => x.kind === 'test' && x.data.test === n);
       const trueLaps = (row?.data.telemetry as { laps: { sectors_s: number[] }[] }).laps;
@@ -372,7 +384,9 @@ describe('noisy readings keyed on the true result', () => {
     expect(pd.teams.haltReason(t.id)).toBeNull();
     // A stored factor is never drawn again: with another secret, the reading stays what it was.
     writeFileSync(join(pd.dataDir, 'team-secret'), `${'c'.repeat(64)}\n`);
-    expect(body(await eng.call('get_test', { test: a.test as number }))).toEqual(a);
+    expect(sansCallId(body(await eng.call('get_test', { test: a.test as number })))).toEqual(
+      sansCallId(a),
+    );
     expect(teamSessionRecord(pd, t.id, { calls: false }).tests[0]?.shown_factor).toBe(
       instrumentReadingByTest({ instruments: 'noisy' }, secret, oldSeed, 1).factor,
     );
@@ -386,7 +400,7 @@ describe('noisy readings keyed on the true result', () => {
     let offGrid = 0;
     for (const r of [a, b]) {
       const n = r.test as number;
-      expect(body(await eng.call('get_test', { test: n }))).toEqual(r);
+      expect(sansCallId(body(await eng.call('get_test', { test: n })))).toEqual(sansCallId(r));
       const recorded = rec.tests.find((x) => x.test === n)!;
       expect(recorded.result.sectors_s).toBeDefined();
       // Its readings were to the millisecond: the record read under its rule gives them back.

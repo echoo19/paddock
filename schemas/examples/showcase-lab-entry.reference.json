@@ -1,0 +1,194 @@
+{
+  "format": "gt3-showcase-lab-entry-1",
+  "kind": "reference",
+  "lab": null,
+  "jobs": [],
+  "network": {
+    "hidden": [
+      64,
+      32
+    ],
+    "inputs": [
+      "car_dynamics",
+      "line",
+      "profile",
+      "landmarks",
+      "cars",
+      "tires"
+    ],
+    "parameters": 7235,
+    "weights_sha256": "6666666666666666666666666666666666666666666666666666666666666666"
+  },
+  "layers": [
+    {
+      "kind": "input",
+      "units": 78,
+      "groups": [
+        {
+          "group": "speed",
+          "units": 1
+        },
+        {
+          "group": "command",
+          "units": 4
+        },
+        {
+          "group": "car_dynamics",
+          "units": 18
+        },
+        {
+          "group": "line",
+          "units": 8
+        },
+        {
+          "group": "profile",
+          "units": 8
+        },
+        {
+          "group": "landmarks",
+          "units": 10
+        },
+        {
+          "group": "cars",
+          "units": 27
+        },
+        {
+          "group": "tires",
+          "units": 2
+        }
+      ]
+    },
+    {
+      "kind": "hidden",
+      "units": 64
+    },
+    {
+      "kind": "hidden",
+      "units": 32
+    },
+    {
+      "kind": "output",
+      "units": 3
+    }
+  ],
+  "tracks": [
+    {
+      "set": "scoring",
+      "track_id": "gen-1-3141592",
+      "name": "Generated 3141592",
+      "network": {
+        "solo_runs": 2,
+        "solo_finished": 2,
+        "races": 2,
+        "races_finished": 2,
+        "retirements": 0,
+        "excursions": 0,
+        "excursions_solo": 0,
+        "excursions_race": 0,
+        "incidents": {
+          "contact": 1,
+          "spin": 0,
+          "off_track": 0,
+          "penalty": 0
+        },
+        "median_solo_gap_pct": 0.212,
+        "solo_gap_count": 2,
+        "median_race_gap_pct": 0.41,
+        "race_gap_count": 2,
+        "races_unequal_distance": 0
+      },
+      "reference": null,
+      "vs_reference": null
+    },
+    {
+      "set": "public",
+      "track_id": "copper-quay",
+      "name": "Copper Quay",
+      "network": {
+        "solo_runs": 2,
+        "solo_finished": 2,
+        "races": 2,
+        "races_finished": 2,
+        "retirements": 0,
+        "excursions": 0,
+        "excursions_solo": 0,
+        "excursions_race": 0,
+        "incidents": {
+          "contact": 0,
+          "spin": 0,
+          "off_track": 0,
+          "penalty": 0
+        },
+        "median_solo_gap_pct": 0.104,
+        "solo_gap_count": 2,
+        "median_race_gap_pct": 0.322,
+        "race_gap_count": 2,
+        "races_unequal_distance": 0
+      },
+      "reference": null,
+      "vs_reference": null
+    }
+  ],
+  "agent": null,
+  "replays": [
+    {
+      "run_id": "lab-reference-score-01-gen-1-3141592",
+      "set": "scoring",
+      "design_id": "score-01",
+      "track_id": "gen-1-3141592",
+      "car_id": "lab-car",
+      "file": "data/replay-lab-reference-score-01-gen-1-3141592.js",
+      "ghost_run_id": "lab-standard-score-01-gen-1-3141592",
+      "ghost_file": "data/replay-lab-standard-score-01-gen-1-3141592.js",
+      "ghost_car_id": "lab-car",
+      "network": {
+        "status": "finished",
+        "position": 2,
+        "laps_completed": 5,
+        "total_time_s": 343.4,
+        "penalty_s": 0,
+        "laps_s": [
+          71.2,
+          68,
+          67.9,
+          68,
+          68
+        ],
+        "best_lap_s": 67.9,
+        "crashes": {
+          "contact": 0,
+          "spin": 0,
+          "off_track": 0,
+          "penalty": 0,
+          "retired": 0
+        },
+        "replay_hash": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "standard": {
+        "status": "finished",
+        "position": 2,
+        "laps_completed": 5,
+        "total_time_s": 342,
+        "penalty_s": 0,
+        "laps_s": [
+          71,
+          67.8,
+          67.7,
+          67.8,
+          67.7
+        ],
+        "best_lap_s": 67.7,
+        "crashes": {
+          "contact": 0,
+          "spin": 0,
+          "off_track": 0,
+          "penalty": 0,
+          "retired": 0
+        },
+        "replay_hash": "4444444444444444444444444444444444444444444444444444444444444444"
+      },
+      "gap_pct": 0.409,
+      "lap_deficit": 0
+    }
+  ]
+}

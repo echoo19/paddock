@@ -1,0 +1,1750 @@
+/*
+ * The dashboard primitives (DESIGN.md section 19, src/dash/): the label with its definition, the
+ * leaderboard, the KPI tile and its sparkline, the chart frame, its tooltip and its marks (line,
+ * bars from zero, strip, donut, small multiples), the activity list, the dashboard shell and the
+ * popup player; then the two first screens built from them. Jet black, one hairline, one grey;
+ * colour only where it means something.
+ */
+
+/* ---------- A label and its definition ---------- */
+
+.term {
+  cursor: help;
+  text-decoration: underline dotted var(--control);
+  text-decoration-thickness: var(--hairline);
+  text-underline-offset: 3px;
+  border-radius: var(--r-1);
+}
+
+.term:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- The leaderboard ---------- */
+
+.db {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  /* Column widths are in em of this size, in the head and the rows alike. */
+  font-size: var(--fs-body);
+  container-type: inline-size;
+  container-name: board;
+}
+
+.db-head,
+.db-row {
+  display: grid;
+  grid-template-columns: var(--db-cols);
+  column-gap: var(--sp-3);
+  align-items: center;
+  padding: 0 var(--sp-3);
+}
+
+.db-head {
+  flex: none;
+  height: 28px;
+  color: var(--ink-2);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.db-scroll {
+  /* The containing block of the rows' visually hidden words, so they never reach the page. */
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.db-rows {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  /* Grows to share the board's height, never past every row at its rest height. */
+  max-height: calc(var(--rows) * var(--h-board-row));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The rows share the board's height: each grows to its rest height, shrinks to the minimum. */
+.db-li {
+  display: flex;
+  flex: 1 1 0;
+  min-height: var(--h-board-row-min);
+  max-height: var(--h-board-row);
+}
+
+.db-corner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+  height: 100%;
+}
+
+.db-head .db-cell {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.db-row {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  line-height: var(--lh-body);
+  text-decoration: none;
+  border-bottom: var(--hairline) solid var(--rule);
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.db-row:hover,
+.db-row:focus-visible,
+.db-row.is-active {
+  background-color: var(--raised);
+}
+
+.db-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.db-row:active {
+  background-color: var(--pressed);
+}
+
+.db-row--quiet {
+  color: var(--ink-2);
+}
+
+.db-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.db-cell--end {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.db-marks {
+  display: inline-flex;
+  flex: none;
+  gap: var(--sp-1);
+  color: var(--ink-2);
+}
+
+.db-go {
+  justify-self: end;
+  color: var(--ink-2);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity var(--dur-1) var(--ease),
+    transform var(--dur-1) var(--ease);
+}
+
+.db-row:hover .db-go,
+.db-row:focus-visible .db-go,
+.db-row.is-active .db-go {
+  opacity: 1;
+  transform: none;
+  color: var(--ink);
+}
+
+/* A tall stage gives its rows more air. */
+@media (min-height: 900px) {
+  .db {
+    --h-board-row: 52px;
+  }
+}
+
+/*
+ * Few rows on a tall board: the rows grow to fill it, the figures step up a size and the room
+ * (.db-room: a bar or a second line a cell keeps for it) shows. A short stage keeps the dense rows.
+ */
+.db-room {
+  display: none;
+}
+
+@media (min-height: 480px) {
+  .db[data-density='roomy'] {
+    --h-board-row: clamp(136px, 22dvh, 200px);
+    --h-board-row-min: 56px;
+  }
+
+  .db[data-density='roomy'] .db-row {
+    font-size: var(--fs-title);
+    line-height: var(--lh-title);
+  }
+
+  .db[data-density='roomy'] .db-room:not(.fs-progress) {
+    display: block;
+  }
+}
+
+/* Touch has no hover: the chevron is always there to say the row opens. */
+@media (hover: none) {
+  .db-go {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@container board (max-width: 520px) {
+  .db-head,
+  .db-row {
+    grid-template-columns: var(--db-cols-narrow);
+    column-gap: var(--sp-2);
+    padding: 0 var(--sp-2);
+  }
+
+  .db-wide {
+    visibility: hidden;
+  }
+}
+
+@container board (max-width: 340px) {
+  .db-head,
+  .db-row {
+    grid-template-columns: var(--db-cols-mid);
+  }
+
+  .db-mid {
+    visibility: hidden;
+  }
+}
+
+@container board (max-width: 260px) {
+  /* No gap beside the tracks that have no width: each cell after the first keeps its own. */
+  .db-head,
+  .db-row {
+    grid-template-columns: var(--db-cols-tiny);
+    column-gap: 0;
+  }
+
+  .db-cell + .db-cell:not(.db-wide) {
+    padding-left: var(--sp-2);
+  }
+
+  .db-go,
+  .db-marks {
+    display: none;
+  }
+}
+
+/* ---------- The KPI tile and its sparkline ---------- */
+
+.dk-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--sp-3);
+}
+
+.dk-tile {
+  /* The figure's size follows the tile's width (below): a figure is never cut. */
+  container: kpi / inline-size;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: 112px;
+  padding: var(--sp-4);
+  color: var(--ink);
+  text-decoration: none;
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.dk-tile--link:hover {
+  background-color: var(--panel);
+}
+
+.dk-tile--link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dk-label {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+}
+
+/*
+ * A figure is shown whole, always: never clipped, never an ellipsis. Its unit sits beside it while
+ * the two fit and wraps under it when they do not, and the figure steps down a size on a narrow
+ * tile (the container queries below) so it fits the tile alone.
+ */
+.dk-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--sp-1);
+  row-gap: 0;
+  min-width: 0;
+}
+
+.dk-value {
+  font-size: var(--fs-kpi);
+  line-height: var(--lh-kpi);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-figure);
+  /* A standalone figure keeps proportional figures (dataviz: tabular only in columns). */
+  font-variant-numeric: proportional-nums;
+  white-space: nowrap;
+}
+
+.dk-unit,
+.dk-sub {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+}
+
+.dk-unit {
+  white-space: nowrap;
+}
+
+/*
+ * A tile with two arms: the first arm's count, then the second arm's figure and its count, each
+ * on a line of its own. The separators keep the text a list ("a; b; c") for copy and for readers
+ * of the text; the lines show it.
+ */
+.dk-sub__line {
+  display: block;
+}
+
+.dk-sub__sep {
+  display: none;
+}
+
+.dk-sub__arm {
+  margin-top: var(--sp-1);
+}
+
+.dk-sub__fig {
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+@container kpi (max-width: 136px) {
+  .dk-value {
+    font-size: var(--fs-figure);
+    line-height: var(--lh-figure);
+  }
+}
+
+@container kpi (max-width: 104px) {
+  .dk-value {
+    font-size: var(--fs-heading);
+    line-height: var(--lh-heading);
+  }
+}
+
+@container kpi (max-width: 84px) {
+  .dk-value {
+    font-size: var(--fs-title);
+    line-height: var(--lh-title);
+  }
+}
+
+.dk-figure--danger .dk-value {
+  color: var(--danger);
+}
+
+.dk-figure--personal .dk-value {
+  color: var(--timing-personal);
+}
+
+.dk-figure--fastest .dk-value {
+  color: var(--timing-fastest);
+}
+
+.dk-sealed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  align-self: center;
+  justify-self: start;
+  font-size: var(--fs-body);
+  color: var(--ink-2);
+}
+
+.dk-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.dk-spark {
+  flex: none;
+  overflow: visible;
+}
+
+.dk-spark__line {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dk-spark__end {
+  fill: var(--c);
+}
+
+.dk-spark__mark {
+  stroke: var(--danger);
+  stroke-width: 2;
+}
+
+/* ---------- The chart frame ---------- */
+
+.dc-frame {
+  /*
+   * A chart's table view is visually hidden, but a table keeps its width: held in its frame and
+   * clipped there, so it never widens the view on a narrow frame. Tooltips stay inside their plot.
+   */
+  position: relative;
+  overflow-x: clip;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--sp-4);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+}
+
+.dc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.dc-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--track-tight);
+  color: var(--ink);
+}
+
+.dc-unit {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+}
+
+.dc-aside {
+  margin-left: auto;
+}
+
+.dc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--ink-2);
+}
+
+.dc-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.dc-key {
+  flex: none;
+  display: inline-block;
+  background-color: var(--key);
+}
+
+.dc-key--line {
+  width: 12px;
+  height: 2px;
+}
+
+.dc-key--block {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-1);
+}
+
+.dc-key--dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+}
+
+.dc-plot {
+  position: relative;
+  min-width: 0;
+}
+
+.dc-svg {
+  display: block;
+  overflow: visible;
+}
+
+.dc-svg:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-1);
+}
+
+.dc-grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.dc-base {
+  stroke: var(--control);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.dc-tick {
+  fill: var(--ink-2);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-cat {
+  fill: var(--ink-2);
+  font-size: var(--fs-micro);
+}
+
+.dc-direct {
+  fill: var(--ink);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-direct--name {
+  fill: var(--ink-2);
+  font-weight: var(--fw-regular);
+}
+
+.dc-path {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dc-path--dashed {
+  stroke-dasharray: 4 4;
+}
+
+.dc-area {
+  fill: var(--c);
+  fill-opacity: 0.1;
+}
+
+.dc-dot {
+  fill: var(--c);
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+
+.dc-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.dc-bars .dc-hit,
+.dc-strip .dc-hit {
+  cursor: default;
+}
+
+.dc-cross line {
+  stroke: var(--control);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.dc-mark line {
+  stroke: var(--control);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.dc-mark rect {
+  fill: var(--control);
+}
+
+.dc-mark--danger line {
+  stroke: var(--danger);
+  stroke-opacity: 0.6;
+}
+
+.dc-mark--danger rect {
+  fill: var(--danger);
+}
+
+.dc-bar__fill {
+  fill: var(--c);
+}
+
+.dc-bar:focus-visible {
+  outline: none;
+}
+
+.dc-bar.is-hover .dc-bar__fill,
+.dc-bar:focus-visible .dc-bar__fill {
+  fill-opacity: 0.8;
+}
+
+.dc-bar:focus-visible .dc-cat,
+.dc-bar.is-hover .dc-cat {
+  fill: var(--ink);
+}
+
+.dc-pt:focus-visible {
+  outline: none;
+}
+
+.dc-pt.is-hover .dc-dot,
+.dc-pt:focus-visible .dc-dot {
+  stroke: var(--ink);
+}
+
+/* The donut. */
+.dc-donut {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-6);
+}
+
+.dc-slice {
+  fill: var(--c);
+  outline: none;
+}
+
+.dc-slice.is-hover,
+.dc-slice:focus-visible {
+  fill-opacity: 0.8;
+}
+
+.dc-donut__empty {
+  fill: var(--rule);
+}
+
+.dc-donut__hole {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: var(--size);
+  height: var(--size);
+  pointer-events: none;
+}
+
+.dc-donut__value {
+  font-size: var(--fs-figure);
+  line-height: var(--lh-figure);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-figure);
+  color: var(--ink);
+}
+
+.dc-donut__label {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--ink-2);
+}
+
+.dc-donut__legend {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.dc-donut__item {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  color: var(--ink-2);
+}
+
+.dc-donut__item.is-hover {
+  color: var(--ink);
+}
+
+.dc-donut__num {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small multiples. */
+.dc-multiples__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--min)), 1fr));
+  gap: var(--sp-4) var(--sp-5);
+}
+
+.dc-multiples__panel {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.dc-multiples__title {
+  overflow: hidden;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--ink-2);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.dc-multiples__title:hover {
+  color: var(--ink);
+}
+
+/* The chart's tooltip: beside the point, never past the plot. */
+.dc-tip {
+  position: absolute;
+  top: var(--ty);
+  left: var(--tx);
+  z-index: var(--z-pop);
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 112px;
+  max-width: 240px;
+  padding: var(--sp-2) var(--sp-3);
+  transform: translateX(12px);
+  pointer-events: none;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  background-color: var(--panel);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-2);
+}
+
+.dc-tip[data-side='left'] {
+  transform: translateX(calc(-100% - 12px));
+}
+
+.dc-tip__head {
+  color: var(--ink-2);
+}
+
+.dc-tip__row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.dc-tip__row .dc-key {
+  grid-column: 1;
+}
+
+.dc-tip__value {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.dc-tip__label {
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dc-tip__note {
+  color: var(--ink-2);
+}
+
+.dc-tip__note--danger {
+  color: var(--danger);
+}
+
+/* ---------- The activity list ---------- */
+
+.da-list {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.da-item {
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.da-line {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, auto) auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: 32px;
+  padding: var(--sp-2) var(--sp-3);
+  font: inherit;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink);
+  text-align: left;
+  background: none;
+  border: 0;
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+button.da-line {
+  cursor: pointer;
+}
+
+button.da-line:hover {
+  background-color: var(--panel);
+}
+
+button.da-line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.da-item.is-current .da-line {
+  background-color: var(--raised);
+}
+
+.da-time {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.da-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  white-space: nowrap;
+}
+
+.da-swatch {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background-color: var(--who);
+  border-radius: var(--r-1);
+}
+
+.da-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.da-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.da-item--muted .da-text {
+  color: var(--ink-2);
+}
+
+.da-item--danger .da-kind,
+.da-item--danger .da-text {
+  color: var(--danger);
+}
+
+/* A tag after the kind: "re #4", "to Aero". */
+.da-tag {
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  color: var(--ink-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stacked: the time, who, kind and tags on a line; the text under them, two lines at most. */
+.da-list--stacked .da-line {
+  grid-template-columns: 2.25rem minmax(0, auto) minmax(0, 1fr);
+  row-gap: 2px;
+  column-gap: var(--sp-2);
+}
+
+.da-list--stacked .da-kind {
+  overflow: hidden;
+}
+
+.da-list--stacked .da-text {
+  grid-column: 2 / -1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.da-list--stacked .da-item.is-current .da-text {
+  -webkit-line-clamp: 12;
+}
+
+.da-detail {
+  padding: 0 var(--sp-3) var(--sp-3) calc(3.25rem + var(--sp-6));
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+}
+
+.da-empty {
+  margin: 0;
+  padding: var(--sp-4) var(--sp-3);
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+/* ---------- The dashboard shell ---------- */
+
+.ds {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background-color: var(--ground);
+}
+
+.ds-bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  height: var(--h-dash-back);
+  padding: 0 var(--sp-6);
+  background-color: var(--ground);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.ds-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-control);
+  margin-left: calc(-1 * var(--sp-2));
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-body);
+  color: var(--ink-2);
+  text-decoration: none;
+  border-radius: var(--r-2);
+  transition: color var(--dur-1) var(--ease);
+}
+
+.ds-back:hover {
+  color: var(--ink);
+}
+
+.ds-back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.ds-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
+}
+
+/* A phone's bar: the back arrow alone (its word is its name) and the controls closer together. */
+@media (max-width: 479px) {
+  .ds-back__word {
+    display: none;
+  }
+
+  .ds-controls {
+    gap: 2px;
+  }
+}
+
+.ds-body {
+  display: grid;
+  gap: var(--sp-4);
+  width: 100%;
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: var(--sp-6);
+}
+
+.ds-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: var(--sp-4);
+}
+
+.ds-cell {
+  display: grid;
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .ds-cell--wide {
+    grid-column: span 2;
+  }
+}
+
+@media (max-width: 759px) {
+  .ds-bar {
+    padding: 0 var(--sp-4);
+  }
+
+  .ds-body {
+    padding: var(--sp-4);
+  }
+}
+
+/* ---------- The popup player ---------- */
+
+.dp-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-player);
+  display: grid;
+  place-items: center;
+  padding: var(--sp-6);
+  background-color: var(--scrim);
+}
+
+.dp {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(100%, 1440px);
+  height: min(100%, 900px);
+  overflow: hidden;
+  background-color: var(--ground);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+  opacity: 1;
+  transition: opacity var(--dur-2) var(--ease);
+}
+
+@starting-style {
+  .dp {
+    opacity: 0;
+  }
+}
+
+.dp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  height: var(--h-dash-back);
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.dp-title {
+  overflow: hidden;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--track-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dp-meta {
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.dp-close {
+  margin-left: auto;
+}
+
+.dp-body {
+  display: grid;
+  /* The side column grows a little on a wide screen, where the stage has room to spare. */
+  grid-template-columns: minmax(0, 1fr) clamp(var(--w-player-side), 27vw, 440px);
+  min-height: 0;
+}
+
+.dp[data-panels='0'] .dp-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dp-stage {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--sunk);
+}
+
+.dp-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: var(--hairline) solid var(--rule);
+}
+
+.dp-panel {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.dp-panel + .dp-panel {
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.dp-panel__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-2) var(--sp-1) var(--sp-3);
+}
+
+.dp-panel__title {
+  display: inline-flex;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-1) 0;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.dp-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-2) 0;
+  overflow-x: auto;
+  border-bottom: var(--hairline) solid var(--rule);
+  scrollbar-width: none;
+}
+
+.dp-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 30px;
+  padding: 0 var(--sp-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  transition: color var(--dur-1) var(--ease);
+}
+
+.dp-tab:hover {
+  color: var(--ink);
+}
+
+.dp-tab[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.dp-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dp-panel__head--tools {
+  justify-content: flex-end;
+}
+
+.dp-panel__count {
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-panel__tools {
+  display: flex;
+  min-width: 0;
+}
+
+.dp-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+}
+
+.dp-tools + .dp-close {
+  margin-left: 0;
+}
+
+.dp-panel__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.dp-transport {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  height: 52px;
+  padding: 0 var(--sp-4);
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.dp-scrub {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.dp-time {
+  font-size: var(--fs-micro);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-track {
+  position: relative;
+  height: 24px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.dp-track::before,
+.dp-track__played {
+  position: absolute;
+  top: 11px;
+  left: 0;
+  height: 2px;
+  content: '';
+}
+
+.dp-track::before {
+  right: 0;
+  background-color: var(--edge);
+}
+
+.dp-track__played {
+  width: 100%;
+  background-color: var(--ink);
+  transform: scaleX(var(--share));
+  transform-origin: left center;
+}
+
+.dp-thumb {
+  position: absolute;
+  top: 6px;
+  left: calc(var(--share) * 100% - 6px);
+  width: 12px;
+  height: 12px;
+  background-color: var(--ink);
+  border-radius: var(--r-round);
+}
+
+.dp-track:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-1);
+}
+
+.dp-mark {
+  position: absolute;
+  top: 4px;
+  left: calc(var(--at) * 100% - 1px);
+  width: 2px;
+  height: 6px;
+  background-color: var(--control);
+}
+
+.dp-mark--danger {
+  background-color: var(--danger);
+}
+
+/* The speed: the five side by side at the transport's end, or one that steps on a narrow one. */
+.dp-speed {
+  flex: none;
+}
+
+.dp-speed__btn,
+.dp-speed--cycle {
+  min-width: 30px;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-speed--cycle {
+  height: var(--h-control-sm);
+  min-width: 40px;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  background: var(--sunk);
+  border: var(--hairline) solid var(--control);
+  border-radius: var(--r-2);
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.dp-speed--cycle:hover {
+  background: var(--raised);
+}
+
+.dp-speed__btn:focus-visible,
+.dp-speed--cycle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 899px), (max-aspect-ratio: 1/1) {
+  .dp-scrim {
+    padding: 0;
+  }
+
+  .dp {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .dp-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+
+  .dp-side {
+    border-top: var(--hairline) solid var(--rule);
+    border-left: 0;
+  }
+}
+
+/* ---------- The first screen: the race and the leaderboard ---------- */
+
+/*
+ * One panel of the cars racing and the leaderboard beside it, together the whole stage (16:10 in
+ * the post's embeds: 992x620, 736x460, 327x204 on a phone). The page never scrolls on a landscape
+ * stage; the board scrolls inside itself when it has more rows than the stage has room for. On a
+ * portrait screen the race sits above the board and the page scrolls as a page.
+ */
+.fs {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+  background-color: var(--ground);
+}
+
+.fs--lab {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+}
+
+.fs-race {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background-color: var(--sunk);
+  border-right: var(--hairline) solid var(--rule);
+}
+
+.fs-race > .stage,
+.fs-race > .fs-wait {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: auto;
+}
+
+.fs-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fs-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  height: 44px;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.fs-what {
+  overflow: hidden;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-left: auto;
+}
+
+.fs-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--h-control-sm);
+  padding: 0 var(--sp-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--r-2);
+  transition:
+    color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+
+.fs-ctl:hover {
+  color: var(--ink);
+  background-color: var(--raised);
+}
+
+.fs-ctl:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.fs-ctl[aria-pressed='true'],
+.fs-ctl[aria-checked='true'] {
+  color: var(--ink);
+  border-color: var(--edge);
+}
+
+/* The board's corner: the analysis, and a demonstration's glyph. Icons only, their words in tooltips. */
+.fs-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--ink-2);
+  border-radius: var(--r-1);
+  transition: color var(--dur-1) var(--ease);
+}
+
+.fs-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fs-icon:hover {
+  color: var(--ink);
+}
+
+.fs-icon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.fs-side > .db,
+.fs-boardwrap {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.fs-boardwrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.fs-boardwrap > .db {
+  flex: 1 1 auto;
+}
+
+.fs-controls--start {
+  margin-left: 0;
+}
+
+.fs-demo {
+  margin-left: auto;
+}
+
+/* The race's one word: the track, at the panel's foot, in the grey. */
+.fs-caption {
+  position: absolute;
+  bottom: var(--sp-3);
+  left: var(--sp-3);
+  z-index: var(--z-stage-overlay);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.fs-pos {
+  color: var(--ink-2);
+}
+
+.fs-fig {
+  color: var(--ink);
+}
+
+.fs-quiet,
+.fs-ref {
+  color: var(--ink-2);
+}
+
+.fs-ref {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A row's entry: the entry, and with room the team's progress as a bar from zero under it. */
+.fs-entry {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fs-progress {
+  display: none;
+  max-width: 240px;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+}
+
+.fs-progress__bar {
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: 4px;
+  border-radius: var(--r-1);
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.fs-progress__bar::before {
+  content: '';
+  display: block;
+  width: calc(var(--share) * 100%);
+  height: 100%;
+  border-radius: 0 var(--r-1) var(--r-1) 0;
+  background: var(--series-1);
+}
+
+.fs-progress__v {
+  flex: none;
+  min-width: 2.6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-height: 480px) {
+  .db[data-density='roomy'] .fs-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+}
+
+.fs-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--h-board-row-min);
+  padding: 0 var(--sp-3);
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  transition: color var(--dur-1) var(--ease);
+}
+
+.fs-fold:hover {
+  color: var(--ink);
+}
+
+.fs-fold:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.fs-fold svg {
+  transition: transform var(--dur-1) var(--ease);
+}
+
+.fs-fold[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.fs-wait {
+  background-color: var(--sunk);
+}
+
+/* A small stage (the phone embed, 327x204): the board's rows close up and the bar thins. */
+@media (max-height: 360px) and (min-aspect-ratio: 1/1) {
+  .fs,
+  .fs--lab {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  }
+
+  .fs--lab {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+
+  .fs-bar {
+    height: 28px;
+    padding: 0 var(--sp-1) 0 var(--sp-2);
+  }
+
+  /* Only the controls' glyphs: their words are in their tooltips and accessible names. */
+  .fs-what,
+  .fs-demo,
+  .fs-ctl__word {
+    display: none;
+  }
+
+  .fs-ctl {
+    height: 24px;
+    padding: 0 var(--sp-1);
+    font-size: var(--fs-micro);
+  }
+
+  .fs .db-head {
+    display: none;
+  }
+
+  .fs .db {
+    font-size: var(--fs-micro);
+  }
+
+  .fs .db-row {
+    line-height: var(--lh-micro);
+  }
+
+  .fs {
+    --h-board-row: 30px;
+    --h-board-row-min: 24px;
+  }
+}
+
+/* Portrait: the race above, the board below, the page scrolls as a page. */
+@media (max-aspect-ratio: 1/1) {
+  .fs {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .fs-race {
+    aspect-ratio: 16 / 10;
+    border-right: 0;
+    border-bottom: var(--hairline) solid var(--rule);
+  }
+
+  .fs-side .db-scroll {
+    overflow: visible;
+  }
+
+  .lab-main[data-view='board'] {
+    overflow: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .db-go,
+  .fs-fold svg,
+  .dp-track__played {
+    transition: none;
+  }
+}
+
+/* Inside the app (fixture mode) the first screen sits under the app's nav. */
+.screen-showcase .fs {
+  height: calc(100dvh - var(--h-nav));
+}

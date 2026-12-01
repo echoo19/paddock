@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt3.invalid/schemas/lab-train-config.schema.json",
+  "title": "LabTrainConfig",
+  "description": "One training job of the driver lab (SPEC \"The driver lab\"): what a lab's agent passes to train(config), and what the server hands to gt3-train. The limits are SPEC's table. The parameter cap (at most 10,000 weights and biases over the network) is checked beside the schema, since it depends on the input groups and the widths together. gt3-train refuses anything this schema or the cap refuses, naming the setting.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["seed", "hidden", "inputs", "iterations", "runs", "laps", "training_cars", "tracks", "race_share", "manners", "fit"],
+  "properties": {
+    "seed": { "description": "Draws the job's random designs, generated tracks, run schedules and initial weights.", "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "hidden": {
+      "description": "Widths of the hidden layers, first to last. The last one is the layer the replay's trace shows.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": { "type": "integer", "minimum": 4, "maximum": 64 }
+    },
+    "inputs": {
+      "description": "The input groups the network reads, besides the car's own speed and the command in force, which it always reads. Each group at most once; the order does not matter (a weights file names the groups in the order of this enum, and the network reads its features in feature order). car_dynamics: sideslip, yaw rate, accelerations, the grip each axle has and uses, lock and spin, wheels off the road, a shift in progress, the car's place across the road and the room to the edge. line: the lateral and heading error against the planned racing line, and its curvature ahead as the steering it needs. profile: the planned speed and the acceleration it asks for ahead, as pedal travel too, and the braking envelope. landmarks: the next corner, braking zone and timing gate, which way the gate runs, and the heading against the track. cars: the nearest cars (two ahead, one behind). tires: the tire wear.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "enum": ["car_dynamics", "line", "profile", "landmarks", "cars", "tires"] }
+    },
+    "iterations": { "description": "DAgger iterations; the first is driven by the teacher.", "type": "integer", "minimum": 1, "maximum": 20 },
+    "runs": { "description": "Runs per iteration.", "type": "integer", "minimum": 4, "maximum": 64 },
+    "laps": { "description": "Laps per run. The job costs iterations x runs x laps training laps.", "type": "integer", "minimum": 1, "maximum": 3 },
+    "training_cars": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference", "baselines", "random_designs"],
+      "properties": {
+        "reference": { "description": "The reference design.", "type": "boolean" },
+        "baselines": { "description": "The baseline entries' designs.", "type": "boolean" },
+        "random_designs": { "description": "Legal designs drawn at random from the job's seed.", "type": "integer", "minimum": 0, "maximum": 32 },
+        "redraw": { "description": "When true, every run that takes a random design draws a fresh legal one (from the job's seed) instead of picking from the random_designs drawn once; needs random_designs of at least 1. Default false. The committed instinct was trained this way.", "type": "boolean" }
+      }
+    },
+    "tracks": {
+      "description": "At least one track in all.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["public", "generated"],
+      "properties": {
+        "public": { "description": "Ids of public tracks, each at most once.", "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "generated": { "description": "Tracks generated from the job's seed.", "type": "integer", "minimum": 0, "maximum": 6 }
+      }
+    },
+    "race_share": { "description": "The share of runs that are races; the rest are solo.", "type": "number", "minimum": 0, "maximum": 1 },
+    "race_cars": {
+      "description": "How many other cars a race run has, drawn between min and max. Default 1 to 4.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max"],
+      "properties": {
+        "min": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "max": { "type": "integer", "minimum": 1, "maximum": 4 }
+      }
+    },
+    "noise": { "description": "Noise on the teacher's controls in the runs it drives. Default true.", "type": "boolean" },
+    "kicks": { "description": "Short steering kicks in some runs, to teach recovery. Default true.", "type": "boolean" },
+    "manners": {
+      "description": "How often each manner is the command in force. At least one weight above zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["push", "balanced", "save_tires", "defend"],
+      "properties": {
+        "push": { "type": "number", "minimum": 0, "maximum": 1 },
+        "balanced": { "type": "number", "minimum": 0, "maximum": 1 },
+        "save_tires": { "type": "number", "minimum": 0, "maximum": 1 },
+        "defend": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "fit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["epochs", "final_epochs", "lr_start", "lr_end", "batch"],
+      "properties": {
+        "epochs": { "description": "Passes over the aggregated data after each iteration.", "type": "integer", "minimum": 1, "maximum": 8 },
+        "final_epochs": { "description": "Passes after the last iteration.", "type": "integer", "minimum": 1, "maximum": 12 },
+        "lr_start": { "type": "number", "minimum": 0.00001, "maximum": 0.01 },
+        "lr_end": { "type": "number", "minimum": 0.00001, "maximum": 0.01 },
+        "batch": { "type": "integer", "minimum": 32, "maximum": 1024 }
+      }
+    }
+  }
+}

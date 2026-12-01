@@ -3,6 +3,7 @@
  * it, and runs the full server (HTTP, WebSocket, MCP, UI) on a port that it
  * records in the lock so clients can find it.
  */
+import type { LabOptions } from './lab.js';
 import { DEFAULT_PORT } from './config.js';
 import type { PathsConfig } from './config.js';
 import type { GauntletParams } from './gauntlet.js';
@@ -35,6 +36,8 @@ export interface OwnerOptions {
   poolSize?: number;
   log?: Logger;
   gauntlet?: Partial<GauntletParams>;
+  /** The driver lab's trainer and threads (tests give the stand-in trainer). */
+  lab?: LabOptions;
 }
 
 export interface Owner {
@@ -65,6 +68,7 @@ export async function startOwner(options: OwnerOptions): Promise<Owner> {
     ...(options.log ? { log: options.log } : {}),
     ...(options.gauntlet ? { gauntlet: options.gauntlet } : {}),
     ...(options.teamOnly ? { teamOnly: true } : {}),
+    ...(options.lab ? { lab: options.lab } : {}),
   });
   let server: RunningServer;
   try {

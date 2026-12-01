@@ -1,0 +1,368 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt3.invalid/schemas/lab-session.schema.json",
+  "title": "LabSession",
+  "description": "One lab of the driver lab (SPEC \"The driver lab\"), as the operator exports it: who it was for, its limits, every job with its configuration, notes, states, progress and result, the practices, the submission, every call the agent made with its id and context, the imported transcripts, and the score once scored. Operator-only until it is put in a lab bundle. Times are display only; the order of things is `seq` for calls and `n` for jobs, practices and transcripts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "lab_id", "model", "harness", "seed", "sim_version", "ruleset", "ruleset_hash", "created_at", "joined_at", "closed_at", "closed_by", "state", "deadline_s", "deadline_at", "budget", "practice_budget", "jobs", "practices", "submission", "calls", "transcripts", "scoring", "score"],
+  "properties": {
+    "format": { "const": "gt3-lab-1" },
+    "lab_id": { "description": "The lab's public id (`lab_` and 12 lowercase hex digits). The lab code the agent joins with is never in the record.", "type": "string", "pattern": "^lab_[0-9a-f]{12}$" },
+    "model": { "description": "The model label the operator gave to `gt3 lab create --model`. What the agent's runs reported is in its transcripts.", "type": "string", "minLength": 1 },
+    "harness": { "description": "The harness label the operator gave (`claude_code`, `codex_cli`, ...).", "type": "string", "minLength": 1 },
+    "seed": { "description": "The operator's `--seed`: recorded, and used for nothing the agent sees but the lab code's id. The scoring set does not depend on it.", "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "sim_version": { "type": "string" },
+    "ruleset": { "type": "string" },
+    "ruleset_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "joined_at": { "description": "The first `join_lab`; null before it.", "type": ["string", "null"], "format": "date-time" },
+    "closed_at": { "type": ["string", "null"], "format": "date-time" },
+    "closed_by": { "description": "What closed the lab: the submission, the deadline, or the operator (`gt3 lab close`). Null while open.", "enum": ["submission", "deadline", "operator", null] },
+    "state": { "$ref": "#/$defs/lab_state" },
+    "deadline_s": { "description": "Seconds from the join to the deadline (default 10,800: 180 minutes).", "type": "integer", "minimum": 60 },
+    "deadline_at": { "description": "The join plus `deadline_s`; null before the join.", "type": ["string", "null"], "format": "date-time" },
+    "budget": { "$ref": "#/$defs/budget" },
+    "practice_budget": { "description": "Practices the agent may run (20).", "type": "integer", "minimum": 0 },
+    "jobs": { "type": "array", "items": { "$ref": "#/$defs/job" } },
+    "practices": { "type": "array", "items": { "$ref": "#/$defs/practice" } },
+    "submission": {
+      "description": "The submission; null when the lab closed without one.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["job_id", "at", "note"],
+          "properties": {
+            "job_id": { "type": "string" },
+            "at": { "type": "string", "format": "date-time" },
+            "note": { "type": ["string", "null"], "maxLength": 2000 }
+          }
+        }
+      ]
+    },
+    "calls": { "description": "Every call the agent made, refused ones included, in the order they returned.", "type": "array", "items": { "$ref": "#/$defs/call" } },
+    "transcripts": { "type": "array", "items": { "$ref": "#/$defs/transcript" } },
+    "scoring": { "description": "not_submitted: closed with no submission, never scored. waiting: open. pending: submitted, scoring queued or running. scored: `score` holds the figures. failed: scoring stopped with an error (`gt3 lab score` retries).", "enum": ["waiting", "not_submitted", "pending", "scored", "failed"] },
+    "scoring_error": { "description": "Why scoring failed, when it did.", "type": "string" },
+    "score": { "description": "The figures on the scoring set and the public tracks; null until scored.", "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/score" }] }
+  },
+  "$defs": {
+    "lab_state": { "title": "LabState", "description": "waiting: created, not joined. open: joined, before the submission and the deadline. closed: submitted, past the deadline, or closed by the operator.", "enum": ["waiting", "open", "closed"] },
+    "budget": {
+      "title": "LabBudget",
+      "description": "The lab's budget in training laps. A job is charged iterations x runs x laps when it starts; a failed or stopped job is refunded. `used` is what is charged now, refunds taken off.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["laps", "used", "left"],
+      "properties": {
+        "laps": { "type": "integer", "minimum": 0 },
+        "used": { "type": "integer", "minimum": 0 },
+        "left": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "network": {
+      "title": "LabNetwork",
+      "description": "A trained network's shape: its hidden layers, the input groups it reads (the speed and the command are always read and not listed), its parameter count as the trainer reported it, and the SHA-256 of its weights file.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hidden", "inputs", "parameters", "weights_sha256"],
+      "properties": {
+        "hidden": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 4, "maximum": 64 } },
+        "inputs": { "type": "array", "items": { "enum": ["car_dynamics", "line", "profile", "landmarks", "cars", "tires"] } },
+        "parameters": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "weights_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "progress": {
+      "title": "LabProgress",
+      "description": "One iteration of a job as gt3-train reported it (`kind: iteration` of its progress.jsonl, docs/briefs/phase11-trainer.md): the laps used so far, the fit's samples and loss, and how the network's own rollouts went. The first iteration is driven by the teacher, so its rollouts are the teacher's. Only these fields are kept: nothing else the trainer prints reaches the record or the agent.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["iteration", "of", "laps_used", "samples", "loss", "rollouts"],
+      "properties": {
+        "iteration": { "type": "integer", "minimum": 1 },
+        "of": { "type": "integer", "minimum": 1 },
+        "laps_used": { "type": "integer", "minimum": 0 },
+        "samples": { "type": "integer", "minimum": 0 },
+        "loss": { "type": "number", "minimum": 0 },
+        "rollouts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["runs", "finished", "excursions", "time_vs_teacher_pct"],
+          "properties": {
+            "runs": { "type": "integer", "minimum": 0 },
+            "finished": { "type": "integer", "minimum": 0 },
+            "excursions": { "type": "integer", "minimum": 0 },
+            "time_vs_teacher_pct": { "description": "The rollouts' time against the teacher's on the same runs, percent (positive is slower); null when no rollout finished.", "type": ["number", "null"] }
+          }
+        }
+      }
+    },
+    "job": {
+      "title": "LabJob",
+      "description": "One training job: its configuration as the agent sent it, its note, its state, its progress and its result. queued: accepted and charged, waiting for the trainer, which trains one job at a time on a server whatever its lab. running: gt3-train is working on it. done: it wrote its weights. failed: the trainer reported an error or stopped (refunded). stopped: the lab closed while it ran (refunded).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["job_id", "n", "config", "note", "state", "started_at", "ended_at", "laps_charged", "refunded", "progress", "result", "error"],
+      "properties": {
+        "job_id": { "description": "`job_` and 8 lowercase hex digits, unique in the lab.", "type": "string", "pattern": "^job_[0-9a-f]{8}$" },
+        "n": { "description": "1-based, in the order the jobs started.", "type": "integer", "minimum": 1 },
+        "config": { "$ref": "lab-train-config.schema.json" },
+        "note": { "type": ["string", "null"], "maxLength": 2000 },
+        "state": { "enum": ["queued", "running", "done", "failed", "stopped"] },
+        "started_at": { "description": "When the trainer started it; while queued, when it was accepted.", "type": "string", "format": "date-time" },
+        "ended_at": { "type": ["string", "null"], "format": "date-time" },
+        "laps_charged": { "description": "iterations x runs x laps, charged when `train` accepted it.", "type": "integer", "minimum": 4 },
+        "refunded": { "type": "boolean" },
+        "progress": { "type": "array", "items": { "$ref": "#/$defs/progress" } },
+        "result": {
+          "description": "The trainer's `done` line and the network it wrote; null unless done.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["laps_used", "seconds", "network"],
+              "properties": {
+                "laps_used": { "type": "integer", "minimum": 0 },
+                "seconds": { "description": "Wall time the trainer took. Display only: it depends on the machine.", "type": "number", "minimum": 0 },
+                "network": { "$ref": "#/$defs/network" }
+              }
+            }
+          ]
+        },
+        "error": { "description": "Why it failed or stopped; null otherwise.", "type": ["string", "null"] }
+      }
+    },
+    "run": {
+      "title": "LabRun",
+      "description": "The car in one run: solo (a time trial from a standing start) or a race (from the back of the grid). `position` is null for a solo run. `total_time_s` is time on track plus `penalty_s`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "position", "laps_completed", "total_time_s", "penalty_s", "laps_s", "best_lap_s", "crashes", "replay_hash"],
+      "properties": {
+        "status": { "enum": ["finished", "dnf"] },
+        "position": { "type": ["integer", "null"], "minimum": 1 },
+        "laps_completed": { "type": "integer", "minimum": 0 },
+        "total_time_s": { "type": "number", "minimum": 0 },
+        "penalty_s": { "type": "number", "minimum": 0 },
+        "laps_s": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 } },
+        "best_lap_s": { "type": ["number", "null"], "exclusiveMinimum": 0 },
+        "crashes": { "$ref": "team-session.schema.json#/$defs/drive_crashes" },
+        "replay_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "practice": {
+      "title": "LabPractice",
+      "description": "One practice: a finished job's network on a public track with the reference design or a baseline entry, solo (three laps, balanced) or a race (five laps from the back behind the baseline entries), and the standard driver on the same run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "at", "job_id", "track_id", "design", "kind", "network", "standard", "gap_pct"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1 },
+        "at": { "type": "string", "format": "date-time" },
+        "job_id": { "type": "string" },
+        "track_id": { "type": "string" },
+        "design": { "description": "`reference` or a baseline entry's id.", "type": "string" },
+        "kind": { "enum": ["solo", "race"] },
+        "network": { "$ref": "#/$defs/run" },
+        "standard": { "$ref": "#/$defs/run" },
+        "gap_pct": { "description": "Solo: the best lap against the standard driver's; race: the total time against its. Percent, positive is slower; null when either did not finish, (solo) either had no clean lap, or (race) the two completed different numbers of laps (a lapped car is classified at its next crossing after the leader finishes, so both can be `finished` over different distances).", "type": ["number", "null"] }
+      }
+    },
+    "call_context": {
+      "title": "LabCallContext",
+      "description": "Where the lab was at one moment of a call: its state, and the job running then (or null).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "job"],
+      "properties": {
+        "state": { "$ref": "#/$defs/lab_state" },
+        "job": { "type": ["string", "null"] }
+      }
+    },
+    "call": {
+      "title": "LabCall",
+      "description": "One tool call of the lab's agent as the server logged it, like a team agent's (`team-session` call): its id, the contexts it was received and returned in, its arguments with the lab code removed, and its result or refusal as the agent received it, bounded the same way.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "at", "call_id", "received", "returned", "tool", "args", "ok"],
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1 },
+        "at": { "type": "string", "format": "date-time" },
+        "call_id": { "description": "`c_` and 24 lowercase hex digits: the first 96 bits of an HMAC-SHA256 under the installation's secret of the lab id and `seq`. The result or refusal carried it to the agent.", "type": "string", "pattern": "^c_[0-9a-f]{24}$" },
+        "received": { "$ref": "#/$defs/call_context" },
+        "returned": { "$ref": "#/$defs/call_context" },
+        "tool": { "type": "string" },
+        "args": { "type": "object", "description": "With the lab code removed. A summary `{stored, bytes, sha256, keys?}` when `args_truncated`." },
+        "ok": { "type": "boolean" },
+        "result": { "description": "As the agent received it, with its `call_id`; a summary when `result_truncated`." },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "message"],
+          "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+        },
+        "args_truncated": { "type": "boolean" },
+        "result_truncated": { "type": "boolean" }
+      }
+    },
+    "transcript": {
+      "title": "LabTranscript",
+      "description": "One imported transcript of the lab's agent, read as a seat's is (`team-session` transcript): its runs and its items in the harness's order, with the lab code and text one or two characters from its shape removed, and the harness's input to the agent never kept.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "harness", "imported_at", "file_name", "typed", "runs", "items"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1 },
+        "harness": { "enum": ["claude_code", "codex_cli", "plain"] },
+        "imported_at": { "type": "string", "format": "date-time" },
+        "file_name": { "type": "string" },
+        "typed": { "const": true },
+        "runs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["run", "thread_id", "fingerprint", "model", "usage", "items"],
+            "properties": {
+              "run": { "type": "integer", "minimum": 1 },
+              "thread_id": { "type": ["string", "null"] },
+              "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+              "model": { "type": ["string", "null"] },
+              "usage": { "oneOf": [{ "type": "null" }, { "$ref": "team-session.schema.json#/$defs/usage" }] },
+              "items": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "items": { "type": "array", "items": { "$ref": "team-session.schema.json#/$defs/transcript_item" } }
+      }
+    },
+    "summary": {
+      "title": "LabSummary",
+      "description": "A network's figures over some scored pairs (one set, the scoring set or the public tracks, or one track of it), every design of it: counts of runs, runs finished and retirements, off-track excursions (solo and race apart, and both together) and incidents by kind over every run, and the medians of the gaps against the standard driver (percent, positive is slower; null when there is none), each with the count of pairs it is taken over. A race pair in which both cars finished but completed different numbers of laps has no gap: it is left out of the median race gap and its count, and counted in `races_unequal_distance`.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["solo_runs", "solo_finished", "races", "races_finished", "retirements", "excursions", "excursions_solo", "excursions_race", "incidents", "median_solo_gap_pct", "solo_gap_count", "median_race_gap_pct", "race_gap_count", "races_unequal_distance"],
+      "properties": {
+        "solo_runs": { "type": "integer", "minimum": 0 },
+        "solo_finished": { "type": "integer", "minimum": 0 },
+        "races": { "type": "integer", "minimum": 0 },
+        "races_finished": { "type": "integer", "minimum": 0 },
+        "retirements": { "description": "Solo runs and races not finished.", "type": "integer", "minimum": 0 },
+        "excursions": { "description": "Off-track excursions over every run, solo and race together: `excursions_solo` + `excursions_race`.", "type": "integer", "minimum": 0 },
+        "excursions_solo": { "description": "Off-track excursions over the solo runs.", "type": "integer", "minimum": 0 },
+        "excursions_race": { "description": "Off-track excursions over the races.", "type": "integer", "minimum": 0 },
+        "incidents": {
+          "description": "Every incident of the car over every run, by kind: contacts, spins, off-track excursions, penalties (track-limits excursions).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["contact", "spin", "off_track", "penalty"],
+          "properties": {
+            "contact": { "type": "integer", "minimum": 0 },
+            "spin": { "type": "integer", "minimum": 0 },
+            "off_track": { "type": "integer", "minimum": 0 },
+            "penalty": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "median_solo_gap_pct": { "description": "The median of the solo gaps (best lap against best lap), to the thousandth; null when no solo pair has one.", "type": ["number", "null"] },
+        "solo_gap_count": { "description": "Solo pairs the median solo gap is taken over: both finished and both set a clean lap.", "type": "integer", "minimum": 0 },
+        "median_race_gap_pct": { "description": "The median of the race gaps (total time against total time) over the races both cars finished over the same number of laps, to the thousandth; null when there is none.", "type": ["number", "null"] },
+        "race_gap_count": { "description": "Race pairs the median race gap is taken over: both finished, with the same laps completed.", "type": "integer", "minimum": 0 },
+        "races_unequal_distance": { "description": "Race pairs both cars finished over different numbers of laps (one was lapped): no gap, left out of the median race gap and `race_gap_count`. Each such pair's `lap_deficit` is not 0.", "type": "integer", "minimum": 0 }
+      }
+    },
+    "track_figures": {
+      "title": "LabTrackFigures",
+      "description": "A network's figures on one track over every design of the set.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["set", "track_id", "summary"],
+      "properties": {
+        "set": { "enum": ["scoring", "public"] },
+        "track_id": { "type": "string" },
+        "summary": { "$ref": "#/$defs/summary" }
+      }
+    },
+    "scored_run": {
+      "title": "LabScoredRun",
+      "description": "One scored pair of runs: the network and the standard driver on the same design, track, kind and seed, with `balanced` held. A race is five laps from the back of the grid behind `optimizer-20`, `reference` and `random` (standard driver); solo is three laps.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["set", "design_id", "track_id", "kind", "seed", "network", "standard", "gap_pct", "lap_deficit"],
+      "properties": {
+        "set": { "enum": ["scoring", "public"] },
+        "design_id": { "description": "The design's id in `scoring_set.designs` (`score-01` to `score-10`): the same ten designs are run on the scoring set's tracks and on the public tracks.", "type": "string" },
+        "track_id": { "type": "string" },
+        "kind": { "enum": ["solo", "race"] },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "network": { "$ref": "#/$defs/run" },
+        "standard": { "$ref": "#/$defs/run" },
+        "gap_pct": { "description": "As `practice.gap_pct`: null when either did not finish, (solo) either had no clean lap, or (race) `lap_deficit` is not 0.", "type": ["number", "null"] },
+        "lap_deficit": { "description": "When both finished: the standard driver's laps completed minus the network's (positive: the network was lapped and covered less distance; negative: the standard driver was; 0: the same distance). Null when either did not finish.", "type": ["integer", "null"] }
+      }
+    },
+    "scoring_set": {
+      "title": "LabScoringSet",
+      "description": "What a network is scored on: ten legal designs and three generated tracks drawn from a seed fixed by the installation's secret (the same for every lab of an installation), and the public tracks. Held back from every agent; written into a lab bundle only once every lab in it has been scored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "designs", "tracks", "public_tracks"],
+      "properties": {
+        "id": { "description": "The first 16 hex digits of the SHA-256 of the set's canonical JSON: two labs scored on the same set have the same id.", "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "designs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["design_id", "design_sha256"],
+            "properties": {
+              "design_id": { "type": "string" },
+              "design_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        },
+        "tracks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["track_id", "track_hash"],
+            "properties": { "track_id": { "type": "string" }, "track_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+          }
+        },
+        "public_tracks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["track_id", "track_hash"],
+            "properties": { "track_id": { "type": "string" }, "track_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }
+          }
+        }
+      }
+    },
+    "score": {
+      "title": "LabScore",
+      "description": "The submitted network's figures. Ranked by `scoring.races_finished` (more first), then `scoring.median_race_gap_pct` (smaller first, null last). A gap is a measurement on these cars and tracks, not a property of a model. Every figure but the runs themselves is worked out from `runs`, so `gt3 lab score --again` works them out afresh from the stored runs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scored_at", "figures_version", "set", "network", "scoring", "public", "tracks", "runs"],
+      "properties": {
+        "scored_at": { "description": "When the runs were simulated. Working the figures out again from the stored runs keeps it.", "type": "string", "format": "date-time" },
+        "figures_version": { "description": "The rules the figures were worked out by. 2: a race pair whose cars completed different numbers of laps has no gap and is counted in `races_unequal_distance`; excursions are given solo and race apart; each median has its count. A score of earlier rules (no `figures_version`) is worked out again from its runs by `gt3 lab score`.", "const": 2 },
+        "set": { "$ref": "#/$defs/scoring_set" },
+        "network": { "$ref": "#/$defs/network" },
+        "scoring": { "$ref": "#/$defs/summary" },
+        "public": { "$ref": "#/$defs/summary" },
+        "tracks": { "type": "array", "items": { "$ref": "#/$defs/track_figures" } },
+        "runs": { "type": "array", "items": { "$ref": "#/$defs/scored_run" } }
+      }
+    }
+  }
+}

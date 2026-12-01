@@ -1,0 +1,351 @@
+/*
+ * Reading the models (DESIGN.md sections 15 and 19.6): a dashboard of blocks, each a title whose
+ * definition is its tooltip, then its charts (KPI tiles, dot strips, bars from zero) and its numbers
+ * in compact tables, every one in a chart's frame. No sentence: labels, numbers and tooltips.
+ */
+
+.md {
+  display: grid;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+.md-block {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.md-block__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-tight);
+}
+
+/* The block's charts and tables, as the dashboard's grid: a table or a strip may take the row. */
+.md-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: var(--sp-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.md-grid > * {
+  min-width: 0;
+}
+
+.md-cell--wide,
+.md-frame--wide {
+  grid-column: 1 / -1;
+}
+
+.md-cell {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+/* The protocol and what was left out: two compact labels over the blocks. */
+.md-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.md-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+}
+
+.md-chips--end {
+  margin-left: auto;
+}
+
+/* A word and its count in a hairline tag (as the activity list's); its meaning in its tooltip. */
+.md-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-1);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: 20px;
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+
+.md-chip strong {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* What the reveal still holds: a lock and one word, the reason in its tooltip. */
+.md-sealed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-4);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.md-sealed__lock {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.md-sealed__lock:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: var(--r-1);
+}
+
+.md-sealed__n {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-sealed__of {
+  margin-left: calc(var(--sp-3) * -1);
+}
+
+.md-det {
+  gap: var(--sp-2);
+}
+
+.md-det__head {
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-medium);
+}
+
+.md-scroll {
+  /* The containing block of the .visually-hidden header labels inside, so they cannot widen the page. */
+  position: relative;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.md-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.md-table th,
+.md-table td {
+  white-space: nowrap;
+  padding: var(--sp-2) var(--sp-4) var(--sp-2) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  color: var(--ink);
+  text-align: left;
+  vertical-align: top;
+}
+
+.md-table thead th {
+  padding-top: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  vertical-align: bottom;
+}
+
+.md-table tbody th {
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+/* Comparable counts and rates on one right edge. */
+.md-table th.md-num,
+.md-table td.md-num {
+  padding-right: var(--sp-6);
+  text-align: right;
+}
+
+.md-table td.md-num .md-sub {
+  text-align: right;
+}
+
+/* A model's rows under its name. */
+.md-group th {
+  padding-top: var(--sp-4);
+  border-bottom-color: var(--edge);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+}
+
+.md-table--view tbody th[scope='row'] {
+  padding-left: var(--sp-3);
+  color: var(--ink);
+}
+
+.md-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.md-nowrap {
+  white-space: nowrap;
+}
+
+.md-strong,
+.md-fig {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.md-sub {
+  display: block;
+  white-space: nowrap;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+}
+
+.md-sub--inline {
+  display: inline;
+}
+
+.md-row[data-open='true'] td {
+  border-bottom-color: transparent;
+  background: var(--raised);
+}
+
+.md-row__toggle {
+  width: var(--h-control-sm);
+  padding-right: 0;
+}
+
+.md-row__detail td {
+  white-space: normal;
+  padding: var(--sp-3) var(--sp-4) var(--sp-5);
+  background: var(--raised);
+}
+
+.md-row--lead th,
+.md-row--lead td {
+  border-top: var(--hairline) solid var(--edge);
+}
+
+.md-link {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
+}
+
+.md-link:hover {
+  text-decoration-color: var(--ink-2);
+}
+
+.md-chart {
+  min-width: 0;
+  margin: 0;
+}
+
+.md-chart svg {
+  display: block;
+  overflow: visible;
+}
+
+.md-chart__grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.md-chart__zero {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+
+.md-chart__tick,
+.md-chart__axis {
+  fill: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+
+.md-chart__pt circle {
+  fill: var(--ink);
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+
+.md-chart__pt .md-chart__hit {
+  fill: transparent;
+  stroke: none;
+}
+
+.md-chart__pt text {
+  fill: var(--ink-2);
+  font-size: var(--fs-micro);
+}
+
+.md-chart__pt:hover circle,
+.md-chart__pt:focus-visible circle {
+  fill: var(--accent);
+}
+
+.md-chart__pt:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/* Ten bins, each a short column of its share of the scores, the part on the saboteur in ink. */
+.md-bins {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 24px;
+}
+
+.md-bins__bin {
+  position: relative;
+  display: inline-block;
+  width: 8px;
+  height: var(--pct);
+  min-height: 1px;
+  background: var(--edge);
+}
+
+.md-bins__hit {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: var(--pct);
+  background: var(--ink-2);
+}

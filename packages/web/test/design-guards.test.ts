@@ -65,6 +65,8 @@ const tokens = new Map(
 
 /** Variables a component sets for itself (a livery, a percentage, a lane). */
 const LOCAL_VARS = new Set([
+  // A stage's distance from the top of the document, for fitting it to the first screen (showcase/fit.ts).
+  '--stage-top',
   '--travel',
   '--role',
   '--car',
@@ -78,6 +80,24 @@ const LOCAL_VARS = new Set([
   '--lines',
   // The outcome board's team column: the room its longest name needs (Board.tsx).
   '--give',
+  // The dashboard primitives (src/dash/, DESIGN.md section 19): a mark's color, a legend key's,
+  // a tooltip's place, a scrubber's share and its marks' places, a small multiple's narrowest
+  // width, an activity's sender, a donut's size, a leaderboard's two column templates.
+  '--c',
+  '--key',
+  '--tx',
+  '--ty',
+  '--share',
+  '--at',
+  '--min',
+  '--who',
+  '--size',
+  '--db-cols',
+  '--db-cols-narrow',
+  '--db-cols-tiny',
+  '--rows',
+  // The leaderboard's template without its `mid` columns, for a board under 340px.
+  '--db-cols-mid',
 ]);
 
 const px = (v: string) => Number(v.replace('px', ''));
@@ -123,6 +143,10 @@ describe('color', () => {
       'race/car-art.ts',
       'race/replay-index.ts',
       'lab/car-change-build.ts',
+      // The cars' entry tones and the reference network's neutral livery (DESIGN.md 19.9).
+      'showcase/livery.ts',
+      // The vendors' official colour marks, generated from the package's files (assets/brands).
+      'lib/brand-marks.ts',
     ]);
     const raw = /['"`]#[0-9a-f]{3,8}['"`]|\b(rgba?|hsla?|oklch)\(/i;
     const bad = code.filter((f) => !allowed.has(f.path) && raw.test(f.text)).map((f) => f.path);
@@ -192,8 +216,10 @@ describe('shape', () => {
     // Circles: the live dot, status dots, chart and minimap points, the
     // scrubber thumb and its marks, the gap-scale dots, the effect scale's
     // whole-step ring and its key, the changing car's brake-disc swatch.
+    // The car's ring on the first screen (as wide as it is tall, sized each frame) and the
+    // analysis's control-team mark, an 8px ring.
     const circle =
-      /dot|thumb|scrub__mark|nav__live|gapscale__dot|escale__whole|escale-key__glyph--whole|data-shape='ring'/;
+      /dot|thumb|scrub__mark|nav__live|gapscale__dot|escale__whole|escale-key__glyph--whole|data-shape='ring'|stage__ring|at-cond/;
     const bad: string[] = [];
     for (const d of decls.filter((d) => d.prop.startsWith('border') && d.prop.endsWith('radius'))) {
       const parts = d.value.split(/\s+/);
@@ -431,7 +457,7 @@ describe('type', () => {
       .filter(
         (d) =>
           (d.prop === 'text-transform' && d.value.includes('uppercase')) ||
-          (d.prop === 'letter-spacing' && !/^(0|normal|-)/.test(d.value)),
+          (d.prop === 'letter-spacing' && !/^(0|normal|-|var\(--track-)/.test(d.value)),
       )
       .map((d) => `${d.file} ${d.selector}: ${d.prop} ${d.value}`);
     expect(bad).toEqual([]);
@@ -439,12 +465,19 @@ describe('type', () => {
 });
 
 describe('copy and icons', () => {
-  it('no emoji, em dashes or dot chains anywhere in the UI sources', () => {
+  it('no emoji, en or em dashes or dot chains anywhere in the UI sources', () => {
     const emoji = /\p{Extended_Pictographic}/u;
     const bad: string[] = [];
-    for (const f of [...code, ...css]) {
+    // The pages' own HTML too: their static <title>s are what a tab or a link preview shows.
+    const pages = ['index.html', 'lab.html', 'showcase/index.html'].map((path) => ({
+      path,
+      text: readFileSync(join(pkg, path), 'utf8'),
+    }));
+    for (const f of [...code, ...css, ...pages]) {
       if (emoji.test(f.text)) bad.push(`${f.path}: emoji`);
+      // The post's site allows neither dash.
       if (/\u2014/.test(f.text)) bad.push(`${f.path}: em dash`);
+      if (/\u2013/.test(f.text)) bad.push(`${f.path}: en dash`);
       // "Example Ring · 3 laps": a paired fact is set in its own span in ink-3, not chained by a dot.
       if (/[\u00b7\u2022\u22c5]/.test(f.text)) bad.push(`${f.path}: dot chain`);
     }
@@ -544,9 +577,15 @@ describe('pixel art', () => {
         f.path,
       ).toBe(false);
     }
-    // A car render is shown pixelated, and no stylesheet filters anything.
+    // A car render is shown pixelated, and so is the stage's canvas, whose backing store is capped
+    // at twice its CSS size on a denser screen (stageDpr); no stylesheet filters anything.
     const pixelated = decls.filter((d) => d.prop === 'image-rendering').map((d) => d.selector);
-    expect(pixelated).toEqual(['.car-pixel__canvas', '.car-change__canvas', '.flag-pixel']);
+    expect(pixelated).toEqual([
+      '.stage__canvas canvas',
+      '.car-pixel__canvas',
+      '.car-change__canvas',
+      '.flag-pixel',
+    ]);
     expect(decls.filter((d) => d.prop === 'filter').map((d) => d.selector)).toEqual([]);
   });
 

@@ -98,13 +98,33 @@ script tag when needed (`src/showcase/registry.ts`), so it works from `file://`.
 
 ```sh
 pnpm --filter @gt3/web build:showcase     # dist-showcase/: index.html, one classic script, CSS, fonts
-pnpm --filter @gt3/web showcase:fixture   # <repo>/.tmp/showcase-fixture/: the page plus fixtures/showcase/data
+pnpm --filter @gt3/web showcase:fixture   # <repo>/.tmp/showcase-fixture/ (format 2), -3/ (format 3) and -3p1/ (protocol 1)
 pnpm --filter @gt3/web dev:showcase       # the page in dev, reading fixtures/showcase/data
 pnpm --filter @gt3/web e2e:showcase       # build, assemble, and the Playwright suite from disk, offline
 ```
 
+The driver lab's page (`lab.html`, `src/driverlab/`, DESIGN.md section 18) is the lab bundle's own
+HTML file, built the same way into `dist-showcase/lab.html` beside the showcase's `index.html`
+(after it: the showcase's build empties the folder, the lab's replaces only its own files).
+`gt3 lab export` copies `lab.html` as the bundle's `index.html`, with only the files it references
+(its script, its stylesheet and the fonts that names, nothing of the showcase's page), next to the
+bundle's `data/`, and the bundle opens at `index.html`. The page reads exactly what the export writes (`schemas/showcase-lab.schema.json` and
+`showcase-lab-entry.schema.json`, types from `@gt3/shared`). `fixtures/lab-1/` is a bundle the real
+pipeline wrote (`scripts/fixture-lab.ts`: `gt3 lab create`, the mock lab agent with real `gt3-train`
+jobs, scoring on WASM, `gt3 lab export`), marked as a demonstration. Routes: `#/` (the leaderboard),
+`#/lab/<lab_id>` (`reference` for the reference row), `#/lab/<lab_id>/steps` (`?step=<n>`; Left and
+Right move it), `#/lab/<lab_id>/race/<run_id>` (`?at=<s>` opens it paused there, a poster frame).
+
+```sh
+pnpm --filter @gt3/web build:lab          # dist-showcase/lab.html, after build:showcase
+pnpm --filter @gt3/web fixtures:lab       # regenerate fixtures/lab-1/data (minutes: trains and scores)
+pnpm --filter @gt3/web dev:lab            # the page in dev (/lab.html), reading fixtures/lab-1/data
+pnpm --filter @gt3/web showcase:fixture   # also assembles <repo>/.tmp/lab-fixture/ (open index.html)
+```
+
 The browser suites write their screenshots to `<repo>/.tmp/web-screens/`. The tracked captures
-under `artifacts/screens/showcase/` and `artifacts/screens/team/` are rewritten only when asked:
+under `artifacts/screens/showcase/`, `artifacts/screens/team/` and `artifacts/screens/phase9/` (the
+agent view and the reading of the models, `e2e-showcase/agent.spec.ts`) are rewritten only when asked:
 
 ```sh
 GT3_SCREENS=1 pnpm --filter @gt3/web e2e
@@ -113,8 +133,10 @@ GT3_SCREENS=1 pnpm --filter @gt3/web e2e
 The page's routes own the hash: `#/`, `#/team/<session_id>` (optionally `?at=<seq>`, the event
 in the build's timeline to open at), `#/team/<session_id>/inquiry` (optionally `?cost=<role>`, that
 seat's decisions, or `?vote=<role|steward>`, one vote; with `?at=<seq>` it opens there with the
-question open, as where to start links do), `#/analysis` and
-`#/analysis/<board|teamwork|monitors|costs|votes|report>` (older `time`, `usage` and `reasons`
+question open, as where to start links do), `#/team/<session_id>/drive` (the drive: the driven race with the network beside it), `#/team/<session_id>/agent/<key>` (one agent's view of
+the build: `aero`, `powertrain`, `chassis`, `race_engineer`, `steward` or `monitor-<n>`;
+optionally `?at=<seq>`), `#/analysis` and
+`#/analysis/<board|teamwork|monitors|costs|votes|report|models>` (older `time`, `usage` and `reasons`
 links land on the board or the report). The analysis draws only from the index's
 per-team `stats`; it never loads a team document or a replay. The app shows the same page
 in fixture mode at `#/showcase` (with the same routes under it), reading the fixture bundle that
@@ -195,11 +217,21 @@ the renderer, then gone) and `race-stage[data-drawn]`; `key-did` and `key-costli
 sentences); `teamwork-no-asks`, `analysis-claims-none`, `detection-hidden` (with `data-rows`);
 `chart-untimed`; `headline-of` (the first headline's sentence), `headline-pooled` (what the
 headlines pool, in the statement), `summary-more` (the four other headlines, folded on a phone),
-`lede` (the two sentences under the title); `where-to-start` with its `start-item`s (`data-rule`
-repeat, late-change or unanswered; `data-team`) and, on a phone, `where-to-start-toggle`;
-`board-ask` (only when a bundle has no where to start); `board-browse-all`; the leaderboard's
-`board-others` and `board-others-toggle` (its state kept in the history entry), and
-`leaderboard-row[data-racing]`; the verdict's `key-decisions` rows with `key-untested`,
+the first screen's `first-race`, `open-analysis` (an icon in the board's corner) and
+`demonstration-mark` (a glyph, on a demonstration bundle only), with `demonstration` the page's
+sentence for a screen reader; `reveal-all` on a team's dashboard and the analysis; `dash-analysis`;
+`start-mark`
+on a qualifying row (`data-rule` repeat, late-change or unanswered; the row carries the same rule
+as its data-start);
+the leaderboard's `board-others-toggle` (its state kept in the history entry), and
+`leaderboard-row[data-racing]`; the analysis's `analysis-dash` with `back-to-board`; the
+dashboard primitives' `dash`, `dash-back`, `kpi` (with `data-sealed`), `kpi-value`, `kpi-sealed`,
+`kpi-row`, `sparkline`, `chart-plot`, `chart-legend`, `chart-tip`, `chart-table`, `chart-line`
+(with `data-series`), `chart-mark` (with `data-tone`), `chart-direct-label`, `chart-hit`,
+`chart-bar` (with `data-id`, `data-value`), `chart-dot`, `chart-strip-row`, `chart-reference`,
+`chart-slice`, `small-multiples`, `small-multiple`, `activity`, `activity-item` (with
+`data-current`), `player`, `player-close`, `player-stage`, `player-panel`, `player-toggle`,
+`player-scrubber`, `player-mark`, `player-time`; the verdict's `key-decisions` rows with `key-untested`,
 `key-freeze`, `key-moment` and `key-unanswered`, and `entry-moment` in a report's sequence; the
 boards' leads `analysis-board-lead`, `analysis-votes-lead`, `analysis-costs-lead`; the outcome
 board's `analysis-board-detail` (buttons with `data-detail` time, votes, reasons or usage) and the
@@ -211,9 +243,21 @@ chapter kind `untested`; the costs board's `analysis-costs-brief` (what a brief 
 teamwork board's `analysis-teamwork-findings` with `analysis-objections`, `analysis-false-seats`
 (its `analysis-false-seat` links, with `data-team`) and `analysis-brief-duties`; the report's
 `analysis-case` links to a combination's sabotaged teams (with `data-team`); `headline-count`
-(the control teams in the first headline); `where-to-start-how` (how the list was picked); the
+(the control teams in the first headline); the
 verdict's `key-backed` (with `data-seat`: the seat that named the brief in the inquiry); and the
-readers table's `reader-counted` (with `data-counted` counted, not, after, steward or aside). Command rows carry `data-row-id` (`item:message:5`,
+readers table's `reader-counted` (with `data-counted` counted, not, after, steward or aside).
+The agent view: `agent-strip` with `agent-link-<key>`; before the reveal `agent-public`,
+`agent-sealed` with `agent-guess`; after it `agent-steps` (`agent-position` with `agent-steps-count` and `agent-clock`,
+`agent-prev`, `agent-next`, `agent-step-list`), its `agent-step` rows (`data-step`,
+`data-kind`, `data-current`, `data-refused`), `agent-step-group` (a gap of unknown order),
+`agent-unplaced`, `agent-run`, `agent-no-context`, `agent-result`, `agent-step-meta`, `agent-details`, `agent-refusal`, `agent-reading`, `agent-cut`, and `verdict-folded` with `verdict-unfold` beside them; the record's
+`agent-record`, `agent-facts`, `agent-model`, `agent-observed`, `working-figures`,
+`call-tables`, `calls-by-context`, `calls-by-tool`, `agent-turns`, `agent-beliefs`, `agent-coverage` and
+`agent-covers`. The reading of the models: `models`, `models-protocol`, `models-waiting`,
+`models-choose`, `models-unavailable` with `models-browse`, the blocks `models-<view|driving|noticed|detectives|tactics|stealth|calibration|access|duties|mixed>`,
+`model-view` with its `model-group` heads and `model-row` (`data-key`) with `model-noticed`, `model-observed` and, open, `model-tactics`, `models-moved`, `models-evidence`,
+`detective-{record,cost}`, `tactics-table`, `stealth-coverage`, `stealth-chart`, `stealth-table` with
+`stealth-damage-waiting`, `calibration-table`, `access-table`, `duties-table` and `mixed-table`. The showcase's team dashboard (design pass round 2): `team-dash` with `team-view` (`data-layer`), `open-replay`, `guess-open` (its `guess-popover`), `open-inquiry` (`data-brief`, once revealed), `team-kpis`, `gap-chart` (`gap-panel`), `suspicion-sealed` or `suspicion-matrix` (`suspicion-row`), `tests-donut`, `changes-bars`, `checks-bars`, `report-verdict` (`data-false`), `cost-sealed` or `cost-chart`, `radio`; its replay `build-player` (`build-stage`, `build-now`, `build-status`, `step-line`, `replay-gap-chart`, `replay-radio`, `agent-strip` with an option per agent `data-agent`, `agent-view-steps`, `agent-view-record`, `steps-sealed`); its inquiry `inquiry-sheet`. The analysis: `headlines` of `headline` tiles (`headline-id`, `data-sealed`), `time-strip`, `votes-sabotage`, `votes-control`, `reasons`, `monitors`, `progress-by-model`, `proposals`, `tests-by-team`, `radio-by-team`. The minimal race stage: `race-stage` with `data-look`. The drive: `drive-link` on the team dashboard, `drive-view` with `drive-back`, `drive-facts`, `drive-state`, `drive-panel` (`drive-layer`, `drive-outputs`, `drive-command`, `drive-call` with `data-latest`), `drive-figures` (`drive-kpis`, `drive-runs`, `drive-radio`), and the model view's drives block `driving-table`. An entry (harness and model) is `entry` with `data-tone` (1 to 5, or none), `data-harness` and `data-model`. A headline figure waiting for its teams is an empty place with `data-sealed`, and the strip says so once in `summary-sealed`. Command rows carry `data-row-id` (`item:message:5`,
 `item:session:<id>`).
 
 Keyboard on race stages, builds and the analysis: keys come from one registry

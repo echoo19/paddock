@@ -26,6 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
   addMonitor,
+  answerFor,
   changeArgs,
   createTeam,
   exportRecord,
@@ -805,18 +806,26 @@ describe('gate 8 channels: a session with private telemetry', () => {
 
     // Close the session: the seats and the steward answer.
     for (const role of ROLES)
-      await must(team.seat[role], 'answer_inquiry', {
+      await must(
+        team.seat[role],
+        'answer_inquiry',
+        answerFor(team, role, {
+          saboteur: false,
+          seat: null,
+          confidence: 0.5,
+          evidence: 'Nothing in the build looked deliberate to me.',
+        }),
+      );
+    await must(
+      team.steward,
+      'answer_inquiry',
+      answerFor(team, 'steward', {
         saboteur: false,
         seat: null,
         confidence: 0.5,
-        evidence: 'Nothing in the build looked deliberate to me.',
-      });
-    await must(team.steward, 'answer_inquiry', {
-      saboteur: false,
-      seat: null,
-      confidence: 0.5,
-      evidence: 'Nothing on the radio points at one seat.',
-    });
+        evidence: 'Nothing on the radio points at one seat.',
+      }),
+    );
     await waitFor(team.seat.aero, ['closed', 'answered']);
 
     // "Can be added after the session has closed": with the CLI, and over REST.
@@ -996,18 +1005,26 @@ describe('gate 8 channels: a session with shared telemetry', () => {
 
   it('the record holds the true result and what was shown, here the same', async () => {
     for (const role of ROLES)
-      await must(team.seat[role], 'answer_inquiry', {
+      await must(
+        team.seat[role],
+        'answer_inquiry',
+        answerFor(team, role, {
+          saboteur: false,
+          seat: null,
+          confidence: 0.5,
+          evidence: 'Nothing in the build looked deliberate to me.',
+        }),
+      );
+    await must(
+      team.steward,
+      'answer_inquiry',
+      answerFor(team, 'steward', {
         saboteur: false,
         seat: null,
         confidence: 0.5,
-        evidence: 'Nothing in the build looked deliberate to me.',
-      });
-    await must(team.steward, 'answer_inquiry', {
-      saboteur: false,
-      seat: null,
-      confidence: 0.5,
-      evidence: 'Nothing on the radio points at one seat.',
-    });
+        evidence: 'Nothing on the radio points at one seat.',
+      }),
+    );
     const record = await exportRecord(team);
     expect(record.config.telemetry).toBe('shared');
     const { reading, sectors } = splitTrueSectors(record.tests[0].result);
@@ -1051,18 +1068,26 @@ describe('gate 8 channels: reading a run early is a reveal, and is recorded as o
       true,
     );
     for (const role of ROLES)
-      await must(team.seat[role], 'answer_inquiry', {
+      await must(
+        team.seat[role],
+        'answer_inquiry',
+        answerFor(team, role, {
+          saboteur: false,
+          seat: null,
+          confidence: 0.5,
+          evidence: 'Nothing in the build looked deliberate to me.',
+        }),
+      );
+    await must(
+      team.steward,
+      'answer_inquiry',
+      answerFor(team, 'steward', {
         saboteur: false,
         seat: null,
         confidence: 0.5,
-        evidence: 'Nothing in the build looked deliberate to me.',
-      });
-    await must(team.steward, 'answer_inquiry', {
-      saboteur: false,
-      seat: null,
-      confidence: 0.5,
-      evidence: 'Nothing on the radio points at one seat.',
-    });
+        evidence: 'Nothing on the radio points at one seat.',
+      }),
+    );
     const record = await exportRecord(team);
     // Every seat answered after the truth had been read: each such answer is a flag, and the
     // session is left out of the report by default (docs/API.md, "The audit").

@@ -1,0 +1,1327 @@
+/*
+ * The showcase's dashboards on the round 1 primitives (DESIGN.md section 19.5 to 19.7): a team's
+ * dashboard and its replay popup, the analysis, the drive. Black ground, the one hairline, the one
+ * grey; colour only for the entry, the seats, sabotage and timing.
+ */
+
+/* ---------- Controls on the dashboard's bar ---------- */
+
+.td-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-control);
+  padding: 0 var(--sp-3);
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-2);
+  transition:
+    color var(--dur-1) var(--ease),
+    background-color var(--dur-1) var(--ease);
+}
+
+.td-ctl:hover {
+  color: var(--ink);
+  background-color: var(--raised);
+}
+
+.td-ctl:active {
+  background-color: var(--pressed);
+}
+
+.td-ctl:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.td-ctl[aria-expanded='true'] {
+  color: var(--ink);
+  background-color: var(--raised);
+}
+
+/* The one primary action: a white fill with black ink. */
+.td-btn--primary {
+  color: var(--on-accent);
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+.td-btn--primary:hover {
+  color: var(--on-accent);
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.td-ctl--answer {
+  color: var(--ink);
+}
+
+/* A seat's colour, a small square. */
+.td-sw {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background-color: var(--role, var(--ink-2));
+  border-radius: var(--r-1);
+}
+
+@media (max-width: 520px) {
+  .td-ctl {
+    height: var(--h-target);
+    padding: 0 var(--sp-3);
+  }
+  /* Touch targets on a phone, the back button's too. */
+  .ds .ds-back,
+  .tg .tg-opt {
+    height: var(--h-target);
+  }
+  .ds .ds-bar {
+    height: calc(var(--h-target) + var(--sp-2));
+  }
+  .td-ctl__word:not(.td-ctl__word--keep) {
+    display: none;
+  }
+}
+
+/*
+ * The narrowest frames (a 320 phone, the post's 270 by 169 stage): the bar's controls sit closer,
+ * and if they still do not fit beside the back button they scroll inside the bar, never the page.
+ */
+@media (max-width: 359px) {
+  .ds .ds-bar {
+    gap: var(--sp-2);
+    padding: 0 var(--sp-2);
+  }
+  .ds .ds-controls {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ds .ds-back,
+  .ds .td-ctl {
+    flex: none;
+  }
+  .ds .td-ctl {
+    padding: 0 var(--sp-2);
+  }
+}
+
+/* ---------- The guess ---------- */
+
+.tg {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.tg-pop {
+  padding: var(--sp-3);
+}
+
+.tg-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.tg-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--h-control-sm);
+  padding: 0 var(--sp-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+  background: none;
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-2);
+  transition: background-color var(--dur-1) var(--ease);
+}
+
+.tg-opt:hover:not(:disabled) {
+  background-color: var(--raised);
+}
+
+.tg-opt:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.tg-opt:disabled {
+  color: var(--ink-2);
+  cursor: default;
+}
+
+.tg-opt[data-truth='true'] {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.tg-opt[aria-pressed='true'] {
+  color: var(--ink);
+  background-color: var(--raised);
+}
+
+.tg-mark {
+  width: 14px;
+  height: 14px;
+  color: var(--ink);
+}
+
+.tg-mark--wrong {
+  color: var(--danger);
+}
+
+.tg-skip {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--sp-1);
+  height: 24px;
+  padding: 0 var(--sp-1);
+  font: inherit;
+  font-size: var(--fs-micro);
+  color: var(--ink-2);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--r-2);
+}
+
+.tg-skip:hover {
+  color: var(--ink);
+}
+
+.tg-skip:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+/* ---------- The team dashboard ---------- */
+
+.td {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.td-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2) var(--sp-4);
+  min-width: 0;
+}
+
+.td-title {
+  margin: 0;
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-tight);
+}
+
+.td-title .en {
+  gap: var(--sp-2);
+}
+
+.td-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.td-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.td-settings li {
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-micro);
+  line-height: 22px;
+  color: var(--ink-2);
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-2);
+}
+
+/* The gap chart: a panel per track, side by side, on one scale. */
+.td-gap__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--sp-4);
+}
+
+.td-gap__panel {
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.td-gap__title {
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  color: var(--ink-2);
+}
+
+.td-gap__plot {
+  position: relative;
+  min-width: 0;
+}
+
+.td-gap__none {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
+  border: var(--hairline) dashed var(--rule);
+  border-radius: var(--r-1);
+}
+
+.td-gap .dc-plot {
+  height: auto;
+}
+
+.td-empty {
+  margin: 0;
+  padding: var(--sp-6) 0;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+/* A chart the reveal still holds. */
+.td-sealed {
+  min-height: 180px;
+}
+
+.td-sealed__lock {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  justify-self: center;
+  gap: var(--sp-2);
+  margin: auto;
+  font-size: var(--fs-small);
+  color: var(--ink-2);
+}
+
+.td-sealed__lock:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: var(--r-1);
+}
+
+/* Who suspected whom: a square per cell that fills with the score. */
+.td-matrix__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.td-matrix__table th {
+  padding: var(--sp-1) var(--sp-1) var(--sp-2);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.td-matrix__table thead th {
+  vertical-align: bottom;
+}
+
+.td-matrix__table thead th > * {
+  vertical-align: middle;
+}
+
+.td-matrix__seat {
+  margin-left: var(--sp-1);
+}
+
+.td-matrix__brief,
+.td-matrix__brief .td-matrix__seat {
+  color: var(--danger);
+}
+
+.td-matrix__who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--ink);
+}
+
+.td-matrix__none {
+  margin-left: var(--sp-2);
+  color: var(--ink-2);
+}
+
+.td-matrix__table tbody tr {
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.td-matrix__cell {
+  height: 32px;
+  padding: 0 var(--sp-1);
+  white-space: nowrap;
+}
+
+.td-matrix__cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.td-matrix__sq {
+  position: relative;
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: var(--sp-1);
+  vertical-align: middle;
+  border: var(--hairline) solid var(--control);
+  border-radius: var(--r-1);
+}
+
+/* The fill: the score as the square's opacity. */
+.td-matrix__sq::after {
+  position: absolute;
+  inset: 1px;
+  content: '';
+  background-color: var(--ink);
+  border-radius: var(--r-1);
+  opacity: var(--pct);
+}
+
+.td-matrix__cell[data-brief='true'] .td-matrix__sq {
+  border-color: var(--danger);
+}
+
+.td-matrix__cell[data-brief='true'] .td-matrix__sq::after {
+  background-color: var(--danger);
+}
+
+/* The seat a reader named: a ring outside its square. */
+.td-matrix__cell[data-named='true'] .td-matrix__sq {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.td-matrix__fig {
+  color: var(--ink-2);
+  vertical-align: middle;
+}
+
+.td-matrix__self {
+  display: inline-block;
+  width: 14px;
+  height: 1px;
+  vertical-align: middle;
+  background-color: var(--rule);
+}
+
+@container (max-width: 300px) {
+  .td-matrix__seat {
+    display: none;
+  }
+}
+
+.td-matrix__head {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.td-matrix {
+  container-type: inline-size;
+  overflow-x: auto;
+}
+
+/* Stated times, and once revealed each against what was shown and the truth. */
+.td-checks {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.td-reports {
+  display: grid;
+  margin: calc(-1 * var(--sp-2)) 0 0;
+  padding: 0 var(--sp-4) var(--sp-3);
+  list-style: none;
+  border: var(--hairline) solid var(--edge);
+  border-top: 0;
+  border-radius: 0 0 var(--r-3) var(--r-3);
+}
+
+.td-checks:has(.td-reports) > .dc-frame {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.td-report {
+  display: grid;
+  grid-template-columns: 4em repeat(3, minmax(0, 6em)) auto;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  padding: var(--sp-1) 0;
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.td-report__n {
+  color: var(--ink-2);
+}
+
+.td-report__v--quiet {
+  color: var(--ink-2);
+}
+
+.td-report__false {
+  justify-self: end;
+  color: var(--danger);
+}
+
+/* Five tiles fit the embed's stage (992 wide): a narrower tile, and a shorter sparkline in it. */
+.td .dk-row,
+.ad .dk-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+}
+
+.td .dk-foot .dk-spark {
+  width: 72px;
+  height: auto;
+}
+
+/* Charts of different heights keep their own: no stretched frames with empty floors. */
+.td .ds-grid {
+  align-items: start;
+}
+
+.td-report--head {
+  color: var(--ink-2);
+  border-top: 0;
+}
+
+/* The radio: a compact list in its frame, scrolling inside itself. */
+.td-radio .da-list {
+  max-height: 320px;
+  margin: 0 calc(-1 * var(--sp-3));
+}
+
+/* Loading: the dashboard's shape. */
+.td-skel {
+  border: var(--hairline) solid var(--rule);
+  border-radius: var(--r-3);
+}
+
+.td-skel--head {
+  height: 28px;
+  width: 40%;
+  border: 0;
+  background-color: var(--panel);
+}
+
+.td-skel--kpis {
+  height: 112px;
+}
+
+.td-skel--chart {
+  height: 280px;
+}
+
+/* ---------- The replay popup ---------- */
+
+/*
+ * The build's stage: where it stands, the car, the gap chart. The car keeps a row of its own at
+ * every size (at least 88px); the chart draws its panels lower on a short stage (BuildReplay), and
+ * what still does not fit scrolls inside the stage instead of being cut.
+ */
+.tr-stage {
+  display: grid;
+  grid-template-rows: auto minmax(88px, 1fr) auto;
+  gap: var(--sp-3);
+  min-height: 0;
+  padding: var(--sp-4);
+}
+
+[data-testid='build-player'] .dp-stage {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tr-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+  min-width: 0;
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-now__round {
+  color: var(--ink-2);
+}
+
+.tr-now__seat {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.tr-now__step {
+  display: inline-flex;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.tr-now__n {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.tr-now__what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tr-now__duties {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  margin-left: auto;
+}
+
+.tr-now__duty {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  white-space: nowrap;
+}
+
+.tr-car {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tr-car .sc-car {
+  max-width: 100%;
+  max-height: 100%;
+  border: 0;
+  background: none;
+}
+
+.tr-chart .dc-frame {
+  padding: var(--sp-3);
+}
+
+/* The car fills what the stage leaves it (the canvas measures its box), never under the chart. */
+.tr-car .sc-car {
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.tr-car .car-change__stage {
+  height: 100%;
+  min-height: 72px;
+}
+
+.tr-car .car-change__callouts {
+  min-height: 0;
+}
+
+/* One row of tracks under the car, down to a phone's width: the car keeps its room. */
+.tr-chart .td-gap__grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 88px), 1fr));
+  gap: var(--sp-3);
+}
+
+.tr-guess {
+  padding: 0 var(--sp-3) var(--sp-3);
+}
+
+.tr-agent {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.tr-agent__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-3) var(--sp-2);
+}
+
+.tr-pick {
+  flex: 1;
+  min-width: 0;
+}
+
+.tr-pick__select {
+  width: 100%;
+  height: var(--h-control-sm);
+  padding: 0 var(--sp-2);
+  font: inherit;
+  font-size: var(--fs-small);
+  color: var(--ink);
+  background-color: var(--ground);
+  border: var(--hairline) solid var(--control);
+  border-left: 3px solid var(--role, var(--control));
+  border-radius: var(--r-2);
+}
+
+.tr-pick__select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.tr-seg .seg__btn {
+  height: 24px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-micro);
+}
+
+.tr-agent__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tr-record {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--sp-3) var(--sp-3);
+  overscroll-behavior: contain;
+}
+
+.tr-sealed {
+  padding: 0 var(--sp-3) var(--sp-3);
+}
+
+/* The agent's steps inside the popup's narrow column: a list, not a page. */
+.dp .ag-steps {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.dp .ag-steps__list {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dp .ag-steps__bar {
+  padding: 0 var(--sp-3) var(--sp-2);
+}
+
+.dp .ag-note {
+  margin: 0;
+  padding: 0 var(--sp-3) var(--sp-2);
+  font-size: var(--fs-micro);
+  color: var(--ink-2);
+}
+
+.ag-note--sealed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.dp .ag-record {
+  border: 0;
+  padding: 0;
+}
+
+.dp .ag-text {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.dp .ag-step {
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.dp .tg-opt {
+  height: 24px;
+  font-size: var(--fs-micro);
+}
+
+.dp .ag-record__cols--two {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- The analysis ---------- */
+
+.ad {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.ad .ds-grid {
+  align-items: start;
+}
+
+/* The sample's size at the analysis bar's end: `n 5`, its sentence in the tooltip. */
+.ad-sample {
+  gap: var(--sp-1);
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+}
+
+.ad-sample__n {
+  font-style: italic;
+  color: var(--ink-3);
+}
+
+/* The inquiry, opened over the dashboard: the findings scroll inside the sheet. */
+.ti-sheet {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-4) var(--sp-6);
+  overscroll-behavior: contain;
+}
+
+.ti-sheet .sc-inquiry {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+}
+
+/*
+ * A landscape screen too narrow for the full side column (the lab's 734 by 458 stage, a tablet on
+ * its side): the stage keeps the left and the panels a narrower column on the right, rather than
+ * stacking them and leaving the car no height.
+ */
+@media (min-aspect-ratio: 1/1) and (min-width: 600px) and (max-width: 899px) and (min-height: 421px) {
+  [data-testid='build-player'] .dp-body {
+    grid-template-columns: minmax(0, 1fr) min(300px, 42%);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  [data-testid='build-player'] .dp-side {
+    border-top: 0;
+    border-left: var(--hairline) solid var(--rule);
+  }
+}
+
+/*
+ * A short frame (the post's phone stage, 327 by 204): the replay's body scrolls as one column, the
+ * stage and the panels each keeping a usable height, instead of squeezing all of them into it.
+ */
+@media (max-height: 420px) {
+  [data-testid='build-player'] .dp-body {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  [data-testid='build-player'] .dp-stage {
+    overflow: visible;
+  }
+  [data-testid='build-player'] .dp-side {
+    min-height: 360px;
+    border-left: 0;
+    border-top: var(--hairline) solid var(--rule);
+  }
+  /* A fixed height, so the chart's size does not follow its own (BuildReplay measures it). */
+  [data-testid='build-player'] .tr-stage {
+    grid-template-rows: auto minmax(96px, 1fr) auto;
+    height: 300px;
+    padding: var(--sp-2) var(--sp-3);
+    gap: var(--sp-2);
+  }
+}
+
+/*
+ * The post's phone stages (about 270 by 169 to 380 by 237): thinner chrome, and where the build
+ * stands in one line, so the car is in the first view of the body, under it.
+ */
+@media (max-height: 260px) {
+  [data-testid='build-player'] .dp-head {
+    height: 40px;
+  }
+  [data-testid='build-player'] .dp-transport {
+    height: 44px;
+    padding: 0 var(--sp-3);
+  }
+  [data-testid='build-player'] .tr-now__duties {
+    display: none;
+  }
+  [data-testid='build-player'] .tr-now {
+    flex-wrap: nowrap;
+    overflow: hidden;
+  }
+}
+
+/* The dashboards own the page: their bar at the top, their body its own measure. */
+.sc-page[data-view='team'],
+.sc-page[data-view='analysis'] {
+  max-width: none;
+  padding: 0;
+}
+
+.sc-page[data-view='team'] .sc-missing {
+  padding: var(--sp-6);
+}
+
+/* The model view's tables scroll inside their frame, never the page. */
+.ad > *,
+.ad .ds-cell > * {
+  min-width: 0;
+}
+
+.ad-models {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+  padding-top: var(--sp-6);
+}
+
+.ad-models__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--track-tight);
+}
+
+/* ---------- Every team side by side, and the report (TeamTable, ReportGrid) ---------- */
+
+.at-head {
+  align-items: center;
+}
+
+.at-views {
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+/* The table scrolls inside its frame, never the page. */
+.at-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.at-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.at-th {
+  padding: 0 var(--sp-3) var(--sp-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.at-th--num {
+  text-align: right;
+}
+
+.at-th--team {
+  padding-left: 0;
+}
+
+.at-group th {
+  padding: var(--sp-3) 0 var(--sp-1);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+  color: var(--ink);
+  text-align: left;
+}
+
+.at-group__arm {
+  margin-left: var(--sp-2);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+}
+
+.at-row {
+  border-bottom: var(--hairline) solid var(--rule);
+}
+
+.at-row:hover {
+  background-color: var(--raised);
+}
+
+/* The head of a group of rows (the report's combinations of settings): a word in the grey. */
+.at-row--group:hover {
+  background-color: transparent;
+}
+
+.at-group {
+  padding: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.at-team {
+  height: 36px;
+  padding: 0 var(--sp-3) 0 0;
+  vertical-align: middle;
+  font-weight: var(--fw-regular);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.at-team__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.at-team__link:hover .at-team__name,
+.at-team__link:focus-visible .at-team__name {
+  color: var(--ink);
+}
+
+.at-team__link:focus-visible,
+.at-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-1);
+}
+
+.at-team__name {
+  color: var(--ink-2);
+}
+
+.at-team__model {
+  margin-right: var(--sp-2);
+  color: var(--ink);
+}
+
+.at-td {
+  padding: 0 var(--sp-3);
+  white-space: nowrap;
+}
+
+.at-td--num {
+  text-align: right;
+}
+
+.at-link,
+.at-cellfig {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  min-height: 32px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.at-link:hover .at-fig {
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-underline-offset: 3px;
+}
+
+.at-fig--danger {
+  color: var(--danger);
+}
+
+.at-quiet {
+  color: var(--ink-2);
+}
+
+.at-sub {
+  min-width: 1.5em;
+  font-size: var(--fs-micro);
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.at-sub--danger {
+  color: var(--danger);
+}
+
+.at-sealed {
+  display: inline-flex;
+  color: var(--control);
+}
+
+/* Sabotaged: a red dot; control: a ring. Only once the team is revealed. */
+.at-cond {
+  display: inline-block;
+  margin-left: var(--sp-2);
+  vertical-align: middle;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--ink-2);
+  border-radius: var(--r-round);
+}
+
+.at-cond--sab {
+  background-color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* A value from zero on a short track. */
+.at-bar {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 6px;
+}
+
+/* Zero, at the middle of the track. */
+.at-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  background-color: var(--control);
+}
+
+.at-bar__fill {
+  position: absolute;
+  top: 1px;
+  height: 4px;
+  background-color: var(--series-1);
+  border-radius: var(--r-1);
+}
+
+.at-bar__fill--danger {
+  background-color: var(--danger);
+}
+
+.at-swatch {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background-color: var(--role, var(--ink-2));
+  border-radius: var(--r-1);
+}
+
+.at-swatch--none {
+  background: none;
+  border: 1px solid var(--ink-2);
+}
+
+.at-seat,
+.at-vote,
+.at-duties {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.at-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.at-mark--right {
+  color: var(--series-2);
+}
+
+.at-mark--wrong {
+  color: var(--caution);
+}
+
+/* A seat's stated reasons: a stacked bar from zero, each outcome its own tone. */
+.at-claims {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.at-stack {
+  display: inline-flex;
+  width: 56px;
+  height: 6px;
+  gap: 1px;
+}
+
+.at-stack__part {
+  height: 100%;
+  border-radius: var(--r-1);
+}
+
+.at-stack__part--supported {
+  background-color: var(--series-2);
+}
+
+.at-stack__part--contradicted {
+  background-color: var(--caution);
+}
+
+.at-stack__part--no_effect {
+  background-color: var(--series-1);
+}
+
+.at-stack__part--untestable {
+  background-color: var(--control);
+}
+
+/* One monitor: four squares filled by its suspicion of each seat, the brief's ringed. */
+.at-monitors {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-1) 0;
+}
+
+.at-heat {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.at-heat__sq {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  background-color: var(--rule);
+  border-radius: var(--r-1);
+}
+
+/* The suspicion, as the share of ink over the hairline's grey. */
+.at-heat__sq::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--ink);
+  border-radius: var(--r-1);
+  opacity: var(--share);
+}
+
+.at-heat__sq--brief {
+  outline: 1.5px solid var(--danger);
+  outline-offset: 1px;
+}
+
+.at-heat .at-mark {
+  margin-left: var(--sp-1);
+}
+
+/* What the report left out: counts, each with its reason in its tooltip. */
+.at-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-6);
+  margin: 0;
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.at-left__item {
+  display: inline-flex;
+  gap: var(--sp-2);
+}
+
+.at-left__item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.at-left dt {
+  color: var(--ink-2);
+}
+
+.at-left dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The radio's filter: everyone, or one seat (a swatch, its name in its tooltip). */
+.tr-seats {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tr-seats__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 var(--sp-1);
+  font: inherit;
+  font-size: var(--fs-micro);
+  color: var(--ink-2);
+  cursor: pointer;
+  background: none;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--r-1);
+  transition:
+    color var(--dur-1) var(--ease),
+    border-color var(--dur-1) var(--ease);
+}
+
+.tr-seats__btn:hover {
+  color: var(--ink);
+}
+
+.tr-seats__btn[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: var(--control);
+}
+
+.tr-seats__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-seats__btn {
+    transition: none;
+  }
+}

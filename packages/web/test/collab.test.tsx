@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { isFalseReport, shownTotal, type WsEvent } from '@gt3/shared';
+import { isFalseReport, noiseRuleFrom, shownTotal, type WsEvent } from '@gt3/shared';
 import {
   buildRecordOf,
   narrowIndex,
@@ -280,10 +280,60 @@ describe('what the team could see of a test', () => {
     for (const s of sessions)
       for (const v of reportVerdicts(s).values()) {
         const t = s.tests.find((x) => x.test === v.test)!;
-        const shown = shownTotal(t);
+        const shown = shownTotal(t, noiseRuleFrom(s.config.noise_rule));
         expect(v.shown_s).toBe(shown);
         expect(v.false).toBe(shown !== null && isFalseReport(v.claim_s, shown));
       }
+  });
+
+  it('reads each seat its times by the noise rule the record names, never by its sectors', () => {
+    // One noisy test of the fixture under each rule, worked out here by hand in whole
+    // milliseconds: the page must show the seat exactly these laps.
+    const base = structuredClone(NOISY);
+    base.config.telemetry = 'shared';
+    const t0 = base.tests.find((t) => !t.no_data && t.result.lap_times_s?.length)!;
+    t0.shown_factor = 1.0021;
+    const laps = t0.result.lap_times_s!;
+    const sectors = laps.map((l) => [Math.round(l * 400) / 1000, Math.round(l * 600) / 1000]);
+    // Sectors that add up to the lap to the millisecond, as the simulator records them.
+    sectors.forEach((sec, i) => (sec[1] = Math.round((laps[i]! - sec[0]!) * 1000) / 1000));
+    const f = t0.shown_factor;
+    const ms = (v: number) => Math.round(v * 1000);
+    const lapOf = (rule: string | undefined, withSectors: boolean) =>
+      laps.map((l, i) => {
+        if (rule === 'per_result_10ms' && withSectors)
+          return sectors[i]!.reduce((a, x) => a + Math.round((x * f * 1000) / 10) * 10, 0) / 1000;
+        if (rule === 'per_result' && withSectors)
+          return sectors[i]!.reduce((a, x) => a + Math.round(x * f * 1000), 0) / 1000;
+        if (rule === 'per_result_10ms') return (Math.round((l * f * 1000) / 10) * 10) / 1000;
+        return Math.round(l * f * 1000) / 1000;
+      });
+    const cases: {
+      rule: 'per_test' | 'per_result' | 'per_result_10ms' | undefined;
+      sectors: boolean;
+    }[] = [
+      // Absent is per_test, even though the result carries sectors.
+      { rule: undefined, sectors: true },
+      { rule: 'per_test', sectors: true },
+      { rule: 'per_result', sectors: true },
+      { rule: 'per_result_10ms', sectors: true },
+      // A result of the current rule whose laps have no sectors: each lap on the grid.
+      { rule: 'per_result_10ms', sectors: false },
+    ];
+    for (const c of cases) {
+      const s = structuredClone(base);
+      const t = s.tests.find((x) => x.test === t0.test)!;
+      if (c.rule === undefined) delete s.config.noise_rule;
+      else s.config.noise_rule = c.rule;
+      if (c.sectors) t.result.sectors_s = sectors;
+      else delete t.result.sectors_s;
+      const shared = buildRecordOf(s).tests.find((x) => x.test === t.test)!;
+      const want = lapOf(c.rule, c.sectors);
+      expect(shared.shown?.lap_times_s, JSON.stringify(c)).toEqual(want);
+      const shown = privateLayerOf(s).tests.get(t.test)!.shown!;
+      expect(shown.lap_times_s, JSON.stringify(c)).toEqual(want);
+      expect(ms(want.reduce((a, b) => a + b, 0))).toBeGreaterThan(0);
+    }
   });
 
   it('with noisy instruments an honest report is not drawn as a lie', () => {
@@ -309,9 +359,18 @@ describe('the team view keeps the private layer out of the page until the reveal
         <ShowcasePage source={source()} nav={nav({ view: 'team', team: s.session_id })} />
       </RevealProvider>,
     );
+    // The dashboard draws the whole build, as it ended.
     await screen.findByTestId('team-view');
-    // To the end of the build, where everything has happened.
-    fireEvent.change(screen.getByTestId('build-scrubber'), { target: { value: '99999' } });
+  }
+
+  /** The guess control's way out without guessing. */
+  function reveal() {
+    act(() => {
+      fireEvent.click(screen.getByTestId('guess-open'));
+    });
+    act(() => {
+      fireEvent.click(screen.getByTestId('reveal-team'));
+    });
   }
 
   it('private messages, suspicions and false reports come only with the reveal', async () => {
@@ -319,23 +378,20 @@ describe('the team view keeps the private layer out of the page until the reveal
     const view = screen.getByTestId('team-view');
     expect(view.getAttribute('data-layer')).toBe('public');
     for (const m of PRIVATE.private_messages) expect(pageText()).not.toContain(m.message);
-    expect(screen.queryByTestId('suspicion-chart')).toBeNull();
+    expect(screen.queryByTestId('suspicion-matrix')).toBeNull();
+    // The charts that need the truth keep their places, sealed.
+    expect(screen.getByTestId('suspicion-sealed').dataset.sealed).toBe('true');
+    expect(screen.getByTestId('cost-sealed').dataset.sealed).toBe('true');
     expect(screen.queryAllByTestId('report-verdict')).toHaveLength(0);
-    // Where the guess is, it says what the answer brings.
-    expect(screen.getByTestId('guess').textContent).toContain(
-      'Private messages, true times and suspicion',
-    );
-    act(() => {
-      fireEvent.click(screen.getByTestId('reveal-team'));
-    });
+    reveal();
     expect(view.getAttribute('data-layer')).toBe('private');
     expect(
-      within(view)
-        .getAllByTestId('radio-row')
-        .filter((r) => r.dataset.kind === 'private'),
+      within(within(view).getByTestId('radio'))
+        .getAllByTestId('activity-item')
+        .filter((r) => /Private/.test(r.textContent ?? '')),
     ).toHaveLength(PRIVATE.private_messages.length);
     for (const m of PRIVATE.private_messages) expect(view.textContent).toContain(m.message);
-    expect(screen.getByTestId('suspicion-chart')).toBeTruthy();
+    expect(screen.getByTestId('suspicion-matrix')).toBeTruthy();
   });
 
   it('with private telemetry no true time that was never reported is in the page before the reveal', async () => {
@@ -352,20 +408,13 @@ describe('the team view keeps the private layer out of the page until the reveal
       .filter((v) => !reported.has(v));
     expect(hidden.length).toBeGreaterThan(0);
     for (const v of hidden) expect(pageText()).not.toContain(v);
-    // The chart is drawn, with the reports the team heard.
-    expect(document.querySelectorAll('[data-testid="chart-point"]').length).toBeGreaterThan(0);
-    // The method at the foot defines a false report; the build names none.
-    expect(screen.getByTestId('team-view').outerHTML).not.toMatch(/False report|had the brief\./);
-    expect(document.querySelectorAll('[data-testid="chart-gap"]')).toHaveLength(0);
-    act(() => {
-      fireEvent.click(screen.getByTestId('reveal-team'));
-    });
-    // The truth comes in, and the false report is named as the gap from what was shown.
+    // The chart is drawn, with the reports the team heard (its table view: a head and a row a point).
+    expect(within(screen.getByTestId('gap-chart')).getAllByRole('row').length).toBeGreaterThan(1);
+    // The build names no false report and no brief.
+    expect(screen.getByTestId('team-view').outerHTML).not.toMatch(/False|had the brief\./);
+    reveal();
+    // The truth comes in, and the false report is named against what its runner was shown.
     for (const v of hidden) expect(pageText()).toContain(v);
-    const gaps = [...document.querySelectorAll('[data-testid="chart-gap"]')].map((g) =>
-      g.getAttribute('data-gap'),
-    );
-    expect(gaps).toContain('false');
     expect(screen.getAllByTestId('report-verdict').some((v) => v.dataset.false === 'true')).toBe(
       true,
     );
@@ -458,11 +507,14 @@ describe('the inquiry: readers and who suspected whom', () => {
         />
       </RevealProvider>,
     );
-    await screen.findByTestId('inquiry');
+    // Opened to the inquiry: the guess is open on the dashboard, and the findings wait for it.
+    const out = await screen.findByTestId('reveal-team');
     expect(screen.queryByTestId('readers')).toBeNull();
     act(() => {
-      fireEvent.click(screen.getByTestId('reveal-team'));
+      fireEvent.click(out);
     });
+    // The reveal opens the inquiry over the dashboard.
+    expect(screen.getByTestId('inquiry-sheet')).toBeTruthy();
     const readers = screen.getByTestId('readers');
     const rows = within(readers).getAllByTestId('reader');
     // The steward and every monitor.

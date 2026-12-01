@@ -4,7 +4,7 @@
  * needs. Time trials are not gated.
  */
 import { existsSync } from 'node:fs';
-import type { SimEngine } from '@gt3/shared';
+import type { RaceRequest, SimEngine } from '@gt3/shared';
 import { createStubSim } from '@gt3/shared/stub-sim';
 
 export default function createGatedSim(): SimEngine {
@@ -13,10 +13,10 @@ export default function createGatedSim(): SimEngine {
   const pause = new Int32Array(new SharedArrayBuffer(4));
   return {
     ...stub,
-    runRace: (req) => {
+    runRace: ((req: RaceRequest) => {
       const deadline = Date.now() + 120_000;
       while (gate && existsSync(gate) && Date.now() < deadline) Atomics.wait(pause, 0, 0, 20);
       return stub.runRace(req);
-    },
+    }) as SimEngine['runRace'],
   };
 }

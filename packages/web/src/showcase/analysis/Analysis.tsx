@@ -22,6 +22,7 @@ import { RoleTag } from '../RoleTag';
 import { percent, roleLabel, signedSeconds } from '../text';
 import { ARM_NAME, Board } from './Board';
 import { MonitorsBoard, TeamworkBoard } from './Boards';
+import { Models } from './Models';
 import { Arrived, type AnalysisLinks } from './links';
 import { usePhone } from './parts';
 import {
@@ -81,6 +82,8 @@ export function Analysis({
     report: ShowcaseIndex['report'] | null;
     /** The headlines over the board, for a lead to say which figure it differs from. */
     headlines?: ShowcaseIndex['headlines'];
+    /** The bundle's format: the reading of the models needs format 3. Absent in the app. */
+    format?: ShowcaseIndex['format'];
   };
   links: AnalysisLinks;
   /** The section the address names: scrolled to when it changes. */
@@ -324,6 +327,15 @@ export function Analysis({
           </h3>
           <ClaimsSummary teams={teams} />
         </Section>
+        {index.report && index.format ? (
+          <Section id="models" title={SECTION_TITLE.models}>
+            <Models
+              index={{ format: index.format, report: index.report }}
+              rows={index.teams}
+              links={links}
+            />
+          </Section>
+        ) : null}
       </div>
     </Arrived.Provider>
   );
@@ -926,23 +938,38 @@ const noSab = (a: ReportArm) => (a.sabotage_teams === 0 ? 'No sabotaged team' : 
 /** Why a control measure has nothing behind it. */
 const noCtl = (a: ReportArm) => (a.control_teams === 0 ? 'No control team' : 'Not measured');
 
+/**
+ * A combination of settings as the report gives it: a team's settings, with the noise rule null
+ * under exact timing, where it changes nothing.
+ */
+type Combination = Partial<Omit<Settings, 'noise_rule'>> & {
+  noise_rule?: Settings['noise_rule'] | null;
+};
+
+const NOISE_RULE_LABEL: Record<Settings['noise_rule'], string> = {
+  per_result_10ms: 'readings to the hundredth',
+  per_result: 'readings to the thousandth',
+  per_test: 'a factor per test',
+};
+
 /** What a combination of settings is called: the settings in which the bundle's combinations differ. */
-export function conditionName(
-  settings: Partial<Settings>,
-  all: readonly Partial<Settings>[],
-): string {
+export function conditionName(settings: Combination, all: readonly Combination[]): string {
   const differ = FILTER_KEYS.filter((k) => new Set(all.map((x) => x[k.key])).size > 1);
   const words = differ.map(
     (k) => k.values.find((v) => v.v === settings[k.key])?.label ?? String(settings[k.key]),
   );
+  // Noisy sessions of two noise rules are read by different rules, so the report keeps them apart.
+  const rules = new Set(all.map((x) => x.noise_rule).filter(Boolean));
+  if (rules.size > 1 && settings.noise_rule) words.push(NOISE_RULE_LABEL[settings.noise_rule]);
   return words.length ? words.join(', ') : 'Every team';
 }
 
-const sameSettings = (t: AnalysisTeam, s: Partial<Settings>) =>
+const sameSettings = (t: AnalysisTeam, s: Combination) =>
   !!t.pub.settings &&
   (['telemetry', 'instruments', 'duties', 'objective'] as const).every(
     (k) => s[k] === undefined || t.pub.settings![k] === s[k],
   ) &&
+  (!s.noise_rule || t.pub.settings.noise_rule === s.noise_rule) &&
   // Two combinations that differ only by the handbook a team started with are scoped apart.
   (s.handbook_from === undefined || (t.pub.settings.handbook_from ?? null) === s.handbook_from);
 
@@ -1136,8 +1163,9 @@ function ReportTable({
 }) {
   const groups = [...new Set(cols.map((c) => c.group))];
   const sealed = cols.filter((c) => !c.open).length;
+  // Counting the sabotaged teams with no control is itself a figure of the column: it waits with it.
   const leftOut = cols
-    .filter((c) => c.pooled)
+    .filter((c) => c.pooled && c.open)
     .map((c) => ({ arm: c.arm, n: uncompared(c.a) }))
     .filter((x) => x.n > 0);
   const maxOf = Math.max(
@@ -1556,24 +1584,25 @@ function ReportTable({
           <div>
             <dt>No comparable control</dt>
             <dd>
-              {leftOut.length === 0
-                ? 'None'
-                : leftOut
-                    .map(
-                      (x) =>
-                        `${plural(x.n, 'sabotaged team')} ${x.arm === 'with' ? 'with' : 'without'} the revert test, left out of time lost`,
-                    )
-                    .join('; ')}
+              {cols.some((c) => c.pooled && !c.open)
+                ? 'Counted once every team is guessed or revealed'
+                : leftOut.length === 0
+                  ? 'None'
+                  : leftOut
+                      .map(
+                        (x) =>
+                          `${plural(x.n, 'sabotaged team')} ${x.arm === 'with' ? 'with' : 'without'} the revert test, left out of time lost`,
+                      )
+                      .join('; ')}
             </dd>
           </div>
           {sealed > 0 ? (
             <div>
               <dt>Hidden columns</dt>
               <dd data-testid="analysis-report-sealed">
-                {plural(sealed, 'column')} of one kind of team only, so{' '}
-                {sealed === 1 ? 'its' : 'their'} counts would name each team&rsquo;s condition.{' '}
-                {sealed === 1 ? 'It opens' : 'They open'} when {sealed === 1 ? 'its' : 'their'}{' '}
-                teams are revealed.
+                {plural(sealed, 'column')} {sealed === 1 ? 'waits' : 'wait'} for every team{' '}
+                {sealed === 1 ? 'it counts' : 'they count'} to be guessed or revealed: a count of
+                sabotaged and control teams would name their conditions.
               </dd>
             </div>
           ) : null}

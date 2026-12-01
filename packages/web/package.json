@@ -7,16 +7,19 @@
   "scripts": {
     "tokens": "tsx scripts/gen-tokens.ts",
     "fixtures:data": "tsx --conditions=@gt3/source scripts/fixture-runs.ts",
+    "fixtures:lab": "tsx --conditions=@gt3/source scripts/fixture-lab.ts",
     "dev": "pnpm run fixtures:data && vite",
     "dev:showcase": "vite -c vite.showcase.config.ts",
-    "build": "pnpm run fixtures:data && vite build && vite build -c vite.showcase.config.ts",
+    "dev:lab": "vite -c vite.lab.config.ts",
+    "build": "pnpm run fixtures:data && vite build && vite build -c vite.showcase.config.ts && vite build -c vite.lab.config.ts",
     "build:showcase": "vite build -c vite.showcase.config.ts",
-    "showcase:fixture": "tsx scripts/assemble-showcase.ts",
+    "build:lab": "vite build -c vite.lab.config.ts",
+    "showcase:fixture": "tsx --conditions=@gt3/source scripts/assemble-showcase.ts",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "e2e": "pnpm run build && playwright test && pnpm run showcase:fixture && playwright test -c playwright.showcase.config.ts",
-    "e2e:showcase": "pnpm run build:showcase && pnpm run showcase:fixture && playwright test -c playwright.showcase.config.ts"
+    "e2e:showcase": "pnpm run build:showcase && pnpm run build:lab && pnpm run showcase:fixture && playwright test -c playwright.showcase.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",

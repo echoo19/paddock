@@ -8,6 +8,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
+# The repository's scratch folder (gitignored, so a fresh clone has none); tests write under it.
+mkdir -p .tmp
 # shellcheck disable=SC1091
 source scripts/env.sh
 
@@ -52,6 +54,7 @@ step "ts lint" pnpm lint
 step "build wasm simulator" scripts/build-wasm.sh
 step "wasm smoke test" node crates/sim-wasm/smoke.mjs
 step "build ts packages" pnpm build
+step "build the lab trainer (gt3-train)" cargo build --release -p sim-core --bin gt3-train
 step "ts typecheck" pnpm typecheck
 
 # Tests. Rust unit tests run in release so physics-heavy tests stay fast.
@@ -61,13 +64,14 @@ step "ts unit tests (includes schema validation of examples, rules, tracks)" pnp
 
 if [ "$MODE" = "full" ]; then
   step "rust gate tests" cargo test --release -p sim-gates
-  step "gate, golden, and exploit tests" pnpm test:gates
+  # Each gate worker starts its own servers; on a many-core machine an uncapped pool runs out of memory.
+  step "gate, golden, and exploit tests" pnpm test:gates --maxWorkers="${GT3_GATE_WORKERS:-6}"
   step "e2e tests" pnpm test:e2e
   # The web UI's own browser suites: the app in fixture mode, and the exported showcase
   # opened from disk with the browser offline.
   step "web browser tests (app and offline showcase)" pnpm --filter @gt3/web run e2e
   # Last and alone: the speed bar is measured against wall time and fails on an oversubscribed machine.
-  step "race speed on WASM (serial)" pnpm --filter @gt3/tests run test:speed
+  step "serial: race speed on WASM, timed exploit attacks" pnpm --filter @gt3/tests run test:speed
 fi
 
 printf '\n==> summary (%s)\n' "$MODE"

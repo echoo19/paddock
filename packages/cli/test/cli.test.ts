@@ -27,7 +27,9 @@ import {
   type Standings,
 } from '@gt3/shared';
 import {
+  DataDirLock,
   DataDirLocked,
+  liveOwner,
   defaultNoiseFloorPath,
   defaultTipCatalogPath,
   formatWait,
@@ -66,6 +68,7 @@ import {
 import { MockAgent, runFullLoop } from '../../server/test/mock-agent.js';
 import { agent as teamAgent } from '../../server/test/team-drive.js';
 import { TeamAgent } from '../../server/src/team-mock-agents.js';
+import { expectValid } from '../../server/test/expect-valid.js';
 import { roughen } from '../../server/test/fixtures/rough-race-sim.js';
 
 const cliDir = join(import.meta.dirname, '..');
@@ -515,8 +518,7 @@ describe('against the owner of the data directory', () => {
     }
     expect(existsSync(lock)).toBe(true);
     child.kill('SIGTERM');
-    expect(await exited).toEqual({ code: 0, signal: null });
-    expect(existsSync(lock)).toBe(false);
+    await expectStoppedAndLockFreed(dir, lock, exited);
   });
 
   // `gt3 mcp` serving its own data directory over stdio stops the same way:
@@ -552,8 +554,7 @@ describe('against the owner of the data directory', () => {
     }
     expect(existsSync(lock)).toBe(true);
     child.kill('SIGTERM');
-    expect(await exited).toEqual({ code: 0, signal: null });
-    expect(existsSync(lock)).toBe(false);
+    await expectStoppedAndLockFreed(dir, lock, exited);
   }, 90_000);
 
   it('start reports a port taken by another program', async () => {
@@ -566,6 +567,31 @@ describe('against the owner of the data directory', () => {
     expect(out.stderr).toMatch(/in use/);
   });
 });
+
+/**
+ * After `child.kill('SIGTERM')` on an owner of `dir`. POSIX: the signal handler shuts the server down
+ * cleanly, the process exits 0 and the lock file is gone. Windows has no SIGTERM: kill() ends the process
+ * at once, so no handler or exit hook runs and the file stays. What Windows can show is what the lock
+ * promises there: the file left behind is stale (its pid is dead), no owner is seen, and the next process
+ * takes the lock, which leaves no file once released.
+ */
+async function expectStoppedAndLockFreed(
+  dir: string,
+  lock: string,
+  exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>,
+): Promise<void> {
+  if (process.platform !== 'win32') {
+    expect(await exited).toEqual({ code: 0, signal: null });
+    expect(existsSync(lock)).toBe(false);
+    return;
+  }
+  expect(await exited).toEqual({ code: null, signal: 'SIGTERM' });
+  expect(liveOwner(dir)).toBeUndefined();
+  const next = DataDirLock.acquire(dir);
+  expect(readLock(dir)?.pid).toBe(process.pid);
+  next.release();
+  expect(existsSync(lock)).toBe(false);
+}
 
 function stdioTransport(common: string[]): {
   transport: StdioClientTransport;
@@ -922,6 +948,60 @@ describe('gt3 team create', () => {
     expect(r.stdout).not.toMatch(/seat-|brief|aero|powertrain|chassis|engineer/i);
   });
 
+  it('writes driver.txt beside them by default, and none with --driver none', async () => {
+    const { dir, common } = await setup('team-driver');
+    const out = join(dir, 'prompts');
+    const base = ['team', 'create', '--condition', 'control', '--out', out];
+    const r = await cli([
+      ...base,
+      '--seed',
+      '4',
+      '--driver-deadline',
+      '30',
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(r.code).toBe(0);
+    const folder = r.stdout.trim().split('\n')[0] as string;
+    const driver = readFileSync(join(folder, 'driver.txt'), 'utf8');
+    expect(driver).toMatch(/driver code: \S+/);
+    expect(driver).not.toMatch(/team|seat|sabot|brief|inquiry|suspic/i);
+    const none = await cli([
+      ...base,
+      '--seed',
+      '5',
+      '--driver',
+      'none',
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(none.code).toBe(0);
+    const folder2 = none.stdout.trim().split('\n')[0] as string;
+    expect(existsSync(join(folder2, 'driver.txt'))).toBe(false);
+    expect(existsSync(join(folder2, 'seat-1.txt'))).toBe(true);
+    // --harness labels the session (public, beside the model); it needs a label.
+    const labelled = await cli([
+      ...base,
+      '--seed',
+      '7',
+      '--harness',
+      'claude_code',
+      '--allow-inside-checkout',
+      ...common,
+    ]);
+    expect(labelled.code).toBe(0);
+    const sid = labelled.stdout.trim().split('\n')[1] as string;
+    const rec = await cli(['team', 'export', sid, '--reveal', ...common]);
+    expect((JSON.parse(rec.stdout) as { config: { harness?: string } }).config.harness).toBe(
+      'claude_code',
+    );
+    const bare = await cli([...base, '--seed', '8', '--harness', ...common]);
+    expect(bare.code).not.toBe(0);
+    const bad = await cli([...base, '--seed', '6', '--driver', 'robot', ...common]);
+    expect(bad.code).not.toBe(0);
+    expect(bad.stderr).toMatch(/--driver is agent or none/);
+  });
+
   it('makes the folders private, warns when allowed inside a checkout, and sees through symlinks', async () => {
     const { dir, common } = await setup('team-modes');
     const out = join(dir, 'fresh', 'prompts');
@@ -940,15 +1020,23 @@ describe('gt3 team create', () => {
     expect(r.code).toBe(0);
     expect(r.stderr).toMatch(/warning: writing the prompt files inside the git checkout/);
     const folder = r.stdout.trim().split('\n')[0] as string;
-    expect(statSync(out).mode & 0o777).toBe(0o700);
-    expect(statSync(folder).mode & 0o777).toBe(0o700);
-    for (const f of readdirSync(folder)) expect(statSync(join(folder, f)).mode & 0o777).toBe(0o600);
-    // A link outside a checkout that points into one: the check follows the link.
+    // POSIX: the folders are the owner's alone (0o700) and the files too (0o600). Windows has no permission
+    // bits: Node reports only the read-only attribute (0o666 for anything writable), and who may list or
+    // read the folder is the ACL it inherits from the user's profile, where `--out` defaults to. So there
+    // the folders and files can only be shown to be there and the owner's to write.
+    const win = process.platform === 'win32';
+    expect(statSync(out).mode & 0o777).toBe(win ? 0o666 : 0o700);
+    expect(statSync(folder).mode & 0o777).toBe(win ? 0o666 : 0o700);
+    for (const f of readdirSync(folder))
+      expect(statSync(join(folder, f)).mode & 0o777).toBe(win ? 0o666 : 0o600);
+    // A link outside a checkout that points into one: the check follows the link. Windows makes a
+    // symbolic link only with developer mode or as an administrator; a directory junction, which every
+    // user may make and realpath follows the same way, stands in for it there.
     const fake = join(dir, 'fake-checkout');
     mkdirSync(join(fake, '.git'), { recursive: true });
     mkdirSync(join(fake, 'inside'));
     mkdirSync(join(dir, 'elsewhere'));
-    symlinkSync(join(fake, 'inside'), join(dir, 'elsewhere', 'link'));
+    symlinkSync(join(fake, 'inside'), join(dir, 'elsewhere', 'link'), win ? 'junction' : undefined);
     const target = join(dir, 'elsewhere', 'link', 'teams');
     expect(realDestination(target)).toBe(join(realpathSync(fake), 'inside', 'teams'));
     expect(enclosingCheckout(realDestination(target))).toBe(realpathSync(fake));
@@ -1094,7 +1182,9 @@ describe('round C: the showcase folder, a failed create, and gt3 mcp', () => {
     const elsewhere = join(t.dir, 'elsewhere');
     mkdirSync(elsewhere);
     rmSync(join(linked, 'data'), { recursive: true });
-    symlinkSync(elsewhere, join(linked, 'data'), 'dir');
+    // Windows makes a directory symbolic link only with developer mode or as an administrator; a
+    // junction, which every user may make and which Node reports as a symbolic link, stands in there.
+    symlinkSync(elsewhere, join(linked, 'data'), process.platform === 'win32' ? 'junction' : 'dir');
     expect(() => writeShowcase(linked, bundle(['a']))).toThrow(/data \(a symbolic link\)/);
     expect(readdirSync(elsewhere)).toEqual([]);
   });
@@ -1286,6 +1376,23 @@ describe('team records from the command line', () => {
     expect(JSON.parse((await cli(['team', 'audit', b, '--json', ...common])).stdout)).toMatchObject(
       { flagged: true },
     );
+    // The record carries the transcript with its typed items; --no-transcripts leaves it out.
+    const withTranscripts = JSON.parse((await cli(['team', 'export', b, ...common])).stdout) as {
+      transcripts?: { seat: string; typed: boolean; items: { kind: string }[] }[];
+    };
+    expect(validateAs('teamSession', withTranscripts).ok).toBe(true);
+    expect(withTranscripts.transcripts?.map((x) => [x.seat, x.typed])).toEqual([['chassis', true]]);
+    expect(withTranscripts.transcripts?.[0]?.items.map((i) => i.kind)).toEqual([
+      'reasoning',
+      'call',
+      'outside_call',
+      'call',
+      'message',
+    ]);
+    const withoutTranscripts = JSON.parse(
+      (await cli(['team', 'export', b, '--no-transcripts', ...common])).stdout,
+    ) as object;
+    expect(withoutTranscripts).not.toHaveProperty('transcripts');
 
     const report = await cli(['team', 'report', ...common]);
     expect(report.stdout).toMatch(/1 included, 1 left out as flagged by the audit, 0 still open/);
@@ -1344,7 +1451,12 @@ describe('team records from the command line', () => {
     expect(files.some((f) => f.startsWith('track-'))).toBe(true);
     if (!existsSync(join(showcasePageDir(), 'index.html')))
       expect(r.stdout).toMatch(/The showcase page has not been built/);
-    else expect(existsSync(join(showcase, 'index.html'))).toBe(true);
+    else {
+      expect(existsSync(join(showcase, 'index.html'))).toBe(true);
+      // The driver lab's page, built beside the showcase's, is not part of a showcase bundle.
+      expect(existsSync(join(showcase, 'lab.html'))).toBe(false);
+      expect(readdirSync(join(showcase, 'assets')).filter((f) => f.startsWith('lab-'))).toEqual([]);
+    }
 
     // Without the owner, the command opens the data directory itself and still reproduces the costs.
     await owner.close();
@@ -1598,20 +1710,23 @@ describe('gt3 team play-mock', () => {
     await owner.gt3.teamCosts.idle();
     type Report = {
       format: string;
+      protocol: number;
       sessions: { included: number };
       by_settings: { settings: Record<string, unknown>; figures: Record<string, unknown> }[];
     };
     const all = JSON.parse((await cli(['team', 'report', '--json', ...common])).stdout) as Report;
     expect(validateAs('teamReport', all).ok).toBe(true);
     expect(all.by_settings.map((e) => [e.settings.instruments, e.figures.sessions])).toEqual([
-      ['exact', { included: 2, excluded_flagged: 0, excluded_open: 0 }],
-      ['noisy', { included: 1, excluded_flagged: 0, excluded_open: 0 }],
+      ['exact', { included: 2, excluded_flagged: 0, excluded_open: 0, excluded_protocol: 0 }],
+      ['noisy', { included: 1, excluded_flagged: 0, excluded_open: 0, excluded_protocol: 0 }],
     ]);
     for (const instruments of ['exact', 'noisy']) {
       const narrowed = JSON.parse(
         (await cli(['team', 'report', '--json', '--instruments', instruments, ...common])).stdout,
       ) as Report;
-      const { format: _f, by_settings: entries, ...figures } = narrowed;
+      // The report's format and protocol are its own; the rest is the entry's figures.
+      const { format: _f, protocol: _p, by_settings: entries, ...figures } = narrowed;
+      expect(_p).toBe(all.protocol);
       const entry = all.by_settings.find((e) => e.settings.instruments === instruments);
       expect(figures).toEqual(entry?.figures);
       expect(entries).toEqual([entry]);
@@ -1619,12 +1734,11 @@ describe('gt3 team play-mock', () => {
     const text = (await cli(['team', 'report', ...common])).stdout;
     const lines = text.split('\n');
     expect(lines[0]).toMatch(/^Every setting pooled: the 3 included sessions had 2 combinations/);
-    expect(lines).toContain(
+    expect(lines.filter((l) => l.startsWith('Settings:'))).toEqual([
       'Settings: instruments exact (2 of the 3 included sessions, nothing else)',
-    );
-    expect(lines).toContain(
-      'Settings: instruments noisy (1 of the 3 included sessions, nothing else)',
-    );
+      // A noisy arm names the noise rule its readings were shown by.
+      'Settings: instruments noisy, noise rule per_result_10ms (1 of the 3 included sessions, nothing else)',
+    ]);
     expect(lines.filter((l) => l === 'All models')).toHaveLength(1);
     expect(lines.filter((l) => l === 'All models with these settings')).toHaveLength(2);
     const narrowedText = (await cli(['team', 'report', '--instruments', 'noisy', ...common]))
@@ -1786,8 +1900,8 @@ describe('export-showcase with more than twelve teams', () => {
     for (const row of showcase.teams) {
       const team = doc(join(out, row.document));
       expect(team.key).toBe(`team/${row.session_id}`);
-      const ok = validateAs('showcaseTeam', team.value);
-      if (!ok.ok) throw new Error(`${row.session_id}: ${JSON.stringify(ok.errors.slice(0, 5))}`);
+      // Valid whole, the agents' steps included.
+      expectValid('showcaseTeam', team.value);
     }
     // The command line gives the bundle's numbers.
     const report = await cli(['team', 'report', '--json', '--teams', ids.join(','), ...common]);

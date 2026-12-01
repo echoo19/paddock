@@ -1,0 +1,430 @@
+/*
+ * The drive (DESIGN.md section 16): the driven race on the pixel stage, the network beside it, and
+ * one small table under them. Chrome rules: graphite and ink, hairlines. The one playful thing is
+ * the network's last layer, drawn as square pixels that light by their activation.
+ */
+
+.dv {
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.dv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.dv-head__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-semibold);
+}
+
+.dv-head__facts {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.dv-state {
+  margin: 0;
+  padding: var(--sp-3) 0;
+  border-top: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.dv-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+}
+
+.dv-stage {
+  min-width: 0;
+}
+
+/* Whole in the first screen of an embed: no taller than the viewport leaves below its top. */
+.dv-stage > .stage {
+  max-height: calc(100dvh - var(--stage-top, 0px) - var(--sp-4));
+}
+
+.dv-wait {
+  aspect-ratio: 16 / 10;
+  border-radius: var(--r-3);
+  background: var(--sunk);
+}
+
+.dv-panel {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+  padding: var(--sp-4);
+  border: var(--hairline) solid var(--edge);
+  border-radius: var(--r-3);
+  background: var(--panel);
+}
+
+.dv-panel--wait {
+  min-height: 320px;
+}
+
+.dv-panel--empty {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.dv-panel__block {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.dv-panel__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-3);
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+}
+
+.dv-panel__sub,
+.dv-sub {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-regular);
+}
+
+.dv-sub {
+  display: block;
+}
+
+/* The last hidden layer: one square pixel per unit, lit by its activation; negative in series 2. */
+.dv-layer {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 3px;
+  max-width: 264px;
+}
+
+.dv-cell {
+  aspect-ratio: 1;
+  background: var(--ink);
+  opacity: 0.12;
+}
+
+.dv-cell[data-sign='neg'] {
+  background: var(--series-2);
+}
+
+/* The grid's key in a line: the two colors are the sign, the brightness its size. */
+.dv-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--sp-1);
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+}
+
+.dv-key__sw {
+  flex: none;
+  width: 8px;
+  height: 8px;
+}
+
+.dv-key__sw--pos {
+  background: var(--ink);
+}
+
+.dv-key__sw--neg {
+  margin-left: var(--sp-2);
+  background: var(--series-2);
+}
+
+/* A race with one command from start to finish says so in a line. */
+.dv-throughout {
+  margin: 0;
+  padding-top: var(--sp-3);
+  border-top: var(--hairline) solid var(--rule);
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.dv-throughout__v {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.dv-outs {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.dv-out {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr) 3.5rem;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.dv-out dt {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.dv-out dd {
+  margin: 0;
+}
+
+.dv-out__track {
+  position: relative;
+  height: 8px;
+  background: var(--sunk);
+}
+
+.dv-out[data-out='steer'] .dv-out__track::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  width: 1px;
+  background: var(--edge);
+}
+
+.dv-out__bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  background: var(--ink);
+}
+
+.dv-out[data-out='brake'] .dv-out__bar {
+  background: var(--danger);
+}
+
+.dv-out__v {
+  color: var(--ink);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.dv-cmd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin: 0;
+}
+
+.dv-cmd__label {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-medium);
+}
+
+.dv-cmd__v {
+  color: var(--ink);
+  font-size: var(--fs-heading);
+  line-height: var(--lh-heading);
+  font-weight: var(--fw-semibold);
+}
+
+.dv-calls {
+  display: grid;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-top: var(--hairline) solid var(--rule);
+}
+
+.dv-call {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  grid-template-areas:
+    't cmd lat'
+    '. note note';
+  gap: 2px var(--sp-3);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
+  border-bottom: var(--hairline) solid var(--rule);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+
+.dv-call[data-latest='true'] {
+  background: var(--raised);
+}
+
+.dv-call[data-latest='true']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--ink);
+}
+
+.dv-call--none {
+  display: block;
+  color: var(--ink-3);
+}
+
+.dv-call__t {
+  grid-area: t;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.dv-call__cmd {
+  grid-area: cmd;
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+}
+
+.dv-call__lat {
+  grid-area: lat;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+.dv-call__note {
+  grid-area: note;
+  color: var(--ink-2);
+  font-size: var(--fs-prose);
+  line-height: var(--lh-prose);
+}
+
+/* The one table under the race. */
+.dv-figs {
+  display: grid;
+  gap: var(--sp-3);
+  padding-top: var(--sp-5);
+  border-top: var(--hairline) solid var(--edge);
+}
+
+.dv-figs__lead {
+  max-width: var(--measure-text);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-prose);
+  line-height: var(--lh-prose);
+}
+
+.dv-figs__lead strong {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.dv-table {
+  width: 100%;
+  max-width: 880px;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.dv-table th,
+.dv-table td {
+  padding: var(--sp-2) var(--sp-4) var(--sp-2) 0;
+  border-bottom: var(--hairline) solid var(--rule);
+  text-align: right;
+  vertical-align: top;
+}
+
+.dv-table th:first-child {
+  text-align: left;
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+.dv-table thead th {
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  vertical-align: bottom;
+}
+
+.dv-table td {
+  color: var(--ink);
+}
+
+.dv-row--lead td {
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  font-weight: var(--fw-semibold);
+}
+
+.dv-radio-line {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The link to the drive, at the end of the agents. */
+.sc-agents__drive {
+  margin-left: auto;
+  color: var(--ink);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.sc-agents__drive:hover {
+  text-decoration-color: var(--ink-2);
+}
+
+@media (max-width: 860px) {
+  .dv-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dv-table {
+    /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
+    position: relative;
+    display: block;
+    overflow-x: auto;
+  }
+
+  .sc-agents__drive {
+    margin-left: 0;
+    padding: var(--sp-2) 0;
+  }
+}

@@ -26,6 +26,34 @@ export PATH="$CARGO_HOME/bin:$TC/node/node_modules/.bin:$PATH"
 
 need() { [ "$FORCE" = 1 ] || ! command -v "$1" >/dev/null 2>&1; }
 
+# Windows (Git Bash) without MSVC: the windows-gnu host, LLVM's dlltool and rust-lld as the
+# linker (see env.sh). wasm-bindgen is built without TLS, which it does not need to make bindings.
+WB_FEATURES=()
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    TC="$(cygpath -u "$TC")"
+    export RUSTUP_HOME="$TC/rustup" CARGO_HOME="$TC/cargo"
+    export PATH="$CARGO_HOME/bin:$TC/win-bin:$PATH"
+    export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=rust-lld
+    export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C linker-flavor=ld.lld"
+    WB_FEATURES=(--no-default-features)
+    if need cargo; then
+      echo "==> installing Rust (windows-gnu host) into $TC"
+      curl --proto '=https' --tlsv1.2 -sSfL -o "$TC/rustup-init.exe" \
+        https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe
+      "$TC/rustup-init.exe" -y --no-modify-path --profile minimal \
+        --default-host x86_64-pc-windows-gnu --default-toolchain "${RUST_TOOLCHAIN:-stable}" \
+        --component rustfmt --component clippy --target wasm32-unknown-unknown
+      rm -f "$TC/rustup-init.exe"
+    fi
+    rustup component add llvm-tools
+    mkdir -p "$TC/win-bin"
+    # llvm-ar acts as llvm-dlltool when its file is named dlltool.
+    cp "$(cygpath -u "$(rustc --print sysroot)")/lib/rustlib/x86_64-pc-windows-gnu/bin/llvm-ar.exe" \
+      "$TC/win-bin/dlltool.exe"
+    ;;
+esac
+
 if need cargo; then
   echo "==> installing Rust stable into $TC"
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o "$TC/rustup-init.sh"
@@ -44,9 +72,9 @@ have_wb="$(wasm-bindgen --version 2>/dev/null | awk '{print $2}' || true)"
 if [ -z "$have_wb" ] || { [ -n "$want_wb" ] && [ "$have_wb" != "$want_wb" ]; }; then
   echo "==> installing wasm-bindgen-cli ${want_wb:-latest}"
   if [ -n "$want_wb" ]; then
-    cargo install wasm-bindgen-cli --version "$want_wb" --locked --root "$CARGO_HOME"
+    cargo install wasm-bindgen-cli --version "$want_wb" --locked ${WB_FEATURES[@]+"${WB_FEATURES[@]}"} --root "$CARGO_HOME"
   else
-    cargo install wasm-bindgen-cli --locked --root "$CARGO_HOME"
+    cargo install wasm-bindgen-cli --locked ${WB_FEATURES[@]+"${WB_FEATURES[@]}"} --root "$CARGO_HOME"
   fi
 else
   echo "==> wasm-bindgen found: $have_wb"

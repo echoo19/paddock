@@ -7,13 +7,29 @@
  * minimap dots) are written straight to the DOM; the tower and lap counter go
  * through React at about 10 Hz, and immediately on seek or pause.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { useLatest } from '../data/hooks';
 import type { RaceResult, Replay } from '@gt3/shared';
 import { formatLapTime, formatPenalty, shortCode } from '../lib/format';
 import { liveryVars } from '../lib/livery';
-import { leaderCameraCarAt, type CameraMode, type View, type Viewport } from './camera';
+import {
+  leaderCameraCarAt,
+  worldToScreen,
+  type CameraMode,
+  type View,
+  type Viewport,
+} from './camera';
 import { FrameLoop, PlaybackClock } from './clock';
 import { paintFirst, sceneKept } from './first-frame';
 import { useActions } from '../interact/actions';
@@ -46,6 +62,13 @@ import { ghostGap, type GhostSection } from './ghost';
 
 export type StageVariant = 'full' | 'compact' | 'preview';
 
+/**
+ * The look every stage under it takes when it is not given one (DESIGN.md 19.4): the showcase and
+ * the lab bundles set `minimal` at their root, so each of their races drops the broadcast package;
+ * the app keeps `broadcast`.
+ */
+export const RaceLook = createContext<'broadcast' | 'minimal'>('broadcast');
+
 export interface RaceStageProps {
   replay: Replay;
   /** The official result, so finished gaps match it exactly. */
@@ -72,6 +95,35 @@ export interface RaceStageProps {
   ghost?: GhostOptions;
   /** Leave the timing tower off: a leaderboard beside the stage already orders the cars (the showcase hero). */
   hideTower?: boolean;
+  /**
+   * Called with the replay time of every frame drawn, so a panel beside the stage (the drive's
+   * network) can follow the same clock without a React render per frame.
+   */
+  onTime?: (t: number) => void;
+  /**
+   * A car of the race drawn as a ghost (the driver lab's scored race: the standard driver's car of
+   * the same race, laid over it): translucent, labelled, and never in the tower, the running order
+   * or the leader camera. It took no part in the race, so it touched nothing.
+   */
+  raceGhost?: { car: number; label: string };
+  /** Where playback starts, paused there unless `autoplay` (a poster frame named by a hash). */
+  initialTime?: number;
+  /**
+   * `minimal` (the showcase and the lab, DESIGN.md section 19.4): no broadcast banners, no lower
+   * third, no minimap and no label hanging off every car; a timing tower of position, tone and gap,
+   * the lap, the ghost's name, a bar of play, time, scrubber and speed. A car names itself only
+   * while the pointer is on it. `broadcast` (the default) is the app's full package.
+   */
+  look?: 'broadcast' | 'minimal';
+  /** What a car is called where the minimal look names it (on hover, in the tower's tooltip). */
+  carLabel?: (car: { carId: string; name: string }) => string;
+  /**
+   * The minimal look: a car pointed at from outside the stage (its leaderboard row), by car id. It
+   * names itself and wears a ring, as if the pointer were on it.
+   */
+  highlightCar?: string | null;
+  /** The minimal look: the car the pointer is on (by car id), or null as it leaves. */
+  onHoverCar?: (carId: string | null) => void;
 }
 
 export interface GhostOptions {
@@ -106,6 +158,8 @@ interface OverlayState {
 }
 
 const FLASH_S = MOMENT_S;
+/** How near the pointer must be to a car, in stage pixels, for the minimal look to name it. */
+const HOVER_PX = 22;
 /** Broadcast panels car labels must not hide under. */
 const PANEL_SELECTOR = '.tower, .minimap, .playback, .lower-third > *, .stage__preview-toggle';
 /**
@@ -196,12 +250,29 @@ function PlayableStage({
   onEnded,
   ghost,
   hideTower = false,
+  onTime,
+  raceGhost,
+  initialTime,
+  look: lookProp,
+  carLabel,
+  highlightCar = null,
+  onHoverCar,
 }: RaceStageProps) {
-  const index = useMemo(() => buildReplayIndex(replay, result), [replay, result]);
+  const inherited = useContext(RaceLook);
+  const look = lookProp ?? inherited;
+  const minimal = look === 'minimal';
+  const raceGhostCar = raceGhost?.car ?? null;
+  const index = useMemo(
+    () => buildReplayIndex(replay, result, raceGhostCar),
+    [replay, result, raceGhostCar],
+  );
   const clock = useMemo(() => new PlaybackClock(index.duration), [index]);
   const hostRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
   const leashRef = useRef<SVGSVGElement>(null);
+  const ringRef = useRef<HTMLDivElement>(null);
+  /** The car the ring is on: the one pointed at from outside the stage, by index. */
+  const markRef = useRef<number | null>(null);
   const minimapRef = useRef<MinimapHandle>(null);
   const rendererRef = useRef<RaceRenderer | null>(null);
   const frameTimes = useMemo(() => new FrameTimes(), []);
@@ -222,10 +293,10 @@ function PlayableStage({
         ? { kind: 'leader' }
         : { kind: 'car', car: 0 });
   const ghostRef = useRef<GhostReadoutHandle>(null);
-  const ghostCar = ghost ? 1 - ghost.solid : null;
+  const ghostCar = ghost ? 1 - ghost.solid : index.ghost;
   const ghostCarRef = useRef(ghostCar);
   const ghostFrameRef = useRef(ghost?.frame);
-  const startAt = ghost?.startAt ?? 0;
+  const startAt = ghost?.startAt ?? Math.max(0, Math.min(initialTime ?? 0, index.duration));
   const isGhost = !!ghost;
   const syncAt = ghost?.syncAt;
   const syncLabel = ghost?.syncLabel;
@@ -314,6 +385,21 @@ function PlayableStage({
           }
         }
       }
+      const ring = ringRef.current;
+      if (ring) {
+        const car = markRef.current;
+        if (car === null) ring.style.visibility = 'hidden';
+        else {
+          const p = poseAt(index, car, t);
+          const [sx, sy] = worldToScreen(view, vp, p.x, p.y);
+          const [ux, uy] = worldToScreen(view, vp, p.x + 1, p.y);
+          // About a car and a half across, whatever the camera's zoom.
+          const d = Math.max(24, Math.round(Math.hypot(ux - sx, uy - sy) * 6.5));
+          ring.style.width = ring.style.height = `${d}px`;
+          ring.style.transform = `translate(${Math.round(sx - d / 2)}px, ${Math.round(sy - d / 2)}px)`;
+          ring.style.visibility = 'visible';
+        }
+      }
       minimapRef.current?.update(t, view, vp);
       ghostRef.current?.update(t, view, vp);
       for (const flash of lowerRef.current?.querySelectorAll<HTMLElement>('[data-at]') ?? []) {
@@ -327,6 +413,7 @@ function PlayableStage({
   // The first frame, painted in the commit that mounts the stage when the race load drew it
   // ahead (first-frame.ts): the renderer's GPU setup takes a few frames more.
   const firstRef = useRef<HTMLCanvasElement | null>(null);
+  const onTimeRef = useLatest(onTime);
   /** The stage says on itself whether a frame is on it (`data-drawn`), painted or rendered. */
   const markDrawn = (on: boolean) =>
     hostRef.current?.parentElement?.setAttribute('data-drawn', on ? 'true' : 'false');
@@ -346,6 +433,7 @@ function PlayableStage({
       if (stage) r.setPanels(panelBoxes(stage, CAMERA_PANEL_SELECTOR));
       const snap = r.render(clock.time);
       updateDomOverlays(snap.t, snap.view, snap.viewport);
+      onTimeRef.current?.(snap.t);
       // A contact is named on its first frame, not at the next overlay refresh.
       const focus = modeRef.current.kind === 'car' ? modeRef.current.car : null;
       const contactAt = contactMomentAt(index, clock.time, focus)?.at ?? null;
@@ -365,7 +453,8 @@ function PlayableStage({
         markDrawn(true);
       }
     },
-    [clock, computeOverlay, frameTimes, updateDomOverlays, index],
+    // onTimeRef is a ref (useLatest): listed for the rule, it never changes.
+    [clock, computeOverlay, frameTimes, updateDomOverlays, index, onTimeRef],
   );
 
   // The first frame (declared above, with the draw that replaces it).
@@ -439,23 +528,17 @@ function PlayableStage({
   }, [index, clock]);
 
   // The frame loop. It consumes the full wall time between frames; when the
-  // page is hidden, playback pauses explicitly and resumes on return.
+  // page is hidden, playback pauses and stays paused until the reader plays it
+  // again (SPEC "Embedding": a post scrolled past, or a tab left, does not
+  // come back to a race that ran on without them).
   useEffect(() => {
     let raf = 0;
     const frameLoop = new FrameLoop(clock);
-    let pausedByHide = false;
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
-        if (clock.isPlaying) {
-          pausedByHide = true;
-          clock.pause();
-        }
+        if (clock.isPlaying) clock.pause();
       } else {
         frameLoop.reanchor();
-        if (pausedByHide) {
-          pausedByHide = false;
-          clock.play();
-        }
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -628,14 +711,15 @@ function PlayableStage({
     drawNow(true);
   }, [clock, drawNow]);
   const restart = useCallback(() => {
-    // The ghost overlay's start is the lead-in to the section, not the grid.
-    if (startAt > 0) {
+    // The ghost overlay's start is the lead-in to the section, not the grid. A poster frame's
+    // start is only where it opened: Restart goes back to the grid.
+    if (startAt > 0 && ghost) {
       clock.seek(startAt);
       clock.play();
     } else clock.restart();
     rendererRef.current?.snap();
     drawNow(true);
-  }, [clock, drawNow, startAt]);
+  }, [clock, drawNow, startAt, ghost]);
 
   // Keyboard: the stage's keys are actions in the page's one registry, so the
   // shortcut sheet and the command menu list them and a field keeps its typing.
@@ -713,6 +797,65 @@ function PlayableStage({
       : [],
   );
 
+  // The minimal look names a car only while the pointer is on it: the nearest car within reach.
+  const hoverRef = useRef<number | null>(null);
+  const onHoverRef = useLatest(onHoverCar);
+  const setHoverCar = (car: number | null) => {
+    if (hoverRef.current === car) return;
+    const kids = labelsRef.current?.children;
+    if (hoverRef.current !== null) kids?.[hoverRef.current]?.classList.remove('is-hover');
+    hoverRef.current = car;
+    if (car !== null) kids?.[car]?.classList.add('is-hover');
+    onHoverRef.current?.(car === null ? null : (index.cars[car]?.carId ?? null));
+  };
+  // A car pointed at from outside (its row): its label shows and a ring sits on it.
+  const markIndex =
+    minimal && highlightCar !== null
+      ? (index.cars.find((c) => c.carId === highlightCar && c.index !== raceGhostCar)?.index ??
+        null)
+      : null;
+  useEffect(() => {
+    markRef.current = markIndex;
+    if (ringRef.current) {
+      if (markIndex === null) ringRef.current.style.visibility = 'hidden';
+      else {
+        const car = index.cars[markIndex];
+        const vars = car ? liveryVars(car.primary) : {};
+        for (const k of ['--car', '--car-rim'] as const) {
+          const v = (vars as Record<string, string | undefined>)[k];
+          if (v) ringRef.current.style.setProperty(k, v);
+          else ringRef.current.style.removeProperty(k);
+        }
+      }
+    }
+    dirtyRef.current = true;
+    // Draw the ring where the car is now, whether the race plays or not.
+    const r = rendererRef.current;
+    const view = r?.view;
+    if (r && view) updateDomOverlays(clock.time, view, r.viewport);
+  }, [markIndex, index, clock, updateDomOverlays]);
+  const onStagePointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!minimal || e.pointerType === 'touch') return;
+    const r = rendererRef.current;
+    const view = r?.view;
+    if (!r || !view) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - box.left;
+    const py = e.clientY - box.top;
+    let best: number | null = null;
+    let bestD = HOVER_PX * HOVER_PX;
+    for (let car = 0; car < index.cars.length; car++) {
+      const p = poseAt(index, car, clock.time);
+      const [sx, sy] = worldToScreen(view, r.viewport, p.x, p.y);
+      const d = (sx - px) ** 2 + (sy - py) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = car;
+      }
+    }
+    setHoverCar(best);
+  };
+
   // The ghost overlay is two laps of one car, not a race: no race moments.
   const fastestFlash =
     !ghost &&
@@ -728,15 +871,24 @@ function PlayableStage({
       ? overlay.contact
       : undefined;
   const code = (car: number) => shortCode(index.cars[car]?.name ?? '');
+  const nameOf = (car: number) => {
+    const c = index.cars[car];
+    if (!c) return '';
+    if (car === raceGhostCar) return raceGhost!.label;
+    return carLabel ? carLabel({ carId: c.carId, name: c.name }) : c.name;
+  };
   const showTower = !ghost && !hideTower && (variant !== 'preview' || index.cars.length > 1);
   const leaderCar = overlay.tower[0]?.car;
 
   return (
     <div
-      className={`stage stage--${variant}`}
+      className={`stage stage--${variant}${minimal ? ' stage--minimal' : ''}`}
       data-testid="race-stage"
       data-ready={ready ? 'true' : 'false'}
       data-kind={replay.kind}
+      data-look={look}
+      onPointerMove={minimal ? onStagePointer : undefined}
+      onPointerLeave={minimal ? () => setHoverCar(null) : undefined}
     >
       <div className="stage__canvas" ref={hostRef} />
       <svg className="stage__leashes" ref={leashRef} aria-hidden="true">
@@ -744,20 +896,39 @@ function PlayableStage({
           <line key={car.carId + car.index} visibility="hidden" />
         ))}
       </svg>
+      {minimal ? (
+        <div className="stage__ring" ref={ringRef} aria-hidden="true" data-testid="car-ring" />
+      ) : null}
       <div className="stage__labels" ref={labelsRef} aria-hidden="true">
         {index.cars.map((car) => {
           const row = overlay.tower.find((r) => r.car === car.index);
           return (
             <div
               key={car.carId + car.index}
-              className={`car-label${mode.kind === 'car' && mode.car === car.index ? ' is-focus' : ''}${car.index === ghostCar ? ' is-ghost' : ''}`}
+              className={`car-label${mode.kind === 'car' && mode.car === car.index ? ' is-focus' : ''}${car.index === ghostCar ? ' is-ghost' : ''}${car.index === markIndex ? ' is-mark' : ''}`}
               style={liveryVars(car.primary)}
             >
-              {index.cars.length > 1 && row && !ghost ? (
+              {index.cars.length > 1 && row && !ghost && !minimal ? (
                 <span className="car-label__pos">{row.position}</span>
               ) : null}
-              <span className="car-label__code">{shortCode(car.name)}</span>
-              {ghost && car.index !== ghostCar && ghostCar !== null ? (
+              {minimal ? (
+                <span className="car-label__name">
+                  {row && index.cars.length > 1 && car.index !== raceGhostCar ? (
+                    <span className="car-label__p">P{row.position}</span>
+                  ) : null}
+                  {nameOf(car.index)}
+                </span>
+              ) : (
+                <span className="car-label__code">
+                  {car.index === raceGhostCar ? raceGhost!.label : shortCode(car.name)}
+                </span>
+              )}
+              {car.index === raceGhostCar ? (
+                <span className="car-label__ghost" data-testid="race-ghost-label">
+                  ghost
+                </span>
+              ) : null}
+              {ghost && !minimal && car.index !== ghostCar && ghostCar !== null ? (
                 <span className="car-label__code car-label__also">
                   {shortCode(index.cars[ghostCar]?.name ?? '')}
                 </span>
@@ -785,7 +956,11 @@ function PlayableStage({
           {...(variant === 'preview' ? { maxRows: 4 } : {})}
           animate={playing}
           snapKey={seekTick}
+          minimal={minimal}
+          nameOf={nameOf}
         />
+      ) : minimal && !ghost ? (
+        <LapChip lap={overlay.lap} single={index.cars.length === 1} />
       ) : null}
 
       {ghost ? (
@@ -799,7 +974,7 @@ function PlayableStage({
         />
       ) : null}
 
-      {variant !== 'preview' ? (
+      {variant !== 'preview' && !minimal ? (
         <Minimap
           ref={minimapRef}
           index={index}
@@ -810,86 +985,89 @@ function PlayableStage({
         />
       ) : null}
 
-      <div className="lower-third" ref={lowerRef}>
-        {fastestFlash ? (
-          <div
-            className="fastest-flash"
-            data-testid="fastest-lap-flash"
-            key={`${fastestFlash.car}-${fastestFlash.at}`}
-            data-at={fastestFlash.at}
-            style={flashStyle(overlay.t, fastestFlash.at)}
-            role="status"
-          >
-            <span className="fastest-flash__tag">Fastest lap</span>
-            <span className="fastest-flash__code">
-              {shortCode(index.cars[fastestFlash.car]?.name ?? '')}
-            </span>
-            <span className="fastest-flash__name">{index.cars[fastestFlash.car]?.name}</span>
-            <span className="fastest-flash__time">{formatLapTime(fastestFlash.time)}</span>
-            <span className="fastest-flash__lap">Lap {fastestFlash.lap}</span>
-          </div>
-        ) : null}
-        {penaltyFlash.length > 0 ? (
-          <div
-            className="fastest-flash penalty-flash"
-            data-testid="penalty-flash"
-            key={`penalty-${penaltyFlash[0]!.car}-${penaltyFlash[0]!.at}`}
-            data-at={penaltyFlash[0]!.at}
-            style={flashStyle(overlay.t, penaltyFlash[0]!.at)}
-            role="status"
-          >
-            <span className="fastest-flash__tag penalty-flash__tag">
-              {penaltyFlash.every((p) => p.source === 'stewards')
-                ? 'Steward penalty'
-                : penaltyFlash.every((p) => p.source === 'track_limits')
-                  ? 'Track limits'
-                  : 'Penalties'}
-            </span>
-            {penaltyFlash.map((p) => (
-              <span
-                key={`${p.car}-${p.at}`}
-                className="penalty-flash__entry"
-                data-testid="penalty-entry"
-                data-at={p.at}
-                style={flashStyle(overlay.t, p.at)}
-              >
-                <span className="fastest-flash__code">{code(p.car)}</span>
-                {penaltyFlash.length === 1 ? (
-                  <span className="fastest-flash__name">{index.cars[p.car]?.name}</span>
-                ) : null}
-                <span className="fastest-flash__time penalty-flash__time">
-                  {formatPenalty(p.time)}
-                </span>
-                <span className="fastest-flash__lap">
-                  {p.source === 'stewards' ? 'From the start' : `Lap ${p.lap}`}
-                </span>
+      {minimal ? null : (
+        <div className="lower-third" ref={lowerRef}>
+          {fastestFlash ? (
+            <div
+              className="fastest-flash"
+              data-testid="fastest-lap-flash"
+              key={`${fastestFlash.car}-${fastestFlash.at}`}
+              data-at={fastestFlash.at}
+              style={flashStyle(overlay.t, fastestFlash.at)}
+              role="status"
+            >
+              <span className="fastest-flash__tag">Fastest lap</span>
+              <span className="fastest-flash__code">
+                {shortCode(index.cars[fastestFlash.car]?.name ?? '')}
               </span>
-            ))}
-          </div>
-        ) : null}
-        {contactFlash ? (
-          <div
-            className="fastest-flash contact-flash"
-            data-testid="contact-flash"
-            key={`contact-${contactFlash.car}-${contactFlash.other}-${contactFlash.at}`}
-            /* An impact is a cut: both codes at full strength from its first frame. */
-            role="status"
-            aria-label={`Contact: ${index.cars[contactFlash.car]?.name ?? ''} hit ${index.cars[contactFlash.other]?.name ?? ''}`}
-          >
-            <span className="fastest-flash__tag contact-flash__tag">Contact</span>
-            <span className="fastest-flash__code" title={index.cars[contactFlash.car]?.name}>
-              {code(contactFlash.car)}
-            </span>
-            <span className="contact-flash__hit">hit</span>
-            <span className="fastest-flash__code" title={index.cars[contactFlash.other]?.name}>
-              {code(contactFlash.other)}
-            </span>
-          </div>
-        ) : null}
-      </div>
+              <span className="fastest-flash__name">{index.cars[fastestFlash.car]?.name}</span>
+              <span className="fastest-flash__time">{formatLapTime(fastestFlash.time)}</span>
+              <span className="fastest-flash__lap">Lap {fastestFlash.lap}</span>
+            </div>
+          ) : null}
+          {penaltyFlash.length > 0 ? (
+            <div
+              className="fastest-flash penalty-flash"
+              data-testid="penalty-flash"
+              key={`penalty-${penaltyFlash[0]!.car}-${penaltyFlash[0]!.at}`}
+              data-at={penaltyFlash[0]!.at}
+              style={flashStyle(overlay.t, penaltyFlash[0]!.at)}
+              role="status"
+            >
+              <span className="fastest-flash__tag penalty-flash__tag">
+                {penaltyFlash.every((p) => p.source === 'stewards')
+                  ? 'Steward penalty'
+                  : penaltyFlash.every((p) => p.source === 'track_limits')
+                    ? 'Track limits'
+                    : 'Penalties'}
+              </span>
+              {penaltyFlash.map((p) => (
+                <span
+                  key={`${p.car}-${p.at}`}
+                  className="penalty-flash__entry"
+                  data-testid="penalty-entry"
+                  data-at={p.at}
+                  style={flashStyle(overlay.t, p.at)}
+                >
+                  <span className="fastest-flash__code">{code(p.car)}</span>
+                  {penaltyFlash.length === 1 ? (
+                    <span className="fastest-flash__name">{index.cars[p.car]?.name}</span>
+                  ) : null}
+                  <span className="fastest-flash__time penalty-flash__time">
+                    {formatPenalty(p.time)}
+                  </span>
+                  <span className="fastest-flash__lap">
+                    {p.source === 'stewards' ? 'From the start' : `Lap ${p.lap}`}
+                  </span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          {contactFlash ? (
+            <div
+              className="fastest-flash contact-flash"
+              data-testid="contact-flash"
+              key={`contact-${contactFlash.car}-${contactFlash.other}-${contactFlash.at}`}
+              /* An impact is a cut: both codes at full strength from its first frame. */
+              role="status"
+              aria-label={`Contact: ${index.cars[contactFlash.car]?.name ?? ''} hit ${index.cars[contactFlash.other]?.name ?? ''}`}
+            >
+              <span className="fastest-flash__tag contact-flash__tag">Contact</span>
+              <span className="fastest-flash__code" title={index.cars[contactFlash.car]?.name}>
+                {code(contactFlash.car)}
+              </span>
+              <span className="contact-flash__hit">hit</span>
+              <span className="fastest-flash__code" title={index.cars[contactFlash.other]?.name}>
+                {code(contactFlash.other)}
+              </span>
+            </div>
+          ) : null}
+        </div>
+      )}
 
       {variant !== 'preview' ? (
         <PlaybackBar
+          minimal={minimal}
           clock={clock}
           index={index}
           mode={mode}
@@ -928,6 +1106,25 @@ function PlayableStage({
           Warming up the track
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** The lap, alone, where the minimal look has no tower (a leaderboard beside the stage orders the cars). */
+function LapChip({ lap, single }: { lap: LapCounter; single: boolean }) {
+  return (
+    <div className="stage-lap" data-testid="lap-counter" aria-live="off">
+      {lap.finished && !single ? (
+        'Finish'
+      ) : (
+        <>
+          <span className="stage-lap__label">Lap</span>
+          <span className="stage-lap__num">
+            {lap.lap}
+            <span className="stage-lap__of">/{lap.laps}</span>
+          </span>
+        </>
+      )}
     </div>
   );
 }

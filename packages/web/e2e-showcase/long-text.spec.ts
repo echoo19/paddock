@@ -85,7 +85,8 @@ async function faults(page: Page): Promise<string[]> {
       );
     }
     for (const el of document.querySelectorAll<HTMLElement>(
-      '.clamp, .sc-msg__text, .sc-turns__did, .sc-entry__text, .sc-step, .sc-chapter__name, .cmdk__label, .sc-key__said, .sc-hb__text, .sc-vote__evidence',
+      // A one-line activity text ends in an ellipsis by design: what must not overflow is what wraps.
+      '.clamp, .td-report, .td-matrix__who, .ag-text, .cmdk__label, .sc-key__said, .sc-vote__evidence',
     )) {
       if (el.offsetParent === null) continue;
       if (el.scrollWidth > el.clientWidth + 1)
@@ -93,12 +94,14 @@ async function faults(page: Page): Promise<string[]> {
     }
     // Neighbouring rows of the radio and the turns never overlap.
     for (const sel of [
-      '[data-testid="radio-row"]',
-      '.sc-turns__item',
+      '[data-testid="activity-item"]',
+      '[data-testid="report-verdict"]',
       '[data-testid="leaderboard-row"]',
     ]) {
       const rows = [...document.querySelectorAll<HTMLElement>(sel)].filter((r) => r.offsetParent);
       for (let i = 1; i < rows.length; i++) {
+        // Rows of one list: two lists side by side are not on each other.
+        if (rows[i]!.parentElement !== rows[i - 1]!.parentElement) continue;
         const a = rows[i - 1]!.getBoundingClientRect();
         const b = rows[i]!.getBoundingClientRect();
         if (b.top < a.bottom - 1) out.push(`${sel} ${i} overlaps the one before`);
@@ -122,86 +125,23 @@ for (const [w, h] of [
     const id = teams[0]!.session_id;
     await page.goto(page0 + `#/team/${id}`);
     await expect(page.getByTestId('team-view')).toBeVisible();
-    await page.getByTestId('build-toggle').click();
-    // At the sign-off: every turn and message is in.
+    // The dashboard's radio: every message on one line, clamped, the page holding.
+    await expect(page.getByTestId('radio').getByTestId('activity-item').first()).toBeVisible();
+    expect(await faults(page)).toEqual([]);
+    // The replay at its end: every message in, the panels holding.
+    await page.getByTestId('open-replay').click();
+    await page.getByTestId('player-scrubber').focus();
     await page.keyboard.press('End');
-    const scrub = page.getByTestId('build-scrubber');
-    await scrub.focus();
-    await page.keyboard.press('End');
-    await expect(page.getByTestId('clamp-more').first()).toBeVisible();
     expect(await faults(page)).toEqual([]);
-    // A long message opens in place, and the page still holds.
-    await page.getByTestId('clamp-more').first().click();
-    await expect(page.getByTestId('clamp-more').first()).toHaveText('Less');
-    expect(await faults(page)).toEqual([]);
-    await page.getByTestId('panel-radio').click();
-    expect(await faults(page)).toEqual([]);
-    // Revealed: the verdict quotes the long report.
+    await page.keyboard.press('Escape');
+    // Revealed: the inquiry quotes the long answers, and the dashboard its private layer.
+    await page.getByTestId('guess-open').click();
     await page.getByTestId('guess-none').click();
-    await expect(page.getByTestId('verdict')).toBeVisible();
+    await expect(page.getByTestId('inquiry')).toBeVisible();
+    expect(await faults(page)).toEqual([]);
+    await page.keyboard.press('Escape');
     expect(await faults(page)).toEqual([]);
     await page.goto(page0 + '#/analysis');
     await expect(page.getByTestId('analysis')).toBeVisible();
     expect(await faults(page)).toEqual([]);
   });
-
-test('every long text an agent wrote is clamped where it is quoted; the expanded turn gives the reason, not the setting again', async ({
-  page,
-}) => {
-  await page.context().setOffline(true);
-  await page.setViewportSize({ width: 1280, height: 720 });
-  const page0 = pathToFileURL(join(bundle, 'index.html')).href;
-  const id = teams[0]!.session_id;
-  await page.goto(page0 + `#/team/${id}`);
-  await expect(page.getByTestId('team-view')).toBeVisible();
-  await page.getByTestId('build-toggle').click();
-  // The first change's turn.
-  const scrub = page.getByTestId('build-scrubber');
-  await scrub.focus();
-  await page.keyboard.press('ArrowRight');
-  // The setting is said once: beside the car on a phone, in the turn's line where Turns stands
-  // beside the car, as here.
-  const setting = (
-    (await page.getByTestId('step-line').locator('.sc-step__what').textContent()) ?? ''
-  ).trim();
-  await expect(page.getByTestId('step-line').locator('.sc-step__what')).toBeHidden();
-  await expect(
-    page.locator('.sc-turns__item[data-open-current="true"]').getByText(setting, { exact: false }),
-  ).not.toHaveCount(0);
-  const detail = page.locator('.sc-turns__item[data-open-current="true"] .sc-detail');
-  await expect(detail).toBeVisible();
-  const changeRow = detail.locator('div', { hasText: /^Change \d+/ }).first();
-  // Its reason, clamped, and what it expects: the setting itself is beside the car.
-  await expect(changeRow.locator('[data-testid="clamp"]')).toHaveCount(1);
-  await expect(changeRow.getByTestId('clamp-more')).toBeVisible();
-  expect(setting.length).toBeGreaterThan(3);
-  expect((await changeRow.innerText()).includes(setting)).toBe(false);
-  // The radio's change entry clamps its reason too.
-  await page.getByTestId('panel-radio').click();
-  await expect(page.locator('.sc-msg__reason[data-testid="clamp"]').first()).toBeVisible();
-});
-
-test('on a phone, before any time is in, the chart says what was tested and the turn is in view', async ({
-  page,
-}) => {
-  await page.context().setOffline(true);
-  await page.setViewportSize({ width: 390, height: 844 });
-  const page0 = pathToFileURL(join(bundle, 'index.html')).href;
-  // A private-telemetry team, at its first test, before any report.
-  const doc = teamsDocs.find(
-    (d) =>
-      d.session.config.telemetry === 'private' &&
-      d.session.tests.length > 0 &&
-      d.session.radio.some((m) => m.claim_s !== undefined),
-  )!;
-  const first = doc.session.tests[0]!;
-  const report = doc.session.radio.find((m) => m.claim_s !== undefined)!;
-  expect(report.seq).toBeGreaterThan(first.seq);
-  await page.goto(page0 + `#/team/${doc.session.session_id}?at=${first.seq}`);
-  await expect(page.getByTestId('team-view')).toBeVisible();
-  const untimed = page.getByTestId('chart-untimed');
-  await expect(untimed).toHaveText(/ tested; no time reported yet$/);
-  // No lone mark and no key for marks that are not there.
-  await expect(page.locator('.sc-chart__key')).toHaveCount(0);
-  await expect(page.getByTestId('turn-row').first()).toBeInViewport();
-});

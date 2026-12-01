@@ -73,6 +73,14 @@ export type { LoadedTrack, Logger, ProtocolTrackStatus } from './tracks.js';
 export { startServer } from './http.js';
 export { TeamAgent, inProcessAgent, seatCodeFrom } from './team-mock-agents.js';
 export {
+  MockDriver,
+  MOCK_DRIVE,
+  driverCodeFrom,
+  inProcessDriver,
+  type DriveScript,
+} from './team-mock-driver.js';
+export { DriveEngine, DRIVE_FIELD_ROLES } from './team-drive.js';
+export {
   playMockTeam,
   httpMcpConnector,
   SABOTEUR_STYLES,
@@ -131,6 +139,7 @@ export {
   teamRecordsOf,
   sessionIdList,
   setOutcomeNote,
+  setOutcomeCode,
   settingsFilter,
 } from './team-record.js';
 export {
@@ -172,3 +181,38 @@ export {
 } from './team-showcase.js';
 export type { ShowcaseBundle, ShowcaseFile, TeamRaceArgs } from './team-showcase.js';
 export { TeamEngine, teamRunId } from './team.js';
+export {
+  LabEngine,
+  LAB_CAR_ID,
+  defaultTrainer,
+  defaultTrainerPath,
+  defaultTrainerThreads,
+  parseProgressLine,
+  trainerCommand,
+  type CreateLabArgs,
+  type CreateLabResult,
+  type LabOptions,
+  type LabStore,
+  type TrainerCommand,
+} from './lab.js';
+export {
+  committedNetwork,
+  referenceScore,
+  scoreLab,
+  scoreNetwork,
+  scoringSet,
+  SCORING_DESIGNS,
+  SCORING_TRACKS,
+  type ScoringSet,
+} from './lab-score.js';
+export { buildLabBundle, labAgent, type LabBundle } from './lab-bundle.js';
+export { importLabTranscript, type LabTranscriptImport } from './lab-transcripts.js';
+export {
+  MockLabAgent,
+  MOCK_LAB,
+  MOCK_LAB_CONFIG,
+  inProcessLabAgent,
+  labCodeFrom,
+  type LabScript,
+} from './lab-mock.js';
+export { labStatus, type LabStatus } from './lab-status.js';

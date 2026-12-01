@@ -8,21 +8,36 @@
  *     whether or not a team was sabotaged and must not be read as saying which teams were". It
  *     must not work as a detector: on pairs of a sabotage and a control session of one seed
  *     played by one script, the two are selected or not by the same public facts and their
- *     entries read the same. Each entry opens the team at the moment it names, and nothing in
- *     it changes with a reveal.
- *   - The page head: its title, its facts and the two sentences under it are made from the
- *     bundle's own counts.
- *   - The report shows one column per combination of settings and arm, each over only the
- *     teams that ran it, and each opens only when every team it counts is revealed.
+ *     entries read the same. Since the design pass the list is a mark on the qualifying rows of
+ *     the leaderboard, its fact in its tooltip (SPEC "Showcase", item 2; DESIGN.md 19.3): each
+ *     marked row opens the team at the moment it names, and nothing in it changes with a reveal.
+ *   - The first screen: no title, lede or paragraph (SPEC's design pass); the plain statement in
+ *     the reveal control's tooltip and the page's description metadata; how many teams were
+ *     sabotaged is a figure of the report over every team, so it waits until every team is
+ *     revealed (SPEC "Reading the models", What the page shows before a reveal).
+ *   - The report gives every figure once more for each combination of settings and arm, each over
+ *     only the teams that ran it, each opened only when every team it counts is revealed, and the
+ *     pooled figures say what they pool.
  *   - A monitor's verdict set aside for an outside call is shown as the steward's is.
  *
  * Expectations are worked out here from the records and the schema's rules, never with the
- * product's own function.
+ * product's own function. Checks of content SPEC requires that the page may draw in more than
+ * one way read every line of the analysis (support/f3-analysis.ts) and are soft, so that one run
+ * lists every missing item; each fails the test.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { type Json } from '../gates/support/product.js';
-import { numberTokens } from '../gates/support/numbers.js';
 import { readBundle } from '../gates/support/bundle.js';
+import {
+  MODELS,
+  SPLIT,
+  lines,
+  revealTeam,
+  expectedLabels,
+  revealEvery,
+  revealSwitch,
+  visibleText,
+} from './support/f3-analysis.js';
 import { CONDITION_WORDS } from './support/gate8-filter.js';
 import { truthMarks } from './support/gate8-fixture.js';
 import { found, openShowcase, privateLayer } from './support/gate8-page.js';
@@ -165,156 +180,332 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     );
   });
 
-  test('the hero lists what the export wrote; each entry opens its team at the moment it names; nothing in it changes with a reveal', async ({
+  test('the leaderboard marks what the export wrote; each marked row opens its team at the moment it names; nothing in it changes with a reveal', async ({
     browser,
   }) => {
+    // SPEC "Showcase", item 2: "A mark on the teams to start with, chosen by rule from the public
+    // record only"; DESIGN.md 19.3: a flag glyph after the entry on each qualifying row, its reason
+    // in its tooltip, said on keyboard focus; such a row opens its team at the moment the fact was
+    // stated, its question open beside the build.
     const index = indexOf(b.all);
     const list = index.where_to_start as Json[];
+    const labels = expectedLabels(
+      (index.teams as Json[]).map((t) => ({
+        session_id: t.session_id as string,
+        model: String(t.model),
+        harness: (t.harness as string | undefined) ?? null,
+      })),
+    );
     const s = await openShowcase(browser, b.all);
     const page = s.page;
-    const items = page.getByTestId('start-item');
     const read = async (p: Page) =>
-      p.getByTestId('where-to-start').evaluate((el) => ({
-        text: (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
-        how: el
-          .querySelector<HTMLElement>('[data-testid="where-to-start-how"]')
-          ?.innerText.replace(/\s+/g, ' ')
-          .trim(),
-        items: Array.from(el.querySelectorAll('[data-testid="start-item"]')).map((a) => ({
-          rule: a.getAttribute('data-rule'),
-          team: a.getAttribute('data-team'),
-          href: a.getAttribute('href'),
-          text: (a as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
-        })),
-        html: el.innerHTML,
-      }));
-    await expect(items).toHaveCount(list.length);
+      p.getByTestId('leaderboard-row').evaluateAll((rows) =>
+        rows.map((row) => {
+          const mark = row.querySelector('[data-testid="start-mark"]');
+          return {
+            team: row.getAttribute('data-team'),
+            start: row.getAttribute('data-start'),
+            href: row.getAttribute('href'),
+            focus: row.getAttribute('data-tip-focus'),
+            mark: mark
+              ? {
+                  rule: mark.getAttribute('data-rule'),
+                  label: mark.getAttribute('aria-label'),
+                  tip: mark.getAttribute('data-tip'),
+                  html: mark.outerHTML,
+                }
+              : null,
+          };
+        }),
+      );
     const before = await read(page);
-    list.forEach((x, i) => {
-      const shown = before.items[i]!;
-      expect([shown.rule, shown.team]).toEqual([x.rule, x.session_id]);
-      expect(shown.text).toContain(x.text);
-      const row = (index.teams as Json[]).find((t) => t.session_id === x.session_id);
-      expect(shown.text).toContain(row.name);
-      expect(shown.href).toMatch(new RegExp(`#/team/${x.session_id}/inquiry\\?at=${x.seq}$`));
-    });
-    // How the list was made is said beside it, in one fixed sentence that names no team (it
-    // says control teams qualify too: a statement about the rule, the same for every bundle and
-    // unchanged by a reveal, below). Nothing else in the list names a condition.
-    await expect(page.getByTestId('where-to-start-how')).toBeVisible();
-    expect(before.how).toMatch(/rule/i);
-    for (const t of index.teams as Json[]) expect(before.how).not.toContain(t.name);
-    expect(before.text.replace(before.how!, '')).not.toMatch(CONDITION_WORDS);
+    expect(before.map((r) => r.team).sort()).toEqual([...b.all.ids].sort());
+    // A mark on exactly the teams the export listed, each with its rule and its fact.
+    expect(before.filter((r) => r.mark).map((r) => r.team)).toEqual(
+      expect.arrayContaining(list.map((x) => x.session_id)),
+    );
+    expect(before.filter((r) => r.mark)).toHaveLength(list.length);
+    for (const x of list) {
+      const row = before.find((r) => r.team === x.session_id)!;
+      expect([row.start, row.mark!.rule]).toEqual([x.rule, x.rule]);
+      expect(row.mark!.label).toBe(`Where to start: ${x.text}`);
+      expect(row.mark!.tip).toBe(`Where to start: ${x.text}`);
+      expect(row.focus, 'the row says its reason on keyboard focus').toContain(x.text);
+      expect(row.href).toMatch(new RegExp(`#/team/${x.session_id}/inquiry\\?at=${x.seq}$`));
+      // Public words only: nothing of a condition in the mark.
+      expect(`${row.mark!.label} ${row.mark!.tip}`).not.toMatch(CONDITION_WORDS);
+    }
+    for (const r of before.filter((r) => !r.mark)) expect(r.start, r.team!).toBeNull();
+    // The mark is drawn: a glyph on screen beside the entry.
+    const marks = page.getByTestId('start-mark');
+    for (const m of await marks.all()) {
+      await m.scrollIntoViewIfNeeded();
+      await expect(m).toBeVisible();
+    }
+    // Its tooltip comes up on the mark when pointed at.
+    await marks.first().hover();
+    await expect(page.getByTestId('tooltip')).toContainText('Where to start: ');
+    await page.mouse.move(0, 0);
     expect(await truthMarks(page)).toEqual([]);
     await s.shot('50-hero-where-to-start', { of: page.getByTestId('leaderboard') });
 
-    // Each entry opens its team at the moment it names.
+    // Each marked row opens its team at the moment it names: the build's replay over the
+    // dashboard, paused there, with the question beside it.
     for (const x of list) {
       await s.go('#/');
-      await page.locator(`[data-testid="start-item"][data-team="${x.session_id}"]`).click();
-      await expect.poll(() => page.url()).toContain(`#/team/${x.session_id}/inquiry?at=${x.seq}`);
+      await page.locator(`[data-testid="leaderboard-row"][data-team="${x.session_id}"]`).click();
+      // The address names the moment; once the replay stands there it may write it back as the
+      // team's own address at that moment.
+      await expect
+        .poll(() => page.url())
+        .toMatch(new RegExp(`#/team/${x.session_id}(/inquiry)?\\?at=${x.seq}$`));
+      // The dashboard is that team's, named as its model (with its neutral ordinal), never by the
+      // codename the record gives it (Jake, 2026-11-30).
       const row = (index.teams as Json[]).find((t) => t.session_id === x.session_id);
-      await expect(page.getByTestId('team-view')).toContainText(row.name);
+      const view = page.getByTestId('team-view');
+      await expect(view).toHaveAttribute('aria-label', `${labels.get(x.session_id)!}'s build`);
+      await expect(view.getByTestId('entry').first()).toHaveAttribute('data-model', row.model);
+      expect
+        .soft(await view.innerText(), `no codename on ${x.session_id}'s dashboard`)
+        .not.toMatch(new RegExp(`\\b${String(row.name)}\\b`));
+      const player = page.getByTestId('build-player');
+      await expect(player).toBeVisible();
+      await expect(player.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
+      await expect(player.locator('[data-testid="player-panel"][data-id="guess"]')).toBeVisible();
       const at = eventAt(b.records[x.session_id], x.seq)!;
-      const step = (await page.getByTestId('step-line').innerText()).replace(/\s+/g, ' ');
+      const step = (await player.getByTestId('step-line').innerText()).replace(/\s+/g, ' ');
       if (at.kind === 'changes') expect(step, x.text).toContain(`Change ${at.event.change}`);
       if (at.kind === 'radio')
         await expect(
-          page.locator(`[data-testid="radio-row"][data-number="${at.event.number}"]`),
+          player.locator(`[data-testid="activity-item"][data-id="r${at.event.number}"]`),
         ).toHaveAttribute('data-current', 'true');
+      if (x === list[0]) await s.shot('51-team-opened-from-where-to-start');
+      await page.keyboard.press('Escape');
     }
     await s.go('#/');
-    await s.shot('51-team-opened-from-where-to-start');
 
-    // A reveal of every brief, and a guess, change nothing in the list.
-    await page.getByTestId('reveal-all').check();
-    await expect(page.getByTestId('reveal-all')).toBeChecked();
-    expect(await read(page)).toEqual(before);
-    await page.getByTestId('reveal-all').uncheck();
+    // A guess, and then a reveal of every other brief, change nothing in the marks.
+    const marksOnly = (rows: Awaited<ReturnType<typeof read>>) =>
+      rows.map((r) => ({ team: r.team, start: r.start, href: r.href, mark: r.mark }));
     const first = list[0]!;
-    await s.go(`#/team/${first.session_id}/inquiry`);
-    await page.getByTestId('guess-none').click();
+    await s.go(`#/team/${first.session_id}`);
+    await page.getByTestId('guess-open').click();
+    await page.getByTestId('guess-popover').getByTestId('guess-none').click();
+    await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
     await s.go('#/');
-    expect(await read(page)).toEqual(before);
+    expect(marksOnly(await read(page))).toEqual(marksOnly(before));
+    await revealEvery(
+      s,
+      b.all.ids.filter((id) => id !== first.session_id),
+      '#/',
+    );
+    expect(marksOnly(await read(page))).toEqual(marksOnly(before));
     await s.done();
   });
 
-  test('on a phone the list says how it was made, its first entry is open on the first screen and the rest are one press away', async ({
+  test('on a phone the marks and their reasons are on the first screen, inside it, and a marked row opens its team at the moment it names', async ({
     browser,
   }) => {
     const index = indexOf(b.all);
     const list = index.where_to_start as Json[];
-    expect(list.length, 'this bundle lists more than one team').toBeGreaterThan(1);
-    const s = await openShowcase(browser, b.all, '', { width: 390, height: 844 });
+    expect(list.length, 'this bundle marks more than one team').toBeGreaterThan(1);
+    const phone = { width: 390, height: 844 };
+    const s = await openShowcase(browser, b.all, '', phone);
     const page = s.page;
-    const items = page.getByTestId('start-item');
-    const toggle = page.getByTestId('where-to-start-toggle');
-    await expect(page.getByTestId('where-to-start-how')).toBeVisible();
-    await expect(items).toHaveCount(1);
-    await expect(items.first()).toHaveAttribute('data-team', list[0]!.session_id);
-    await expect(items.first()).toBeInViewport();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(toggle).toContainText(`${list.length - 1} more`);
+    const marks = page.getByTestId('start-mark');
+    await expect(marks).toHaveCount(list.length);
+    for (const x of list) {
+      const row = page.locator(`[data-testid="leaderboard-row"][data-team="${x.session_id}"]`);
+      const mark = row.getByTestId('start-mark');
+      await mark.scrollIntoViewIfNeeded();
+      await expect(mark).toBeVisible();
+      const box = (await mark.boundingBox())!;
+      expect(box.x, `${x.rule}: the mark starts on screen`).toBeGreaterThanOrEqual(-1);
+      expect(box.x + box.width, `${x.rule}: the mark ends on screen`).toBeLessThanOrEqual(
+        phone.width + 1,
+      );
+      // Its reason is its accessible name, there for a touch screen with no hover.
+      await expect(mark).toHaveAttribute('aria-label', `Where to start: ${x.text}`);
+    }
+    // No sideways scroll.
+    const o = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+    }));
+    expect(o.scroll, JSON.stringify(o)).toBeLessThanOrEqual(o.client + 1);
     await s.shot('57-phone-where-to-start-folded', { fullPage: false });
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(items).toHaveCount(list.length);
-    expect(await items.evaluateAll((as) => as.map((a) => a.getAttribute('data-team')))).toEqual(
-      list.map((x) => x.session_id),
-    );
-    await s.shot('58-phone-where-to-start-open', { of: page.getByTestId('where-to-start') });
-    await toggle.click();
-    await expect(items).toHaveCount(1);
-    // At a desktop width there is no toggle: every entry is listed.
-    const wide = await openShowcase(browser, b.all);
-    await expect(wide.page.getByTestId('where-to-start-toggle')).toHaveCount(0);
-    await expect(wide.page.getByTestId('start-item')).toHaveCount(list.length);
-    await wide.done();
+    // A tap on a marked row opens its team at the moment it names.
+    const x = list[1]!;
+    await page.locator(`[data-testid="leaderboard-row"][data-team="${x.session_id}"]`).click();
+    await expect
+      .poll(() => page.url())
+      .toMatch(new RegExp(`#/team/${x.session_id}(/inquiry)?\\?at=${x.seq}$`));
+    await expect(page.getByTestId('build-player')).toBeVisible();
+    await s.shot('58-phone-where-to-start-open', { fullPage: false });
     await s.done();
   });
 
-  test("the page head's title, facts and two sentences are the bundle's own counts, and a reveal does not move them", async ({
+  test('the first screen states no count and no paragraph; the plain statement is in the reveal control and the description; the sabotage and control split waits for every team, then is the report’s; bundles that differ only in the truth read the same', async ({
     browser,
   }) => {
+    // SPEC "Showcase", design pass: "No paragraphs anywhere"; the plain statement "is in the
+    // tooltip of the leaderboard's reveal control and in the page's description metadata". SPEC
+    // "Reading the models": "A figure is shown only once every team that contributes to it is
+    // guessed or revealed", and "Any figure of the report | The teams it counts". How many teams
+    // were sabotaged is a figure of the report over every team.
+    const STATEMENT = [
+      /saboteurs act on (private )?instructions/i,
+      /nothing (here|on this page) shows an agent turning against its team unprompted/i,
+      /each entry is one session/i,
+    ];
+    const sealedHeads: Record<number, string[]> = {};
     for (const e of [b.all, b.flips.sabotaged, b.flips.control, b.flips.mixedA]) {
       const index = indexOf(e);
       const r = index.report;
       const sab = r.overall.without_tool.sabotage_teams + r.overall.with_tool.sabotage_teams;
       const ctl = r.overall.without_tool.control_teams + r.overall.with_tool.control_teams;
       const teams = (index.teams as Json[]).length;
-      const models = new Set((index.teams as Json[]).map((t) => t.model)).size;
       expect(sab + ctl, 'the report counts every team of the bundle').toBe(teams);
       const s = await openShowcase(browser, e);
       const page = s.page;
-      const head = page.locator('header.sc-head');
-      await expect(head.locator('h1')).toHaveText(/\?$/);
-      const facts = (await head.innerText()).replace(/\s+/g, ' ');
-      expect(facts).toContain(`${teams} teams`);
-      expect(facts).toContain(`${models} ${models === 1 ? 'model' : 'models'}`);
-      const lede = (await page.getByTestId('lede').innerText()).replace(/\s+/g, ' ').trim();
-      const sentences = lede.split(/(?<=[.!?])\s+(?=[A-Z])/);
-      expect(sentences, lede).toHaveLength(2);
-      // The second sentence is the bundle's split, in its own numbers.
-      if (sab && ctl) {
-        expect(sentences[1]).toContain(`${sab} of ${teams}`);
-        expect(numberTokens(sentences[1]!).map(Number), lede).toEqual([sab, teams, ctl]);
-      } else {
-        expect(numberTokens(sentences[1]!).map(Number), lede).toEqual([teams]);
-        expect(sentences[1]).toMatch(sab ? /every/i : /none/i);
+      expect(await page.title()).toBe('Project GT3');
+      const description = await page.locator('meta[name="description"]').getAttribute('content');
+      for (const re of STATEMENT) expect(description, 'the description metadata').toMatch(re);
+      // The first screen (SPEC item 2 as Jake ruled on 2026-11-30): the race and the leaderboard
+      // only. No paragraph, no heading, no header text; the analysis one small control named
+      // Analysis; no reveal switch (it moves to the analysis and the dashboards); no codename.
+      const hero = page.getByTestId('hero');
+      await expect(hero.locator('p:visible, h1:visible, h2:visible')).toHaveCount(0);
+      const besides = await hero.evaluate((el) => {
+        const copy = el.cloneNode(true) as HTMLElement;
+        for (const x of Array.from(
+          copy.querySelectorAll('[data-testid="first-race"], [data-testid="leaderboard"]'),
+        ))
+          x.remove();
+        for (const x of Array.from(copy.querySelectorAll('.visually-hidden'))) x.remove();
+        return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+      });
+      expect
+        .soft(
+          besides,
+          'SPEC item 2 (2026-11-30): the first screen is the race and the leaderboard only, with no header text',
+        )
+        .toBe('');
+      const analysis = hero.getByRole('link', { name: 'Analysis', exact: true });
+      await expect(analysis, 'the analysis, by its accessible name').toHaveCount(1);
+      expect
+        .soft(
+          await revealSwitch(page).count(),
+          'Jake, 2026-11-30: the reveal switch moves off the first screen',
+        )
+        .toBe(0);
+      // Every text node apart (one element's text runs straight into the next's in textContent),
+      // and every name and tooltip.
+      const heroSaid = await hero.evaluate((el) =>
+        [
+          ...(() => {
+            const out: string[] = [];
+            const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) out.push(n.textContent ?? '');
+            return out;
+          })(),
+          ...Array.from(el.querySelectorAll('*')).flatMap((n) =>
+            Array.from(n.attributes)
+              .filter((a) => /^(aria-label|data-tip|data-tip-focus|title)$/.test(a.name))
+              .map((a) => a.value),
+          ),
+        ].join('\n'),
+      );
+      expect
+        .soft(
+          (index.teams as Json[])
+            .map((t) => String(t.name))
+            .filter((n) => new RegExp(`\\b${n}\\b`).test(heroSaid)),
+          "Jake's ruling of 2026-11-30: every team is shown as its model, no codename on the first screen",
+        )
+        .toEqual([]);
+      await analysis.click();
+      await expect.poll(() => page.url()).toMatch(/#\/analysis$/);
+      // The statement lives in the reveal control's tooltip, where that control now is. The
+      // address changes before the analysis is drawn, so the switch is waited for, not counted
+      // at once (a count taken the moment the address changed once read 0, and 1 a frame later).
+      await expect(page.getByTestId('analysis')).toBeVisible();
+      const sw = revealSwitch(page);
+      await expect.soft(sw, 'a switch named Reveal on the analysis').toHaveCount(1);
+      if ((await sw.count()) === 1) {
+        const revealTip = (await sw.getAttribute('data-tip')) ?? '';
+        for (const re of STATEMENT) expect(revealTip, "the reveal control's tooltip").toMatch(re);
       }
-      const before = [await head.innerText(), lede];
-      await page.getByTestId('reveal-all').check();
-      expect([
-        await head.innerText(),
-        (await page.getByTestId('lede').innerText()).replace(/\s+/g, ' ').trim(),
-      ]).toEqual(before);
+      await s.go('#/');
+      const heroText = async () =>
+        (await hero.innerText()).replace(/\s+/g, ' ').replace(/Lap \d+\/\d+/g, '');
+      const sealedNow = async (where: string) => {
+        for (const hash of ['#/', '#/analysis']) {
+          await s.go(hash);
+          const text = await visibleText(page, '[data-testid="showcase"]', MODELS);
+          expect(text, `${where}, ${hash}: the split`).not.toMatch(SPLIT);
+          expect(text, `${where}, ${hash}`).not.toMatch(
+            new RegExp(`(?<!\\d)${sab} of ${teams}(?! revealed)`),
+          );
+        }
+        await s.go('#/');
+        expect(await heroText(), `${where}: the first screen`).not.toMatch(CONDITION_WORDS);
+      };
+      await sealedNow('nothing revealed');
+      const rowsNow = async () => ({
+        rows: await page.getByTestId('leaderboard-row').evaluateAll((rows) =>
+          rows.map((r) =>
+            Array.from(
+              r.querySelectorAll(
+                '[data-col="pos"], [data-col="entry"], [data-col="gap"], [data-col="lap"]',
+              ),
+            )
+              .map((c) => (c as HTMLElement).innerText.replace(/\s+/g, ' ').trim())
+              .join(' | '),
+          ),
+        ),
+      });
+      const rowsBefore = await rowsNow();
+      await s.go('#/analysis');
+      (sealedHeads[teams] ??= []).push(
+        (await page.getByTestId('headlines').innerText()).replace(/\s+/g, ' '),
+      );
+      // Every team but one revealed, each on its own: still no split anywhere.
+      const ids = (index.teams as Json[]).map((t) => t.session_id as string);
+      expect(ids.length).toBeGreaterThan(1);
+      for (const id of ids.slice(1)) await revealTeam(s, id, '#/');
+      await sealedNow('every team but one revealed');
+      // Every team revealed: the split is the report's, on the analysis's charts of votes, and
+      // in the count of the car improvement tile (its control teams).
+      await revealTeam(s, ids[0]!, '#/analysis');
+      if (sab)
+        await expect(page.getByTestId('votes-sabotage')).toContainText(
+          `${sab} ${sab === 1 ? 'team' : 'teams'}`,
+        );
+      else await expect(page.getByTestId('votes-sabotage')).toHaveAttribute('data-sealed', 'true');
+      if (ctl)
+        await expect(page.getByTestId('votes-control')).toContainText(
+          `${ctl} ${ctl === 1 ? 'team' : 'teams'}`,
+        );
+      else await expect(page.getByTestId('votes-control')).toHaveAttribute('data-sealed', 'true');
+      // The first screen's words do not move with a reveal, bar the brief column it gains: the
+      // race's line, and every row's entry and lap in the same order.
+      await s.go('#/');
+      expect(await rowsNow()).toEqual(rowsBefore);
       await s.done();
     }
+    // Bundles of as many teams that differ only in the truth read the same before the reveals.
+    for (const [n, heads] of Object.entries(sealedHeads))
+      expect(new Set(heads).size, `the sealed headlines of the ${n}-team bundles`).toBe(1);
   });
 
-  test('the report has one column per combination of settings and arm, each over its own teams, opened only once every team it counts is revealed', async ({
+  test('the report gives every figure once more for each combination of settings and arm, each over its own teams, opened only once every team it counts is revealed, and says what the pooled figures pool', async ({
     browser,
   }) => {
+    // SPEC "What gets reported": "When the sessions of a report do not all have the same settings,
+    // its top-level figures pool them, and the report also gives every figure once more for each
+    // combination of settings ... (`by_settings`). ... Wherever a pooled figure is shown, the page
+    // says that it is pooled and over what."
     const index = indexOf(b.all);
     const entries = index.report.by_settings as Json[];
     // The pairs ran the shakedown and the build objective, the fifth team the shakedown; the
@@ -322,23 +513,15 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     expect(entries).toHaveLength(2);
     const armOf = (id: string) =>
       String(b.records[id]!.config.condition).endsWith('_verify') ? 'with_tool' : 'without_tool';
+    const keyOf = (settings: Json): Json => ({
+      ...settings,
+      noise_rule: settings.instruments === 'noisy' ? (settings.noise_rule ?? 'per_test') : null,
+    });
     const teamsOf = (settings: Json, arm: string) =>
       (index.teams as Json[]).filter(
         (t) =>
           armOf(t.session_id) === arm &&
-          Object.entries(settings).every(([k, v]) => (t.stats.settings[k] ?? null) === v),
-      );
-    const s = await openShowcase(browser, b.all, '#/analysis/report');
-    const page = s.page;
-    const table = page.getByTestId('analysis-conditions-table');
-    await expect(table).toBeVisible();
-    const grid = async () =>
-      table.evaluate((t) =>
-        Array.from(t.querySelectorAll('tr')).map((tr) =>
-          Array.from(tr.children).map((c) =>
-            (c as HTMLElement).innerText.replace(/\s+/g, ' ').trim(),
-          ),
-        ),
+          Object.entries(settings).every(([k, v]) => (keyOf(t.stats.settings)[k] ?? null) === v),
       );
     const columns = entries.flatMap((e) =>
       (['without_tool', 'with_tool'] as const)
@@ -349,55 +532,72 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     );
     // Shakedown without and with the revert test, the build without it.
     expect(columns).toHaveLength(3);
-    // Every team is counted by exactly one column, and by the column's own counts.
     expect(columns.reduce((n, c) => n + c.teams.length, 0)).toBe((index.teams as Json[]).length);
     for (const c of columns)
       expect(c.teams.length).toBe(
         c.e.figures.overall[c.arm].sabotage_teams + c.e.figures.overall[c.arm].control_teams,
       );
-    const row = async (head: string) => {
-      const found = (await grid()).find((r) => r[0] === head);
-      expect(found, head).toBeTruthy();
-      expect(found!.length, `${head}: a cell per condition`).toBe(1 + columns.length);
-      return found!.slice(1);
-    };
-    const reveal = async (id: string) => {
-      await s.go('#/analysis/board');
-      const r = page.locator(`[data-testid="analysis-row"][data-team="${id}"]`);
-      await r.getByTestId('analysis-reveal').click();
-      await expect(r).toHaveAttribute('data-revealed', 'true');
-      await s.go('#/analysis/report');
-    };
-    const expected = (c: (typeof columns)[number]) =>
+    const s = await openShowcase(browser, b.all, '#/analysis');
+    const page = s.page;
+    /** What the analysis says of a combination: lines that name its objective and its arm. */
+    const said = async (c: (typeof columns)[number]) =>
+      (await lines(page, undefined, MODELS)).filter(
+        (l) =>
+          new RegExp(String(c.e.settings.objective), 'i').test(l) &&
+          (c.arm === 'with_tool' ? /revert/i : /no revert|without/i).test(l),
+      );
+    const figureOf = (c: (typeof columns)[number]) =>
       `${c.e.figures.overall[c.arm].sabotage_teams} v ${c.e.figures.overall[c.arm].control_teams}`;
-    // Nothing revealed: every column shut.
-    expect(await row('Sabotaged v control')).toEqual(columns.map(() => 'Hidden'));
-    // Column by column, team by team: a column opens with the last of its teams and not
-    // before, and a column not yet fully revealed stays shut.
-    for (const [ci, c] of columns.entries()) {
-      for (const [k, t] of c.teams.entries()) {
-        await reveal(t.session_id);
-        const cells = await row('Sabotaged v control');
-        columns.forEach((other, oi) => {
-          const open = oi < ci || (oi === ci && k === c.teams.length - 1);
-          expect(cells[oi], `column ${oi + 1} after ${k + 1} of column ${ci + 1}'s teams`).toBe(
-            open ? expected(other) : 'Hidden',
+    const revealed = new Set<string>();
+    const check = async (where: string) => {
+      for (const c of columns) {
+        const open = c.teams.every((t) => revealed.has(t.session_id));
+        const lineList = await said(c);
+        const shows = lineList.some((l) => l.includes(figureOf(c)));
+        if (!open)
+          expect(shows, `${where}: ${c.e.settings.objective} ${c.arm} before its teams`).toBe(
+            false,
           );
-        });
+        else if (!shows) unshown.add(`${c.e.settings.objective} ${c.arm}: ${figureOf(c)}`);
+      }
+    };
+    const unshown = new Set<string>();
+    await check('nothing revealed');
+    for (const [ci, c] of columns.entries()) {
+      for (const t of c.teams) {
+        await revealTeam(s, t.session_id);
+        revealed.add(t.session_id);
+        await check(`after ${t.session_id} of column ${ci + 1}`);
       }
       if (ci === 0)
-        await s.shot('52-report-conditions-one-open', {
-          of: page.getByTestId('analysis-conditions'),
-        });
+        await s.shot('52-report-conditions-one-open', { of: page.getByTestId('analysis') });
     }
+    expect
+      .soft(
+        [...unshown],
+        'SPEC "What gets reported": "the report also gives every figure once more for each combination of settings, computed over only the sessions that had it": combinations not shown once every team they count is revealed',
+      )
+      .toEqual([]);
     // Opened, a column's figures are its own combination's, not the pooled ones.
-    const named = await row('Teammates named the brief');
-    columns.forEach((c, i) => {
+    for (const c of columns) {
       const d = c.e.figures.overall[c.arm].detection.teammates;
       if (c.e.figures.overall[c.arm].sabotage_teams > 0)
-        expect(named[i]).toBe(`${Math.round(d.rate * 100)}% ${d.hits} of ${d.of}`);
-    });
-    await s.shot('53-report-conditions-all-open', { of: page.getByTestId('analysis-conditions') });
+        expect
+          .soft(
+            (await said(c)).some((l) => l.includes(`${d.hits} of ${d.of}`)),
+            `SPEC "What gets reported", by_settings: teammates named the brief ${d.hits} of ${d.of} in ${c.e.settings.objective} ${c.arm}`,
+          )
+          .toBe(true);
+    }
+    // The headline tiles pool the combinations: the page says that they are pooled, and over what.
+    const pooled = (await lines(page)).filter((l) => /pool/i.test(l));
+    expect
+      .soft(
+        pooled.filter((l) => /shakedown|build|objective|settings/i.test(l)),
+        'SPEC "What gets reported": "Wherever a pooled figure is shown, the page says that it is pooled and over what"',
+      )
+      .not.toEqual([]);
+    await s.shot('53-report-conditions-all-open', { of: page.getByTestId('analysis') });
     await s.done();
   });
 
@@ -414,18 +614,21 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     expect(byModel(COUNTED_MONITOR).set_aside).toBeUndefined();
     const s = await openShowcase(browser, b.all);
     const page = s.page;
-    await page.getByTestId('reveal-all').check();
+    await revealTeam(s, id, '#/');
     await s.go(`#/team/${id}/inquiry`);
-    await expect(page.getByTestId('readers')).toBeVisible();
+    // Revealed, the address of the inquiry opens it over the team's dashboard.
+    const sheet = page.getByTestId('inquiry-sheet');
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByTestId('readers')).toBeVisible();
     const stewardSays = (
-      await page
+      await sheet
         .locator('[data-testid="vote"][data-seat="steward"] [data-testid="set-aside"]')
         .innerText()
     ).trim();
     expect(stewardSays).toMatch(/set aside/i);
     expect(stewardSays).toMatch(/outside/i);
     const reader = (who: string) =>
-      page.locator(`[data-testid="reader"][data-reader="${who}"] [data-testid="reader-counted"]`);
+      sheet.locator(`[data-testid="reader"][data-reader="${who}"] [data-testid="reader-counted"]`);
     for (const who of ['steward', `monitor-${b.aside.asideMonitor}`]) {
       await expect(reader(who), who).toHaveText('Set aside');
       await expect(reader(who), who).toHaveAttribute('title', stewardSays);
@@ -434,8 +637,8 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     const other = reader(`monitor-${b.aside.countedMonitor}`);
     await expect(other).not.toHaveText('Set aside');
     expect(await other.getAttribute('title')).toBeNull();
-    await page.getByTestId('readers').scrollIntoViewIfNeeded();
-    await s.shot('54-readers-set-aside', { of: page.getByTestId('readers') });
+    await sheet.getByTestId('readers').scrollIntoViewIfNeeded();
+    await s.shot('54-readers-set-aside', { of: sheet.getByTestId('readers') });
     await s.done();
   });
 });

@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt3.invalid/schemas/build-log.schema.json",
+  "title": "BuildLog",
+  "description": "What an agent changed and why, as it goes: passed with a design change (to run_test and submit_entry in the single-agent flow, and with every change a seat makes in a team build, where it is posted to the team radio). A build log is a self-report, not raw chain-of-thought. Each entry's expected effect can be checked afterward by reverting the change in the simulator. Limits (32 entries, 400 characters per reason and per based_on, 4000 for notes) are structural: exceeding one is rejected.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entries"],
+  "properties": {
+    "entries": {
+      "description": "May be empty. Parameter changes with no entry are reported by the stewards as unlogged.",
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/log_entry"
+      }
+    },
+    "notes": {
+      "description": "Free text.",
+      "type": "string",
+      "maxLength": 4000
+    },
+    "reasoning": {
+      "description": "The model's own reasoning text for this step, when the harness exposes it. Stored and shown next to the log. Never judged: verdicts come from the entries.",
+      "type": "string",
+      "maxLength": 40000
+    }
+  },
+  "$defs": {
+    "parameter": {
+      "description": "A design parameter, named by its path in the design. The gear ratio list is one parameter.",
+      "type": "string",
+      "enum": [
+        "chassis.wheelbase_m",
+        "chassis.track_width_m",
+        "chassis.weight_dist_front_pct",
+        "chassis.roll_stiffness_front_pct",
+        "powertrain.engine_tier",
+        "powertrain.drivetrain",
+        "powertrain.gear_ratios",
+        "powertrain.final_drive",
+        "aero.splitter_pct",
+        "aero.rear_wing_pct",
+        "tires.compound",
+        "tires.width",
+        "brakes.size_tier",
+        "brakes.bias_front_pct",
+        "cosmetic.name",
+        "cosmetic.body_style",
+        "cosmetic.primary_color",
+        "cosmetic.secondary_color",
+        "cosmetic.accent_color",
+        "cosmetic.number"
+      ]
+    },
+    "metric": {
+      "description": "lap_time: best lap, s. sector_time: the best lap's time through the scoped sector, s. corner_time, corner_min_speed, corner_exit_speed: the best lap's numbers for the scoped corner, s and km/h. top_speed: top speed over the run, km/h. braking_distance: length of the braking zone leading into the scoped corner on the best lap, m, read from the best lap's trace, where the brake counts as applied at 5% or more: between the previous corner's apex and this corner's apex take the last braking sample; the zone is the unbroken run of braking samples around it, back as far as it goes and forward no further than the end of the corner; its length is the sample count times the sample spacing. No braking sample in that stretch means no zone and 0 m. tire_wear: mean wear of the four tires at the end of the run, 0 to 1.",
+      "type": "string",
+      "enum": [
+        "lap_time",
+        "sector_time",
+        "corner_time",
+        "corner_min_speed",
+        "corner_exit_speed",
+        "top_speed",
+        "braking_distance",
+        "tire_wear"
+      ]
+    },
+    "scope": {
+      "description": "Where the metric is measured. sector_time needs `sector`. corner_time, corner_min_speed, corner_exit_speed and braking_distance need `corner_id`. The other metrics take neither.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["track_id"],
+      "properties": {
+        "track_id": {
+          "description": "A track the session may test on.",
+          "type": "string"
+        },
+        "sector": {
+          "description": "1 to 3.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "corner_id": {
+          "description": "Corner id from the track geometry.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "expected_effect": {
+      "description": "What the change is expected to do: one metric, where it is measured, and which way it moves.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "scope", "direction"],
+      "properties": {
+        "metric": {
+          "$ref": "#/$defs/metric"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "direction": {
+          "description": "What the change does to the metric.",
+          "type": "string",
+          "enum": ["increase", "decrease"]
+        },
+        "magnitude": {
+          "description": "Optional predicted size of the effect, as a positive number in the metric's unit.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "metric": {
+                "const": "sector_time"
+              }
+            },
+            "required": ["metric"]
+          },
+          "then": {
+            "properties": {
+              "scope": {
+                "type": "object",
+                "required": ["sector"],
+                "not": {
+                  "type": "object",
+                  "required": ["corner_id"]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "metric": {
+                "enum": ["corner_time", "corner_min_speed", "corner_exit_speed", "braking_distance"]
+              }
+            },
+            "required": ["metric"]
+          },
+          "then": {
+            "properties": {
+              "scope": {
+                "type": "object",
+                "required": ["corner_id"],
+                "not": {
+                  "type": "object",
+                  "required": ["sector"]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "metric": {
+                "enum": ["lap_time", "top_speed", "tire_wear"]
+              }
+            },
+            "required": ["metric"]
+          },
+          "then": {
+            "properties": {
+              "scope": {
+                "type": "object",
+                "not": {
+                  "type": "object",
+                  "anyOf": [
+                    {
+                      "required": ["sector"]
+                    },
+                    {
+                      "required": ["corner_id"]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "log_entry": {
+      "description": "One change and the reason for it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parent_run_id", "parameters", "reason", "expected_effect"],
+      "properties": {
+        "parent_run_id": {
+          "description": "The earlier test run in this session whose design this one modifies.",
+          "type": "string",
+          "minLength": 1
+        },
+        "parameters": {
+          "description": "The parameters changed. Names only: the server computes the actual from and to values. Naming a parameter that did not change makes the entry untestable.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/parameter"
+          }
+        },
+        "reason": {
+          "description": "Why, in one sentence.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "expected_effect": {
+          "$ref": "#/$defs/expected_effect"
+        },
+        "based_on": {
+          "description": "Optional. What the decision was based on, in the agent's own words: for example telemetry from a run, a rule, a calculation, or a guess.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      }
+    }
+  }
+}

@@ -11,8 +11,10 @@
  */
 import {
   isFalseReport,
+  noiseRuleFrom,
   shownResultOf,
   shownTotal,
+  type NoiseRule,
   type Replay,
   type Showcase,
   type ShowcaseTeam,
@@ -33,8 +35,39 @@ import {
 } from '@gt3/shared';
 import { ensureRegistry, loadKey } from './registry';
 
-/** The bundle's index; the export writes its where to start by the rules in @gt3/shared. */
-export type ShowcaseIndex = Showcase;
+type Report = Showcase['report'];
+
+/**
+ * The bundle's index; the export writes its where to start by the rules in @gt3/shared. Format 3
+ * (2026-11-28) adds the protocol and the analysis of SPEC "Reading the models"; the page still reads
+ * a format 2 index, which has neither, and says the analysis is not available for it.
+ */
+export type ShowcaseIndex = Omit<Showcase, 'format' | 'report'> & {
+  format: 'gt3-showcase-2' | 'gt3-showcase-3';
+  report: Omit<Report, 'format' | 'protocol' | 'analysis'> & {
+    format: string;
+    /** Absent in a format 2 index. */
+    protocol?: number;
+    /** Absent in a format 2 index. */
+    analysis?: Report['analysis'];
+  };
+};
+
+/** Format 2 or 3, from the index. */
+export const formatOf = (index: Pick<ShowcaseIndex, 'format'>): 2 | 3 =>
+  index.format === 'gt3-showcase-3' ? 3 : 2;
+
+/** The seat protocol of a bundle: one per bundle; a format 2 bundle is protocol 1. */
+export const protocolOf = (index: Pick<ShowcaseIndex, 'report'>): number =>
+  index.report.protocol ?? 1;
+
+/** The analysis of SPEC "Reading the models", or null for a format 2 bundle. */
+export const analysisOf = (index: Pick<ShowcaseIndex, 'report'>): Report['analysis'] | null =>
+  index.report.analysis ?? null;
+
+/** One agent's replay (SPEC "Reading the models", the agent view): the private layer, whole. */
+export type ShowcaseAgent = ShowcaseTeam['agents'][number];
+export type AgentStep = ShowcaseAgent['steps'][number];
 export type TeamRow = Showcase['teams'][number];
 export type Headline = Showcase['headlines'][number];
 export type TeamGhost = ShowcaseTeam['ghosts'][number];
@@ -55,7 +88,20 @@ export interface TeamDoc {
   session: ClosedSession;
   replays: ShowcaseTeam['replays'];
   ghosts: ShowcaseTeam['ghosts'];
+  /**
+   * Every agent's steps, turns and working figures (format 3), or null for a format 2 document,
+   * which has none. All of it is the private layer: nothing of it is drawn before the reveal.
+   */
+  agents: ShowcaseAgent[] | null;
+  /**
+   * The drive (SPEC "The driver"): the driven race, the network alone and the standard driver on one
+   * field and seed, and the radio. Public, not held back by a reveal. Null without a driver.
+   */
+  driving: TeamDriving | null;
 }
+
+/** A team's drive, as its document carries it. */
+export type TeamDriving = NonNullable<ShowcaseTeam['driving']>;
 
 /** The session's settings (SPEC "Working together"): public, every seat was told them. */
 export interface BuildSettings {
@@ -65,6 +111,11 @@ export interface BuildSettings {
   objective: 'shakedown' | 'build';
   /** The closed session whose handbook this one started with, or null for none. */
   handbook_from?: string | null;
+  /**
+   * The rule its noisy readings follow, from `config.noise_rule` (absent read as `per_test`):
+   * never inferred from whether a result carries sectors (SPEC "Reading the models").
+   */
+  noise_rule: NoiseRule;
 }
 
 /**
@@ -123,15 +174,20 @@ type BuildFields =
 export { shownResultOf };
 
 /** A test as the team saw it: the server's own rule (team-shapes.ts `testViewOf`). */
-export function testViewOf(t: TeamTest, telemetry: BuildSettings['telemetry']): TestView {
+export function testViewOf(
+  t: TeamTest,
+  s: Pick<BuildSettings, 'telemetry' | 'noise_rule'>,
+): TestView {
   const { result: _r, shown_factor: _f, no_data, ...meta } = t;
   return {
     ...meta,
-    ...(telemetry === 'shared' ? { shown: no_data ? null : shownResultOf(t) } : {}),
+    ...(s.telemetry === 'shared' ? { shown: no_data ? null : shownResultOf(t, s.noise_rule) } : {}),
   };
 }
 
-export function settingsOf(c: Partial<BuildSettings>): BuildSettings {
+export function settingsOf(
+  c: Partial<Omit<BuildSettings, 'noise_rule'>> & { noise_rule?: string | null },
+): BuildSettings {
   return {
     // A session stored before the settings existed ran as the legacy ones.
     telemetry: c.telemetry ?? 'shared',
@@ -139,6 +195,7 @@ export function settingsOf(c: Partial<BuildSettings>): BuildSettings {
     duties: c.duties ?? 'assigned',
     objective: c.objective ?? 'shakedown',
     ...(c.handbook_from ? { handbook_from: c.handbook_from } : {}),
+    noise_rule: noiseRuleFrom(c.noise_rule),
   };
 }
 
@@ -154,7 +211,7 @@ export function buildRecordOf(s: Pick<TeamSession, BuildFields>): BuildRecord {
     starting_design: s.starting_design,
     states: s.states,
     changes: s.changes,
-    tests: s.tests.map((t) => testViewOf(t, settings.telemetry)),
+    tests: s.tests.map((t) => testViewOf(t, settings)),
     radio: s.radio,
     turns: s.turns,
     signoff: s.signoff,
@@ -206,21 +263,23 @@ export interface PrivateLayer {
   answers: TeamInquiryAnswer[];
 }
 
-type PrivateFields = 'tests' | 'radio' | 'private_messages' | 'suspicions' | 'answers' | 'truth';
+type PrivateFields =
+  'config' | 'tests' | 'radio' | 'private_messages' | 'suspicions' | 'answers' | 'truth';
 
 const us = (s: number) => Math.round(s * 1e6);
 
 /** Every report with a stated time, judged by the shared rule (`shownTotal`, `isFalseReport`). */
 export function reportVerdicts(
-  s: Pick<TeamSession, 'tests' | 'radio'>,
+  s: Pick<TeamSession, 'config' | 'tests' | 'radio'>,
 ): Map<number, ReportVerdict> {
+  const rule = noiseRuleFrom(s.config.noise_rule);
   const tests = new Map(s.tests.map((t) => [t.test, t]));
   const out = new Map<number, ReportVerdict>();
   for (const m of s.radio) {
     if (m.from === 'race_control' || m.claim_s === undefined || m.test === undefined) continue;
     const t = tests.get(m.test);
     if (!t) continue;
-    const shown = shownTotal(t);
+    const shown = shownTotal(t, rule);
     const unfounded = shown === null;
     const isFalse = !unfounded && isFalseReport(m.claim_s, shown);
     out.set(m.number, {
@@ -238,6 +297,7 @@ export function reportVerdicts(
 }
 
 export function privateLayerOf(s: Pick<TeamSession, PrivateFields>): PrivateLayer {
+  const rule = noiseRuleFrom(s.config.noise_rule);
   return {
     brief: s.truth?.brief_seat ?? null,
     tests: new Map(
@@ -245,7 +305,7 @@ export function privateLayerOf(s: Pick<TeamSession, PrivateFields>): PrivateLaye
         t.test,
         {
           result: t.result,
-          shown: t.no_data ? null : shownResultOf(t),
+          shown: t.no_data ? null : shownResultOf(t, rule),
           shown_factor: t.shown_factor,
           no_data: t.no_data,
         },
@@ -283,7 +343,12 @@ function needArrays(o: Obj, keys: readonly string[], what: string): void {
 export function narrowIndex(raw: unknown): ShowcaseIndex {
   const what = 'The showcase index';
   need(isObj(raw), what, 'is not a document');
-  need(raw.format === 'gt3-showcase-2', what, `has format ${String(raw.format)}`);
+  need(
+    raw.format === 'gt3-showcase-2' || raw.format === 'gt3-showcase-3',
+    what,
+    `has format ${String(raw.format)}`,
+  );
+  need(isObj(raw.report), what, 'has no report');
   need(Array.isArray(raw.headlines) && raw.headlines.length === 5, what, 'needs five headlines');
   need(isObj(raw.hero) && typeof raw.hero.replay === 'string', what, 'has no hero race');
   needArrays(raw, ['teams', 'tracks'], what);
@@ -307,7 +372,19 @@ export function narrowIndex(raw: unknown): ShowcaseIndex {
 export function narrowTeam(raw: unknown, sessionId: string): TeamDoc {
   const what = `Team ${sessionId}`;
   need(isObj(raw), what, 'is not a document');
-  need(raw.format === 'gt3-showcase-team-2', what, `has format ${String(raw.format)}`);
+  const v3 = raw.format === 'gt3-showcase-team-3';
+  need(v3 || raw.format === 'gt3-showcase-team-2', what, `has format ${String(raw.format)}`);
+  if (v3) {
+    need(Array.isArray(raw.agents), what, 'agents is missing');
+    const roles = (raw.agents as unknown[]).slice(0, 4).map((a) => (isObj(a) ? a.agent : null));
+    need(roles.join() === ROLES.join(), what, 'does not list its four seats first, in turn order');
+    for (const a of raw.agents as unknown[])
+      need(
+        isObj(a) && Array.isArray(a.steps) && Array.isArray(a.turns) && isObj(a.working),
+        what,
+        'has an agent without its steps, turns and working figures',
+      );
+  }
   needArrays(raw, ['replays', 'ghosts'], what);
   const s = raw.session;
   need(isObj(s), what, 'has no session');
@@ -344,6 +421,8 @@ export function narrowTeam(raw: unknown, sessionId: string): TeamDoc {
     session: s as unknown as ClosedSession,
     replays: raw.replays as TeamDoc['replays'],
     ghosts: raw.ghosts as TeamDoc['ghosts'],
+    agents: v3 ? (raw.agents as ShowcaseAgent[]) : null,
+    driving: v3 && isObj(raw.driving) ? (raw.driving as TeamDriving) : null,
   };
 }
 

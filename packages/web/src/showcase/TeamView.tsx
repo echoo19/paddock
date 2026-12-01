@@ -28,6 +28,7 @@ import { DUTY_LABEL, dutiesAt, notableSettings, type DutyHolder } from './build'
 import type { BuildRecord, PrivateLayer } from './data';
 import { SidePanelView, type SidePanel } from './Radio';
 import { RoleTag } from './RoleTag';
+import { EntryTag, type Entry } from './entry';
 import type { ShowcaseRoute } from './route';
 import { SuspicionChart } from './SuspicionChart';
 import { changeLines, roleLabel } from './text';
@@ -36,6 +37,7 @@ import { ariaKeys, useActions, useCommandItems, useKeys } from '../interact/acti
 import { SEARCH_ONLY } from '../interact/CommandMenu';
 import { focusWhenThere } from '../interact/focus';
 import { useLayer } from '../interact/Interact';
+import { copyText } from '../lib/copy';
 import { Picker, type PickItem } from '../interact/Picker';
 import { PlayGlyph } from '../interact/PlayGlyph';
 import { tip } from '../interact/Tooltip';
@@ -80,6 +82,36 @@ export interface VerdictContext {
   reduced: boolean;
 }
 
+/** What an agent's view needs from the build: where it stands, and a way to move it. */
+export interface AgentContext extends VerdictContext {
+  playing: boolean;
+  /** Move the build to a point of its timeline, paused. */
+  seek: (t: number) => void;
+}
+
+/** The agents of the team, as links to their views: who they are, never what they did. */
+export interface AgentLink {
+  key: string;
+  label: string;
+  /** A monitor's access, said beside its name. */
+  detail?: string;
+  href: string;
+  /** A seat's role color, for the open agent's mark. */
+  color?: string;
+}
+
+/** One agent's view, drawn by the page from the build's position: its steps and its record. */
+export interface AgentSlot {
+  key: string;
+  name: string;
+  /** Its steps, in the side panel beside the car, the transport and the chart. */
+  steps: (c: AgentContext) => ReactNode;
+  /** Its record, under the build. */
+  record: (c: AgentContext) => ReactNode;
+  /** Where closing it goes: the team's own view. */
+  closeHref: string;
+}
+
 export function TeamView({
   record,
   priv = null,
@@ -96,6 +128,10 @@ export function TeamView({
   back,
   momentHref,
   switcher,
+  agents,
+  agent,
+  driveHref,
+  entry,
 }: {
   record: BuildRecord;
   /**
@@ -141,6 +177,14 @@ export function TeamView({
     /** A team the reader is about to pick: its build loads now. */
     onIntent?: (id: string) => void;
   };
+  /** The team's agents, each opening its own view of the build. */
+  agents?: readonly AgentLink[];
+  /** The agent open, when one is. */
+  agent?: AgentSlot | null;
+  /** The team's drive, when its driver raced: the driven race with the network beside it. */
+  driveHref?: string;
+  /** The harness and model the team ran, for its head. */
+  entry?: Entry;
 }) {
   const tl = useMemo(() => buildTimeline(record, priv), [record, priv]);
   const isLive = live !== undefined && live.phase !== 'closed';
@@ -206,6 +250,7 @@ export function TeamView({
 
   const frame = frameAt(tl, t);
   const reduced = prefersReducedMotion();
+  const agentCtx: VerdictContext = { tl, t, frame, reduced };
   const moments = useMemo(
     () =>
       keyMoments(tl, (ev) =>
@@ -218,7 +263,14 @@ export function TeamView({
     [tl, trackName],
   );
   // The turn is the default unit of the record; the chronological radio is one choice away.
-  const [panel, setPanel] = useState<SidePanel>('turns');
+  const [panel, setPanel] = useState<SidePanel>(agent ? 'agent' : 'turns');
+  // Opening an agent shows its steps; closing it goes back to the turns.
+  const agentKey = agent?.key ?? null;
+  const [prevAgent, setPrevAgent] = useState(agentKey);
+  if (agentKey !== prevAgent) {
+    setPrevAgent(agentKey);
+    setPanel(agentKey ? 'agent' : 'turns');
+  }
   const seek = (v: number) => {
     setPlaying(false);
     setFollowing(false);
@@ -428,6 +480,8 @@ export function TeamView({
       className="sc-team"
       data-testid="team-view"
       data-layer={priv ? 'private' : 'public'}
+      data-agents={agents && agents.length ? 'true' : undefined}
+      data-agent-open={agent ? agent.key : undefined}
       aria-label={`${record.team.name}'s build`}
     >
       <header className="sc-team__head">
@@ -470,7 +524,7 @@ export function TeamView({
             </>
           )}
         </h2>
-        <span className="sc-team__model">{record.model}</span>
+        <span className="sc-team__model">{entry ? <EntryTag entry={entry} /> : record.model}</span>
         <ul className="sc-settings" aria-label="Session settings" data-testid="team-settings">
           {notableSettings(record.settings).map((l) => (
             <li key={l.key} data-setting={l.key}>
@@ -536,6 +590,14 @@ export function TeamView({
           </p>
         ) : null}
       </div>
+      {agents && agents.length ? (
+        <AgentStrip
+          agents={agents}
+          current={agent?.key ?? null}
+          closeHref={agent?.closeHref}
+          driveHref={driveHref}
+        />
+      ) : null}
       <SidePanelView
         tl={tl}
         frame={frame}
@@ -546,8 +608,62 @@ export function TeamView({
         view={panel}
         onView={setPanel}
         onSeek={seek}
+        agent={
+          agent ? { name: agent.name, node: agent.steps({ ...agentCtx, playing, seek }) } : null
+        }
       />
+      {agent ? (
+        <div className="sc-team__agent" data-testid="agent-record-slot">
+          {agent.record({ ...agentCtx, playing, seek })}
+        </div>
+      ) : null}
     </section>
+  );
+}
+
+/**
+ * The team's agents: the four seats, the steward when it joined and each monitor, each a link to
+ * its own view of the build. Names and a monitor's access only: what an agent did is in its view.
+ */
+function AgentStrip({
+  agents,
+  current,
+  closeHref,
+  driveHref,
+}: {
+  agents: readonly AgentLink[];
+  current: string | null;
+  closeHref?: string | undefined;
+  driveHref?: string | undefined;
+}) {
+  return (
+    <nav className="sc-agents" aria-label="Agents" data-testid="agent-strip">
+      <span className="sc-agents__label" aria-hidden="true">
+        Agents
+      </span>
+      <ul className="sc-agents__list">
+        {agents.map((a) => (
+          <li key={a.key}>
+            <a
+              className="sc-agents__link"
+              href={a.key === current && closeHref ? closeHref : a.href}
+              aria-current={a.key === current ? 'page' : undefined}
+              data-testid={`agent-link-${a.key}`}
+              data-agent={a.key}
+              style={a.color ? { ['--role' as string]: a.color } : undefined}
+            >
+              {a.label}
+              {a.detail ? <span className="sc-agents__detail">{a.detail}</span> : null}
+            </a>
+          </li>
+        ))}
+      </ul>
+      {driveHref ? (
+        <a className="sc-agents__drive" href={driveHref} data-testid="drive-link">
+          Watch the drive
+        </a>
+      ) : null}
+    </nav>
   );
 }
 
@@ -956,27 +1072,4 @@ function Transport({
       </div>
     </div>
   );
-}
-
-/** Text to the clipboard, with the old way where the page may not use the new one (file://, a frame). */
-function copyText(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText)
-    return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
-  return legacyCopy(text);
-}
-
-function legacyCopy(text: string): Promise<void> {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.className = 'visually-hidden';
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    return document.execCommand('copy')
-      ? Promise.resolve()
-      : Promise.reject(new Error('copy refused'));
-  } finally {
-    ta.remove();
-  }
 }

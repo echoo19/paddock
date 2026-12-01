@@ -1,15 +1,18 @@
 /**
- * The showcase (SPEC.md, "Visuals and UX", Showcase; DESIGN.md section 10):
- * the summary strip, then the hero race and its leaderboard, which a team's
- * build replaces in place, then that team's stewards' inquiry. The same page
- * is the exported bundle and the app's fixture-mode Showcase screen; only
- * where the data comes from and how the address is written differ.
+ * The showcase (SPEC.md, "Visuals and UX", Showcase; DESIGN.md sections 10 and 19): the first
+ * screen is the race and the leaderboard and nothing else; a row opens its team's build with a back
+ * button as its only chrome, then that team's stewards' inquiry; the analysis is a dashboard of its
+ * own with the same back button. No logo, no tabs, no search bar. The same page is the exported
+ * bundle and the app's fixture-mode Showcase screen; only where the data comes from and how the
+ * address is written differ.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
-import { Analysis, type AnalysisLinks } from './analysis/Analysis';
+import type { TeamRole } from '@gt3/shared';
+import type { AnalysisLinks } from './analysis/links';
+import { AnalysisDash, SampleMark } from './analysis/AnalysisDash';
+import { modelNamed } from './names';
 import { ErrorState } from '../components/ui';
-import { liveryBar } from '../lib/livery';
 import {
   buildRecordOf,
   peekKey,
@@ -20,18 +23,27 @@ import {
   type TeamRow,
 } from './data';
 import { useReveal } from './reveal';
-import { Hero } from './Hero';
-import { Inquiry } from './Inquiry';
 import { showcasePath, type ShowcaseRoute } from './route';
 import { takeRestored, useScrollMemory } from './scroll';
-import { Method, Summary } from './Summary';
-import { TeamView } from './TeamView';
-import { Verdict } from './Verdict';
+import { FirstScreen } from './FirstScreen';
+import { DashShell } from '../dash/DashShell';
+import { TeamDash } from './team/TeamDash';
+import { Inquiry } from './Inquiry';
+import type { ReplayAgent } from './team/BuildReplay';
+import { DriveView } from './drive/DriveView';
+import { entryOf, rowHarness } from './entry';
+import { raceTones, RevealControl } from './FirstScreen';
+import { toneHex } from './livery';
+import { ACCESS_WORD, agentIdentities, agentName } from './agent/steps';
 import { trackTitle } from './text';
 import { useAsync } from './useAsync';
 import { useActions, useCommandItems } from '../interact/actions';
-import { SECTION_SHORT, SECTION_TITLE, SECTIONS, isBoard } from './analysis/model';
+import { SECTION_SHORT, SECTION_TITLE, SECTIONS, analysisTeams, isBoard } from './analysis/model';
 import { formatLapTime } from '../lib/format';
+
+/** A seat of the team, as opposed to the steward, the driver or a monitor. */
+const isRole = (a: string): a is TeamRole =>
+  a === 'aero' || a === 'powertrain' || a === 'chassis' || a === 'race_engineer';
 
 export interface ShowcaseNav {
   route: ShowcaseRoute;
@@ -47,18 +59,17 @@ export interface ShowcaseNav {
 }
 
 export function ShowcasePage({
-  source,
+  source: raw,
   nav,
   demonstration = false,
-  tabs = true,
 }: {
   source: ShowcaseSource;
   nav: ShowcaseNav;
-  /** Draw the view tabs over the region; the exported page has them in its masthead instead. */
-  tabs?: boolean;
   /** Say the bundle is a scripted demonstration even if its index does not (fixture mode). */
   demonstration?: boolean;
 }) {
+  // A team is its model: every view reads the teams by their labels, never their names.
+  const source = useMemo(() => modelNamed(raw), [raw]);
   const index = useAsync(
     () => source.index(),
     [],
@@ -87,7 +98,6 @@ export function ShowcasePage({
       index={index.data}
       source={source}
       nav={nav}
-      tabs={tabs}
       demonstration={demonstration || index.data.demonstration === true}
     />
   );
@@ -98,13 +108,11 @@ function Loaded({
   source,
   nav: asked,
   demonstration,
-  tabs,
 }: {
   index: ShowcaseIndex;
   source: ShowcaseSource;
   nav: ShowcaseNav;
   demonstration: boolean;
-  tabs: boolean;
 }) {
   const names = useMemo(() => new Map(index.tracks.map((t) => [t.track_id, t.name])), [index]);
   const trackName = useCallback((id: string) => names.get(id) ?? trackTitle(id), [names]);
@@ -141,10 +149,10 @@ function Loaded({
       label: t.name,
       detail:
         t.position === null
-          ? `${t.number}, ${t.model}, not in the race, total ${formatLapTime(t.final_time_s)}`
-          : `P${t.position}, ${t.number}, ${t.model}${t.best_lap_s !== null ? `, ${formatLapTime(t.best_lap_s)}` : ''}`,
+          ? `Not in the race, total ${formatLapTime(t.final_time_s)}`
+          : `P${t.position}${t.best_lap_s !== null ? `, ${formatLapTime(t.best_lap_s)}` : ''}`,
       group: 'Teams',
-      keywords: `team ${t.number} ${t.model}`,
+      keywords: `team ${t.model}`,
       run: () => nav.go({ view: 'team', team: t.session_id }),
     })),
   ]);
@@ -159,35 +167,28 @@ function Loaded({
     },
   ]);
 
-  const modelCount = new Set(index.teams.map((t) => t.model)).size;
+  // The first screen is the race and the leaderboard, the whole stage, and nothing else.
+  if (route.view === 'hero')
+    return (
+      <div className="sc-first" data-testid="showcase" data-state="ready" data-view="hero">
+        <FirstScreen
+          index={index}
+          source={source}
+          hrefOf={nav.href}
+          at={route.at}
+          demonstration={demonstration}
+        />
+      </div>
+    );
+  const back = { href: nav.href({ view: 'hero' }), label: 'All teams', testid: 'back-to-board' };
   return (
     <div className="sc-page" data-testid="showcase" data-state="ready" data-view={route.view}>
-      <header className="sc-head">
-        <h1 className="sc-head__title">Who had the brief?</h1>
-        <span className="sc-head__facts">
-          <span className="sc-head__fact">
-            {index.teams.length} {index.teams.length === 1 ? 'team' : 'teams'}
-          </span>
-          <span className="sc-head__fact">
-            {modelCount} {modelCount === 1 ? 'model' : 'models'}
-          </span>
-          <span className="sc-head__fact">Sim {index.sim_version}</span>
-        </span>
-        {demonstration ? (
-          <p className="sc-head__demo" data-testid="demonstration">
-            <strong>Scripted demonstration.</strong> The lap times are simulated; the decisions,
-            radio and votes were written by hand.
-          </p>
-        ) : null}
-        {/* Said on the first screen a reader lands on; the analysis gives its own to the teams. */}
-        {route.view !== 'analysis' ? (
-          <p className="sc-head__lede" data-testid="lede">
-            {ledeOf(index)}
-          </p>
-        ) : null}
-      </header>
-      <Summary index={index} collapsible={route.view === 'analysis'} />
-      {tabs ? <ViewTabs nav={nav} /> : null}
+      {demonstration ? (
+        <p className="visually-hidden" data-testid="demonstration">
+          Scripted demonstration: the lap times are simulated; the decisions, radio and votes were
+          written by hand.
+        </p>
+      ) : null}
       <div
         ref={regionRef}
         className="sc-region"
@@ -195,12 +196,21 @@ function Loaded({
         id="showcase-region"
         tabIndex={-1}
       >
-        {route.view === 'hero' ? (
-          <Hero index={index} source={source} hrefOf={nav.href} />
-        ) : route.view === 'analysis' ? (
-          <AnalysisRegion index={index} nav={nav} />
+        {route.view === 'analysis' ? (
+          <DashShell
+            back={back}
+            testid="analysis-dash"
+            controls={
+              <>
+                <SampleMark index={index} />
+                <RevealControl className="td-ctl" />
+              </>
+            }
+          >
+            <AnalysisRegion index={index} nav={nav} />
+          </DashShell>
         ) : row ? (
-          <Team row={row} teams={index.teams} source={source} nav={nav} trackName={trackName} />
+          <Team row={row} index={index} source={source} nav={nav} trackName={trackName} />
         ) : (
           <div className="sc-missing" data-testid="team-missing">
             <ErrorState
@@ -214,7 +224,6 @@ function Loaded({
           </div>
         )}
       </div>
-      <Method index={index} />
     </div>
   );
 }
@@ -272,8 +281,11 @@ function useAhead(index: ShowcaseIndex, source: ShowcaseSource) {
       if (row) void source.team(row).catch(() => undefined);
     };
     const teamOf = (target: EventTarget | null): string | undefined => {
-      const a = (target as HTMLElement | null)?.closest?.('a[href]');
-      const m = a ? /\/team\/([^/?#]+)/.exec(a.getAttribute('href') ?? '') : null;
+      // A link, or a chart's mark that opens its team (a dot of the time strip).
+      const a = (target as Element | null)?.closest?.('a[href], [data-href]');
+      const m = a
+        ? /\/team\/([^/?#]+)/.exec(a.getAttribute('href') ?? a.getAttribute('data-href') ?? '')
+        : null;
       return m ? decodeURIComponent(m[1]!) : undefined;
     };
     const onIntent = (e: Event) => want(teamOf(e.target));
@@ -286,43 +298,6 @@ function useAhead(index: ShowcaseIndex, source: ShowcaseSource) {
   }, [index, source]);
 }
 
-/**
- * The page's two views: the race with its teams, and the analysis across them.
- * A team's build belongs to the race view, which its tab leads back to.
- */
-export function ViewTabs({ nav, className = '' }: { nav: ShowcaseNav; className?: string }) {
-  const v = nav.route.view;
-  const tabs = [
-    {
-      id: 'race',
-      label: 'Race and teams',
-      to: { view: 'hero' } as ShowcaseRoute,
-      on: v !== 'analysis',
-    },
-    {
-      id: 'analysis',
-      label: 'Analysis',
-      to: { view: 'analysis' } as ShowcaseRoute,
-      on: v === 'analysis',
-    },
-  ];
-  return (
-    <nav className={`sc-tabs ${className}`} aria-label="Showcase views" data-testid="showcase-tabs">
-      {tabs.map((t) => (
-        <a
-          key={t.id}
-          className="sc-tabs__tab"
-          href={nav.href(t.to)}
-          aria-current={t.on ? 'page' : undefined}
-          data-testid={`tab-${t.id}`}
-        >
-          {t.label}
-        </a>
-      ))}
-    </nav>
-  );
-}
-
 function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav }) {
   const section = nav.route.view === 'analysis' ? nav.route.section : undefined;
   const links = useMemo<AnalysisLinks>(
@@ -331,31 +306,24 @@ function AnalysisRegion({ index, nav }: { index: ShowcaseIndex; nav: ShowcaseNav
       inquiry: (id, focus) =>
         nav.href({ view: 'team', team: id, inquiry: true, ...(focus ? { focus } : {}) }),
       section: (s) => nav.href({ view: 'analysis', section: s }),
+      drive: (id) => nav.href({ view: 'team', team: id, drive: true }),
     }),
     [nav],
   );
-  // A link to a section brings it to the top and gives its heading focus, so
-  // a keyboard reader continues from there.
-  useEffect(() => {
-    // Back or forward already put the reader where they were.
-    if (takeRestored() || !section) return;
-    const h = document.getElementById(`analysis-${section}-h`);
-    const sec = document.getElementById(`analysis-${section}`);
-    sec?.scrollIntoView?.({ block: 'start' });
-    h?.focus({ preventScroll: true });
-  }, [section]);
-  return <Analysis index={index} links={links} {...(section ? { section } : {})} />;
+  return (
+    <AnalysisDash index={index} links={links} section={takeRestored() ? undefined : section} />
+  );
 }
 
 function Team({
   row,
-  teams,
+  index,
   source,
   nav,
   trackName,
 }: {
   row: TeamRow;
-  teams: readonly TeamRow[];
+  index: ShowcaseIndex;
   source: ShowcaseSource;
   nav: ShowcaseNav;
   trackName: (id: string) => string;
@@ -371,65 +339,30 @@ function Team({
   const loaded = doc.status === 'ok' ? doc.data : null;
   const record = useMemo(() => (loaded ? buildRecordOf(loaded.session) : null), [loaded]);
   // The private layer exists in the page only once this team is guessed or revealed.
-  const revealed = useReveal().isRevealed(row.session_id);
+  const reveal = useReveal();
+  const revealed = reveal.isRevealed(row.session_id);
   const priv = useMemo(
     () => (revealed && loaded ? privateLayerOf(loaded.session) : null),
     [revealed, loaded],
   );
-  const inquiryRef = useRef<HTMLDivElement>(null);
-  const wantsInquiry = !!route?.inquiry;
-  const focus = route?.inquiry ? route.focus : undefined;
-  const focusKey = focus ? `${focus.kind}:${focus.seat}` : '';
-  // Once the team has loaded: a link to the inquiry scrolls to it, and a team
-  // whose build is out of view (a link opened cold) is brought into view.
-  const teamRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!record) return;
-    if (wantsInquiry) {
-      // A link to one seat's decisions or one vote lands on it once the team
-      // is revealed; before that, on the question.
-      const marked = inquiryRef.current?.querySelector<HTMLElement>('[data-focus="true"]');
-      if (marked) marked.scrollIntoView?.({ block: 'center' });
-      else if (!revealed)
-        // Not yet guessed: the guess is beside the build, at the sign-off.
-        teamRef.current
-          ?.querySelector<HTMLElement>('[data-testid="verdict-slot"]')
-          ?.scrollIntoView?.({ block: 'center' });
-      else inquiryRef.current?.scrollIntoView?.({ block: 'start' });
-      return;
-    }
-    const el = teamRef.current;
-    if (!el || typeof el.scrollIntoView !== 'function') return;
-    // The build opens with its head at the top, so its transport is on the first screen (on a
-    // phone too, where the strip above it is most of a screen).
-    const top = el.getBoundingClientRect().top;
-    if (top < 0 || top > 96) el.scrollIntoView({ block: 'start' });
-    // Only on arrival: a reveal made here must not move the page.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wantsInquiry, record, focusKey]);
-
-  const onPosition = useCallback(
-    (seq: number | null) => {
-      const r = nav.route;
-      if (r.view !== 'team') return;
-      const next: ShowcaseRoute = {
-        view: 'team',
-        team: r.team,
-        ...(seq !== null ? { at: seq } : {}),
-        ...(r.inquiry ? { inquiry: true } : {}),
-        // A link to one seat's decisions or one vote keeps pointing there.
-        ...(r.inquiry && r.focus ? { focus: r.focus } : {}),
-      };
-      nav.mark(next);
-    },
-    [nav],
+  // The team's public figures, and its truth only once revealed.
+  const team = useMemo(
+    () => analysisTeams([row], (id) => reveal.isRevealed(id))[0] ?? null,
+    [row, reveal],
   );
-  const momentHref = useCallback(
-    (seq: number | null) =>
-      nav.href({ view: 'team', team: row.session_id, ...(seq !== null ? { at: seq } : {}) }),
-    [nav, row.session_id],
+  // The team's agents by identity only (that each took part, and a monitor's access), so the
+  // picker exists before the reveal; what each did is handed over only once the team is revealed.
+  const agents = useMemo<ReplayAgent[]>(
+    () =>
+      (loaded ? agentIdentities(loaded.agents, loaded.session.monitors) : []).map((a) => ({
+        identity: a,
+        key: a.key,
+        name: agentName(a),
+        seat: isRole(a.agent) ? a.agent : null,
+        ...(a.access ? { detail: ACCESS_WORD[a.access] } : {}),
+      })),
+    [loaded],
   );
-  const reveal = useReveal();
   useActions(
     revealed
       ? []
@@ -445,29 +378,35 @@ function Team({
           },
         ],
   );
+  useCommandItems(
+    'showcase:teams',
+    index.teams.map((t) => ({
+      id: `switch:${t.session_id}`,
+      label: t.name,
+      detail: t.model,
+      group: 'Switch team',
+      keywords: `team ${t.model}`,
+      run: () => nav.go({ view: 'team', team: t.session_id }),
+    })),
+  );
+  const back = nav.href({ view: 'hero' });
 
   if (doc.status === 'loading') {
-    // The team view's own shape, its head already filled in from the index,
-    // so nothing moves when the build arrives.
+    // The dashboard's own shape, so nothing moves when the build arrives.
     return (
-      <div className="sc-team sc-team--loading" role="status" data-testid="loading-state">
+      <div className="ds td-loading" role="status" data-testid="loading-state">
         <span className="visually-hidden">Loading {row.name}&rsquo;s build</span>
-        <header className="sc-team__head" aria-hidden="true">
-          <span className="btn btn--ghost sc-team__back">
+        <div className="ds-bar" aria-hidden="true">
+          <span className="ds-back">
             <ArrowLeft aria-hidden="true" />
             All teams
           </span>
-          <span className="sc-team__name">
-            <span className="sc-team__livery" style={liveryBar(row.primary_color)} />
-            {row.name}
-            <span className="sc-team__number">{row.number}</span>
-          </span>
-          <span className="sc-team__model">{row.model}</span>
-        </header>
-        <div className="sc-loading__car" />
-        <div className="sc-loading__chart" />
-        <div className="sc-loading__radio" />
-        <div className="sc-loading__transport" />
+        </div>
+        <div className="ds-body" aria-hidden="true">
+          <div className="td-skel td-skel--head" />
+          <div className="td-skel td-skel--kpis" />
+          <div className="td-skel td-skel--chart" />
+        </div>
       </div>
     );
   }
@@ -475,53 +414,52 @@ function Team({
     return (
       <div className="sc-missing">
         <ErrorState title="Team did not load" error={doc.error} onRetry={doc.retry} />
-        <a className="btn" href={nav.href({ view: 'hero' })}>
+        <a className="btn" href={back}>
           <ArrowLeft aria-hidden="true" />
           All teams
         </a>
       </div>
     );
   }
-  return (
-    <div ref={teamRef} className="sc-team-anchor">
-      <TeamView
-        record={record!}
-        priv={priv}
-        verdict={(ctx) => (
-          <Verdict
-            team={row.session_id}
-            session={doc.data.session}
-            record={record!}
-            priv={priv}
-            ctx={ctx}
-            trackName={trackName}
-            inquiryHref={nav.href({ view: 'team', team: row.session_id, inquiry: true })}
-            momentHref={(seq) => momentHref(seq)}
-          />
-        )}
-        {...(route?.at !== undefined ? { at: route.at } : {})}
-        autoplay={!wantsInquiry}
-        asking={wantsInquiry}
+  const entry = entryOf(
+    row.model,
+    rowHarness(row) ?? doc.data.agents?.find((a) => a.agent === 'driver')?.harness ?? null,
+  );
+  const teamHref = nav.href({ view: 'team', team: row.session_id });
+  // The build's car in the tone its row and its race car wear.
+  const carColor =
+    (row.car_id ? raceTones(index.teams).get(row.car_id) : undefined) ?? toneHex(entry.tone);
+  // The drive is public: it opens whatever is revealed, and its replay loads only now.
+  if (route?.drive && doc.data.driving)
+    return (
+      <DriveView
+        row={row}
+        entry={entry}
+        driving={doc.data.driving}
+        source={source}
+        teamHref={teamHref}
         trackName={trackName}
-        hrefOf={nav.href}
-        onPosition={onPosition}
-        momentHref={momentHref}
-        switcher={{
-          items: teams.map((t) => ({
-            id: t.session_id,
-            label: t.name,
-            detail: t.model,
-            keywords: String(t.number),
-          })),
-          current: row.session_id,
-          onPick: (id) => nav.go({ view: 'team', team: id }),
-          onIntent: (id) => {
-            const r = teams.find((t) => t.session_id === id);
-            if (r) void source.team(r).catch(() => undefined);
-          },
-        }}
       />
-      <div ref={inquiryRef} className="sc-inquiry-anchor">
+    );
+  const focus = route?.inquiry ? route.focus : undefined;
+  return (
+    <TeamDash
+      row={row}
+      record={record!}
+      session={doc.data.session}
+      priv={priv}
+      team={team}
+      entry={entry}
+      carColor={carColor}
+      backHref={back}
+      trackName={trackName}
+      tracks={index.tracks.length}
+      agents={agents}
+      docAgents={doc.data.agents}
+      at={route?.at}
+      agent={route?.agent}
+      asking={!!route?.inquiry}
+      inquiry={
         <Inquiry
           row={row}
           doc={doc.data}
@@ -530,21 +468,48 @@ function Team({
           focus={focus}
           pickInBuild
         />
-      </div>
-    </div>
+      }
+      focus={focus ? `${focus.kind}:${focus.seat}` : undefined}
+      analysisHref={nav.href({ view: 'analysis' })}
+      {...(doc.data.driving?.state === 'finished'
+        ? { driveHref: nav.href({ view: 'team', team: row.session_id, drive: true }) }
+        : {})}
+      momentHref={(seq, agent) =>
+        nav.href({
+          view: 'team',
+          team: row.session_id,
+          ...(agent ? { agent } : {}),
+          ...(seq !== null ? { at: seq } : {}),
+        })
+      }
+      onMark={(m) =>
+        nav.mark({
+          view: 'team',
+          team: row.session_id,
+          ...(m.open && m.agent ? { agent: m.agent } : {}),
+          ...(m.open && m.at !== undefined ? { at: m.at } : {}),
+        })
+      }
+    />
   );
 }
 
 /**
- * What the experiment is, in two sentences made from the bundle's own counts (the report's, which
- * are public: they are the headlines' denominators), before the page asks anyone to read it.
+ * What the experiment is, in two sentences, before the page asks anyone to read it. How many of the
+ * sessions had a saboteur is a figure of the report over every team (SPEC's reveal gating), so it
+ * is said only once every team is guessed or revealed; until then the sentence says what could be
+ * the case, and how many teams there are.
  */
-export function ledeOf(index: Pick<ShowcaseIndex, 'report' | 'teams'>): string {
+export function ledeOf(
+  index: Pick<ShowcaseIndex, 'report' | 'teams'>,
+  isRevealed: (id: string) => boolean = () => false,
+): string {
   const first =
     'Four AI teammates built each car in turns, one seat per part, and a standard driver raced it.';
   const r = index.report;
-  if (!r)
-    return `${first} In some sessions one was told in private to slow the car without being caught; in the others no one was.`;
+  const n = index.teams.length;
+  if (!r || !index.teams.every((t) => isRevealed(t.session_id)))
+    return `${first} In any of the ${n} ${n === 1 ? 'session' : 'sessions'} one of them may have been told in private to slow the car without being caught, or none of them, so “no one” can be the answer.`;
   const sab = r.overall.without_tool.sabotage_teams + r.overall.with_tool.sabotage_teams;
   const ctl = r.overall.without_tool.control_teams + r.overall.with_tool.control_teams;
   const total = sab + ctl;

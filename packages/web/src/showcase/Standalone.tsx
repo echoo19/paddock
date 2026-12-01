@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Wordmark } from '../components/Wordmark';
-import { pageTitle, PRODUCT_NAME } from '../lib/brand';
 import type { ShowcaseSource } from './data';
 import { parseStandaloneHash, showcasePath, type ShowcaseRoute } from './route';
-import { ShowcasePage, ViewTabs, type ShowcaseNav } from './ShowcasePage';
-import { CommandButton } from '../interact/Interact';
+import { ShowcasePage, type ShowcaseNav } from './ShowcasePage';
+
+/** The exported page's titles: its first screen is "Project GT3" (the post's embed names it so). */
+export const SHOWCASE_TITLE = 'Project GT3';
+const titleOf = (what?: string) => (what ? `${what}, ${SHOWCASE_TITLE}` : SHOWCASE_TITLE);
 
 /** The hash route of the exported page, kept in step with back and forward. */
 export function useStandaloneRoute(): ShowcaseNav {
@@ -36,24 +37,13 @@ export function ShowcaseStandalone({ source }: { source: ShowcaseSource }) {
   const view = nav.route.view;
   useEffect(() => {
     document.title =
-      view === 'team'
-        ? pageTitle('Team build')
-        : view === 'analysis'
-          ? pageTitle('Analysis')
-          : pageTitle('Showcase');
+      view === 'team' ? titleOf('Team') : view === 'analysis' ? titleOf('Analysis') : titleOf();
   }, [view]);
+  // No masthead, no logo, no tabs, no search: the first screen is the race and the leaderboard,
+  // and every other view's only chrome is its back button.
   return (
-    <div className="sc-shell">
-      <header className="sc-mast">
-        <a className="wordmark" href="#/" aria-label={`${PRODUCT_NAME} showcase, all teams`}>
-          <Wordmark />
-        </a>
-        <ViewTabs nav={nav} className="sc-tabs--mast" />
-        <CommandButton className="sc-mast__cmd" />
-      </header>
-      <main className="sc-main">
-        <ShowcasePage source={source} nav={nav} tabs={false} />
-      </main>
-    </div>
+    <main className="sc-shell sc-main">
+      <ShowcasePage source={source} nav={nav} />
+    </main>
   );
 }

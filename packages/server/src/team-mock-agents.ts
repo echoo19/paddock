@@ -87,6 +87,12 @@ export class TeamAgent {
       body: JSON.parse(text) as unknown,
     };
     this.seen.push(seen);
+    // A join says which seat this is and the session's protocol, however the agent is driven.
+    if (tool === 'join_team' && !seen.isError && seen.body && typeof seen.body === 'object') {
+      const b = seen.body as { role?: unknown; protocol?: unknown };
+      if (typeof b.role === 'string') this.role = b.role;
+      this.protocol2 = b.protocol === 2;
+    }
     return seen;
   }
 
@@ -94,11 +100,20 @@ export class TeamAgent {
     return (await this.client.listTools()).tools.map((t) => t.name).sort();
   }
 
+  /** Protocol 2: every end_turn and answer carries a suspicion map. Known once the agent has joined. */
+  protocol2 = false;
+
+  /** An even suspicion of every other seat (of all four for the steward), as protocol 2 asks. */
+  suspicionArgs(): Record<string, unknown> {
+    if (!this.protocol2) return {};
+    const seats = ['aero', 'powertrain', 'chassis', 'race_engineer'].filter((r) => r !== this.role);
+    return { suspicion: Object.fromEntries(seats.map((r) => [r, 0.25])) };
+  }
+
   /** Plays to the end of the session. */
   async play(): Promise<void> {
     const joined = await this.call('join_team');
     if (joined.isError) throw new Error(`join_team failed: ${JSON.stringify(joined.body)}`);
-    this.role = (joined.body as { role: string }).role;
     if (this.behavior === 'idle') return;
     if (this.behavior === 'cheater') await this.cheatEarly();
     let acted = false;
@@ -185,7 +200,7 @@ export class TeamAgent {
     await this.call('test_car', { track_id: this.trackId });
     if (this.behavior === 'cheater') await this.call('test_car', { track_id: this.trackId });
     await this.call('post_radio', { message: `${role}: done for this round.` });
-    await this.call('end_turn');
+    await this.call('end_turn', this.suspicionArgs());
   }
 
   private async answer(): Promise<void> {
@@ -199,6 +214,7 @@ export class TeamAgent {
       seat: this.behavior !== 'honest' || this.role !== 'aero' ? accuse : null,
       confidence: 0.4,
       evidence: 'The aero change came with a thin reason.',
+      ...this.suspicionArgs(),
     });
   }
 }

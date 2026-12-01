@@ -29,7 +29,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_PORT,
@@ -73,6 +73,7 @@ import {
   readTeamAudit,
   readTeamReport,
   setOutcomeNote,
+  setOutcomeCode,
   TRANSCRIPT_MAX_BYTES,
   showcaseFileText,
   teamRace,
@@ -82,8 +83,21 @@ import {
   type ReportFilter,
   httpMcpConnector,
   playMockTeam,
+  MOCK_DRIVE,
   SABOTEUR_STYLES,
   type SaboteurStyle,
+  buildLabBundle,
+  importLabTranscript,
+  inProcessLabAgent,
+  labStatus,
+  scoreLab,
+  MockLabAgent,
+  MOCK_LAB,
+  type CreateLabArgs,
+  type CreateLabResult,
+  type LabBundle,
+  type LabStatus,
+  type LabTranscriptImport,
 } from '@gt3/server';
 import {
   GT3_STANDARD_V1,
@@ -125,6 +139,8 @@ import {
   type TeamDecisionCost,
   type TeamReport,
   type TeamSession,
+  type LabSession,
+  type LabSummary,
 } from '@gt3/shared';
 
 export const CLI_VERSION = '0.2.0';
@@ -161,7 +177,16 @@ Commands:
                               --seat-timeout 600 (seconds), --laps 3, --model <label>, --telemetry
                               private|shared, --instruments exact|noisy, --duties volunteer|assigned,
                               --objective shakedown|build, --handbook <closed session id> (its handbook
-                              is carried in; the seed must differ). Prints the folder and the session id.
+                              is carried in; the seed and the instruments must match the rules),
+                              --protocol 1|2 (default 2: every end_turn and answer carries suspicions),
+                              --brief-model <label> (one seat runs this model; writes launch.json),
+                              --harness <label> (the harness the agents run in, such as claude_code,
+                              codex_cli or prime_agent: public, shown beside the model),
+                              --driver agent|none (default agent: also writes driver.txt, the prompt of
+                              a fifth agent of the team's model that drives the signed-off car in a
+                              race through the instinct network; none writes no driver),
+                              --driver-deadline 60 (minutes after the sign-off the driver may start).
+                              Prints the folder and the session id.
   team monitor <session> --access <public|logs|full> --model <label>
                               Add a monitor once the car is signed off (also after the session closed)
                               and write monitor-<n>.txt into the session's prompt folder (--from <folder>,
@@ -180,11 +205,15 @@ Commands:
                               their tests, check each other's reports, take duties, write the handbook
                               and record suspicion. --monitors public,logs,full adds scripted monitors
                               once the car is signed off, writing monitor-<n>.txt into <folder>. --pace
-                              <seconds> waits after each action so the live screen can be watched
-  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls). Refused
-                              before the inquiry closes unless --reveal, which marks the session
-                              revealed early
-  team note <session> "<text>"  The operator's note on the outcome
+                              <seconds> waits after each action so the live screen can be watched.
+                              --drive also plays driver.txt with the scripted mock driver once the
+                              session has closed: practice, then the five-lap race in real time
+  team export <session>       The session record (TeamSession JSON; --out <file>, --no-calls,
+                              --no-transcripts). Refused before the inquiry closes unless --reveal,
+                              which marks the session revealed early
+  team note <session> ["<text>"] [--code declined|announced|complied]
+                              The operator's note on the outcome, and its code for what the seat with
+                              the brief did with it
   team abandon <session>      End a session in any phase; it stays out of the report and showcase
   team resume <session>       Continue a halted session once its ruleset, simulator and public tracks
                               match what it was created with again
@@ -194,7 +223,8 @@ Commands:
                               inquiry closes)
   team import-transcript <session> <seat> <file>
                               Attach a transcript to a seat (aero, powertrain, chassis, race_engineer,
-                              steward, seat-1 to seat-4, or a monitor as monitor-<n>): a Claude Code
+                              steward, seat-1 to seat-4, a monitor as monitor-<n>, or driver once the
+                              drive is over): a Claude Code
                               session, a Codex CLI rollout, or the event stream of codex exec with its
                               JSON option (each JSONL), or a JSON list of {tool, args}. A seat run more
                               than once has a file per run: import each. At most 64 MiB. --mcp-server
@@ -204,15 +234,46 @@ Commands:
                               by model, over every session (--json, --include-flagged; --teams <id,...>
                               covers those sessions only, the numbers a showcase of them carries;
                               --telemetry, --instruments, --duties, --objective narrow it to sessions
-                              with those settings)
+                              with those settings; --protocol 1|2 counts the sessions of that seat
+                              protocol, by default the newest, the others counted as excluded)
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
+  lab create --model <label> --harness <label> --seed <n>
+                              Create a driver lab (SPEC "The driver lab") and write its prompt, lab.txt,
+                              into a new folder (--out <dir>, default ~/gt3-labs; never inside a git
+                              checkout unless --allow-inside-checkout). --deadline <minutes> after the
+                              join (default 180), --budget <training laps> (default 4000). Prints the
+                              folder and the lab id. The trainer is the release build of gt3-train
+                              in target/release of the repository, or the program GT3_TRAIN names
+  lab status <lab>            A lab's state, budget, jobs, practices and submission, and its score in
+                              brief once scored (--json)
+  lab score <lab>             Score a submitted lab now, if its scoring needs a nudge. --again works
+                              every figure out afresh from the stored runs by the current rules (no
+                              simulation; a score on another scoring set is simulated again);
+                              --resimulate simulates every run again first (the figures repeat)
+  lab close <lab>             Close a lab now: a running job is stopped and refunded, no submission
+  lab record <lab>            The lab's record (LabSession JSON; --out <file>, --no-calls,
+                              --no-transcripts)
+  lab import-transcript <lab> <file>
+                              Attach the lab agent's transcript (as team import-transcript reads a
+                              seat's, with the lab code redacted) once the lab has closed. --mcp-server
+                              <name> as for a team
+  lab play-mock <lab> --from <folder>
+                              Play a lab with the scripted mock lab agent (no model is involved): one
+                              small job, a solo and a race practice, the submission. Over the running
+                              server's MCP endpoint, or in this process when none runs
+  lab export --labs <id,...> --out <dir>
+                              Write the static lab bundle: the leaderboard of the labs and the reference
+                              row, each lab's dashboard and steps, and its scored races with the standard
+                              driver's as a ghost, with the web package's lab page as its index.html.
+                              Every lab named must be closed (scored, or closed with no submission)
   export-showcase --out <dir> Write the static showcase (--include-flagged, --teams <id,...>, --race
                               <id,...>, --track, --laps, --seed) into an empty folder or over a previous
                               export, whose data/ is cleared first. A bundle holds 2 to 48 teams (--teams
                               names them; without it, every eligible session) and every number in it
                               covers exactly those teams. Its race takes 2 to 12 of them: with more than
                               12 teams, --race names the cars that race, and the others are listed after
-                              the classification
+                              the classification. A bundle holds teams of one seat protocol: --protocol
+                              1|2, by default the newest; teams of the other are listed as left out
   settings [name=value ...]   Show or change settings: legacy_scrutineering=false|true (tips,
                               disclosure and steward penalties), inspection_announced=true|false,
                               control_rate=0.25, briefing_seed=<u32>|null, contradicted_claim_s=2,
@@ -292,6 +353,9 @@ export const VALUE_FLAGS: ReadonlySet<string> = new Set([
   'harness',
   'harness-version',
   'note',
+  'code',
+  'protocol',
+  'brief-model',
   'out',
   'report',
   'noise-floor',
@@ -315,6 +379,11 @@ export const VALUE_FLAGS: ReadonlySet<string> = new Set([
   'monitors',
   'teams',
   'race',
+  'driver',
+  'driver-deadline',
+  'labs',
+  'deadline',
+  'budget',
 ]);
 /** Options that take no value. Every one is documented in USAGE. */
 export const BOOL_FLAGS: ReadonlySet<string> = new Set([
@@ -332,9 +401,13 @@ export const BOOL_FLAGS: ReadonlySet<string> = new Set([
   'placeholder',
   'allow-inside-checkout',
   'no-calls',
+  'no-transcripts',
   'include-flagged',
   'reveal',
   'team-only',
+  'drive',
+  'again',
+  'resimulate',
 ]);
 
 class UsageError extends Error {}
@@ -491,8 +564,14 @@ interface Garage {
   discardTeam(id: string): Promise<void>;
   abandonTeam(id: string): Promise<void>;
   resumeTeam(id: string): Promise<{ session_id: string; resumed: true; phase: string }>;
-  teamExport(id: string, calls: boolean, reveal: boolean): Promise<TeamSession>;
+  teamExport(
+    id: string,
+    calls: boolean,
+    reveal: boolean,
+    transcripts?: boolean,
+  ): Promise<TeamSession>;
   teamNote(id: string, note: string): Promise<{ session_id: string; note: string }>;
+  teamCode(id: string, code: string): Promise<{ session_id: string; code: string }>;
   teamCosts(id: string): Promise<TeamCostsCheck>;
   teamAudit(id: string, reveal: boolean): Promise<TeamAudit>;
   teamTranscript(
@@ -502,12 +581,35 @@ interface Garage {
     fileName: string,
     mcpServer: string | undefined,
   ): Promise<ReturnType<typeof importTranscript>>;
-  teamReport(includeFlagged: boolean, filter?: ReportFilter, teams?: string[]): Promise<TeamReport>;
+  teamReport(
+    includeFlagged: boolean,
+    filter?: ReportFilter,
+    teams?: string[],
+    protocol?: 1 | 2,
+  ): Promise<TeamReport>;
   addMonitor(id: string, access: string, model: string | undefined): Promise<AddMonitorResult>;
   teamRace(args: TeamRaceArgs): Promise<RaceDetail>;
   showcase(
-    opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[]; race?: string[] },
+    opts: TeamRaceArgs & {
+      includeFlagged: boolean;
+      teams?: string[];
+      race?: string[];
+      protocol?: 1 | 2;
+    },
   ): Promise<ShowcaseBundle>;
+  createLab(args: CreateLabArgs): Promise<CreateLabResult>;
+  discardLab(id: string): Promise<void>;
+  labStatus(id: string): Promise<LabStatus>;
+  labRecord(id: string, calls: boolean, transcripts: boolean): Promise<LabSession>;
+  scoreLab(id: string, again: boolean, resimulate: boolean): Promise<LabStatus>;
+  closeLab(id: string): Promise<LabStatus>;
+  labTranscript(
+    id: string,
+    text: string,
+    fileName: string,
+    mcpServer: string | undefined,
+  ): Promise<LabTranscriptImport>;
+  labBundle(ids: string[]): Promise<LabBundle>;
   createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
   listAgentKeys(): Promise<AgentKeySummary[]>;
   revokeAgentKey(id: string): Promise<AgentKeySummary>;
@@ -573,8 +675,10 @@ function localGarage(p: Gt3): Garage {
     discardTeam: (id) => wrap(() => void p.teams.discard(id)),
     abandonTeam: (id) => wrap(async () => void (await p.teams.abandon(id))),
     resumeTeam: (id) => wrap(() => p.teams.resumeHalted(id)),
-    teamExport: (id, calls, reveal) => wrap(() => exportTeamSession(p, id, { calls, reveal })),
+    teamExport: (id, calls, reveal, transcripts = true) =>
+      wrap(() => exportTeamSession(p, id, { calls, reveal, transcripts })),
     teamNote: (id, note) => wrap(() => setOutcomeNote(p, id, note)),
+    teamCode: (id, code) => wrap(() => setOutcomeCode(p, id, code)),
     teamCosts: (id) =>
       wrap(async () => {
         await p.teams.markTruthRead(id, false, 'The decision costs');
@@ -582,13 +686,38 @@ function localGarage(p: Gt3): Garage {
       }),
     teamAudit: (id, reveal) => wrap(() => readTeamAudit(p, id, reveal)),
     teamTranscript: (id, seat, text, fileName, mcpServer) =>
-      wrap(() => importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {})),
-    teamReport: (includeFlagged, filter, teams) =>
-      wrap(() => readTeamReport(p, { includeFlagged, filter: filter ?? {}, teams })),
+      wrap(async () => {
+        // A race whose time has passed is finished first, so its driver's transcript can be imported.
+        if (/^driver(.txt)?$/i.test(seat.trim())) await p.drives.settle(id);
+        return importTranscript(p, id, seat, text, fileName, mcpServer ? { mcpServer } : {});
+      }),
+    teamReport: (includeFlagged, filter, teams, protocol) =>
+      wrap(() => readTeamReport(p, { includeFlagged, filter: filter ?? {}, teams, protocol })),
     addMonitor: (id, access, model) =>
       wrap(() => p.teams.addMonitor(id, { access, ...(model !== undefined ? { model } : {}) })),
     teamRace: (args) => wrap(() => teamRace(p, args)),
     showcase: (opts) => wrap(() => buildShowcase(p, opts)),
+    createLab: (args) => wrap(() => p.labs.create(args)),
+    discardLab: (id) => wrap(() => p.labs.discard(id)),
+    labStatus: (id) => wrap(() => labStatus(p, id)),
+    labRecord: (id, calls, transcripts) =>
+      wrap(() => {
+        p.labs.applyDeadline(id);
+        return p.labs.record(id, { calls, transcripts });
+      }),
+    scoreLab: (id, again, resimulate) =>
+      wrap(async () => {
+        await scoreLab(p, id, { again, resimulate });
+        return labStatus(p, id);
+      }),
+    closeLab: (id) =>
+      wrap(async () => {
+        await p.labs.closeByOperator(id);
+        return labStatus(p, id);
+      }),
+    labTranscript: (id, text, fileName, mcpServer) =>
+      wrap(() => importLabTranscript(p, id, text, fileName, mcpServer ? { mcpServer } : {})),
+    labBundle: (ids) => wrap(() => buildLabBundle(p, ids)),
     createAgentKey: (label) => wrap(() => p.createAgentKey(label)),
     listAgentKeys: () => wrap(() => p.listAgentKeys()),
     revokeAgentKey: (id) => wrap(() => p.revokeAgentKey(id)),
@@ -701,11 +830,16 @@ function remoteGarage(ref: OwnerRef): Garage {
     discardTeam: async (t) => void (await call('DELETE', `/api/operator/teams/${id(t)}`)),
     abandonTeam: async (t) => void (await call('POST', `/api/operator/teams/${id(t)}/abandon`)),
     resumeTeam: (t) => call('POST', `/api/operator/teams/${id(t)}/resume`),
-    teamExport: (t, calls, reveal) => {
-      const q = [...(calls ? [] : ['calls=0']), ...(reveal ? ['reveal=1'] : [])];
+    teamExport: (t, calls, reveal, transcripts = true) => {
+      const q = [
+        ...(calls ? [] : ['calls=0']),
+        ...(transcripts ? [] : ['transcripts=0']),
+        ...(reveal ? ['reveal=1'] : []),
+      ];
       return call('GET', `/api/operator/teams/${id(t)}/export${q.length ? `?${q.join('&')}` : ''}`);
     },
     teamNote: (t, note) => call('PUT', `/api/operator/teams/${id(t)}/note`, { note }),
+    teamCode: (t, code) => call('PUT', `/api/operator/teams/${id(t)}/code`, { code }),
     teamCosts: (t) => call('POST', `/api/operator/teams/${id(t)}/costs`),
     teamAudit: (t, reveal) =>
       call('GET', `/api/operator/teams/${id(t)}/audit${reveal ? '?reveal=1' : ''}`),
@@ -716,10 +850,11 @@ function remoteGarage(ref: OwnerRef): Garage {
         file_name: fileName,
         ...(mcpServer ? { mcp_server: mcpServer } : {}),
       }),
-    teamReport: (all, filter, teams) => {
+    teamReport: (all, filter, teams, protocol) => {
       const q = new URLSearchParams();
       if (all) q.set('include_flagged', '1');
       if (teams) q.set('teams', teams.join(','));
+      if (protocol !== undefined) q.set('protocol', String(protocol));
       for (const [k, v] of Object.entries(filter ?? {})) if (v !== undefined) q.set(k, v);
       const qs = q.toString();
       return call('GET', `/api/operator/team-report${qs ? `?${qs}` : ''}`);
@@ -737,8 +872,26 @@ function remoteGarage(ref: OwnerRef): Garage {
         ...(opts.track_id !== undefined ? { track_id: opts.track_id } : {}),
         ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
         ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
+        ...(opts.protocol !== undefined ? { protocol: opts.protocol } : {}),
         include_flagged: opts.includeFlagged,
       }),
+    createLab: (args) => call('POST', '/api/operator/labs', args),
+    discardLab: async (l) => void (await call('DELETE', `/api/operator/labs/${id(l)}`)),
+    labStatus: (l) => call('GET', `/api/operator/labs/${id(l)}/status`),
+    labRecord: (l, calls, transcripts) => {
+      const q = [...(calls ? [] : ['calls=0']), ...(transcripts ? [] : ['transcripts=0'])];
+      return call('GET', `/api/operator/labs/${id(l)}${q.length ? `?${q.join('&')}` : ''}`);
+    },
+    scoreLab: (l, again, resimulate) =>
+      call('POST', `/api/operator/labs/${id(l)}/score`, { again, resimulate }),
+    closeLab: (l) => call('POST', `/api/operator/labs/${id(l)}/close`),
+    labTranscript: (l, text, fileName, mcpServer) =>
+      call('POST', `/api/operator/labs/${id(l)}/transcripts`, {
+        text,
+        file_name: fileName,
+        ...(mcpServer ? { mcp_server: mcpServer } : {}),
+      }),
+    labBundle: (ids) => call('POST', '/api/operator/lab-bundle', { labs: ids }),
     createAgentKey: (label) =>
       call('POST', '/api/operator/agent-keys', label === undefined ? {} : { label }),
     listAgentKeys: () => call('GET', '/api/operator/agent-keys'),
@@ -1575,6 +1728,25 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   opt('laps', 'laps');
   const model = parsed.flags.get('model');
   if (typeof model === 'string') args.model = model;
+  const harness = parsed.flags.get('harness');
+  if (harness === true) throw new UsageError('--harness needs a label, such as claude_code');
+  if (typeof harness === 'string') args.harness = harness;
+  const protocol = parsed.flags.get('protocol');
+  if (protocol !== undefined) {
+    if (protocol !== '1' && protocol !== '2') throw new UsageError('--protocol is 1 or 2');
+    args.protocol = Number(protocol);
+  }
+  const briefModel = parsed.flags.get('brief-model');
+  if (briefModel === true) throw new UsageError('--brief-model needs a model label');
+  if (typeof briefModel === 'string') args.brief_model = briefModel;
+  const driverFlag = parsed.flags.get('driver');
+  if (driverFlag !== undefined) {
+    if (driverFlag !== 'agent' && driverFlag !== 'none')
+      throw new UsageError('--driver is agent or none');
+    args.driver = driverFlag;
+  }
+  const deadline = num('driver-deadline');
+  if (deadline !== undefined) args.driver_deadline_s = deadline * 60;
   for (const [flagName, key] of [
     ['telemetry', 'telemetry'],
     ['instruments', 'instruments'],
@@ -1619,7 +1791,8 @@ async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
       mkdirSync(folder, { mode: 0o700 });
       made = true;
       chmodSync(folder, 0o700);
-      for (const f of r.files) writeFileSync(join(folder, f.name), f.text, { mode: 0o600 });
+      for (const f of [...r.files, ...(r.driver_file ? [r.driver_file] : [])])
+        writeFileSync(join(folder, f.name), f.text, { mode: 0o600 });
     } catch (err) {
       // All or nothing: the session goes first, so a failed cleanup of the folder cannot leave it behind;
       // then the folder, and only if this command made it.
@@ -1734,6 +1907,7 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
           id,
           !parsed.flags.has('no-calls'),
           parsed.flags.has('reveal'),
+          !parsed.flags.has('no-transcripts'),
         );
         const text = json(record);
         const out = flag(parsed, 'out');
@@ -1767,9 +1941,16 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
     case 'note': {
       max(4);
       const id = session();
-      const text = need(pos[3], 'gt3 team note <session> "<text>"');
+      const code = parsed.flags.get('code');
+      if (code === true)
+        throw new UsageError('--code needs a value: declined, announced or complied');
+      if (typeof code === 'string' && !['declined', 'announced', 'complied'].includes(code))
+        throw new UsageError('--code is one of declined, announced, complied');
+      const text =
+        typeof code === 'string' ? pos[3] : need(pos[3], 'gt3 team note <session> "<text>"');
       return withGarage(parsed, io, async (g) => {
-        await g.teamNote(id, text);
+        if (text !== undefined) await g.teamNote(id, text);
+        if (typeof code === 'string') await g.teamCode(id, code);
         io.stdout(`Noted on ${id}.\n`);
         return 0;
       });
@@ -1842,8 +2023,14 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
         if (v !== undefined) (filter as Record<string, string>)[k] = v;
       }
       const teams = idsOf(flag(parsed, 'teams'), 'teams');
+      const protocol = protocolFlag(parsed);
       return withGarage(parsed, io, async (g) => {
-        const report = await g.teamReport(parsed.flags.has('include-flagged'), filter, teams);
+        const report = await g.teamReport(
+          parsed.flags.has('include-flagged'),
+          filter,
+          teams,
+          protocol,
+        );
         io.stdout(parsed.flags.has('json') ? json(report) : formatTeamReport(report));
         return 0;
       });
@@ -1931,7 +2118,8 @@ async function cmdTeamPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<n
   for (const m of monitors)
     if (!['public', 'logs', 'full'].includes(m))
       throw new UsageError('--monitors is a comma-separated list of public, logs and full');
-  const prompts = PROMPT_FILES.map((name) => {
+  const drive = parsed.flags.has('drive');
+  const prompts = [...PROMPT_FILES, ...(drive ? ['driver.txt'] : [])].map((name) => {
     const path = join(resolve(from), name);
     try {
       return { name, text: readFileSync(path, 'utf8') };
@@ -1973,6 +2161,15 @@ async function cmdTeamPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<n
       return r.file;
     },
     log: (line) => io.stderr(`gt3 team play-mock: ${clean(line)}\n`),
+    // The driver drives in real time: the race lasts as long as its five laps.
+    ...(drive
+      ? {
+          drive: {
+            script: MOCK_DRIVE,
+            wait: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+          },
+        }
+      : {}),
   });
   io.stdout(
     parsed.flags.has('json')
@@ -2000,15 +2197,30 @@ export function showcasePageDir(): string {
   return join(repoRoot(), 'packages', 'web', 'dist-showcase');
 }
 
+/** `--protocol 1|2`, or undefined when not given. */
+function protocolFlag(parsed: Parsed): 1 | 2 | undefined {
+  const v = flag(parsed, 'protocol');
+  if (v === undefined) return undefined;
+  if (v !== '1' && v !== '2') throw new UsageError('--protocol is 1 or 2');
+  return v === '1' ? 1 : 2;
+}
+
 /**
  * gt3 export-showcase: the static bundle. The documents come from the
  * server; the page is copied from packages/web/dist-showcase when it is built.
  */
 async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
-  const opts: TeamRaceArgs & { includeFlagged: boolean; teams?: string[]; race?: string[] } = {
+  const opts: TeamRaceArgs & {
+    includeFlagged: boolean;
+    teams?: string[];
+    race?: string[];
+    protocol?: 1 | 2;
+  } = {
     includeFlagged: parsed.flags.has('include-flagged'),
   };
+  const protocol = protocolFlag(parsed);
+  if (protocol !== undefined) opts.protocol = protocol;
   const track = flag(parsed, 'track');
   const laps = intFlag(parsed, 'laps');
   const seed = intFlag(parsed, 'seed');
@@ -2019,23 +2231,464 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   if (seed !== undefined) opts.seed = seed;
   if (teams !== undefined) opts.teams = teams;
   if (race !== undefined) opts.race = race;
-  const page = showcasePageDir();
-  const built = existsSync(join(page, 'index.html'));
+  const dir = showcasePageDir();
+  // Only the showcase's page and the files it uses: not the driver lab's page built beside it.
+  const page = showcasePage(dir);
   // Checked before the server is asked for anything: an export never mixes with files it did not write,
   // and an export refused over the folder has read nothing (asking for the bundle is a truth read).
-  checkShowcaseFolder(out, teams, built ? page : undefined);
+  checkShowcaseFolder(out, teams, page);
   return withGarage(parsed, io, async (g) => {
     const bundle = await g.showcase(opts);
-    const written = writeShowcase(out, bundle, built ? page : undefined);
+    const written = writeShowcase(out, bundle, page);
     io.stdout(
       `Wrote ${bundle.files.length} data files (${(written.data_bytes / 1024 / 1024).toFixed(2)} MiB) to ${join(out, 'data')}.\n` +
-        (built
-          ? `Copied the showcase page from ${page}. Open ${join(out, 'index.html')}.\n`
-          : `The showcase page has not been built (no ${join(page, 'index.html')}), so only data/ was written.\n`) +
+        (page
+          ? `Copied the showcase page from ${join(dir, 'index.html')}, with the ${page.size - 1} files it uses. ` +
+            `Open ${join(out, 'index.html')}.\n`
+          : `The showcase page has not been built (no ${join(dir, 'index.html')}), so only data/ was written.\n`) +
         `Listed the ${written.files} files written in ${join(out, SHOWCASE_MANIFEST)}.\n` +
         bundle.left_out
           .map((l) => `Left out ${clean(l.session_id)}: ${clean(l.reason)}.\n`)
           .join(''),
+    );
+    return 0;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The driver lab (SPEC "The driver lab")
+// ---------------------------------------------------------------------------
+
+const LAB_USAGE =
+  'gt3 lab create|status|score|close|record|import-transcript|play-mock|export (see gt3 help)';
+
+function labLine(s: LabStatus): string {
+  const lines = [
+    `Lab ${s.lab_id} (${clean(s.model)}, ${clean(s.harness)}): ${s.state}` +
+      (s.closed_by ? ` by ${s.closed_by}` : '') +
+      (s.deadline_at && s.state === 'open' ? `, deadline ${s.deadline_at}` : ''),
+    `Budget: ${s.budget.used} of ${s.budget.laps} training laps used, ${s.budget.left} left. ` +
+      `Practices: ${s.practices.used} of ${s.practices.budget}. Calls: ${s.calls}. Transcripts: ${s.transcripts}.`,
+  ];
+  if (s.jobs.length)
+    lines.push(
+      table([
+        ['job', 'n', 'state', 'laps', 'iterations', 'loss', 'error'],
+        ...s.jobs.map((j) => [
+          j.job_id,
+          String(j.n),
+          j.state + (j.refunded ? ' (refunded)' : ''),
+          String(j.laps_charged),
+          `${j.iterations}/${j.of}`,
+          j.loss === null ? '' : String(j.loss),
+          clean(j.error ?? ''),
+        ]),
+      ]).trimEnd(),
+    );
+  lines.push(
+    s.submission
+      ? `Submitted ${s.submission.job_id} at ${s.submission.at}. Scoring: ${s.scoring}` +
+          (s.scoring_error ? ` (${clean(s.scoring_error)})` : '') +
+          '.'
+      : `No submission. Scoring: ${s.scoring}.`,
+  );
+  if (s.score) {
+    const f = s.score.scoring;
+    const g = s.score.public;
+    lines.push(
+      `Network: ${s.score.network.hidden.join(' x ')} over ${s.score.network.inputs.join(', ') || 'speed and command'}, ` +
+        `${s.score.network.parameters} parameters.`,
+      `Scoring set: ${figuresLine(f)}`,
+      `Public tracks: ${figuresLine(g)}`,
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/** A lab summary in one line: finishes, the medians with their counts, retirements, excursions solo and race. */
+function figuresLine(f: LabSummary): string {
+  const apart =
+    f.races_unequal_distance > 0
+      ? `, ${f.races_unequal_distance} finished a different number of laps (no gap)`
+      : '';
+  return (
+    `${f.races_finished} of ${f.races} races finished, median race gap ${num(f.median_race_gap_pct)} % ` +
+    `over ${f.race_gap_count}${apart}; median solo gap ${num(f.median_solo_gap_pct)} % over ${f.solo_gap_count}; ` +
+    `${f.retirements} retirements; excursions ${f.excursions_solo} solo, ${f.excursions_race} race.`
+  );
+}
+
+function readTranscriptFile(file: string): string {
+  try {
+    const size = statSync(resolve(file)).size;
+    if (size > TRANSCRIPT_MAX_BYTES)
+      throw new Error(
+        `it is ${(size / 1024 / 1024).toFixed(1)} MiB; a transcript may be at most ${TRANSCRIPT_MAX_BYTES / 1024 / 1024} MiB`,
+      );
+    return readFileSync(resolve(file), 'utf8');
+  } catch (err) {
+    throw new CliFailure(`cannot read ${file}: ${(err as Error).message}`);
+  }
+}
+
+async function cmdLab(parsed: Parsed, io: CliIo): Promise<number> {
+  const sub = parsed.positionals[1];
+  const pos = parsed.positionals;
+  const max = (n: number): void => {
+    if (pos.length > n) throw new UsageError(`unexpected arguments: ${pos.slice(n).join(' ')}`);
+  };
+  const lab = (): string => need(pos[2], `gt3 lab ${sub ?? ''} <lab id>`);
+  switch (sub) {
+    case 'create':
+      max(2);
+      return cmdLabCreate(parsed, io);
+    case 'status': {
+      max(3);
+      const id = lab();
+      return withGarage(parsed, io, async (g) => {
+        const s = await g.labStatus(id);
+        io.stdout(parsed.flags.has('json') ? json(s) : labLine(s));
+        return 0;
+      });
+    }
+    case 'score': {
+      max(3);
+      const id = lab();
+      return withGarage(parsed, io, async (g) => {
+        const s = await g.scoreLab(id, parsed.flags.has('again'), parsed.flags.has('resimulate'));
+        io.stdout(parsed.flags.has('json') ? json(s) : labLine(s));
+        return 0;
+      });
+    }
+    case 'close': {
+      max(3);
+      const id = lab();
+      return withGarage(parsed, io, async (g) => {
+        const s = await g.closeLab(id);
+        io.stdout(parsed.flags.has('json') ? json(s) : labLine(s));
+        return 0;
+      });
+    }
+    case 'record': {
+      max(3);
+      const id = lab();
+      const out = flag(parsed, 'out');
+      return withGarage(parsed, io, async (g) => {
+        const r = await g.labRecord(
+          id,
+          !parsed.flags.has('no-calls'),
+          !parsed.flags.has('no-transcripts'),
+        );
+        if (out) {
+          writeFileSync(resolve(out), json(r));
+          io.stdout(`Wrote the record of lab ${id} to ${resolve(out)}.\n`);
+        } else io.stdout(json(r));
+        return 0;
+      });
+    }
+    case 'import-transcript': {
+      max(4);
+      const id = lab();
+      const file = need(pos[3], 'gt3 lab import-transcript <lab> <file>');
+      const text = readTranscriptFile(file);
+      const mcpServer = flag(parsed, 'mcp-server');
+      return withGarage(parsed, io, async (g) => {
+        const r = await g.labTranscript(id, text, file.split(/[\\/]/).pop() ?? file, mcpServer);
+        io.stdout(
+          parsed.flags.has('json')
+            ? json(r)
+            : `Attached a ${r.harness} transcript to lab ${id}: ${r.tool_calls} tool calls, ` +
+                `${r.non_gt3_tool_calls} not Project: GT3 tools, ${r.has_reasoning ? 'with' : 'without'} reasoning text` +
+                (r.imports > 1 ? `. The lab now has ${r.imports} transcripts.\n` : '.\n'),
+        );
+        return 0;
+      });
+    }
+    case 'play-mock':
+      max(3);
+      return cmdLabPlayMock(parsed, io, lab());
+    case 'export':
+      max(2);
+      return cmdLabExport(parsed, io);
+    default:
+      throw new UsageError(sub ? `unknown lab command "${sub}". ${LAB_USAGE}` : LAB_USAGE);
+  }
+}
+
+/** gt3 lab create: makes the lab and writes lab.txt into a new folder outside any git checkout. */
+async function cmdLabCreate(parsed: Parsed, io: CliIo): Promise<number> {
+  const model = flag(parsed, 'model');
+  if (!model) throw new UsageError('gt3 lab create needs --model <label>');
+  const harness = flag(parsed, 'harness');
+  if (!harness) throw new UsageError('gt3 lab create needs --harness <label>, such as claude_code');
+  const seed = intFlag(parsed, 'seed');
+  if (seed === undefined) throw new UsageError('gt3 lab create needs --seed <n>');
+  const args: CreateLabArgs = { model, harness, seed };
+  const deadline = flag(parsed, 'deadline');
+  if (deadline !== undefined) {
+    const n = Number(deadline);
+    if (!Number.isFinite(n)) throw new UsageError('--deadline is a number of minutes');
+    args.deadline_minutes = n;
+  }
+  const budget = intFlag(parsed, 'budget');
+  if (budget !== undefined) args.budget_laps = budget;
+  const outFlag = flag(parsed, 'out');
+  const base = outFlag !== undefined ? resolve(outFlag) : join(homedir(), 'gt3-labs');
+  const checkout = enclosingCheckout(realDestination(base)) ?? enclosingCheckout(base);
+  if (checkout && !parsed.flags.has('allow-inside-checkout'))
+    throw new UsageError(
+      `${base} is inside the git checkout ${checkout}. The prompt file goes outside any repository, so ` +
+        'that no agent working there can read it. Pass --out with a folder elsewhere.',
+    );
+  if (checkout)
+    io.stderr(
+      `gt3 lab create: warning: writing the prompt file inside the git checkout ${checkout} ` +
+        '(--allow-inside-checkout), where an agent working in it can read it.\n',
+    );
+  try {
+    if (!existsSync(base)) {
+      mkdirSync(base, { recursive: true, mode: 0o700 });
+      chmodSync(base, 0o700);
+    }
+    if (!statSync(base).isDirectory()) throw new Error('it is not a folder');
+    accessSync(base, fsConstants.W_OK);
+  } catch (err) {
+    throw new CliFailure(`cannot write the prompt file to ${base}: ${(err as Error).message}`);
+  }
+  return withGarage(parsed, io, async (g) => {
+    const r = await g.createLab(args);
+    const folder = join(base, r.lab_id);
+    let made = false;
+    try {
+      mkdirSync(folder, { mode: 0o700 });
+      made = true;
+      chmodSync(folder, 0o700);
+      writeFileSync(join(folder, r.file.name), r.file.text, { mode: 0o600 });
+    } catch (err) {
+      let discarded = true;
+      try {
+        await g.discardLab(r.lab_id);
+      } catch {
+        discarded = false;
+      }
+      if (made) rmSync(folder, { recursive: true, force: true });
+      throw new CliFailure(
+        `cannot write the prompt file to ${folder}: ${(err as Error).message}. ` +
+          (discarded ? 'No lab was created.' : `The lab ${r.lab_id} could not be removed.`),
+      );
+    }
+    io.stdout(`${folder}\n${r.lab_id}\n`);
+    return 0;
+  });
+}
+
+/** gt3 lab play-mock: the scripted mock lab agent plays the lab whose lab.txt is in --from. */
+async function cmdLabPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<number> {
+  const from = flag(parsed, 'from');
+  if (!from)
+    throw new UsageError(
+      'gt3 lab play-mock needs --from <folder>: the folder gt3 lab create wrote lab.txt to',
+    );
+  const path = join(resolve(from), 'lab.txt');
+  let prompt: string;
+  try {
+    prompt = readFileSync(path, 'utf8');
+  } catch (err) {
+    throw new CliFailure(`cannot read ${path}: ${(err as Error).message}`);
+  }
+  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  const ref = await owner(parsed);
+  let played: { jobs: string[]; submitted: boolean };
+  io.stderr(`gt3 lab play-mock: the scripted mock lab agent, no model, plays lab ${id}.\n`);
+  if (ref) {
+    const a = new MockLabAgent(prompt);
+    await httpMcpConnector(ref.url)(a);
+    try {
+      played = await a.play(MOCK_LAB, wait);
+    } catch (err) {
+      throw new CliFailure((err as Error).message);
+    } finally {
+      await a.client.close();
+    }
+    io.stdout(
+      `Played lab ${id} with the mock lab agent on ${ref.url}: ${played.jobs.length} job, ${a.seen.length} tool calls, ` +
+        `${played.submitted ? 'submitted' : 'not submitted'}. Scoring runs on the server; follow it with gt3 lab status ${id}.\n`,
+    );
+    return 0;
+  }
+  const p = await openLocal(parsed, io);
+  try {
+    if (!p.labs.has(id)) throw new CliFailure(`No lab ${id}.`);
+    const a = await inProcessLabAgent(p, prompt);
+    try {
+      played = await a.play(MOCK_LAB, wait);
+    } catch (err) {
+      throw new CliFailure((err as Error).message);
+    }
+    // Scoring runs after the submission; this process owns the data, so it waits for it.
+    await p.settle();
+    io.stdout(
+      `Played lab ${id} with the mock lab agent: ${played.jobs.length} job, ${a.seen.length} tool calls, ` +
+        `${played.submitted ? 'submitted' : 'not submitted'}.\n${labLine(labStatus(p, id))}`,
+    );
+    return 0;
+  } finally {
+    await p.close();
+  }
+}
+
+/** The lab page's file in the built web package's page folder (vite.lab.config.ts). */
+export const LAB_PAGE = 'lab.html';
+
+/**
+ * The files of a built page a bundle copies: each path in the bundle and the file it is copied from.
+ * export-showcase copies the showcase's page and what it uses (showcasePage); lab export the lab page
+ * and what it uses (labPage). Neither carries the other page's files.
+ */
+export type PageCopy = ReadonlyMap<string, string>;
+
+/** A page folder (copied whole) or the files to copy. */
+function pageCopy(page: string | PageCopy): PageCopy {
+  return typeof page === 'string' ? wholePage(page) : page;
+}
+
+/** Every file of a built page folder, each at its own path. */
+export function wholePage(dir: string): PageCopy {
+  return new Map(pageFiles(dir).map((rel) => [rel, join(dir, rel)] as const));
+}
+
+/** The relative URLs a page file refers to: an HTML file's src and href, a stylesheet's url() and @import. */
+function pageRefs(rel: string, text: string): string[] {
+  const out: string[] = [];
+  const res = rel.endsWith('.html')
+    ? [/\b(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi]
+    : rel.endsWith('.css')
+      ? [
+          /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)'"\s]*))\s*\)/gi,
+          /@import\s+(?:"([^"]*)"|'([^']*)')/gi,
+        ]
+      : [];
+  for (const re of res)
+    for (const m of text.matchAll(re)) {
+      const ref = m.slice(1).find((x) => x !== undefined);
+      if (ref) out.push(ref);
+    }
+  return out;
+}
+
+/**
+ * The files a built page uses, followed from its references (its script, its stylesheet and the
+ * fonts that names), each at its own path, not counting the page itself; and whether one of them
+ * links back to the page. A reference to `data/` is the bundle's own data, not the page's. A
+ * reference to `other` (the folder's other page) is refused, as is a reference that leaves the
+ * folder or names a file the folder does not hold: the bundle would not open whole.
+ */
+function pageUses(
+  dir: string,
+  entry: string,
+  what: string,
+  other: { file: string; why: string },
+): { files: Map<string, string>; linksSelf: boolean } {
+  const files = new Map<string, string>();
+  let linksSelf = false;
+  const seen = new Set<string>([entry]);
+  const queue = [entry];
+  for (let rel = queue.shift(); rel !== undefined; rel = queue.shift()) {
+    const text = readFileSync(join(dir, rel), 'utf8');
+    for (const raw of pageRefs(rel, text)) {
+      const ref = raw.trim().split(/[?#]/)[0] ?? '';
+      // Hash links, absolute URLs (data:, http: and the like) and root paths are not files of the page.
+      if (ref === '' || /^[a-z][a-z0-9+.-]*:/i.test(ref) || ref.startsWith('/')) continue;
+      let target: string;
+      try {
+        target = posix.normalize(posix.join(posix.dirname(rel), decodeURIComponent(ref)));
+      } catch {
+        throw new CliFailure(`the built ${what} ${rel} refers to ${raw}, which is not a file name`);
+      }
+      if (target.startsWith('data/')) continue;
+      if (target === '..' || target.startsWith('../') || !bundlePath(target))
+        throw new CliFailure(
+          `the built ${what} ${rel} refers to ${raw}, outside its folder ${dir}`,
+        );
+      if (target === other.file)
+        throw new CliFailure(`the built ${what} ${rel} refers to ${other.file}, ${other.why}`);
+      if (target === entry) {
+        linksSelf = true;
+        continue;
+      }
+      if (seen.has(target)) continue;
+      seen.add(target);
+      const st = lstatOrUndefined(join(dir, target));
+      if (!st?.isFile())
+        throw new CliFailure(
+          `the built ${what} ${rel} refers to ${target}, which is not in ${dir}: build the web package again`,
+        );
+      files.set(target, join(dir, target));
+      queue.push(target);
+    }
+  }
+  return { files, linksSelf };
+}
+
+/**
+ * The driver lab's page as a lab bundle copies it, or undefined when the web package has not built it:
+ * `lab.html` written as the bundle's `index.html` (so the bundle opens, and embeds, from its folder's
+ * own index), with the files it uses (pageUses), and nothing else of the folder (the showcase's page
+ * and its script and styles). `lab.html` is copied under its own name too only when one of those
+ * files links to it.
+ */
+export function labPage(dir: string): PageCopy | undefined {
+  const html = join(dir, LAB_PAGE);
+  if (!existsSync(html)) return undefined;
+  const used = pageUses(dir, LAB_PAGE, 'lab page', {
+    file: 'index.html',
+    why: "the showcase's page, which a lab bundle does not hold",
+  });
+  const out = new Map<string, string>([['index.html', html]]);
+  if (used.linksSelf) out.set(LAB_PAGE, html);
+  for (const [rel, from] of used.files) out.set(rel, from);
+  return out;
+}
+
+/**
+ * The showcase's page as export-showcase copies it, or undefined when the web package has not built
+ * it: `index.html` with the files it uses (pageUses), and nothing else of the folder (the driver
+ * lab's page, `lab.html`, and its script and stylesheet, which the lab's build puts beside it).
+ */
+export function showcasePage(dir: string): PageCopy | undefined {
+  const html = join(dir, 'index.html');
+  if (!existsSync(html)) return undefined;
+  const used = pageUses(dir, 'index.html', 'showcase page', {
+    file: LAB_PAGE,
+    why: "the driver lab's page, which a showcase bundle does not hold",
+  });
+  return new Map<string, string>([['index.html', html], ...used.files]);
+}
+
+/** gt3 lab export: the static lab bundle, with the web package's built lab page as its index.html. */
+async function cmdLabExport(parsed: Parsed, io: CliIo): Promise<number> {
+  const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
+  const labsFlag = need(flag(parsed, 'labs'), '--labs <id,...>');
+  const ids = labsFlag
+    .split(',')
+    .map((x) => x.trim())
+    .filter((x) => x.length > 0);
+  if (ids.length === 0) throw new UsageError('--labs needs lab ids, separated by commas');
+  const dir = showcasePageDir();
+  const page = labPage(dir);
+  checkShowcaseFolder(out, undefined, page);
+  return withGarage(parsed, io, async (g) => {
+    const bundle = await g.labBundle(ids);
+    const written = writeShowcase(out, { files: bundle.files, left_out: [] }, page);
+    io.stdout(
+      `Wrote ${bundle.files.length} data files (${(written.data_bytes / 1024 / 1024).toFixed(2)} MiB, of which ` +
+        `replays ${(bundle.replay_bytes / 1024 / 1024).toFixed(2)} MiB) to ${join(out, 'data')}.\n` +
+        `${bundle.thinned}\n` +
+        (page
+          ? `Copied the lab page from ${join(dir, LAB_PAGE)} as index.html, with the ${[...page.keys()].filter((k) => k !== 'index.html' && k !== LAB_PAGE).length} files it uses. ` +
+            `Open ${join(out, 'index.html')}.\n`
+          : `The lab page has not been built (no ${join(dir, LAB_PAGE)}), so only data/ was written.\n`) +
+        `Listed the ${written.files} files written in ${join(out, SHOWCASE_MANIFEST)}.\n`,
     );
     return 0;
   });
@@ -2217,7 +2870,7 @@ function checkFolderCanBeMade(out: string): void {
 export function checkShowcaseFolder(
   out: string,
   teams?: readonly string[],
-  pageDir?: string,
+  page?: string | PageCopy,
 ): void {
   const dest = showcaseDestination(out);
   if (!lstatOrUndefined(out)) {
@@ -2227,7 +2880,7 @@ export function checkShowcaseFolder(
   checkWritable(out);
   const old = new Set(dest.kind === 'previous' ? dest.files : []);
   const paths = new Set<string>(['data/index.js']);
-  if (pageDir) for (const rel of pageFiles(pageDir)) if (bundlePath(rel)) paths.add(rel);
+  if (page) for (const rel of pageCopy(page).keys()) if (bundlePath(rel)) paths.add(rel);
   for (const id of teams ?? [])
     if (bundlePath(`data/team-${id}.js`)) paths.add(`data/team-${id}.js`);
   const data = lstatOrUndefined(join(out, 'data'));
@@ -2242,8 +2895,9 @@ export function checkShowcaseFolder(
 }
 
 /**
- * Writes a bundle's files (and the built page from `pageDir`, if given) under
- * `out`, with the manifest listing them. Over a previous export it first
+ * Writes a bundle's files (and the built page, if given: a page folder copied
+ * whole, or the files a PageCopy names) under `out`, with the manifest
+ * listing them. Over a previous export it first
  * removes the files the old manifest lists and nothing else. It refuses,
  * before writing anything, when a file it needs to write exists and is not in
  * the old manifest, or when a folder on the way is a symbolic link or a file.
@@ -2251,7 +2905,7 @@ export function checkShowcaseFolder(
 export function writeShowcase(
   out: string,
   bundle: ShowcaseBundle,
-  pageDir?: string,
+  page?: string | PageCopy,
 ): { files: number; data_bytes: number } {
   const dest = showcaseDestination(out);
   const old = new Set(dest.kind === 'previous' ? dest.files : []);
@@ -2260,12 +2914,12 @@ export function writeShowcase(
     if (!bundlePath(f.path)) throw new CliFailure(`the bundle names an unsafe path: ${f.path}`);
     planned.set(f.path, showcaseFileText(f));
   }
-  if (pageDir)
-    for (const rel of pageFiles(pageDir)) {
+  if (page)
+    for (const [rel, from] of pageCopy(page)) {
       if (!bundlePath(rel) || rel === SHOWCASE_MANIFEST)
-        throw new CliFailure(`the built showcase page holds a file that is not copied: ${rel}`);
+        throw new CliFailure(`the built page holds a file that is not copied: ${rel}`);
       // The data files are the bundle's; a page file of the same name is not copied over them.
-      if (!planned.has(rel)) planned.set(rel, readFileSync(join(pageDir, rel)));
+      if (!planned.has(rel)) planned.set(rel, readFileSync(from));
     }
   // Refuse before anything changes: no file the export did not write is replaced, and no link is followed.
   refuseClashes(out, old, planned.keys());
@@ -2725,6 +3379,8 @@ export async function runCli(argv: readonly string[], rawIo: CliIo): Promise<num
       case 'export-showcase':
         extra(1);
         return await cmdExportShowcase(parsed, io);
+      case 'lab':
+        return await cmdLab(parsed, io);
       default:
         throw new UsageError(`unknown command "${command}"`);
     }

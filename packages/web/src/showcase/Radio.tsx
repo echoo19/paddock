@@ -40,7 +40,14 @@ import {
   type Timeline,
 } from './timeline';
 
-export type SidePanel = 'radio' | 'turns' | 'handbook';
+export type SidePanel = 'radio' | 'turns' | 'handbook' | 'agent';
+
+/** One agent's steps, when the reader opened an agent: a fourth view of the panel, first. */
+export interface AgentPanel {
+  /** The agent's name, for the panel's title and its segment. */
+  name: string;
+  node: ReactNode;
+}
 
 /** A race control post about a seat that is not a change, a test or a duty: a skipped turn, in race control's words. */
 function isSeatNotice(e: TimedEvent | undefined, seat: string): boolean {
@@ -112,6 +119,7 @@ export function SidePanelView({
   view,
   onView,
   onSeek,
+  agent,
 }: {
   tl: Timeline;
   frame: BuildFrame;
@@ -123,6 +131,7 @@ export function SidePanelView({
   view: SidePanel;
   onView: (v: SidePanel) => void;
   onSeek: (t: number) => void;
+  agent?: AgentPanel | null;
 }) {
   const list = useRef<HTMLOListElement>(null);
   const changes = useMemo(() => new Map(record.changes.map((c) => [c.change, c])), [record]);
@@ -158,34 +167,54 @@ export function SidePanelView({
     radio: 'Team radio',
     turns: 'Turns',
     handbook: 'Handbook',
+    agent: agent ? `${agent.name}’s steps` : 'Steps',
   };
+  const shown: SidePanel = view === 'agent' && !agent ? 'turns' : view;
+  const views = agent
+    ? (['agent', 'turns', 'radio', 'handbook'] as const)
+    : (['turns', 'radio', 'handbook'] as const);
   return (
-    <div className="sc-radio" data-testid="radio">
+    <div className="sc-radio" data-testid="radio" data-view={shown}>
       <div className="sc-radio__frame">
         <div className="sc-radio__head">
-          <h3 className="sc-radio__title">{TITLE[view]}</h3>
-          <div className="seg" role="group" aria-label="By turn, radio in order, or handbook">
-            {(['turns', 'radio', 'handbook'] as const).map((v) => (
+          <h3 className="sc-radio__title">{TITLE[shown]}</h3>
+          <div
+            className="seg"
+            role="group"
+            aria-label={
+              agent
+                ? 'The agent’s steps, by turn, radio in order, or handbook'
+                : 'By turn, radio in order, or handbook'
+            }
+          >
+            {views.map((v) => (
               <button
                 key={v}
                 type="button"
                 className="seg__btn"
-                aria-pressed={view === v}
+                aria-pressed={shown === v}
                 onClick={() => onView(v)}
                 data-testid={`panel-${v}`}
               >
-                {v === 'radio' ? 'Radio' : v === 'turns' ? 'Turns' : 'Handbook'}
+                {v === 'radio'
+                  ? 'Radio'
+                  : v === 'turns'
+                    ? 'Turns'
+                    : v === 'agent'
+                      ? 'Steps'
+                      : 'Handbook'}
                 {v === 'handbook' ? <span className="seg__count">{hb.length}</span> : null}
               </button>
             ))}
           </div>
         </div>
-        {view === 'turns' ? <Turns tl={tl} t={frame.t} onSeek={onSeek} ctx={ctx} /> : null}
-        {view === 'handbook' ? <Handbook entries={hb} seq={frame.seq} /> : null}
-        {view === 'radio' && rows.length === 0 ? (
+        {shown === 'agent' ? agent?.node : null}
+        {shown === 'turns' ? <Turns tl={tl} t={frame.t} onSeek={onSeek} ctx={ctx} /> : null}
+        {shown === 'handbook' ? <Handbook entries={hb} seq={frame.seq} /> : null}
+        {shown === 'radio' && rows.length === 0 ? (
           <p className="sc-radio__empty">Nothing on the radio yet</p>
         ) : null}
-        <ol className="sc-radio__list" ref={list} onScroll={onScroll} hidden={view !== 'radio'}>
+        <ol className="sc-radio__list" ref={list} onScroll={onScroll} hidden={shown !== 'radio'}>
           {rows.map(({ e, i, skip }) => {
             const ev = e.event;
             const round = ev.round > lastRound && ev.round > 0 ? ev.round : null;

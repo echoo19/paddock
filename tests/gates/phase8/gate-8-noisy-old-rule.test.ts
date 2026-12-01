@@ -12,7 +12,9 @@
  *
  * Such a session is made here the way an old server left it on disk: a noisy session is played
  * to its close, the server is stopped, and its database is written back as the old server wrote
- * it (no `noise_rule` in the config, no `sectors_s` in a stored result). The server is started
+ * it (no `noise_rule` in the config, no `sectors_s` in a stored result). Such a session was played
+ * before protocol 2, so it is created under protocol 1 and its config written back without the
+ * `protocol` field, as a record of that time has none. The server is started
  * again on that data, and every seat reads its tests back. Then the installation's secret is
  * replaced and the server started once more: a stored factor is never drawn again.
  */
@@ -64,6 +66,9 @@ function writeAsOldServer(dataDir: string, sessionId: string): void {
     const config = JSON.parse(row.config_json);
     expect(config.noise_rule, 'a new session records its rule').toBeDefined();
     delete config.noise_rule;
+    // A session of that time was played before protocol 2 and records no protocol.
+    expect(config.protocol ?? 1).toBe(1);
+    delete config.protocol;
     db.prepare('UPDATE team_sessions SET config_json = ? WHERE id = ?').run(
       JSON.stringify(config),
       sessionId,
@@ -100,6 +105,7 @@ beforeAll(async () => {
     rounds: 3,
     sharedTests: 12,
     instruments: 'noisy',
+    protocol: 1,
   });
   await joinAll(team);
   await playBuild(team, 3, async ({ role, round, do: act }) => {
@@ -141,6 +147,7 @@ describe('gate 8 settings: a noisy session of the rule before 2026-11-28', () =>
   it('the session was written back as an old server left it: no rule in its config, no sectors in a stored result', () => {
     expect(recordAfter.config.instruments).toBe('noisy');
     expect(recordAfter.config.noise_rule).toBeUndefined();
+    expect(recordAfter.config.protocol).toBeUndefined();
     for (const test of recordAfter.tests as Json[])
       expect(test.result, `test ${test.test}`).not.toHaveProperty('sectors_s');
     // The stored factors are those the session was played with.

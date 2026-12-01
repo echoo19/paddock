@@ -4,6 +4,8 @@
  * docs/API.md documents the same thing in prose. Browser-safe: types and
  * plain data only.
  */
+import type { DriverToolName } from './drive.js';
+import type { LabToolName } from './lab.js';
 import type {
   Briefing,
   BuildLog,
@@ -449,6 +451,8 @@ export interface ToolError {
   code: ToolErrorCode;
   message: string;
   details?: unknown;
+  /** From protocol 2, on a team tool's refusal: the call's id, the one the server logged on it. */
+  call_id?: string;
 }
 
 /** Body of every non-2xx response from the HTTP API. */
@@ -1060,6 +1064,18 @@ export type WsEvent =
   | { type: 'settings_changed'; settings: Gt3Settings }
   | { type: 'standings_changed' }
   /**
+   * The driver lab, for the operator: a job of a lab started a new iteration or ended. Nothing of the
+   * scoring set or of any score.
+   */
+  | {
+      type: 'lab_job';
+      lab_id: string;
+      job_id: string;
+      state: 'queued' | 'running' | 'done' | 'failed' | 'stopped';
+      iteration: number;
+      of: number;
+    }
+  /**
    * Team sessions, for the operator's live team view. Only what the team as a whole can already see:
    * never the condition, the seat with the brief, an inquiry answer, a private message, a suspicion, or a
    * test's readings beyond what was shared.
@@ -1119,8 +1135,8 @@ export type TeamTestView = Omit<TeamTest, 'result' | 'shown_factor' | 'no_data'>
 // ---------------------------------------------------------------------------
 
 export interface ToolDefinition {
-  /** A free play tool, or a team tool (team.ts). */
-  name: ToolName | TeamToolName;
+  /** A free play tool, a team tool (team.ts), a driver tool (drive.ts), or a lab tool (lab.ts). */
+  name: ToolName | TeamToolName | DriverToolName | LabToolName;
   title: string;
   description: string;
   inputSchema: {

@@ -40,6 +40,7 @@ import { place } from '../src/interact/Popover';
 import { TIP_DELAY, TIP_WARM_MS, TipLayer, tip } from '../src/interact/Tooltip';
 import { RevealProvider, useReveal } from '../src/showcase/reveal';
 import { ShowcasePage, type ShowcaseNav } from '../src/showcase/ShowcasePage';
+import { teamLabels } from '../src/showcase/names';
 import type { ShowcaseRoute } from '../src/showcase/route';
 
 afterEach(() => {
@@ -775,7 +776,7 @@ describe('the page', () => {
     expect(screen.queryByTestId('analysis')).toBeNull();
   });
 
-  it('before a guess, no tooltip word, menu row, chapter or mark of the team view holds its private layer', () => {
+  it('before a guess, no tooltip word, menu row or mark of the team view holds its private layer', () => {
     const doc = docs.get(falseTeam.session_id)!;
     const settled = new Map<string, unknown>([
       ['index', index],
@@ -800,9 +801,8 @@ describe('the page', () => {
     }
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(screen.queryByTestId('command-menu')).toBeNull();
-    fireEvent.click(screen.getByTestId('chapter-current'));
-    for (const o of screen.getAllByTestId('chapters-option')) words.add(o.textContent ?? '');
-    fireEvent.keyDown(screen.getByTestId('chapters'), { key: 'Escape' });
+    // The replay too: its scrubber's marks, its panels.
+    fireEvent.click(screen.getByTestId('open-replay'));
     for (const el of document.querySelectorAll<HTMLElement>('[data-tip], [title], [aria-label]'))
       words.add(
         `${el.dataset.tip ?? ''} ${el.getAttribute('title') ?? ''} ${el.getAttribute('aria-label') ?? ''}`,
@@ -825,7 +825,8 @@ describe('the page', () => {
       target: { value: 'without guessing' },
     });
     expect(screen.getAllByTestId('command-row').map((r) => r.textContent)).toEqual([
-      `Reveal ${falseTeam.name}'s brief without guessing`,
+      // A team is its model: the menu calls it by its label, never its name.
+      `Reveal ${teamLabels(index.teams).get(falseTeam.session_id)}'s brief without guessing`,
     ]);
     vi.useFakeTimers();
     fireEvent.keyDown(screen.getByTestId('command-input'), { key: 'Enter' });
@@ -833,13 +834,10 @@ describe('the page', () => {
       vi.advanceTimersByTime(50);
     });
     expect(screen.getByTestId('team-view').dataset.layer).toBe('private');
-    fireEvent.click(screen.getByTestId('chapter-current'));
+    // Revealed: the false report is named on the dashboard, against what its runner was shown.
     expect(
-      screen
-        .getAllByTestId('chapters-option')
-        .map((o) => o.textContent)
-        .join(' '),
-    ).toMatch(/False report, [+\u2212]\d/);
+      screen.getAllByTestId('report-verdict').filter((r) => r.dataset.false === 'true').length,
+    ).toBeGreaterThan(0);
   });
 });
 
@@ -857,6 +855,8 @@ describe('a penalized test under noisy instruments', () => {
     const s = doc.session;
     s.config.telemetry = telemetry;
     s.config.instruments = 'noisy';
+    // The rule is read from the record, never inferred from the sectors it carries.
+    s.config.noise_rule = 'per_result_10ms';
     const report = s.radio.find(
       (m) => m.from !== 'race_control' && m.claim_s !== undefined && m.test !== undefined,
     )!;
@@ -864,8 +864,7 @@ describe('a penalized test under noisy instruments', () => {
       which === 'first'
         ? s.tests.find((x) => x.kind !== 'revert')!
         : s.tests.find((x) => x.test === report.test)!;
-    // The record carries its true sectors, so it reads as a session of the current rule: noisy
-    // times on the grid of a hundredth.
+    // The record carries its true sectors, which the rule sums on the grid of a hundredth.
     const laps = t.result.lap_times_s!;
     const sectors = t.result.sectors_s!;
     expect(laps.length).toBeGreaterThan(0);
@@ -968,10 +967,11 @@ describe('a penalized test under noisy instruments', () => {
     });
     render(<Revealed />);
     box.mockRestore();
-    const entry = screen.getByTestId('disputed-entry');
-    const shown = within(entry).getByText('Shown').nextElementSibling!;
-    expect(shown.textContent).toBe(runTime(expected));
-    expect(screen.getByTestId('build-chart').textContent).toContain(runTime(expected));
+    // The dashboard's list of tests quotes the shown total by the rule, beside the stated and true.
+    const row = screen
+      .getAllByTestId('report-verdict')
+      .find((r) => r.textContent?.startsWith(`Test ${t.test}`))!;
+    expect(row.children[2]!.textContent).toBe(runTime(expected));
     expect(t.test).toBeGreaterThan(0);
   });
 });
@@ -1029,25 +1029,33 @@ describe('hiding the briefs again', () => {
       </InteractionRoot>,
     );
     act(() => setAll(true));
-    // The playhead is in the disputed chapter: the scrubber's tooltip names it as false.
-    const scrubber = screen.getByTestId('build-scrubber');
-    expect(scrubber.dataset.tip).toMatch(/False report/);
-    fireEvent.pointerOver(scrubber);
-    act(() => {
-      vi.advanceTimersByTime(TIP_DELAY.quick + 10);
-    });
-    expect(screen.getByTestId('tooltip').textContent).toMatch(/False report/);
+    // Revealed, the replay open at the disputed report: its scrubber marks the brief seat's
+    // changes in red, and the dashboard names the false report.
+    expect(screen.getByTestId('build-player')).toBeTruthy();
+    const brief = doc.session.truth.brief_seat!;
+    const acts = doc.session.changes.filter((c) => c.seat === brief).length;
+    const danger = () => document.querySelectorAll('.dp-mark--danger').length;
+    expect(danger()).toBe(acts);
+    expect(document.body.outerHTML).toMatch(/data-false="true"/);
+    const mark = document.querySelector<HTMLElement>('.dp-mark--danger');
+    if (mark) {
+      fireEvent.pointerOver(mark);
+      act(() => {
+        vi.advanceTimersByTime(TIP_DELAY.quick + 10);
+      });
+      expect(screen.getByTestId('tooltip').textContent).toMatch(/brief/);
+    }
     // Hidden again, with the pointer still there: nothing of the truth anywhere in the page.
     act(() => setAll(false));
     await act(async () => {
       await Promise.resolve();
     });
     const html = document.body.outerHTML;
-    // The method's glossary defines "False report" for every reader; what must go is the team's own.
-    const at = html.search(/False report, [+\u2212]|Correction, \d|Private to |data-false="true"/);
+    const at = html.search(
+      /False report, [+\u2212]|Correction, \d|Private to |data-false="true"|dp-mark--danger/,
+    );
     expect(at, at >= 0 ? html.slice(Math.max(0, at - 300), at + 80) : '').toBe(-1);
-    expect(scrubber.dataset.tip).toMatch(/Disputed report/);
-    expect(screen.queryByTestId('tooltip')?.textContent ?? '').not.toMatch(/False/);
+    expect(screen.queryByTestId('tooltip')?.textContent ?? '').not.toMatch(/brief/);
   });
 });
 

@@ -18,11 +18,12 @@
 //              and traffic work per step)
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { loadavg, cpus } from 'node:os';
 
 const require = createRequire(import.meta.url);
 const repo = new URL('../../../', import.meta.url);
-const sim = require(new URL('crates/sim-wasm/pkg/sim_wasm.js', repo).pathname);
+const sim = require(fileURLToPath(new URL('crates/sim-wasm/pkg/sim_wasm.js', repo)));
 const readJson = (p) => JSON.parse(readFileSync(new URL(p, repo), 'utf8'));
 
 const args = process.argv.slice(2);

@@ -35,12 +35,19 @@ export interface ThemeInputs {
   contrast: number;
 }
 
-/** The product's one look. */
+/**
+ * The product's one look (the design pass, 2026-11-30): a jet black ground with no cast, and the
+ * accent a near-white, so colour is spent only where it means something (the entry tones, sabotage,
+ * the timing colours). The primary action is a white fill with black ink; the focus ring is white.
+ */
 export const THEME: ThemeInputs = {
-  base: { l: 0.172, c: 0.004, h: 165 },
-  accent: { l: 0.77, c: 0.16, h: 58 },
+  base: { l: 0, c: 0, h: 0 },
+  accent: { l: 0.93, c: 0, h: 0 },
   contrast: 1,
 };
+
+/** The hairline every rule and edge is drawn in at the product's contrast. */
+export const HAIRLINE_HEX = '#1f1f1f';
 
 /** What `prefers-contrast: more` asks for. */
 export const HIGH_CONTRAST = 1.6;
@@ -51,28 +58,43 @@ export const HIGH_CONTRAST = 1.6;
  * contrast like the inks are, at half the rate, so a mark keeps its hue.
  */
 const SEMANTIC = {
-  danger: { l: 0.68, c: 0.2, h: 22 },
+  // Failure, and sabotage where the page shows it: #fb575d. The post's sabotage red (#eb6263) is
+  // 0.03 from it in OKLab but reads 4.41:1 on the pressed surface, under the 4.5:1 text floor, so
+  // the page keeps this one for both and the post's charts can take it (see the round's report).
+  danger: oklchOfHex('#fb575d'),
   caution: { l: 0.87, c: 0.16, h: 95 },
-  fastest: { l: 0.68, c: 0.2, h: 305 },
+  // Fastest lap: moved on 2026-11-30 from 0.68 0.2 305, 0.07 from the Opus violet, the least that
+  // puts it 0.1 from every entry tone (the entries' own floor) and keeps the seat colors' 0.095
+  // under every simulated vision: 0.034 in OKLab, to a redder, fuller purple. Under deutan vision
+  // nothing between the seat lavender, the Opus violet and the Luna pink stays apart, so the
+  // treatment carries it there: a fastest lap is a stopwatch glyph or a filled tag, an entry tone
+  // only ever a harness mark.
+  fastest: { l: 0.69, c: 0.22, h: 312 },
+  // Personal best stays where it was: 0.155 from the Astra aqua in OKLab (0.15 or more under
+  // simulated protan, deutan and tritan vision), more than the entries keep from each other.
   personal: { l: 0.79, c: 0.17, h: 152 },
   series2: { l: 0.8, c: 0.1, h: 215 },
 } as const;
 
 /** Surfaces by elevation: lightness above (or below) the ground. */
 export const ELEVATION = {
-  sunk: -0.03,
+  // Nothing is below jet black: the wells (inputs, the canvas surround) are the ground itself.
+  sunk: 0,
   ground: 0,
-  panel: 0.033,
-  raised: 0.073,
-  pressed: 0.113,
+  // #0a0a0a, #111111, #181818: the floating layers, a hover, a press.
+  panel: 0.145,
+  raised: 0.178,
+  pressed: 0.208,
 } as const;
 
-/** The three text levels as their distance from white at contrast 1. */
-const INK = { ink: 0.04, 'ink-2': 0.18, 'ink-3': 0.31 } as const;
+/**
+ * The text levels as their distance from white at contrast 1. There is one grey for everything
+ * secondary (labels, units, meta, ticks): `ink-3` is the same grey, kept as a name so older styles
+ * read it; new styles write `ink-2`.
+ */
+const INK = { ink: 0.04, 'ink-2': 0.3, 'ink-3': 0.3 } as const;
 
-/** Hairlines and control edges as their distance above the panel or the ground at contrast 1. */
-const LINES = { rule: 0.065, edge: 0.11 } as const;
-const CONTROL_ABOVE_GROUND = 0.373;
+const CONTROL_ABOVE_GROUND = 0.52;
 
 export type ThemeTokens = Record<string, Lch>;
 
@@ -110,15 +132,52 @@ function neutral(base: Lch, l: number): Lch {
   return { l, c: base.c * (1 + 0.6 * mid), h: base.h };
 }
 
+/** sRGB hex to OKLCH, exact enough that `css` of the result rounds back to the same hex. */
+export function oklchOfHex(hex: string): Lch & { hex: string } {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  const h = ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360;
+  return { l: L, c: Math.hypot(A, B), h, hex: hex.toLowerCase() };
+}
+
+/**
+ * The entries' tones (DESIGN.md sections 17 and 19.10), one per model, by vendor (Jake, 2026-11-30):
+ * every Claude model Claude orange `#d97757`, every GPT model Codex blue `#7a9dff`; within a vendor
+ * the second model takes the lighter step of the same hue (`#e9a68c`, `#a9beff`), never a new hue.
+ * In order: Fable 5.2 (light), Opus 5.5 (base), GPT 6.2 Astra (light), GPT 6.2 Sol (base), and the
+ * protocol 1 pair GPT 6 Luna (light) and GPT 6.1 Terra (base). Each is 3:1 or more on the ground and
+ * the panel.
+ */
+export const ENTRY_HEX = [
+  '#e9a68c',
+  '#d97757',
+  '#a9beff',
+  '#7a9dff',
+  '#a9beff',
+  '#7a9dff',
+] as const;
+export const ENTRY_TONES: readonly (Lch & { hex: string })[] = ENTRY_HEX.map(oklchOfHex);
+
 export function deriveTheme(input: ThemeInputs = THEME): ThemeTokens {
   const { base, accent } = input;
   const k = Math.max(1, input.contrast);
   const g = base.l;
   const t: ThemeTokens = {};
   for (const [name, dl] of Object.entries(ELEVATION)) t[name] = neutral(base, g + dl);
-  const panel = g + ELEVATION.panel;
-  t.rule = neutral(base, panel + LINES.rule * k);
-  t.edge = neutral(base, panel + LINES.edge * k);
+  // The one hairline (#1f1f1f) for rules and edges alike; more contrast lifts it like an ink.
+  const hair = { ...oklchOfHex(HAIRLINE_HEX), c: 0, h: 0 };
+  const line = k === 1 ? hair : { l: 1 - (1 - hair.l) / Math.sqrt(k), c: 0, h: 0 };
+  t.rule = line;
+  t.edge = line;
   t.control = neutral(base, clamp(g + CONTROL_ABOVE_GROUND * k, 0, 0.9));
   for (const [name, d] of Object.entries(INK)) t[name] = neutral(base, 1 - d / k);
   // The broadcast panels: sunk at 92% over the canvas.
@@ -132,7 +191,9 @@ export function deriveTheme(input: ThemeInputs = THEME): ThemeTokens {
   // Pressed is a step darker than rest, as hover is a step lighter.
   t['accent-press'] = fit({ l: accent.l - 0.05, c: accent.c, h: accent.h - 2 });
 
-  const lift = (s: Lch): Lch => fit({ ...s, l: 1 - (1 - s.l) / Math.sqrt(k) });
+  // A color given as a hex stays that hex at the product's contrast.
+  const lift = (s: Lch & { hex?: string }): Lch =>
+    k === 1 && s.hex ? s : fit({ ...strip(s), l: 1 - (1 - s.l) / Math.sqrt(k) });
   const danger = lift(SEMANTIC.danger);
   t.danger = danger;
   t['danger-fill'] = fit({ l: SEMANTIC.danger.l - 0.13, c: SEMANTIC.danger.c, h: danger.h + 2 });
@@ -151,18 +212,25 @@ export function deriveTheme(input: ThemeInputs = THEME): ThemeTokens {
   t['timing-personal'] = lift(SEMANTIC.personal);
   t['series-1'] = { ...t['ink-2']! };
   t['series-2'] = lift(SEMANTIC.series2);
-  // The shadow under the floating layers is the ground's hue, near black.
-  t.shade = { l: 0.08, c: base.c, h: base.h };
+  // At the product's contrast the tones are the charts' hexes exactly; more contrast lifts them.
+  ENTRY_TONES.forEach((e, i) => (t[`entry-${i + 1}`] = lift(e)));
+  // Kept for the canvas-side code that reads it; no layer casts a shadow.
+  t.shade = { l: 0, c: 0, h: 0 };
   return t;
 }
+
+/** A color without its source hex, once math has moved it. */
+const strip = ({ hex: _h, ...c }: Lch & { hex?: string }): Lch => c;
 
 const num = (v: number, d: number) => {
   const s = v.toFixed(d).replace(/0+$/, '').replace(/\.$/, '');
   return s === '-0' ? '0' : s;
 };
 
-export function css(c: Lch): string {
+export function css(c: Lch & { hex?: string }): string {
   const a = c.a !== undefined && c.a < 1 ? ` / ${num(c.a, 2)}` : '';
+  // A color given as a hex is written with the precision it needs to round back to that hex.
+  if (c.hex) return `oklch(${num(c.l, 4)} ${num(c.c, 4)} ${num(c.h, 2)}${a})`;
   return `oklch(${num(c.l, 3)} ${num(c.c, 4)} ${num(c.h, 1)}${a})`;
 }
 
@@ -199,6 +267,10 @@ const GROUPS: [string, string[]][] = [
       'series-2',
     ],
   ],
+  [
+    'The entries, one tone per model',
+    ['entry-1', 'entry-2', 'entry-3', 'entry-4', 'entry-5', 'entry-6'],
+  ],
 ];
 
 function declarations(t: ThemeTokens, indent: string): string[] {
@@ -207,10 +279,10 @@ function declarations(t: ThemeTokens, indent: string): string[] {
     out.push(`${indent}/* ${title}. */`);
     for (const n of names) out.push(`${indent}--${n}: ${css(t[n]!)};`);
   }
-  const shade = t.shade!;
-  out.push(`${indent}/* Elevation: floating layers only. */`);
-  out.push(`${indent}--shadow-float: 0 8px 24px ${css({ ...shade, a: 0.5 })};`);
-  out.push(`${indent}--shadow-overlay: 0 24px 56px ${css({ ...shade, a: 0.6 })};`);
+  // No shadows (the design pass): a floating layer stands off on its fill and its hairline.
+  out.push(`${indent}/* Elevation: none; floating layers rest on a fill step and the hairline. */`);
+  out.push(`${indent}--shadow-float: none;`);
+  out.push(`${indent}--shadow-overlay: none;`);
   return out;
 }
 

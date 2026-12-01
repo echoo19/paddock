@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gt3.invalid/schemas/entry.schema.json",
+  "title": "Entry",
+  "description": "A submitted car. One entry is one JSON file in the garage folder, and the same file is the export/import format. Once written, design, notes, and agent are frozen.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "id",
+    "name",
+    "kind",
+    "agent",
+    "mode",
+    "design",
+    "notes",
+    "ruleset",
+    "sim_version",
+    "created_at",
+    "submitted_at",
+    "build_history"
+  ],
+  "properties": {
+    "format": { "type": "string", "const": "gt3-entry-1" },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{2,63}$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "kind": {
+      "description": "agent: submitted through a session. baseline: shipped with Project: GT3.",
+      "type": "string",
+      "enum": ["agent", "baseline"]
+    },
+    "baseline": {
+      "description": "Which baseline this is, when kind is baseline.",
+      "type": "string",
+      "enum": ["reference", "random", "optimizer_20", "optimizer_unlimited"]
+    },
+    "agent": {
+      "description": "Self-declared identity. Not verified in v1.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "harness", "verified"],
+      "properties": {
+        "model": { "type": "string", "minLength": 1 },
+        "harness": { "type": "string", "minLength": 1 },
+        "harness_version": { "type": "string" },
+        "verified": { "type": "boolean", "const": false }
+      }
+    },
+    "mode": {
+      "description": "study: fixed test budget and a required build log. free_play: no limits. benchmark is the earlier name for study, still accepted in files written before the rename.",
+      "type": "string",
+      "enum": ["study", "free_play", "benchmark"]
+    },
+    "design": { "$ref": "design.schema.json" },
+    "notes": { "description": "The agent's written design notes.", "type": "string" },
+    "ruleset": { "type": "string" },
+    "sim_version": { "type": "string" },
+    "session_id": { "type": "string" },
+    "created_at": {
+      "description": "Session start, ISO 8601 UTC.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "submitted_at": { "type": "string", "format": "date-time" },
+    "test_runs_used": { "type": "integer", "minimum": 0 },
+    "test_budget": { "description": "Absent for unlimited.", "type": "integer", "minimum": 0 },
+    "briefing": {
+      "description": "What the session was shown by get_briefing, with the stewards' labels. Absent for entries made before briefings existed and for baselines.",
+      "$ref": "briefing.schema.json"
+    },
+    "build_history": {
+      "description": "Every call in the session, in order. Test runs carry the design tested and its lap times.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["seq", "at", "tool", "ok"],
+        "properties": {
+          "seq": { "type": "integer", "minimum": 1 },
+          "at": { "type": "string", "format": "date-time" },
+          "tool": { "type": "string" },
+          "ok": { "description": "False if the call was rejected or errored.", "type": "boolean" },
+          "error": { "type": "string" },
+          "design": {
+            "description": "Design passed to validate_design, run_test, or submit_entry, when it is structurally a Design.",
+            "$ref": "design.schema.json"
+          },
+          "rejected_design": {
+            "description": "The raw value passed as the design when it was not structurally a Design, kept as received."
+          },
+          "track_id": { "type": "string" },
+          "laps": { "type": "integer", "minimum": 1 },
+          "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+          "test_run_id": { "type": "string" },
+          "result": {
+            "description": "Headline result of a test run.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["status", "total_time_s"],
+            "properties": {
+              "status": { "type": "string", "enum": ["finished", "dnf"] },
+              "total_time_s": { "type": "number", "minimum": 0 },
+              "best_lap_s": { "type": "number", "exclusiveMinimum": 0 },
+              "lap_times_s": {
+                "description": "Every completed lap, in order.",
+                "type": "array",
+                "items": { "type": "number", "exclusiveMinimum": 0 }
+              },
+              "top_speed_kph": { "type": "number", "minimum": 0 }
+            }
+          },
+          "valid": { "description": "Outcome of validate_design.", "type": "boolean" },
+          "cost_total": { "type": "number" },
+          "build_log": {
+            "description": "The build log passed to run_test or submit_entry, when it was structurally valid.",
+            "$ref": "build-log.schema.json"
+          }
+        }
+      }
+    }
+  }
+}

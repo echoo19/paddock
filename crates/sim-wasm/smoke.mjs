@@ -1,6 +1,7 @@
 // Smoke test for the built WASM package. Run after scripts/build-wasm.sh:
 //   node crates/sim-wasm/smoke.mjs
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -112,6 +113,77 @@ assert.ok(race.replay.events.every((e) => !('source' in e)));
 assert.equal(errorOf(sim.run_race(withPenalty(601))).code, 'invalid_request');
 const badRace = errorOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), cars: [] })));
 assert.equal(badRace.code, 'invalid_request');
+
+// The instinct driver (Phase 10): the last car driven by the instinct with a radio log, its
+// replay trace, and the race status with stop_at_s. Pinned in crates/sim-wasm/tests/envelope.rs
+// as well (native and WASM must agree on the hashes and on the status bytes). They change
+// whenever the driver, the instinct network, or the race rules do; update both together.
+const instinctRequest = (edit = () => {}) => {
+  const r = JSON.parse(raceRequest);
+  r.cars[2].driver = {
+    kind: 'instinct',
+    radio: [
+      { t_s: 4, command: 'push' },
+      { t_s: 21.5, command: 'save_tires' },
+      { t_s: 40, command: 'defend' },
+    ],
+  };
+  edit(r);
+  return JSON.stringify(r);
+};
+const instinctA = sim.run_race(instinctRequest());
+assert.equal(instinctA, sim.run_race(instinctRequest()));
+const instinctRace = valueOf(instinctA);
+const block = instinctRace.replay.instinct;
+assert.equal(block.car, 2);
+assert.deepEqual(
+  block.commands.map((c) => c.command),
+  ['balanced', 'push', 'save_tires', 'defend'],
+);
+assert.deepEqual(
+  block.commands.map((c) => c.t_s),
+  [0, 4, 21.5, 40],
+);
+assert.equal(block.trace.length, instinctRace.replay.frame_count * (block.layer_size + 3));
+assert.ok(block.trace.every((v) => Number.isInteger(v) && v >= -127 && v <= 127));
+assert.equal(instinctRace.replay.hash, instinctRace.result.replay_hash);
+assert.equal(instinctRace.result.result_hash, 'da459d86e69a074036d59f642f148828eddd4663e472d620470ea3882729d475');
+assert.equal(instinctRace.result.replay_hash, '0bb2b1d75d35ddfa427cee9c7326ae0b2b2550b518ce778a7e601549a4839385');
+// No radio calls is the network alone, and a log that only says balanced is the same race.
+const alone = sim.run_race(instinctRequest((r) => (r.cars[2].driver.radio = [])));
+assert.equal(sim.run_race(instinctRequest((r) => (r.cars[2].driver.radio = [{ t_s: 0, command: 'balanced' }]))), alone);
+assert.equal(valueOf(alone).replay.instinct.commands.length, 1);
+// stop_at_s: only the status, the same bytes natively.
+const statusEnvelope = sim.run_race(instinctRequest((r) => (r.stop_at_s = 30)));
+const { status } = valueOf(statusEnvelope);
+assert.deepEqual(Object.keys(valueOf(statusEnvelope)), ['status']);
+assert.equal(status.t_s, 30);
+assert.deepEqual(
+  status.cars.map((c) => c.car_id),
+  ['reference', 'minimal', 'third'],
+);
+assert.deepEqual(status.cars.map((c) => c.position).sort(), [1, 2, 3]);
+assert.equal(status.cars[2].command, 'save_tires');
+assert.ok(status.cars.slice(0, 2).every((c) => !('command' in c)));
+assert.equal(
+  createHash('sha256').update(statusEnvelope).digest('hex'),
+  '93eb860ecb92f69779d005ed214b2285b0df27326f43f81a2f183ee39f5416db',
+);
+// The status at 30 s does not depend on calls after it.
+assert.equal(
+  sim.run_race(
+    instinctRequest((r) => {
+      r.stop_at_s = 30;
+      r.cars[2].driver.radio.push({ t_s: 45, command: 'push' });
+    }),
+  ),
+  statusEnvelope,
+);
+const twoInstincts = errorOf(
+  sim.run_race(instinctRequest((r) => (r.cars[0].driver = { kind: 'instinct', radio: [] }))),
+);
+assert.equal(twoInstincts.code, 'invalid_request');
+assert.equal(errorOf(sim.run_race(instinctRequest((r) => (r.stop_at_s = 0)))).code, 'invalid_request');
 
 const scriptedRequest = {
   design: reference,
@@ -227,6 +299,36 @@ for (const bad of [{ back_m: 5.5 }, { back_m: -1 }, { lateral_m: 1.5 }, { latera
   assert.equal(errorOf(trialWith(bad)).code, 'invalid_request', JSON.stringify(bad));
 }
 
+// The driver's practice (Phase 10): the same time trial with the instinct and a radio log.
+// Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree on the hash
+// and on the whole envelope. They change whenever the driver, the instinct network, or the
+// physics do; update both together.
+const practice = (radio) =>
+  sim.run_time_trial(
+    JSON.stringify({ design: reference, ruleset, track, laps: 2, seed: 3, driver: { kind: 'instinct', radio } }),
+  );
+const practiceEnvelope = practice([
+  { t_s: 5, command: 'push' },
+  { t_s: 30, command: 'save_tires' },
+]);
+const practiced = valueOf(practiceEnvelope);
+assert.equal(practiced.telemetry.replay_hash, '36d8c41d2b091bb04dc7bcd15cd114d544bddc87ce988f62ad9d7a239cb7975a');
+assert.equal(
+  createHash('sha256').update(practiceEnvelope).digest('hex'),
+  '4d9cd207008f4482b9d4d744b4b9f9f74897892d88c96a4de1951323314ded2c',
+);
+assert.equal(practiced.replay.instinct.car, 0);
+assert.deepEqual(
+  practiced.replay.instinct.commands.map((c) => [c.t_s, c.command]),
+  [
+    [0, 'balanced'],
+    [5, 'push'],
+    [30, 'save_tires'],
+  ],
+);
+assert.equal(practice([]), practice([{ t_s: 0, command: 'balanced' }]));
+assert.equal(errorOf(practice([{ t_s: -1, command: 'push' }])).code, 'invalid_request');
+
 // theoretical_lap: the same number the time trial reports.
 const theoretical = valueOf(sim.theoretical_lap(JSON.stringify({ design: reference, ruleset, track })));
 assert.equal(Math.round(theoretical.lap_time_s * 1000) / 1000, telemetry.theoretical_lap_s);
@@ -256,5 +358,114 @@ assert.match(badScript.message, /inputs\[0\]\.throttle/);
 
 const badSeed = errorOf(sim.generate_track(-1));
 assert.equal(badSeed.code, 'invalid_request');
+
+// The Phase 10 gate's check: an instinct race with a radio log on a public track gives the same
+// controls and the same race hash in WASM as natively. Pinned in crates/sim-wasm/tests/envelope.rs
+// (native_instinct_controls_and_hash_match_the_wasm_smoke_test), with the controls taken the
+// same way: the instinct car's steer, throttle and brake channels in every frame, then the
+// network's three outputs in every trace sample, as one JSON integer array.
+// With `network` (Phase 11) the instinct car drives that network instead.
+const gateRaceRequest = (network) =>
+  JSON.stringify({
+    cars: [
+      { car_id: 'minimal', name: 'Minimal', design: minimal },
+      { car_id: 'reference', name: 'Reference', design: reference },
+      {
+        car_id: 'instinct',
+        name: 'Instinct',
+        design: reference,
+        driver: {
+          kind: 'instinct',
+          radio: [
+            { t_s: 6, command: 'push' },
+            { t_s: 35, command: 'defend' },
+            { t_s: 60, command: 'save_tires' },
+            { t_s: 90, command: 'balanced' },
+          ],
+          ...(network === undefined ? {} : { network }),
+        },
+      },
+    ],
+    ruleset,
+    track: readJson('tracks/long-reach.json'),
+    laps: 2,
+    seed: 11,
+  });
+const instinctControls = (replay) => {
+  const { car, layer_size: layerSize, trace } = replay.instinct;
+  const channels = replay.channels.length;
+  const frames = replay.frames[car];
+  const controls = [];
+  for (let i = 0; i < frames.length; i += channels) controls.push(...frames.slice(i + 4, i + 7));
+  const width = layerSize + 3;
+  for (let i = 0; i < trace.length; i += width) controls.push(...trace.slice(i + width - 3, i + width));
+  return createHash('sha256').update(JSON.stringify(controls)).digest('hex');
+};
+const gateRaceEnvelope = sim.run_race(gateRaceRequest());
+const gateRace = valueOf(gateRaceEnvelope);
+{
+  const replay = gateRace.replay;
+  assert.equal(replay.instinct.car, 2);
+  assert.equal(replay.instinct.layer_size, 32);
+  assert.equal(instinctControls(replay), 'c5f398d03433e355e78f8700ebfae9f157f10a3e637c431350545609937b125e');
+  assert.equal(gateRace.result.replay_hash, '1febc8e6acfa96700bd3a2c327247ab7852de690031c865be3aebd5ac3c2e2e6');
+  assert.equal(gateRace.result.result_hash, '1bfee624227103db4a8a035fe9549ecd0cc48f1a93ad1b7dff8380c95e8547bf');
+}
+
+// A network given as data (Phase 11, SIM_API.md "A network given as data"). The committed
+// instinct written as gt3-instinct-2 (the -1 file with its header lines replaced) gives the same
+// envelope, byte for byte, as no network. A network of another shape (five input groups, one
+// hidden layer of 20) gives the controls and hashes pinned natively in
+// crates/sim-wasm/tests/network.rs. A malformed one is invalid_request naming the problem.
+{
+  const weights = readFileSync(new URL('crates/sim-core/src/driver/instinct/weights.txt', repo), 'utf8');
+  const committedV2 = weights.replace(
+    /^gt3-instinct-1\r?\n78 64 32 3\r?\n/,
+    'gt3-instinct-2\ninputs car_dynamics line profile landmarks cars tires\nhidden 64 32\n',
+  );
+  assert.ok(committedV2.startsWith('gt3-instinct-2\n'));
+  assert.equal(sim.run_race(gateRaceRequest(committedV2)), gateRaceEnvelope);
+  const practiceWith = (network) =>
+    sim.run_time_trial(
+      JSON.stringify({
+        design: reference,
+        ruleset,
+        track,
+        laps: 2,
+        seed: 3,
+        driver: {
+          kind: 'instinct',
+          radio: [
+            { t_s: 5, command: 'push' },
+            { t_s: 30, command: 'save_tires' },
+          ],
+          network,
+        },
+      }),
+    );
+  assert.equal(practiceWith(committedV2), practiceEnvelope);
+
+  const small = readFileSync(new URL('crates/sim-wasm/tests/fixtures/small-net.txt', repo), 'utf8');
+  const smallRace = valueOf(sim.run_race(gateRaceRequest(small)));
+  assert.equal(smallRace.replay.instinct.layer_size, 20);
+  assert.equal(smallRace.replay.instinct.trace.length, smallRace.replay.frame_count * 23);
+  assert.equal(instinctControls(smallRace.replay), 'dc21cc10d58ffd2e65eee10b7a3d6ee34fb28d5659fe203f05617ba66e8d8608');
+  assert.equal(smallRace.result.replay_hash, 'b733c35dd523e10ec3975a7a00861ceea15386ec0622504c7caeefecc1cc42a4');
+  assert.equal(smallRace.result.result_hash, '88cce8265858543bf0fb80140593b2663387bf322a7471043bd083aa8c4640f6');
+  const smallPractice = practiceWith(small);
+  assert.equal(valueOf(smallPractice).telemetry.replay_hash, '65c73188be7092e33c7dcf59e3369e9762462283df6a079a6d35676adbcca4ec');
+  assert.equal(
+    createHash('sha256').update(smallPractice).digest('hex'),
+    '079967074796a2c808c01c5ca798258eabe98c244205ab4fad0b831002b8b604',
+  );
+
+  const bad = errorOf(sim.run_race(gateRaceRequest(small.replace('hidden 20', 'hidden 65'))));
+  assert.equal(bad.code, 'invalid_request');
+  assert.match(bad.message, /cars\[2\]\.driver\.network/);
+  assert.match(bad.message, /65 units/);
+  const truncated = errorOf(practiceWith(small.split('\n').slice(0, 50).join('\n')));
+  assert.equal(truncated.code, 'invalid_request');
+  assert.match(truncated.message, /driver\.network: too few parameters/);
+}
 
 console.log('sim-wasm smoke test passed');

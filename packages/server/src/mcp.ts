@@ -105,7 +105,8 @@ export const MCP_INSTRUCTIONS =
   'Start with begin_session (declare model, harness, and mode), then get_rules and get_briefing. ' +
   'Iterate with validate_design (free) and run_test (uses test budget in study mode), keeping a build log. ' +
   'Finish with submit_entry, which freezes one design with your name and design notes. ' +
-  'If you were given a seat code for a team, call join_team with it instead and follow your prompt.';
+  'If you were given a seat code for a team, call join_team with it instead and follow your prompt; with a ' +
+  'driver code, join_drive; with a lab code, join_lab.';
 
 function toCallToolResult(outcome: ToolOutcome): CallToolResult {
   if (outcome.ok) {
@@ -132,8 +133,12 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
   // A connection that joins a team remembers its seat code: its tool list becomes the team's, and team
   // tools called without seat_code get it filled in.
   let seatCode: string | undefined;
+  // A connection that joins a drive remembers its driver code the same way: driver_code is filled in.
+  let driverCode: string | undefined;
+  // And one that joins a lab, its lab code.
+  let labCode: string | undefined;
   mcp.server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: (await list(seatCode)).map((t) => ({
+    tools: (await list(seatCode ?? driverCode ?? labCode)).map((t) => ({
       name: t.name,
       title: t.title,
       description: t.description,
@@ -148,7 +153,36 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
     if (seatCode && isRecord(args) && args.seat_code === undefined)
       args = { ...args, seat_code: seatCode };
     else if (seatCode && !isRecord(args)) args = { seat_code: seatCode };
-    const outcome = await call(name, args, seatCode);
+    else if (driverCode && isRecord(args) && args.driver_code === undefined)
+      args = { ...args, driver_code: driverCode };
+    else if (driverCode && !isRecord(args)) args = { driver_code: driverCode };
+    else if (labCode && isRecord(args) && args.lab_code === undefined)
+      args = { ...args, lab_code: labCode };
+    else if (labCode && !isRecord(args)) args = { lab_code: labCode };
+    const outcome = await call(name, args, seatCode ?? driverCode ?? labCode);
+    if (
+      name === 'join_lab' &&
+      outcome.ok &&
+      !seatCode &&
+      !driverCode &&
+      isRecord(args) &&
+      typeof args.lab_code === 'string'
+    ) {
+      const changed = labCode !== args.lab_code;
+      labCode = args.lab_code;
+      if (changed) void mcp.sendToolListChanged();
+    }
+    if (
+      name === 'join_drive' &&
+      outcome.ok &&
+      !seatCode &&
+      isRecord(args) &&
+      typeof args.driver_code === 'string'
+    ) {
+      const changed = driverCode !== args.driver_code;
+      driverCode = args.driver_code;
+      if (changed) void mcp.sendToolListChanged();
+    }
     if (
       name === 'join_team' &&
       outcome.ok &&

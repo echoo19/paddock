@@ -13,7 +13,8 @@
  * - the swan-neck rear wing's chord and span from the rear wing (no wing at
  *   0%, a ducktail lip instead)
  * - a GT body variant from the body style, and a livery layout from the
- *   name and number, in the entry's three colors, with its number on the roof
+ *   name and number, in the entry's three colors. No number is painted on the car: a team is its
+ *   model, with no number anywhere (Jake, 2026-11-30)
  *
  * A race replay that carries `cars[].body` gets the car fitted to it: the
  * nose (splitter lip) ends at `front_m`, the tail (diffuser) at `rear_m`, the
@@ -129,7 +130,6 @@ export interface GtModel {
   design: Design;
   variant: BodyVariant;
   layout: LiveryLayout;
-  number: string;
   /** Extents: nose tip ahead of the origin, tail behind it (positive), half width. */
   front: number;
   rear: number;
@@ -339,7 +339,6 @@ export function gtModel(design: Design, body?: CarBody): GtModel {
     design,
     variant,
     layout: liveryLayout(design),
-    number: c.number !== undefined ? String(c.number) : '',
     front,
     rear,
     half,
@@ -433,20 +432,6 @@ function greenhouseAt(m: GtModel, u: number, v: number): number {
   if (u >= m.rr) return m.ghRoof;
   return m.ghBl + ((m.ghRoof - m.ghBl) * (u - m.bl)) / (m.rr - m.bl);
 }
-
-/** 3x5 digits for the roof number. */
-const DIGITS = [
-  '111101101101111',
-  '010110010010111',
-  '111001111100111',
-  '111001111001111',
-  '101101111001001',
-  '111100111001111',
-  '111100111101111',
-  '111001010010010',
-  '111101111101111',
-  '111101111001111',
-];
 
 /** Which livery channel paints the body at (u, v = |y|). */
 function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Mat {
@@ -602,20 +587,6 @@ export function sampleCar(
       // Side windows only when the car is large: at race size a pixel of
       // glass down each side framed the roof as a pale panel.
       if (minM < 0.07 && v > gh - Math.max(0.07, minM)) return set(out, MAT.glass, HEIGHT.glass);
-      const uc = (m.rf + m.rr) / 2;
-      const pl = Math.min(0.25, (m.rf - m.rr) * 0.34);
-      const pw = Math.min(0.31, gh * 0.6);
-      // The number panel, when the car is large enough to carry its digits.
-      if (
-        Math.abs(u - uc) <= pl &&
-        v <= pw &&
-        m.number &&
-        digitsFit(m.number, pl * 2, pw * 2, minM)
-      ) {
-        if (digitInk(m.number, u - (uc - pl), y + pw, pl * 2, pw * 2, minM))
-          return set(out, MAT.panelInk, HEIGHT.roof);
-        return set(out, MAT.panel, HEIGHT.roof);
-      }
       set(out, liveryAt(m, u, v, y, minM), HEIGHT.roof);
       out.ny = Math.sign(y) * smooth(0.55, 1, v / gh) * 0.9;
       return out;
@@ -660,11 +631,6 @@ export function sampleCar(
   return out;
 }
 
-function digitsFit(num: string, pl: number, pw: number, minM: number): boolean {
-  const n = Math.min(3, num.length);
-  return Math.floor(Math.min(pl / (4 * n + 1), pw / 7) / minM + 1e-6) >= 1;
-}
-
 /** One hand-placed glint across a pane: a short diagonal stroke. */
 function glint(m: GtModel, u: number, y: number, at: number, minM: number): boolean {
   return Math.abs(u - at + y * 0.45 - m.half * 0.12) < Math.max(0.035, minM * 0.55) && y < 0;
@@ -674,31 +640,6 @@ function set(out: CarSample, mat: Mat, height: number): CarSample {
   out.mat = mat;
   out.height = height;
   return out;
-}
-
-/**
- * Whether the number's ink covers (a, b) inside a panel of length pl and width
- * pw: digits read upright when the car faces right, the text running nose-ward
- * along the car. None when a digit cell would be under a pixel.
- */
-function digitInk(num: string, a: number, b: number, pl: number, pw: number, minM: number) {
-  const n = Math.min(3, num.length);
-  const cols = 4 * n + 1;
-  const cellPx = Math.floor(Math.min(pl / cols, pw / 7) / minM + 1e-6);
-  if (cellPx < 1) return false;
-  const cell = cellPx * minM;
-  const tw = (4 * n - 1) * cell;
-  const th = 5 * cell;
-  const x0 = (pl - tw) / 2;
-  const y0 = (pw - th) / 2;
-  const cx = Math.floor((a - x0) / cell);
-  const cy = Math.floor((b - y0) / cell);
-  if (cx < 0 || cy < 0 || cy >= 5 || cx >= 4 * n - 1) return false;
-  const d = Math.floor(cx / 4);
-  const col = cx % 4;
-  if (col === 3) return false;
-  const digit = DIGITS[Number(num[num.length - n + d])] ?? '';
-  return digit[cy * 3 + col] === '1';
 }
 
 /** The car's extents in meters, for framing and the contact footprint. */

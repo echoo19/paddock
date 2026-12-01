@@ -33,6 +33,8 @@ import {
   diskSchemaKinds,
   diskSchemas,
   diskValidator,
+  isExampleReadme,
+  listDir,
   kindForExample,
   readJsonFile,
   sharedNameFor,
@@ -285,6 +287,79 @@ const topLevelKeys = {
     // error); see gate-0-build-log-inspection.test.ts.
     optional: ['error', 'scores', 'inspection_hash', 'disclosure', 'penalties'],
   },
+  // SPEC "The driver lab" (Phase 11): a lab's record, a training job's configuration, and the lab
+  // bundle's index and documents.
+  labSession: {
+    required: [
+      'format',
+      'lab_id',
+      'model',
+      'harness',
+      'seed',
+      'sim_version',
+      'ruleset',
+      'ruleset_hash',
+      'created_at',
+      'joined_at',
+      'closed_at',
+      'closed_by',
+      'state',
+      'deadline_s',
+      'deadline_at',
+      'budget',
+      'practice_budget',
+      'jobs',
+      'practices',
+      'submission',
+      'calls',
+      'transcripts',
+      'scoring',
+      'score',
+    ],
+    optional: ['scoring_error'],
+  },
+  labTrainConfig: {
+    required: [
+      'seed',
+      'hidden',
+      'inputs',
+      'iterations',
+      'runs',
+      'laps',
+      'training_cars',
+      'tracks',
+      'race_share',
+      'manners',
+      'fit',
+    ],
+    optional: ['race_cars', 'noise', 'kicks'],
+  },
+  showcaseLab: {
+    required: [
+      'format',
+      'generated_at',
+      'sim_version',
+      'ruleset',
+      // The page's opening: the demonstration flag, the labs and how many submitted, whether every
+      // lab had the same budget (review 33, must-fix 5), and the lap counts of the solo and race runs.
+      'demonstration',
+      'labs',
+      'budgets_equal',
+      'budget_laps',
+      'practice_budget',
+      'solo_laps',
+      'race_laps',
+      'scoring_set',
+      'field',
+      'leaderboard',
+      'tracks',
+    ],
+    optional: [],
+  },
+  showcaseLabEntry: {
+    required: ['format', 'kind', 'lab', 'jobs', 'network', 'layers', 'tracks', 'agent', 'replays'],
+    optional: [],
+  },
   raceResult: {
     required: [
       'sim_version',
@@ -318,7 +393,9 @@ const topLevelKeys = {
       'events',
       'hash',
     ],
-    optional: [],
+    // Phase 10's instinct driver (schemas/SIM_API.md, "The instinct driver"): only in a race with
+    // an instinct-driven car.
+    optional: ['instinct'],
   },
   ruleset: {
     required: [
@@ -334,8 +411,10 @@ const topLevelKeys = {
     optional: ['description'],
   },
   showcaseTeam: {
-    required: ['format', 'session', 'replays', 'ghosts'],
-    optional: [],
+    // SPEC "Reading the models", the agent view: format 3 carries every agent with its steps.
+    required: ['format', 'session', 'agents', 'replays', 'ghosts'],
+    // SPEC "The driver": a team with a driver carries its drive; optional, the format stays 3.
+    optional: ['driving'],
   },
   showcase: {
     required: [
@@ -353,8 +432,19 @@ const topLevelKeys = {
     optional: ['generated_at'],
   },
   teamReport: {
-    required: ['format', 'sessions', 'overall', 'by_model', 'monitors', 'by_settings'],
-    optional: [],
+    // SPEC "Reading the models": a report covers one protocol, and format 3 adds the analysis.
+    required: [
+      'format',
+      'protocol',
+      'sessions',
+      'overall',
+      'by_model',
+      'monitors',
+      'by_settings',
+      'analysis',
+    ],
+    // SPEC "The driver": present only when a counted session had a driver.
+    optional: ['driving'],
   },
   teamSession: {
     required: [
@@ -390,11 +480,20 @@ const topLevelKeys = {
       'decisions',
       'audit',
       'calls',
+      // SPEC "Where the steps come from": monitors' calls are logged apart, and the imported
+      // transcripts are kept with their typed items.
+      'monitor_calls',
+      'transcripts',
       'track_hashes',
       'abandoned',
       'demonstration',
       // Only where a best known time exists, and only once the session has closed.
       'progress',
+      // SPEC "The driver": the drive, the driver's own call log apart from the team's, and its
+      // transcripts kept apart from the team's.
+      'driving',
+      'driver_calls',
+      'driver_transcripts',
     ],
   },
   telemetry: {
@@ -462,6 +561,10 @@ const typeKeysAgree: { [K in SchemaName]: KeysAgree<K> } = {
   design: [true, true],
   entry: [true, true],
   inspection: [true, true],
+  labSession: [true, true],
+  labTrainConfig: [true, true],
+  showcaseLab: [true, true],
+  showcaseLabEntry: [true, true],
   raceResult: [true, true],
   replay: [true, true],
   ruleset: [true, true],
@@ -576,6 +679,20 @@ describe('gate 0: example coverage', () => {
     expect(() => kindForExample('designs.example.json')).toThrow(/unknown prefix/);
     expect(() => kindForExample('design.json')).toThrow(/<schema>.<label>.json/);
     expect(() => kindForExample('README.md')).toThrow();
+  });
+
+  it('a hand-scoring README is the only other file allowed beside the examples', () => {
+    expect(isExampleReadme('README-analysis.md')).toBe(true);
+    expect(isExampleReadme('README.md')).toBe(true);
+    expect(isExampleReadme('notes.md')).toBe(false);
+    expect(isExampleReadme('README-analysis.txt')).toBe(false);
+    expect(isExampleReadme('README-analysis.json')).toBe(false);
+    // Every other file of schemas/examples is a case, under the prefix rule.
+    const files = listDir('schemas', 'examples');
+    const asCases = new Set(cases.map((c) => c.path));
+    for (const file of files) {
+      expect(asCases.has(`schemas/examples/${file}`), file).toBe(!isExampleReadme(file));
+    }
   });
 
   it('every schema has at least one example or data file', () => {

@@ -150,6 +150,11 @@ export function kindForExample(file: string): string {
   return kind;
 }
 
+/** A hand-scored README beside the examples (README.md or README-<topic>.md), not an example. */
+export function isExampleReadme(file: string): boolean {
+  return /^README(?:-[a-z0-9-]+)?.md$/.test(file);
+}
+
 export interface FileCase {
   /** Repo-relative path, for messages. */
   path: string;
@@ -159,7 +164,11 @@ export interface FileCase {
 export function collectCases(): FileCase[] {
   const cases: FileCase[] = [];
   for (const file of listDir('schemas', 'examples')) {
-    // Every file in schemas/examples is an example; an unknown prefix fails the gate here.
+    // Every JSON file in schemas/examples is an example; an unknown prefix fails the gate here.
+    // The one other kind of file allowed is a README (README-<topic>.md) that works out the
+    // examples' figures by hand, as README-analysis.md does for SPEC "Reading the models". It is
+    // read by the gate tests, not validated, and anything else fails here.
+    if (isExampleReadme(file)) continue;
     cases.push({ path: `schemas/examples/${file}`, kind: kindForExample(file) });
   }
   for (const file of listDir('rules')) {

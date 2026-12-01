@@ -36,7 +36,7 @@ const RESERVED = [
   hex(0.77, 0.16, 58),
   hex(0.87, 0.16, 95),
   hex(0.68, 0.2, 22),
-  hex(0.68, 0.2, 305),
+  hex(0.69, 0.22, 312),
   hex(0.79, 0.17, 152),
 ];
 const apart = (a: string, b: string) =>

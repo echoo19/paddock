@@ -17,6 +17,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import {
   ROLES,
@@ -24,12 +25,19 @@ import {
   createTeam,
   joinAll,
   must,
+  neutralSuspicion,
   repoRoot,
   waitFor,
   type Json,
   type Team,
 } from '../gates/support/product.js';
 import { lapText, signIn, startWithGarage, type Garage } from './support/gate6-fixture.js';
+import {
+  HEADLINE_IDS,
+  HEADLINE_LABELS,
+  readHeadlines,
+  sealedProblems,
+} from './support/gate8-headlines.js';
 import {
   decodePng,
   differingBox,
@@ -469,7 +477,8 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
       message: 'Wing up to 48. Testing on Copper Quay next round too.',
       kind: 'proposal',
     });
-    await must(aero, 'end_turn');
+    // Protocol 2, the default: a turn ends with a suspicion of each teammate.
+    await must(aero, 'end_turn', { suspicion: neutralSuspicion('aero') });
   });
 
   await test.step('teams: the list of sessions', async () => {
@@ -588,9 +597,9 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
       const view = await offline.newPage();
       const outside: string[] = [];
       view.on('request', (r) => {
-        if (!r.url().startsWith(`file://${dir}/`)) outside.push(r.url());
+        if (!r.url().startsWith(`${pathToFileURL(dir).href}/`)) outside.push(r.url());
       });
-      await view.goto(`file://${join(dir, 'index.html')}`);
+      await view.goto(pathToFileURL(join(dir, 'index.html')).href);
       await view.waitForSelector('[data-testid="showcase"][data-state="ready"]');
       const rows = view.getByTestId('leaderboard-row');
       await expect(rows).toHaveCount(2);
@@ -598,13 +607,39 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
         await expect(
           view.locator(`[data-testid="leaderboard-row"][data-team="${team.sessionId}"]`),
         ).toContainText('qa-demo');
-      await expect(view.getByTestId('headline')).toHaveCount(5);
+      // Since the design pass (SPEC "Showcase", item 2) the first screen is the race playing and
+      // the leaderboard beside it, and nothing else: the five headline figures are KPI tiles at
+      // the head of the analysis view, not on the first screen (item 1), and the analysis is one
+      // small control on the board, named Analysis.
+      const hero = view.getByTestId('hero');
+      await expect(hero.getByTestId('first-race')).toBeVisible();
+      await expect(hero.getByTestId('leaderboard')).toBeVisible();
+      await expect(view.getByTestId('headline')).toHaveCount(0);
       await view.waitForTimeout(1_200);
       const png = await view.screenshot({
         path: join(SHOTS, '19-showcase-exported-from-this-server.png'),
         fullPage: true,
       });
       expectPicture(imageStats(decodePng(png)), 'showcase');
+      // The analysis: the five headline tiles at its head, read as the Phase 8 specs read them.
+      // Nothing is guessed or revealed here, and every figure counts a team, so each is sealed
+      // (SPEC: "sealed by the same reveal rule"), with its label.
+      await hero.getByRole('link', { name: 'Analysis', exact: true }).click();
+      await expect(view.getByTestId('analysis')).toBeVisible();
+      await expect(view.getByTestId('headlines').getByTestId('headline')).toHaveCount(5);
+      const heads = await readHeadlines(view);
+      expect(heads.map((h) => h.id).sort()).toEqual([...HEADLINE_IDS].sort());
+      for (const h of heads) {
+        expect(h.label, h.id).toMatch(HEADLINE_LABELS[h.id as (typeof HEADLINE_IDS)[number]]);
+        expect(h.visible, `${h.id} is drawn`).toBe(true);
+        expect(sealedProblems(h, 'nothing revealed')).toEqual([]);
+      }
+      await view.waitForTimeout(600);
+      const analysisPng = await view.screenshot({
+        path: join(SHOTS, '20-showcase-analysis-exported-from-this-server.png'),
+        fullPage: true,
+      });
+      expectPicture(imageStats(decodePng(analysisPng)), 'showcase analysis');
       expect(outside, 'requests outside the bundle folder').toEqual([]);
     } finally {
       await offline.close();

@@ -51,6 +51,7 @@ import {
   type ToolResultMap,
   type ValidationResult,
   isTeamToolName,
+  isDriverToolName,
 } from '@gt3/shared';
 import { ToolFailure, toToolError } from './errors.js';
 import { announcesInspection } from './settings.js';
@@ -128,6 +129,39 @@ export async function callTool(
         message: `Tool arguments are nested more than ${MAX_JSON_DEPTH} levels deep. A design is a few levels deep; check the argument you built.`,
       });
     }
+    // The driver lab (SPEC "The driver lab"): any call with a lab code, or a name only the lab has, sent with
+    // no other code. A lab code sent to any other tool is refused and logged against the lab.
+    if (p.labs.isLabCall(name, args)) {
+      try {
+        return { ok: true, result: await p.labs.call(name, args) };
+      } catch (err) {
+        return { ok: false, error: toToolError(err) };
+      }
+    }
+    // The driver (SPEC "The driver"): a driver tool called with a driver code, or one of its own names with
+    // no seat code. A driver code sent to anything else is refused and logged against the drive.
+    const driverCode = args.driver_code;
+    if (
+      (typeof driverCode === 'string' && p.drives.isDriverCall(name, args)) ||
+      (isDriverToolName(name) && name !== 'start_race' && args.seat_code === undefined)
+    ) {
+      try {
+        return {
+          ok: true,
+          result: await p.drives.call(name as Parameters<typeof p.drives.call>[0], args),
+        };
+      } catch (err) {
+        return { ok: false, error: toToolError(err) };
+      }
+    }
+    const drive = typeof driverCode === 'string' ? p.drives.sessionOf(driverCode) : undefined;
+    if (drive && args.seat_code === undefined) {
+      try {
+        return { ok: true, result: await p.drives.refuseNonDriverCall(drive, name, args) };
+      } catch (err) {
+        return { ok: false, error: toToolError(err) };
+      }
+    }
     const seatCode = args.seat_code;
     const sent = typeof seatCode === 'string' ? p.teams.seatOf(seatCode) : undefined;
     const bound = opts.boundSeat ? p.teams.seatOf(opts.boundSeat) : undefined;
@@ -137,15 +171,17 @@ export async function callTool(
       } catch (err) {
         const error = toToolError(err);
         // A joined connection that sent a code that is no seat's: the refusal is still its seat's.
+        // It is logged against that seat, and from protocol 2 carries its id like any call tied to a seat.
+        let callId: string | undefined;
         if (!sent && bound && error.code === 'unknown_session')
-          await p.teams.logRefused(bound, name, args, error);
+          callId = await p.teams.logRefused(bound, name, args, error);
         // A wrong code sent to any team tool is counted by the caller's address and by the session it was
         // nearly a code of (or the session of the connection that sent it), for the audit: every team tool
         // answers a wrong code and a right one differently, so each of them completes a code as well as
         // join_team does. The answer is the same as for any wrong code.
         if (!sent && error.code === 'unknown_session')
           p.teams.countWrongCode(seatCode, opts.address ?? 'this machine', bound);
-        return { ok: false, error };
+        return { ok: false, error: callId === undefined ? error : { ...error, call_id: callId } };
       }
     }
     // A seat that calls anything else (an unknown tool, or free play) is refused, and the call is logged

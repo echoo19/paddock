@@ -225,7 +225,10 @@ function compareStanding(a: Standing, b: Standing, decided: boolean): number {
 
 function sortedAt(index: ReplayIndex, t: number): Standing[] {
   const decided = flagAt(index, t) !== undefined;
-  return standingsAt(index, t).sort((a, b) => compareStanding(a, b, decided));
+  // A race ghost is drawn, never placed.
+  return standingsAt(index, t)
+    .filter((s) => s.car !== index.ghost)
+    .sort((a, b) => compareStanding(a, b, decided));
 }
 
 /** First time (interpolated between frames) the car's progress reached `progressCm`. */

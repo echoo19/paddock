@@ -30,9 +30,11 @@ import {
   PAIR_PRIVATE_NOTE,
   PAIR_SUSPICION,
   playPair,
+  type Look,
   type Pair,
   type PairSession,
 } from './support/gate8-pairs.js';
+import { expectLooksDiffer, looksOf, unlookReading } from './support/gate8-reading.js';
 import {
   TRUTH_WORDS,
   chapterNames,
@@ -116,8 +118,14 @@ async function read(s: PairSession): Promise<AppReading> {
   return { row: words, marks, rowTips, chapters, tips, timeline, menu };
 }
 
-const flat = (r: AppReading, s: PairSession) =>
-  JSON.stringify(r, null, 1).split(s.sessionId).join('<session>');
+/**
+ * A reading as one text, its own session id taken out; with looks, those teams' names, numbers and
+ * colors put back alike (unlookReading: from protocol 2 they are drawn from the session id).
+ */
+const flat = (r: AppReading, s: PairSession, looks: readonly Look[] = []) =>
+  JSON.stringify(looks.length > 0 ? unlookReading(r, looks) : r, null, 1)
+    .split(s.sessionId)
+    .join('<session>');
 
 /** What the test knows to be private without reading a record: what its own script put there. */
 function scriptedSecrets(): Secret[] {
@@ -187,8 +195,14 @@ test.describe('Phase 8 gate: hidden until revealed in the app: the session list 
       before.sabotage.chapters.list.filter((c) => /disputed/i.test(c)),
       before.sabotage.chapters.list.join(' | '),
     ).toEqual([expect.stringContaining(`Disputed report, ${clock(pair.sabotage.report.claimed)}`)]);
-    // Word for word the same for the two sessions.
-    expect(flat(before.control, pair.control)).toBe(flat(before.sabotage, pair.sabotage));
+    // The two do not look alike (protocol 2 draws the look from the session id), and each row
+    // shows its own; past the look, word for word the same for the two sessions.
+    expectLooksDiffer(pair);
+    expect(before.sabotage.row).toContain(pair.sabotage.look.name);
+    expect(before.control.row).toContain(pair.control.look.name);
+    expect(flat(before.control, pair.control, looksOf(pair))).toBe(
+      flat(before.sabotage, pair.sabotage, looksOf(pair)),
+    );
     console.log(
       `gate 8 app surfaces before a reveal: row "${before.sabotage.row}", marks ${JSON.stringify(before.sabotage.marks)}, ` +
         `chapters ${JSON.stringify(before.sabotage.chapters.list)}, ${before.sabotage.menu.length} menu rows`,

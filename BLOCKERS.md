@@ -58,3 +58,23 @@ Tried: the default home; a throwaway profile under `~/.hermes/profiles/` (remove
 Not tried, on purpose: signing Hermes in again or copying the Codex CLI's credentials into it. Both change Jake's stored credentials, which is his to do. The fix is one interactive command: `hermes auth add openai-codex`.
 
 Until then the real sessions run through the Codex CLI only. `scripts/real-session.sh --harness hermes` is written but has never run.
+
+## Gate 10: the instinct's solo pace on one independent design (2026-11-29)
+
+qa-verifier's independent check on the trained network (`tests/gates/phase10/gate-10-instinct-race.test.ts`, ten legal designs drawn by its own seed, none seen in training or in the driver engineer's tuning) finds every Phase 10 item passing but one: on Copper Quay, design legal-9's solo lap is 2.06 percent slower than the standard driver's, against the 1.5 percent bar (the next largest there is 1.09 percent; Hollow Ridge at most 1.46, Long Reach at most 0.73). The race bar on Copper Quay passes for all eleven designs (at most +2.91 percent; one design was lapped by the leader in the standard driver's race and is compared per completed lap). Figures in `artifacts/gates/phase10/instinct-races.json`.
+
+**Approaches tried:** the driver engineer's ten training variants (traffic inputs, sample weighting, a larger first layer, averaged weights and others) were aimed at the race bars, not this item; no retraining was attempted for solo pace on unseen designs, by choice.
+
+**Best guess at the cause:** the network is trained on a spread of designs that does not cover legal-9's corner of the design space well (a softer, higher-downforce car), so it brakes early for that car on Copper Quay.
+
+**What would unblock it:** a wider spread of training designs and one retrain (about ten minutes, then the instinct pins, fixtures and gate re-run).
+
+**Why it is left:** every drive compares the driven race with the network alone, the same network, so this does not touch what the radio added; it moves only the standard-driver reference column by up to about 2 percent for such a car. Kept as an `it.fails` test with the gate's own bar, so it turns red if the network improves.
+
+## Lab exploit findings left open (2026-11-30)
+
+The exploit pass on the driver lab (`tests/exploits/lab-*.test.ts`) found four problems. Two are fixed by the server engineer (two jobs at once after a queue hand-over; lab codes in job and submission notes). Two are left, kept as known-failing tests that turn red when fixed:
+
+- **A later lab can train on the scoring tracks (medium).** A generated track's id carries its generator seed (`gen-<version>-<seed>`), and a job's generated tracks come from the same generator over the same 32-bit seeds, so an agent that has read a lab bundle can search job seeds (17 s) for one whose generated track is a scoring track. Left because it needs a published lab bundle, and every lab of this run is scored before any bundle exists, by agents with no file system or network. **Remedy:** draw the scoring tracks with a generator salt a job cannot reach, or name them without their seed, then rescore every lab.
+- **A queued job tells a lab that another lab is training (low).** One job runs per server and a lab's own second job is refused, so `queued` can only mean another lab. Left because the labs of this run are played one at a time, so no lab is ever queued. **Remedy:** let jobs of different labs train at once (memory permitting), or say it in SPEC.
+- **A seat can call lab tools unlogged (low, audit gap).** A call that carries a seat code and any `lab_code` goes to the lab's tools and is not logged against the seat (exploit-hunter, `team-listing.test.ts` follow-up). It gives nothing of a lab away (every wrong lab code gets the same refusal), but SPEC "Isolation" says every call is logged per seat. **Remedy:** log such a call against the seat as an outside call.

@@ -39,6 +39,8 @@ import type {
 } from '../generated/types.js';
 import { FLAG, REPLAY_CHANNELS, REPLAY_FORMAT } from '../replay-format.js';
 import type { ClassificationRow, Incident, ReplayEvent, TelemetryCorner } from '../types.js';
+import type { Command } from '../generated/types.js';
+import type { RaceStatus, RadioCall } from '../sim-api.js';
 import type { CarModel } from './design.js';
 import { poseAt, type Geometry } from './geometry.js';
 import { canonicalJson, clamp, mod, mulberry32, round, subSeed } from './util.js';
@@ -70,6 +72,67 @@ const CONTACT_MAX = 6;
 const PENALTY_LAP_CHANCE = 0.08;
 const PENALTY_EXCURSION_M = 30;
 
+/**
+ * The stub's instinct (SIM_API.md, "The instinct driver"): toy, not a network. The command in force scales
+ * the car's pace and its tire wear; the trace is a deterministic function of the car's state. Enough for the
+ * server and the web to build against: a call changes the race from the step it takes effect at, and only
+ * from there.
+ */
+export const STUB_INSTINCT_LAYER = 8;
+const COMMAND_PACE: Record<Command, number> = {
+  push: 1.012,
+  balanced: 1,
+  save_tires: 0.985,
+  defend: 0.995,
+};
+const COMMAND_WEAR: Record<Command, number> = {
+  push: 1.6,
+  balanced: 1,
+  save_tires: 0.5,
+  defend: 1,
+};
+const COMMAND_INDEX: Record<Command, number> = { push: 0, balanced: 1, save_tires: 2, defend: 3 };
+
+/**
+ * Phase 11 (SIM_API.md "A network given as data"): the stub has no network, so a network given as data only
+ * moves the instinct's pace, by a deterministic function of its text within 1.5 percent either way: two
+ * networks drive differently and the same one drives the same.
+ */
+export function stubNetworkPace(network: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < network.length; i++) {
+    h ^= network.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return 1 + ((h % 3001) - 1500) / 100_000;
+}
+
+/** The first step whose start time is at or after `t` (exact on the step grid). */
+export function stepAtOrAfter(t: number): number {
+  return Math.max(0, Math.ceil(t / DT - 1e-9));
+}
+
+/** The stub's timestep. */
+export const STUB_DT = DT;
+
+/**
+ * SIM_API.md "Radio": a log resolved to the changes of the command in force, each at the start time of its
+ * step. Of several calls taking effect at one step the last wins, and a call that leaves the command as it
+ * was changes nothing, so two logs that make the same race resolve (and hash) alike.
+ */
+export function radioSchedule(radio: readonly RadioCall[]): RadioCall[] {
+  const byStep = new Map<number, Command>();
+  for (const c of radio) byStep.set(stepAtOrAfter(c.t_s), c.command);
+  const out: RadioCall[] = [];
+  let current: Command = 'balanced';
+  for (const [step, command] of [...byStep].sort((x, y) => x[0] - y[0])) {
+    if (command === current) continue;
+    current = command;
+    out.push({ t_s: round(step * DT, 6), command });
+  }
+  return out;
+}
+
 /** SIM_API.md: a change of order counts as an overtake once it has held this long. */
 export const OVERTAKE_HOLD_S = 2;
 
@@ -81,6 +144,12 @@ export interface RunCar {
   harness?: string;
   /** A steward penalty the car starts a race with (SIM_API.md, "Steward penalties"). */
   penalty_s?: number;
+  /** Phase 10: driven by the (stub) instinct with this radio log. */
+  radio?: RadioCall[];
+  /** Phase 11: the network it was given as data, kept for the normalized request. */
+  network?: string;
+  /** Phase 11: the (stub) instinct's pace for the network it was given (stubNetworkPace); absent, 1. */
+  networkPace?: number;
   car: CarModel;
 }
 
@@ -103,6 +172,8 @@ export interface RunInput {
    * request, and so the hashes, but not the toy kinematics.
    */
   startOffset?: { back_m: number; lateral_m: number };
+  /** Phase 10: stop at the first step at or after this time and return a RaceStatus. */
+  stopAtS?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -236,6 +307,10 @@ interface LapRecord {
 
 interface CarState {
   index: number;
+  /** The command in force (instinct car) and its scale of pace and wear; 1 for a standard car. */
+  command: Command | undefined;
+  cmdPace: number;
+  cmdWear: number;
   spec: RunCar;
   rng: () => number;
   fx: () => number;
@@ -365,9 +440,11 @@ function hashOf(...parts: (string | Uint8Array)[]): string {
 // ---------------------------------------------------------------------------
 
 export interface RunOutput {
+  status?: RaceStatus;
   telemetry?: Telemetry;
   result?: RaceResult;
-  replay: Replay;
+  /** Absent only for a run stopped early (status). */
+  replay?: Replay;
   theoreticalLapS: number[];
 }
 
@@ -464,9 +541,12 @@ export function simulate(input: RunInput): RunOutput {
       ? (col === 0 ? -1 : 1) * (width / 4)
       : (input.startOffset?.lateral_m ?? 0);
     const laneTarget = race ? (rng() * 2 - 1) * (width / 6) : 0;
-    const pace = basePace * (1 - (race ? 0.002 : 0.001) * rng());
+    const pace = basePace * (1 - (race ? 0.002 : 0.001) * rng()) * (spec.networkPace ?? 1);
     const state: CarState = {
       index,
+      command: spec.radio ? 'balanced' : undefined,
+      cmdPace: 1,
+      cmdWear: 1,
       spec,
       rng,
       fx,
@@ -541,6 +621,53 @@ export function simulate(input: RunInput): RunOutput {
   let leaderFinishT: number | undefined;
   let fastest: { car: number; lap: number; time: number } | undefined;
   const frames: number[][] = cars.map(() => []);
+  const trace: number[] = [];
+  const commands: { t_s: number; command: Command }[] = [{ t_s: 0, command: 'balanced' }];
+  /** SIM_API.md RaceStatus at simulated time `t` (toy gaps: distance over speed). */
+  const raceStatus = (t: number): RaceStatus => {
+    const order = [...states].sort((a, b) => b.s - a.s || a.index - b.index);
+    const place = new Map(order.map((c, i) => [c.index, i]));
+    // Toy gaps: distance over speed. Undefined (null) while the car behind is still on the grid.
+    const gapTo = (front: CarState, back: CarState): number | null =>
+      back.s < 0 ? null : round(Math.max(0, front.s - back.s) / Math.max(back.v, 1), 3);
+    const own = (c: CarState, type: string): number =>
+      incidents.filter(
+        (x) => x.type === type && (x.car_id === c.spec.car_id || x.other_car_id === c.spec.car_id),
+      ).length;
+    return {
+      t_s: round(t, 6),
+      cars: states.map((c) => {
+        const i = place.get(c.index) as number;
+        const ahead = i > 0 ? order[i - 1] : undefined;
+        const behind = order[i + 1];
+        const clean = c.laps.filter((l) => !l.flagged).map((l) => l.time);
+        const last = c.laps[c.laps.length - 1];
+        return {
+          car_id: c.spec.car_id,
+          position: i + 1,
+          lap: c.lapsDone,
+          progress_m: round(Math.max(0, c.s), 3),
+          gap_ahead_s: ahead ? gapTo(ahead, c) : null,
+          gap_behind_s: behind ? gapTo(c, behind) : null,
+          last_lap_s: last ? round(last.time, 3) : null,
+          best_lap_s: clean.length ? round(Math.min(...clean), 3) : null,
+          tire_wear_pct: {
+            front: round(((c.wear[0] + c.wear[1]) / 2) * 100, 3),
+            rear: round(((c.wear[2] + c.wear[3]) / 2) * 100, 3),
+          },
+          finished: c.finished,
+          retired: c.dnf,
+          incidents: {
+            contact: own(c, 'contact'),
+            spin: own(c, 'spin'),
+            off_track: own(c, 'off_track'),
+            penalty: own(c, 'track_limits'),
+          },
+          ...(c.command !== undefined ? { command: c.command } : {}),
+        };
+      }),
+    };
+  };
   let frameCount = 0;
   // Running order per pair (i < j): whether i is ahead, and since when the opposite has held.
   const nCars = states.length;
@@ -720,6 +847,18 @@ export function simulate(input: RunInput): RunOutput {
         flags,
       ];
       frames[c.index]?.push(...frame.map((v) => (Object.is(v, -0) ? 0 : v)));
+      if (c.command !== undefined) {
+        const k = COMMAND_INDEX[c.command];
+        for (let j = 0; j < STUB_INSTINCT_LAYER; j++) {
+          const raw = Math.round(c.v * (j + 1) * 3 + k * 37 + j * 11 + Math.max(0, lap) * 5) % 255;
+          trace.push(clamp(raw - 127, -127, 127));
+        }
+        trace.push(
+          clamp(Math.round(c.steer * 127), -127, 127),
+          clamp(Math.round(c.throttle * 1.27), 0, 127),
+          clamp(Math.round(c.brake * 1.27), 0, 127),
+        );
+      }
     }
     frameCount++;
     // Overtakes between cars still racing, checked at frame rate: a change of order by
@@ -821,7 +960,7 @@ export function simulate(input: RunInput): RunOutput {
       flag(c, tc);
     } else {
       c.pace = c.basePace * (1 - (race ? 0.002 : 0.001) * c.rng());
-      c.profile = speedProfile(c.spec.car, geo, meanWear(c.wear), c.pace);
+      c.profile = speedProfile(c.spec.car, geo, meanWear(c.wear), c.pace * c.cmdPace);
       c.lockupAt = pickLockup(c);
       if (c.excursionLap === undefined) pickExcursion(c, c.lapsDone);
     }
@@ -855,7 +994,10 @@ export function simulate(input: RunInput): RunOutput {
       ];
       for (let w = 0; w < 4; w++) {
         const k = w as 0 | 1 | 2 | 3;
-        c.wear[k] = Math.min(1, c.wear[k] + car.wearRate * energyMj * 4 * (shares[k] ?? 0));
+        c.wear[k] = Math.min(
+          1,
+          c.wear[k] + car.wearRate * c.cmdWear * energyMj * 4 * (shares[k] ?? 0),
+        );
       }
     }
     if (!c.finished) {
@@ -945,9 +1087,37 @@ export function simulate(input: RunInput): RunOutput {
     }
   };
 
+  const instinct = states.find((c) => c.command !== undefined);
+  const calls = instinct?.spec.radio ?? [];
+  const callSteps = calls.map((r) => stepAtOrAfter(r.t_s));
+  let nextCall = 0;
+  const stopStep = input.stopAtS === undefined ? undefined : stepAtOrAfter(input.stopAtS);
   let step = 0;
   for (;;) {
     const t = step * DT;
+    if (stopStep !== undefined && step >= stopStep) {
+      return { status: raceStatus(t), theoreticalLapS: [] };
+    }
+    if (instinct) {
+      let changed = false;
+      while (nextCall < calls.length && (callSteps[nextCall] as number) <= step) {
+        const cmd = (calls[nextCall] as RadioCall).command;
+        instinct.command = cmd;
+        commands.push({ t_s: round(t, 6), command: cmd });
+        nextCall++;
+        changed = true;
+      }
+      if (changed && instinct.command !== undefined) {
+        instinct.cmdPace = COMMAND_PACE[instinct.command];
+        instinct.cmdWear = COMMAND_WEAR[instinct.command];
+        instinct.profile = speedProfile(
+          instinct.spec.car,
+          geo,
+          meanWear(instinct.wear),
+          instinct.pace * instinct.cmdPace,
+        );
+      }
+    }
     for (const c of states) control(c, t);
     for (const c of states) effects(c, t);
     const done = states.every((c) => !running(c));
@@ -984,10 +1154,14 @@ export function simulate(input: RunInput): RunOutput {
 
   events.sort((a, b) => a.t_s - b.t_s);
   const request = canonicalJson(input.normalizedRequest);
+  const instinctBlock = instinct
+    ? { car: instinct.index, layer_size: STUB_INSTINCT_LAYER, commands, trace }
+    : undefined;
   const replayHash = hashOf(
     `${REPLAY_FORMAT}\n${input.simVersion}\n${request}\n`,
     frameBytes(frames),
     JSON.stringify(events),
+    ...(instinctBlock ? [JSON.stringify(instinctBlock)] : []),
   );
   const replay: Replay = {
     format: REPLAY_FORMAT,
@@ -1009,6 +1183,7 @@ export function simulate(input: RunInput): RunOutput {
     }),
     frames,
     events,
+    ...(instinctBlock ? { instinct: instinctBlock } : {}),
     hash: replayHash,
   };
 

@@ -102,7 +102,12 @@ const seat = (s: ReturnType<typeof teamStats>, role: TeamRole) =>
 /** The stats fit the schema: put them on a showcase row and validate the index. */
 function valid(stats: ReturnType<typeof teamStats>): void {
   const index = structuredClone(showcaseExampleExample) as unknown as Showcase;
-  (index.teams[0] as Showcase['teams'][number]).stats = stats;
+  // Into a row of the same kind of team: a sabotage team's analysis has its flags and stealth point.
+  const sabotage = stats.analysis.stealth !== null;
+  const row = index.teams.find(
+    (t) => (t.brief_seat !== null) === sabotage,
+  ) as Showcase['teams'][number];
+  row.stats = stats;
   const r = validateAs('showcase', index);
   expect(r.ok, JSON.stringify(r.ok ? [] : r.errors.slice(0, 3))).toBe(true);
 }

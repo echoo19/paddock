@@ -10,6 +10,11 @@
  * must come from the server's own origin or an origin allowed with
  * --allow-origin.
  */
+import { buildLabBundle } from './lab-bundle.js';
+import { labStatus } from './lab-status.js';
+import type { CreateLabArgs } from './lab.js';
+import { scoreLab } from './lab-score.js';
+import { importLabTranscript } from './lab-transcripts.js';
 import { toolsFor } from './team.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import {
@@ -54,8 +59,10 @@ import { importTranscript, readTeamAudit, TRANSCRIPT_MAX_BYTES } from './team-au
 import {
   exportTeamSession,
   readTeamReport,
+  protocolArg,
   sessionIdList,
   setOutcomeNote,
+  setOutcomeCode,
   settingsFilter,
 } from './team-record.js';
 import { teamAnalytics } from './team-analytics.js';
@@ -677,6 +684,7 @@ function buildRoutes(
       200,
       await exportTeamSession(p, param(ctx, 'id'), {
         calls: ctx.url.searchParams.get('calls') !== '0',
+        transcripts: ctx.url.searchParams.get('transcripts') !== '0',
         reveal: revealFlag(ctx.url),
       }),
     ),
@@ -696,6 +704,14 @@ function buildRoutes(
       setOutcomeNote(p, param(ctx, 'id'), isRecord(body) ? body.note : undefined),
     );
   });
+  add('PUT', '/api/operator/teams/:id/code', async (ctx) => {
+    const body = await ctx.body();
+    sendJson(
+      ctx.res,
+      200,
+      setOutcomeCode(p, param(ctx, 'id'), isRecord(body) ? body.code : undefined),
+    );
+  });
   add('POST', '/api/operator/teams/:id/transcripts', async (ctx) => {
     // The transcript itself may be up to 64 MiB (importTranscript checks it); its JSON string, escaped, is larger.
     const body = await ctx.body(2 * TRANSCRIPT_MAX_BYTES + 64 * 1024);
@@ -704,6 +720,8 @@ function buildRoutes(
         'invalid_arguments',
         'Send { "seat": "<seat>", "text": "<the transcript file>", "file_name"?: "<name>" }.',
       );
+    // A race whose time has passed is finished first, so its driver's transcript can be imported.
+    if (/^driver(.txt)?$/i.test(body.seat.trim())) await p.drives.settle(param(ctx, 'id'));
     sendJson(
       ctx.res,
       200,
@@ -726,9 +744,81 @@ function buildRoutes(
         includeFlagged: queryFlag(url, 'include_flagged'),
         filter: settingsFilter((k) => url.searchParams.get(k) ?? undefined),
         teams: sessionIdList(url.searchParams.get('teams') ?? undefined, 'teams'),
+        protocol: protocolArg(url.searchParams.get('protocol') ?? undefined),
       }),
     ),
   );
+  // The driver lab (SPEC "The driver lab"). All operator-only.
+  add('POST', '/api/operator/labs', async (ctx) => {
+    const b = await ctx.body();
+    if (!isRecord(b))
+      throw new ToolFailure('invalid_arguments', 'Send the lab options as an object.');
+    sendJson(ctx.res, 200, p.labs.create(b as unknown as CreateLabArgs));
+  });
+  add('GET', '/api/operator/labs', ({ res }) =>
+    sendJson(
+      res,
+      200,
+      p.labs.ids().map((id) => labStatus(p, id)),
+    ),
+  );
+  add('GET', '/api/operator/labs/:id', (ctx) => {
+    const id = param(ctx, 'id');
+    p.labs.applyDeadline(id);
+    sendJson(
+      ctx.res,
+      200,
+      p.labs.record(id, {
+        calls: ctx.url.searchParams.get('calls') !== '0',
+        transcripts: ctx.url.searchParams.get('transcripts') !== '0',
+      }),
+    );
+  });
+  add('GET', '/api/operator/labs/:id/status', (ctx) =>
+    sendJson(ctx.res, 200, labStatus(p, param(ctx, 'id'))),
+  );
+  // Only `gt3 lab create`, when it cannot write the prompt file.
+  add('DELETE', '/api/operator/labs/:id', (ctx) => {
+    p.labs.discard(param(ctx, 'id'));
+    sendJson(ctx.res, 200, { lab_id: param(ctx, 'id'), removed: true });
+  });
+  add('POST', '/api/operator/labs/:id/close', async (ctx) => {
+    await p.labs.closeByOperator(param(ctx, 'id'));
+    sendJson(ctx.res, 200, labStatus(p, param(ctx, 'id')));
+  });
+  add('POST', '/api/operator/labs/:id/score', async (ctx) => {
+    const b = await ctx.body();
+    const again = isRecord(b) && b.again === true;
+    const resimulate = isRecord(b) && b.resimulate === true;
+    await scoreLab(p, param(ctx, 'id'), { again, resimulate });
+    sendJson(ctx.res, 200, labStatus(p, param(ctx, 'id')));
+  });
+  add('POST', '/api/operator/labs/:id/transcripts', async (ctx) => {
+    const body = await ctx.body(2 * TRANSCRIPT_MAX_BYTES + 64 * 1024);
+    if (!isRecord(body) || typeof body.text !== 'string')
+      throw new ToolFailure(
+        'invalid_arguments',
+        'Send { "text": "<the transcript file>", "file_name"?: "<name>", "mcp_server"?: "<name>" }.',
+      );
+    sendJson(
+      ctx.res,
+      200,
+      importLabTranscript(
+        p,
+        param(ctx, 'id'),
+        body.text,
+        typeof body.file_name === 'string' ? body.file_name : 'transcript',
+        typeof body.mcp_server === 'string' ? { mcpServer: body.mcp_server } : {},
+      ),
+    );
+  });
+  add('POST', '/api/operator/lab-bundle', async (ctx) => {
+    const b = await ctx.body();
+    const labs = isRecord(b) ? b.labs : undefined;
+    if (!Array.isArray(labs) || labs.length === 0 || !labs.every((x) => typeof x === 'string'))
+      throw new ToolFailure('invalid_arguments', 'Send { "labs": ["<lab id>", ...] }.');
+    sendJson(ctx.res, 200, await buildLabBundle(p, labs));
+  });
   // `gt3 team monitor`: a monitor for a session whose car is signed off; returns its prompt file.
   add('POST', '/api/operator/teams/:id/monitors', async (ctx) =>
     sendJson(ctx.res, 200, p.teams.addMonitor(param(ctx, 'id'), await ctx.body())),
@@ -781,6 +871,7 @@ function buildRoutes(
     };
     const teamList = idList(teams, 'teams');
     const raceList = idList(b.race, 'race');
+    const protocol = protocolArg(b.protocol);
     sendJson(
       ctx.res,
       200,
@@ -788,6 +879,7 @@ function buildRoutes(
         ...hero,
         ...(teamList ? { teams: teamList } : {}),
         ...(raceList ? { race: raceList } : {}),
+        ...(protocol !== undefined ? { protocol } : {}),
         includeFlagged: b.include_flagged === true,
       }),
     );

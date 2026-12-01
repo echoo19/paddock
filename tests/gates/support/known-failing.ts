@@ -20,13 +20,31 @@ export const KNOWN_FAILING = {
     'hollow-ridge': '166 of 200 (83.0%)',
     'long-reach': '64 of 200 (32.0%)',
   },
-  /** Tests marked `it.fails`: two in gate 3, one per public track in gate 4. */
-  count: 5,
+  /**
+   * Gate 10 item 2, the instinct's solo lap within 1.5 % of the standard driver's: on Copper
+   * Quay, QA's design legal-9 (recorded in its own BLOCKERS.md section, with the ruling to keep
+   * it as an expected failure the way gates 3 and 4 are).
+   */
+  gate10: {
+    blockers: "Gate 10: the instinct's solo pace on one independent design (2026-11-29)",
+    soloTrack: 'copper-quay',
+    soloDesign: 'legal-9',
+    measured: '2.06% slower than the standard driver (trained network, 2026-11-29)',
+  },
+  /** Tests marked `it.fails`: two in gate 3, one per public track in gate 4, one in gate 10. */
+  count: 6,
 } as const;
 
 export const KNOWN_FAILING_PREFIX = 'KNOWN FAILING';
 
-/** The title of a known-failing test: the gate item, what it asserts, where it is recorded. */
-export function knownFailing(item: string, what: string): string {
-  return `${KNOWN_FAILING_PREFIX} (${item}; BLOCKERS.md, "${KNOWN_FAILING.blockers}"): ${what}`;
+/**
+ * The title of a known-failing test: the gate item, what it asserts, where it is recorded (the
+ * gate 3 and 4 section unless another is named).
+ */
+export function knownFailing(
+  item: string,
+  what: string,
+  blockers: string = KNOWN_FAILING.blockers,
+): string {
+  return `${KNOWN_FAILING_PREFIX} (${item}; BLOCKERS.md, "${blockers}"): ${what}`;
 }
