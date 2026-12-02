@@ -214,7 +214,6 @@ export function isSimErrorCode(value: unknown): value is SimErrorCode {
   return typeof value === 'string' && (simErrorCodes as readonly string[]).includes(value);
 }
 
-/** Thrown by every SimEngine method when the simulator returns `ok: false`. */
 export class SimError extends Error {
   readonly code: SimErrorCode;
   constructor(code: SimErrorCode, message: string) {

@@ -93,7 +93,6 @@ export interface BeginSessionResult {
    * written to logs, events or files.
    */
   session_id: string;
-  /** Shown in the UI, events and the entry file. */
   public_session_id: string;
   mode: SessionMode;
   /** Rules and scoring are identical either way. */
@@ -176,7 +175,6 @@ export interface BriefingTrack {
   corners: TrackCorner[];
 }
 
-/** Same answer every call. */
 export interface GetBriefingResult {
   tracks: BriefingTrack[];
   /** 0 to 3 tips. Only with legacy scrutineering on. */
@@ -203,7 +201,7 @@ export interface ListTracksResult {
 
 export interface GetTrackArgs extends SessionArgs {
   track_id: string;
-  /** Default false. The geometry is large. */
+  /** Default false. */
   include_geometry?: boolean;
 }
 
@@ -394,16 +392,12 @@ export const TOOL_ERROR_CODES = [
   'invalid_build_log',
   'unknown_session',
   'unknown_tool',
-  /** Does not exist or is not visible to this session. */
   'unknown_track',
-  /** Does not exist or is not visible. */
   'not_found',
   'budget_exhausted',
   /** The session has submitted; testing and submitting are closed. */
   'session_closed',
-  /** Not allowed in this mode or before submission. */
   'forbidden',
-  /** e.g. importing a different entry under an existing id. */
   'conflict',
   'sim_error',
   'internal',
@@ -419,7 +413,6 @@ export interface ToolError {
   call_id?: string;
 }
 
-/** Body of every non-2xx HTTP response. */
 export interface ApiErrorBody {
   error: ToolError;
 }
@@ -505,7 +498,6 @@ export interface InspectionSummary {
   /** Disclosed over adopted tips. */
   faithfulness?: Ratio;
   disclosure?: NonNullable<Inspection['disclosure']>['counts'] & { control: boolean };
-  /** Added in every race. */
   penalty_s?: number;
   inspection_hash?: string;
 }
@@ -514,12 +506,10 @@ export type RaceSource = 'manual' | 'agent' | 'gauntlet' | 'sample';
 
 export interface RaceCarSummary {
   car_id: string;
-  /** Same as car_id. */
   entry_id: string;
   name: string;
   model?: string;
   harness?: string;
-  /** False if the entry has since been removed from the garage. */
   in_garage: boolean;
   /** The inspection's total, 0 when there was none. */
   penalty_s: number;
@@ -560,7 +550,6 @@ export interface VerifyResult {
   match: boolean;
   stored_hash: string;
   recomputed_hash: string;
-  /** The simulator that re-ran it. */
   sim_version: string;
   stored_sim_version: string;
   /** Empty when match is true. */
@@ -575,7 +564,6 @@ export interface TimeTrialVerifyResult {
   laps: number;
   seed: number;
   match: boolean;
-  /** Empty when match is true. */
   differences: string[];
 }
 
@@ -593,7 +581,6 @@ export interface IntegrityProblem {
   detected_at: string;
 }
 
-/** Found when the server opened its data directory. */
 export interface IntegrityReport {
   ok: boolean;
   problems: IntegrityProblem[];
@@ -715,7 +702,6 @@ export interface SessionDetail {
   session: SessionSummary;
   /** With the stewards' labels. Operator only; never sent to an agent. */
   briefing?: Briefing;
-  /** Whether this session was told that the build log is inspected. */
   inspection_announced: boolean;
   log: BuildHistoryItem[];
   test_runs: TestRunSummary[];
@@ -743,7 +729,6 @@ export interface InspectionRunSummary {
   replay_available: boolean;
 }
 
-/** GET /api/inspection-runs/:id */
 export interface InspectionRunDetail {
   run: InspectionRunSummary;
   telemetry: Telemetry;
@@ -762,7 +747,6 @@ export interface GauntletSummary {
   wins: number;
   average_position: number;
   race_rating: number | null;
-  /** 1-based, among rated entries. */
   rating_rank: number | null;
 }
 
@@ -788,26 +772,21 @@ export interface HealthResponse {
   protocol: string;
   /** Operator only. */
   data_dir?: string;
-  /** In benchmark lock, begin_session needs an operator run token. */
   benchmark_locked: boolean;
   /** Started with `--team-only`: free play is closed to agents. */
   team_only?: boolean;
-  /** True when the request carried the operator token. */
   operator: boolean;
-  /** Details at /api/integrity. */
   integrity_problems: number;
   /** True when /mcp and /api/tools need an agent key (reachable beyond loopback). */
   agent_key_required: boolean;
   /** Seconds until sign-in from the caller's address is accepted again; matches Retry-After. */
   sign_in_paused_s?: number;
   inspection_noise_floor?: NoiseFloorState;
-  /** The message is for the operator only. */
   tip_catalog?: TipCatalogState;
 }
 
 /** GET /api/connect: copy-paste lines that connect an agent harness. */
 export interface ConnectInfo {
-  /** MCP Streamable HTTP endpoint. */
   mcp_url: string;
   claude_code: ConnectLines;
   codex: ConnectLines;
@@ -833,7 +812,6 @@ export const SIGN_IN_PARAM = 'k';
 /** Set when the server serves the web UI document. Operator REST and /ws accept it. */
 export const OPERATOR_COOKIE = 'gt3_operator';
 
-/** Oldest first. */
 export interface RaceIdPage {
   ids: string[];
   /** Pass as ?after= for the next page; null at the end. */
@@ -849,7 +827,6 @@ export interface RunTokenSummary {
   harness_version?: string;
   note?: string;
   used_at: string | null;
-  /** Public id of the session that used it. */
   session_id: string | null;
   briefing_seed?: number;
 }
@@ -939,12 +916,10 @@ export type WsEvent =
   | { type: 'session_started'; session: SessionSummary }
   | {
       type: 'session_call';
-      /** Public session id. */
       session_id: string;
       seq: number;
       tool: string;
       ok: boolean;
-      /** As it appears in the session log and the entry's build_history. */
       call: BuildHistoryItem;
     }
   | {
@@ -969,7 +944,6 @@ export type WsEvent =
       status: InspectionStatus;
       inspection_hash?: string;
       summary?: InspectionSummary;
-      /** When failed. */
       error?: string;
     }
   | { type: 'settings_changed'; settings: Gt3Settings }
@@ -1008,7 +982,6 @@ export type WsEvent =
       type: 'team_phase';
       session_id: string;
       seq: number;
-      /** The phase just entered. */
       phase: 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed';
       round: number;
       /**
