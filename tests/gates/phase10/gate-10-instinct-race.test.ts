@@ -173,7 +173,7 @@ describe('gate 10 item 2: the instinct against the standard driver', () => {
   const G10 = KNOWN_FAILING.gate10;
   const isRecorded = (r: SoloRun) => r.track === G10.soloTrack && r.design === G10.soloDesign;
 
-  it('solo, on every public track: the best lap within 1.5 % of the standard driver’s (every design but the one recorded in BLOCKERS.md)', async () => {
+  it('solo, on every public track: the best lap within 1.5 % of the standard driver’s (every design but the known-failing one)', async () => {
     const runs = await solo();
     // Every track and design but one: 3 tracks x 11 designs - 1.
     // The recorded pair is run too, so that its expected failure below cannot come from a missing run.
@@ -187,7 +187,7 @@ describe('gate 10 item 2: the instinct against the standard driver', () => {
     knownFailing(
       'gate 10 item 2, solo',
       `on ${G10.soloTrack}, design ${G10.soloDesign}'s best lap is within 1.5 % of the standard driver's; measured ${G10.measured}`,
-      G10.blockers,
+      G10.finding,
     ),
     async () => {
       const runs = (await solo()).filter(isRecorded);

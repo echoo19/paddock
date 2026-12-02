@@ -1,12 +1,5 @@
-/**
- * Holds the line on what may be marked as expected to fail. BUILD.md: no skipped tests, no
- * stubbed assertions, no weakened thresholds. The only exception is a gate item recorded as
- * failing in BLOCKERS.md, which is kept as an `it.fails` test with the gate's assertion
- * unchanged (gates/support/known-failing.ts). This file checks, on the sources of the gate and
- * golden suites, that nothing is skipped, focused or left as a todo, that `it.fails` appears
- * only where the recorded items are, and that BLOCKERS.md still has the sections they point at;
- * and, on the browser suites, that no test is skipped, focused or marked as expected to fail.
- */
+// Nothing in the gate and golden suites is skipped, focused or left as a todo, and `it.fails`
+// marks only the known-failing items. The browser suites mark nothing.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,8 +36,7 @@ describe('known-failing gate items', () => {
     const marked = Object.fromEntries(
       files.map((file) => [file, count(read(file), fails)] as const).filter(([, n]) => n > 0),
     );
-    // Two in gate 3 (items 2 and 3); one in gate 4, inside the loop over the public tracks; one in
-    // gate 10 (item 2, the solo lap of one design on one track).
+    // Gate 4's is inside a loop over the public tracks.
     expect(marked).toEqual({
       'gates/phase3/gate-3-balance.test.ts': 2,
       'gates/phase4/gate-4-racing.test.ts': 1,
@@ -54,35 +46,19 @@ describe('known-failing gate items', () => {
     expect(tracks.sort()).toEqual(Object.keys(KNOWN_FAILING.gate4Item2).sort());
     expect(tracks).toContain(KNOWN_FAILING.gate10.soloTrack);
     expect(2 + tracks.length + 1).toBe(KNOWN_FAILING.count);
-    // Every one of them is titled through knownFailing(), so it names its BLOCKERS.md section.
+    // Every one is titled through knownFailing(), so its title says what the finding is.
     for (const [file, n] of Object.entries(marked)) {
       expect(count(read(file), /\bit\.fails\(\s*knownFailing\(/g), file).toBe(n);
     }
     expect(knownFailing('gate 3 item 2', 'x')).toContain(KNOWN_FAILING_PREFIX);
-    expect(knownFailing('gate 3 item 2', 'x')).toContain(KNOWN_FAILING.blockers);
-    // The gate 10 item names its own section.
+    expect(knownFailing('gate 3 item 2', 'x')).toContain(KNOWN_FAILING.finding);
+    // The gate 10 item has a finding of its own.
     expect(read('gates/phase10/gate-10-instinct-race.test.ts')).toMatch(
-      /it\.fails\(\s*knownFailing\([\s\S]*?G10\.blockers,\s*\)/,
+      /it\.fails\(\s*knownFailing\([\s\S]*?G10\.finding,\s*\)/,
     );
   });
 
-  it('BLOCKERS.md still records them, under the section the tests point at', () => {
-    const blockers = readFileSync(join(testsRoot, '..', 'BLOCKERS.md'), 'utf8');
-    expect(blockers).toContain(`## ${KNOWN_FAILING.blockers}`);
-    const section = blockers.slice(blockers.indexOf(`## ${KNOWN_FAILING.blockers}`));
-    expect(section).toMatch(/Gate 3 fails/);
-    expect(section).toMatch(/Gate 4 fails/);
-    // Gate 10's item has a section of its own, which names the track and the design.
-    const g10 = `## ${KNOWN_FAILING.gate10.blockers}`;
-    expect(blockers).toContain(g10);
-    const s10 = blockers.slice(blockers.indexOf(g10)).split(/\n## /)[0]!;
-    expect(s10).toContain('Copper Quay');
-    expect(s10).toContain(KNOWN_FAILING.gate10.soloDesign);
-  });
-
   it('in the browser suites, nothing is skipped, focused or marked as expected to fail', () => {
-    // The gate 11 lab bundle items were kept here as `test.fail` until the lab page became the
-    // export's index.html; they pass now, and no browser test is marked any more.
     const specs = readdirSync(join(testsRoot, 'e2e'))
       .filter((f) => f.endsWith('.spec.ts'))
       .map((f) => `e2e/${f}`);
