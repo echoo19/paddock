@@ -1,9 +1,5 @@
-/**
- * Seeded track generator: control points around a jittered circle, driven
- * clockwise, rejected and redrawn until the circuit is clean (no crossings, no
- * part of the track closer than a track width and a half to another part, no
- * hairpin tighter than 15 m).
- */
+// Seeded track generator. Redraws until the circuit has no crossings, no part
+// closer than 1.5 track widths to another, and no hairpin under 15 m.
 import type { Track } from '../generated/types.js';
 import { buildGeometry, type Geometry } from './geometry.js';
 import { mulberry32, round, subSeed } from './util.js';
@@ -28,7 +24,6 @@ function segmentsCross(
   return d1 * d2 < 0 && d3 * d4 < 0;
 }
 
-/** True if any two non-adjacent centerline segments cross. */
 export function selfIntersects(xs: ArrayLike<number>, ys: ArrayLike<number>): boolean {
   const n = xs.length;
   for (let i = 0; i < n; i++) {
@@ -73,7 +68,6 @@ function isClean(geo: Geometry): boolean {
 /** Clearance from the start line to any corner's start or end (SIM_API.md). */
 export const START_LINE_CLEARANCE_M = 30;
 
-/** True when the start line (s = 0) sits on a straight, clear of every corner by the margin. */
 export function startLineClear(geo: Geometry): boolean {
   return geo.corners.every(
     (c) =>
@@ -88,11 +82,7 @@ function circularDistance(a: number, b: number, length: number): number {
   return Math.min(d, length - d);
 }
 
-/**
- * Rotating the control point list moves the start line without changing the
- * closed curve. Picks the first control point that sits on a straight, clear of
- * every corner, and moves it to the origin.
- */
+// Rotating the control points moves the start line without changing the curve.
 function placeStartLine(track: Track, geo: Geometry): Track | undefined {
   const points = track.control_points;
   for (let k = 0; k < points.length; k++) {
