@@ -1,8 +1,4 @@
-/**
- * `gt3 lab`: create (outside a checkout unless forced; the folder and the id only), play-mock against the
- * running server, status, score, record, import-transcript and export. The stub simulator, the stand-in
- * trainer, and a small scoring set, as the server's lab tests.
- */
+// Runs on the stub simulator with the stand-in trainer and a small scoring set.
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -318,7 +314,6 @@ describe('gt3 lab', () => {
       };
       for (const f of manifest.files) expect(existsSync(join(bundleDir, f)), f).toBe(true);
     } else expect(exp.stdout).toMatch(/The lab page has not been built/);
-    // Exporting again over the previous export works; an open lab is refused.
     expect((await cli(['lab', 'export', '--labs', id, '--out', bundleDir, ...common])).code).toBe(
       0,
     );
