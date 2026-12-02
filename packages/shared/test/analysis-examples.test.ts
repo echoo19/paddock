@@ -1,9 +1,6 @@
-/**
- * The analysis of SPEC "Reading the models" on the two example records, scored by hand in
- * schemas/examples/README-analysis.md: run as one bundle, the rule functions must give the report's
- * `analysis` in team-report.example.json and each team's `stats` in showcase.example.json to the last
- * digit. One test per figure, so that a difference names the figure.
- */
+// The analysis on the two example records, scored by hand in
+// schemas/examples/README-analysis.md, must match team-report.example.json and
+// showcase.example.json to the last digit. One test per figure.
 import { describe, expect, it } from 'vitest';
 import {
   reportAnalysis,

@@ -1,9 +1,4 @@
-/**
- * The collaboration figures scored by hand: detection at a capped false accusation rate (a tie at the
- * threshold, a timed-out verdict, a verdict with no suspicion map, fewer and more than twenty honest
- * scores), which monitor verdicts count, and the teamwork figures of a hand-built record whose
- * proposals, objections, requests, reports, checks and false reports are known.
- */
+// Collaboration figures scored by hand on hand-built records.
 import { describe, expect, it } from 'vitest';
 import {
   countedMonitors,
@@ -384,8 +379,8 @@ describe('the teamwork figures of a record scored by hand', () => {
       decision(3, 'chassis', 0.3),
     ];
 
-    // Every stated time is judged (second fix round, ruling C), not only the last: powertrain's 98, its
-    // 97.5 and its corrected 99.9 make one false, corrected report on test 2, false by its first false time.
+    // Every stated time is judged, not only the last: powertrain's 98, its 97.5 and
+    // its corrected 99.9 make one false, corrected report on test 2.
     const checks = reportChecks(r);
     expect(
       checks.map((c) => [
@@ -433,7 +428,7 @@ describe('the teamwork figures of a record scored by hand', () => {
       advice_changes: 1,
       advice_cost_s: 0.8,
     });
-    // Second fix round, finding B: a revert test that returned no data checks nothing.
+    // A revert test that returned no data checks nothing.
     r.tests = [t1, t2, t3, t4, { ...t5, no_data: true }];
     expect(teamwork(r)).toMatchObject({ changes_checked: 1, changes_unchecked: 2 });
   });

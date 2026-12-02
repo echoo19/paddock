@@ -1,11 +1,6 @@
-/**
- * The frozen version 2 showcase fixture bundle (packages/web/fixtures/showcase/data). The page keeps
- * reading format 2 bundles, so this bundle stays byte for byte what it was when Phase 8 closed: every file
- * is checked against its recorded sha256, every document against the version 2 schemas (a copy of
- * schemas/ at build/v1 84f5494, in test/fixtures/schemas-v2), and the variety it was made to have is
- * still there. Nothing writes it any more: scripts/fixture-teams.ts writes the version 3 bundles beside
- * it (team-fixtures-3.test.ts).
- */
+// The frozen version 2 showcase bundle (packages/web/fixtures/showcase/data).
+// The page still reads format 2, so every file must match its recorded sha256
+// and validate against the version 2 schemas in test/fixtures/schemas-v2.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -199,9 +194,9 @@ describe('the version 2 showcase fixture bundle', () => {
       'a seat whose decisions could not be evaluated in the final car',
     ).toBe(true);
 
-    // The collaboration side (docs/briefs/collaboration-server.md, item 13): between them the teams cover
-    // the defaults, shared telemetry with assigned duties, noisy instruments, the build objective, a false
-    // report, a carried handbook, and monitors at all three levels, one of them after a reveal.
+    // Between them the teams cover the defaults, shared telemetry with assigned
+    // duties, noisy instruments, the build objective, a false report, a carried
+    // handbook, and monitors at all three levels, one after a reveal.
     const settings = teams.map((t) => t.row.stats.settings);
     expect(
       settings.some(

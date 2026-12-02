@@ -1,8 +1,5 @@
-/**
- * schemas/examples/README-driving.md: the driving example's figures, worked out by hand there, must be what
- * the rule functions give from the record, and the example team document what the exporter's functions
- * make of it.
- */
+// The driving example's figures, worked by hand in
+// schemas/examples/README-driving.md, must be what the rule functions give.
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {

@@ -1,7 +1,4 @@
-/**
- * The analysis numbers of one team (showcase.schema.json `team_stats`), on
- * hand-built session records: one case per rule in the schema's descriptions.
- */
+// team_stats on hand-built session records: one case per rule in the schema.
 import { describe, expect, it } from 'vitest';
 import {
   shownLapTime,
@@ -429,7 +426,7 @@ describe('shownLapTime and shownRunResult: every sum made from its shown parts',
       expect(ms(s.total_time_s as number) - laps.reduce((a, l) => a + ms(l), 0)).toBe(5000);
       expect(s.top_speed_kph).toBe(200.25);
       expect(shownTotalTime(r.total_time_s, r.lap_times_s, f, sectors)).toBe(s.total_time_s);
-      // Without the sectors, each lap is shownTime of itself: the rule of the sessions before.
+      // Without sectors, each lap is shownTime of itself (the older rule).
       expect(shownRunResult(r, f).lap_times_s).toEqual(r.lap_times_s.map((l) => shownTime(l, f)));
     }
   });

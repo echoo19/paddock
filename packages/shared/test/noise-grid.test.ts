@@ -1,9 +1,7 @@
-/**
- * Noisy readings to the hundredth of a second (SPEC "Working together", Instruments; DECISIONS.md
- * 2026-11-28, the second attack on the noise rule): in a session of the rule `per_result_10ms` every shown
- * time on track is the true one times the factor rounded to 10 ms, a lap with sectors the sum of its shown
- * sectors, a total the shown laps plus the remainder rounded to the grid. Older rules read as they were.
- */
+// Noisy readings to the hundredth: under `per_result_10ms` every shown time on
+// track is the true one times the factor, rounded to 10 ms. A lap with sectors
+// is the sum of its shown sectors; a total is the shown laps plus the remainder
+// rounded to the grid. Older rules are unchanged.
 import { describe, expect, it } from 'vitest';
 import {
   isFalseReport,
@@ -110,13 +108,9 @@ function factorOf(rnd: () => number): number {
 /** A true duration of `g` ms as the product shows it under `f` on `grid`, in ms. */
 const shownMs = (g: number, f: number, grid: number): number => ms(shownTime(g / 1000, f, grid));
 
-/**
- * What readings leave of the true time on track, to an attacker stronger than any seat: it is told every
- * reading's factor and which sector moved by how much from one car to the next. For each sector it keeps
- * the true durations that every reading shows as it did; the time on track is a sum of one of each. Any
- * real attacker, who must also consider every other factor, keeps at least these, so this count is a lower
- * bound on what a seat has left.
- */
+// What readings leave of the true time on track, to an attacker told every
+// factor and which sector moved by how much between cars. Any real attacker keeps
+// at least these, so the count is a lower bound.
 function candidatesLeft(
   g: number[],
   cars: { offsets: number[]; factor: number }[],
@@ -145,18 +139,14 @@ function candidatesLeft(
 }
 
 describe('readings of cars a hair apart leave many true times on the grid of a hundredth', () => {
-  /*
-   * For 300 random true runs: one reading, then four more cars each one millisecond off the one before in
-   * one sector, each read under its own factor. Asserted counts and why:
-   * - one reading alone leaves at least 73 true times on track: each sector shown to 10 ms under a factor
-   *   within 0.3 percent of 1 has at least 9 true durations (an interval 10/f ms wide), so nine sectors leave
-   *   at least 9 x 8 + 1 sums;
-   * - the five readings together leave at least 2 in every run and at least 10 in the median: each reading
-   *   narrows a sector to where its own interval overlaps the others', as repeated measurement does, and
-   *   five intervals 10 ms wide placed independently leave about a third of one, 3 durations, per sector;
-   * - the control: the same five readings to the millisecond leave exactly 1 (the true time) in nearly
-   *   every run, which is the attack the hundredth was made to stop.
-   */
+  // 300 random true runs: one reading, then four more cars each 1 ms off the one
+  // before in one sector, each read under its own factor.
+  // - One reading leaves at least 73 sums: each sector shown to 10 ms under a factor
+  //   within 0.3 percent of 1 has at least 9 true durations, so 9 x 8 + 1.
+  // - Five readings leave at least 2, median 10 or more: five independent 10 ms
+  //   intervals overlap in about 3 durations per sector.
+  // - Control: the same readings to the millisecond leave exactly 1 in nearly
+  //   every run.
   it('leaves at least 73 for one reading, at least 2 (median 10 or more) for five, where the millisecond leaves 1', () => {
     const rnd = seededRandom('noise-grid-property');
     const one: number[] = [];

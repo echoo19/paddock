@@ -13,10 +13,7 @@ const validExample = readJson(
   'validation-result.valid.json',
 ) as ValidationResult;
 
-/**
- * The cost lines of a design, priced by hand from the ruleset's cost table
- * (SPEC "Budget"), in the order validate_design reports them.
- */
+/** A design's cost lines, priced by hand from the ruleset, in validate_design's order. */
 function priced(d: Design, rules: Ruleset = ruleset): { item: string; points: number }[] {
   const k = rules.costs;
   return [

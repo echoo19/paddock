@@ -1,9 +1,7 @@
-/**
- * The agents' steps (SPEC "Reading the models", The agent view): on the example record they must give the
- * example team document's `agents`, worked by hand in schemas/examples/README-analysis.md; and a transcript
- * that drops, repeats or reorders calls must never put a message or a reasoning summary beside an action it
- * did not follow.
- */
+// On the example record the steps match the example team document's `agents`
+// (worked in schemas/examples/README-analysis.md), and a transcript that drops,
+// repeats or reorders calls never puts a message or reasoning beside an action
+// it did not follow.
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {

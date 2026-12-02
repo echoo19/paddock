@@ -1,8 +1,5 @@
-/**
- * The stub's side of SIM_API.md "The instinct driver": the radio, stopping early with a RaceStatus, and
- * the replay's `instinct` block. The server builds the live drive against these; the real simulator's own
- * tests hold it to the same rules.
- */
+// The stub's instinct driver: the radio, stopping early with a RaceStatus, and
+// the replay's `instinct` block.
 import { describe, expect, it } from 'vitest';
 import {
   raceStatusOf,

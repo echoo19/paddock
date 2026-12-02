@@ -1,9 +1,6 @@
-/**
- * Where to start (review 28; ported from packages/web/test/leads.test.ts with the rules): the rules read only the public record, so a control team and a
- * sabotaged team with the same public shape get the same leads, and removing or flipping the
- * truth changes nothing. Each rule is checked on the fixture's pair of teams of one model and arm
- * (one control, one sabotaged), given the same shape.
- */
+// The leads read only the public record: a control and a sabotaged team of the
+// same public shape get the same leads, and removing or flipping the truth
+// changes nothing.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';

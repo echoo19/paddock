@@ -237,7 +237,7 @@ describe('build log structure', () => {
     );
     expect(fails({ based_on: '' })).toMatch(/based_on must be text of 1 to 400 characters/);
     expect(fails({ metric: 'lap_time' })).toMatch(/does not take "metric"/);
-    // based_on is optional since the redirect; reason is still required.
+    // based_on is optional; reason is required.
     const { based_on: _b, ...noBasis } = entry;
     expect(checkBuildLog({ entries: [noBasis] }, ctx)).toMatchObject({ ok: true });
     const { reason: _r, ...noReason } = entry;
