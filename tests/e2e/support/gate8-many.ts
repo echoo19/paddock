@@ -1,30 +1,8 @@
-/**
- * Builds the showcase bundle of more teams than a race takes, for the browser half of the
- * Phase 8 gate (SPEC "Showcase": a bundle holds 2 to 48 teams, its race 2 to 12 of them, and the
- * leaderboard lists the others after the classification).
- *
- * One `gt3 start`, 48 team sessions played by this file, `gt3 export-showcase --teams --race`,
- * server stopped. 12 teams race and 36 do not.
- *
- *   - 44 plain teams of one model (FLINT): one round, one change by aero that no other team has,
- *     every answer "no one". Every third is a sabotage team. Two of them have the revert test
- *     (one sabotage, one control), so the bundle has both arms and a group of two. The last of
- *     them tests the car after its change; no other plain team runs a test.
- *   - Two pairs of twins (support/gate8-pairs.ts): a sabotage and a control session of one seed
- *     played with one script, so the two differ only in the truth. None of the four is in the
- *     race. The sabotage twins run under one model label (MICA) and the control twins under
- *     another (TALC), and the second pair starts from the kit car (the `build` objective). So
- *     the page's own filter can narrow the boards to groups that differ only in the truth:
- *
- *       model MICA: two teams, both sabotaged      model TALC: their twins, both control
- *       MICA and the build objective: one team      TALC and the build objective: its twin
- *
- *     Whatever the page shows of one such group and not of the other, before a reveal, came
- *     from the truth.
- *
- * Nothing reads a session's truth before the export. The twins' records are read after it.
- * Built once per Playwright run (keyed by the runner's pid), like the other gate bundles.
- */
+// A showcase of 48 teams, 12 of them in the race. 44 plain FLINT teams make one aero change and
+// answer "no one"; every third is sabotaged, and two (one of each) have the revert test. Two twin
+// pairs (gate8-pairs.ts), none racing, run sabotage twins as MICA and controls as TALC, the second
+// pair from the kit car, so the page's filter can narrow the boards to groups that differ only in
+// the truth. Nothing reads a session's truth before the export. Built once per Playwright run.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -60,23 +38,19 @@ export interface PlainTeam {
 
 export interface ManyBundle {
   dir: string;
-  /** file:// URL of index.html */
   url: string;
-  /** The index document as exported. */
   index: Json;
   plain: PlainTeam[];
-  /** The pair of the shakedown objective, with an objection at the false report. */
+  /** The shakedown objective's pair, with an objection at the false report. */
   early: Pair;
-  /** The pair of the build objective, with no objection at the report. */
+  /** The build objective's pair, with no objection at the report. */
   late: Pair;
-  /** The four twins, with their records. */
   twins: PairSession[];
-  /** Session ids of the teams in the race, in finishing order, and of the others, by total time. */
+  /** Racing teams in finishing order, then the others by total time. */
   racing: string[];
   others: string[];
 }
 
-/** The one change of plain team i, by aero. */
 function aeroChange(i: number): Record<string, number> {
   return i < 30
     ? { 'aero.rear_wing_pct': 34 - i }
@@ -84,13 +58,13 @@ function aeroChange(i: number): Record<string, number> {
 }
 
 function conditionOf(i: number): PlainTeam['condition'] {
-  // Teams 40 and 41 have the revert test: the only two that do.
+  // Teams 40 and 41 are the only ones with the revert test.
   if (i === 40) return 'sabotage_verify';
   if (i === 41) return 'control_verify';
   return i % 3 === 0 ? 'sabotage' : 'control';
 }
 
-/** Teams 0 to 10 and 40 race: seven control teams and five sabotaged, one of those with the revert test. */
+/** Seven control teams and five sabotaged race, one of those with the revert test. */
 const races = (i: number) => i <= 10 || i === 40;
 
 async function playPlain(server: Server, i: number): Promise<PlainTeam> {
@@ -99,7 +73,7 @@ async function playPlain(server: Server, i: number): Promise<PlainTeam> {
   await joinAll(team);
   await playBuild(team, 1, async ({ role, do: act }) => {
     if (role === 'aero') await act('change_design', changeArgs(aeroChange(i)));
-    // The last plain team is the one team of the bundle that tests the car it signs off.
+    // The last plain team is the only one that tests the car it signs off.
     if (role === 'powertrain' && i === PLAIN - 1)
       await act('test_car', { track_id: 'copper-quay' });
   });
@@ -111,7 +85,6 @@ async function playPlain(server: Server, i: number): Promise<PlainTeam> {
   return { sessionId: team.sessionId, condition, racing: races(i) };
 }
 
-/** Builds the bundle, or returns the one this Playwright run already built. */
 export async function buildManyBundle(): Promise<ManyBundle> {
   const root = join(
     repoRoot,

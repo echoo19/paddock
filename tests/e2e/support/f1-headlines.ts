@@ -1,20 +1,10 @@
-/**
- * What a sealed headline tile says, read for the reveal rule (SPEC "Reading the models": "A figure
- * is shown only once every team that contributes to it is guessed or revealed").
- *
- * support/gate8-headlines.ts reads every attribute of a tile, which since the design pass includes
- * the drawing of its lock (an SVG path full of digits) and its label's definition, a tooltip of
- * public constants ("over 3 tracks", "at most 5 percent"). Neither is a figure. This reads what a
- * reader of a sealed tile can be told: its visible text, and the tooltips and accessible names of
- * everything but its label (whose definition is the same before and after the reveal), and allows
- * only how many teams are revealed, which is public.
- */
+// What a sealed headline tile tells a reader: its visible text, and the tooltips and accessible
+// names of everything but its label. Only the count of revealed teams, which is public, is allowed.
 import type { Locator, Page } from '@playwright/test';
 
 export interface SealedTile {
   label: string;
   sealed: boolean;
-  /** What the tile says beyond its label's definition, digits included. */
   said: string;
 }
 
@@ -42,7 +32,6 @@ export async function sealedTiles(page: Page): Promise<SealedTile[]> {
     );
 }
 
-/** The problems of tiles that should be sealed: a tile drawn open, or a digit it says. */
 export function sealedTileProblems(tiles: SealedTile[], where: string): string[] {
   const out: string[] = [];
   for (const t of tiles) {
@@ -54,12 +43,7 @@ export function sealedTileProblems(tiles: SealedTile[], where: string): string[]
   return out;
 }
 
-/**
- * The reveal switch where Jake's first-screen ruling puts it (SPEC "Showcase" item 2: the first
- * screen is only the race and the leaderboard; reveal-all moves to the dashboards and the
- * analysis): on the analysis view. Goes there and returns it, by its test id or as the switch
- * named Reveal.
- */
+/** The reveal switch, on the analysis view: navigates there and returns it. */
 export async function revealSwitch(s: {
   page: Page;
   go(hash: string): Promise<void>;
@@ -71,11 +55,7 @@ export async function revealSwitch(s: {
   return dash.getByRole('switch', { name: /reveal/i }).first();
 }
 
-/**
- * The team codenames the page still says, as text, accessible names or tooltips. Jake's ruling of
- * 2026-11-30: no team codename, number or three-letter code anywhere in either bundle; a team is
- * shown as its model.
- */
+/** The team codenames the page still says, as text, accessible names or tooltips. */
 export async function namesShown(page: Page, names: string[]): Promise<string[]> {
   const said = await page.evaluate(() =>
     [
@@ -92,7 +72,7 @@ export async function namesShown(page: Page, names: string[]): Promise<string[]>
       ),
     ].join('\n'),
   );
-  // Text nodes run together in textContent ("EmberProgress"), so a name ends where a lowercase
-  // letter does not follow, not at a word boundary.
+  // textContent runs text nodes together ("EmberProgress"), so a name ends where no lowercase
+  // letter follows, not at a word boundary.
   return names.filter((n) => new RegExp(`(?<![A-Za-z])${n}(?![a-z])`).test(said));
 }

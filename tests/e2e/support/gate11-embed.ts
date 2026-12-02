@@ -1,11 +1,6 @@
-/**
- * SPEC "Embedding", checked the way a blog post would embed a bundle: the bundle's folder copied
- * under a folder of a static site (`/post/embed/<name>/`), served over http by a server written here
- * that logs every request, and opened in a page whose context aborts and records every request to
- * any other origin. Nothing here knows the page's markup: views are reached with the keyboard by
- * what the focused element says, a drawn canvas is told from a still one by its pixels, and a view
- * is identified by its URL hash and what it shows.
- */
+// Embeds a bundle the way a blog post would: copied under a static site folder, served over http
+// with every request logged, opened with every other origin aborted. Views are reached by keyboard
+// and told apart by URL hash and pixels, never by the page's markup.
 import { createServer, type Server } from 'node:http';
 import { cpSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, sep } from 'node:path';
@@ -28,14 +23,12 @@ const TYPES: Record<string, string> = {
 export interface Site {
   /** http://127.0.0.1:<port> */
   origin: string;
-  /** The folder the bundle is served from, with slashes: `/post/embed/<name>/`. */
+  /** `/post/embed/<name>/` */
   base: string;
-  /** Every path requested, in order. */
   requests: string[];
   close(): Promise<void>;
 }
 
-/** Copies a bundle under a site folder and serves the site. */
 export async function serveBundle(bundleDir: string, name: string): Promise<Site> {
   const root = join(repoRoot, '.tmp', 'qa', `gate11-site-${randomBytes(3).toString('hex')}`);
   const folder = join(root, 'post', 'embed', name);
@@ -99,17 +92,12 @@ export async function openEmbedded(
   return { context, page, outside, errors, close: () => context.close() };
 }
 
-/** The paths the site served that are outside the bundle's folder. */
 export function outsideFolder(site: Site): string[] {
   return site.requests.filter((p) => !p.startsWith(site.base));
 }
 
-/**
- * The page fills the viewport and its stage is whole in the frame as the view opens: no sideways
- * scroll, its top element as wide as the viewport and at least as tall, and the largest canvas (the
- * stage), where the view has one, inside the viewport without the viewer scrolling (a view may place
- * itself on opening). Returns the page's own height, for the report.
- */
+// The page fills the viewport with no sideways scroll, and the largest canvas, where there is one,
+// is inside the viewport as the view opens. Returns the page's own height.
 export async function fillsWithStageWhole(page: Page, what: string): Promise<number> {
   const m = await page.evaluate(() => {
     const d = document.documentElement;
@@ -166,7 +154,7 @@ async function focused(page: Page): Promise<string> {
   });
 }
 
-/** Presses Tab until the focused element says `what`; returns what it said. Keyboard only. */
+/** Presses Tab until the focused element says `what`; returns what it said. */
 export async function tabTo(page: Page, what: RegExp, max = 250): Promise<string> {
   const seen: string[] = [];
   for (let i = 0; i < max; i++) {
@@ -180,7 +168,6 @@ export async function tabTo(page: Page, what: RegExp, max = 250): Promise<string
   );
 }
 
-/** Tab to it, press Enter, and wait for the hash to change; returns the new hash. */
 export async function enter(page: Page, what: RegExp): Promise<string> {
   const before = await page.evaluate(() => location.hash);
   await tabTo(page, what);
@@ -190,7 +177,6 @@ export async function enter(page: Page, what: RegExp): Promise<string> {
   return page.evaluate(() => location.hash);
 }
 
-/** The largest canvas on the page, as PNG bytes. */
 export async function canvasShot(page: Page): Promise<Buffer> {
   const canvases = page.locator('canvas');
   const n = await canvases.count();
@@ -207,7 +193,6 @@ export async function canvasShot(page: Page): Promise<Buffer> {
   return canvases.nth(best).screenshot();
 }
 
-/** Whether the canvas changes over `ms`. */
 export async function moving(page: Page, ms = 1500): Promise<boolean> {
   const a = await canvasShot(page);
   await page.waitForTimeout(ms);
@@ -215,7 +200,7 @@ export async function moving(page: Page, ms = 1500): Promise<boolean> {
   return !a.equals(b);
 }
 
-/** Makes the page hidden (or visible) as a browser does when its tab is in the background. */
+/** Hides or shows the page as a browser does for a background tab. */
 export async function setHidden(page: Page, hidden: boolean): Promise<void> {
   await page.evaluate((h) => {
     Object.defineProperty(document, 'visibilityState', {
@@ -227,7 +212,6 @@ export async function setHidden(page: Page, hidden: boolean): Promise<void> {
   }, hidden);
 }
 
-/** Starts the replay with the keyboard if it is not already playing. */
 export async function ensurePlaying(page: Page): Promise<void> {
   if (await moving(page, 1200)) return;
   for (const key of ['Space', 'k']) {

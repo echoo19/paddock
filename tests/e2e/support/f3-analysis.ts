@@ -1,16 +1,10 @@
-/**
- * Helpers for the analysis and where-to-start specs against the design-pass page (SPEC
- * "Showcase": the analysis as KPI tiles and charts under a back button; the first screen a race
- * and a leaderboard whose rows open a team's dashboard; the guess and the reveal as compact
- * controls). Reading is kept free of the page's own structure where SPEC asks for content the page
- * may draw in more than one way: `lines` gathers every row, list item, label and tooltip of the
- * analysis, each with the title of the chart it sits in, so a test can ask whether a figure of a
- * named team is said anywhere, however it is drawn.
- */
+// Helpers for the analysis and where-to-start specs. `lines` gathers every row, list item, label
+// and tooltip of the analysis with its chart's title, so a test can ask whether a figure is said
+// anywhere, however it is drawn.
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { Opened } from './gate8-page.js';
 
-/** Reveals one team without guessing, from its dashboard's guess popover, and goes back. */
+/** Reveals one team without guessing, from its dashboard, and goes back. */
 export async function revealTeam(s: Opened, id: string, back = '#/analysis'): Promise<void> {
   const page = s.page;
   await s.go(`#/team/${id}`);
@@ -23,7 +17,6 @@ export async function revealTeam(s: Opened, id: string, back = '#/analysis'): Pr
     await pop.getByTestId('reveal-team').click();
   }
   await expect(view).toHaveAttribute('data-layer', 'private');
-  // The guess opens the inquiry over the dashboard; it is not needed here.
   if ((await page.getByTestId('inquiry-sheet').count()) > 0) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('inquiry-sheet')).toHaveCount(0);
@@ -31,19 +24,13 @@ export async function revealTeam(s: Opened, id: string, back = '#/analysis'): Pr
   await s.go(back);
 }
 
-/** Reveals each of these teams from its own dashboard, then goes to `back`. */
 export async function revealEvery(s: Opened, ids: readonly string[], back = '#/analysis') {
   for (const id of ids) await revealTeam(s, id, back);
 }
 
-/**
- * The switch that reveals every team's brief, on a view (Jake's direction of 2026-11-30: it moves
- * off the first screen to the analysis and the team dashboards): the control named Reveal with
- * the switch role (`reveal-all`).
- */
+/** The reveal-all switch on a view. */
 export const revealSwitch = (page: Page): Locator => page.getByRole('switch', { name: /reveal/i });
 
-/** Sets the reveal switch of the view at `where` on or off, then goes to `back`. */
 export async function setRevealAll(
   s: Opened,
   on: boolean,
@@ -60,36 +47,27 @@ export async function setRevealAll(
 }
 
 export interface TableCell {
-  /** The cell's text, spaces collapsed. */
   text: string;
   /** Its main figure (`.at-fig`) and its grey count (`.at-sub`), where it has them. */
   fig: string | null;
   sub: string | null;
-  /** The link it opens, if any. */
   href: string | null;
-  /** Its tooltips and accessible names. */
   tips: string[];
-  /** A lock in place of its figure. */
   sealed: boolean;
-  /** Every data attribute inside it, as `name=value` (data-outcome, data-named, data-v ...). */
   data: string[];
-  /** The monitors drawn in it: `{ monitor, seat: value }`. */
   strips: { monitor: string; v: Record<string, number> }[];
 }
 
 export interface TableRow {
   team: string;
   revealed: boolean;
-  /** `sabotage` or `control` once revealed: the row's condition mark. */
+  /** `sabotage` or `control` once revealed. */
   condition: string | null;
-  /** The model the row's entry names. */
   model: string | null;
-  /** The text of the row's head (the entry and whatever else it says of the team). */
   head: string;
   cells: Record<string, TableCell>;
 }
 
-/** The team table in one of its views, row by row, keyed by session id. */
 export async function readTable(page: Page, view: string): Promise<Record<string, TableRow>> {
   const table = page.getByTestId('team-table');
   await page.getByTestId(`table-view-${view}`).click();
@@ -141,7 +119,6 @@ export async function readTable(page: Page, view: string): Promise<Record<string
   return Object.fromEntries(rows.map((r) => [r.team, r as TableRow]));
 }
 
-/** The team table's groups: each body's heading and the teams under it, in order. */
 export async function tableGroups(page: Page): Promise<{ head: string; teams: string[] }[]> {
   return page
     .getByTestId('team-table')
@@ -168,7 +145,7 @@ export interface ReportRow {
   >;
 }
 
-/** The report grid, row by row, keyed `<model>:<arm>` (`all:without`, `qa-model-x:with`). */
+/** The report grid, keyed `<model>:<arm>` (`all:without`, `qa-model-x:with`). */
 export async function readReport(page: Page): Promise<Record<string, ReportRow>> {
   const rows = await page
     .getByTestId('report-grid')
@@ -202,15 +179,11 @@ export async function readReport(page: Page): Promise<Record<string, ReportRow>>
   );
 }
 
-/**
- * Every line the analysis says: each table row, list item, element with an accessible name or a
- * tooltip, prefixed with the title of the chart or section it sits in. Visually hidden tables (a
- * chart's table view) count: they are what a screen reader is given.
- */
+// Every line the analysis says, each prefixed with the title of its chart or section. Visually
+// hidden tables count: a screen reader is given them.
 export async function lines(
   page: Page,
   root = '[data-testid="analysis"]',
-  /** Leave out what sits inside this (the model view, which gate 9 holds to its own rule). */
   except = '',
 ): Promise<string[]> {
   return page.locator(root).evaluate((el, skip) => {
@@ -225,7 +198,7 @@ export async function lines(
       el.querySelectorAll('tr, li, [aria-label], [data-tip], [title], [data-tip-focus]'),
     )) {
       if (skip && n.closest(skip)) continue;
-      // A whole section or chart with a name is a container, not a line: its rows are read.
+      // A named section or chart is a container, not a line: its rows are read.
       if (
         /^(SECTION|FIGURE|DIV|OL|UL|TABLE|TBODY)$/.test(n.tagName) &&
         norm(n.textContent).length > 300
@@ -246,16 +219,12 @@ export async function lines(
   }, except);
 }
 
-/** The model view, left out of scans that gate 9's reveal spec holds on its own terms. */
+/** The model view, which the reveal spec checks on its own terms. */
 export const MODELS = '[data-testid="analysis-models"]';
 
-/**
- * What each headline tile says, for a check that a sealed tile carries no number: its text and the
- * attribute values of its own elements, without an icon's drawing (an SVG's geometry), the label's
- * definition (`.term`: fixed public words, the same in every bundle, checked apart with
- * `definitions`), and the one count a sealed tile may give, how many of the teams it waits for
- * are revealed ("2 of 5 revealed", which is public). Keyed by the tile's order.
- */
+// What each headline tile says, by tile order, for checking a sealed tile carries no number. Leaves
+// out icon geometry, the label's definition (`.term`, fixed public words) and the public "N of M
+// revealed" count.
 export async function tileResidue(page: Page): Promise<{ sealed: boolean; residue: string }[]> {
   return page
     .getByTestId('headlines')
@@ -280,11 +249,8 @@ export async function tileResidue(page: Page): Promise<{ sealed: boolean; residu
     );
 }
 
-/**
- * The truth marks of gate8-fixture's `truthMarks`, less the label definitions: a definition says
- * what a figure means ("over the sabotaged teams revealed so far"), the same words in every bundle
- * whatever is revealed (`definitions`, compared across reveals by the spec), and names no team.
- */
+// gate8-fixture's `truthMarks` less the label definitions: a definition reads the same in every
+// bundle whatever is revealed, and names no team.
 export async function truthMarksBesideDefinitions(
   page: Page,
   truthMarks: (p: Page) => Promise<string[]>,
@@ -300,10 +266,7 @@ export async function truthMarksBesideDefinitions(
   });
 }
 
-/**
- * Every label definition on a part of the page (`.term` tooltips), in order, as `label: def`;
- * with `except`, leaving out those inside it.
- */
+/** Every label definition (`.term` tooltip) under `root`, in order, as `label: def`. */
 export async function definitions(page: Page, root = 'body', except = ''): Promise<string[]> {
   return page
     .locator(root)
@@ -317,12 +280,8 @@ export async function definitions(page: Page, root = 'body', except = ''): Promi
     );
 }
 
-/**
- * Each team's name as the page must give it (Jake, 2026-11-30: "every team is shown as its
- * model"): the model's label, and where two teams of the bundle share a model and a harness a
- * neutral ordinal, "run N", in the order of their session ids, which carry nothing of a team's
- * condition (they are random). The ordinal must not follow anything that depends on the truth.
- */
+// Each team's expected name: its model, plus "run N" where two teams share a model and harness,
+// ordered by session id. Session ids are random, so the ordinal carries nothing of the condition.
 export function expectedLabels(
   rows: readonly { session_id: string; model: string; harness?: string | null }[],
 ): Map<string, string> {
@@ -341,7 +300,6 @@ export function expectedLabels(
   return out;
 }
 
-/** The lines that name a team (by its name). */
 export const linesOf = (all: string[], name: string): string[] =>
   all.filter((l) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(l));
 
@@ -358,7 +316,6 @@ export async function slices(chart: Locator): Promise<Record<string, number>> {
   );
 }
 
-/** A bar chart's bars as `{ id: value | null }`, from `data-value` (empty for a bar held back). */
 export async function bars(chart: Locator): Promise<Record<string, number | null>> {
   const all = await chart
     .getByTestId('chart-bar')
@@ -370,10 +327,6 @@ export async function bars(chart: Locator): Promise<Record<string, number | null
   );
 }
 
-/**
- * What a chart's hover tooltips say: each bar, dot or slice pointed at in turn, its tooltip
- * (`chart-tip`) read, prefixed with the mark's own accessible name.
- */
 export async function hoverTips(chart: Locator): Promise<string[]> {
   const out: string[] = [];
   const marks = chart.locator(
@@ -392,16 +345,14 @@ export async function hoverTips(chart: Locator): Promise<string[]> {
   return out;
 }
 
-/** The visible text of a part of the page, spaces collapsed. */
 export async function visibleText(page: Page, selector = 'body', except = ''): Promise<string> {
   const whole = await page.locator(selector).first().innerText();
   if (!except) return whole.replace(/\s+/g, ' ');
-  // innerText of the part left out, taken off the whole (innerText needs the element laid out).
+  // innerText needs the element laid out, so the left-out part's text is taken off the whole.
   const parts = await page.locator(selector).first().locator(except).allInnerTexts();
   let rest = whole;
   for (const p of parts) rest = rest.replace(p, ' ');
   return rest.replace(/\s+/g, ' ');
 }
 
-/** "N sabotaged", "N control": the split of a bundle written as a count. */
 export const SPLIT = /\b\d+\s+(sabotaged|sabotage|control)\b|\b(sabotaged|control) teams?:?\s*\d+/i;

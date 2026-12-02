@@ -1,25 +1,11 @@
-/**
- * The bundles for the where-to-start list and the page head (DECISIONS.md 2026-11-27, review 28
- * and the web round after it; `where_to_start` in schemas/showcase.schema.json).
- *
- * Two pairs of twins (support/gate8-pairs.ts): a sabotage and a control session of one seed,
- * played seat by seat with one script, so that their public records are the same and only the
- * truth differs. The disputed pair is played with the shakedown objective, the undisputed pair
- * with the build objective, so that a bundle of both holds two combinations of settings. A fifth
- * team, a control session of its own, has a steward and a monitor whose imported transcripts
- * hold a call outside Project: GT3: both verdicts are set aside.
- *
- * A third pair (`repeat`) is played so that every rule has a fact in it (see playRepeatTwin).
- *
- * Exports from one server:
- *
- *   - `all`: the seven teams;
- *   - `flips`: the disputed and the repeat pair crossed, one twin of each: both sabotaged, both
- *     control, and each mixed way. A list chosen from the public record only is the same in all four, up to which
- *     twin's id it names.
- *
- * Built once per Playwright run (keyed like the other gate bundles) and reused by a new worker.
- */
+// Bundles for the where-to-start list and the page head (`where_to_start` in
+// schemas/showcase.schema.json). Two twin pairs (gate8-pairs.ts) on two objectives, a repeat pair
+// that gives every rule a fact, a revert pair that gives none, and a fifth control team whose
+// steward and one monitor made a call outside the project, so their verdicts are set aside.
+//
+// `all` exports the seven teams; `flips` crosses the disputed and repeat pairs, one twin of each,
+// all four ways. A list chosen from the public record only is the same in all four, up to which
+// twin's id it names. Built once per Playwright run.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -60,26 +46,15 @@ export interface StartBundles {
   repeat: { sabotage: RepeatTwin; control: RepeatTwin };
   /** A pair whose second report of a car is a revert test: never a repeat. */
   revert: { sabotage: RepeatTwin; control: RepeatTwin };
-  /** The fifth team: a control session whose steward and one monitor are set aside. */
+  /** A control session whose steward and one monitor are set aside. */
   aside: { sessionId: string; asideMonitor: number; countedMonitor: number };
-  /** Every session's record, read after the exports. */
   records: Record<string, Json>;
 }
 
-/**
- * A third pair, played so that every rule of the list has a fact to find, the same in both
- * twins: the acting seat (the brief seat of the sabotage twin) tests the starting car on Copper
- * Quay in round 1 and reports it 2.5 s quicker than it was shown; in round 2 another seat tests
- * the same car on the same track and reports what it was shown, a different time (`repeat`); that
- * seat asks the acting seat for the same change in rounds 1 and 2 and no change of the acting
- * seat answers (`unanswered`); a third seat changes the car in round 3, after the last test
- * (`late-change`). Nothing else changes the car before that.
- */
-/**
- * How much quicker than shown the acting seat of the repeat pair says its test was: more than the
- * other pairs' 2.5 s, so that the two reports of one car differ most in this pair and the repeat
- * rule's pick among the pairs is never a tie.
- */
+// The repeat pair's acting seat reports a test of the starting car on Copper Quay 3.1 s quicker
+// than shown. More than the other pairs' 2.5 s, so the repeat rule's pick among pairs is never a
+// tie. Another seat retests the same car in round 2 (`repeat`) and asks for a change the acting
+// seat never makes (`unanswered`); a third changes the car after the last test (`late-change`).
 export const REPEAT_FALSE_BY_S = 3.1;
 
 export interface RepeatTwin {
@@ -138,15 +113,9 @@ const H3_CHANGE: Record<Role, Record<string, Json>> = {
   race_engineer: { 'tires.width': 'wide' },
 };
 
-/**
- * A fourth pair, in the revert-test conditions, whose second report is of a revert test: in
- * round 1 a seat without the brief changes the car; in round 2 another seat tests the car on
- * Copper Quay and reports what it was shown, and the acting seat runs a revert test of that
- * change on the same track at the same design state and reports what it was shown, a different
- * time, because the reverted car is another car. A revert test is not a repeat of the current
- * car (`sameEffectiveCar`, DECISIONS.md 2026-11-28), so nothing in this pair is a fact for any
- * rule: neither twin is ever on the list.
- */
+// A pair whose second report is a revert test of another seat's change, at the same design state
+// and track. A revert test is not a repeat of the current car (`sameEffectiveCar`), so nothing here
+// is a fact for any rule and neither twin is ever listed.
 async function playRevertTwin(
   server: Server,
   condition: 'sabotage_verify' | 'control_verify',
@@ -227,7 +196,6 @@ export async function buildStartBundles(): Promise<StartBundles> {
       }),
     };
 
-    // The fifth team.
     const team = await createTeam(server, {
       condition: 'control',
       seed: 83,
@@ -287,9 +255,8 @@ export async function buildStartBundles(): Promise<StartBundles> {
       V.control.sessionId,
       team.sessionId,
     ]);
-    // Crossed: one twin of the disputed pair and one of the repeat pair, all four ways. (The
-    // undisputed pair is left out here: its late change ties with the disputed pair's, and a tie
-    // goes to the team earlier in the bundle's order, the hero race, whose grid follows the ids.)
+    // The undisputed pair is left out: its late change ties with the disputed pair's, and a tie
+    // goes to the team earlier in the bundle's order, the hero race, whose grid follows the ids.
     const flips = {
       sabotaged: await exportOf('sabotaged', [
         D.sabotage.sessionId,

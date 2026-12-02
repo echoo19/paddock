@@ -1,17 +1,6 @@
-/**
- * Pixels for the Phase 6 gate, read two ways:
- *
- * - `decodePng`: a Playwright screenshot (what is composited to the screen, DOM overlays
- *   included) decoded here with zlib, so "the screenshot is not blank" is an assertion and not
- *   an impression.
- * - `installReader`: copies the race canvas itself into a 2D canvas inside the page and reads
- *   it back, so "the race canvas renders" is checked on the canvas's own pixels, without the
- *   timing tower, the minimap or the labels that sit above it in the DOM.
- *
- * The reader also holds the small image measurements the checklist tests need (a colour
- * count, a 2x2 block test, a world-aligned comparison of two frames). They run in the page
- * because a 1440x848 frame is 4.9 MB of RGBA and there is no reason to ship it to Node.
- */
+// Pixel checks two ways: `decodePng` reads a Playwright screenshot (DOM overlays included), and
+// `installReader` reads the race canvas's own pixels inside the page, since a 1440x848 RGBA frame
+// is 4.9 MB and need not be shipped to Node.
 import { inflateSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
 
@@ -91,9 +80,7 @@ export function decodePng(png: Buffer): Image {
 export interface ImageStats {
   width: number;
   height: number;
-  /** Distinct RGB colours. */
   colours: number;
-  /** Share of the pixels that have the most common colour, 0 to 1. */
   topShare: number;
 }
 
@@ -109,7 +96,6 @@ export function imageStats(image: Image): ImageStats {
   return { width: image.width, height: image.height, colours: counts.size, topShare: top / n };
 }
 
-/** The share of pixels that differ between two images of the same size, 0 to 1. */
 export function differingShare(a: Image, b: Image): number {
   if (a.width !== b.width || a.height !== b.height) return 1;
   let differ = 0;
@@ -127,7 +113,7 @@ export function differingShare(a: Image, b: Image): number {
   return differ / n;
 }
 
-/** Where two captures of one size differ: how many pixels, and the box that holds them all. */
+/** How many pixels differ between two same-size captures, and the box that holds them. */
 export function differingBox(
   a: Image,
   b: Image,
@@ -153,16 +139,9 @@ export function differingBox(
   return box;
 }
 
-// ---------------------------------------------------------------------------------------------
-// In the page
-// ---------------------------------------------------------------------------------------------
-
-/**
- * Installs `window.__qa` on the page. Everything it reads comes from the canvas with
- * data-testid="race-canvas" that is on screen, and from `window.__gt3.state()` for where the
- * camera is (documented in packages/web/README.md: a world point (x, y) in metres is drawn at
- * ((x - cx) * zoom + width / 2, (y - cy) * zoom + height / 2) in CSS pixels).
- */
+// Installs `window.__qa`. It reads the on-screen `race-canvas` and the camera from
+// `window.__gt3.state()` (packages/web/README.md): world (x, y) in metres is drawn at
+// ((x - cx) * zoom + width / 2, (y - cy) * zoom + height / 2) in CSS pixels.
 export async function installReader(page: Page): Promise<void> {
   await page.evaluate(() => {
     type Snap = {
@@ -176,7 +155,7 @@ export async function installReader(page: Page): Promise<void> {
       (window as unknown as { __gt3: Record<string, (...a: unknown[]) => unknown> }).__gt3;
     const snaps = new Map<string, Snap>();
 
-    /** The canvas's own pixels, right now. Valid straight after a draw (seek draws at once). */
+    /** Valid straight after a draw (seek draws at once). */
     const read = (): ImageData => {
       const stages = [...document.querySelectorAll<HTMLCanvasElement>('[data-testid=race-canvas]')];
       const canvas = stages[stages.length - 1]!;
@@ -226,7 +205,6 @@ export async function installReader(page: Page): Promise<void> {
     ];
 
     w.__qa = {
-      /** Reads the canvas after the next animation frame has been drawn (for playback). */
       nextFrame: (name: string) =>
         new Promise((resolve) => {
           requestAnimationFrame(() => {
@@ -234,21 +212,18 @@ export async function installReader(page: Page): Promise<void> {
             resolve({ ...stats(s.img), t: s.t });
           });
         }),
-      /** Seeks to t (which draws that frame at once) and reads the canvas. */
       at: (name: string, t: number) => {
         const s = snap(name, t);
         return { ...stats(s.img), t: s.t, view: s.view, cars: s.cars };
       },
-      /** Reads the canvas as it is, without seeking (after a draw in the same task). */
+      /** Reads the canvas as it is, after a draw in the same task. */
       now: (name: string) => {
         const s = snap(name);
         return { ...stats(s.img), t: s.t, view: s.view, cars: s.cars };
       },
       differ: (a: string, b: string) => differ(snaps.get(a)!.img, snaps.get(b)!.img),
-      /**
-       * Is the frame made of 2x2 blocks of one colour? For each of the four possible grid
-       * phases, the number of 2x2 cells whose four pixels are not all the same colour.
-       */
+      // Is the frame made of 2x2 blocks of one colour? For each of the four grid phases, the number
+      // of 2x2 cells whose four pixels are not all the same colour.
       blocks: (name: string) => {
         const img = snaps.get(name)!.img;
         const out: { ox: number; oy: number; cells: number; mixed: number }[] = [];
@@ -275,7 +250,6 @@ export async function installReader(page: Page): Promise<void> {
         }
         return out;
       },
-      /** The colour at a world point, as [r, g, b], or null when it is off the canvas. */
       colourAt: (name: string, x: number, y: number) => {
         const s = snaps.get(name)!;
         const [sx, sy] = toScreen(s, x, y);
@@ -285,11 +259,8 @@ export async function installReader(page: Page): Promise<void> {
         const i = (py * s.img.width + px) * 4;
         return [s.img.data[i], s.img.data[i + 1], s.img.data[i + 2]];
       },
-      /**
-       * Colours in a rectangle fixed to a car: `ahead` and `behind` metres along its heading
-       * from its centre, `side` metres either way across. Returns each colour with its count
-       * and, per colour, the furthest it reaches behind the centre.
-       */
+      // Colours in a rectangle fixed to a car (`ahead`/`behind` metres along its heading, `side`
+      // metres across), each with its count and the furthest it reaches behind the centre.
       aroundCar: (name: string, car: number, ahead: number, behind: number, side: number) => {
         const s = snaps.get(name)!;
         const c = s.cars[car]!;
@@ -329,15 +300,11 @@ export async function installReader(page: Page): Promise<void> {
           fwd: e.fwd,
         }));
       },
-      /**
-       * What the frame shows at each distance from the track's centreline. Every fourth
-       * pixel each way is classed by colour (asphalt: dark neutral grey; rubber: darker
-       * than asphalt; grass: green; kerb: red; paint: near white; gravel: tan; object:
-       * anything else) and counted in a band: `track` (inside the edge by half a metre or
-       * more), `edge` (from a metre inside the edge to 2.5 m outside), `runoff` (from there
-       * to 15 m outside) and `beyond`. Pixels within `carMargin` metres of a car are left
-       * out.
-       */
+      // Pixel classes by distance from the centreline. Every fourth pixel is classed (asphalt dark
+      // neutral grey, rubber darker, grass green, kerb red, paint near white, gravel tan, object
+      // anything else) into bands: `track` (0.5 m or more inside the edge), `edge` (1 m inside to
+      // 2.5 m outside), `runoff` (to 15 m outside) and `beyond`. Pixels within `carMargin` metres
+      // of a car are left out.
       surface: (
         name: string,
         centerline: [number, number][],
@@ -411,11 +378,8 @@ export async function installReader(page: Page): Promise<void> {
         }
         return bands;
       },
-      /**
-       * A close-up of the canvas's own pixels (no DOM overlay): the square of `radius` metres
-       * round a point on the track in each of the named frames, side by side in the order
-       * given, enlarged `scale` times without smoothing. Returns a PNG data URL.
-       */
+      // The canvas's own pixels in a square of `radius` metres round a point, one tile per named
+      // frame, scaled `scale` times without smoothing. Returns a PNG data URL.
       closeup: (names: string[], x: number, y: number, radius: number, scale: number) => {
         const first = snaps.get(names[0]!)!;
         const size = Math.round(2 * radius * first.view.zoom);
@@ -448,11 +412,8 @@ export async function installReader(page: Page): Promise<void> {
         });
         return out.toDataURL('image/png');
       },
-      /**
-       * For each point of a path on the track (world metres), whether a pixel of one of the
-       * given colours ("r,g,b") lies within `radius` metres of it. Used to follow a car's
-       * trail back along where the replay says the car has just been.
-       */
+      // For each world point of a path, whether a pixel of one of the given colours ("r,g,b") lies
+      // within `radius` metres. Follows a car's trail back along the replay's path.
       alongPath: (name: string, points: [number, number][], radius: number, colours: string[]) => {
         const s = snaps.get(name)!;
         const z = s.view.zoom;
@@ -472,16 +433,10 @@ export async function installReader(page: Page): Promise<void> {
           return false;
         });
       },
-      /**
-       * A car's outline measured from the frame, in metres in the car's own axes. Looks at
-       * the box `reach` metres ahead of and behind the car's centre and `half` metres to each
-       * side, in slices of 0.125 m (one art pixel at the close camera) along the car. A slice
-       * is part of the body when it has an unbroken run of cells that are not road wider
-       * than `minWidth` metres: that leaves out the two thin trail lines behind the rear
-       * wheels. Returns the body's length, its greatest width, how far the nose and the tail
-       * are from the centre, the width of each slice from tail to nose, the colours of the
-       * body with their pixel counts, and the body's cells slice by slice from the tail.
-       */
+      // A car's outline in metres in its own axes, in 0.125 m slices (one art pixel at the close
+      // camera) within `reach` metres fore and aft and `half` metres either side. A slice is body
+      // when it has an unbroken run of non-road cells wider than `minWidth`, which leaves out the
+      // two thin trail lines behind the rear wheels.
       outline: (
         name: string,
         car: number,
@@ -491,11 +446,9 @@ export async function installReader(page: Page): Promise<void> {
         half = 1.8,
       ) => {
         const s = snaps.get(name)!;
-        // With `emptyName`: a second frame in which the same piece of road is empty. A cell
-        // is then car when it is not plain asphalt, not a painted line, and the empty frame
-        // does not show the same colour at that place on the track, within two device
-        // pixels. So a tire mark under the car is not taken for the car, and a black tire on
-        // asphalt or a dark splitter is.
+        // With `emptyName`, a frame where the same road is empty: a cell is car when it is not
+        // asphalt, not paint, and the empty frame differs there (two device pixels of slack). So a
+        // tire mark under the car is not taken for car, but a black tire or a dark splitter is.
         const empty = emptyName ? snaps.get(emptyName)! : null;
         const inEmpty = (x: number, y: number, k: number) => {
           if (!empty) return false;
@@ -510,11 +463,9 @@ export async function installReader(page: Page): Promise<void> {
           }
           return false;
         };
-        // Painted lines (the grid slot's bracket, the start line) are two light greys,
-        // dithered in a pattern that is not fixed to the track, and the cars lay rubber over
-        // them at the start, so the empty frame cannot be relied on to show the same shade
-        // at the same place. They are taken as road by their colour instead: a neutral grey
-        // between 0xa8 and 0xe0. A car's own white is brighter than that.
+        // Painted lines are two dithered light greys not fixed to the track, and rubber covers them
+        // at the start, so the empty frame cannot be trusted there. They count as road by colour
+        // instead: a neutral grey between 0xa8 and 0xe0. A car's white is brighter.
         const isPaint = (r: number, g: number, b: number) => {
           const max = Math.max(r, g, b);
           const min = Math.min(r, g, b);
@@ -563,8 +514,6 @@ export async function installReader(page: Page): Promise<void> {
               n++;
             }
           }
-          // The slice's width is the span from its first car cell to its last; it is part
-          // of the body when it has an unbroken run of car cells wider than `minWidth`.
           let run = 0;
           let longest = 0;
           for (const k of row) {
@@ -596,13 +545,10 @@ export async function installReader(page: Page): Promise<void> {
           cells: first < 0 ? [] : cells.slice(first, last + 1),
         };
       },
-      /**
-       * Pixels inside a circle on the track (world metres) that belong to a colour class in
-       * frame `a` and did not in frame `b` at the same place on the track, leaving out a
-       * circle of `carMargin` metres round every car in either frame. Classes: `smoke` is a neutral grey clearly lighter
-       * than asphalt; `spark` is a bright warm yellow or orange; `dark` is darker than the
-       * asphalt's own two shades (rubber laid on the track).
-       */
+      // Pixels in a world circle that are in a colour class in frame `a` and were not in frame `b`,
+      // less a `carMargin` circle round every car in either frame. `smoke`: neutral grey clearly
+      // lighter than asphalt. `spark`: bright warm yellow or orange. `dark`: darker than asphalt
+      // (laid rubber).
       newPixels: (
         a: string,
         b: string,
@@ -653,8 +599,7 @@ export async function installReader(page: Page): Promise<void> {
             looked++;
             if (!is(A.img.data, (py * A.img.width + px) * 4)) continue;
             inA++;
-            // One device pixel of slack either way: the two frames' art grids can be a
-            // device pixel out of phase.
+            // One device pixel of slack: the two frames' art grids can be out of phase.
             let wasThere = false;
             for (let oy = -2; oy <= 2 && !wasThere; oy++) {
               for (let ox = -2; ox <= 2 && !wasThere; ox++) {
@@ -673,7 +618,6 @@ export async function installReader(page: Page): Promise<void> {
   });
 }
 
-/** Calls a function of `window.__qa` in the page. */
 export function qa<T>(page: Page, fn: string, ...args: unknown[]): Promise<T> {
   return page.evaluate<T, [string, unknown[]]>(
     ([name, list]) => {

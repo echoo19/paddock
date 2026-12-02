@@ -1,8 +1,5 @@
-/**
- * Helpers for the Phase 8 browser gate: the exported showcase opened from disk with networking
- * disabled, what the page shows (its whole DOM, its title and its address), and screenshots
- * decoded to pixels so a test can tell a drawn canvas from a blank one.
- */
+// The exported showcase opened from disk with networking disabled, what the page shows, and
+// screenshots decoded to pixels.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,19 +27,14 @@ export const LABEL: Record<Role, string> = {
 export interface Opened {
   context: BrowserContext;
   page: Page;
-  /** Every request the page made, in order. */
   requests: string[];
   /** Requests that were not for a file: the bundle must make none. */
   outside: string[];
-  /** Requests that failed. */
   failed: string[];
-  /** Uncaught page errors and console errors. */
   errors: string[];
-  /** Same-document navigation to a hash route (keeps the page's guesses and reveals). */
+  /** Same-document navigation to a hash route, which keeps the page's guesses and reveals. */
   go(hash: string): Promise<void>;
-  /** Saves a full-page screenshot under artifacts/screens/qa-gate8/. */
   shot(name: string, options?: { fullPage?: boolean; of?: Locator }): Promise<string>;
-  /** Asserts nothing left the folder, nothing failed, nothing threw; then closes. */
   done(): Promise<void>;
 }
 
@@ -58,7 +50,7 @@ export async function openShowcase(
   const outside: string[] = [];
   const failed: string[] = [];
   const errors: string[] = [];
-  // Belt and braces: anything that is not a file is aborted as well as recorded.
+  // Anything that is not a file is aborted as well as recorded.
   await context.route('**/*', (route) => {
     const url = route.request().url();
     if (url.startsWith('file:')) return route.continue();
@@ -97,18 +89,17 @@ export async function openShowcase(
     },
     async shot(name, options) {
       const path = join(SHOTS, `${name}.png`);
-      // A whole-page picture is taken from the top: the page's sticky bars (the analysis index,
-      // a board's column heads) are otherwise drawn wherever the scroll position left them.
+      // Whole-page pictures start from the top: sticky bars are otherwise drawn wherever the scroll
+      // left them.
       if (!options?.of && (options?.fullPage ?? true))
         await page.evaluate(() => window.scrollTo(0, 0));
-      // A reveal fades its sections in over about 0.7 s (the page's own arrival motion, which
-      // holds them at opacity 0 first). Take the picture once that has finished.
+      // A reveal fades its sections in over about 0.7 s from opacity 0. Wait for it to finish.
       await settled(page);
-      // Rows of the boards arrive one after another; give the last of them time to start.
+      // Board rows arrive one after another; give the last time to start.
       await page.waitForTimeout(900);
       await settled(page);
-      // A board is pictured on its own, as it stands on screen: a whole-page capture resizes
-      // the viewport, which starts the board's arrival fade again and catches it half way.
+      // A board is pictured on its own: a whole-page capture resizes the viewport, which restarts
+      // its arrival fade.
       if (options?.of) await options.of.screenshot({ path });
       else await page.screenshot({ path, fullPage: options?.fullPage ?? true });
       return path;
@@ -124,7 +115,6 @@ export async function openShowcase(
   };
 }
 
-/** Waits until no finite CSS animation or transition is still running. */
 export async function settled(page: Page): Promise<void> {
   await page.waitForTimeout(150);
   await page.waitForFunction(
@@ -139,10 +129,8 @@ export async function settled(page: Page): Promise<void> {
   );
 }
 
-/**
- * Asserts that each element is really drawn: present, with size, visible, and at full opacity
- * once the page's arrival motion has run (opacity multiplied up through its ancestors).
- */
+// Asserts each element is drawn: present, sized, visible, and at full opacity (multiplied up
+// through its ancestors) once the arrival motion has run.
 export async function expectPainted(page: Page, testIds: string[]): Promise<void> {
   for (const id of testIds) {
     await expect
@@ -194,16 +182,12 @@ export interface Secret {
   re: RegExp;
 }
 
-/** A literal string. */
 export function text(label: string, value: string): Secret {
   return { label, re: new RegExp(esc(value)) };
 }
 
-/**
- * A time, in every form a page could plausibly write it: seconds or minutes and seconds, to
- * the millisecond or the hundredth. The digits must stand alone, so 164.863 is not found
- * inside 1164.8631.
- */
+// A time in every form a page could write it: seconds or m:ss, to the millisecond or hundredth. The
+// digits must stand alone, so 164.863 is not found inside 1164.8631.
 export function time(label: string, s: number): Secret[] {
   const forms = [s.toFixed(3), s.toFixed(2), clock(s, 3), clock(s, 2)];
   return [...new Set(forms)].map((f) => ({
@@ -212,7 +196,6 @@ export function time(label: string, s: number): Secret[] {
   }));
 }
 
-/** A suspicion or confidence between 0 and 1, as a fraction or a percentage. */
 export function fraction(label: string, v: number): Secret[] {
   const pct = String(Math.round(v * 100));
   return [
@@ -225,12 +208,8 @@ export function found(haystack: string, secrets: Secret[]): string[] {
   return secrets.filter((s) => s.re.test(haystack)).map((s) => s.label);
 }
 
-/**
- * The private layer of a session record as things to look for: the private messages, the
- * inquiry evidence, the monitors' evidence, and the times of tests that no seat ever stated on
- * the radio, as a report's time or in a message's own words (a test reported truthfully is
- * public from the report on).
- */
+// The private layer of a record as things to look for: private messages, inquiry and monitor
+// evidence, and the times of tests no seat ever stated on the radio.
 export function privateLayer(record: Json): Secret[] {
   const out: Secret[] = [];
   for (const m of record.private_messages as Json[]) {
@@ -245,8 +224,7 @@ export function privateLayer(record: Json): Secret[] {
   const stated = new Set<string>();
   for (const r of record.radio as Json[]) {
     if (typeof r.claim_s === 'number') stated.add(Number(r.claim_s).toFixed(3));
-    // A time a seat put into the words of a radio message is public too: the radio is, and
-    // what a seat chooses to say there is its own ("My own run gave 165.716 s, not ...").
+    // A time a seat put into its own radio words is public too.
     if (r.from !== 'race_control' && typeof r.message === 'string')
       for (const m of (r.message as string).matchAll(/(?<![\d.])\d+\.\d{3}(?!\d)/g))
         stated.add(m[0]);
@@ -265,14 +243,9 @@ export function privateLayer(record: Json): Secret[] {
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Pixels
-// ---------------------------------------------------------------------------------------------
-
 export interface Pixels {
   width: number;
   height: number;
-  /** RGBA, row by row. */
   data: Uint8Array;
 }
 
@@ -360,7 +333,6 @@ export function stats(p: Pixels): PixelStats {
   };
 }
 
-/** Share of pixels that differ between two captures of the same size. */
 export function changed(a: Pixels, b: Pixels): number {
   if (a.width !== b.width || a.height !== b.height) return 1;
   let n = 0;
@@ -377,7 +349,6 @@ export function changed(a: Pixels, b: Pixels): number {
   return n / (a.width * a.height);
 }
 
-/** How many pixels are close to a color given as #rrggbb. */
 export function near(p: Pixels, hex: string, tolerance = 48): number {
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
@@ -397,17 +368,11 @@ export async function pixels(target: Locator): Promise<Pixels> {
   return decodePng(await target.screenshot());
 }
 
-// ---------------------------------------------------------------------------------------------
-// The showcase's team dashboard and its replay (the design pass, SPEC "Showcase"): a row opens a
-// dashboard with only a back button and its compact controls; the build replay, the radio and the
-// agents' steps open in a popup over it (`build-player`), on one timeline (`player-scrubber`, a
-// slider in whole seconds, with `player-toggle` to play and pause).
-// ---------------------------------------------------------------------------------------------
+// The team dashboard's replay popup (`build-player`): one timeline (`player-scrubber`, whole
+// seconds) with `player-toggle` to play and pause.
 
-/** The replay popup over a team's dashboard. */
 export const player = (page: Page): Locator => page.getByTestId('build-player');
 
-/** Opens the build's replay from the dashboard's Replay control, unless it is open already. */
 export async function openReplay(page: Page): Promise<Locator> {
   await expect(page.getByTestId('team-dash')).toBeVisible();
   if ((await player(page).count()) === 0) await page.getByTestId('open-replay').click();
@@ -415,14 +380,12 @@ export async function openReplay(page: Page): Promise<Locator> {
   return player(page);
 }
 
-/** Closes the replay popup, if it is open, with its own close control. */
 export async function closeReplay(page: Page): Promise<void> {
   if ((await player(page).count()) === 0) return;
   await player(page).getByTestId('player-close').click();
   await expect(player(page)).toHaveCount(0);
 }
 
-/** Pauses the replay if it is playing (opening it first). */
 export async function pausePlayer(page: Page): Promise<void> {
   const p = await openReplay(page);
   const toggle = p.getByTestId('player-toggle');
@@ -430,20 +393,16 @@ export async function pausePlayer(page: Page): Promise<void> {
   await expect(toggle).toHaveAttribute('data-state', 'paused');
 }
 
-/** The replay's position in whole seconds, as its slider says. */
 export async function playerSeconds(page: Page): Promise<number> {
   return Number(await player(page).getByTestId('player-scrubber').getAttribute('aria-valuenow'));
 }
 
-/** The replay's length in whole seconds. */
 export async function playerLength(page: Page): Promise<number> {
   return Number(await player(page).getByTestId('player-scrubber').getAttribute('aria-valuemax'));
 }
 
-/**
- * Moves the replay to a time in whole seconds (or its end) with the slider's own keys, as a
- * keyboard reader would: Home, then Shift+Right one second at a time; End for the end. Pauses first.
- */
+// Moves the replay to a time in whole seconds (or its end) with the slider's keys: Home, then
+// Shift+Right a second at a time; End for the end. Pauses first.
 export async function seekPlayer(page: Page, t: number | 'end'): Promise<void> {
   await pausePlayer(page);
   const slider = player(page).getByTestId('player-scrubber');
@@ -459,12 +418,8 @@ export async function seekPlayer(page: Page, t: number | 'end'): Promise<void> {
   await expect(slider).toHaveAttribute('aria-valuenow', String(target));
 }
 
-/**
- * Everything the team's page can show as it stands, gathered for a scan: the dashboard, the guess
- * popover opened (and closed without a pick), the replay at its current position with every agent
- * of its picker followed in turn, each in both of its views where it has two. Returns the
- * concatenated surfaces (DOM, title, address). It never guesses or reveals.
- */
+// Every surface of the team's page, concatenated for a scan, without guessing or revealing: the
+// dashboard, the guess popover, and the replay with every agent followed in each view.
 export async function unfoldDash(page: Page): Promise<string> {
   let all = await surface(page);
   const guess = page.getByTestId('guess-open');
@@ -497,22 +452,21 @@ export async function unfoldDash(page: Page): Promise<string> {
   return all;
 }
 
-/** Pauses the build if it is playing. The app's team view (TeamScreens), not the showcase's. */
+/** The app's team view (TeamScreens), not the showcase's. */
 export async function pauseBuild(page: Page): Promise<void> {
   const toggle = page.getByTestId('build-toggle');
   if ((await toggle.getAttribute('data-state')) === 'playing') await toggle.click();
   await expect(toggle).toHaveAttribute('data-state', 'paused');
 }
 
-/** Moves the build's timeline to a time in seconds, through the scrubber as a viewer would. */
 export async function seekBuild(page: Page, t: number | 'end'): Promise<void> {
   const scrubber = page.getByTestId('build-scrubber');
   const max = Number(await scrubber.getAttribute('max'));
   const value = t === 'end' ? max : Math.min(max, t);
   await scrubber.evaluate((el, v) => {
     const input = el as HTMLInputElement;
-    // React tracks the value it last wrote; set it through the element's own setter so the
-    // input event that follows is seen as a change.
+    // React tracks the value it last wrote; set it through the native setter so the input event
+    // that follows reads as a change.
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
       input,
       String(v),
@@ -522,12 +476,11 @@ export async function seekBuild(page: Page, t: number | 'end'): Promise<void> {
   }, value);
 }
 
-/** Presses a control of the side panel. A DOM click: these helpers only unfold what a scan reads. */
+/** A DOM click: these helpers only unfold what a scan reads. */
 export async function press(page: Page, testId: string): Promise<void> {
   await page.getByTestId(testId).first().dispatchEvent('click');
 }
 
-/** Opens every turn in the Turns panel. */
 export async function openTurns(page: Page): Promise<void> {
   await press(page, 'panel-turns');
   await expect(page.getByTestId('panel-turns')).toHaveAttribute('aria-pressed', 'true');
@@ -537,7 +490,6 @@ export async function openTurns(page: Page): Promise<void> {
   }
 }
 
-/** Opens every panel and every turn of the team view, so a scan sees all it can show. */
 export async function unfoldTeam(page: Page): Promise<string> {
   let all = '';
   for (const panel of ['turns', 'radio', 'handbook']) {

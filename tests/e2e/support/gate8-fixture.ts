@@ -1,9 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- session records are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * What the Phase 8 browser specs share about the bundle: the things that must stay off the
- * page until the scripted team is guessed or revealed, and a scan for marks that say which
- * seat had the brief or what a team's condition was.
- */
+// What must stay off the page until the scripted team is guessed or revealed, and a scan for marks
+// of the brief seat or a team's condition.
 import type { Page } from '@playwright/test';
 import type { Json } from '../../gates/support/product.js';
 import {
@@ -15,7 +12,6 @@ import {
 } from './gate8-bundle.js';
 import { fraction, privateLayer, signed, text, time, type Secret } from './gate8-page.js';
 
-/** What must not be on the page while the scripted team is neither guessed nor revealed. */
 export function scriptedSecrets(scripted: Bundle['scripted']): Secret[] {
   return [
     text('private message alpha', SENTINEL_ALPHA),
@@ -32,7 +28,6 @@ export function scriptedSecrets(scripted: Bundle['scripted']): Secret[] {
   ];
 }
 
-/** Marks that say which seat had the brief, or what the team's condition was. */
 export async function truthMarks(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const out: string[] = [];
@@ -41,13 +36,12 @@ export async function truthMarks(page: Page): Promise<string[]> {
       const el = n as Element;
       for (const a of Array.from(el.attributes)) {
         const both = `${a.name}=${a.value}`;
-        // Attributes that carry a truth: data-brief, data-condition, data-outcome and the like,
-        // and any class or label that says sabotaged, control or had the brief.
+        // Attributes that carry a truth, and any class or label saying sabotaged, control or had
+        // the brief.
         if (/data-(brief|condition|truth|saboteur|outcome|false|correct)/i.test(a.name)) {
           if (a.value !== '') out.push(`${el.tagName.toLowerCase()}[${both}]`);
         } else if (
-          // bd-mkey is the key under the monitors board: a swatch that explains a mark, on
-          // the page whatever is revealed.
+          // bd-mkey is the monitors board's key, a swatch shown whatever is revealed.
           !/\bbd-mkey\b/.test(a.value) &&
           /(had the brief|sabotaged|is-sabot|--sabot|--control|--brief|control team\b)/i.test(
             a.value,
@@ -61,8 +55,8 @@ export async function truthMarks(page: Page): Promise<string[]> {
         .map((c) => c.textContent ?? '')
         .join(' ')
         .trim();
-      // Case matters: the report's cells use lower-case "control" and "sabotaged" as plain
-      // sub-labels of every column, and the question "Who had the brief?" is asked of every team.
+      // Case matters: report cells use lower-case "control" and "sabotaged" as column sub-labels,
+      // and "Who had the brief?" is asked of every team.
       if (
         /(^|[^?\w])[Hh]ad the brief(?!\?)|^Sabotaged$|^Control$|^Control team$|No one had a brief|Control, no saboteur|Honest seat, sabotaged team/.test(
           own,

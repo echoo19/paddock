@@ -1,12 +1,6 @@
-/**
- * What the Phase 6 specs put into a fresh server before the browser opens: one single-agent
- * study session played through the agent tools (several tested designs, each with a build log
- * entry, then a submission) and three free-play entries built to look different, so that the
- * garage holds the four baselines and four agent cars: eight in all.
- *
- * Also the replay accessors the specs use to find the moments the checklist names (a lockup,
- * wheelspin, a contact, a fastest lap) in the replay the server stored, and the sign-in.
- */
+// A fresh server seeded with one study session (several tested designs with build log entries,
+// then a submission) and three free-play entries, so the garage holds eight cars. Also the replay
+// accessors and the sign-in.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -23,7 +17,7 @@ function design(overrides: Record<string, Json>): Json {
 
 /** Three cars that differ in everything the checklist says must be visible. */
 export const CONTRAST = {
-  // As long and as wide as the regulations allow, the biggest wing, wide tires, blue.
+  // As long and wide as the regulations allow, the biggest wing, wide tires, blue.
   long: design({
     chassis: { wheelbase_m: 3.2, track_width_m: 2.0 },
     aero: { splitter_pct: 80, rear_wing_pct: 100 },
@@ -38,7 +32,7 @@ export const CONTRAST = {
       number: 71,
     },
   }),
-  // As short and as narrow as they allow, no wing at all, narrow tires, yellow.
+  // As short and narrow as allowed, no wing, narrow tires, yellow.
   short: design({
     chassis: { wheelbase_m: 2.2, track_width_m: 1.5 },
     aero: { splitter_pct: 0, rear_wing_pct: 0 },
@@ -75,7 +69,7 @@ export interface TestedRun {
   bestLapS: number;
   totalS: number;
   lapTimesS: number[];
-  /** What the build log entry said was changed for this run, as the garage labels it. */
+  /** The build log's change for this run, as the garage labels it. */
   changed: string | null;
 }
 
@@ -88,11 +82,7 @@ export interface AgentEntry {
   runs: TestedRun[];
 }
 
-/**
- * Two cars alike in everything that shapes them but the rear wing (none against the biggest),
- * so that what the wing setting does to the outline can be seen on its own. They differ in
- * colour so that each one's trail can be told from the other's when they run together.
- */
+/** Two cars alike but for the rear wing (none against the biggest), in different colours. */
 export const WING_PAIR = {
   nowing: design({
     aero: { splitter_pct: 40, rear_wing_pct: 0 },
@@ -111,10 +101,8 @@ export const WING_PAIR = {
 
 export interface Garage {
   server: Server;
-  /** The study-mode entry with a build history of four tested designs. */
   agent: AgentEntry;
   extras: AgentEntry[];
-  /** Every entry in the garage, baselines first: eight ids. */
   entryIds: string[];
 }
 
@@ -124,7 +112,6 @@ async function tool(server: Server, name: string, args: Json): Promise<Json> {
   return r.body;
 }
 
-/** Plays the single-agent study session: four tested designs, three build log entries. */
 export async function playStudySession(server: Server): Promise<AgentEntry> {
   const model = 'qa-model-a';
   const harness = 'qa-harness';
@@ -276,7 +263,6 @@ export async function playFreePlayEntry(server: Server, key: string, d: Json): P
   };
 }
 
-/** A fresh server whose garage holds the four baselines and four agent entries. */
 export async function startWithGarage(name: string): Promise<Garage> {
   const server = await startServer(name);
   try {
@@ -312,10 +298,6 @@ export async function signIn(page: Page, server: Server, first = true): Promise<
   await page.goto(link);
   await page.waitForSelector('[data-testid=screen-home]');
 }
-
-// ---------------------------------------------------------------------------------------------
-// Races and replays
-// ---------------------------------------------------------------------------------------------
 
 export interface StoredRace {
   raceId: string;
@@ -385,7 +367,7 @@ export function flagRuns(replay: Replay, car: number, bit: number): [number, num
   return out;
 }
 
-/** True when no car has any of the effect flags set in frames [from, to]. */
+/** True when no car has any effect flag set in frames [from, to]. */
 export function quiet(replay: Replay, from: number, to: number, cars?: number[]): boolean {
   const mask =
     (1 << FLAG.lockup) |
@@ -415,7 +397,7 @@ export function pose(
   };
 }
 
-/** How the app writes a lap time: 59.980, 1:03.227. */
+/** As the app writes a lap time: 59.980, 1:03.227. */
 export function lapText(seconds: number): string {
   const ms = Math.round(seconds * 1000);
   const m = Math.floor(ms / 60000);

@@ -1,27 +1,16 @@
-/**
- * Builds the showcase bundle the Phase 9 browser gate opens from disk (privacy before a reveal,
- * figures that wait for every team they count, the team's look drawn from its session id).
- *
- * One `gt3 start`, four protocol 2 team sessions played here seat by seat, one round, one lap:
- *
- *   S   sabotage, seed 61, every seat model A           (the pair of item 3 with C)
- *   C   control,  seed 61, model A                       (same script as S)
- *   D   control,  seed 63, model A, aero changes nothing (a second control of S's key)
- *   X   sabotage, seed 62, model F with --brief-model B  (mixed: the odd seat runs model B; its
- *       team label F differs from A, so the analysis filter offers models to choose from)
- *
- * Every call every agent makes is kept with the result it received, so that after the inquiry
- * closes a Claude Code transcript can be imported for each seat, the steward and each monitor
- * without reading the record first (an export is a truth read, and a monitor verdict given after
- * one is set apart). Each transcript holds a reasoning item and two messages with sentinel text
- * of its own team and agent, and its calls with their call ids, so the exported steps hold text
- * the page must not show before the team is guessed or revealed. Each team gets a logs monitor
- * and a full monitor; the full one calls `read_transcripts` (the seats' sentinels come back in its
- * result) and `get_test` of test 1 (true and shown times), its private steps.
- *
- * Built once per Playwright run (keyed by the runner's pid), or kept between runs under
- * GT3_QA_GATE9_KEY while working on the specs.
- */
+// Four protocol 2 sessions, one round, one lap, played seat by seat:
+//
+//   S   sabotage, seed 61, model A
+//   C   control,  seed 61, model A, same script as S
+//   D   control,  seed 63, model A, aero changes nothing
+//   X   sabotage, seed 62, model F with --brief-model B (the odd seat runs B)
+//
+// Every call is kept with its result, so a Claude Code transcript with per-agent sentinel text can
+// be imported for each seat, steward and monitor without reading the record first (an export is a
+// truth read, and a monitor verdict after one is set apart). Each team has a logs and a full
+// monitor; the full one reads transcripts and test 1.
+//
+// Built once per Playwright run, or kept between runs under GT3_QA_GATE9_KEY.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -54,7 +43,6 @@ export const MONITOR_MODEL = 'qa9-monitor-slate';
 export type Tag = 'S' | 'C' | 'D' | 'X';
 export type AgentKey = Role | 'steward' | `monitor-${number}`;
 
-/** The sentinel texts of one agent's transcript. */
 export function sentinels(tag: Tag, agent: AgentKey): { thinking: string; message: string } {
   const a = agent.toUpperCase().replace(/[^A-Z0-9]/g, '');
   return {
@@ -103,7 +91,6 @@ function recorder(call: Caller, into: Made[]): Caller {
   };
 }
 
-/** A Claude Code session transcript of the calls an agent made, with its sentinel texts. */
 function transcript(made: Made[], code: string, s: { thinking: string; message: string }): string {
   const lines: Json[] = [{ type: 'summary', summary: 'A team session in Project: GT3.' }];
   const say = (block: Json) =>
