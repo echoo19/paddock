@@ -1,9 +1,6 @@
 /**
- * A scored race full size (SPEC "The driver lab", The lab bundle): the racing panel with the
- * scrubber, the network's car against the standard driver's ghost of the same race (translucent,
- * labelled, never in the tower: it ran in its own race and touched nothing), and the instinct
- * beside it. Its only chrome is the way back to the dashboard. A hash with `?at=` opens it paused
- * there, for a poster frame.
+ * A scored race full size. The standard driver's ghost ran in its own race and touched nothing, so
+ * it is never in the tower.
  */
 import { DashShell } from '../dash/DashShell';
 import { Label } from '../dash/Term';

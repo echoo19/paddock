@@ -1,11 +1,7 @@
 /**
- * The pixel stage: draws the complete frame for replay time t into a buffer
- * of palette indices. The venue comes from tiles cached per zoom; tire marks
- * are drawn into those tiles as playback passes them (a mark is a darkness
- * level per pixel, the deepest wins, so the order they are drawn in never
- * matters and a seek gives the same tile as playing up to it); then trails,
- * smoke, car shadows, the cars, the ghost and sparks are drawn on top, all
- * from the replay at t. Nothing here keeps playback state beyond caches.
+ * Draws the frame for replay time t into palette indices. Tire marks are a darkness level per
+ * tile pixel where the deepest wins, so draw order never matters and a seek gives the same tile
+ * as playing up to it. No playback state beyond caches.
  */
 import { CH } from '@gt3/shared';
 import { liveryRim } from '../lib/palette';
@@ -37,16 +33,11 @@ interface Tile {
   used: number;
 }
 
-/** Tiles kept across zooms before the least recently used go. */
 const TILE_CACHE = 900;
-/**
- * On the overview, cars are drawn at no fewer than this many pixels per meter
- * (about 11 pixels long), larger than the venue's scale, so each car is still
- * a car and its colors still read. At broadcast zoom they are drawn to scale.
- */
+/** On the overview cars are drawn larger than the venue's scale (about 11 px long) so they still read. */
 export const CAR_MIN_PPM = 2.4;
 
-/** A puff's coverage from its strength; under the floor it would be scattered dots, and is left out. */
+/** Below the floor a puff is only scattered dots, and is left out. */
 export const puffCover = (alpha: number) => Math.min(1, alpha * 1.7);
 export const PUFF_MIN_COVER = 0.2;
 
@@ -74,7 +65,7 @@ export class PixelScene {
   private particles = new ParticleBuffer();
   private scratch = new CarScratch();
   private ghostCar: number | null;
-  /** Tiles drawn by the last frame, for diagnostics. */
+  /** Last frame only, for diagnostics. */
   stats = { tilesMade: 0, marksDrawn: 0 };
 
   constructor(
@@ -127,7 +118,7 @@ export class PixelScene {
     return buckets;
   }
 
-  /** Which car is the ghost: its marks leave the track and its smoke goes. */
+  /** The ghost leaves no marks and no smoke. */
   setGhost(car: number | null): void {
     if (car === this.ghostCar) return;
     this.ghostCar = car;
@@ -177,7 +168,7 @@ export class PixelScene {
       this.tiles.delete(k);
   }
 
-  /** Bring a tile's marks to `frame`: add the newer ones, or redraw from the start after a seek back. */
+  /** Adds newer marks, or redraws from the start after a seek back. */
   private syncMarks(t: Tile, ppm: number, tx: number, ty: number, frame: number): void {
     let from = t.frame;
     if (frame < t.frame) {
@@ -252,14 +243,12 @@ export class PixelScene {
     }
   }
 
-  /** Draw the frame for time t. */
   render(t: number, pv: PixelView, f: Frame, focus: number | null, partners: Set<number>): void {
     const pal = this.palette;
     const frame = frameAt(this.index, t);
     const ppm = pv.ppm;
     this.stats.tilesMade = 0;
     this.stats.marksDrawn = 0;
-    // The venue, with its marks.
     const tx0 = Math.floor(pv.ox / TILE);
     const ty0 = Math.floor(pv.oy / TILE);
     const tx1 = Math.floor((pv.ox + f.w - 1) / TILE);
@@ -286,7 +275,7 @@ export class PixelScene {
     this.drawTrails(t, pv, f);
     particlesAt(this.index, t, this.particles, this.ghostCar);
     this.drawSmoke(pv, f);
-    // Cars: shadows first, then bodies, the car on camera last so it is never under another.
+    // All shadows before any body, and the car on camera last so it is never under another.
     const order = this.index.cars.map((_, c) => c).filter((c) => c !== this.ghostCar);
     if (pv.held !== null && order.includes(pv.held)) {
       order.splice(order.indexOf(pv.held), 1);
@@ -322,11 +311,7 @@ export class PixelScene {
     this.drawSparks(pv, f);
   }
 
-  /**
-   * Trails: a line off each rear wheel along where it has just been, in the
-   * car's lit livery, thinning out in an ordered dither with age. The window
-   * grows with speed, so a trail reads as speed.
-   */
+  /** The trail window grows with speed, so a trail reads as speed. */
   private drawTrails(t: number, pv: PixelView, f: Frame): void {
     const steps = 10;
     const ppm = pv.ppm;
@@ -335,7 +320,7 @@ export class PixelScene {
       const now = poseAt(this.index, car, t);
       if (now.speed < 1.5) return;
       const window = 0.1 + Math.min(0.36, now.speed * 0.0055);
-      // The lit step of the livery; a livery too dark for the asphalt trails its rim.
+      // A livery too dark for the asphalt trails its rim.
       const colors = this.colors[car]!;
       const color =
         colors.outline !== this.at.ink ? colors.outline : colors.start[1]! + LIVERY_BASE + 1;
@@ -385,7 +370,6 @@ export class PixelScene {
     }
   }
 
-  /** Smoke and dust as dithered puffs: a lighter core, a darker edge, thinning as they age. */
   private drawSmoke(pv: PixelView, f: Frame): void {
     const p = this.particles;
     const ppm = pv.ppm;
@@ -394,7 +378,6 @@ export class PixelScene {
       const kind = p.kind[i];
       if (kind === ParticleKind.Spark) continue;
       const cover = puffCover(p.alpha[i] ?? 0);
-      // Under a fifth coverage a puff is only scattered dots: leave it out.
       if (cover < PUFF_MIN_COVER) continue;
       const cx = (p.x[i] ?? 0) * ppm - pv.ox;
       const cy = (p.y[i] ?? 0) * ppm - pv.oy;
@@ -411,8 +394,7 @@ export class PixelScene {
           const dy = y + 0.5 - cy;
           const d2 = (dx * dx + dy * dy) / r2;
           if (d2 > 1) continue;
-          // A solid core and a dithered rim only: a puff that is all dither
-          // reads as grime on the asphalt, not as smoke.
+          // A puff that is all dither reads as grime, so it keeps a solid core.
           const core = d2 < 0.35 && cover > 0.45;
           if (!core && bayer(x + pv.ox, y + pv.oy) >= cover * (1 - d2) * 0.8) continue;
           f.px[y * f.w + x] = dust ? at.dust + (core ? 1 : 0) : at.smoke + (core ? 2 : 1);
@@ -421,7 +403,6 @@ export class PixelScene {
     }
   }
 
-  /** Sparks: one-pixel streaks, white-hot when young, then yellow, then orange. */
   private drawSparks(pv: PixelView, f: Frame): void {
     const p = this.particles;
     const ppm = pv.ppm;
@@ -444,7 +425,6 @@ export class PixelScene {
     }
   }
 
-  /** Palette indices to RGBA words. */
   toRgba(f: Frame, out: Uint32Array): void {
     const rgba = this.palette.rgba;
     const n = f.w * f.h;

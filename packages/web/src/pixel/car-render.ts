@@ -1,28 +1,22 @@
-/**
- * One car drawn facing right into an RGBA buffer of art pixels, with the
- * shadow the stage gives it: what CarPixel shows on cards and what the
- * changing car composites. The car's origin (the axle midpoint without a
- * replay body) lands on the pixel at (cx, cy).
- */
+/** One car facing right, with its stage shadow, into RGBA art pixels. Its origin lands on (cx, cy). */
 import type { Design } from '@gt3/shared';
 import { gtModel, primaryOf, type GtModel } from '../race/car-art';
 import { liveryRim } from '../lib/palette';
 import { buildMaster, carColors, CarScratch, drawCar, placeCar, type Frame } from './car-sprite';
 import { buildStagePalette } from './palette';
 
-/** Index left for the background: never a palette color (the palette stays well under it). */
+/** The palette stays well under this index. */
 const CLEAR = 255;
 
 export interface CarPixels {
   w: number;
   h: number;
-  /** Packed RGBA per art pixel, 0 where nothing is drawn. */
+  /** 0 where nothing is drawn. */
   rgba: Uint32Array;
-  /** Which pixels are the car itself (not its shadow). */
+  /** The car and its outline, not its shadow. */
   body: Uint8Array;
   model: GtModel;
   ppm: number;
-  /** The origin pixel. */
   ox: number;
   oy: number;
 }
@@ -44,7 +38,6 @@ export function renderCarPixels(
   const f: Frame = { w, h, px: new Uint8Array(w * h).fill(CLEAR) };
   const placed = placeCar(master, cx, cy, 0, sc);
   const body = new Uint8Array(w * h);
-  // The shadow, a pixel or two down and to the right, in the outline ink.
   const off = ppm >= 10 ? 2 : 1;
   const size = sc.size;
   for (let j = 0; j < size; j++)
@@ -63,7 +56,6 @@ export function renderCarPixels(
     const v = f.px[i]!;
     rgba[i] = v === CLEAR ? 0 : pal.rgba[v]!;
   }
-  // The one-pixel outline drawn around the car belongs to the car too.
   const car = new Uint8Array(w * h);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {

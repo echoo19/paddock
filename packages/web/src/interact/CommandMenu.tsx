@@ -1,10 +1,6 @@
 /**
- * The command menu (Command or Control K, or the masthead's button): the
- * page's actions from the registry and the places the screen offers to jump
- * to (a team, a turn, a message by its number, a board), filtered as the
- * reader types and run with Enter. It reads only what the screen registered,
- * and a screen registers only what the reader may already see, so the menu
- * can never list a hidden team's truth (DESIGN.md section 14).
+ * The command menu. It lists only what the screen registered, and screens register only what the
+ * reader may already see, so it cannot leak a hidden team's truth.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -22,15 +18,10 @@ export interface MenuRow {
   run: () => void;
 }
 
-/** Items that only show once the reader types: there are too many to list (the radio). */
+/** A keyword for items too many to list until the reader types. */
 export const SEARCH_ONLY = 'search-only';
 
-/**
- * The rows for a query: every action and item whose words hold every word of
- * the query, a label that starts with the query first, the screen's order
- * otherwise; with no query, the actions and the items that are not search-only.
- * A query of a number (`12`, `#12`) finds that message number.
- */
+/** Labels that start with the query rank first. `#12` finds message 12. */
 export function menuRows(
   actions: readonly Action[],
   items: readonly CommandItem[],
@@ -38,7 +29,7 @@ export function menuRows(
   limit = 60,
 ): MenuRow[] {
   const raw = query.trim();
-  // `#12` is message 12 and nothing else: a wrong number must not send Enter somewhere near.
+  // `#12` is message 12 and nothing else, so a wrong number cannot send Enter somewhere near.
   const number = /^#(\d+)$/.exec(raw);
   if (number) {
     const want = `item:message:${Number(number[1])}`;
@@ -111,7 +102,7 @@ export function CommandMenu({
 }: {
   open: boolean;
   onClose: () => void;
-  /** Opened from the keyboard: no motion. */
+  /** No motion, when opened from the keyboard. */
   instant: boolean;
 }) {
   const presence = usePresence<HTMLDivElement>(open);
@@ -134,16 +125,14 @@ export function CommandMenu({
   const flat = groups.flatMap((g) => g.rows);
   const current = flat[Math.min(active, flat.length - 1)];
 
-  // Every close goes through the layer, which gives the focus back.
   const close = onClose;
   const runRow = (r: MenuRow | undefined) => {
     if (!r) return;
     close();
-    // After the focus is back where it was, so an action that moves it (Guess) keeps its move.
+    // Run after the focus is back, so an action that moves the focus keeps its move.
     requestAnimationFrame(() => r.run());
   };
 
-  // Opening remembers where the focus was, and closing puts it back.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
@@ -188,7 +177,7 @@ export function CommandMenu({
         data-instant={instant || undefined}
         data-layer={open ? 'top' : undefined}
         onKeyDown={(e) => {
-          // Escape, Tab and the menu's own shortcut belong to the layer (Interact.tsx).
+          // Escape, Tab and the menu shortcut are handled by the layer in Interact.tsx.
           if (e.key === 'ArrowDown') {
             e.preventDefault();
             setActive((a) => (flat.length ? (Math.min(a, flat.length - 1) + 1) % flat.length : 0));

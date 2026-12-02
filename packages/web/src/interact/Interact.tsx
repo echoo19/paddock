@@ -1,9 +1,6 @@
 /**
- * The page's interaction layer (DESIGN.md section 14): the action registry,
- * the key dispatcher that runs its shortcuts, the one tooltip, the command
- * menu, the shortcut sheet and the one-line notice an action may leave
- * ("Link copied"). Mounted once, around the app and around the exported
- * showcase.
+ * The page's interaction layer: action registry, shortcut dispatch, tooltip, command menu,
+ * shortcut sheet and notices. Mounted once around the app and around the exported showcase.
  */
 import {
   createContext,
@@ -37,9 +34,8 @@ import { ancestors, focusLive, guardFocus, returnTarget } from './focus';
 interface Layer {
   openMenu: (how: 'keyboard' | 'pointer') => void;
   openSheet: () => void;
-  /** Close the open layer and give the focus back to what had it. */
+  /** Gives the focus back to what had it. */
   close: () => void;
-  /** A one-line notice that an action did what it said. */
   notify: (text: string) => void;
 }
 
@@ -54,7 +50,7 @@ export const SHEET_KEYS = ['?'] as const;
 
 type Open = null | { kind: 'menu'; how: 'keyboard' | 'pointer' } | { kind: 'sheet' };
 
-/** What stays usable behind an open dialog: the tooltip, the notices, the dialog itself. */
+/** Not made inert behind an open dialog. */
 const KEEP = '.cmdk-scrim, .notice-layer, .tip';
 
 function focusables(root: HTMLElement): HTMLElement[] {
@@ -66,12 +62,8 @@ function focusables(root: HTMLElement): HTMLElement[] {
 }
 
 /**
- * One layer at a time (DESIGN.md section 14): the command menu or the shortcut
- * sheet. While one is open it owns the keyboard: Tab cycles inside it, Escape
- * closes it, its own shortcut closes it, and no key reaches the page behind,
- * which is inert. Every close goes through `close`, which gives the focus back
- * to what had it when the first layer opened. Opening one from the other
- * replaces it and keeps that opener.
+ * One layer at a time: the command menu or the shortcut sheet. An open layer owns the keyboard
+ * and the page behind is inert. Opening one from the other keeps the first opener for `close`.
  */
 export function InteractionRoot({ children }: { children: ReactNode }) {
   const registry = useMemo(() => new Registry(), []);
@@ -88,7 +80,7 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
   const openerPath = useRef<Element[]>([]);
   const show = useCallback((next: Exclude<Open, null>) => {
     if (!openRef.current) {
-      // Opened from inside a picker: the picker closes, so the way back is its trigger.
+      // From inside a picker, the way back is its trigger, since the picker closes.
       const back = returnTarget(document.activeElement);
       opener.current = back;
       openerPath.current = back ? ancestors(back) : [];
@@ -100,17 +92,15 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
     if (!openRef.current) return;
     openRef.current = null;
     setOpen(null);
-    // The page is usable again before the focus goes back to it.
+    // Un-inert before focusing, or the focus call is ignored.
     for (const el of inerted.current) el.removeAttribute('inert');
     inerted.current = [];
     const back = opener.current;
     opener.current = null;
     if (back?.isConnected) back.focus({ preventScroll: true });
-    // Gone meanwhile (a reveal or a route change took it): the nearest live place it was in.
     if (!back?.isConnected || document.activeElement !== back) focusLive(...openerPath.current);
   }, []);
 
-  // Focus never falls to the page's body when what had it is removed.
   useEffect(() => guardFocus(), []);
 
   const layer = useMemo<Layer>(
@@ -123,7 +113,6 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
     [show, close],
   );
 
-  // The page behind an open layer cannot be reached, by focus or pointer.
   useLayoutEffect(() => {
     if (!open) return;
     for (const el of [...document.body.children]) {
@@ -134,7 +123,7 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
     return release;
   }, [open]);
 
-  // The top layer gets every key first.
+  // Capture phase: the top layer gets every key first.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -173,12 +162,10 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
         next.focus();
         return;
       }
-      // A key from outside the layer (it cannot have the focus, but just in case) goes nowhere.
       if (!top || !top.contains(e.target as Node)) stop();
     };
-    // Focus that lands behind the layer comes back to it.
     const onFocus = (e: FocusEvent) => {
-      // Closed already (the focus is on its way back to the opener).
+      // Already closed: the focus is on its way back to the opener.
       if (!openRef.current) return;
       const top = document.querySelector<HTMLElement>('[data-layer="top"]');
       if (top && !top.contains(e.target as Node) && !(e.target as Element).closest?.(KEEP))
@@ -192,9 +179,6 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
     };
   }, [open, close, show]);
 
-  // The shortcuts: one listener for the page, silent while a layer is open. A
-  // field keeps its typing and a focused control the keys it uses; otherwise
-  // the registry runs the action.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || openRef.current) return;
@@ -202,7 +186,7 @@ export function InteractionRoot({ children }: { children: ReactNode }) {
       if (!a) return;
       const isMod = e.metaKey || e.ctrlKey;
       if (!isMod && ownsKey(e.target, e.key)) return;
-      // An open menu owns the keys it uses.
+      // An open popover owns the keys it uses.
       if ((e.target as HTMLElement | null)?.closest?.('.pop') && !isMod) return;
       e.preventDefault();
       a.run(e);
@@ -269,7 +253,6 @@ function GlobalActions({
   return null;
 }
 
-/** The masthead's way into the command menu, for a reader without a keyboard. */
 export function CommandButton({ className = '' }: { className?: string }) {
   const layer = useLayer();
   if (!layer) return null;
@@ -290,7 +273,6 @@ export function CommandButton({ className = '' }: { className?: string }) {
   );
 }
 
-/** Every shortcut the page has now, grouped as the registry groups them. */
 function ShortcutSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const presence = usePresence<HTMLDivElement>(open);
   const { actions } = useRegistrySnapshot();
@@ -316,7 +298,6 @@ function ShortcutSheet({ open, onClose }: { open: boolean; onClose: () => void }
       if (g) g.list.push(a);
       else out.push({ group: a.group, list: [a] });
     }
-    // The page's own keys last: what this screen does comes first.
     return [...out.filter((g) => g.group !== 'Page'), ...out.filter((g) => g.group === 'Page')];
   }, [actions]);
   if (!presence.mounted || typeof document === 'undefined') return null;
@@ -396,7 +377,6 @@ function Notice({ notice }: { notice: { text: string; n: number } | null }) {
   );
 }
 
-/** Whether the registry is there: a component drawn alone keeps working without shortcuts. */
 export function useHasRegistry(): boolean {
   return useRegistry() !== null;
 }

@@ -1,9 +1,4 @@
-/**
- * A lab's session on one time axis, from the join to the close: the laps charged as a step line
- * (a job is charged when it starts, a refund comes back when it ends), each job as a bar from its
- * start to its end in a lane of its own, the practices as ticks, the submission as a flag and the
- * close as the axis's end. A playhead marks the popup player's time. Every mark has a tooltip.
- */
+/** A lab's session on one time axis from the join to the close: laps charged, jobs, practices. */
 import { useState } from 'react';
 import { ChartTip, useSize, type TipRow } from '../dash/frame';
 import { linear, niceTicks } from '../dash/scale';
@@ -14,7 +9,6 @@ type Lab = NonNullable<ShowcaseLabEntry['lab']>;
 
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
 
-/** The session's time axis: the join (or the creation) to the close (or the deadline). */
 export function sessionSpan(lab: Lab): { from: number; to: number } {
   const from = ms(lab.joined_at ?? lab.created_at);
   let to = ms(lab.closed_at ?? lab.deadline_at);
@@ -26,7 +20,7 @@ export function sessionSpan(lab: Lab): { from: number; to: number } {
 export const secondsAt = (lab: Lab, iso: string | null | undefined) =>
   (ms(iso) - sessionSpan(lab).from) / 1000;
 
-/** "0:04", "12:30", "2:14:05": elapsed time from the join. */
+/** "0:04", "12:30", "2:14:05". */
 export function elapsed(s: number): string {
   const v = Math.max(0, Math.round(s));
   const h = Math.floor(v / 3600);
@@ -37,10 +31,7 @@ export function elapsed(s: number): string {
     : `${m}:${String(r).padStart(2, '0')}`;
 }
 
-/**
- * The session's clock as its marks print it: minutes and seconds, or seconds to the tenth for a
- * session shorter than a minute (a scripted one), so neighbouring marks never read alike.
- */
+/** A session under a minute (a scripted one) uses seconds, so neighbouring marks never read alike. */
 export function sessionClock(lab: Lab): (s: number) => string {
   const { from, to } = sessionSpan(lab);
   const dur = (to - from) / 1000;
@@ -54,7 +45,7 @@ export interface SessionMark {
   label: string;
 }
 
-/** The step line of laps charged: up at each job's start, down at a refunded job's end. */
+/** Charged when a job starts; a refund comes back when it ends. */
 export function chargedSteps(lab: Lab, jobs: readonly LabJob[]): [number, number][] {
   const ev: [number, number][] = [];
   for (const j of jobs) {
@@ -83,9 +74,8 @@ export function Session({
   lab: Lab;
   jobs: readonly LabJob[];
   submitted: string | null;
-  /** The entry's colour, for the submitted job. */
   tone: string;
-  /** The player's time, in seconds from the join. */
+  /** Seconds from the join. */
   t?: number | undefined;
   height: number;
   testid?: string;

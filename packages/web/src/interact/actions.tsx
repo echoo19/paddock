@@ -1,11 +1,6 @@
 /**
- * One registry of the page's actions (DESIGN.md section 14). A button, its
- * keyboard shortcut, its tooltip, the command menu and the shortcut sheet all
- * read the same entry, so a label or a key is written once and can never
- * disagree between them. A screen registers what it can do while it is
- * mounted (`useActions`); the registry runs the shortcut, and the command menu
- * lists the actions with whatever the screen offers to jump to
- * (`useCommandItems`).
+ * One registry of the page's actions. Buttons, shortcuts, tooltips, the command menu and the
+ * shortcut sheet all read the same entry, so a label or key cannot disagree between them.
  */
 import {
   createContext,
@@ -19,38 +14,28 @@ import {
 } from 'react';
 
 export interface Action {
-  /** Stable id, `area.verb`: `build.toggle`. */
+  /** `area.verb`, e.g. `build.toggle`. */
   id: string;
-  /** What the action does, in the words a button or a menu row says. */
   label: string;
-  /** The sheet's and the menu's group: `Build`, `Analysis`, `Page`. */
   group: string;
   /**
-   * The keys that run it, in the registry's notation: a single key (`j`, `?`,
-   * `[`), a named key (`Space`, `ArrowLeft`), or `Mod+k` (Command on a Mac,
+   * A single key (`j`, `?`), a named key (`Space`, `ArrowLeft`), or `Mod+k` (Command on a Mac,
    * Control elsewhere). The first is the one a tooltip names.
    */
   keys?: readonly string[];
-  /** Runs it; from a key, with the key's event (Shift makes a step finer). */
+  /** From a key, gets the key's event (Shift makes a step finer). */
   run: (e?: KeyboardEvent) => void;
-  /** False while it cannot run: its button is disabled and its key does nothing. */
   enabled?: boolean;
-  /** Offered in the command menu (default true). */
+  /** Default true. */
   menu?: boolean;
-  /** More words the command menu matches. */
   keywords?: string;
-  /**
-   * Listed after everything else in the command menu, never the row Enter runs on opening:
-   * for an action that cannot be undone (revealing a team).
-   */
+  /** Listed last in the command menu and never preselected, for an action that cannot be undone. */
   last?: boolean;
 }
 
-/** A place the command menu can take the reader: a team, a turn, a message, a board. */
 export interface CommandItem {
   id: string;
   label: string;
-  /** Quieter words after the label: the model, the round, the seat. */
   detail?: string;
   group: string;
   keywords?: string;
@@ -121,7 +106,6 @@ export class Registry {
     return this.actions.get(id);
   }
 
-  /** The enabled action a key event runs, if any. */
   match(
     e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
   ): Action | null {
@@ -137,7 +121,6 @@ const isMac = () =>
   typeof navigator !== 'undefined' &&
   /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
-/** Whether a key in the registry's notation is the key pressed. */
 export function keyMatches(
   spec: string,
   e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
@@ -153,7 +136,6 @@ export function keyMatches(
   return pressed === key;
 }
 
-/** A key as a reader sees it on a key cap. */
 export function keyLabel(spec: string): string {
   const mod = spec.startsWith('Mod+');
   const key = mod ? spec.slice(4) : spec;
@@ -170,7 +152,6 @@ export function keyLabel(spec: string): string {
   return mod ? `${isMac() ? '⌘' : 'Ctrl '}${cap}` : cap;
 }
 
-/** The value `aria-keyshortcuts` takes for a key in the registry's notation. */
 export function ariaKeys(keys: readonly string[] | undefined): string | undefined {
   if (!keys?.length) return undefined;
   return keys
@@ -195,16 +176,12 @@ export function RegistryProvider({
   return <Ctx.Provider value={registry}>{children}</Ctx.Provider>;
 }
 
-/** The registry around a component, or none (a component drawn alone, in a unit test). */
+/** Null for a component rendered alone, as in a unit test. */
 export function useRegistry(): Registry | null {
   return useContext(Ctx);
 }
 
-/**
- * Register the actions a mounted screen offers. The list is read afresh on
- * every render (labels follow state: Play becomes Pause), and dropped on
- * unmount.
- */
+/** Read afresh on every render, since labels follow state (Play becomes Pause). */
 export function useActions(list: readonly Action[]): void {
   const reg = useRegistry();
   const owner = useMemo(() => Symbol('actions'), []);
@@ -212,7 +189,7 @@ export function useActions(list: readonly Action[]): void {
   useLayoutEffect(() => {
     latest.current = list;
   });
-  // A signature of what the sheet and the menu show; runs are read through the ref.
+  // Only what the sheet and menu show; runs are read through the ref.
   const sig = list
     .map(
       (a) =>
@@ -232,7 +209,6 @@ export function useActions(list: readonly Action[]): void {
   useEffect(() => () => reg?.drop(owner), [reg, owner]);
 }
 
-/** What the command menu can jump to from this screen, while it is mounted. */
 export function useCommandItems(owner: string, items: readonly CommandItem[]): void {
   const reg = useRegistry();
   const latest = useRef(items);
@@ -253,7 +229,6 @@ export function useCommandItems(owner: string, items: readonly CommandItem[]): v
   useEffect(() => () => reg?.dropItems(owner), [reg, owner]);
 }
 
-/** The registry's current actions and items, kept in step. */
 export function useRegistrySnapshot(): { actions: Action[]; items: CommandItem[] } {
   const reg = useRegistry();
   const empty = useMemo(() => ({ actions: [], items: [], version: 0 }), []);
@@ -264,24 +239,20 @@ export function useRegistrySnapshot(): { actions: Action[]; items: CommandItem[]
   );
 }
 
-/** The keys of registered actions by id, for buttons that run them: none when not registered. */
 export function useKeys(): (id: string) => readonly string[] {
   const { actions } = useRegistrySnapshot();
   return (id) => actions.find((a) => a.id === id)?.keys ?? [];
 }
 
-/** One action by id, for a button that draws it. */
 export function useAction(id: string): Action | undefined {
   const { actions } = useRegistrySnapshot();
   return actions.find((a) => a.id === id);
 }
 
 /**
- * Targets whose own keys win over a shortcut: typing goes into a field, and a
- * focused control keeps the keys it uses (Space and Enter press a button,
- * arrows move a slider, a listbox, a tab list or a radio group). A letter
- * shortcut still works on a focused button, so a click does not take the
- * keyboard away.
+ * Whether the target keeps this key from a shortcut: fields take typing, and a focused control
+ * keeps the keys it uses. Letter shortcuts still work on a focused button, so a click does not
+ * take the keyboard away.
  */
 export function ownsKey(target: EventTarget | null, key: string): boolean {
   const el = target as HTMLElement | null;

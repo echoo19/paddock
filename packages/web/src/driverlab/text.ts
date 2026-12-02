@@ -1,8 +1,3 @@
-/**
- * The lab's figures in words: gaps as signed percents, counts with their units, a run as a reader
- * would say it. Pure functions. A job's configuration comes in words from the bundle
- * (`config_words`, the server's labConfigWords), so the page and the record say it alike.
- */
 import type {
   LabJob,
   LabNetwork,
@@ -40,7 +35,7 @@ export function signedPct(v: number | null | undefined, digits = 2): string {
   return `${sign}${Math.abs(r).toFixed(digits)}%`;
 }
 
-/** "+0.41 pts", the difference of two percents. */
+/** "+0.41 pts". */
 export function signedPts(v: number | null | undefined, digits = 2): string {
   if (v === null || v === undefined) return 'n/a';
   return `${signedPct(v, digits).replace('%', '')} pts`;
@@ -65,12 +60,10 @@ const WORDS = [
   'twelve',
 ];
 
-/** "three", "ten", "14": a small count in words, as prose says it. */
 export const words = (n: number) => WORDS[n] ?? int(n);
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "1st", "2nd", "3rd", "11th", "22nd". */
 export function ordinal(n: number): string {
   const t = n % 100;
   const u = n % 10;
@@ -78,16 +71,11 @@ export function ordinal(n: number): string {
   return `${n}${s}`;
 }
 
-/** A rank as the board says it: "1st", "Tied 2nd"; null for a row with no rank. */
 export function rankText(row: { rank: number | null; tied: boolean }): string | null {
   if (row.rank === null) return null;
   return row.tied ? `Tied ${ordinal(row.rank)}` : ordinal(row.rank);
 }
 
-/**
- * The leaderboard's opening, from the bundle alone: the budget only when every lab had the same
- * one, how many of the labs submitted a network, and what each submitted network drove.
- */
 export function openingText(index: ShowcaseLab): string[] {
   const { total, submitted } = index.labs;
   const size = index.scoring_set.size;
@@ -113,10 +101,7 @@ export function openingText(index: ShowcaseLab): string[] {
   ];
 }
 
-/**
- * A scored race pair's outcome against the standard driver, in words: the gap when both covered
- * the same distance, the lap deficit when one was lapped, or null when either did not finish.
- */
+/** The gap needs equal distance; a lapped pair gets its lap deficit instead. */
 export function pairGapText(gapPct: number | null, lapDeficit: number | null): string | null {
   if (gapPct !== null) return `${signedPct(gapPct)} to the standard driver`;
   if (lapDeficit === null || lapDeficit === 0) return null;
@@ -126,7 +111,6 @@ export function pairGapText(gapPct: number | null, lapDeficit: number | null): s
     : `the standard driver ${count(n, 'lap')} down, no gap`;
 }
 
-/** A kept race's outcome in a line: its place or retirement, and its gap or lap deficit. */
 export function keptRaceText(r: ShowcaseLabReplay): string {
   const place =
     r.network.status === 'finished'
@@ -136,7 +120,6 @@ export function keptRaceText(r: ShowcaseLabReplay): string {
   return vs ? `${place}, ${vs}` : place;
 }
 
-/** A race median's count line: "n 5", with the pairs left out for unequal distance after it. */
 export function raceCountText(s: Pick<LabSummary, 'race_gap_count' | 'races_unequal_distance'>) {
   return {
     n: `n ${s.race_gap_count}`,
@@ -150,7 +133,7 @@ export function widths(hidden: readonly number[]): string {
   return hidden.length === 1 ? `one layer of ${hidden[0]}` : `${hidden.join(' and ')}`;
 }
 
-/** A setting line of `config_words` ("Network: 16 x 8 ...") as its name and its value. */
+/** "Network: 16 x 8" as key and value. */
 export function configLine(line: string): { k: string; v: string } {
   const at = line.indexOf(': ');
   return at > 0 ? { k: line.slice(0, at), v: line.slice(at + 2) } : { k: '', v: line };
@@ -164,7 +147,6 @@ export const JOB_STATE: Record<LabJob['state'], string> = {
   stopped: 'Stopped',
 };
 
-/** A job that ended without its weights: failed, stopped, or never finished before the close. */
 export const endedEarly = (j: LabJob) => j.state !== 'done';
 
 /** "2 h 14 min", "38 min", "under a minute". */
@@ -184,25 +166,19 @@ export function clockUtc(iso: string | null): string {
   return m ? `${m[1]} UTC` : iso;
 }
 
-/** A run in a line: "P3, 5:42.118", "retired on lap 2", "3 laps, best 1:02.797". */
 export function runText(r: LabRun, lapTime: (s: number) => string): string {
   if (r.status !== 'finished') return `retired on lap ${r.laps_completed + 1}`;
   if (r.position !== null) return `P${r.position}, ${lapTime(r.total_time_s)}`;
   return r.best_lap_s !== null ? `best lap ${lapTime(r.best_lap_s)}` : lapTime(r.total_time_s);
 }
 
-/**
- * A track's name on the page: a scoring track is "Track 1", "Track 2", ... in the scoring set's
- * order (its generated name is a seed, which says nothing to a reader; it stays in `trackSeed`), a
- * public track its own name.
- */
+/** A scoring track's generated name means nothing to a reader, so it is numbered instead. */
 export function trackName(index: ShowcaseLab, id: string): string {
   const i = index.scoring_set.tracks.findIndex((t) => t.track_id === id);
   if (i >= 0) return `Track ${i + 1}`;
   return index.scoring_set.public_tracks.find((t) => t.track_id === id)?.name ?? id;
 }
 
-/** A document's track rows with the page's names for them (`trackName`). */
 export function namedTracks<T extends { track_id: string; name: string }>(
   index: ShowcaseLab,
   tracks: readonly T[],
@@ -210,15 +186,12 @@ export function namedTracks<T extends { track_id: string; name: string }>(
   return tracks.map((t) => ({ ...t, name: trackName(index, t.track_id) }));
 }
 
-/** A scoring track's generated name, for a tooltip; null for a public track. */
+/** Null for a public track. */
 export function trackSeed(index: ShowcaseLab, id: string): string | null {
   return index.scoring_set.tracks.find((t) => t.track_id === id)?.name ?? null;
 }
 
-/**
- * Each row's network car colour on the races, by row key: an entry's tone (two rows of one entry a
- * lightness step apart, in board order), the reference row's network a neutral light grey.
- */
+/** Two rows of one entry get the entry's tone a lightness step apart, in board order. */
 export function labTones(index: Pick<ShowcaseLab, 'leaderboard'>): Map<RowKey, string> {
   const out = toneLiveries(
     index.leaderboard
@@ -230,7 +203,7 @@ export function labTones(index: Pick<ShowcaseLab, 'leaderboard'>): Map<RowKey, s
   return out;
 }
 
-/** One row's network car colour, or null to keep its livery (an entry of an unknown model). */
+/** Null keeps the car's own livery. */
 export function labCarColor(
   index: Pick<ShowcaseLab, 'leaderboard'>,
   row: Pick<ShowcaseLabRow, 'lab_id'>,
@@ -238,13 +211,11 @@ export function labCarColor(
   return labTones(index).get(rowKey(row)) ?? null;
 }
 
-/** "Design 1" for `score-01`. */
 export function designName(id: string): string {
   const m = /^score-(\d+)$/.exec(id);
   return m ? `Design ${Number(m[1])}` : id;
 }
 
-/** The field a scored race is run behind, in words: "Optimizer 20, Reference and Random". */
 export function fieldText(index: ShowcaseLab): string {
   const names = index.field.map((f) => f.name);
   return names.length <= 1
@@ -252,20 +223,16 @@ export function fieldText(index: ShowcaseLab): string {
     : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
-/** The committed instinct, as the leaderboard names the reference row. */
 export const REFERENCE_NAME = 'The committed instinct';
 
-/** "32 × 16": a network's hidden widths as a figure. */
 export const shape = (hidden: readonly number[]) => hidden.join(' × ');
 
-/** A span of seconds as a tile's figure and unit: 5.6 s, 38 min, 2.2 h. */
 export function spanParts(s: number): { value: string; unit: string } {
   if (s < 60) return { value: s < 10 ? s.toFixed(1) : String(Math.round(s)), unit: 's' };
   if (s < 3600) return { value: String(Math.round(s / 60)), unit: 'min' };
   return { value: (s / 3600).toFixed(1), unit: 'h' };
 }
 
-/** A kept race's outcome as figures: each car's place or retirement, and the gap between them. */
 export function raceFigures(r: ShowcaseLabReplay): {
   network: string;
   standard: string;

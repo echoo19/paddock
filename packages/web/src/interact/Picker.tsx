@@ -1,13 +1,6 @@
 /**
- * The one picker (DESIGN.md section 14): the settings filter, the analysis
- * section and measure choices, the chapter list and the team switcher. It
- * opens with its filter focused, so a reader types to narrow and moves with
- * the arrows; Enter picks, Escape closes and gives the focus back to the
- * trigger. Where several can be on, what is selected is grouped at the top,
- * but only as of the moment the picker opened: picking an item does not move
- * it, because a reader who picked by mistake must find it where it was to take
- * it back. The order changes on the next open. A single choice of an ordered
- * list keeps its order and opens on the current item.
+ * A filterable listbox picker. In multi-select, the selection is grouped at the top only as of
+ * opening: picking does not move an item, so a mistaken pick can be undone where it was.
  */
 import {
   useId,
@@ -27,14 +20,13 @@ const EMPTY: ReadonlySet<string> = new Set();
 export interface PickItem {
   id: string;
   label: string;
-  /** Quieter words after the label. */
   detail?: string;
   group?: string;
   keywords?: string;
   disabled?: boolean;
 }
 
-/** Whether every word of the query is in the item's words. */
+/** Every word of the query must appear. */
 export function matches(
   item: Pick<PickItem, 'label' | 'detail' | 'keywords' | 'group'>,
   q: string,
@@ -48,12 +40,7 @@ export function matches(
     .every((w) => hay.includes(w));
 }
 
-/**
- * The rows the picker shows: the items selected when it opened first (under
- * "Selected" when there are other groups), then the rest in their own order
- * and groups. A pure function of the items, the selection as it was at
- * opening, and the filter.
- */
+/** Items selected at opening first, then the rest in their own order and groups. */
 export function pickerRows(
   items: readonly PickItem[],
   selectedAtOpen: ReadonlySet<string>,
@@ -100,9 +87,9 @@ export function Picker({
   items: readonly PickItem[];
   selected: readonly string[];
   onPick: (id: string) => void;
-  /** Several can be on: a pick toggles and the picker stays open. */
+  /** A pick toggles and the picker stays open. */
   multiple?: boolean;
-  /** The picker's accessible name, and the filter's. */
+  /** Accessible name of the picker and its filter. */
   label: string;
   placeholder?: string;
   trigger: ReactNode;
@@ -111,13 +98,11 @@ export function Picker({
   testId?: string;
   placement?: Placement;
   triggerTip?: Record<string, string | undefined>;
-  /** The trigger's accessible name, when its face is short. */
   triggerLabel?: string;
   emptyText?: string;
   footer?: ReactNode;
-  /** A short list needs no filter; it still moves with the arrows. */
   filter?: boolean;
-  /** The item the highlight is on: a pick the reader is about to make, to load ahead. */
+  /** The highlighted item, so a likely pick can load ahead. */
   onActive?: ((id: string) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -131,8 +116,7 @@ export function Picker({
   const listId = `${id}-list`;
   const sel = useMemo(() => new Set(selected), [selected]);
 
-  // Several on at once (a label picker): what was on when it opened is grouped at the top.
-  // One choice of an ordered list (a chapter, a section, a team) keeps its order.
+  // A single choice keeps the list's order.
   const grouping = multiple ? atOpen : EMPTY;
   const rows = useMemo(() => pickerRows(items, grouping, query), [items, grouping, query]);
   const flat = useMemo(() => rows.flatMap((r) => r.items).filter((i) => !i.disabled), [rows]);
@@ -146,8 +130,7 @@ export function Picker({
   const openIt = () => {
     setAtOpen(new Set(selected));
     setQuery('');
-    // Start on the first selected item: grouped first when several can be on, and
-    // in its place in an ordered list, so the arrows move from where the reader is.
+    // Start on the first selected item, which multi-select has grouped first.
     const enabled = items.filter((i) => !i.disabled);
     const at = multiple ? 0 : enabled.findIndex((i) => selected.includes(i.id));
     setActive(Math.max(0, at));
@@ -161,7 +144,7 @@ export function Picker({
     else listRef.current?.focus({ preventScroll: true });
   }, [open, filter]);
 
-  // A list taller than its box ends on a hairline, so its cut reads as an edge, not a half row.
+  // A scrolling list ends on a hairline, so its cut reads as an edge, not a half row.
   const [scrolls, setScrolls] = useState(false);
   useLayoutEffect(() => {
     const el = listRef.current;
@@ -169,7 +152,6 @@ export function Picker({
     setScrolls(el.scrollHeight > el.clientHeight + 1);
   }, [open, rows]);
 
-  // Keep the active row in view while the arrows move it.
   useLayoutEffect(() => {
     if (!open || !activeItem) return;
     const el = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-pick-id]') ?? [])].find(
@@ -206,10 +188,10 @@ export function Picker({
       e.preventDefault();
       pick(activeItem);
     } else if (e.key === 'Tab') {
-      // With a footer (All settings), Tab goes on to it before the picker lets the focus go.
+      // With a footer, Tab moves into it before the picker lets the focus go.
       if (!footer || e.shiftKey) close();
     } else if (!filter && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      // No filter on a short list: typing jumps to the item that starts with what was typed.
+      // Type-ahead when there is no filter.
       const now = Date.now();
       typed.current = now - typed.at > 700 ? e.key : typed.current + e.key;
       typed.at = now;

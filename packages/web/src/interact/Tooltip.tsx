@@ -1,34 +1,15 @@
 /**
- * One tooltip for the whole page (DESIGN.md section 14). Any element with a
- * `data-tip` gets it: an icon-only control's name, a mark's word, an
- * abbreviation in full, a truncated value whole, and the action's key when it
- * has one (`data-tip-keys`, in the registry's notation).
- *
- * Timing is by intent. The first tooltip waits (`data-tip-delay`: `quick` for
- * a mark or an abbreviation a reader does not know yet, the default for a
- * control, `long` for one used all the time, like Play), then fades in. Once
- * one has shown, the group is warm: moving to the next control along the
- * transport, the timeline's marks or a board's heads shows its tooltip at
- * once, with no fade, until the pointer has been away for a moment.
- *
- * An element that carries a plain `title` gets the same tooltip: while it is
- * pointed at, its title moves into the tooltip (so the browser's own, with its
- * fixed delay and no group, never shows) and is put back after, so a screen
- * reader still finds it at rest.
- *
- * It works from the keyboard (a focus-visible control shows its tooltip) and
- * for a screen reader (the tooltip is the trigger's description while shown,
- * unless it only repeats the accessible name). It never holds the only copy of
- * a fact: whatever it says is in the trigger's accessible name or its text.
+ * One tooltip for the page, for any element with `data-tip` or `title`. After one has shown, the
+ * group is warm and the next shows at once until the pointer has been away for TIP_WARM_MS.
+ * A plain title is moved aside while shown, so the browser's own tooltip never appears.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { keyLabel } from './actions';
 import { onDetach } from './focus';
 
-/** Delays before the first tooltip of a group, in ms. */
+/** ms before the first tooltip of a group. */
 export const TIP_DELAY = { quick: 250, normal: 500, long: 900 } as const;
-/** How long the group stays warm after a tooltip hides, in ms. */
 export const TIP_WARM_MS = 600;
 export const TIP_ID = 'gt3-tip';
 const GAP = 6;
@@ -51,14 +32,11 @@ function tipTarget(node: EventTarget | null): HTMLElement | null {
   return textOf(t) ? t : null;
 }
 
-/** What an element's tooltip says: its `data-tip`, or its title (moved aside while shown). */
 function textOf(el: HTMLElement): string {
-  // A title written since it was moved aside is the newer one.
   if (el.dataset.tipFocus && el === document.activeElement) return el.dataset.tipFocus;
   return el.dataset.tip || el.getAttribute('title') || el.dataset.tipTitle || '';
 }
 
-/** Take a plain title off while its element is pointed at, so only this tooltip shows. */
 function stash(el: HTMLElement) {
   const t = el.getAttribute('title');
   if (t === null || el.dataset.tip) return;
@@ -70,7 +48,7 @@ function unstash(el: HTMLElement) {
   const t = el.dataset.tipTitle;
   if (t === undefined) return;
   delete el.dataset.tipTitle;
-  // Re-rendered with a new title meanwhile: that one stands, the old one is dropped.
+  // A title rendered meanwhile is newer and stands.
   if (!el.hasAttribute('title')) el.setAttribute('title', t);
 }
 
@@ -162,7 +140,6 @@ export function TipLayer() {
       if (current.current?.el === from || !to) hide();
     };
     const onFocus = (e: FocusEvent) => {
-      // A row whose marks cannot take the focus says their meanings when it has it.
       const own = e.target as HTMLElement | null;
       if (own?.dataset?.tipFocus && focusVisible(own)) {
         want(own);
@@ -173,14 +150,13 @@ export function TipLayer() {
       if (focusVisible(el)) want(el);
     };
     const onBlur = (e: FocusEvent) => {
-      // A tooltip waiting for this trigger never shows once it has lost the focus.
       if (pending === e.target) clear();
       if (current.current && current.current.el === e.target) hide();
     };
     const onDown = () => {
       clear();
       if (current.current) hide();
-      // A press ends the group: the next tooltip waits again.
+      // A press ends the warm group.
       lastHide.current = -Infinity;
     };
     const onKey = (e: KeyboardEvent) => {
@@ -211,8 +187,7 @@ export function TipLayer() {
     };
   }, []);
 
-  // A trigger that leaves the page (a reveal, a filter, a route change, a re-render that
-  // replaced it) takes its tooltip with it, before the next paint.
+  // A detached trigger takes its tooltip with it before the next paint.
   const gone = shown?.el;
   useEffect(() => {
     if (!gone) return;
@@ -223,19 +198,16 @@ export function TipLayer() {
     });
   }, [gone]);
 
-  // The words follow the trigger: when its tip or label changes (the pointer moved along the
-  // timeline, or a reveal or a hide renamed it), the tooltip says the new words at once, so
-  // nothing a hidden team's truth wrote can stay on screen.
+  // The words follow the trigger's attributes synchronously, so text hidden by a re-render never
+  // stays on screen for another frame.
   const el = shown?.el;
   useEffect(() => {
     if (!el || typeof MutationObserver === 'undefined') return;
     const mo = new MutationObserver(() => {
       const cur = current.current;
       if (!cur || cur.el !== el) return;
-      // A new plain title is moved aside like the first, so only this tooltip shows it.
       if (el.hasAttribute('title')) stash(el);
       const text = textOf(el);
-      // Committed before the browser paints again: the old words never get another frame.
       if (!text) {
         current.current = null;
         flushSync(() => setShown(null));
@@ -260,7 +232,6 @@ export function TipLayer() {
     return () => mo.disconnect();
   }, [el]);
 
-  // Measured before the first paint, so the tooltip is drawn in its place from its first frame.
   useLayoutEffect(() => {
     if (!shown) return;
     const tip = tipRef.current;
@@ -324,10 +295,7 @@ function focusVisible(el: HTMLElement): boolean {
   }
 }
 
-/**
- * While shown, the tooltip describes its trigger for a screen reader, unless
- * it only says the trigger's accessible name again.
- */
+/** Skipped when the tooltip only repeats the trigger's accessible name. */
 function describe(el: HTMLElement, text: string) {
   const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
   const keys = el.dataset.tipKeys;
@@ -346,12 +314,11 @@ function restoreDescription(el: HTMLElement) {
   else el.removeAttribute('aria-describedby');
 }
 
-/** What a row says on keyboard focus: the meanings of the marks in it (they cannot take the focus). */
+/** For a row whose marks cannot take the focus: their meanings, shown when the row has it. */
 export function focusTip(words: readonly string[]): Record<string, string | undefined> {
   return { 'data-tip-focus': words.length ? words.join('; ') : undefined };
 }
 
-/** Props that give an element the page's tooltip: its words, and its key when it has one. */
 export function tip(
   text: string,
   opts: { keys?: readonly string[]; delay?: 'quick' | 'long'; side?: 'bottom' } = {},

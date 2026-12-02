@@ -1,13 +1,6 @@
 /**
- * The lab's first screen (SPEC "The driver lab", Scoring; DESIGN.md section 19): one panel of a
- * scored race, the leading entry's network with the standard driver's car of the same race as its
- * ghost, and the leaderboard beside it, together the whole stage. Nothing else: no logo, no title,
- * no paragraph. The board is in the scoring set's order (races finished, then the median race gap
- * against the standard driver), each entry with its harness mark and tone and its figures; the
- * committed instinct where its figures place it, marked as no entry and unranked; a lab that never
- * submitted, last, as it happened. The figures are the scoring set's; the public tracks' are
- * reported apart, on each entry's dashboard. Every definition is in the tooltip of its column
- * head, and nothing but the race and the board is on the screen (Jake, 2026-11-30).
+ * The lab's first screen: the leading entry's scored race, with the standard driver as its ghost,
+ * beside the leaderboard. The board shows scoring-set figures only.
  */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Flask } from '@phosphor-icons/react';
@@ -32,7 +25,6 @@ import { useRaceReplays } from './RacePanel';
 import { labHref } from './route';
 import { int, labCarColor, rankText, signedPct } from './text';
 
-/** The race the first screen plays: the leading submitted entry's first kept race. */
 export function boardRaceRow(index: ShowcaseLab): ShowcaseLabRow | null {
   return (
     index.leaderboard.find((r) => r.kind === 'entry' && r.submitted) ??
@@ -41,14 +33,10 @@ export function boardRaceRow(index: ShowcaseLab): ShowcaseLabRow | null {
   );
 }
 
-/** The board's column heads, in px: the room the board needs besides its rows. */
+/** Column heads, px. */
 const BOARD_CHROME = 28;
 
-/**
- * How the race and the board share the stage: beside each other (`split`) while the board's rows
- * fill its column; on a stage tall enough to leave room under them, the race above at the stage's
- * width and the board under it at its rows' height (`stack`), so no part of the stage is empty.
- */
+/** Stacks the board under the race only when side by side would leave the board's column part empty. */
 export function boardLayout(width: number, height: number, rows: number): 'split' | 'stack' {
   if (width < 900 || height < 560 || width <= height) return 'split';
   const row = height >= 900 ? 52 : 40;
@@ -127,7 +115,6 @@ function BoardRace({ index, source }: { index: ShowcaseLab; source: LabSource })
       loop
       hideTower
       testHooks
-      // Once the reader presses inside the embed, Space plays and pauses, as on every stage.
       keyboard
       autoplay
       initialMode={{ kind: 'car', car: merged.car }}
@@ -138,10 +125,7 @@ function BoardRace({ index, source }: { index: ShowcaseLab; source: LabSource })
 
 const REF_NAME = 'Committed instinct';
 
-/**
- * The reference row's name. Where its column cuts it (the smallest phones), it is whole in its
- * tooltip, as an entry's name is in its tag's.
- */
+/** Gets a title tooltip only when its column cuts it. */
 function RefName() {
   const ref = useRef<HTMLSpanElement>(null);
   const [cut, setCut] = useState(false);
@@ -151,7 +135,7 @@ function RefName() {
     const check = () => setCut(el.scrollWidth > el.clientWidth + 0.5);
     check();
     let live = true;
-    // The name's width changes as the font arrives; the column's, as the stage does.
+    // Re-measure when the font arrives and when the column resizes.
     void document.fonts?.ready.then(() => live && check());
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
     ro?.observe(el);
@@ -168,7 +152,6 @@ function RefName() {
   );
 }
 
-/** A row's figures as its cells write them ("None" where it has no races to count). */
 export function figureTexts(r: ShowcaseLabRow, set: FigureSet) {
   const figs = figuresOf(r, set);
   return {
@@ -179,7 +162,7 @@ export function figureTexts(r: ShowcaseLabRow, set: FigureSet) {
   };
 }
 
-/** The longest of a column's texts: in tabular figures of one format, the widest. */
+/** With tabular figures of one format, the longest text is the widest. */
 export const widest = (texts: readonly string[]): string =>
   texts.reduce((a, b) => (b.length > a.length ? b : a), '');
 
@@ -192,15 +175,13 @@ function LabLeaderboard({
   set: FigureSet;
   corner: ReactNode;
 }) {
-  // The figures' columns are as wide as their widest figure (or their head), in every row, and
-  // the entry's column takes the rest: a name is cut only when the figures leave it no room.
+  // Figure columns fit their widest figure and the entry column takes the rest.
   const texts = index.leaderboard.map((r) => figureTexts(r, set));
   const fit = (k: keyof ReturnType<typeof figureTexts>) => widest(texts.map((t) => t[k]));
   const ranks = index.leaderboard.map((r) =>
     r.rank === null ? '' : `${r.tied ? '=' : ''}${r.rank}`,
   );
   const columns: BoardColumn[] = [
-    // As wide as the widest rank ("=2") or the reference's ring.
     { id: 'rank', label: '', width: 'auto', fit: widest(ranks), align: 'end' },
     {
       id: 'entry',
@@ -345,7 +326,6 @@ function LabLeaderboard({
         nameColumn="entry"
         rowTestid="lab-row"
         corner={corner}
-        // The chevron's track holds the space before it: a narrow board has no column gaps.
         cornerWidth="calc(1.25rem + var(--sp-2))"
       />
     </div>

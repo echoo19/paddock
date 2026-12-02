@@ -1,9 +1,6 @@
 /**
- * The lab bundle's data, read at one boundary as the showcase's is (src/showcase/data.ts): exactly
- * what `gt3 lab export` writes (schemas/showcase-lab.schema.json and showcase-lab-entry.schema.json,
- * their types generated into @gt3/shared). Each document is checked for the shape the page relies on
- * and narrowed once, through script tags only, so the page runs from disk with no request beyond its
- * own folder:
+ * The lab bundle as `gt3 lab export` writes it, loaded through script tags so the page runs from
+ * disk, and narrowed once here:
  *
  *   data/lab-index.js         put('lab-index', ShowcaseLab)
  *   data/lab-<lab_id>.js      put('lab/<lab_id>', ShowcaseLabEntry)
@@ -40,15 +37,13 @@ export type {
   ShowcaseLabTrackRow,
 } from '@gt3/shared';
 
-/** The page's name for a row and its document: the lab's id, or `reference` for the reference row. */
+/** The lab's id, or `reference` for the reference row. */
 export type RowKey = string;
 export const REFERENCE_KEY = 'reference';
 export const rowKey = (row: Pick<ShowcaseLabRow, 'lab_id'>): RowKey => row.lab_id ?? REFERENCE_KEY;
 
-/** Which figures a view shows: the scoring set's, or the public tracks' (reported apart). */
 export type FigureSet = 'scoring' | 'public';
 
-/** A row's figures on one set, with the number of runs under each median. */
 export interface SetFigures {
   summary: LabSummary;
   raceGapN: number;
@@ -133,13 +128,11 @@ export interface LabSource {
   index(): Promise<ShowcaseLab>;
   entry(row: ShowcaseLabRow): Promise<ShowcaseLabEntry>;
   replay(runId: string, file: string): Promise<Replay>;
-  /** What is already in memory: `lab-index`, `lab/<key>`, `replay/<run>`. */
   peek(key: string): unknown;
 }
 
 export const INDEX_KEY = 'lab-index';
 
-/** Reads the lab bundle whose root is at `base`, relative to the page. */
 export function labSource(base = ''): LabSource {
   const memo = new Map<string, Promise<unknown>>();
   const settled = new Map<string, unknown>();
@@ -159,7 +152,7 @@ export function labSource(base = ''): LabSource {
     peek: (key) => {
       if (settled.has(key)) return settled.get(key);
       if (key === INDEX_KEY) {
-        // The page's HTML loads the index before the app, so the first render has it.
+        // The HTML loads the index before the app, so the first render can have it.
         const reg = ensureRegistry();
         if (!(INDEX_KEY in reg.d)) return undefined;
         try {
@@ -182,7 +175,6 @@ export function labSource(base = ''): LabSource {
   };
 }
 
-/** A car's index in a replay by its id. */
 export function carIndex(replay: Replay, carId: string, what: string): number {
   const i = replay.cars.findIndex((c) => c.car_id === carId);
   need(i >= 0, what, `has no car ${carId}`);
@@ -190,10 +182,8 @@ export function carIndex(replay: Replay, carId: string, what: string): number {
 }
 
 /**
- * The scored race with the standard driver's car of the same race laid over it as one more car,
- * last: its frames from the ghost's replay (held at its last frame when the race runs longer, cut
- * when it runs shorter), none of its events, so it is drawn and never raced. Its name says what
- * it is.
+ * Appends the standard driver's car as a last, event-free car, so it is drawn and never raced. Its
+ * frames hold at the last one when the race runs longer, and are cut when it runs shorter.
  */
 export function withGhost(race: Replay, ghost: Replay, ghostCar: number): Replay {
   const stride = race.channels.length;
@@ -215,12 +205,7 @@ export function withGhost(race: Replay, ghost: Replay, ghostCar: number): Replay
   };
 }
 
-/**
- * Where the standard driver's ghost is against the network at time `t`, in a line, from the two
- * cars' recorded race progress (laps times the length plus the distance along the centerline):
- * "Standard driver 84 m ahead", "... 12 m behind", "Level with the standard driver"; once either
- * car has retired or finished, that instead, as a distance after it means nothing.
- */
+/** From recorded race progress. Once either car is done a distance means nothing, so that is said. */
 export function ghostGapText(replay: Replay, net: number, ghost: number, t: number): string {
   const g = ghostGap(replay, net, ghost, t);
   if (g.kind === 'done')
@@ -229,10 +214,7 @@ export function ghostGapText(replay: Replay, net: number, ghost: number, t: numb
   return `Standard driver ${Math.abs(g.m).toLocaleString('en-US')} m ${g.m > 0 ? 'ahead' : 'behind'}`;
 }
 
-/**
- * The same as a figure, for the instinct panel's readout: metres the ghost is ahead (positive) or
- * behind, or which car is done and how.
- */
+/** `m` is positive when the ghost is ahead. */
 export type GhostGap =
   | { kind: 'gap'; m: number }
   | { kind: 'done'; who: 'network' | 'standard'; what: 'retired' | 'finished' };
@@ -247,7 +229,6 @@ export function ghostGap(replay: Replay, net: number, ghost: number, t: number):
   return { kind: 'gap', m: Math.round((b.progress_cm - a.progress_cm) / 100) };
 }
 
-/** A gap as the panel prints it: "84 m ahead", "12 m behind", "Level", "Retired". */
 export function ghostGapShort(g: GhostGap): { value: string; who: string } {
   if (g.kind === 'done')
     return {
@@ -261,7 +242,6 @@ export function ghostGapShort(g: GhostGap): { value: string; who: string } {
   };
 }
 
-/** The scored race with its ghost, as the stage plays it: the network named, the ghost laid over. */
 export function mergeRace(
   race: Pick<ShowcaseLabReplay, 'car_id' | 'ghost_car_id'>,
   loaded: readonly [Replay, Replay],
