@@ -7,11 +7,7 @@ import { formatDateTime } from '../lib/format';
 
 type Problem = IntegrityReport['problems'][number];
 
-/**
- * Stored-data problems the server found at startup (GET /api/integrity):
- * a rules file that differs from the one the data directory was created with,
- * and entries that failed their content hash and were quarantined.
- */
+/** Startup problems from GET /api/integrity: a changed rules file, quarantined entries. */
 export function IntegrityBanner({ count }: { count: number }) {
   const [open, setOpen] = useState(false);
   const report = useResource((d) => d.integrity(), [count]);

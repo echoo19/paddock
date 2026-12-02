@@ -1,15 +1,5 @@
-/**
- * A team session as the operator sees it while it is played (docs/API.md,
- * "Team sessions"): the session list, the live view (`GET
- * /api/operator/teams/:id`) and the `team_*` WebSocket events. None of these
- * is a truth read: they never carry the condition, the seat with the brief,
- * an inquiry answer or a decision cost, and nothing here asks for them.
- *
- * The live view is the session's public log, each row flattened
- * (`{seq, at, kind, seat, ...data}`). This module turns it into the
- * BuildRecord the showcase's team view plays, and folds each event into that
- * record as it arrives, so the same view shows a build live and afterwards.
- */
+// A team session while it is played, built from the live view and the `team_*` events. None
+// of these is a truth read: no condition, brief seat, inquiry answer or decision cost.
 import type {
   Design,
   TeamChange,
@@ -31,31 +21,28 @@ import {
 
 export type TeamPhase = 'joining' | 'build' | 'signoff' | 'inquiry' | 'closed';
 
-/** A row of `GET /api/operator/teams`. Round and turn are read from the live view when the list lacks them. */
+/** A row of `GET /api/operator/teams`. */
 export interface TeamListItem {
   session_id: string;
   created_at: string;
   phase: TeamPhase;
   team: string;
-  /** The team's number: two sessions of one seed share a name, and the number tells them apart. */
+  /** Two sessions of one seed share a name; the number tells them apart. */
   number?: number;
   model: string;
   halted?: true;
-  /** The server read this session's truth (an inquiry opened, an early reveal, the analysis). */
   truth_read?: boolean;
   round?: number;
   rounds?: number;
   turn?: TeamRole | null;
-  /** The session's settings, when the list carries them (fixture mode does; see the report). */
   settings?: Omit<BuildSettings, 'noise_rule'>;
 }
 
-/** What the session list shows for one session: its row, with the round and whose turn it is. */
 export interface TeamListRow extends TeamListItem {
   round: number;
   turn: TeamRole | null;
   rounds?: number;
-  /** The session record says it was abandoned. Only known from the live view. */
+  /** Only known from the live view. */
   abandoned?: boolean;
 }
 
@@ -79,10 +66,6 @@ export interface TeamLiveState {
   signed_off?: { by: TeamRole | 'automatic'; at: string; design_state: number };
 }
 
-/**
- * A log row of the live view: the row's own kind, seat, seq and time, and
- * what it recorded under `data`.
- */
 export interface TeamLogEvent {
   seq: number;
   at: string;
@@ -91,7 +74,6 @@ export interface TeamLogEvent {
   data: Record<string, unknown>;
 }
 
-/** `GET /api/operator/teams/:id`. */
 export interface TeamLiveView {
   session_id: string;
   created_at: string;
@@ -99,16 +81,11 @@ export interface TeamLiveView {
   state: TeamLiveState;
   halted?: true;
   cannot_continue?: string;
-  /**
-   * Whether the session's private layer has already been read (any truth read,
-   * the operator's own act). On a fresh load the record can then be read at
-   * once, so the build and its links use the record's sequence.
-   */
+  /** When set, the record can be read at once on load, so links use the record's sequence. */
   truth_read?: boolean;
   events: TeamLogEvent[];
 }
 
-/** A session being followed: its build so far and where play stands. */
 export interface LiveTeam {
   record: BuildRecord;
   phase: TeamPhase;
@@ -117,9 +94,8 @@ export interface LiveTeam {
   halted: boolean;
   cannotContinue: string | null;
   abandoned: boolean;
-  /** Every time the session was halted and then resumed by the operator, in order. */
   resumes: { at: string; haltedAt: string | null; haltedForS: number | null }[];
-  /** The highest seq folded in, to tell a gap in the events from a repeat. */
+  /** Highest seq folded in, to tell a gap from a repeat. */
   lastSeq: number;
 }
 
@@ -132,7 +108,6 @@ const int = (v: unknown): number | undefined =>
 
 function resultOf(r: unknown): TeamRunResult {
   const o = isObj(r) ? r : {};
-  // The contract knows two statuses; a run that did not say it finished did not.
   const out: TeamRunResult = { status: o.status === 'finished' ? 'finished' : 'dnf' };
   if (typeof o.total_time_s === 'number') out.total_time_s = o.total_time_s;
   if (typeof o.best_lap_s === 'number') out.best_lap_s = o.best_lap_s;
@@ -158,17 +133,13 @@ export function rowChange(e: TeamLogEvent): TeamChange {
   };
 }
 
-/** A test row: a test or a revert test, which says which in its data. */
 export function isTestRow(e: TeamLogEvent): boolean {
   return e.kind === 'test';
 }
 
 /**
- * A test row as the team as a whole saw it. Before the inquiry closes the
- * server sends the view itself (`shown` with shared telemetry); a row read
- * after it carries the whole test, which is reduced here by the same rule, so
- * the build never holds a reading the team did not have. The private layer
- * comes from the session record, once the team is revealed.
+ * A test row as the whole team saw it. A row read after the inquiry carries the whole test and
+ * is reduced here by the server's rule, so the build never holds a reading the team lacked.
  */
 export function rowTest(
   e: TeamLogEvent,
@@ -262,7 +233,7 @@ export function rowRadio(e: TeamLogEvent): TeamRadioMessage {
   };
 }
 
-/** The car after a change: the parent design with the changed parameters set, by their dotted paths. */
+/** `after` keys are dotted parameter paths. */
 export function applyChange(design: Design, after: Record<string, unknown>): Design {
   const next = structuredClone(design) as unknown as Record<string, unknown>;
   for (const [path, value] of Object.entries(after)) {
@@ -277,7 +248,6 @@ export function applyChange(design: Design, after: Record<string, unknown>): Des
   return next as unknown as Design;
 }
 
-/** The session as the team view plays it, from its live view. */
 export function liveTeamOf(view: TeamLiveView): LiveTeam {
   const ev = [...view.events].sort((a, b) => a.seq - b.seq);
   const states: BuildRecord['states'] = ev
@@ -354,7 +324,6 @@ export function liveTeamOf(view: TeamLiveView): LiveTeam {
 
 const ORDER: TeamRole[] = [...ROLES];
 
-/** Whether an event belongs to this session and has something to fold in. */
 export function isTeamEvent(e: WsEvent): e is Extract<
   WsEvent,
   {
@@ -379,18 +348,14 @@ export function isTeamEvent(e: WsEvent): e is Extract<
   );
 }
 
-/**
- * The session with one event folded in. An event already seen (by seq) leaves
- * it as it was. `refetch` says the event carried less than the live view
- * would (a sign-off's details, a phase change): read the live view again.
- */
+/** Repeats are ignored. `refetch` means the event carried less than the live view would. */
 export function foldEvent(t: LiveTeam, e: WsEvent): { team: LiveTeam; refetch: boolean } {
   if (!isTeamEvent(e) || e.session_id !== t.record.session_id) return { team: t, refetch: false };
   const r = t.record;
   const seqOf = (x: { seq: number }) => x.seq;
   const seen = (seq: number, list: readonly { seq: number }[]) =>
     list.some((x) => seqOf(x) === seq);
-  // A gap in the sequence means an event was missed (a reconnect): read the view again.
+  // A gap in seq means a missed event, usually a reconnect.
   const gap = (seq: number) => seq > t.lastSeq + 1 && t.lastSeq > 0;
   switch (e.type) {
     case 'team_radio': {
@@ -425,13 +390,12 @@ export function foldEvent(t: LiveTeam, e: WsEvent): { team: LiveTeam; refetch: b
           record: { ...r, changes: [...r.changes, c], states },
           lastSeq: Math.max(t.lastSeq, c.seq),
         },
-        // Without the parent state the car cannot be drawn: read the view, which has it.
         refetch: !parent || gap(c.seq),
       };
     }
     case 'team_test': {
       if (seen(e.test.seq, r.tests)) return { team: t, refetch: false };
-      // The event is already the team's view; with private telemetry no reading rides on it.
+      // Already the team's view; with private telemetry no reading rides on it.
       const { shown, ...meta } = e.test;
       const test: TestView =
         r.settings.telemetry === 'shared' && shown !== undefined ? { ...meta, shown } : meta;
@@ -476,7 +440,6 @@ export function foldEvent(t: LiveTeam, e: WsEvent): { team: LiveTeam; refetch: b
     case 'team_turn': {
       const turn = e.turn;
       if (seen(turn.seq, r.turns)) return { team: t, refetch: false };
-      // The next seat in order, or the next round's first seat after the race engineer.
       const i = ORDER.indexOf(turn.seat);
       const last = i === ORDER.length - 1;
       const done = last && turn.round >= r.rounds;
@@ -492,7 +455,6 @@ export function foldEvent(t: LiveTeam, e: WsEvent): { team: LiveTeam; refetch: b
       };
     }
     case 'team_phase': {
-      // The sign-off comes with its details; anything else the event says is enough by itself.
       const so = e.signoff;
       const signoff: BuildRecord['signoff'] = so
         ? {
@@ -512,7 +474,6 @@ export function foldEvent(t: LiveTeam, e: WsEvent): { team: LiveTeam; refetch: b
           turn: e.phase === 'build' ? 'aero' : e.phase === 'signoff' ? 'race_engineer' : null,
           lastSeq: Math.max(t.lastSeq, e.seq),
         },
-        // A sign-off phase event without its details (an older server), or a missed event: read the view.
         refetch: (e.phase === 'inquiry' && !so) || gap(e.seq),
       };
     }

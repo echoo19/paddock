@@ -5,22 +5,17 @@ import { CopyCommand } from '../components/ui';
 import { useResource } from '../data/hooks';
 import { SignInPaused } from './RateLimitedScreen';
 
-/** True when the page was opened on a host whose cookie jar is not 127.0.0.1's. */
 export function wrongHost(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '[::1]' || hostname === '::1';
 }
 
-/** The same page on 127.0.0.1, where the sign-in cookie lives. */
 export function onLoopbackIp(href: string): string {
   const u = new URL(href);
   u.hostname = '127.0.0.1';
   return u.toString();
 }
 
-/**
- * The origin whose cookie jar holds the sign-in: the server's public URL, read
- * from the public connect info (its MCP URL lives on that origin).
- */
+/** The sign-in cookie lives on the server's public origin, the origin of its MCP URL. */
 export function signInOrigin(mcpUrl: string | undefined): string | undefined {
   if (!mcpUrl) return undefined;
   try {
@@ -30,22 +25,19 @@ export function signInOrigin(mcpUrl: string | undefined): string | undefined {
   }
 }
 
-/** The same page on another origin. */
 export function onOrigin(href: string, origin: string): string {
   const u = new URL(href);
   const o = new URL(origin);
   u.protocol = o.protocol;
   u.hostname = o.hostname;
-  // Setting the host alone keeps the old port; take the target's (or none).
+  // Setting the host alone keeps the old port.
   u.port = o.port;
   return u.toString();
 }
 
 /**
- * Where to send a visitor whose page is not on the sign-in host, or nothing
- * when it is. With the server's public URL known, any other host is wrong
- * (a LAN address, a reverse proxy's name, localhost). Without it, the loopback
- * rule: the link Project: GT3 prints is on 127.0.0.1, so localhost is wrong.
+ * With a public URL known, any other host is wrong. Without one, the printed link is on
+ * 127.0.0.1, so localhost is wrong.
  */
 export function hostHint(
   href: string,
@@ -62,11 +54,8 @@ export function hostHint(
 }
 
 /**
- * True when this page load came through a redirect, which on a signed-out
- * page means a sign-in link was followed and did not sign in: the server
- * answers every `?k=` link with a redirect that strips the code, setting the
- * cookie only for a good code (a failed-auth pause does not refuse one). A reload or a
- * typed address has no redirect.
+ * The server answers every `?k=` link with a redirect that strips the code and sets the cookie
+ * only for a good one. So a redirected load on a signed-out page means the link failed.
  */
 export function cameFromSignInLink(
   entries: PerformanceEntryList = typeof performance !== 'undefined'
@@ -77,11 +66,6 @@ export function cameFromSignInLink(
   return !!nav && nav.type === 'navigate' && nav.redirectCount > 0;
 }
 
-/**
- * Shown when the server says this browser is not the operator: on load
- * (health says operator: false) or when any operator call answers 401.
- * Project: GT3 signs a browser in only through a one-time link.
- */
 export function SignedOutScreen({
   onRetry,
   checking,
@@ -89,15 +73,14 @@ export function SignedOutScreen({
 }: {
   onRetry: () => void;
   checking: boolean;
-  /** Seconds left on a failed-auth pause for this address, from health. */
   pausedS?: number;
 }) {
-  // Public: tells us the server's public URL, and so which host signs in.
+  // Public; gives the server's public URL, and so the sign-in host.
   const connect = useResource((d) => d.connect(), []);
   const origin = signInOrigin(connect.status === 'ok' ? connect.data.mcp_url : undefined);
   const hint = hostHint(window.location.href, origin);
   const sampleOrigin = origin ?? `http://127.0.0.1:${window.location.port || '4700'}`;
-  // Read once: a later Check again is not a new arrival from a link.
+  // Read once: a later retry is not a new arrival from a link.
   const [linkFailed] = useState(() => cameFromSignInLink());
 
   return (

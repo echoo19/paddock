@@ -7,21 +7,18 @@ export function formatWait(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** Milliseconds left until `until`, updated once a second while any is left. */
 function useCountdown(until: number): number {
   const [now, setNow] = useState(() => Date.now());
   const left = Math.max(0, until - now);
   const done = left <= 0;
   useEffect(() => {
     if (done) return;
-    // The countdown is the only thing that updates, once a second.
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [done]);
   return left;
 }
 
-/** The pause panel: the time left as a figure and the one fact line. */
 function PauseWait({
   left,
   title,
@@ -45,12 +42,7 @@ function PauseWait({
   );
 }
 
-/**
- * Shown when the server refuses this address with 429 after too many failed
- * sign-in attempts (docs/API.md, "Failed-auth limit"). One calm state with the
- * time remaining. Nothing retries on its own: once the wait is over, Check
- * again asks the server once.
- */
+/** The server answered 429 after too many failed sign-ins. Nothing retries on its own. */
 export function RateLimitedScreen({ until, onRetry }: { until: number; onRetry: () => void }) {
   const left = useCountdown(until);
   return (
@@ -70,11 +62,7 @@ export function RateLimitedScreen({ until, onRetry }: { until: number; onRetry: 
   );
 }
 
-/**
- * The same pause on the signed-out screen, for a browser with no cookie:
- * health reports the seconds left for this address. It goes when the wait is
- * over; a valid sign-in link works during it.
- */
+/** The same pause for a browser with no cookie, from the seconds health reports. */
 export function SignInPaused({ seconds }: { seconds: number }) {
   const [until] = useState(() => Date.now() + seconds * 1000);
   const left = useCountdown(until);

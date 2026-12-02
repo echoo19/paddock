@@ -12,12 +12,8 @@ const HARNESSES: { id: Harness; testId: string; label: string }[] = [
   { id: 'codex', testId: 'codex', label: 'Codex' },
 ];
 
-/**
- * The lines that connect an agent harness, exactly as the server builds them
- * (GET /api/connect, the same function `gt3 start` prints from). The
- * stdio variant is there only for the signed-in operator, because it names
- * local paths.
- */
+// Lines come verbatim from GET /api/connect. The stdio variant names local paths, so the server
+// sends it only to the signed-in operator.
 export function ConnectBlock({ compact = false }: { compact?: boolean }) {
   const [harness, setHarness] = useState<Harness>('claude_code');
   const info = useResource((d) => d.connect(), []);

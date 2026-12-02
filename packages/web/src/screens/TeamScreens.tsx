@@ -1,14 +1,5 @@
-/**
- * The team sessions, for the operator (SPEC.md, "Visuals and UX", Team): the
- * list of sessions, and one team's build, live while it is played and as a
- * replay afterwards. The build is the showcase's team view, driven by the
- * live view and the `team_*` events, neither of which is a truth read.
- *
- * Nothing on these screens asks for the truth, an answer or a decision cost
- * by itself. The inquiry is opened only when the operator asks, through the
- * session record (a truth read): for a session whose inquiry is still open,
- * only after saying what an early reveal does and asking again.
- */
+// Team sessions for the operator: the list, and one team's build, live or replayed. Nothing
+// here reads the truth on its own; the session record is read only when the operator asks.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowCounterClockwise,
@@ -54,7 +45,6 @@ import { markRead, useReads, type ReadKind } from '../team/reads';
 import { TeamMarks, type TeamMark } from '../showcase/marks';
 import { focusTip } from '../interact/Tooltip';
 
-/** A session whose private layer this page read: marked so a list says where the truth is open. */
 const readMarks = (k: ReadKind | undefined): TeamMark[] =>
   k === 'early'
     ? [{ kind: 'read-early', label: 'Private layer read early' }]
@@ -62,10 +52,9 @@ const readMarks = (k: ReadKind | undefined): TeamMark[] =>
       ? [{ kind: 'read', label: 'Private layer read' }]
       : [];
 
-/** After an event that needs the live view read again, wait this long for its neighbours. */
+/** Wait this long after a refetching event for its neighbours. */
 const REFETCH_MS = 250;
 
-/** Calls `fn` once, `ms` after the last ask. */
 function useDebounced(fn: () => void, ms: number): () => void {
   const ref = useLatest(fn);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -96,14 +85,12 @@ export function TeamsScreen({
   const ds = useData();
   const rows = useResource(LOADS.teamRows.load, [], LOADS.teamRows.key);
   const reads = useReads();
-  // The sessions, so the command menu finds a team here by its name (the public list).
   useCommandItems(
     'teams',
     rows.status === 'ok'
       ? rows.data.map((r) => ({
           id: `session:${r.session_id}`,
           label: r.number !== undefined ? `${r.team} ${r.number}` : r.team,
-          // Two sessions of one team name are told apart by when they were created.
           detail: `${r.model}, ${PHASE_LABEL[r.phase]}, ${formatDateTime(r.created_at)}`,
           group: 'Sessions',
           keywords: `team session ${r.session_id}${r.number !== undefined ? ` ${r.number}` : ''}`,
@@ -119,7 +106,7 @@ export function TeamsScreen({
     () => (rows.status === 'ok' ? [...rows.data].sort(OPEN_FIRST) : []),
     [rows],
   );
-  // Settings every listed session shares are said once, in the facts; the rows carry the rest.
+  // Settings every listed session shares are said once; rows carry only the differences.
   const labelSets = sorted.map((r) => (r.settings ? settingsLabels(r.settings) : []));
   const keys = [...new Set(labelSets.flat().map((l) => l.key))];
   const varied = new Set(
@@ -210,7 +197,6 @@ export function TeamsScreen({
                 <span className="tm-row__team">
                   {s.team}
                   {s.number !== undefined ? <span className="tm-row__num">{s.number}</span> : null}
-                  {/* The server's list says whose truth was read; this page's own reads add an early one. */}
                   <TeamMarks
                     marks={readMarks(
                       reads.get(s.session_id) ?? (s.truth_read ? 'read' : undefined),
@@ -247,12 +233,6 @@ export function TeamsScreen({
   );
 }
 
-/** The settings in two lines: what the team could see, then how the work was set up. */
-/**
- * A session's settings in the list: only those that differ between the
- * sessions listed (DESIGN.md section 14). One every session shares is said once,
- * over the list, not on every row.
- */
 function SettingsCell({
   settings,
   varied,
@@ -263,7 +243,6 @@ function SettingsCell({
   const l = settingsLabels(settings)
     .filter((x) => varied.has(x.key))
     .map((x) => x.label);
-  // A line cut short by its column still says itself whole, in the tooltip.
   return (
     <>
       <span className="tm-row__set1" title={l.slice(0, 2).join(', ')}>
@@ -289,7 +268,6 @@ function Seat({ role }: { role: TeamRole }) {
   );
 }
 
-/** The phase in words, with a solid mark while it is being played (nothing pulses). */
 function PhaseMark({ phase, halted }: { phase: TeamListItem['phase']; halted: boolean }) {
   if (halted)
     return (
@@ -306,10 +284,6 @@ function PhaseMark({ phase, halted }: { phase: TeamListItem['phase']; halted: bo
   );
 }
 
-// ---------------------------------------------------------------------------
-// One team
-// ---------------------------------------------------------------------------
-
 interface TeamScreenProps {
   id: string;
   at?: number | undefined;
@@ -318,10 +292,8 @@ interface TeamScreenProps {
 }
 
 /**
- * One team. The build is the public layer while the session is played; once
- * its inquiry has closed and the operator has opened it (a truth read), the
- * same view takes the private layer when the team is guessed or revealed,
- * under the one reveal state the inquiry and the analysis share.
+ * The build shows the public layer while played. Once the operator opens the closed inquiry, it
+ * takes the private layer when the team is guessed or revealed.
  */
 export function TeamScreen(props: TeamScreenProps) {
   return (
@@ -335,13 +307,11 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
   const reveal = useReveal();
   const [record, setRecord] = useState<TeamSession | null>(null);
   const view = useResource(LOADS.teamLive(id).load, [id], LOADS.teamLive(id).key);
-  // The other sessions, for the switcher on the team's name (the public list, never a truth read).
   const sessions = useResource(LOADS.teamRows.load, [], LOADS.teamRows.key);
   const tracks = useResource(LOADS.tracks.load, [], LOADS.tracks.key);
   const [team, setTeam] = useState<LiveTeam | null>(null);
   const teamRef = useLatest(team);
 
-  // Each read of the live view replaces what the events built up.
   const loaded = view.status === 'ok' ? view.data : null;
   const [seen, setSeen] = useState<typeof loaded>(null);
   if (loaded && loaded !== seen) {
@@ -388,15 +358,14 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
         : null,
     [record, revealed],
   );
-  // The live view numbers its rows by the public sequence; the record by the session's own. With
-  // the private layer the build is the record's, so both layers share one sequence.
+  // The live view uses the public sequence, the record its own. With the private layer the build
+  // is the record's, so both layers share one sequence.
   const recordBuild = useMemo(
     () => (priv && record ? buildRecordOf(record) : null),
     [priv, record],
   );
-  // The private layer was read already (the operator's own act; reading it again records nothing
-  // new): the record is read at once, before the build is drawn, so the build takes the record's
-  // sequence from the start and a deep link lands where it points.
+  // Already read: fetch the record before drawing, so the build uses the record's sequence from
+  // the start and a deep link lands where it points. A repeat read records nothing new.
   const ds = useData();
   const truthRead = loaded?.truth_read === true && loaded.state.phase === 'closed';
   useEffect(() => {
@@ -510,14 +479,12 @@ function TeamScreenIn({ id, at, inquiry, focus }: TeamScreenProps) {
   );
 }
 
-/** How long a halt lasted, in words. */
 function lasted(s: number): string {
   if (s < 90) return `${Math.max(1, Math.round(s))} s`;
   if (s < 90 * 60) return `${Math.round(s / 60)} min`;
   return `${(s / 3600).toFixed(1)} h`;
 }
 
-/** The last resume of a halted session, in a line. */
 export function resumedText(r: LiveTeam['resumes'][number], times: number): string {
   const after = r.haltedForS !== null ? ` after ${lasted(r.haltedForS)} halted` : '';
   const again = times > 1 ? ` It has been halted ${times} times.` : '';
@@ -535,11 +502,7 @@ function liveSource(ds: DataSource, id: string): ShowcaseSource {
   };
 }
 
-/**
- * The inquiry's document from a session record: only when its truth, its
- * costs and its audit are all there. The ghost laps are each decision's
- * largest difference on one track.
- */
+/** Null unless truth, costs and audit are all present. */
 export function teamDocOf(s: TeamSession): TeamDoc | null {
   if (!s.truth || !s.baseline || !s.final || !s.decisions || !s.audit) return null;
   if (s.decisions.length !== s.changes.length) return null;
@@ -574,7 +537,7 @@ export function teamDocOf(s: TeamSession): TeamDoc | null {
     },
     replays,
     ghosts,
-    // The operator's inquiry of a stored session reads its record; the agents' steps are the export's.
+    // The agents' steps exist only in an export.
     agents: null,
     driving: null,
   };
@@ -593,7 +556,7 @@ function TeamInquiry({
   focus,
 }: {
   id: string;
-  /** The session record once read (a truth read); held by the screen so the build can take its private layer. */
+  /** Held by the screen so the build can take its private layer. */
   record: TeamSession | null;
   onRecord: (r: TeamSession) => void;
 
@@ -608,7 +571,7 @@ function TeamInquiry({
   const [ask, setAsk] = useState<Ask>('idle');
   const [error, setError] = useState<Error | null>(null);
   const source = useMemo(() => liveSource(ds, id), [ds, id]);
-  // The confirmation takes focus on its safe action, and is brought into view whole.
+  // Focus goes to the safe action.
   const keepRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (ask !== 'confirm') return;
@@ -616,7 +579,7 @@ function TeamInquiry({
     keepRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [ask]);
 
-  // A truth read, made only from here, on the operator's ask.
+  // The only truth read on these screens.
   const read = (reveal: boolean) => {
     setAsk('loading');
     setError(null);
@@ -634,7 +597,6 @@ function TeamInquiry({
   };
 
   const doc = record ? teamDocOf(record) : null;
-  // Once read, a link to one seat's decisions or one vote lands on it (if the team is revealed).
   const readRef = useRef<HTMLDivElement>(null);
   const focusKey = focus ? `${focus.kind}:${focus.seat}` : '';
   useEffect(() => {
@@ -643,7 +605,6 @@ function TeamInquiry({
       ?.querySelector<HTMLElement>('[data-focus="true"]')
       ?.scrollIntoView?.({ block: 'center' });
   }, [record, focusKey]);
-  // Once read, the showcase's inquiry is the section, with its own heading.
   if (record && doc)
     return (
       <div data-testid="team-inquiry" data-read="true" ref={readRef}>
@@ -771,7 +732,7 @@ function TeamInquiry({
   );
 }
 
-/** A record without its costs: revealed before the inquiry closed, or closed with its costs still running. */
+/** Revealed before the inquiry closed, or closed with costs still running. */
 function EarlyTruth({
   record,
   closed,

@@ -1,12 +1,6 @@
 import { PRODUCT_NAME, WORDMARK } from '../lib/brand';
 
-/**
- * The wordmark: the short name in the position plate the broadcast puts on
- * every car (an ink box with the figures knocked out), after the word that
- * leads it in the same condensed cut, a step quieter. Built from the product's
- * own geometry, so it needs no separate logo. The full name, colon included,
- * is its accessible name.
- */
+/** The short name in a car's position plate. Its accessible name is the full name. */
 export function Wordmark() {
   return (
     <>

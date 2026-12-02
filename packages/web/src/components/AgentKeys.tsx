@@ -6,14 +6,7 @@ import type { AgentKeySummary } from '../data/types';
 import { formatDateTime } from '../lib/format';
 import { CopyCommand, EmptyState, ErrorState, Skeleton } from './ui';
 
-/**
- * Agent keys, for a server reachable beyond loopback (docs/SELF_HOSTING.md,
- * "Agents connecting remotely"). Lives in the connect block, because a key is
- * the first step of connecting an agent there: no settings area for one thing.
- *
- * A new key is shown once, as the line that sets it, with a copy control.
- * Revoking asks inline, the same way removing a car does.
- */
+/** Agent keys for a server reachable beyond loopback. A new key is shown once. */
 export function AgentKeys({ envVar }: { envVar: string }) {
   const ds = useData();
   const [open, setOpen] = useState(false);

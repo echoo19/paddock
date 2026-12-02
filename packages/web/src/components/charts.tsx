@@ -1,16 +1,7 @@
-/**
- * Small SVG charts: line (with crosshair and tooltip), and diverging bars.
- * One labeled y axis per chart, hairline grid, 1.5px marks, one series color
- * unless a second carries different meaning, the selected point in ink
- * (DESIGN.md section 3, "Charts").
- */
+// Small SVG charts: line (with crosshair and tooltip) and diverging bars.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-/**
- * The width of an element, kept current. A callback ref, so an element that
- * mounts later than its component (a chart that appears once data arrives)
- * is measured when it appears, not left at zero.
- */
+/** A callback ref, so an element that mounts after its component is still measured. */
 export function useWidth<T extends HTMLElement>(): [(el: T | null) => void, number] {
   const [w, setW] = useState(0);
   const observer = useRef<ResizeObserver | null>(null);
@@ -38,9 +29,8 @@ export interface Series {
   id: string;
   label: string;
   color: string;
-  /** y is null where there is no value (e.g. a run with no completed lap): the line breaks there. */
+  /** A null y breaks the line. */
   points: [number, number | null][];
-  /** Draw as steps (gear). */
   step?: boolean;
   dashed?: boolean;
   dots?: boolean;
@@ -68,26 +58,17 @@ interface LineChartProps {
   yFormat?: (y: number) => string;
   yDomain?: [number, number];
   xDomain?: [number, number];
-  /** Shared crosshair position, for synchronized small multiples. */
   hoverX?: number | null;
   onHoverX?: (x: number | null) => void;
-  /** Highlight one x (e.g. the selected test run). */
   selectedX?: number;
   onSelectX?: (x: number) => void;
-  /** Vertical marker lines (e.g. corners). */
   markers?: { x: number; label: string }[];
   testId?: string;
   ariaLabel: string;
   legend?: boolean;
-  /** Integer x values only (run numbers). */
   discreteX?: boolean;
-  /** Draw the x tick labels (off for all but the last of stacked small multiples). */
   xTicks?: boolean;
-  /**
-   * Label y ticks with as many decimals as their spacing needs, so a tick
-   * never reads as a value it is not (35.75 shown as 35.8). yFormat still
-   * formats the tooltip.
-   */
+  /** Tick decimals follow tick spacing, so 35.75 never reads as 35.8. */
   exactYTicks?: boolean;
 }
 
@@ -379,7 +360,7 @@ export interface Bar {
   detail?: ReactNode;
 }
 
-/** Diverging bars around zero: positive (time lost) in caution, negative (gained) in ink. */
+/** Positive (time lost) in caution, negative (gained) in ink. */
 export function DivergingBars({
   bars,
   height = 180,

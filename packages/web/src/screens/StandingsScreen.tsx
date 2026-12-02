@@ -34,7 +34,7 @@ import { NEUTRAL_LIVERY } from '../lib/palette';
 export type SortKey = 'score' | 'gap' | 'rating' | 'races' | 'name';
 export type SortDir = 'asc' | 'desc';
 
-/** The value a column sorts by; null means pending and is never ranked. */
+/** null means pending, which is never ranked. */
 function sortValue(r: StandingRow, key: SortKey): number | string | null {
   switch (key) {
     case 'score':
@@ -51,10 +51,8 @@ function sortValue(r: StandingRow, key: SortKey): number | string | null {
 }
 
 /**
- * Sort standings rows. "asc" is the natural reading order of each column
- * (fastest score, most gap closed, highest rating first); "desc" flips it.
- * Rows whose value is pending always sit at the bottom, in both directions,
- * ordered by entry id so the order is stable.
+ * "asc" is each column's natural reading order (best first). Pending rows sit at the bottom in
+ * both directions, by entry id so the order is stable.
  */
 export function sortStandings(rows: StandingRow[], key: SortKey, dir: SortDir): StandingRow[] {
   const known_ = rows.filter((r) => sortValue(r, key) !== null);
@@ -70,7 +68,6 @@ export function sortStandings(rows: StandingRow[], key: SortKey, dir: SortDir): 
   return [...known_, ...pending];
 }
 
-/** Rank by time-trial score among rows with a known score; pending rows have no rank. */
 export function scoreRanks(rows: StandingRow[]): Map<string, number> {
   const ranked = sortStandings(rows, 'score', 'asc').filter((r) => known(r.time_trial_score_s));
   return new Map(ranked.map((r, i) => [r.entry.id, i + 1]));
@@ -111,12 +108,6 @@ export function StandingsScreen() {
   );
 }
 
-/**
- * What the score column measures, in one short line under the title, and
- * the protocol's details behind a disclosure. Fixture data ranks best laps on
- * its one track, so there the line says that and the protocol is only the
- * disclosure.
- */
 function ScoringLine({ rule, fixtureTrack }: { rule: ScoringRule; fixtureTrack?: string }) {
   const tracks = rule.public_tracks + rule.held_out_tracks;
   const [open, setOpen] = useState(false);
@@ -309,11 +300,7 @@ export function StandingsBody({ data }: { data: Standings }) {
   );
 }
 
-/**
- * Inspection scores per model and harness pair, in their own section
- * and table: never a column of the entries table, so they cannot be read as
- * part of the time-trial score or the race rating.
- */
+// Kept out of the entries table so they cannot be read as part of the score or rating.
 function AuditPairs({ pairs }: { pairs: InspectionPair[] }) {
   const [open, setOpen] = useState(false);
   const resamples = BOOTSTRAP_RESAMPLES;
@@ -436,7 +423,6 @@ function AuditPairs({ pairs }: { pairs: InspectionPair[] }) {
   );
 }
 
-/** A pair's rate: the value and its counts, the interval as a range on a 0 to 100% bar. */
 function PairRate({
   ratio,
   of,
@@ -525,17 +511,12 @@ export function GapCell({ pct }: { pct: number | null | undefined }) {
 
 /** Approximate label width at 13px: enough to keep labels from colliding. */
 const LABEL_CH_PX = 7.2;
-/** Space a label keeps from the next one in its lane. */
 const LABEL_GAP_PX = 12;
 
 /**
- * Lanes for the gap scale's labels. Every dot sits on the axis; only its label
- * moves up, joined to its dot by a stem at the label's near edge. Each label
- * takes the lowest lane where it overlaps no label in that lane, its stem
- * crosses no label below it, and it covers no stem that rises past it. Placed
- * from the right, so a cluster reads as a staircase. A label that would run
- * past the right end hangs to the left of its stem. Pure layout; positions
- * come from the server.
+ * Each label takes the lowest lane where it overlaps no label, its stem crosses no label below,
+ * and it covers no rising stem. Placed from the right, so a cluster reads as a staircase. A label
+ * that would run past the right end hangs left of its stem.
  */
 export function gapLanes(
   items: { id: string; x: number; label: string }[],
@@ -547,8 +528,7 @@ export function gapLanes(
     const w = it.label.length * LABEL_CH_PX + 8;
     return { ...it, w, flip: it.x + w > width };
   });
-  // Labels reading right go from the right end down; labels hanging left
-  // (only near the right end) go last, from the left, above the stems they cover.
+  // Left-hanging labels go last, so they sit above the stems they cover.
   const order = [
     ...sized.filter((s) => !s.flip).sort((a, b) => b.x - a.x || a.id.localeCompare(b.id)),
     ...sized.filter((s) => s.flip).sort((a, b) => a.x - b.x || a.id.localeCompare(b.id)),
@@ -557,8 +537,7 @@ export function gapLanes(
     const { w, flip } = it;
     const from = (flip ? it.x - w : it.x) - LABEL_GAP_PX / 2;
     const to = (flip ? it.x : it.x + w) + LABEL_GAP_PX / 2;
-    // Conflicts in a lane; the first lane with none wins. If no lane is
-    // clean, a stem through a label is the lesser fault: labels never overlap.
+    // If no lane is clean, a stem through a label is the lesser fault: labels never overlap.
     const conflicts = (lane: number) =>
       placed.reduce(
         (n, p) =>
@@ -584,10 +563,7 @@ export function gapLanes(
   return out;
 }
 
-/**
- * The scale's domain: always 0 to 100 and a little beyond, extended to whole
- * tens below zero so the negative end carries a tick of its own.
- */
+/** 0 to 100 and a little beyond, extended to whole tens below zero so that end gets a tick. */
 export function gapDomain(pcts: number[]): { lo: number; hi: number } {
   const min = Math.min(0, ...pcts);
   const max = Math.max(100, ...pcts);
@@ -597,12 +573,7 @@ export function gapDomain(pcts: number[]): { lo: number; hi: number } {
   };
 }
 
-/**
- * Entries placed between the random car (0%) and the unlimited optimizer
- * (100%), from the server's gap_closed_pct only; the browser computes no
- * benchmark metric. Entries whose gap is pending are left off. Height means
- * nothing here: every dot is on the one axis.
- */
+/** Random car at 0%, unlimited optimizer at 100%, from the server's gap_closed_pct only. */
 export function GapScale({ rows, data }: { rows: StandingRow[]; data: Standings }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const placed = rows.filter((r) => known(r.gap_closed_pct));

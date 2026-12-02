@@ -139,7 +139,7 @@ const TABS: { tab: EntryTab; label: string }[] = [
   { tab: 'audit', label: 'Inspection' },
 ];
 
-/** Entry detail's two views. The selected tab is in the address, so it survives a reload. */
+/** The selected tab is in the address, so it survives a reload. */
 function EntryTabs({ entry, tab }: { entry: Entry; tab: EntryTab }) {
   return (
     <div className="tabs" role="tablist" aria-label="Entry" data-testid="entry-tabs">
@@ -344,7 +344,6 @@ function DesignPanel({ entry }: { entry: Entry }) {
   );
 }
 
-/** What the design spends of the budget, by item, from the ruleset's cost table. */
 function BudgetPanel({ entry, ruleset }: { entry: Entry; ruleset: Ruleset | undefined }) {
   const cost = ruleset ? costBreakdown(entry.design, ruleset) : null;
   const maxLine = cost ? Math.max(...cost.lines.map((l) => l.points), 1) : 1;
@@ -809,10 +808,7 @@ const INCIDENT_LABEL: Record<Telemetry['incidents'][number]['type'], string> = {
   stall: 'Stall',
 };
 
-/**
- * Every lap with its sectors and any track-limits penalty (time on track and
- * penalty kept apart, as the simulator reports them), and every incident.
- */
+/** Time on track and penalty stay apart, as the simulator reports them. */
 function LapsAndIncidents({ telemetry: tel }: { telemetry: Telemetry }) {
   const penalties = tel.laps.some((l) => (l.penalty_s ?? 0) > 0);
   return (

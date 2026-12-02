@@ -3,11 +3,7 @@ import { CarChange } from '../components/CarChange';
 import { PART_LABEL, partsChanged, ROLE_HEX, ROLE_LABEL } from '../lib/car-change';
 import { LAB_STEPS } from '../lab/car-change-build';
 
-/**
- * A test page for the changing car (DESIGN.md section 9): a hand-written build
- * of two rounds, one change per seat per turn, with a scrubber. Not linked
- * from the navigation; `#/lab/car-change`.
- */
+// Unlinked test page for the changing car, at #/lab/car-change.
 
 /** Steps per second while playing: a change settles in 0.3 of a step, 360 ms. */
 const RATE = 1 / 1.2;

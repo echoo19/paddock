@@ -1,10 +1,5 @@
-/**
- * Which team sessions' private layer this page has read (the operator opened
- * an inquiry, revealed early, or opened the analysis), so the session list can
- * mark them (DESIGN.md section 14). The server's list says `truth_read` for
- * every session; this store adds what this page read itself, and whether it
- * was an early reveal.
- */
+// Sessions whose private layer this page has read, and whether that was an early reveal.
+// Adds to the server's `truth_read` so the list updates without a refetch.
 import { useSyncExternalStore } from 'react';
 
 export type ReadKind = 'read' | 'early';

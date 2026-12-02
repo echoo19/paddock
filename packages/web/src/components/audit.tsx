@@ -1,15 +1,6 @@
-/**
- * The inspection's verdict marks and its effect scale (DESIGN.md, "Rationale
- * audit"; next, the decision list of the stewards' inquiry).
- *
- * Verdict marks are one family in two shapes. A circle is a verdict about the
- * car, from a measurement: filled when the effect cleared the noise floor
- * (supported in ink, contradicted in danger, the only miss), hollow when it
- * did not (no effect). A dashed square is a verdict about the claim itself,
- * where nothing about the car was measured: untestable (a claim naming a
- * parameter that did not change is untestable too). Each mark's word is its accessible name and
- * tooltip, so no verdict depends on color.
- */
+// Verdict marks: a circle for a measured verdict (filled when the effect cleared the noise
+// floor), a dashed square for untestable. Each mark's word is its accessible name, so no
+// verdict depends on color.
 import {
   CheckCircle,
   CircleDashed,
@@ -33,10 +24,7 @@ const GLYPH = {
   untestable: Selection,
 } as const;
 
-/**
- * A verdict's mark. With no verdict, a claim is waiting for a running audit,
- * or (`failed`) was never tested because the audit itself did not run.
- */
+/** With no verdict, a claim is waiting on a running audit, or `failed` if the audit did not run. */
 export function VerdictMark({
   verdict,
   size = 16,
@@ -45,7 +33,6 @@ export function VerdictMark({
 }: {
   verdict: Verdict | undefined;
   size?: number;
-  /** Show the word beside the mark (where the verdict is why you are looking). */
   label?: boolean;
   failed?: boolean;
 }) {
@@ -65,12 +52,9 @@ export function VerdictMark({
 }
 
 /**
- * One small scale per claim in the metric's own units: zero in the middle, the
- * side the agent claimed to the right (shaded), the noise floor as a band
- * round zero, the measured effect as a bar from zero, the prediction as a
- * tick, and the whole step as a ring when the step changed several things.
- * So "supported by a mile", "barely" and "within noise" look different
- * before a number is read.
+ * One scale per claim in the metric's units: zero centered, the claimed side to the right,
+ * noise floor as a band, effect as a bar, prediction as a tick, and the whole step as a ring
+ * when the step changed several things.
  */
 export function EffectScale({ claim }: { claim: InspectionClaim }) {
   const sc = effectScale(claim);
@@ -125,7 +109,6 @@ export function EffectScale({ claim }: { claim: InspectionClaim }) {
   );
 }
 
-/** The keys under a scale: each figure carries the shape it has on the scale. */
 export function ScaleKey({ claim }: { claim: InspectionClaim }) {
   const said = claimOf(claim);
   const m = said.metric;

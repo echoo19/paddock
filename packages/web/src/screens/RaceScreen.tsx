@@ -20,8 +20,7 @@ interface Loaded {
 }
 
 export function RaceScreen({ id }: { id: string }) {
-  // The same load the shell makes ahead (prefetch.ts), so a race asked for from another
-  // screen is drawn from memory and the old screen holds until it is in.
+  // Same key as the shell's prefetch, so a race opened from another screen comes from memory.
   const res = useResource<Loaded>(LOADS.race(id).load, [id], LOADS.race(id).key, {
     immutable: true,
   });
@@ -49,7 +48,6 @@ export function RaceScreen({ id }: { id: string }) {
   const colorOf = (carId: string) =>
     replay.cars.find((c) => c.car_id === carId)?.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY;
   const winnerLaps = result.classification[0]?.laps_completed ?? 0;
-  // The penalty column appears only when a car was given one.
   const penalties = result.classification.some((r) => (r.penalty_s ?? 0) > 0);
   // The flag only falls when a car completes the distance; without it nobody won.
   const noWinner = result.classification[0]?.status !== 'finished';

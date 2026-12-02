@@ -1,8 +1,5 @@
-/**
- * The exported lab page (lab.html, built by vite.lab.config.ts): the lab bundle's own HTML file,
- * which `gt3 lab export` writes as the bundle's index.html, a second entry point beside the
- * showcase's. It owns the whole hash and reads the bundle beside it.
- */
+// Entry for the exported lab page (lab.html, written by `gt3 lab export` as index.html).
+// It owns the whole hash and reads the bundle beside it.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { IconContext } from '@phosphor-icons/react';
@@ -28,7 +25,7 @@ import './styles/lab.css';
 import './styles/dash.css';
 
 ensureTestApi();
-// The reader's first press or key in the page: until then nothing here takes the focus.
+// Nothing takes focus until the reader first presses or types in the page.
 installEngagement();
 ensureRegistry();
 
