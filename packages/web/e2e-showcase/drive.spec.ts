@@ -1,11 +1,4 @@
-/**
- * The drive in the exported page (SPEC "The driver", BUILD Phase 10), from disk with the network
- * off: the driven race with the network's panel and the radio calls at the moment they took effect,
- * the one table of the three runs, the driver in the agent view before any reveal, and the model
- * view's drives. The drive's replay loads only when the drive is opened.
- *
- * Stills go to artifacts/screens/phase10/ with GT3_SCREENS=1, otherwise to .tmp/web-screens/.
- */
+/** The drive in the exported page, from disk with the network off. Its replay loads only when opened. */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -143,7 +136,6 @@ test('the driver’s agent view opens before any reveal', async ({ page }) => {
   await open(page, `#/team/${row.session_id}/agent/driver`);
   await expect(page.getByTestId('agent-step')).toHaveCount(driver.steps.length);
   await expect(page.getByTestId('agent-sealed')).toHaveCount(0);
-  // The team's own agents stay sealed.
   await page.getByTestId('agent-strip').selectOption('aero');
   await expect(page.getByTestId('agent-sealed')).toBeVisible();
   await page.getByTestId('agent-strip').selectOption('driver');

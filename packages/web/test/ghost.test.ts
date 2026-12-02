@@ -53,7 +53,6 @@ describe('ghost overlay', () => {
     expect(g.replay.cars.map((x) => x.name)).toEqual(['Design', 'Reverted']);
     expect(g.replay.frames).toHaveLength(2);
     for (const f of g.replay.frames) expect(f).toHaveLength(g.replay.frame_count * 12);
-    // One run is not shifted at all; its recorded frames pass through.
     const still = g.shift[0] === 0 ? 0 : 1;
     expect(g.shift[still]).toBe(0);
     const src = still === 0 ? d : r;
@@ -65,9 +64,8 @@ describe('ghost overlay', () => {
     const g = pairOf(c);
     const section = claimSection(claimOf(c), g.replay.track)!;
     expect(section.label).toBe(`Sector ${claimOf(c).scope.sector}`);
-    // Distance along the lap from the section's entry, either way round: a
-    // sector 1 entry is the start line, where 0.2 m short of it reads as a
-    // whole lap round.
+    // Distance from the section's entry either way round: a sector 1 entry is the start line, so
+    // 0.2 m short of it is not a whole lap.
     const L = g.replay.track.length_m;
     const off = (car: number) => {
       const d =
@@ -84,9 +82,8 @@ describe('ghost overlay', () => {
     const c = scoped();
     const g = pairOf(c);
     const section = claimSection(claimOf(c), g.replay.track)!;
-    // The later car's arrival at the section exit, on the shared timeline.
-    // The lap the cars are level on: progress at the sync point is that lap's
-    // section entry, give or take a few centimetres either side of the line.
+    // The lap the cars are level on: progress at the sync point is that lap's section entry, within
+    // a few centimetres either side.
     const lap = Math.round(
       (interpolateCar(g.replay, DESIGN_CAR, g.syncAt).progress_cm - section.fromM * 100) /
         len(g.replay),
@@ -98,7 +95,6 @@ describe('ghost overlay', () => {
     };
     const later = Math.max(one(DESIGN_CAR), one(REVERTED_CAR));
     const gap = ghostGap(g.replay, later);
-    // Whichever car was quicker through the section is ahead by the effect.
     expect(gap.ahead).toBe(c.effect! < 0 ? DESIGN_CAR : REVERTED_CAR);
     expect(gap.seconds!).toBeCloseTo(Math.abs(c.effect!), 1);
     expect(Math.abs(gap.seconds! - Math.abs(c.effect!))).toBeLessThan(0.02);

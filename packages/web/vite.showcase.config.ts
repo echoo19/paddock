@@ -4,25 +4,15 @@ import react from '@vitejs/plugin-react';
 import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
 
 /**
- * The showcase bundle (`pnpm --filter @gt3/web build:showcase`): a static
- * page in dist-showcase/ that `gt3 export-showcase` copies next to a
- * data/ folder (docs/API.md, "Showcase bundle"). The driver lab's page is
- * the same kind of page, lab.html, built into the same folder after it
- * (vite.lab.config.ts): `gt3 lab export` copies lab.html as the bundle's
- * index.html, with only the files it references, beside the lab bundle's
- * data/, so the bundle opens at its index.html. The showcase's build
- * empties the folder; the lab's replaces only its own files, so build the
- * showcase first (`pnpm --filter @gt3/web build` does).
+ * The showcase and driver lab pages, built into dist-showcase/. The showcase build empties the
+ * folder and the lab build replaces only its own files, so build the showcase first.
  *
- * It must open straight from disk. A page on `file://` cannot load ES modules
- * or anything marked `crossorigin` (both are CORS requests from an opaque
- * origin), so the app is one classic script and the HTML carries neither.
- * Every URL is relative, fonts are bundled, and nothing is fetched.
+ * Both open from file://, where ES modules and `crossorigin` resources are blocked (CORS from an
+ * opaque origin). So each page is one classic script with relative URLs and bundled fonts.
  */
 
 const pkg = import.meta.dirname;
 
-/** Classic scripts and no crossorigin: what a page opened from disk can load. */
 function classicScripts(): Plugin {
   return {
     name: 'gt3-showcase-classic-scripts',
@@ -40,7 +30,6 @@ function classicScripts(): Plugin {
   };
 }
 
-/** In dev, serve the fixture bundle's data/ beside the page. */
 function devData(fixtureData: string): Plugin {
   return {
     name: 'gt3-showcase-dev-data',
@@ -60,13 +49,9 @@ function devData(fixtureData: string): Plugin {
   };
 }
 
-/** Where both pages are built: a folder git, prettier and eslint leave alone, the server never serves. */
 export const STATIC_PAGE_DIR = join(pkg, 'dist-showcase');
 
-/**
- * The lab's build goes into the showcase's folder without emptying it, so it first removes what an
- * earlier lab build left there (lab.html and its own assets), and nothing of the showcase's.
- */
+// The lab build does not empty the folder, so it removes its own earlier output first.
 function replaceOwnFiles(page: 'lab'): Plugin {
   return {
     name: 'gt3-static-page-own-files',
@@ -81,10 +66,6 @@ function replaceOwnFiles(page: 'lab'): Plugin {
   };
 }
 
-/**
- * A static page of the package: the showcase's (showcase/index.html, built to index.html) or the
- * driver lab's (lab.html, built to lab.html), both in STATIC_PAGE_DIR.
- */
 export function staticPage(page: 'showcase' | 'lab') {
   return defineConfig({
     root: page === 'lab' ? pkg : join(pkg, 'showcase'),
@@ -113,8 +94,7 @@ export function staticPage(page: 'showcase' | 'lab') {
           format: 'iife',
           inlineDynamicImports: true,
           entryFileNames: `assets/${page}-[hash].js`,
-          // The page's stylesheet carries its name, so the lab's build replaces only its own; fonts are
-          // the same files for both pages.
+          // The stylesheet carries the page name so the lab build replaces only its own.
           assetFileNames: (info) =>
             info.names.some((n) => n.endsWith('.css'))
               ? `assets/${page}-[hash][extname]`

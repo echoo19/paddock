@@ -1,12 +1,6 @@
-/**
- * Lists the descriptive text left on every view of both bundles (DESIGN.md section 19: labels,
- * numbers and tooltips, never sentences): each visible block of our own text of five words or more,
- * or one that ends in a full stop. Reads the bundles `pnpm showcase:fixture` assembles; the pages
- * run offline from disk. The agents' own words (radio, steps, reasoning) are data and are listed
- * apart only when `--all` is given.
- *
- *   pnpm --filter @gt3/web exec tsx scripts/scan-text.ts [--all]
- */
+// Lists our own descriptive text on every view of both bundles: each visible block of five words or
+// more, or ending in a full stop. Agents' words are data, listed only with --all.
+//   pnpm --filter @gt3/web exec tsx scripts/scan-text.ts [--all]
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -29,7 +23,7 @@ function readData<T>(dir: string, file: string): T {
   return out as T;
 }
 
-/** The selectors whose text is the agents' or the drivers' own words, not ours. */
+// Text here is the agents' or drivers' own words.
 const DATA = [
   '.al',
   '.al-item',
@@ -130,7 +124,7 @@ const driven =
   ) ?? null;
 const S = (hash: string, name: string, step?: (p: Page) => Promise<void>, root = SHOW) =>
   view(root, 'index.html', hash, name, 'showcase', step);
-/** Reveal every team: the switch is the analysis's (and a dashboard's), not the first screen's. */
+// The reveal-all switch is on the analysis, not the first screen.
 const revealAll = async (p: Page) => {
   await p.getByTestId('open-analysis').click();
   await p.getByTestId('analysis').waitFor();

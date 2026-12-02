@@ -1,14 +1,6 @@
-/**
- * Checks shared by both browser suites for the interaction rules of DESIGN.md
- * section 14: the focus always has a live place to be, and a tooltip or a menu
- * never outlives its trigger by a frame.
- */
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/**
- * After a close or a control that removed itself: two frames on, the focus is
- * on a live element of the page, not on `body`. `where` names the step.
- */
+/** Two frames after a close, the focus is on a live element, not on `body`. */
 export async function expectFocusLive(page: Page, where: string): Promise<string> {
   const r = await page.evaluate(
     () =>
@@ -34,10 +26,8 @@ export async function expectFocusLive(page: Page, where: string): Promise<string
 }
 
 /**
- * Watch a trigger and what it opened (the tooltip, or a menu) from now on: at
- * every frame, just before the browser paints it, the opened thing must not be
- * on screen while the trigger has left the page. `stop` returns the frames
- * that broke that, and how many frames it watched.
+ * Counts frames in which `opened` is on screen after its trigger has left the
+ * page. A tooltip or menu must never outlive its trigger by a frame.
  */
 export async function watchOutlive(
   page: Page,

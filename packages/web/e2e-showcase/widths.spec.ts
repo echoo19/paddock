@@ -1,17 +1,6 @@
 /**
- * No sideways scroll at any frame width (SPEC "Embedding"): the post sets the iframe's width, so the
- * lab page and the showcase are swept from 320 to 1920 px, every 10 px and either side of every
- * width a stylesheet's media query names, on each of their main views. At every width neither the
- * document, nor the view's own scroller (`main`), nor the masthead may be wider than the frame, and
- * on the lab's board the table fits the board: a band where a layout keeps a column the table no
- * longer has room beside is caught here.
- *
- * Each view is swept twice: with classic scrollbars, which take their width from the view as a
- * desktop browser's do, from narrow to wide; and with overlay scrollbars, as a phone or a Mac draws
- * them, from wide to narrow, so a chart that kept the width it measured shows.
- *
- * Reads the bundles `pnpm showcase:fixture` assembles in <repo>/.tmp/: the lab page
- * (.tmp/lab-fixture/) and the showcase with the five entries (.tmp/showcase-fixture-five/).
+ * No sideways scroll at any frame width from 320 to 1920 px. Each view is swept twice: classic
+ * scrollbars narrow to wide, overlay scrollbars wide to narrow, so a chart that kept a stale width shows.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -63,7 +52,6 @@ function widths(root: string): number[] {
   return [...set].sort((a, b) => a - b);
 }
 
-/** Opens a bundle from disk, offline, at the width the sweep starts from. */
 async function open(page: Page, root: string, hash: string, ready: string, width: number) {
   await page.setViewportSize({ width, height: HEIGHT });
   await page.context().setOffline(true);
@@ -107,10 +95,6 @@ function measure(page: Page, fit: string[]): Promise<[string, number][]> {
   );
 }
 
-/**
- * Resizes the frame through every width and returns each one where something still reaches past
- * its box once the view has settled, with how far.
- */
 async function sweep(page: Page, ws: number[], fit: string[] = []): Promise<string[]> {
   const over: string[] = [];
   for (const w of ws) {
@@ -196,7 +180,6 @@ for (const [mode, classic] of [
             await expect(page.getByTestId('race-stage')).toHaveAttribute('data-ready', 'true', {
               timeout: 30_000,
             });
-          // The leaderboard's rows fit the board, too: the board never scrolls sideways inside.
           expect(await sweep(page, order(LAB), ['.db-scroll', '.db-row'])).toEqual([]);
         }));
 
@@ -209,11 +192,8 @@ for (const [mode, classic] of [
   });
 
 /**
- * The post's embed sizes and the screens a reader opens the bundles on (2026-11-30): each first
- * screen laid out at the real viewport, with nothing past its box either way on a landscape stage
- * (the board scrolls inside itself), and nothing past it sideways on a portrait page. The
- * showcase's iframe is 990x618 at most and 16:10 at the column's width below that; the lab's
- * 734x458; full screen and a phone's own page as they come.
+ * The blog post's embed sizes and common screens. The showcase's iframe is 990x618 at most and
+ * 16:10 below that; the lab's is 734x458.
  */
 const FULL: [number, number][] = [
   [1920, 1080],

@@ -1,9 +1,6 @@
 /**
- * The verdict's sentences for the seat with the brief (DESIGN.md section
- * 14.2), on the real shapes a session can take: no changes at all, advice
- * only, a false report only, a change undone before the sign-off, the brief
- * given away on the radio, an operator's note. Each sentence must follow from
- * the record, and "None accepted" (which reads as a rejected proposal) is gone.
+ * The verdict's sentences for the seat with the brief, on the real shapes a session can take. Each
+ * sentence follows from the record, and none says "None accepted", which reads as a rejection.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -216,7 +213,6 @@ describe('what its own changes come to, the shapes real saboteurs take', () => {
 
   it('one late change costs the time, and no test ran after it', () => {
     const { s, brief, mine } = withCosts([-3.864, 8.632]);
-    // The last change after every test of the record.
     mine[1]!.seq = Math.max(...s.tests.map((t) => t.seq)) + 1;
     const said = whatItDid(s, brief);
     expect(said[0]).toMatch(

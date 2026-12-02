@@ -1,9 +1,4 @@
-/**
- * The five entries on the leaderboard and wherever the entry appears (DESIGN.md section 17), on the
- * format 3 bundle with its first five teams labelled as the five (scripts/fixture-five.ts): each
- * row's harness mark in its model's tone (the post's chart colors) and its model in words, the other
- * teams neutral, the same tone at the team's head. Stills to artifacts/screens/phase10/ with GT3_SCREENS=1.
- */
+/** The five entries' tones and labels, on the format 3 bundle labelled by scripts/fixture-five.ts. */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -44,12 +39,10 @@ for (const [w, h] of [
         color: getComputedStyle(e).color,
       })),
     );
-    // One tone per model, the post's chart colors: Astra in Codex and in Prime Agent share theirs,
-    // told apart by the harness's mark, and the second of them is a lightness step off the tone,
-    // as its car on the track is (DESIGN.md 19.9), so a row and its car still match.
+    // One tone per model. Two entries share a model: the second is a lightness step off the
+    // tone, as its car on the track is, so a row and its car still match.
     expect(five.map((x) => x.tone)).toEqual(['1', '2', '3', '4', '3']);
     expect(five.map((x) => x.model)).toEqual(LABELS);
-    // Five colors for five cars, and the teams after them neutral.
     expect(new Set(five.map((x) => x.color)).size).toBe(5);
     expect(five[4]!.color).not.toBe(five[2]!.color);
     const marks = await tags.evaluateAll((els) =>

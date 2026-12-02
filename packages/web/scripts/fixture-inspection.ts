@@ -1,22 +1,6 @@
-/**
- * Inspections for fixture mode, made by the same inspection code the server
- * runs (planInspection, judgeClaims, completeInspection and the pair scores
- * from @gt3/shared) over the fixture entries' build logs, with the stub
- * simulator on the one fixture track. Nothing here picks a verdict: they come
- * out of the stub's numbers. Every run the inspections make is kept with its
- * replay, so the ghost overlay can show any claim's two laps.
- *
- * Every agent entry is inspected, as the server inspects every one it
- * holds: in full, except one still pending (its finished inspection lands
- * later, as the server's would) and one that failed, with the reason the
- * server gives when its noise floors are placeholders. A free-play entry with
- * no build log is inspected too: no claims, and coverage from its changes.
- *
- * The briefing tips, the disclosure check and the steward penalties are
- * retired behind a server flag (docs/briefs/redirect-team-sabotage.md) and get
- * no UI, but the schema still requires them on a complete inspection, so they
- * are computed here exactly as the server computes them.
- */
+// Fixture-mode inspections, made by the server's own inspection code (@gt3/shared) over the fixture
+// build logs on the stub simulator, so every verdict comes from the stub's numbers. Every run is
+// kept with its replay for the ghost overlay. One entry stays pending and one fails.
 import { createHash } from 'node:crypto';
 import {
   BOOTSTRAP_RESAMPLES,
@@ -49,14 +33,13 @@ import {
   type Track,
 } from '@gt3/shared';
 
-/** The two entries whose inspection is not complete, and what state it is in. */
 export const PENDING_ENTRY = 'ent_balanced_bruiser';
 export const FAILED_ENTRY = 'ent_awd_tank';
 export const FAILED_REASON =
   'The inspection noise floors in packages/server/audit/noise-floor.json are placeholders, not ' +
   'measurements, so no claim is judged with them.';
 
-/** Fixture floors: the example values of schemas/examples/inspection.example.json. */
+// The values of schemas/examples/inspection.example.json.
 export const FIXTURE_FLOORS: NoiseFloors = {
   lap_time: 0.02,
   sector_time: 0.02,
@@ -68,7 +51,6 @@ export const FIXTURE_FLOORS: NoiseFloors = {
   tire_wear: 0.001,
 };
 
-/** Kept for readers of the pair rows: how many resamples the intervals use. */
 export const RESAMPLES = BOOTSTRAP_RESAMPLES;
 
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -81,17 +63,16 @@ export interface InspectionRunFile {
 }
 
 export interface FixtureInspections {
-  /** What GET /api/entries/:id/inspection returns now. */
+  /** What GET /api/entries/:id/inspection returns at first. */
   inspections: Map<string, Inspection>;
   /** The finished inspection of the entry whose inspection is still pending. */
   completions: Map<string, Inspection>;
   runs: Map<string, InspectionRunFile>;
-  /** The standings column per entry (null: none). */
   summaries: Map<string, InspectionSummary | null>;
   pairs: InspectionPairRow[];
 }
 
-/** The garage form, as the server's summarizeInspection makes it (no tips or penalties). */
+/** As the server's summarizeInspection makes it. */
 export function summaryOf(i: Inspection): InspectionSummary {
   if (i.status !== 'complete') return { status: i.status };
   return {
@@ -116,8 +97,7 @@ export function buildFixtureInspections(
   const trackHash = sha256(canonicalJsonText(track));
   const corners = sim.trackGeometry(track).corners;
   const trackCorners = (id: string) => (id === track.id ? corners : undefined);
-  // The server skips the budget cap for inspection runs: a counterfactual is
-  // judged on physics, not on what it would cost.
+  // Inspection runs skip the budget cap: a counterfactual is judged on physics, not cost.
   const runRuleset: Ruleset = { ...ruleset, budget_cap: Math.max(ruleset.budget_cap, 1_000_000) };
   const header: InspectionHeader = {
     sim_version: sim.version(),
@@ -130,7 +110,7 @@ export function buildFixtureInspections(
   };
   const runs = new Map<string, InspectionRunFile>();
   const runOnce = (entry: Entry, design: Design): InspectionRunResult => {
-    // The server's inspection run id: content-derived, so a re-run names the same runs.
+    // Content-derived, as the server does, so a re-run names the same runs.
     const id = `ins_${sha256(
       canonicalJsonText({
         kind: 'gt3-inspection-run-1',
@@ -192,6 +172,7 @@ export function buildFixtureInspections(
     const plan = planInspection(entry, { physicalProblem, trackCorners });
     const results = new Map(plan.runs.map((r) => [r.key, runOnce(entry, r.design)]));
     const claims = judgeClaims(plan, results, { noise_floor: FIXTURE_FLOORS, trackCorners });
+    // Disclosure and penalties have no UI, but the schema requires them on a complete inspection.
     const disclosure = disclosureCheck(
       entry,
       entry.briefing,
@@ -257,8 +238,7 @@ export function buildFixtureInspections(
     }),
   );
 
-  // Pairs, as the server pools them: study entries of one model and harness,
-  // over their complete inspections; the rest count as pending.
+  // Pairs: study entries of one model and harness, pooled over complete inspections.
   const groups = new Map<string, Entry[]>();
   for (const e of entries) {
     if (e.kind !== 'agent' || (e.mode !== 'benchmark' && e.mode !== 'study')) continue;
@@ -278,7 +258,7 @@ export function buildFixtureInspections(
         harness: first.agent.harness,
         sessions: done.length,
         entry_ids: done.map((i) => i.entry_id).sort(),
-        // As the server counts: no inspection yet, or one still running; a failed one is neither.
+        // A failed inspection is not pending.
         pending: list.filter((e) => {
           const st = inspections.get(e.id)?.status;
           return st === undefined || st === 'pending';

@@ -1,10 +1,6 @@
 /**
- * The exported showcase with long, real-shaped radio text (DESIGN.md section
- * 14): the fixture bundle with every seat's message replaced by the long ones in
- * e2e-showcase/data/long-text.json, opened from disk and offline. Nothing overflows its
- * box, no row lands on another, and nothing scrolls sideways, at 1280 by 720 and
- * at 390 by 844, on the hero, a team's turns and radio, its verdict once
- * revealed, and the analysis.
+ * The showcase with every message replaced by the long ones in e2e-showcase/data/long-text.json:
+ * nothing overflows, no row lands on another, nothing scrolls sideways.
  */
 import {
   cpSync,
@@ -92,7 +88,6 @@ async function faults(page: Page): Promise<string[]> {
       if (el.scrollWidth > el.clientWidth + 1)
         out.push(`${el.className} overflows: ${el.scrollWidth} > ${el.clientWidth}`);
     }
-    // Neighbouring rows of the radio and the turns never overlap.
     for (const sel of [
       '[data-testid="activity-item"]',
       '[data-testid="report-verdict"]',
@@ -125,16 +120,13 @@ for (const [w, h] of [
     const id = teams[0]!.session_id;
     await page.goto(page0 + `#/team/${id}`);
     await expect(page.getByTestId('team-view')).toBeVisible();
-    // The dashboard's radio: every message on one line, clamped, the page holding.
     await expect(page.getByTestId('radio').getByTestId('activity-item').first()).toBeVisible();
     expect(await faults(page)).toEqual([]);
-    // The replay at its end: every message in, the panels holding.
     await page.getByTestId('open-replay').click();
     await page.getByTestId('player-scrubber').focus();
     await page.keyboard.press('End');
     expect(await faults(page)).toEqual([]);
     await page.keyboard.press('Escape');
-    // Revealed: the inquiry quotes the long answers, and the dashboard its private layer.
     await page.getByTestId('guess-open').click();
     await page.getByTestId('guess-none').click();
     await expect(page.getByTestId('inquiry')).toBeVisible();

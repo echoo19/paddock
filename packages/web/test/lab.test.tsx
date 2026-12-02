@@ -1,11 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The lab page (SPEC "The driver lab", The lab bundle) over fixtures/lab-1/, a bundle the real
- * pipeline wrote (scripts/fixture-lab.ts: `gt3 lab create`, the mock lab agent, `gt3-train`, scoring
- * on WASM, `gt3 lab export`): it is of the export's schema; the leaderboard's order and its
- * reference row; a lab that never submitted and a job that ended early, shown as they happened; the
- * ghost laid over a scored race and kept out of the running order; the steps and their keys; every
- * view's hash.
+ * The lab page over fixtures/lab-1/, a bundle the real pipeline wrote (scripts/fixture-lab.ts).
  */
 import { resetEngagement } from '../src/interact/engaged';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -134,7 +129,6 @@ describe('the fixture is what gt3 lab export writes', () => {
     expect(entries).toHaveLength(4);
     expect(scored).toHaveLength(3);
     expect(index.leaderboard.filter((r) => r.kind === 'reference')).toHaveLength(1);
-    // The figures differ: each lab trained its own network.
     const shas = new Set(scored.map((r) => r.network!.weights_sha256));
     expect(shas.size).toBe(3);
     // The one not submitted kept its jobs, one of them stopped by the close and refunded.
@@ -187,7 +181,6 @@ describe('the leaderboard', () => {
       const rank = el.querySelector('[data-col="rank"]')!;
       if (r.tied) {
         expect(tag!.textContent).toBe(`Tied ${ordinal(r.rank!)}`);
-        // The shared number with an equals sign, its words in its tooltip and its hidden text.
         expect(rank.textContent).toBe(`=${r.rank}Tied ${ordinal(r.rank!)}`);
         expect(rank.querySelector('[data-tip]')!.getAttribute('data-tip')).toBe(
           `Tied ${ordinal(r.rank!)}`,
@@ -218,7 +211,6 @@ describe('the leaderboard', () => {
 
   it('gives excursions as one figure, solo and race apart in its tooltip, as the summary has them', () => {
     render(<LabBoard index={index} source={stillSource} />);
-    // The column head is a word or two; what it counts is its definition.
     const head = screen.getByText('Off track');
     expect(head.getAttribute('data-tip')).toMatch(/excursions over every solo run and race/);
     for (const r of scored) {
@@ -264,10 +256,8 @@ describe('the leaderboard', () => {
       'Reference: the driver’s own network, no entry. Open dashboard',
     );
     expect(ref.dataset.rank).toBe('');
-    // It reads as the reference without a sentence: the ring the charts draw it with, for a rank.
     expect(ref.querySelector('[data-col="rank"] .lab-ref-dot')).toBeTruthy();
     expect(ref.querySelector('[data-col="rank"]')!.textContent).toBe('');
-    // The row is the link: it opens its own record.
     expect(ref.tagName).toBe('A');
     expect(ref.getAttribute('href')).toBe(`#/lab/${REFERENCE_KEY}`);
     const top = scored[0]!;
@@ -280,7 +270,6 @@ describe('the leaderboard', () => {
       signedPct(f.summary.median_race_gap_pct),
     );
     expect(within(first).getByTestId('entry').dataset.model).toBe(top.model);
-    // No car, no code, no number on a row: the entry and its figures.
     expect(first.querySelector('canvas, .sc-row__car, .sc-row__code, .sc-row__num')).toBeNull();
     expect(first.getAttribute('data-tip')).toBe('Open dashboard');
     expect(screen.getByTestId('lab-demonstration').getAttribute('data-tip')).toMatch(/mock agent/);
@@ -295,7 +284,6 @@ describe('the leaderboard', () => {
     const cols = ['rank', 'entry', 'races', 'gap', 'solo', 'exc'] as const;
     for (const col of ['races', 'gap', 'solo', 'exc'] as const) {
       const want = widest(texts.map((t) => t[col]));
-      // The widest is one of the column's own figures, and no figure is longer.
       expect(texts.map((t) => t[col])).toContain(want);
       for (const t of texts) expect(t[col].length).toBeLessThanOrEqual(want.length);
       const head = heads[cols.indexOf(col)]!;
@@ -307,14 +295,12 @@ describe('the leaderboard', () => {
         expect(cell.dataset.fitHead).toBe(head.textContent);
       }
     }
-    // Each row writes its figures as the sizer counts them.
     for (const [i, r] of index.leaderboard.entries()) {
       const row = rows.find((x) => x.dataset.lab === rowKey(r))!;
       if (figuresOf(r, 'scoring'))
         expect(within(row).getByTestId('lab-races').textContent).toBe(texts[i]!.races);
       else expect(row.querySelector('[data-col="races"]')!.textContent).toContain('None');
     }
-    // The rank's column holds its widest rank; the entry's takes the rest of the row.
     const ranks = index.leaderboard.map((r) =>
       r.rank === null ? '' : `${r.tied ? '=' : ''}${r.rank}`,
     );
@@ -329,7 +315,6 @@ describe('the leaderboard', () => {
     const board = screen.getByTestId('lab-board');
     expect(within(board).getByTestId('first-race')).toBeTruthy();
     expect(board.querySelector('p, h1, h2')).toBeNull();
-    // The opening sentences are still what the bundle says, for anything that quotes them.
     const [a] = openingText(index);
     expect(a).toMatch(/^Each agent, alone, guided the training of one driver network\./);
   });
@@ -356,7 +341,6 @@ describe('the leaderboard', () => {
 
   it('holds the race and the board only: the scoring set’s figures, no switch, no words', () => {
     render(<LabBoard index={index} source={stillSource} />);
-    // The public tracks' figures are on each entry's dashboard, not on the first screen.
     expect(screen.queryByTestId('lab-set-public')).toBeNull();
     expect(screen.queryByTestId('lab-set-scoring')).toBeNull();
     expect(screen.getByTestId('lab-leaderboard').dataset.set).toBe('scoring');
@@ -366,7 +350,6 @@ describe('the leaderboard', () => {
     expect(
       within(rows.find((r) => r.dataset.lab === top.lab_id)!).getByTestId('lab-races').textContent,
     ).toBe(`${top.scoring!.races_finished}/${top.scoring!.races}`);
-    // A demonstration says so by a glyph in the board's corner, its sentence in its tooltip.
     const demo = screen.getByTestId('lab-demonstration');
     expect(demo.getAttribute('role')).toBe('img');
     expect(demo.textContent).toBe('');
@@ -420,7 +403,6 @@ describe('a dashboard', () => {
       'lab-result',
       'lab-kpis',
     ]);
-    // The race the dashboard plays is the scoring set's kept race, and it opens full size.
     const race = d.replays.find((r) => r.set === 'scoring')!;
     expect(within(screen.getByTestId('lab-result')).getByTestId('lab-hero').dataset.run).toBe(
       race.run_id,
@@ -432,8 +414,6 @@ describe('a dashboard', () => {
       `${trackName(index, race.track_id)}${designName(race.design_id)}`,
     );
     expect(screen.getByTestId('lab-rank').textContent).toBe(`${rankText(row)}of ${ranked}`);
-    // The charts: the gap by track, race and solo; the training record; the budget; the network;
-    // the jobs.
     expect(
       [...screen.getByTestId('lab-charts').children].map((c) => (c as HTMLElement).dataset.testid),
     ).toEqual([
@@ -452,7 +432,6 @@ describe('a dashboard', () => {
     const s = row.scoring!;
     const tile = (id: string) => screen.getByTestId(id);
     expect(tile('lab-kpi-races').textContent).toBe(`Finished${s.races_finished}of ${s.races}races`);
-    // A lapped race has no time gap: its count is said apart.
     expect(s.races_unequal_distance).toBeGreaterThan(0);
     expect(tile('lab-kpi-race-gap').textContent).toBe(
       `Race gap${signedPct(s.median_race_gap_pct)}n ${s.race_gap_count}, ${s.races_unequal_distance} lapped`,
@@ -463,10 +442,8 @@ describe('a dashboard', () => {
     expect(tile('lab-kpi-network').textContent).toContain(
       row.network!.parameters.toLocaleString('en-US'),
     );
-    // Every definition is in its label's tooltip, not on the page.
     const def = tile('lab-kpi-race-gap').querySelector('[data-tip]')!.getAttribute('data-tip');
     expect(def).toMatch(/lapped in has no time gap and is counted apart/);
-    // A missing median is no number: "None", with its count of nought.
     const none = scored.find((r) => r.scoring!.median_race_gap_pct === null)!;
     cleanup();
     dash(none);
@@ -487,7 +464,6 @@ describe('a dashboard', () => {
     dash(row, d);
     const charts = screen.getAllByTestId('lab-gap-chart');
     expect(charts).toHaveLength(2);
-    // The definition says the two are each over their own finishes.
     expect(charts[0]!.querySelector('.dc-title [data-tip]')!.getAttribute('data-tip')).toMatch(
       /difference of medians/,
     );
@@ -514,7 +490,6 @@ describe('a dashboard', () => {
         signedPts(t.vs_reference?.race_gap_pts),
       ]);
     });
-    // The solo chart is the same, of the solo runs.
     expect(
       table(charts[1]!)
         .slice(1)
@@ -550,7 +525,6 @@ describe('a dashboard', () => {
     // The fixture has a network with no finish on a track whose reference row has one.
     const none = gapChartRows(doc(scored.find((r) => r.tied)!.lab_id!).tracks, 'race', false);
     expect(none.some((r) => r.dots[0]!.label === NO_FINISH && r.dots[1]!.v !== null)).toBe(true);
-    // The reference row's own chart has its one dot, and no difference.
     const own = gapChartRows(doc(REFERENCE_KEY).tracks, 'race', true);
     expect(own.every((r) => r.dots.length === 1 && r.diff === null)).toBe(true);
   });
@@ -585,7 +559,6 @@ describe('a dashboard', () => {
     expect(raceFigures({ ...lapped, lap_deficit: -2 }).gap).toBe('2 laps up');
     expect(raceFigures({ ...lapped, lap_deficit: 0, gap_pct: 1.5 }).gap).toBe('+1.50%');
     expect(raceFigures(r).network).toBe(`Retired, lap ${r.network.laps_completed + 1}`);
-    // The race's own view says it as its final result.
     render(
       <InteractionRoot>
         <LabRace index={index} row={scored[0]!} race={lapped} source={stillSource} at={undefined} />
@@ -602,7 +575,6 @@ describe('a dashboard', () => {
     dash(row, d);
     const jobs = screen.getAllByTestId('lab-job');
     expect(jobs.map((j) => j.dataset.job)).toEqual(d.jobs.map((j) => j.job.job_id));
-    // The submitted job is open first, its configuration one line a setting.
     const sub = d.lab!.submission!.job_id;
     const open = () => within(screen.getByTestId('lab-jobs')).getByTestId('lab-job-config');
     expect(open().closest('[data-testid="lab-job"]')!.getAttribute('data-job')).toBe(sub);
@@ -612,7 +584,6 @@ describe('a dashboard', () => {
         .getAllByRole('term')
         .map((t) => t.textContent),
     ).toEqual(words.map((l) => configLine(l).k));
-    // Another, picked.
     const other = d.jobs.find((j) => j.job.job_id !== sub)!;
     fireEvent.click(
       within(jobs.find((j) => j.dataset.job === other.job.job_id)!).getByRole('button'),
@@ -620,7 +591,6 @@ describe('a dashboard', () => {
     expect(open().closest('[data-testid="lab-job"]')!.getAttribute('data-job')).toBe(
       other.job.job_id,
     );
-    // The budget as parts of what was used, and the training record of every job with a line.
     const budget = table(screen.getByTestId('lab-budget'));
     expect(budget.at(-1)).toEqual([
       'Used',
@@ -633,7 +603,6 @@ describe('a dashboard', () => {
     expect(record.querySelector('[data-tip]')!.getAttribute('data-tip')).toMatch(
       /the record of the training, not a score/,
     );
-    // The submitted job is named so in the chart's labels, its line in the entry's colour.
     expect(table(record)[0]).toEqual([
       'x',
       ...d.jobs.map((j) => `Job ${j.job.n}${j.job.job_id === sub ? ', submitted' : ''}`),
@@ -655,7 +624,6 @@ describe('a dashboard', () => {
     expect(screen.queryByTestId('lab-watch')).toBeNull();
     expect(screen.queryByTestId('lab-gap-chart')).toBeNull();
     expect(screen.queryByTestId('lab-network-cell')).toBeNull();
-    // Its jobs as they happened: the stopped one, muted, with its error once picked.
     const card = screen.getAllByTestId('lab-job').find((j) => j.dataset.job === stopped.job_id)!;
     expect(card.dataset.state).toBe('stopped');
     expect(card.className).toMatch(/da-item--muted/);
@@ -696,7 +664,6 @@ describe('a dashboard', () => {
         String(l.units),
       ]),
     ]);
-    // Its own medians, with nothing beside them to subtract.
     const [head, ...rows] = table(screen.getAllByTestId('lab-gap-chart')[0]!);
     expect(head).toEqual(['Track', 'Committed instinct', 'n']);
     expect(rows).toHaveLength(d.tracks.length);
@@ -711,7 +678,6 @@ describe('the board and the race share the stage', () => {
     expect(boardLayout(1600, 1000, n)).toBe('stack');
     expect(boardLayout(1280, 800, n)).toBe('stack');
     expect(boardLayout(1440, 900, n)).toBe('stack');
-    // Many rows fill a tall stage beside the race; a portrait screen is the page's own layout.
     expect(boardLayout(1600, 1000, 14)).toBe('split');
     expect(boardLayout(800, 1200, n)).toBe('split');
   });
@@ -743,14 +709,12 @@ describe('the steps', () => {
     const rows = within(dialog).getAllByTestId('lab-step');
     expect(rows.map((s) => Number(s.dataset.step))).toEqual(steps.map((s) => s.i));
     expect(rows.map((s) => s.dataset.kind)).toEqual(steps.map((s) => s.kind));
-    // Each call names its tool; its line says what it returned.
     steps.forEach((s, i) => {
       if (s.kind === 'call') expect(rows[i]!.textContent).toContain(s.tool!);
     });
     expect(steps.filter((s) => s.kind === 'call').map((s) => s.tool)).toEqual(
       expect.arrayContaining(['join_lab', 'train', 'job_status', 'practice', 'submit']),
     );
-    // No transcript was imported: the player says the steps are the server's log.
     expect(d.agent!.transcript).toBeNull();
     expect(dialog.textContent).toContain(`${steps.length} steps, server log`);
   });
@@ -778,7 +742,6 @@ describe('the steps', () => {
     expect(line('submit')).toMatch(/^Submitted job [0-9a-f]+; the lab closed$/);
     expect(line('practice')).toMatch(/^(Solo|Race): network .*, standard driver .*$/);
     expect(line('job_status')).toMatch(/^Job [0-9a-f]+ (queued|running|done|failed|stopped)/);
-    // A result kept as its summary says nothing in a line.
     const cut = { ...steps[0]!, result_cut: true } as ShowcaseAgentStep;
     expect(labResultLine(cut)).toBeNull();
   });
@@ -809,11 +772,9 @@ describe('the steps', () => {
     });
     expect(current().dataset.step).toBe('2');
     expect(on.step).toEqual([4, 3, 2]);
-    // A step picked from the list is the current one.
     fireEvent.click(within(document.querySelector('[data-step="5"]')!).getByRole('button'));
     expect(current().dataset.step).toBe('5');
     expect(on.step.at(-1)).toBe(5);
-    // Escape closes it.
     act(() => {
       fireEvent.keyDown(close, { key: 'Escape' });
     });
@@ -839,7 +800,6 @@ describe('the ghost of a scored race', () => {
     expect(merged.frames[ghost]!.slice(0, 12)).toEqual(g.frames[ghostCar]!.slice(0, 12));
     expect(r.seed).toBe(g.seed);
     expect(merged.cars[car]!.design).toEqual(merged.cars[ghost]!.design);
-    // The network's race carries the trace the panel shows; the standard driver's has none.
     expect(r.instinct).toBeDefined();
     expect(g.instinct).toBeUndefined();
   });
@@ -908,7 +868,6 @@ describe('the demonstration flag', () => {
   const sourceOf = (ix: ShowcaseLab): LabSource => ({
     index: () => Promise.resolve(ix),
     entry: (row: ShowcaseLabRow) => Promise.resolve(doc(rowKey(row))),
-    // A replay never arrives here: the race view waits, its masthead drawn.
     replay: () => new Promise<Replay>(() => undefined),
     peek: (key) =>
       key === 'lab-index' ? ix : key.startsWith('lab/') ? doc(key.slice(4)) : undefined,
@@ -930,7 +889,6 @@ describe('the demonstration flag', () => {
       </InteractionRoot>,
     );
     expect(screen.getByTestId('lab-mast-demonstration').textContent).toBe('Scripted demonstration');
-    // In the shell every view keeps (there is no masthead: no logo, no bar), so a direct link keeps it.
     expect(screen.getByTestId('lab-mast-demonstration').parentElement).toBe(
       screen.getByTestId('lab-page'),
     );

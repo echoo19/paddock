@@ -1,13 +1,6 @@
-/**
- * Stills of the views the last design-pass item changed (DESIGN.md section 19: labels, numbers and
- * tooltips, no sentences): the analysis's Models before and after the reveal, the inquiry, an
- * agent's record in the replay, the drive, a format 2 bundle's analysis, and the lab's entry
- * dashboard with its jobs. Reads the bundles `pnpm showcase:fixture` assembles; offline from disk.
- *
- *   pnpm --filter @gt3/web exec tsx scripts/capture-text-pass.ts [view]
- *
- * Output: artifacts/screens/design-pass/text-<view>-<w>x<h>.png.
- */
+// Stills of the label-heavy views: Models, the inquiry, an agent's record, the drive, a format 2
+// analysis and the lab's entry dashboard. Usage: tsx scripts/capture-text-pass.ts [view]
+// Output: artifacts/screens/design-pass/text-<view>-<w>x<h>.png.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -99,7 +92,6 @@ await shot(
     await p.getByTestId('reveal-all').click();
     await p.evaluate(() => {
       const m = document.getElementById('analysis-models')!;
-      // Only the models, for the still: the rest of the analysis is unchanged.
       for (const el of [...m.parentElement!.children])
         if (el !== m) (el as HTMLElement).style.display = 'none';
     });
@@ -116,7 +108,7 @@ await shot('agent-record', SHOW, `#/team/${team.session_id}`, 'showcase', async 
   await p.getByTestId('open-replay').click();
   await p.getByTestId('build-player').waitFor();
   await p.getByTestId('player-toggle').click();
-  // On a short frame the panels are tabs: the agent's first.
+  // On a short frame the panels are tabs.
   const tab = p.getByTestId('player-tab').filter({ hasText: 'Agent' });
   if (await tab.count()) await tab.first().click();
   const keys = await p

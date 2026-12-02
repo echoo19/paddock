@@ -1,10 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-/**
- * Self-check for the web package: drives the built app (dist/) in fixture
- * mode. Run with `pnpm --filter @gt3/web e2e` (builds first).
- */
-// GT3_E2E_PORT lets two checkouts (the main one and a worktree) run the suite side by side.
+// Drives the built app (dist/) in fixture mode. GT3_E2E_PORT lets two checkouts run it at once.
 const port = Number(process.env.GT3_E2E_PORT ?? 4799);
 
 export default defineConfig({

@@ -1,8 +1,6 @@
 /**
- * The theme is three inputs and math (src/lib/theme.ts, DESIGN.md section 14):
- * tokens.css carries exactly what the derivation gives, every derived color is
- * inside sRGB at both settings, and the accent's states follow the accent.
- * The contrast of every pair is test/design-contrast.test.ts.
+ * tokens.css carries exactly what the derivation gives, every derived color is inside sRGB, and the
+ * accent's states follow the accent.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -60,14 +58,12 @@ describe('the derived theme', () => {
   it('changing an input moves what is derived from it, and nothing else', () => {
     const a = deriveTheme(THEME);
     const b = deriveTheme({ ...THEME, accent: { l: 0.72, c: 0.15, h: 250 } });
-    // The accent's states follow the accent's hue.
     expect(b.accent!.h).toBe(250);
     expect(b['accent-hover']!.h).toBe(256);
     expect(b['on-accent']!.h).toBe(250);
-    // Neutrals and meanings do not.
+    // Neutrals and meanings do not follow the accent.
     for (const n of ['ground', 'panel', 'ink', 'ink-3', 'danger', 'caution'])
       expect(css(b[n]!), n).toBe(css(a[n]!));
-    // A lighter base lifts every surface by the same amount.
     const c = deriveTheme({ ...THEME, base: { ...THEME.base, l: THEME.base.l + 0.02 } });
     for (const n of ['sunk', 'ground', 'panel', 'raised', 'pressed'])
       expect(c[n]!.l - a[n]!.l, n).toBeCloseTo(0.02, 6);
@@ -80,7 +76,6 @@ describe('the derived theme', () => {
       expect(css(b[n]!), n).toBe(css(a[n]!));
     for (const n of ['ink-2', 'ink-3', 'rule', 'edge', 'control'])
       expect(b[n]!.l, n).toBeGreaterThan(a[n]!.l);
-    // The media query carries the high setting.
     expect(tokensCss).toMatch(/@media \(prefers-contrast: more\)/);
   });
 });

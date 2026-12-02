@@ -1,9 +1,5 @@
-/**
- * Pixel-art studies: draws the fixture cars and a patch of the fixture track
- * with the stage's own rasterizer and writes PNGs (each art pixel 2x2, the
- * stage's pixel size at 1x), for looking at the art outside the browser.
- * usage: tsx scripts/pixel-study.ts <outDir> [day]
- */
+// Draws the fixture cars and a patch of track with the stage's rasterizer into PNGs.
+// usage: tsx scripts/pixel-study.ts <outDir> [day]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -83,7 +79,6 @@ const grid = replay.cars.map((_, c) => ({
 }));
 const art = new TrackArt(track, pal, at, { grid });
 
-/** A patch of the venue at ppm, centered on world (cx, cy). */
 function venue(ppm: number, cx: number, cy: number, w: number, h: number): Frame {
   const f: Frame = { w, h, px: new Uint8Array(w * h) };
   const ox = Math.floor(cx * ppm - w / 2);

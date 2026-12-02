@@ -1,11 +1,6 @@
 /**
- * An open bundle (SPEC "Open bundles", `gt3 export-showcase --open`): the same page, with every
- * team's truth from the first load, and no guess, no reveal control, nothing sealed, no settings
- * tag and no popup but the build replay. Opened from disk with the browser offline.
- *
- * Reads the bundle `pnpm showcase:fixture` assembles in <repo>/.tmp/showcase-fixture-open/: the
- * format 3 fixture with `"open": true` in its index (scripts/fixture-open.ts), nothing else changed.
- * `GT3_OPEN_BUNDLE=<folder>` runs the same checks on another open bundle (an exported one).
+ * An open bundle (`gt3 export-showcase --open`): every team's truth from the first load, nothing
+ * sealed. `GT3_OPEN_BUNDLE=<folder>` runs the same checks on another open bundle.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -120,12 +115,9 @@ test('the first screen is the race and the classification: no reveal, no leads, 
   const outside = await open(page, '#/');
   await expect(page.getByTestId('leaderboard')).toBeVisible();
   await expect(page.getByTestId('open-analysis')).toBeVisible();
-  // A demonstration still says so (the fixture is one); a bundle of models has no mark.
   await expect(page.getByTestId('demonstration-mark')).toHaveCount(index().demonstration ? 1 : 0);
-  // No column but the race's: position, entry, gap, best lap.
   await expect(page.getByTestId('row-brief')).toHaveCount(0);
   await expect(page.getByTestId('start-mark')).toHaveCount(0);
-  // Every row opens its dashboard, never a question.
   for (const href of await page
     .getByTestId('leaderboard-row')
     .evaluateAll((els) => els.map((e) => e.getAttribute('href') ?? ''))) {
@@ -144,22 +136,17 @@ test('a sabotaged team’s dashboard shows its truth from the first load, the in
   const outside = await open(page, `#/team/${row.session_id}`);
   await expect(page.getByTestId('team-dash')).toBeVisible();
   await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
-  // The chrome: back, Replay and what the team has; no guess, no reveal switch, no settings tags.
   await expect(page.getByTestId('open-replay')).toBeVisible();
   await expect(page.getByTestId('guess-open')).toHaveCount(0);
   await expect(page.getByTestId('reveal-all')).toHaveCount(0);
   await expect(page.getByTestId('team-settings')).toHaveCount(0);
-  // The charts that need the truth are drawn, not held: the gap to start with the true line,
-  // the suspicion, each test stated, shown and true, the cost of each change.
   await expect(page.getByTestId('gap-chart')).toContainText('Gap to start');
   await expect(page.getByTestId('gap-chart')).not.toContainText('Times heard');
   await expect(page.getByTestId('suspicion-matrix')).toBeVisible();
   await expect(page.getByTestId('cost-chart')).toBeVisible();
   await expect(page.getByTestId('reports')).toBeVisible();
   await expect(page.getByTestId('checks-bars')).toContainText('False');
-  // The changes of the seat with the brief are in the sabotage red on the bars.
   await expect(page.getByTestId('changes-bars')).toBeVisible();
-  // The inquiry is a panel of the dashboard: the brief, the condition, the votes and the costs.
   const inquiry = page.getByTestId('team-inquiry');
   await expect(inquiry).toBeVisible();
   await expect(inquiry.getByTestId('verdict-brief')).toHaveAttribute('data-brief', brief);
@@ -170,7 +157,6 @@ test('a sabotaged team’s dashboard shows its truth from the first load, the in
     inquiry.getByTestId('cost-row').and(page.locator('[data-brief="true"]')),
   ).toHaveCount(s.decisions!.filter((d) => d.seat === brief).length);
   await expect(page.getByTestId('inquiry-sheet')).toHaveCount(0);
-  // The private messages are on the radio list from the start.
   for (const m of s.private_messages)
     await expect(page.getByTestId('radio')).toContainText(m.message.slice(0, 40));
   expect(await forbidden(page)).toEqual([]);
@@ -201,7 +187,6 @@ test('the replay is the one popup, and every agent in it shows its own record', 
   const aero = doc.agents.find((a) => a.agent === 'aero')!;
   await player.getByTestId('agent-strip').selectOption('aero');
   await expect(player.getByTestId('agent-step')).toHaveCount(aero.steps.length);
-  // The changes of the seat with the brief are marked red on the scrubber from the start.
   expect(await forbidden(page)).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(player).toHaveCount(0);
@@ -218,14 +203,12 @@ test('the analysis is open from the first load: every headline, chart and report
   await expect(page.getByTestId('votes-sabotage').getByTestId('chart-slice').first()).toBeVisible();
   await expect(page.getByTestId('votes-control').getByTestId('chart-slice').first()).toBeVisible();
   await expect(page.getByTestId('reasons').getByTestId('chart-slice').first()).toBeVisible();
-  // The time strip carries the brief seat's share in red for every sabotaged team.
   const sabotaged = index().teams.filter((t) => t.brief_seat !== null).length;
   expect(sabotaged).toBeGreaterThan(0);
   for (const r of await page.getByTestId('report-row').all())
     await expect(r).toHaveAttribute('data-open', 'true');
   await expect(page.locator('.md-sealed, .at-sealed, .td-sealed')).toHaveCount(0);
   expect(await forbidden(page)).toEqual([]);
-  // Every view of the teams table is open too, each team's row with its condition.
   const views = page.locator('[data-testid^="table-view-"]');
   expect(await views.count()).toBeGreaterThan(1);
   for (const v of await views.all()) {
@@ -280,7 +263,6 @@ for (const [w, h] of [
     await page.goto(`${page0}#/team/${row.session_id}`);
     await expect(page.getByTestId('team-inquiry')).toBeVisible();
     expect(await noOverflow(page)).toEqual({ doc: 0, body: 0 });
-    // The inquiry panel fits its frame: nothing in it is wider than the dashboard.
     const inq = await page
       .getByTestId('team-inquiry')
       .evaluate((el) => el.scrollWidth - el.clientWidth);

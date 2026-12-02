@@ -1,9 +1,6 @@
 /**
- * A race replay's `cars[].body` is the rectangle the simulator uses for
- * contact, measured from the center of gravity (SIM_API "Body"). The drawn
- * car must fill exactly that footprint, with its wheels on the true axles,
- * so two cars drawn touching are touching in the simulator. Without a body
- * (time trials, older replays) the car is centered between its axles.
+ * The drawn car fills exactly the replay's `cars[].body` contact rectangle (SIM_API "Body"), wheels
+ * on the true axles. Without a body the car is centered between its axles.
  */
 import { describe, expect, it } from 'vitest';
 import type { Design } from '@gt3/shared';
@@ -71,7 +68,6 @@ describe('a car drawn from its contact body', () => {
       const axles = axleOffsets(design, body);
       expect(axles.front).toBeCloseTo(wb * (1 - wd), 9);
       expect(axles.rear).toBeCloseTo(-wb * wd, 9);
-      // The tire shoulders under the arches are centered on those axles.
       const m = gtModel(design, body);
       for (const axle of [axles.front, axles.rear]) {
         const us: number[] = [];
@@ -91,7 +87,6 @@ describe('a car drawn from its contact body', () => {
       expect(fl![0]).toBeCloseTo(info.axleFront, 9);
       expect(rl![0]).toBeCloseTo(info.axleRear, 9);
       expect(info.axleFront - info.axleRear).toBeCloseTo(info.wheelbase, 9);
-      // The wheels sit inside the arches.
       expect(info.trackWidth / 2).toBeLessThan(info.body!.width_m / 2);
     }
   });

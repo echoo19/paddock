@@ -1,15 +1,9 @@
-/** Click-to-paint, shared by the showcase's browser suites (DESIGN.md section 14). */
 import type { Locator, Page } from '@playwright/test';
 
 export /**
- * The time from a press to the first frame that shows the view it asked for:
- * the press is dispatched in the page, and each animation frame (which runs
- * just before the browser paints) checks for the view. Frames counts the
- * frames that ran before it was there, so 1 means the next paint shows it.
- * `ready` names the destination: a selector, or `self:<attr>=<value>` for the
- * pressed element itself (a turn row that becomes the current one). Warm: the
- * pointer rests on the target first, as a reader's does; cold: an immediate tap.
- * Along the way no loading state may show, and the old view must stay up.
+ * Time from a press to the first frame showing the view it asked for, checked
+ * each animation frame; `frames` 1 means the next paint shows it. `ready` is a
+ * selector, or `self:<attr>=<value>` for the pressed element itself.
  */
 async function clickToPaint(
   page: Page,

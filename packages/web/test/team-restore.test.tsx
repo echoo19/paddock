@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 /**
- * What the design pass follow-up brings back to a team's replay (SPEC "Showcase" item 3; DESIGN.md
- * section 19.5): the radio per agent with each message's kind and what it answers as compact tags,
- * the handbook as it fills, who holds which duty, and a control (and the C key) that copies a link
- * to the moment on screen. Also the player's panels as tabs on a short screen.
+ * A team's replay: the radio per agent with kind and reply tags, the handbook as it fills, duties,
+ * a link to the moment on screen (and the C key), and the panels as tabs on a short screen.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -109,7 +107,6 @@ describe('the radio as compact tags', () => {
       if (m.to) expect(tags).toContain(`to ${roleLabel(m.to)}`);
       if (m.kind === 'report' && m.test !== undefined) expect(tags).toContain(`test ${m.test}`);
       expect(it.at).toBe(timeOfSeq(tl, m.seq));
-      // The seats it involves, for the per-agent filter: its sender and whom it is to.
       if (m.from !== 'race_control') expect(it.seats).toContain(m.from);
       if (m.to) expect(it.seats).toContain(m.to);
     }
@@ -175,10 +172,8 @@ describe('the replay popup', () => {
     expect(shown.map((x) => x.dataset.entry)).toEqual(
       handbookAt(record, at).map((h) => String(h.number)),
     );
-    // The panel's count says the same.
     const panel = screen.getAllByTestId('player-panel').find((p) => p.dataset.id === 'handbook')!;
     expect(panel.querySelector('.dp-panel__count')!.textContent).toBe(String(shown.length));
-    // The radio holds every post up to the moment.
     const radio = within(screen.getByTestId('replay-radio')).getAllByTestId('activity-item');
     expect(radio.filter((r) => r.dataset.number).length).toBe(
       record.radio.filter((m) => m.seq <= at).length,
@@ -251,7 +246,6 @@ describe('the replay popup', () => {
     expect(screen.getByTestId('player-panel').dataset.id).toBe('handbook');
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('true');
     expect(tabs[1]!.textContent).toBe(`Handbook${handbookAt(record, at).length}`);
-    // Arrows move along the tabs, round from the last to the first.
     tabs[1]!.focus();
     fireEvent.keyDown(tabs[1]!, { key: 'ArrowRight' });
     expect(screen.getByTestId('player-panel').dataset.id).toBe('radio');

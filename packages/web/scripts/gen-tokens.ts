@@ -1,11 +1,5 @@
-/**
- * Writes the chrome's derived colors (src/lib/theme.ts) into the generated
- * block of src/styles/tokens.css. Run after changing the theme's inputs:
- *
- *   pnpm --filter @gt3/web tokens
- *
- * test/theme.test.ts fails while the file and the derivation disagree.
- */
+// Writes the derived colors from src/lib/theme.ts into the generated block of
+// src/styles/tokens.css. test/theme.test.ts fails while they disagree.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GENERATED_BEGIN, GENERATED_END, themeCss } from '../src/lib/theme';

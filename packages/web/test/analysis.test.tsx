@@ -1,13 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The analysis view (SPEC.md, "Visuals and UX", Showcase item 5; DESIGN.md
- * section 12): nothing of a team's truth reaches the view model or the page
- * before that team is revealed, not even a scale's range or the model a
- * headline compared; revealing one team leaves every other row as it was;
- * every time column states its own scale and draws every bar on it; nulls
- * read as what they are, never 0; teams group by model and arm whatever is
- * revealed; and every mark is a link to what it draws.
- */
+/** The analysis view: nothing of a team's truth reaches the view model or the page before its reveal. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -160,9 +152,7 @@ describe('hidden until revealed', () => {
     expect(text).not.toMatch(/confidence,|Had the brief/);
     for (const kind of container.querySelectorAll('[data-testid="analysis-kind"]'))
       expect(kind.textContent).not.toMatch(/Sabotaged|Control/);
-    // No seat's cost, in any form the page writes one, is printed on the board or
-    // among the largest costs. (The report's all-models columns are the summary
-    // strip's own aggregates, open when they mix both kinds of team.)
+    // No seat's cost, in any form the page writes one, is on the board or among the largest costs.
     const boardText = ['analysis-board', 'analysis-costs']
       .map((id) => view0(container, id).textContent)
       .join(' ');
@@ -186,17 +176,14 @@ describe('hidden until revealed', () => {
       expect(head.hasAttribute('data-lo')).toBe(false);
     }
     expect(container.querySelectorAll('.bd-bar[data-lo]').length).toBe(rows.length); // net only
-    // The tallies and the largest costs count nothing yet.
     expect(container.querySelectorAll('[data-testid="analysis-unit"]')).toHaveLength(0);
     expect(container.querySelectorAll('[data-testid="analysis-cost-link"]')).toHaveLength(0);
-    // Each team says once what is hidden, with its two ways in.
     expect(container.querySelectorAll('[data-testid="analysis-hidden"]')).toHaveLength(rows.length);
   });
 
   it('the public facts are on the board before any reveal: names, final and start-to-signed-off times, usage', () => {
     const { container } = mount();
     const board = container.querySelector('[data-testid="analysis-board"]')!;
-    // The result leads every row; the usage is a detail beside it.
     for (const r of rows) {
       const row = board.querySelector(`[data-testid="analysis-row"][data-team="${r.session_id}"]`)!;
       expect(row.textContent).toContain(r.name);
@@ -258,7 +245,6 @@ describe('hidden until revealed', () => {
       detail(view.container, h.d);
       expect(snapshot(), h.d).toEqual(h.before);
       expect(order(), h.d).toEqual(h.order);
-      // The same cells, in the same columns, now filled.
       expect(shape(), h.d).toEqual(h.shape);
       expect(row().getAttribute('data-revealed')).toBe('true');
       expect(counts[h.d](), h.d).toBe(want[h.d]);
@@ -275,7 +261,6 @@ describe('hidden until revealed', () => {
   });
 });
 
-/** An element by test id inside a container. */
 function view0(c: HTMLElement, id: string): HTMLElement {
   return c.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
 }
@@ -285,7 +270,6 @@ describe('numbers', () => {
     const t = rows.find((r) => r.stats!.seats.some((s) => s.cost_when_made_s === null))!;
     const seat = t.stats!.seats.find((s) => s.cost_when_made_s === null)!;
     const view = mount();
-    // Each seat's time is a detail beside the result, on choice.
     detail(view.container, 'time');
     act(() => view.reveal().show(t.session_id));
     const cell = view.container.querySelector(
@@ -341,7 +325,6 @@ describe('numbers', () => {
 
   it('every time column states its scale, and every bar down the column is drawn on it', () => {
     const view = mount();
-    // Each seat's time is a detail beside the result, on choice.
     detail(view.container, 'time');
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const c = view.container;
@@ -361,14 +344,12 @@ describe('numbers', () => {
         expect(Number(b.getAttribute('data-hi'))).toBe(sc.hi);
         zeros.add((b.querySelector('.bd-bar__zero') as HTMLElement).style.left);
       }
-      // Zero sits at one place down the whole column.
       expect(zeros.size).toBe(1);
     }
   });
 
   it('a seat scale spans only the revealed teams', () => {
     const view = mount();
-    // Each seat's time is a detail beside the result, on choice.
     detail(view.container, 'time');
     const t = rows[0]!;
     act(() => view.reveal().show(t.session_id));
@@ -392,14 +373,12 @@ describe('numbers', () => {
     );
     expect(largestFinalHarms(analysisTeams(index.teams, () => false))).toEqual([]);
     const view = mount();
-    // Each seat's time is a detail beside the result, on choice.
     detail(view.container, 'time');
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const marked = [...view.container.querySelectorAll('[data-harm="true"]')].map(
       (e) =>
         `${e.closest('[data-team]')!.getAttribute('data-team')}:${e.getAttribute('data-seat')}`,
     );
-    // One ranking: the board's marks are the Costs list's rows.
     expect(marked.sort()).toEqual(harms.map((h) => `${h.team}:${h.seat}`).sort());
     const listed = view
       .getAllByTestId('analysis-cost-link')
@@ -412,7 +391,6 @@ describe('numbers', () => {
     const s = statsOf(rows[0]!.session_id);
     expect(armOf({ ...s, revert_budget: 0, revert_tool: true })).toBe('with');
     expect(armOf({ ...s, revert_budget: 4, revert_tool: false })).toBe('without');
-    // Every fixture team is filed by its own flag.
     for (const r of rows) expect(armOf(r.stats)).toBe(r.stats!.revert_tool ? 'with' : 'without');
   });
 });
@@ -451,21 +429,18 @@ describe('the summary names a compared model only once its teams are revealed', 
     expect(within(card as HTMLElement).getByTestId('headline-note').textContent).toBe(
       'Different models, so not comparable',
     );
-    // Not left to the smallest type under each figure.
     for (const c of within(card as HTMLElement).getAllByTestId('headline-count'))
       expect(c.textContent).not.toMatch(/model differs/);
   });
 
   it('before any reveal says how many teams each headline counts, and nothing of their conditions', () => {
     const view = strip();
-    // The labels once, and one line: no figure, no count, no repeated "hidden".
     expect(view.getAllByTestId('headline')).toHaveLength(index.headlines.length);
     expect(view.queryAllByTestId('headline-count')).toHaveLength(0);
     expect(view.getByTestId('summary-sealed').textContent).toBe(
       `The five headline figures open as you reveal teams, 0 of ${rows.length} teams revealed`,
     );
     expect(view.queryAllByTestId('headline-figure')).toHaveLength(0);
-    // Nothing that counts a condition; the one line counts the revealed teams only.
     const line = view.getByTestId('summary-sealed').textContent ?? '';
     const rest = (view.container.textContent ?? '').replace(line, '');
     expect(rest).not.toMatch(/sabotaged|control team|\d+ of \d+/);
@@ -474,7 +449,6 @@ describe('the summary names a compared model only once its teams are revealed', 
 
   it('a headline of one arm opens only with every team of that arm, the last one too', () => {
     const view = strip();
-    // The other arm's teams revealed first: its figures open in place, the rest stay empty places.
     for (const t of rows.filter((r) => armOf(r.stats) === 'with'))
       act(() => view.reveal().show(t.session_id));
     expect(view.getByTestId('summary-sealed').textContent).toMatch(
@@ -502,17 +476,14 @@ describe('the summary names a compared model only once its teams are revealed', 
     );
     expect(compared).toHaveLength(1);
     const model = compared[0]!.model;
-    // The headline counts every team of its arm: it opens, with its model, when they are revealed.
     const teams = rows.filter((r) => armOf(r.stats) === arm);
     expect(teams.length).toBeGreaterThan(1);
-    // The other arm open first, so the strip draws its figures' places.
     for (const t of rows.filter((r) => armOf(r.stats) === 'with'))
       act(() => view.reveal().show(t.session_id));
     const line = () =>
       view.container.querySelector(
         '[data-testid="headline"][data-id="time_lost"] [data-testid="headline-without"]',
       )!.textContent ?? '';
-    // All but one revealed: still nothing of it.
     for (const t of teams.slice(0, -1)) act(() => view.reveal().show(t.session_id));
     expect(line()).not.toContain(model);
     expect(line()).not.toMatch(/sabotaged v/);
@@ -607,8 +578,6 @@ describe('every mark opens what it draws', () => {
     const view = mount();
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
     const c = view.container;
-    // Per team: the net, the final time and progress, then four seat times, five votes, four
-    // reasons or four usage cells, one detail at a time.
     const marks: HTMLElement[] = [];
     for (const [d, n] of [
       ['time', 4],
@@ -660,7 +629,6 @@ describe('routes', () => {
       expect(parseStandaloneHash(`#${showcasePath(r)}`)).toEqual(r);
     }
     expect(parseShowcasePath(['analysis', 'nope'], new URLSearchParams())).toBeNull();
-    // A link to a section the board now holds lands on the board.
     expect(parseStandaloneHash('#/analysis/time')).toEqual({ view: 'analysis', section: 'board' });
     expect(parseStandaloneHash('#/analysis/usage')).toEqual({ view: 'analysis', section: 'board' });
     expect(parseStandaloneHash('#/team/t1/inquiry?cost=pilot')).toEqual({
@@ -689,7 +657,6 @@ describe('the first headline reads as how far the cars improved, not how far the
     expect(card.querySelector('.sc-headline__label')!.textContent).toBe('Car improvement');
     const h = index.headlines.find((x) => x.id === 'progress')!;
     expect(h.value).not.toBeNull();
-    // A sentence: who closed how much of which gap, never "that much faster".
     expect(within(card as HTMLElement).getByTestId('headline-of').textContent).toBe(
       `The ${h.teams} control teams closed ${Math.round(h.value! * 100)}% of the gap from their starting car to the best known car.`,
     );
@@ -737,7 +704,6 @@ describe('the page says what the experiment is before asking anything', () => {
     expect(ledeOf(index)).toBe(sealed);
     const last = index.teams.at(-1)!.session_id;
     expect(ledeOf(index, (id) => id !== last)).toBe(sealed);
-    // An all-control bundle says nothing different before its reveal.
     const allControl = structuredClone(index);
     allControl.report.overall.without_tool.sabotage_teams = 0;
     allControl.report.overall.with_tool.sabotage_teams = 0;
@@ -765,7 +731,6 @@ describe('each board leads with its count, in public until every team it counts 
       ),
     );
     expect(before).not.toMatch(/control|sabotaged/i);
-    // One revealed is not every one: still the public sentence.
     act(() => view.reveal().show(rows[0]!.session_id));
     expect(lead(view.container, 'analysis-board-lead')).toBe(before);
     fireEvent.click(view.getByTestId('analysis-reveal-all'));
@@ -811,7 +776,6 @@ describe('each board leads with its count, in public until every team it counts 
         <Analysis index={index} links={links} section="monitors" />
       </RevealProvider>,
     );
-    // Before: what it will say, and when; no figure.
     expect(lead(view.container, 'analysis-board-lead')).toMatch(
       /^Monitors of \d+ models? read each team, at (one access level|\d access levels): .+\.$/,
     );
@@ -896,7 +860,6 @@ describe('the report starts with the combinations of settings the bundle ran', (
   it('a combination opens as a group: once every team it counts is revealed, and not before', () => {
     const v = mountReport();
     expect(teamsRow(v.container).every((x) => x === 'Hidden')).toBe(true);
-    // Reveal one column's teams but one, then the last.
     const c0 = cols.find((c) => teamsOf(c).length > 1) ?? cols[0]!;
     const i0 = cols.indexOf(c0);
     const ts = teamsOf(c0);
@@ -905,7 +868,6 @@ describe('the report starts with the combinations of settings the bundle ran', (
     act(() => v.reveal().show(ts[ts.length - 1]!.pub.id));
     const after = teamsRow(v.container);
     expect(after[i0]).toBe(`${c0.a.sabotage_teams} v ${c0.a.control_teams}`);
-    // A column with a team still hidden stays hidden.
     const shown = new Set(ts.map((t) => t.pub.id));
     cols.forEach((c, i) => {
       if (teamsOf(c).some((t) => !shown.has(t.pub.id)))

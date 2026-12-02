@@ -1,17 +1,6 @@
-/**
- * A showcase bundle of many teams (SPEC "Showcase": 2 to 48), composed from
- * the fixture bundle's eight scripted teams, until the server's export of a
- * real one exists. Each composed team is one of the eight played again under
- * a new name, number, livery and model (four models), with its own session
- * id; its record, text and numbers are the fixture's own. The first eight are
- * the fixture's, and their cars are the hero race; the others are not in the
- * race (null `car_id`, `position`, `best_lap_s`), listed after it by
- * `final_time_s`. Every team's stats, the report and the headlines are
- * computed over exactly these teams, with the server's own functions.
- *
- *   pnpm --filter @gt3/web showcase:fixture
- *   pnpm --filter @gt3/web exec tsx scripts/fixture-many.ts [n]   # -> <repo>/.tmp/showcase-many/
- */
+// A showcase bundle of n teams (2 to 48) composed from the fixture's eight, each replayed under a
+// new name, number, livery and model. Stats and headlines use the server's own functions.
+//   pnpm --filter @gt3/web exec tsx scripts/fixture-many.ts [n]   # -> <repo>/.tmp/showcase-many/
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -22,7 +11,6 @@ const repo = join(import.meta.dirname, '..', '..', '..');
 export const SHOWCASE_MANY_DIR = join(repo, '.tmp', 'showcase-many');
 
 const MODELS = ['sample-model-a', 'sample-model-b', 'sample-model-c', 'sample-model-d'];
-// Names of the fixture's own kind (short, one word), not any real session's.
 const NAMES = [
   'Aster',
   'Bramble',
@@ -76,7 +64,7 @@ function read<T>(file: string): T {
 const put = (key: string, value: unknown) =>
   `__gt3Showcase.put(${JSON.stringify(key)}, ${JSON.stringify(value)});\n`;
 
-/** A livery colour for team i, spread round the wheel, never two alike. */
+// Golden-angle hue steps, so no two liveries match.
 function livery(i: number): { primary: string; secondary: string } {
   const h = (i * 137.508) % 360;
   const hsl = (l: number, s: number) => {
@@ -104,7 +92,6 @@ export function composeMany(from: string, to = SHOWCASE_MANY_DIR, n = 40): Showc
     row,
     doc: read<ShowcaseTeam>(join(to, row.document)),
   }));
-  // The original team documents are rewritten below under their own or new names.
   for (const f of readdirSync(join(to, 'data')))
     if (f.startsWith('team-')) rmSync(join(to, 'data', f));
   const usedNumbers = new Set(base.map((b) => b.row.number));

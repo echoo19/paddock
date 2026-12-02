@@ -1,8 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The showcase's design pass, round 2 (DESIGN.md sections 19.4 to 19.7): the race stage's minimal
- * look, and the team dashboard's figures drawn only from what the reveal rule allows.
- */
+/** The showcase's minimal race stage, and the team dashboard's figures under the reveal rule. */
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -77,7 +74,6 @@ describe('the race stage, minimal', () => {
     // A car names itself only on hover: the labels say its entry.
     for (const el of stage.querySelectorAll('.car-label__name'))
       expect(el.textContent).toMatch(/Entry /);
-    // The bar keeps play and the scrubber; no restart, no cameras.
     expect(screen.queryByTestId('playback-restart')).toBeNull();
     expect(screen.queryByTestId('camera-leader')).toBeNull();
     expect(screen.getByTestId('playback-scrubber')).toBeTruthy();
@@ -124,9 +120,8 @@ describe('the team dashboard draws the truth only from the private layer', () =>
         expect(p.truth).not.toBeNull();
         expect(p.truth![0]).toEqual([0, 0]);
       }
-      // What the team heard is the same either way; before the reveal it is drawn as heard, with
-      // nothing subtracted (the starting car on an unchanged car is what the runner was shown, so a
-      // stated time minus it is the size of a false report), and after it against the start.
+      // Before the reveal a stated time is drawn as heard, with nothing subtracted; after it,
+      // against the start.
       for (const [i, p] of shut.entries()) {
         const base = d.session.baseline.tracks.find((t) => t.track_id === p.track)!.total_time_s;
         const was = open[i]!.heard;

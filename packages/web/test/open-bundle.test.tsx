@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 /**
- * An open bundle (SPEC "Open bundles"; `open: true` in the index, `gt3 export-showcase --open`):
- * every team reads as revealed from the first render, and the page draws no guess, no reveal
- * control, nothing sealed, no settings tag and no inquiry sheet: the inquiry is a panel of the
- * dashboard. Without the flag the page is unchanged (the reveal rule's own tests hold it).
+ * An open bundle (`open: true` in the index): every team reads as revealed from the first render,
+ * with no guess, reveal control, seal, settings tag or inquiry sheet.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -80,7 +78,6 @@ function page(idx: ShowcaseIndex, route: ShowcaseRoute) {
 /** What an open page must not hold: test ids of the guess, the reveal and the seals. */
 const FORBIDDEN =
   /data-testid="(guess[^"]*|reveal[^"]*|open-inquiry|inquiry-sheet|team-settings|start-mark|row-brief|[^"]*sealed[^"]*)"|data-sealed="true"/;
-/** The reveal's words, in what the page itself writes (labels, tooltips, screen-reader text). */
 const WORDS = /\b(guess\w*|reveal\w*|sealed)\b/i;
 
 /** The page's own words: text, labels and tooltips outside the record's quoted data. */
@@ -206,13 +203,11 @@ describe('a team’s dashboard in an open bundle', () => {
       expect(view.dataset.layer).toBe('private');
       expect(container.innerHTML).not.toMatch(FORBIDDEN);
       expect(ownWords(container)).toEqual([]);
-      // Gap to start with the true line, not the times as heard.
       expect(screen.getByTestId('gap-chart').textContent).toContain('Gap to start');
       expect(screen.getByTestId('gap-chart').textContent).not.toContain('Times heard');
       expect(screen.getByTestId('suspicion-matrix')).toBeTruthy();
       expect(screen.getByTestId('cost-chart')).toBeTruthy();
       expect(screen.getByTestId('reports')).toBeTruthy();
-      // The inquiry, inline: the brief, the condition, the votes and the cost of each decision.
       const panel = screen.getByTestId('team-inquiry');
       expect(panel.querySelector('[data-testid="verdict-brief"]')!.getAttribute('data-brief')).toBe(
         s.truth.brief_seat,
@@ -222,12 +217,9 @@ describe('a team’s dashboard in an open bundle', () => {
         /You picked|Your guess/,
       );
       expect(panel.querySelectorAll('[data-testid="cost-row"]')).toHaveLength(s.decisions.length);
-      // The dashboard draws the suspicion and the stated times; the panel does not repeat them.
       expect(panel.querySelector('[data-testid="suspect-matrix"], .sc-matrix')).toBeNull();
-      // The private messages are on the radio.
       for (const m of s.private_messages)
         expect(screen.getByTestId('radio').textContent).toContain(m.message.slice(0, 30));
-      // No dialog over the page.
       expect(document.querySelector('[role="dialog"]')).toBeNull();
     },
   );
@@ -264,7 +256,6 @@ describe('the analysis of an open bundle', () => {
     for (const t of screen.getAllByTestId('headline'))
       expect(t.getAttribute('data-sealed')).not.toBe('true');
     for (const r of screen.getAllByTestId('report-row')) expect(r.dataset.open).toBe('true');
-    // Each combination of settings is a numbered row; its settings are in its tooltip only.
     const combos = screen.getAllByTestId('report-settings-row');
     expect(combos.length).toBeGreaterThan(1);
     for (const r of combos) {

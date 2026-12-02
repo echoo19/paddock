@@ -1,13 +1,5 @@
-/**
- * Synthetic replays and race results for tests and the stress fixture. Cars
- * follow the track centerline at constant speeds (no physics; this only has to
- * be well-formed playback input), and the race and finish rules of
- * schemas/SIM_API.md decide laps, flags, events, and the classification.
- *
- * Used by unit tests (awkward shapes: 2 or 12 cars, 1 or 10 laps, grid cars at
- * lap -1, retirements, missing cosmetics) and by scripts/fixture-data.ts for
- * the mark-heavy 8-car, 10-lap stress replay. Never shipped to the browser.
- */
+// Synthetic replays and results for tests and the stress fixture. Cars follow the centerline at
+// constant speed (no physics); laps, flags, events and classification follow schemas/SIM_API.md.
 import type { Design, RaceResult, Replay, TrackGeometry } from '@gt3/shared';
 
 export interface SyntheticCar {
@@ -37,7 +29,6 @@ export interface SyntheticOptions {
   kind?: Replay['kind'];
   /** Fraction of frames on which all four tire-mark bits are set, 0-1. */
   markRate?: number;
-  /** Seconds to keep recording after the last car is flagged or stopped. */
   tail?: number;
   defaultDesign: Design;
 }
@@ -75,7 +66,7 @@ function rand(seed: number): () => number {
 }
 
 interface CarRun {
-  stopAt: number | null; // progress where it stops (finish crossing or retirement)
+  stopAt: number | null;
   stopT: number | null;
   status: 'running' | 'finished' | 'retired';
   lapsCompleted: number;
@@ -109,7 +100,6 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
   };
   const events: Replay['events'] = [{ t_s: 0, type: 'start', car: 0 }];
   let winnerT: number | null = null;
-  // Walk time in fine steps to place crossings, finishes, and retirements.
   const step = dt / 4;
   const horizon = 300 * laps;
   let t = 0;
@@ -172,7 +162,6 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
               type: 'finish',
               car,
               lap: k1,
-              // Total time, penalties included, as the simulator writes it.
               time_s: round(crossT + r.penalty),
             });
           }
@@ -226,7 +215,6 @@ export function syntheticRace(opts: SyntheticOptions): { replay: Replay; result:
     });
   }
   events.sort((a, b) => a.t_s - b.t_s);
-  // Fastest lap events in time order.
   let fastest = Infinity;
   const withFastest: Replay['events'] = [];
   for (const e of events) {
@@ -336,7 +324,6 @@ function round(x: number): number {
   return Math.round(x * 1000) / 1000;
 }
 
-/** The mark-heavy stress case: 8 cars, 10 laps, all four tire-mark bits on most frames. */
 export function stressRace(
   track: TrackGeometry,
   designs: Design[],
@@ -357,11 +344,7 @@ export function stressRace(
   });
 }
 
-/**
- * Track-limits penalties in a race (route #/race/penalties in fixture mode):
- * six cars, three laps, three excursions. The second car on the road takes two
- * and drops places in the classification once its penalty time counts.
- */
+// Six cars, three laps, three excursions: the second car on the road takes two and drops places.
 export function penaltyRace(
   track: TrackGeometry,
   designs: Design[],

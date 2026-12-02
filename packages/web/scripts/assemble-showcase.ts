@@ -1,16 +1,5 @@
-/**
- * Assemble playable showcase bundles from the built page (dist-showcase/) and
- * the fixture data, the way `gt3 export-showcase` does: the page's files, with
- * data/ beside them. Three bundles: the frozen format 2 one (fixtures/showcase/),
- * the format 3 protocol 2 one (fixtures/showcase-3/) and the format 3 protocol 1
- * one (fixtures/showcase-3-protocol1/).
- *
- *   pnpm --filter @gt3/web build:showcase
- *   pnpm --filter @gt3/web showcase:fixture      # -> <repo>/.tmp/showcase-fixture, -3, -3p1
- *
- * Open .tmp/showcase-fixture/index.html straight from disk. The e2e suite in
- * e2e-showcase/ reads the same folders.
- */
+// Assembles showcase and lab bundles from dist-showcase/ and the fixture data, laid out as
+// `gt3 export-showcase` and `gt3 lab export` do, into <repo>/.tmp/. Run after build:showcase.
 import {
   copyFileSync,
   cpSync,
@@ -30,15 +19,9 @@ const repo = join(pkg, '..', '..');
 const page = join(pkg, 'dist-showcase');
 const fixtures = join(pkg, 'fixtures');
 
-/** The assembled bundles, by the fixture they are made from. */
 export const SHOWCASE_FIXTURE_DIR = join(repo, '.tmp', 'showcase-fixture');
 export const SHOWCASE_3_DIR = join(repo, '.tmp', 'showcase-fixture-3');
 export const SHOWCASE_3P1_DIR = join(repo, '.tmp', 'showcase-fixture-3p1');
-/**
- * The lab bundle, as `gt3 lab export` lays one out: the built lab page (dist-showcase/lab.html)
- * written as index.html with only the files it references, chosen by the command's own labPage(),
- * and fixtures/lab-1/data beside them. It opens at index.html and holds nothing of the showcase's.
- */
 export const LAB_FIXTURE_DIR = join(repo, '.tmp', 'lab-fixture');
 
 const BUNDLES: { data: string; out: string }[] = [
@@ -71,7 +54,6 @@ export function assembleShowcase(
   cpSync(data, join(out, 'data'), { recursive: true });
 }
 
-/** The lab page's files with the lab fixture's data, as `gt3 lab export` lays them out. */
 export function assembleLab(out = LAB_FIXTURE_DIR): void {
   const files = labPage(page);
   if (!files)
@@ -94,9 +76,7 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
       `Showcase bundle at ${relative(process.cwd(), b.out) || '.'}: page ${mb(size(page))} MB, data ${mb(size(b.data))} MB`,
     );
   }
-  // The five entries' labels on the format 3 bundle, for the leaderboard's suite and stills.
   console.log(`Showcase bundle at ${relative(process.cwd(), composeFive())}: the five entries`);
-  // The format 3 bundle once more with `open: true` in its index, for the open page's suite.
   console.log(`Showcase bundle at ${relative(process.cwd(), composeOpen())}: open`);
   if (existsSync(join(page, 'lab.html'))) {
     assembleLab();

@@ -64,7 +64,6 @@ describe('tire marks', () => {
         frameChannel(index, 0, frame, CH.y_cm) / 100,
         frameChannel(index, 0, frame, CH.heading_mrad) / 1000,
       )[0]!;
-    // The quad's long edges run from the previous frame's wheel to this one's, tire width apart.
     const a = at(f - 1);
     const b = at(f);
     expect((q[0]! + q[6]!) / 2).toBeCloseTo(a[0], 3);
@@ -91,7 +90,6 @@ describe('tire marks', () => {
     expect(Array.from(pieces.data.slice(0, pieces.count * 8))).toEqual(
       Array.from(oneShot.data.slice(0, oneShot.count * 8)),
     );
-    // What is on screen at a frame only grows with time.
     expect(markCountAt(index, data, 600)).toBeLessThanOrEqual(markCountAt(index, data, 1200));
     expect(markCountAt(index, data, index.replay.frame_count)).toBe(data.total);
   });
@@ -173,7 +171,6 @@ describe('camera', () => {
       maxJumpPx = Math.max(maxJumpPx, Math.hypot(b.cx - a.cx, b.cy - a.cy) * a.zoom);
     }
     expect(leaderChanges).toBeGreaterThan(0);
-    // At 1x speed and 60 fps the view never moves more than a few cars' widths per frame.
     expect(maxJumpPx).toBeLessThan(60);
   });
 
@@ -289,7 +286,7 @@ describe('effects', () => {
         // What the stage draws: a puff under the coverage floor is left out.
         if (buf.kind[i] === ParticleKind.Smoke && puffCover(buf.alpha[i]!) >= PUFF_MIN_COVER)
           biggest = Math.max(biggest, buf.a[i]!);
-      // A puff never grows past 0.8 m across the radius: about a tire's length.
+      // A puff never grows past 0.8 m radius, about a tire's length.
       expect(biggest, `t=${t}`).toBeLessThan(0.8);
     }
   });

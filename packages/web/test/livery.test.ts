@@ -1,7 +1,4 @@
-/**
- * The cars of both bundles in their entries' tones (DESIGN.md section 19.9), and the first screen's
- * gap to the winner, read from the race's own finishes.
- */
+/** Cars in their entries' tones in both bundles, and the first screen's gap to the winner. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -69,7 +66,6 @@ describe('entry tones on the cars', () => {
     expect(out.cars[0]!.design.chassis).toEqual(r.cars[0]!.design.chassis);
     expect(out.cars[1]!.design).toBe(r.cars[1]!.design);
     expect(out.frames).toBe(r.frames);
-    // The stage's tower reads the same colour.
     expect(buildReplayIndex(out).cars[0]!.primary).toBe('#123456');
     const steps = tintSteps(
       r.cars.map((c) => ({ design: c.design, role: null })),

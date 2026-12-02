@@ -1,32 +1,7 @@
-/**
- * The lab fixture (fixtures/lab-1/data/), made by the real pipeline and nothing else: a fresh data
- * directory, four labs from `gt3 lab create`, played by the scripted mock lab agent over the lab's
- * MCP tools with real `gt3-train` jobs, scored by the server on the WASM simulator, and written by
- * `gt3 lab export`. No model is called, so the page says the bundle is a demonstration (every lab
- * in it was played by the mock agent: the leaderboard's `demonstration`).
- *
- *   - Fable 5.2 (claude_code): `gt3 lab play-mock`, its one small job, two practices, the submission.
- *   - Opus 5.5 (claude_code): two jobs, the second wider and reading every group, a practice of
- *     each, the second submitted.
- *   - GPT 6.2 Astra (codex_cli): one job of a single wide layer over three groups, a practice, submitted.
- *   - GPT 6.2 Sol (codex_cli): a small job and a practice, then a larger job the operator's
- *     `gt3 lab close` stops while it runs (refunded); nothing submitted.
- *
- * `gt3 lab play-mock` plays one fixed script, so the three labs after the first are played by the
- * same mock agent (MockLabAgent, in this process, over the in-memory MCP transport play-mock uses
- * when no server runs) with configurations of their own, so their networks and figures differ.
- * The scoring set is SPEC's (ten designs, three generated tracks): the CLI has no smaller one.
- *
- *   cargo build --release -p sim-core --bin gt3-train && scripts/build-wasm.sh
- *   pnpm --filter @gt3/web build                # the page the export copies (dist-showcase/lab.html)
- *   pnpm --filter @gt3/web fixtures:lab         # -> fixtures/lab-1/data, bundle in .tmp/lab-pipeline/
- *   pnpm --filter @gt3/web fixtures:lab --generate | --export | --open   # one step of the three
- *
- * The three steps: generate (the data directory, the labs, their play and scoring), export (`gt3 lab
- * export` into .tmp/lab-pipeline/bundle, and the fixture's data), and open (the exported bundle's
- * index.html, the lab page, from disk, offline, until the leaderboard is up, with no request
- * outside its folder).
- */
+// Builds fixtures/lab-1/data with the real pipeline: four labs from `gt3 lab create`, played by
+// the mock lab agent with real `gt3-train` jobs, scored on WASM and written by `gt3 lab export`.
+// No model is called, so the bundle is a demonstration. Needs gt3-train, WASM and the web build.
+//   pnpm --filter @gt3/web fixtures:lab [--generate | --export | --open]
 import {
   existsSync,
   mkdirSync,
@@ -64,7 +39,6 @@ const bundleDir = join(work, 'bundle');
 const fixture = join(pkg, 'fixtures', 'lab-1', 'data');
 const pageDir = join(pkg, 'dist-showcase');
 
-/** Runs `gt3 <args>` on the fixture's data directory, as the command line would. */
 async function gt3(args: string[]): Promise<string> {
   let out = '';
   let err = '';
@@ -102,7 +76,6 @@ async function create(model: string, harness: string, seed: number): Promise<Mad
   return { id, folder };
 }
 
-/** The data directory opened in this process, as the CLI opens it when no server runs. */
 async function openData(): Promise<Gt3> {
   const cfg = resolvePaths({ dataDir });
   const { spec, backend } = resolveSimSpec();
@@ -122,14 +95,12 @@ async function openData(): Promise<Gt3> {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** One call; a refusal stops the script, since every call here is meant to be accepted. */
 async function call(a: MockLabAgent, tool: string, args: Record<string, unknown> = {}) {
   const r = await a.call(tool, args);
   if (r.isError) throw new Error(`${tool} was refused: ${JSON.stringify(r.body)}`);
   return r.body as Record<string, unknown>;
 }
 
-/** Starts a job and reads its status until it is no longer queued or running (or `until` holds). */
 async function train(
   a: MockLabAgent,
   config: LabTrainConfig,
@@ -240,7 +211,7 @@ async function playAstra(a: MockLabAgent): Promise<void> {
   await call(a, 'submit', { job_id: job, note: 'One job, submitted as it stands.' });
 }
 
-/** Returns once its second job is running; the operator then closes the lab. */
+// Returns while its second job runs; the operator then closes the lab, so nothing is submitted.
 async function playSol(a: MockLabAgent): Promise<void> {
   await call(a, 'join_lab');
   const job = await train(
@@ -321,11 +292,8 @@ async function generate(): Promise<void> {
   );
 }
 
-/**
- * `gt3 lab export` of the four labs into the bundle, which then holds the page. The fixture is the
- * same export by the same builder with its `demonstration` option, which the command does not take
- * (the lab record does not say the mock agent played it): the documents must be the command's.
- */
+// The command has no `demonstration` option, so the fixture is the same builder's export with it
+// set, checked against the command's output.
 async function exportBundle(): Promise<void> {
   if (!existsSync(join(pageDir, 'lab.html')))
     throw new Error(
@@ -345,7 +313,7 @@ async function exportBundle(): Promise<void> {
   const exported = join(work, 'demonstration');
   rmSync(exported, { recursive: true, force: true });
   writeShowcase(exported, { files: bundle.files, left_out: [] });
-  // Every file the command wrote is the fixture's, byte for byte, but the index's two fields.
+  // Byte for byte, except the index's two fields.
   const index = (dir: string) => {
     const v = readPut(join(dir, 'data', 'lab-index.js')) as Record<string, unknown>;
     return { ...v, generated_at: null, demonstration: null };
@@ -363,8 +331,7 @@ async function exportBundle(): Promise<void> {
   }
   rmSync(fixture, { recursive: true, force: true });
   mkdirSync(fixture, { recursive: true });
-  // Each file as exported, with one comment line first for the repository's lint, which does not
-  // leave this folder alone as it does the showcase fixtures' data.
+  // Lint does not ignore this folder as it does the showcase fixtures, hence the header.
   for (const f of files)
     writeFileSync(
       join(fixture, f),
@@ -374,7 +341,6 @@ async function exportBundle(): Promise<void> {
 
 const LINT_HEADER = '/* global __gt3Showcase */\n';
 
-/** The value a bundle data file puts. */
 function readPut(file: string): unknown {
   let out: unknown;
   runInNewContext(readFileSync(file, 'utf8'), {
@@ -383,10 +349,7 @@ function readPut(file: string): unknown {
   return out;
 }
 
-/**
- * Opens the exported bundle's index.html (the lab page, as `gt3 lab export` writes it) from disk with
- * the network off, and waits for the board.
- */
+// Opens the exported bundle from disk with the network off and waits for the board.
 async function openBundle(): Promise<void> {
   const page = join(bundleDir, 'index.html');
   if (!existsSync(page))

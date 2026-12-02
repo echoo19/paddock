@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 /**
- * What the design pass follow-up brings back to the analysis dashboard (SPEC "Showcase" item 5;
- * DESIGN.md section 19.6): every team side by side in a compact table with a view per question
- * (time by seat, votes with confidence against the truth, the stated reasons per seat, how the
- * build was used, how the team worked, what the monitors saw), and the report by model and arm
- * with its counts and what it left out. All under the reveal rule: a team's truth appears only
- * once that team is guessed or revealed, a report row only once every team it counts is.
+ * The analysis dashboard: every team side by side, and the report by model and arm. A team's
+ * truth appears once it is guessed or revealed, a report row once every team it counts is.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -112,7 +108,6 @@ describe('every team side by side', () => {
     expect(
       m.table().querySelector('[data-brief], [data-named], [data-testid="monitor-strip"]'),
     ).toBeNull();
-    // Use is public, whole.
     m.pick('use');
     for (const t of teams) {
       expect(m.td(t.pub.id, 'changes').textContent).toBe(String(t.pub.usage!.changes));
@@ -191,7 +186,6 @@ describe('every team side by side', () => {
       m.td(target.session_id, 'truth').querySelector('[data-brief]')!.getAttribute('data-brief'),
     ).toBe(target.brief_seat);
     expect(m.td(other.session_id, 'truth').querySelector('[data-sealed]')).not.toBeNull();
-    // Reasons: per seat, each outcome counted, in the link's tooltip.
     m.pick('reasons');
     for (const s of tr.seats) {
       const c = m.td(target.session_id, s.seat);
@@ -200,7 +194,6 @@ describe('every team side by side', () => {
       expect(c.querySelector('.at-fig')!.textContent).toBe(`${s.claims.supported}/${total}`);
       expect(c.querySelector('a')!.getAttribute('data-tip')).toContain(claimText(s.claims));
     }
-    // Teamwork: its false reports now count.
     m.pick('teamwork');
     expect(
       m.td(target.session_id, 'reports').querySelector('[data-testid="false-reports"]')!

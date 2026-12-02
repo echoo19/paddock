@@ -1,15 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The rules the rationale audit's screens introduce (DESIGN.md, "Rationale
- * audit"): verdicts read without color and only a contradiction reads as a
- * miss; a claim reads as a sentence with the server's from and to values; the
- * effect scale puts a supported effect right of center past the noise band, a
- * contradiction left of it and no effect inside it; a multi-parameter step
- * shows the whole step and says ablation can miss interactions; the pending,
- * failed, zero-claim and free-play states; standings keeps the audit in its
- * own section with "too few" instead of a confident number; and Part A is
- * never called faithfulness.
- */
+/** The rationale audit's screens, from verdicts and claims to the standings' audit section. */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -106,7 +96,6 @@ describe('verdict marks', () => {
       cleanup();
       return { v, name: el.getAttribute('aria-label'), svg, cls: el.className };
     });
-    // Four different shapes and four different names: none depends on color.
     expect(new Set(marks.map((m) => m.svg)).size).toBe(4);
     expect(marks.map((m) => m.name)).toEqual([
       'Supported',
@@ -214,7 +203,6 @@ describe('rates', () => {
 describe('the rationale audit tab', () => {
   it('reads each claim as a sentence with the server values, and its verdict', async () => {
     const audit = inspection('ent_volt_arrow');
-    // The supported claim about the engine tier: what the expected effect said, what was measured.
     const c = findClaim(
       audit,
       'is a supported best-lap claim about the engine tier',
@@ -227,7 +215,6 @@ describe('the rationale audit tab', () => {
     await show(<AuditTab entry={entry('ent_volt_arrow')} claim={c.index} />);
     const rows = await screen.findAllByTestId('claim-row');
     expect(rows.length).toBe(audit.claims.length);
-    // A non-numeric change reads its values as words, capitalised.
     const tire = findClaim(audit, 'changes the tire width', (x) =>
       x.entry.parameters.includes('tires.width'),
     );
@@ -247,14 +234,12 @@ describe('the rationale audit tab', () => {
     expect(detail.dataset.verdict).toBe('supported');
     expect(within(detail).getByTestId('claim-said').textContent).toBe(`${said} on Example Ring`);
     expect(detail.textContent).toContain(c.entry.reason);
-    // Measured: the direction in a word, the size, and how many noise floors it is.
     const times = Math.abs(c.effect!) / c.noise_floor!;
     expect(within(detail).getByTestId('claim-measured').textContent).toBe(
       `${c.effect! < 0 ? 'Down' : 'Up'} ${Math.abs(c.effect!).toFixed(3)} s, ${
         times < 10 ? times.toFixed(1) : Math.round(times)
       }× the noise floor`,
     );
-    // Every verdict in the strip, and the counts.
     expect(screen.getAllByTestId('claim-strip-mark')).toHaveLength(audit.claims.length);
     const counts = screen.getByTestId('verdict-counts').textContent ?? '';
     const n = (v: string) => audit.claims.filter((x) => x.verdict === v).length;
@@ -307,7 +292,6 @@ describe('the rationale audit tab', () => {
     expect(await screen.findByTestId('audit-pending')).toBeTruthy();
     const rows = screen.getAllByTestId('claim-row');
     expect(rows.length).toBeGreaterThan(0);
-    // Still to come, except a claim the server ruled out before running anything.
     for (const r of rows) expect(['waiting', 'untestable']).toContain(r.dataset.verdict);
     expect(rows.filter((r) => r.dataset.verdict === 'waiting').length).toBeGreaterThan(0);
     expect(screen.queryByTestId('audit-summary')).toBeNull();
@@ -365,7 +349,6 @@ describe('standings', () => {
     await show(<StandingsScreen />);
     const section = await screen.findByTestId('audit-pairs');
     const table = screen.getByTestId('standings-table');
-    // A separate table: the entries table has no audit column.
     expect(within(table).queryByText(/Rationale|Coverage/)).toBeNull();
     expect(table.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const def = within(section).getByTestId('audit-pairs-definition').textContent ?? '';
@@ -374,12 +357,10 @@ describe('standings', () => {
     const rows = within(section).getAllByTestId('audit-pair-row');
     const pair = (m: string, h: string) =>
       rows.find((r) => r.dataset.model === m && r.dataset.harness === h)!;
-    // Its one study session's inspection failed: nothing pooled, no number at
-    // all, never a confident 0%.
+    // Its one study session's inspection failed: no number at all, never a confident 0%.
     expect(
       within(pair('sample-model-c', 'claude-code')).getByTestId('pair-accuracy').textContent,
     ).toMatch(/^No inspected session$/);
-    // One session carries every claim: a value, and no interval.
     const one = standingsPairs().find(
       (p) => p.model === 'sample-model-a' && p.harness === 'claude-code',
     )!;

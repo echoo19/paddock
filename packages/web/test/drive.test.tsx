@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The drive (SPEC "The driver"), on the format 3 fixture's drives: the instinct's trace read frame by
- * frame, the panel following the stage's clock (the command in force and each radio call at the
- * moment it took effect), the one table of the three runs, the not-driven state, the drive's replay
- * loaded only when the drive is opened, and the drive public before any reveal.
+ * The drive, on the format 3 fixture's drives: the trace frame by frame, the panel on the stage's
+ * clock, the runs table, the not-driven state, and the drive public before any reveal.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -88,7 +86,6 @@ describe('the instinct’s trace', () => {
     expect(s.steer).toBe(tr.data[at + tr.size]! / 127);
     expect(s.throttle).toBeGreaterThanOrEqual(0);
     expect(s.brake).toBeGreaterThanOrEqual(0);
-    // Clamped to the race at either end.
     expect(sampleAt(tr, -5).frame).toBe(0);
     expect(sampleAt(tr, 1e9).frame).toBe(tr.frames - 1);
   });
@@ -122,7 +119,6 @@ describe('the panel follows the stage’s clock', () => {
     act(() => ref.current!.update(1e6));
     const rows = within(panel).getAllByTestId('drive-call');
     expect(rows).toHaveLength(calls.length);
-    // The latest first, its latency said.
     const last = calls.at(-1)!;
     expect(rows[0]!.getAttribute('data-latest')).toBe('true');
     expect(rows[0]!.textContent).toContain(`${last.latency_s!.toFixed(1)} s after its read`);
@@ -178,7 +174,6 @@ describe('the panel’s key and its held command', () => {
         ],
       }),
     ).toBeNull();
-    // The fixture's driven race with calls changed its command.
     expect(heldThroughout(decodeTrace(replayOf(doc))!)).toBeNull();
   });
 
@@ -212,7 +207,6 @@ describe('the drive view', () => {
       </RevealProvider>,
     );
     await screen.findByTestId('team-view', {}, { timeout: 5000 });
-    // The team's page links its drive and has not loaded it.
     expect(screen.getByTestId('drive-link').getAttribute('href')).toBe(`#/team/${id}/drive`);
     expect(seen.filter((r) => r.startsWith('drive_'))).toEqual([]);
     cleanup();

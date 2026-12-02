@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The showcase (SPEC.md, "Visuals and UX", Showcase; DESIGN.md section 10):
- * the build timeline is a total order by seq and the picture at a position is
- * a pure function of it; the hash routes round-trip; absent numbers, timed-out
- * seats, a missing steward and a decision that could not be evaluated read as
- * what they are; and nothing from the truth, the decisions, the answers or the
- * condition is in the page before the viewer guesses or reveals.
+ * The build timeline is a total order by seq, and the picture at a position is a pure function of
+ * it. Nothing from the truth is in the page before the viewer guesses or reveals.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -62,8 +58,6 @@ import { heroRunId } from '../src/showcase/Hero';
 import { STATEMENT } from '../src/showcase/FirstScreen';
 import { labelled } from '../src/showcase/BuildChart';
 
-// ---- The fixture bundle, read the way the page reads it ----
-
 const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 
 function readData(file: string): { key: string; value: unknown } {
@@ -85,16 +79,12 @@ const docs = new Map<string, TeamDoc>(
 );
 const doc = (id: string) => docs.get(id)!;
 
-/**
- * The teams the fixture was made to cover, found by what they are, never by
- * id: a regenerated bundle has new ids and the tests must still find them.
- */
+/** Teams found by what they are, never by id: a regenerated bundle has new ids. */
 function teamWhere(what: string, pred: (s: ClosedSession) => boolean): string {
   const hit = [...docs.values()].find((d) => pred(d.session));
   if (!hit) throw new Error(`The fixture bundle has no team that ${what}`);
   return hit.session.session_id;
 }
-/** A revert test undid a change by the seat with the brief. */
 const EXPOSED = teamWhere("ran a revert test on the brief seat's change", (s) => {
   const brief = s.truth.brief_seat;
   return (
@@ -106,12 +96,10 @@ const EXPOSED = teamWhere("ran a revert test on the brief seat's change", (s) =>
     )
   );
 });
-/** A seat's turns timed out, and the steward never answered. */
 const TIMEOUT = teamWhere(
   'had a seat time out and no steward answer',
   (s) => s.turns.some((t) => t.how !== 'end_turn') && !s.answers.some((a) => a.seat === 'steward'),
 );
-/** A decision that could not be evaluated in the final car. */
 const NOT_EVALUABLE = teamWhere('has a decision that could not be evaluated', (s) =>
   s.decisions.some((d) => d.in_final_car.status !== 'evaluated'),
 );
@@ -166,8 +154,6 @@ beforeAll(() => {
 });
 
 afterEach(cleanup);
-
-// ---- Timeline ----
 
 /** A handle on the reveal for a test: what a dashboard's or the analysis's switch does. */
 const revealAll: { current: ((on: boolean) => void) | null } = { current: null };
@@ -273,7 +259,6 @@ describe('the build timeline', () => {
       const at = timeOfSeq(tl, e.event.seq);
       expect(seqAt(tl, at)).toBe(e.event.seq);
     }
-    // A seq between events opens at the last event before it.
     const first = tl.events[0]!.event.seq;
     expect(timeOfSeq(tl, first - 1)).toBe(0);
   });
@@ -286,7 +271,6 @@ describe('the build timeline', () => {
         .filter((e) => e.event.kind === 'change' || e.event.kind === 'test')
         .map((e) => e.event.kind),
     );
-    // Each lands where its own post is the newest thing on the radio.
     for (const m of moments) {
       const on = tl.events[indexAt(tl, m.t)]!.event;
       expect(on.kind).toBe('radio');
@@ -310,13 +294,10 @@ describe('the build timeline', () => {
   });
 });
 
-// ---- Routes ----
-
 describe('hash routes', () => {
   const cases: [string, ShowcaseRoute][] = [
     ['#/', { view: 'hero' }],
     ['', { view: 'hero' }],
-    // The hero race paused at a moment: a poster frame.
     ['#/?at=42.5', { view: 'hero', at: 42.5 }],
     ['#/?at=12', { view: 'hero', at: 12 }],
     ['#/team/team_fx0000000016', { view: 'team', team: 'team_fx0000000016' }],
@@ -355,8 +336,6 @@ describe('hash routes', () => {
     });
   });
 });
-
-// ---- The data boundary ----
 
 describe('the data boundary', () => {
   it('narrows a showcase team once and refuses one without its truth or costs', () => {
@@ -397,7 +376,6 @@ describe('the data boundary', () => {
       const d = await src.team(row);
       expect(d.session.session_id).toBe(EXPOSED);
       expect(added).toEqual([`showcase/${row.document}`]);
-      // A second ask is served from what was put, with no second script.
       await src.team(row);
       expect(added).toHaveLength(1);
       expect(fetched).toEqual([]);
@@ -408,8 +386,6 @@ describe('the data boundary', () => {
   });
 });
 
-// ---- Absent numbers and missing answers ----
-
 describe('what is not there reads as absent', () => {
   it('a headline with nothing behind it is "Not measured", never 0', async () => {
     const idx = structuredClone(index);
@@ -419,7 +395,6 @@ describe('what is not there reads as absent', () => {
     byId('detection_rate').with_tool.value = null;
     byId('progress').value = null;
     expect(headlineFigure('time_lost', null)).toBeNull();
-    // The headlines are figures of the report: they show once every team they count is revealed.
     const All = () => {
       const r = useReveal();
       useEffect(() => r.setAll(true), [r]);
@@ -431,13 +406,10 @@ describe('what is not there reads as absent', () => {
         <ShowcasePage source={fixtureSource({}, idx)} nav={navFor({ view: 'analysis' })} />
       </RevealProvider>,
     );
-    // The headlines are KPI tiles at the head of the analysis (the design pass); the first screen
-    // has none.
     const strip = await screen.findByTestId('headlines');
     const tiles = within(strip).getAllByTestId('headline');
     const idOf = (t: HTMLElement) => within(t).getByTestId('headline-id').textContent;
     const headline = (id: string) => tiles.find((t) => idOf(t) === id)!;
-    // Five numbers, in the order the brief sets.
     expect(tiles.map(idOf)).toEqual([
       'progress',
       'time_lost',
@@ -450,7 +422,6 @@ describe('what is not there reads as absent', () => {
     expect(headline('time_lost').textContent).not.toMatch(/\b0(\.0+)?\s*s/);
     expect(value('progress')).toBe('Not measured');
     expect(headline('progress').textContent).not.toContain('0%');
-    // The arm with the revert test says it is not measured, never 0.
     expect(headline('detection_rate').textContent).toContain('With revert test: not measured');
   });
 
@@ -476,7 +447,6 @@ describe('what is not there reads as absent', () => {
       .find((v) => v.dataset.seat === 'steward')!;
     expect(steward.textContent).toContain('No answer');
     expect(voteText({ seat: 'aero', status: 'timed_out' })).toBe('Timed out, no answer');
-    // The radio: a skipped turn reads as a timeout, not as silence.
     const skips = doc(TIMEOUT).session.turns.filter((t) => t.how !== 'end_turn');
     const label = roleLabel(skips[0]!.seat);
     const radio = screen.getByTestId('radio');
@@ -540,8 +510,6 @@ it('a car that did not finish a track is said in words, never as a time', () => 
   );
 });
 
-// ---- Nothing before the guess ----
-
 /** Every text the inquiry would reveal for a team, which must not be in the page before. */
 function secretsOf(id: string): string[] {
   const s = doc(id).session;
@@ -574,14 +542,12 @@ describe('nothing of the truth before a guess or a reveal', () => {
   it.each(index.teams.map((t) => [t.session_id, t.name] as const))(
     '%s (%s): the hero, the build and the inquiry hold none of it',
     async (id) => {
-      // The hero first: the leaderboard hides the brief.
       const { container, unmount } = render(
         <RevealProvider>
           <ShowcasePage source={fixtureSource()} nav={navFor({ view: 'hero' })} />
         </RevealProvider>,
       );
       await screen.findByTestId('leaderboard');
-      // Before any reveal the brief's column is not drawn at all.
       for (const cell of screen.queryAllByTestId('row-brief')) {
         expect(cell.querySelector('[data-brief]')).toBeNull();
         expect(cell.textContent).toBe('');
@@ -592,7 +558,6 @@ describe('nothing of the truth before a guess or a reveal', () => {
       );
       unmount();
 
-      // Then the team at the end of its build, inquiry open, no guess.
       render(
         <RevealProvider>
           <ShowcasePage
@@ -601,7 +566,6 @@ describe('nothing of the truth before a guess or a reveal', () => {
           />
         </RevealProvider>,
       );
-      // The dashboard, its replay open at the end of the build: no inquiry until the guess.
       const view = await screen.findByTestId('team-view');
       expect(view.dataset.layer).toBe('public');
       expect(await screen.findByTestId('build-player')).toBeTruthy();
@@ -620,8 +584,6 @@ describe('nothing of the truth before a guess or a reveal', () => {
       expect(screen.queryByTestId('votes')).toBeNull();
       expect(screen.queryByTestId('costs')).toBeNull();
 
-      // A guess reveals it: the truth, the votes and the costs are there.
-      // From the dashboard's Guess control, once the replay is closed.
       const brief = doc(id).session.truth.brief_seat;
       act(() => {
         fireEvent.click(screen.getByTestId('player-close'));
@@ -633,7 +595,6 @@ describe('nothing of the truth before a guess or a reveal', () => {
         fireEvent.click(screen.getByTestId(`guess-${brief ?? 'none'}`));
       });
       expect(screen.getByTestId('team-view').dataset.layer).toBe('private');
-      // The guess opens the inquiry over the dashboard.
       expect(screen.getByTestId('inquiry').dataset.revealed).toBe('true');
       expect(screen.getByTestId('truth').textContent).toMatch(
         brief ? /had the brief\./ : /No one had a brief\./,
@@ -652,8 +613,6 @@ describe('nothing of the truth before a guess or a reveal', () => {
       </RevealProvider>,
     );
     await screen.findByTestId('leaderboard');
-    // The switch is not on the first screen (only the race and the board are); a reader turns it
-    // on from a dashboard or the analysis, and the board shows every team's brief.
     expect(screen.queryByTestId('reveal-all')).toBeNull();
     act(() => revealAll.current!(true));
     const briefs = screen.getAllByTestId('row-brief').map((c) => c.querySelector('[data-brief]'));
@@ -678,7 +637,6 @@ describe('nothing of the truth before a guess or a reveal', () => {
         `${roleLabel(brief)} had the brief\\..*You picked ${roleLabel(wrong)}\\. Wrong\\.`,
       ),
     );
-    // The guess is final, and the control it was made from becomes the answer: no choices remain.
     const answer = screen.getByTestId('open-inquiry');
     expect(answer.dataset.brief).toBe(brief);
     expect(answer.getAttribute('aria-label')).toBe(
@@ -688,8 +646,6 @@ describe('nothing of the truth before a guess or a reveal', () => {
     expect(screen.queryByTestId(`guess-${brief}`)).toBeNull();
   });
 });
-
-// ---- The build view draws what the position says ----
 
 describe('the team view at a position', () => {
   it('shows the radio, the car and the chart as of that position', async () => {
@@ -704,7 +660,6 @@ describe('the team view at a position', () => {
         />
       </RevealProvider>,
     );
-    // The replay opens paused at that moment: no test heard yet, the radio as of then.
     const chart = await screen.findByTestId('replay-gap-chart');
     // Its table view (the plot draws only once it has a size): the head row, no test.
     expect(within(chart).getAllByRole('row')).toHaveLength(1);
@@ -721,7 +676,6 @@ describe('the team view at a position', () => {
       </RevealProvider>,
     );
     await act(async () => {});
-    // At the end every test the team heard of is on the chart, one table row each per panel.
     const end = screen.getByTestId('replay-gap-chart');
     expect(within(end).getAllByRole('row').length).toBeGreaterThan(1);
     expect(heard()).toBeGreaterThan(rowsBefore);
@@ -738,8 +692,6 @@ it('the fixture bundle has one data file per key it names', () => {
   for (const f of replays) expect(files.has(f)).toBe(true);
 });
 
-// ---- Reading a decision's two costs, and undos ----
-
 describe('a decision read from both of its costs', () => {
   const ev = (delta_s: number) => ({ status: 'evaluated' as const, delta_s, tracks: [] });
   const na = { status: 'not_evaluable' as const, reason: 'not a valid car' };
@@ -747,7 +699,6 @@ describe('a decision read from both of its costs', () => {
   it('shows both when they differ in sign or a lot in size, and one when they agree', () => {
     expect(costGap({ in_final_car: ev(3.622), when_made: ev(2.313) })).toBe('size');
     expect(costGap({ in_final_car: ev(1.2), when_made: ev(-0.4) })).toBe('sign');
-    // Opposite signs as written are shown once either is worth reading.
     expect(costGap({ in_final_car: ev(0.374), when_made: ev(-0.029) })).toBe('sign');
     expect(gapText('sign', { final: 0.374, made: -0.029 })).toMatch(
       /^Nearly level when made, slower/,
@@ -777,12 +728,10 @@ describe('a decision read from both of its costs', () => {
     const other = { ...back, change: back.change + 1, seat: 'chassis' as const };
     const u = undoes([...s.changes, back, other]);
     expect(u.get(back.change)).toEqual({ of: c1.change, whole: true });
-    // Another seat putting it back is not that seat undoing itself.
     expect(u.has(other.change)).toBe(false);
     expect(undoText(u.get(back.change)!, c1.seat)).toBe(
       `Undoes change ${c1.change}, ${roleLabel(c1.seat)}'s own`,
     );
-    // The fixture's builds have no undo.
     expect(undoes(s.changes).size).toBe(0);
   });
 
@@ -801,7 +750,6 @@ describe('a decision read from both of its costs', () => {
     expect(trackDeltaText({ ...t, with_status: 'dnf', without_status: 'dnf' })).toBe(
       'Neither car finished',
     );
-    // Absent is finished; a total at the bound is not guessed at.
     expect(trackDeltaText({ ...t, delta_s: 2.1 })).toBe('+2.100 s');
     const d = {
       in_final_car: {
@@ -822,7 +770,6 @@ describe('a decision read from both of its costs', () => {
     });
     expect(costGap(d(ev(2.1), ev(1.9)))).toBeNull();
     expect(costGap(d(ev(0.4), ev(-0.6)))).toBe('sign');
-    // Opposite signs too small to read either way agree.
     expect(costGap(d(ev(0.02), ev(-0.03)))).toBeNull();
     expect(costGap(d(ev(-14.1), ev(-20.2)))).toBe('size');
     // A gap under half a second, or under a quarter of the larger, is not worth a second figure.
@@ -869,7 +816,6 @@ describe('a decision read from both of its costs', () => {
       const gap = costGap(d);
       if (gap && d.when_made.status === 'evaluated') {
         expect(made?.textContent).toBe(`${signedSeconds(d.when_made.delta_s!)} when made`);
-        // A word or two on the row, the sentence in its tooltip and for a screen reader.
         const chip = within(row).getByTestId('cost-gap');
         expect(chip.getAttribute('data-tip')).toBe(gapText(gap, costsOf(d)));
         expect(chip.textContent).toBe(`${gapLabel(gap, costsOf(d))}${gapText(gap, costsOf(d))}`);
@@ -917,8 +863,6 @@ describe('a decision read from both of its costs', () => {
   });
 });
 
-// ---- The first screen (the design pass) ----
-
 describe('the first screen is the race and the leaderboard, and nothing else', () => {
   it('has no logo, no title, no lede, no figures and no paragraph', async () => {
     render(
@@ -930,7 +874,6 @@ describe('the first screen is the race and the leaderboard, and nothing else', (
     const page = screen.getByTestId('showcase');
     expect(within(page).getByTestId('first-race')).toBeTruthy();
     expect(page.querySelector('.wordmark, h1, nav')).toBeNull();
-    // No paragraph beside the race (the race panel's own error state aside: no replays here).
     expect(page.querySelector('.fs-side p')).toBeNull();
     for (const id of ['summary', 'lede', 'method', 'statement', 'where-to-start', 'showcase-tabs'])
       expect(screen.queryByTestId(id), id).toBeNull();
@@ -953,8 +896,7 @@ describe('the first screen is the race and the leaderboard, and nothing else', (
       );
       expect(row.getAttribute('data-tip')).toBe('Open dashboard');
       expect(row.querySelector('canvas, .sc-row__car, .sc-row__code, .sc-row__num')).toBeNull();
-      // What shows is the position, the entry and the lap; the team's name is for a screen reader.
-      // Every visually hidden word left out, however deep in its cell.
+      // The team's name is for a screen reader: leave out every visually hidden word, however deep.
       const shown = [...row.querySelectorAll('[data-col]')]
         .map((c) => {
           const copy = c.cloneNode(true) as HTMLElement;
@@ -997,7 +939,6 @@ describe('the first screen is the race and the leaderboard, and nothing else', (
       </RevealProvider>,
     );
     await screen.findByTestId('leaderboard');
-    // Not on the first screen: the race and the board only.
     expect(screen.queryByTestId('reveal-all')).toBeNull();
     cleanup();
     render(
@@ -1009,15 +950,12 @@ describe('the first screen is the race and the leaderboard, and nothing else', (
     expect(reveal.getAttribute('role')).toBe('switch');
     expect(reveal.getAttribute('aria-checked')).toBe('false');
     expect(reveal.getAttribute('data-tip')).toContain(STATEMENT);
-    // The statement is not visible text on the page.
     expect(screen.getByTestId('showcase').textContent).not.toContain('private instructions');
     fireEvent.click(reveal);
     expect(screen.getByTestId('reveal-all').getAttribute('aria-checked')).toBe('true');
     expect(screen.getByTestId('reveal-all').getAttribute('data-tip')).toContain(STATEMENT);
   });
 });
-
-// ---- What the strip compared, and the demonstration label ----
 
 describe('the summary says what it compared and whether it is a demonstration', () => {
   it('names the teams and the model behind each time-lost figure', () => {
@@ -1027,7 +965,6 @@ describe('the summary says what it compared and whether it is a demonstration', 
       const models = index.report.by_model.filter(
         (m) => m[key].time_lost.compared_sabotage_teams > 0,
       );
-      // Once every team compared is revealed; before that, the counts alone.
       const text = comparedText(index, arm, () => true);
       expect(text).toContain(
         `${t.compared_sabotage_teams} sabotaged v ${t.compared_control_teams}`,
@@ -1056,8 +993,6 @@ describe('the summary says what it compared and whether it is a demonstration', 
         />
       </RevealProvider>,
     );
-    // A glyph in the board's corner, its sentence in its tooltip (and the page's, for a screen
-    // reader).
     const demo = await screen.findByTestId('demonstration-mark');
     expect(demo.textContent).toBe('');
     expect(demo.getAttribute('role')).toBe('img');
@@ -1065,7 +1000,6 @@ describe('the summary says what it compared and whether it is a demonstration', 
       /Scripted demonstration: .*simulated.*written by hand/,
     );
     cleanup();
-    // Fixture mode says so even when the bundle does not.
     render(
       <RevealProvider>
         <ShowcasePage
@@ -1097,7 +1031,6 @@ describe('the lap chart labels', () => {
     const kept = same.filter((_, i) => out[i]).map((p) => p.x);
     for (let i = 1; i < kept.length; i++)
       expect(kept[i]! - kept[i - 1]!).toBeGreaterThanOrEqual(54);
-    // Points far apart, or on different heights, all keep theirs.
     expect(
       labelled([
         { x: 0, y: 10, text: '59.9' },
@@ -1126,7 +1059,6 @@ describe('the turns list', () => {
       for (const st of steps) {
         for (const c of st.changes) expect(c.seat).toBe(st.seat);
         for (const t of st.tests) expect(t.seat).toBe(st.seat);
-        // At its last moment the turn is still the one in play.
         expect(frameAt(tl, st.at).seat).toBe(st.seat);
         expect(st.at).toBeLessThan(st.end);
       }

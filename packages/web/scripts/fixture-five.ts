@@ -1,14 +1,5 @@
-/**
- * The format 3 fixture bundle with its first five teams labelled as the five real entries (Claude
- * Code with Fable 5.2 and with Opus 5.5, Codex with GPT 6.2 Astra and with GPT 6.2 Sol, Prime Agent
- * with GPT 6.2 Astra), for the leaderboard's stills and the browser suite until a real bundle of the
- * five exists. Only the labels change: each team's index row gains `harness` (the field the round
- * proposes for the contract) and its `model`, and its document's `config.model`; every number is
- * the fixture's own. Written into .tmp, never into fixtures/.
- *
- *   pnpm --filter @gt3/web showcase:fixture
- *   pnpm --filter @gt3/web exec tsx scripts/fixture-five.ts   # -> <repo>/.tmp/showcase-fixture-five/
- */
+// The format 3 fixture bundle with its first five teams relabelled as the five real entries
+// (harness and model only; every number is the fixture's). Written to .tmp/showcase-fixture-five/.
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';

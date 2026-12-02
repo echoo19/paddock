@@ -1,17 +1,11 @@
-/**
- * What the browser suites need of the last design pass (DESIGN.md sections 19.11 and 19.13): a
- * team's label as every view calls it (its model, with an ordinal where two teams share one), and
- * Reveal all, which is the analysis's and a dashboard's switch, never the first screen's.
- */
+/** Team labels as the page writes them, and the Reveal all switch (not on the first screen). */
 import { expect, type Page } from '@playwright/test';
 import type { Showcase } from '@gt3/shared';
 import { teamLabels } from '../src/showcase/names';
 
-/** Each team's label by session id, as the page calls it. */
 export const labelsOf = (index: Pick<Showcase, 'teams'>): Map<string, string> =>
   teamLabels(index.teams);
 
-/** A team's label, as the page calls it. */
 export const labelOf = (index: Pick<Showcase, 'teams'>, sessionId: string): string =>
   labelsOf(index).get(sessionId)!;
 

@@ -9,7 +9,6 @@ mkdirSync(shots, { recursive: true });
 import type {} from '../src/race/test-api';
 import type { InspectionClaim } from '../src/data/inspection-types';
 
-/** The inspection fixture, as much of it as the audit test reads. */
 interface InspectionFixture {
   claims: (InspectionClaim & { design_value?: number; counterfactual_value?: number })[];
   scores: { rationale_accuracy: { value: number | null } };
@@ -19,7 +18,6 @@ async function waitReady(page: Page) {
   await page.waitForFunction(() => window.__gt3?.ready === true, null, { timeout: 30_000 });
 }
 
-/** A cheap fingerprint of the canvas pixels. */
 function canvasPrint(page: Page): Promise<{ hash: number; lit: number }> {
   return page.evaluate(() => {
     const src = document.querySelector<HTMLCanvasElement>('[data-testid=race-canvas]');
@@ -98,7 +96,6 @@ test('the full user path: home, garage, start a race, watch, build history', asy
   await page.screenshot({ path: join(shots, 'entry.png'), fullPage: true });
 });
 
-/** Full-resolution pixels of the race canvas, hashed. */
 async function canvasHash(page: Page): Promise<number> {
   return page.evaluate(() => {
     const c = document.querySelector<HTMLCanvasElement>('[data-testid=race-canvas]')!;
@@ -124,7 +121,6 @@ function stageMarkup(page: Page): Promise<string> {
   );
 }
 
-/** Pixels that differ between two screenshots of the stage, and the largest channel difference. */
 async function screenshotDiff(
   page: Page,
   a: Buffer,
@@ -175,7 +171,6 @@ test('a seek always draws the same whole-stage frame, banner and camera switch i
   await page.goto('?fixtures=1#/race/sample');
   await waitReady(page);
   await page.evaluate(() => window.__gt3?.pause());
-  // A moment inside the last fastest-lap banner's window, read from the replay.
   const replay = JSON.parse(
     readFileSync(join(import.meta.dirname, '..', 'fixtures', 'race-8.replay.json'), 'utf8'),
   ) as { events: { type: string; t_s: number }[]; frame_count: number; dt_s: number };
@@ -193,7 +188,6 @@ test('a seek always draws the same whole-stage frame, banner and camera switch i
   );
   for (const t of elsewhere) await page.evaluate((t) => window.__gt3?.seek(t), t);
   await page.evaluate((t) => window.__gt3?.seek(t), at);
-  // The frame the renderer drew and every overlay element are identical.
   expect(await canvasHash(page)).toBe(canvasA);
   expect(await stageMarkup(page)).toBe(markupA);
   expect(
@@ -208,7 +202,6 @@ test('a seek always draws the same whole-stage frame, banner and camera switch i
     await stage.screenshot({ animations: 'disabled' }),
   );
   expect(diff.pixels).toBeLessThanOrEqual(64);
-  // A camera switch while paused shows the settled view at once.
   await page.getByTestId('camera-pack').click();
   // Let the next two animation frames draw the switch, then nothing may move.
   await page.evaluate(
@@ -303,7 +296,6 @@ test('keyboard controls playback, and Space on a focused button presses the butt
   const t = await page.evaluate(() => window.__gt3?.time() ?? 0);
   await page.locator('body').press('ArrowRight');
   expect(await page.evaluate(() => window.__gt3?.time() ?? 0)).toBeCloseTo(t + 5, 5);
-  // Focus a camera button and press Space: the button acts, playback does not toggle.
   await page.getByTestId('camera-pack').focus();
   await page.keyboard.press(' ');
   await expect(page.getByTestId('camera-pack')).toHaveAttribute('aria-pressed', 'true');
@@ -402,14 +394,12 @@ test('reduced motion: tower rows snap while playing, overlays fade without trave
   await page.getByTestId('results-toggle').click();
   const results = page.getByTestId('race-results');
   await expect(results).toBeVisible();
-  // The fade stays; the travel distance is zero.
   expect(
     await page.evaluate(() =>
       getComputedStyle(document.documentElement).getPropertyValue('--shift').trim(),
     ),
   ).toBe('0px');
   await page.getByTestId('results-toggle').click();
-  // Closed at once (the toggle's state), then gone when its fade has run.
   await expect(page.getByTestId('results-toggle')).toHaveAttribute('aria-expanded', 'false');
   await expect(results).toHaveCount(0, { timeout: 15_000 });
   await context.close();
@@ -422,7 +412,6 @@ test('every screen renders', async ({ page }) => {
   ] as const) {
     await page.goto(`?fixtures=1${route}`);
     await expect(page.getByTestId(id)).toBeVisible();
-    // The screen's data is in (no loading state) and its fonts are ready before the still.
     await expect(page.getByTestId('loading-state')).toHaveCount(0);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
@@ -459,7 +448,6 @@ test('a track-limits penalty shows in the tower, the lower third, the scrubber, 
   const order = await page.evaluate(() => window.__gt3?.state()?.order ?? []);
   expect(order.filter((r) => r.penalty > 0).map((r) => r.penalty)).toEqual([5]);
   await expect(page.locator('.scrub__mark--penalty')).toHaveCount(3);
-  // Long after the moment, the banner has gone and the mark stays.
   await page.evaluate((t) => window.__gt3?.seek(t), first!.t_s + 8);
   await expect(page.getByTestId('penalty-flash')).toHaveCount(0);
   await expect(page.getByTestId('tower-penalty')).toHaveCount(1);
@@ -503,11 +491,9 @@ test('the inspection tab: verdicts, a claim, and the ghost laps on the determini
   await expect(page.getByTestId('score-accuracy')).toContainText(
     `${Math.round(audit.scores.rationale_accuracy.value! * 100)}%`,
   );
-  // Every verdict appears, each with its own mark.
   for (const v of ['supported', 'contradicted', 'no_effect', 'untestable'])
     await expect(page.locator(`[data-testid=claim-row][data-verdict=${v}]`).first()).toBeVisible();
 
-  // A sector-time claim: the laps start before the sector and are level at its entry.
   await expect(page.getByTestId('claim-detail')).toHaveAttribute('data-verdict', 'no_effect');
   await expect(page.getByTestId('ghost-readout')).toBeVisible();
   await waitReady(page);
@@ -518,7 +504,6 @@ test('the inspection tab: verdicts, a claim, and the ghost laps on the determini
   await page.evaluate((t) => window.__gt3!.seek(t), start + 2.5);
   expect((await page.evaluate(() => window.__gt3!.state()!.ghost))!.gap_m).toBeLessThan(0.2);
 
-  // The same time always draws the same frame and the same gap.
   await page.evaluate((t) => window.__gt3!.seek(t), start + 9);
   const a = await canvasPrint(page);
   const gapA = await page.evaluate(() => window.__gt3!.state()!.ghost);
@@ -527,11 +512,9 @@ test('the inspection tab: verdicts, a claim, and the ghost laps on the determini
   const b = await canvasPrint(page);
   expect(b.hash).toBe(a.hash);
   expect(await page.evaluate(() => window.__gt3!.state()!.ghost)).toEqual(gapA);
-  // Inside the noise floor: the two cars stay within a few hundredths.
   expect(gapA!.gap_s ?? 0).toBeLessThan(0.02);
   await page.screenshot({ path: join(shots, 'audit.png'), fullPage: true });
 
-  // Swapping which car is solid changes the picture, not the time or the gap.
   await page.getByTestId('ghost-solid-reverted').click();
   await expect(page.getByTestId('ghost-solid-reverted')).toHaveAttribute('aria-pressed', 'true');
   await page.evaluate(() => window.__gt3!.pause());
@@ -559,8 +542,6 @@ test('the inspection tab: verdicts, a claim, and the ghost laps on the determini
   expect(Math.abs(lapGap!.gap_s! - Math.abs(lap.effect!))).toBeLessThan(0.02);
   await expect(page.getByTestId('ghost-gap-s')).toHaveText(`${lapGap!.gap_s!.toFixed(3)} s`);
 
-  // Another claim: one naming a parameter that did not change is untestable,
-  // with nothing to replay.
   await page
     .locator('[data-testid=claim-row]')
     .nth(unchanged.index - 1)
@@ -570,7 +551,6 @@ test('the inspection tab: verdicts, a claim, and the ghost laps on the determini
   await expect(page.getByTestId('ghost-laps')).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`tab=audit&claim=${unchanged.index}$`));
 
-  // Standings: the inspection per pair, in its own section.
   await page.getByTestId('nav-standings').click();
   await expect(page.getByTestId('audit-pairs')).toBeVisible();
   await expect(page.getByTestId('audit-pair-row')).toHaveCount(4);

@@ -63,7 +63,6 @@ describe('the leader camera after the flag', () => {
   it('follows the highest-placed car still racing, and stays on the last car to stop', () => {
     const index = buildReplayIndex(raceReplay(), fixture('race-8.result.json') as RaceResult);
     const finishes = index.finish.map((f, car) => ({ t: f!.t, car })).sort((a, b) => a.t - b.t);
-    // Before the flag it is the leader.
     expect(leadSubjectAt(index, finishes[0]!.t - 1)).toBe(leaderAt(index, finishes[0]!.t - 1));
     // Between crossings it is the best-placed car that has not crossed yet.
     for (let i = 0; i + 1 < finishes.length; i++) {
@@ -83,11 +82,7 @@ describe('camera pan speed', () => {
     expect(maxStepPx(index, { kind: 'pack' }).max).toBeLessThan(60);
   });
 
-  /**
-   * The leader retires far ahead of everyone; the new leader is over 300 m
-   * away in a straight line. The camera has to cross that gap without ever
-   * moving faster than the bound, and still arrive.
-   */
+  /** The leader retires far ahead and the new one is over 300 m away: cross within the bound. */
   function farRetirement() {
     const L = fixtureTrack().length_m;
     const { replay, result } = makeRace(
@@ -114,7 +109,6 @@ describe('camera pan speed', () => {
     expect(gap).toBeGreaterThan(300);
     const step = maxStepPx(index, { kind: 'leader' }, at - 2, at + TRANSITION_MAX_S + 2);
     expect(step.max).toBeLessThan(60);
-    // It arrives: once the transition has run, the camera is on the new leader.
     const after = at + Math.min(TRANSITION_MAX_S, gap / PAN_SPEED_M_S) + 0.1;
     const v = cameraAt(index, { kind: 'leader' }, after, vp);
     const p = poseAt(index, newLeader, after);
@@ -126,7 +120,6 @@ describe('camera pan speed', () => {
     const retired = index.retiredAt[0]!;
     const step = maxStepPx(index, { kind: 'pack' }, retired - 2, retired + TRANSITION_MAX_S + 2);
     expect(step.max).toBeLessThan(60);
-    // Zoom changes gradually too: never more than 5% between frames.
     for (let t = retired - 1; t < retired + TRANSITION_MAX_S; t += 1 / 60) {
       const z0 = cameraAt(index, { kind: 'pack' }, t, vp).zoom;
       const z1 = cameraAt(index, { kind: 'pack' }, t + 1 / 60, vp).zoom;
@@ -215,8 +208,7 @@ describe('the pack camera and the broadcast panels', () => {
         const spanX = (Math.max(...xs) - Math.min(...xs)) / rect.w;
         const spanY = (Math.max(...ys) - Math.min(...ys)) / rect.h;
         expect(Math.max(spanX, spanY), `${width} t=${t}`).toBeGreaterThan(0.3);
-        // And a GT car (about 4.5 m) is drawn at least 15 art pixels long; the
-        // old fit, 46 m of margin round the pack, drew it 9 to 11.
+        // A GT car (about 4.5 m) is drawn at least 15 art pixels long.
         expect(pv.ppm * 4.5, `${width} t=${t}`).toBeGreaterThanOrEqual(15);
       }
     }
@@ -281,7 +273,6 @@ describe('the opening grid', () => {
       expect(Math.hypot(a[0] - b[0], a[1] - b[1]) * v.zoom).toBeLessThan(12);
       prev = v;
     }
-    // By then it is the chase: the leader camera's car at the center.
     const t = launch + 3;
     const v = cameraAt(ix, { kind: 'leader' }, t, stage);
     const car = poseAt(ix, leaderCameraCarAt(ix, t), t);
@@ -313,7 +304,6 @@ describe('the ghost pair camera', () => {
     for (let t = 0; t < index.duration; t += 0.5) {
       const view = cameraAt(index, mode, t, small);
       const gone = offFrame(index, t, view, small);
-      // The followed car never leaves the frame.
       expect(gone, `t=${t}`).not.toBe(0);
       if (gone === null) {
         both += 1;
@@ -347,7 +337,6 @@ describe('the ghost pair camera', () => {
 });
 
 describe('the leader camera from the first finish to the last', () => {
-  /** A car is on the stage at t: its position inside the viewport the camera draws. */
   function carsInView(index: ReplayIndex, t: number, at: { width: number; height: number }) {
     const view = cameraAt(index, { kind: 'leader' }, t, at);
     return index.cars.filter((_, car) => {

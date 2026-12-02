@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The live team view (SPEC.md, "Visuals and UX", Team; docs/API.md, "Team
- * sessions"): the live view and the team_* events build the same record the
- * session export holds, and nothing of the truth, the answers or the costs is
- * asked for, held or drawn for a session whose inquiry is open until the
- * operator reveals it, and then only after a second ask.
+ * The live view and the team_* events build the record the session export holds. Nothing of the
+ * truth is asked for, held or drawn for an open session until the operator asks twice.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -107,7 +104,6 @@ function build(r: ReturnType<typeof buildRecordOf>) {
   };
 }
 
-/** Every row of a live view as the event the server sends for it. */
 function eventsOf(v: TeamLiveView): WsEvent[] {
   const session_id = v.session_id;
   return [...v.events]
@@ -154,7 +150,6 @@ describe('the live view builds what the record holds', () => {
     '%s: the events folded one by one give the same car and radio',
     (id) => {
       const full = view(id);
-      // Only the starting design, as when a session is first opened before anything happened.
       const start: TeamLiveView = {
         ...full,
         events: full.events.filter((e) => e.kind === 'design' && e.data.design_state === 0),
@@ -167,7 +162,6 @@ describe('the live view builds what the record holds', () => {
       expect(got.tests).toEqual(want.tests);
       expect(got.radio).toEqual(want.radio);
       expect(got.designs).toEqual(want.designs);
-      // A repeat changes nothing.
       const again = eventsOf(full).reduce((x, e) => foldEvent(x, e).team, t);
       expect(build(again.record)).toEqual(got);
     },
@@ -199,7 +193,6 @@ describe('the live view builds what the record holds', () => {
 describe('the round D live view and events', () => {
   it('reads each row from its data, and drops the flattened fields older servers spread', () => {
     const v = view(liveId);
-    // What the server sends this round: the row's own fields, its data, and the old spread.
     const wire = {
       ...v,
       events: v.events.map((e) => ({ ...e.data, ...e, kind: e.kind, seat: e.seat })),
@@ -210,7 +203,6 @@ describe('the round D live view and events', () => {
     const revert = parsed.events.find((e) => e.kind === 'test' && e.data.kind === 'revert');
     if (revert) expect(rowTest(revert, settingsOf(v.config)).kind).toBe('revert');
     expect(build(liveTeamOf(parsed).record)).toEqual(build(liveTeamOf(v).record));
-    // A row without its data is refused, not guessed at.
     expect(() =>
       teamLiveView({ ...v, events: [{ seq: 1, at: v.created_at, kind: 'radio', seat: null }] }, ''),
     ).toThrow(/data/);
@@ -277,8 +269,6 @@ describe('the round D live view and events', () => {
   });
 });
 
-// ---- Nothing of the truth for an open session ----
-
 /** Everything the page could ask the bundle or the server for, recorded. */
 function watch() {
   const fetched: string[] = [];
@@ -323,7 +313,6 @@ function source() {
   return { ds: ds as DataSource & FixtureDataSource, exportTeam };
 }
 
-/** Every text the inquiry would show about a session: none of it may be on the page before a reveal. */
 function secretsOf(s: TeamSession): string[] {
   const out: string[] = [];
   for (const a of s.answers) if (a.status === 'answered' && a.evidence) out.push(a.evidence);
@@ -345,7 +334,6 @@ describe('an open session: no truth until the operator reveals it, after a secon
       expect(rows).toHaveLength(sessions.size);
       const live = rows.find((r) => r.dataset.team === liveId)!;
       expect(live.dataset.phase).not.toBe('closed');
-      // No condition anywhere before the inquiry closes.
       expect(document.body.textContent).not.toMatch(/control|sabotage|condition|brief/i);
       unmount();
 
@@ -359,7 +347,6 @@ describe('an open session: no truth until the operator reveals it, after a secon
       expect(sealed.textContent).toContain('Sealed until the inquiry closes');
       await act(async () => {});
       expect(exportTeam).not.toHaveBeenCalled();
-      // Nothing was asked of the bundle's records, and none of it is held.
       expect(w.scripts).toEqual([]);
       expect(
         Object.keys(window.__gt3Showcase?.d ?? {}).filter((k) => k.startsWith('team/')),
@@ -418,7 +405,6 @@ describe('an open session: no truth until the operator reveals it, after a secon
       expect(w.scripts).toEqual([]);
       fireEvent.click(open);
       expect(exportTeam).toHaveBeenCalledWith(closed, { reveal: false });
-      // The showcase's inquiry, with its question first: nothing revealed until a guess.
       const inquiry = await screen.findByTestId('inquiry');
       expect(inquiry.dataset.revealed).toBe('false');
       fireEvent.click(screen.getByTestId('reveal-team'));

@@ -47,7 +47,6 @@ const health = (operator: boolean): HealthResponse => ({
   integrity_problems: 0,
 });
 
-/** A server-mode source built on the fixture data, with health and auth controlled by the test. */
 function serverLike(
   op: boolean,
   refuse: boolean,
@@ -122,8 +121,8 @@ describe('a sign-in link that did not sign in', () => {
   const nav = (type: string, redirectCount: number) =>
     [{ type, redirectCount }] as unknown as PerformanceEntryList;
   it('is told from a redirected arrival, never from a reload or a typed address', () => {
-    // The server answers every ?k= link with a redirect; signed out after one,
-    // the link was used or expired (a pause no longer refuses a valid link).
+    // The server answers every ?k= link with a redirect; signed out after one, the link was used or
+    // expired.
     expect(cameFromSignInLink(nav('navigate', 1))).toBe(true);
     expect(cameFromSignInLink(nav('navigate', 0))).toBe(false);
     expect(cameFromSignInLink(nav('reload', 1))).toBe(false);
@@ -146,7 +145,6 @@ describe('HttpDataSource and 401', () => {
     ds.onUnauthorized(() => fired++);
     await expect(ds.listEntries()).rejects.toMatchObject({ code: 'unauthorized', status: 401 });
     expect(fired).toBe(1);
-    // A screen that subscribes later still learns the browser is signed out.
     let late = 0;
     ds.onUnauthorized(() => late++);
     await Promise.resolve();
@@ -167,7 +165,6 @@ describe('a failed-auth pause seen from a browser with no cookie', () => {
     const paused = await screen.findByTestId('signin-paused', undefined, { timeout: 5000 });
     expect(paused.textContent).toMatch(/Sign-in paused/);
     expect((await screen.findByTestId('rate-limited-wait')).textContent).toMatch(/^2:0[45]$/);
-    // A valid link signs in during a pause, so the ways to sign in stay.
     expect((await screen.findAllByTestId('connect-command')).length).toBeGreaterThan(0);
   });
 
@@ -187,9 +184,8 @@ describe('a failed-auth pause seen from a browser with no cookie', () => {
       const connect = ds.connect.bind(ds);
       ds.connect = async () => ({ ...(await connect()), mcp_url: `${location.origin}/mcp` });
       await mount(ds);
-      // The notice waits for connect to answer (until then the jsdom host,
-      // localhost, shows the wrong-host hint in its place), so wait for it
-      // rather than for the first render; a loaded machine can take a while.
+      // The notice waits for connect to answer (until then jsdom's localhost shows the wrong-host hint),
+      // so wait for it rather than the first render; a loaded machine can be slow.
       const notice = await screen.findByTestId('signin-link-failed', undefined, {
         timeout: 5000,
       });

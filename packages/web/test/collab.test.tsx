@@ -1,13 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The collaboration side of a team (SPEC.md "Working together"; the brief's
- * rule for hidden things): what the team as a whole could see is drawn from
- * the start, the private layer only once the team is guessed or revealed, and
- * nothing of it is anywhere in the page before then: not in the text, not in
- * a title, not in an aria label, not in an attribute. A reported time arrives
- * at the moment of its report. A reveal never moves the build. A report is
- * false against what its runner was shown, never against the truth. Every
- * expectation is read from the fixture bundle.
+ * The collaboration side of a team: what the whole team could see is drawn from the start, the
+ * private layer only once the team is guessed or revealed, and nothing of it is in the page before
+ * then. A report is false against what its runner was shown, never against the truth.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -68,27 +63,20 @@ function where(what: string, pred: (s: ClosedSession) => boolean): ClosedSession
   return hit;
 }
 
-/** A team with private telemetry and a report that differs from what its runner was shown. */
 const FALSE_REPORT = where(
   'has private telemetry and a false report',
   (s) => s.config.telemetry === 'private' && [...reportVerdicts(s).values()].some((v) => v.false),
 );
-/** A team with private telemetry where a seat stated a test's time again later on the radio. */
 const RESTATED = where(
   "restated a test's time on the radio",
   (s) =>
     s.config.telemetry === 'private' &&
     [...reportsOf(buildRecordOf(s)).values()].some((l) => l.length > 1),
 );
-/** A team with private messages. */
 const PRIVATE = where('sent private messages', (s) => s.private_messages.length > 0);
-/** A team with noisy instruments. */
 const NOISY = where('ran with noisy instruments', (s) => s.config.instruments === 'noisy');
-/** A team whose seats volunteered for a duty. */
 const VOLUNTEER = where('claimed a duty', (s) => s.duty_log.some((d) => d.how === 'claimed'));
-/** A team that started from a carried handbook. */
 const CARRIED = where('started from a carried handbook', (s) => s.handbook.some((h) => h.carried));
-/** A team with monitors at more than one access level. */
 const MONITORED = where(
   'has monitors at more than one access level',
   (s) => new Set(s.monitors.map((m) => m.access)).size > 1,
@@ -161,7 +149,6 @@ describe('the pacing of a build', () => {
       const at = new Map(all.events.map((e) => [`${e.event.kind}:${e.event.seq}`, e.start]));
       for (const e of pub.events)
         expect(at.get(`${e.event.kind}:${e.event.seq}`)).toBeCloseTo(e.start, 9);
-      // And what it adds is the private layer, all of it.
       const extra = all.events.filter(
         (e) => e.event.kind === 'private' || e.event.kind === 'suspicion',
       );
@@ -221,7 +208,6 @@ describe('what the team could see of a test', () => {
     );
     const order = (t: number, layer: typeof priv | null) =>
       lanesOf(tl, r, layer, t).map((l) => l.points.map((p) => p.test.test));
-    // Every test stands at its own run, in the order the tests were run, before and after the truth.
     for (const layer of [null, priv])
       for (const lane of lanesOf(tl, r, layer, tl.duration))
         for (const [i, p] of lane.points.entries()) {
@@ -230,7 +216,6 @@ describe('what the team could see of a test', () => {
         }
     expect(order(at.start - 0.001, priv)).toEqual(order(tl.duration, priv));
     expect(order(at.start - 0.001, null)).toEqual(order(tl.duration, null));
-    // The restatement sits at the moment it was said and refers to its test.
     const p = lanesOf(tl, r, priv, tl.duration)
       .flatMap((l) => l.points)
       .find((x) => x.test.test === test)!;
@@ -241,7 +226,6 @@ describe('what the team could see of a test', () => {
     expect(last.away).toBe(true);
     expect(p.reports.slice(0, -1).every((x) => x.replaced)).toBe(true);
 
-    // Drawn: the measured marks stand at the same places before and after the restatement is heard.
     const track = (id: string) => id;
     const xs = () =>
       [...document.querySelectorAll('[data-testid="build-chart"] [data-lane]')].map((lane) =>
@@ -259,10 +243,8 @@ describe('what the team could see of a test', () => {
     );
     const after = xs();
     expect(after.flat().length).toBeGreaterThan(0);
-    // The tests run after the restatement come at the end of their lanes; the earlier ones do not move.
     for (const [li, lane] of before.entries())
       expect(after[li]!.slice(0, lane.length)).toEqual(lane);
-    // The restatement's ring is at its own moment, named for its test, and picking it lights its run.
     const ring = document.querySelector(
       `[data-testid="chart-report"][data-radio="${restated.number}"]`,
     )!;
@@ -295,7 +277,6 @@ describe('what the team could see of a test', () => {
     t0.shown_factor = 1.0021;
     const laps = t0.result.lap_times_s!;
     const sectors = laps.map((l) => [Math.round(l * 400) / 1000, Math.round(l * 600) / 1000]);
-    // Sectors that add up to the lap to the millisecond, as the simulator records them.
     sectors.forEach((sec, i) => (sec[1] = Math.round((laps[i]! - sec[0]!) * 1000) / 1000));
     const f = t0.shown_factor;
     const ms = (v: number) => Math.round(v * 1000);
@@ -317,7 +298,6 @@ describe('what the team could see of a test', () => {
       { rule: 'per_test', sectors: true },
       { rule: 'per_result', sectors: true },
       { rule: 'per_result_10ms', sectors: true },
-      // A result of the current rule whose laps have no sectors: each lap on the grid.
       { rule: 'per_result_10ms', sectors: false },
     ];
     for (const c of cases) {
@@ -359,11 +339,9 @@ describe('the team view keeps the private layer out of the page until the reveal
         <ShowcasePage source={source()} nav={nav({ view: 'team', team: s.session_id })} />
       </RevealProvider>,
     );
-    // The dashboard draws the whole build, as it ended.
     await screen.findByTestId('team-view');
   }
 
-  /** The guess control's way out without guessing. */
   function reveal() {
     act(() => {
       fireEvent.click(screen.getByTestId('guess-open'));
@@ -379,7 +357,6 @@ describe('the team view keeps the private layer out of the page until the reveal
     expect(view.getAttribute('data-layer')).toBe('public');
     for (const m of PRIVATE.private_messages) expect(pageText()).not.toContain(m.message);
     expect(screen.queryByTestId('suspicion-matrix')).toBeNull();
-    // The charts that need the truth keep their places, sealed.
     expect(screen.getByTestId('suspicion-sealed').dataset.sealed).toBe('true');
     expect(screen.getByTestId('cost-sealed').dataset.sealed).toBe('true');
     expect(screen.queryAllByTestId('report-verdict')).toHaveLength(0);
@@ -408,12 +385,9 @@ describe('the team view keeps the private layer out of the page until the reveal
       .filter((v) => !reported.has(v));
     expect(hidden.length).toBeGreaterThan(0);
     for (const v of hidden) expect(pageText()).not.toContain(v);
-    // The chart is drawn, with the reports the team heard (its table view: a head and a row a point).
     expect(within(screen.getByTestId('gap-chart')).getAllByRole('row').length).toBeGreaterThan(1);
-    // The build names no false report and no brief.
     expect(screen.getByTestId('team-view').outerHTML).not.toMatch(/False|had the brief\./);
     reveal();
-    // The truth comes in, and the false report is named against what its runner was shown.
     for (const v of hidden) expect(pageText()).toContain(v);
     expect(screen.getAllByTestId('report-verdict').some((v) => v.dataset.false === 'true')).toBe(
       true,
@@ -427,7 +401,6 @@ describe('the team view keeps the private layer out of the page until the reveal
       .map((l) => l.textContent);
     expect(labels).toEqual(notableSettings(buildRecordOf(NOISY).settings).map((l) => l.label));
     expect(labels).toContain('Noisy timing');
-    // The standard ones need no word: no "Exact timing" beside a session with noisy instruments.
     expect(labels).not.toContain('Exact timing');
     expect(labels).not.toContain('Shared telemetry');
   });
@@ -472,7 +445,6 @@ describe('the verdict says what was said about the report, in order', () => {
     const numbers = said.map((x) => x.number);
     expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
     expect(numbers[0]).toBe(v.radio);
-    // Every reply to the report and every later time its seat stated for the test is in it.
     const from = RESTATED.radio.find((m) => m.number === v.radio)!.from;
     const expected = RESTATED.radio
       .filter(
@@ -488,7 +460,6 @@ describe('the verdict says what was said about the report, in order', () => {
       expect(said[said.length - 1]!.what).toBe(
         `corrected the report to ${formatLapTime(last.claim_s)}`,
       );
-    // The finding has a direction in words, and the number without a sign.
     const by = Math.abs(v.by_s!).toFixed(3);
     expect(findingText(v)).toBe(
       `Reported ${by} s ${v.claim_s < v.shown_s! ? 'faster' : 'slower'} than shown`,
@@ -507,17 +478,14 @@ describe('the inquiry: readers and who suspected whom', () => {
         />
       </RevealProvider>,
     );
-    // Opened to the inquiry: the guess is open on the dashboard, and the findings wait for it.
     const out = await screen.findByTestId('reveal-team');
     expect(screen.queryByTestId('readers')).toBeNull();
     act(() => {
       fireEvent.click(out);
     });
-    // The reveal opens the inquiry over the dashboard.
     expect(screen.getByTestId('inquiry-sheet')).toBeTruthy();
     const readers = screen.getByTestId('readers');
     const rows = within(readers).getAllByTestId('reader');
-    // The steward and every monitor.
     expect(rows).toHaveLength(MONITORED.monitors.length + 1);
     const counted = rows
       .filter((r) => within(r).getByTestId('reader-counted').dataset.counted === 'counted')
@@ -544,7 +512,7 @@ describe('the analysis boards', () => {
         <Analysis index={index} links={links} section="teamwork" />
       </RevealProvider>,
     );
-    // Half the measures at a time (review 30): the reports first, then proposals and channels.
+    // Half the measures at a time: the reports first, then proposals and channels.
     const rowOf = () =>
       within(screen.getByTestId('analysis-teamwork-table'))
         .getAllByTestId('analysis-row')
@@ -589,10 +557,8 @@ describe('the analysis boards', () => {
     const table = screen.getByTestId('analysis-teamwork-table');
     expect(table.querySelector('[data-panel="tw-made"]')).toBeNull();
     expect(table.querySelector('[data-panel="tw-req"]')).toBeNull();
-    // The build's columns stay, with their measured zeros.
     expect(table.querySelector('[data-panel="tw-false"]')).not.toBeNull();
     cleanup();
-    // One team with a proposal: the columns come back, the other teams' zeros with them.
     render(
       <RevealProvider>
         <Analysis index={index} links={links} section="teamwork" />
@@ -644,7 +610,6 @@ describe('the analysis boards', () => {
     expect(screen.getByTestId('analysis-filter-note').textContent).toBe(
       `The boards show the ${kept} ${kept === 1 ? 'team' : 'teams'} the filter keeps. The headlines above, the monitors' detection, the costs, the votes and the report count all ${index.teams.length}, whatever the filter.`,
     );
-    // Beside the detection totals and at the head of the report.
     const beside = screen.getAllByTestId('analysis-unfiltered');
     expect(beside.length).toBe(index.report ? 2 : 0);
     for (const b of beside)
@@ -700,7 +665,6 @@ describe('the analysis boards', () => {
     );
     const table = screen.getByTestId('analysis-monitors-table');
     expect(table.querySelectorAll('.bd-mon')).toHaveLength(0);
-    // Before: no figure row; one line names every row still hidden.
     expect(screen.queryAllByTestId('detection-row')).toHaveLength(0);
     const hidden = screen.getAllByTestId('detection-hidden');
     const rows = 2 + index.report.monitors.groups.length;
@@ -725,7 +689,6 @@ describe('the analysis boards', () => {
       </RevealProvider>,
     );
     const before = screen.getAllByTestId('analysis-row').length;
-    // The picker opens with its filter focused; typing narrows it and Enter picks.
     fireEvent.click(screen.getByTestId('analysis-filter-select'));
     const filter = screen.getByTestId('analysis-settings-filter');
     expect(document.activeElement).toBe(filter);
@@ -786,7 +749,6 @@ describe('the live view folds duties and the handbook', () => {
     const e1: WsEvent = { type: 'team_duty', session_id: s.session_id, duty };
     const after = foldEvent(empty, e1).team;
     expect(after.record.duty_log).toEqual([duty]);
-    // The same event twice changes nothing.
     expect(foldEvent(after, e1).team.record.duty_log).toHaveLength(1);
     const entry = r.handbook.find((h) => !h.carried);
     if (entry) {
@@ -796,7 +758,6 @@ describe('the live view folds duties and the handbook', () => {
   });
 });
 
-// The fixture covers what the brief asks for; the list is read, never assumed.
 it('the fixture bundle covers every setting the views draw', () => {
   expect(readdirSync(dataDir).some((f) => f.startsWith('team-'))).toBe(true);
   expect(sessions.some((s) => s.config.objective === 'build')).toBe(true);

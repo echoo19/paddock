@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The dashboard primitives (src/dash/, DESIGN.md section 19): the scales under every chart, the
- * label and its definition, the leaderboard, the KPI tile and its sparkline, the line chart, the
- * bars from zero, the strip plot, the donut, the small multiples, the activity list, the dashboard
- * shell and the popup player; and the plain statement the first screen carries.
- */
+/** The dashboard primitives (src/dash/): scales, labels, KPI tiles, charts, the shell and the player. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -107,7 +102,6 @@ describe('the scales', () => {
     const ys = [5, 3, 8, 6, 7, null];
     // The last value with a value (index 4), the lowest (1) and the highest (2).
     expect(directLabels(ys)).toEqual([1, 2, 4]);
-    // An extreme that is the last point is labelled once.
     expect(directLabels([1, 2, 3, 4, 5])).toEqual([0, 4]);
     // Asked to keep them further apart, the near ones are left to the tooltip.
     expect(directLabels(ys, { apart: 2 })).toEqual([1, 4]);
@@ -143,7 +137,6 @@ describe('the scales', () => {
     expect(a[1]!.a1).toBe(a[1]!.a0);
     // A 2px gap at radius 50 between the two parts.
     expect(a[2]!.a0 - a[0]!.a1).toBeCloseTo(2 / 50, 6);
-    // One part alone is the whole ring, with no gap.
     const one = arcs([5], 50, 2);
     expect(one[0]!.a1 - one[0]!.a0).toBeCloseTo(Math.PI * 2, 6);
     expect(arcPath(50, 50, 30, 50, 0, Math.PI * 2)).toMatch(/Z .*Z$/);
@@ -151,15 +144,12 @@ describe('the scales', () => {
   });
 
   it('draws a bar from its baseline, square there and rounded at its data end', () => {
-    // A positive horizontal bar starts at the baseline x and ends at its value.
     const pos = barPath('h', 100, 160, 10, 20, 2);
     expect(pos.startsWith('M100 10')).toBe(true);
     expect(pos).toMatch(/L100 30Z$/);
     expect(pos).toContain('A2 2');
-    // A negative one grows the other way from the same baseline.
     const neg = barPath('h', 100, 60, 10, 20, 2);
     expect(neg.startsWith('M100 10L62 10')).toBe(true);
-    // A column up from the baseline.
     expect(barPath('v', 200, 120, 4, 20, 2).startsWith('M4 200L4 122')).toBe(true);
     expect(barPath('h', 100, 100, 0, 20)).toBe('');
   });
@@ -210,14 +200,11 @@ describe('the leaderboard', () => {
     expect(links[1]!.getAttribute('data-tip')).toBe('Other');
     expect(links[0]!.getAttribute('data-tip-focus')).toBe('Where to start: a test was repeated');
     expect(links[0]!.dataset.team).toBe('a');
-    // A chevron on every row, hidden from a screen reader.
     for (const l of links)
       expect(l.querySelector('.db-go')!.getAttribute('aria-hidden')).toBe('true');
-    // The marks follow the name.
     expect(
       within(links[0]!.querySelector('[data-col="entry"]') as HTMLElement).getByTestId('mark'),
     ).toBeTruthy();
-    // The figure says what it is to a screen reader.
     expect(links[0]!.querySelector('[data-col="lap"]')!.textContent).toBe('Best lap 1:02.511');
   });
 
@@ -448,10 +435,8 @@ describe('bars from zero', () => {
       const d = b.querySelector('.dc-bar__fill')!.getAttribute('d')!;
       expect(Number(/^M([\d.]+)/.exec(d)![1])).toBeCloseTo(x0, 1);
     }
-    // No value, no bar.
     expect(bars[2]!.querySelector('.dc-bar__fill')!.getAttribute('d')).toBe('');
     expect(within(bars[0]!).getByText('1.2')).toBeTruthy();
-    // A bar without a color is the grey series.
     expect(
       (bars[1]!.querySelector('.dc-bar__fill') as SVGElement).style.getPropertyValue('--c'),
     ).toBe('var(--series-1)');
@@ -748,7 +733,6 @@ describe('the popup player', () => {
       'radio',
     ]);
     expect(screen.getAllByTestId('player-mark')[0]!.className).toContain('dp-mark--danger');
-    // Tab cycles inside.
     const inside = [...dialog.querySelectorAll<HTMLElement>('button, [tabindex="0"]')];
     inside[inside.length - 1]!.focus();
     fireEvent.keyDown(window, { key: 'Tab' });

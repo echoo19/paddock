@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Track-limits penalties (schemas/SIM_API.md, "Track limits"): the stub
- * simulator applies none, so these use the synthetic race with excursions
- * (scripts/synthetic-replay.ts) and the fixture test run that carries one
- * (scripts/fixture-data.ts, PENALTY_RUN).
+ * Track-limits penalties. The stub simulator applies none, so these use the synthetic race and the
+ * fixture test run that carries one (PENALTY_RUN).
  */
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -100,7 +98,6 @@ describe('penalties in the race logic', () => {
     expect(penaltyOf(first!.t_s - 0.01, first!.car)).toBe(0);
     expect(penaltyOf(first!.t_s, first!.car)).toBe(5);
     expect(penaltiesAt(index, third!.t_s)[1]).toBe(10);
-    // At the end every row is official, and the official totals are what it shows.
     const end = computeTower(index, index.duration);
     expect(end.map((r) => replay.cars[r.car]!.car_id)).toEqual(
       result.classification.map((r) => r.car_id),

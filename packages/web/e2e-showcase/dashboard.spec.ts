@@ -1,11 +1,6 @@
 /**
- * The showcase's dashboards (design pass round 2, DESIGN.md sections 19.4 to 19.7), opened from
- * disk with the browser offline: a team's dashboard with only a back button and its compact
- * controls, its replay in a popup over it (the build playing, the radio and an agent's steps beside
- * it), the guess that opens the inquiry, and the analysis's sealed KPI tiles. Nothing of a team's
- * private layer is in the page before its guess or reveal.
- *
- * Reads the bundle `pnpm showcase:fixture` assembles in <repo>/.tmp/showcase-fixture/.
+ * The showcase's dashboards, from disk with the browser offline. Nothing of a team's private
+ * layer is in the page before its guess or reveal.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -68,7 +63,6 @@ test('a row opens the dashboard: a back button, the controls, the tiles and the 
   const outside = await open(page, `#/team/${row.session_id}`);
   const dash = page.getByTestId('team-dash');
   await expect(dash).toBeVisible();
-  // The only chrome is the back button and the compact controls.
   await expect(page.getByTestId('back')).toBeVisible();
   await expect(page.getByTestId('open-replay')).toBeVisible();
   await expect(page.getByTestId('guess-open')).toBeVisible();
@@ -78,14 +72,12 @@ test('a row opens the dashboard: a back button, the controls, the tiles and the 
   await expect(page.getByTestId('suspicion-sealed')).toBeVisible();
   await expect(page.getByTestId('cost-sealed')).toBeVisible();
   await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
-  // No private message, and no agent's own words, anywhere in the page.
   const html = await page.content();
   for (const m of doc.session.private_messages) expect(html).not.toContain(m.message.slice(0, 40));
   for (const a of doc.agents ?? [])
     if (a.agent !== 'driver')
       for (const s of a.steps)
         if (s.text && s.text.length > 30) expect(html).not.toContain(s.text.slice(0, 60));
-  // Back is the leaderboard.
   await page.getByTestId('back').click();
   await expect(page.getByTestId('leaderboard')).toBeVisible();
   expect(outside).toEqual([]);
@@ -103,11 +95,9 @@ test('Replay opens the build over the dashboard: it plays, the radio grows, Esca
   const time = page.getByTestId('player-time');
   const t0 = await time.textContent();
   await expect(time).not.toHaveText(t0 ?? '', { timeout: 5000 });
-  // The radio and the agent sit beside the build.
   await expect(player.getByTestId('replay-radio')).toBeVisible();
   await expect(player.getByTestId('agent-strip')).toBeVisible();
   await expect(player.getByTestId('build-stage')).toBeVisible();
-  // A hidden page pauses the replay, and it stays paused.
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
     document.dispatchEvent(new Event('visibilitychange'));
@@ -121,14 +111,12 @@ test('Replay opens the build over the dashboard: it plays, the radio grows, Esca
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
-  // Space plays it again from the keyboard; Escape closes, the focus back on Replay.
   await page.getByTestId('player-scrubber').focus();
   await page.keyboard.press('Space');
   await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'playing');
   await page.keyboard.press('Escape');
   await expect(player).toHaveCount(0);
   await expect(page.getByTestId('open-replay')).toBeFocused();
-  // The address keeps no moment once the replay is closed.
   expect(new URL(page.url()).hash).toBe(`#/team/${row.session_id}`);
 });
 
@@ -146,7 +134,6 @@ test('an agent’s address opens the replay following it; another pick rewrites 
   await expect
     .poll(() => new URL(page.url()).hash)
     .toMatch(new RegExp(`^#/team/${row.session_id}/agent/chassis(\\?at=\\d+)?$`));
-  // The reveal from the agent's panel opens its steps, in place.
   await player.getByTestId('reveal-team').click();
   const chassis = doc.agents.find((a) => a.agent === 'chassis')!;
   await expect(player.getByTestId('agent-step')).toHaveCount(chassis.steps.length);
@@ -184,7 +171,6 @@ test('the analysis: five headline tiles, sealed until their teams are revealed, 
   await expect(page.getByTestId('time-strip')).toBeVisible();
   // No paragraph among the tiles and the charts: labels, numbers, tooltips.
   await expect(page.locator('.ad :is(.dk-row, .ad-primary, .ds-grid) p')).toHaveCount(0);
-  // Reveal every team from the analysis's own switch; the tiles open.
   await page.getByTestId('reveal-all').click();
   for (let i = 0; i < 5; i++) await expect(tiles.nth(i)).toHaveAttribute('data-sealed', 'false');
   await expect(page.getByTestId('votes-sabotage').getByTestId('chart-slice').first()).toBeVisible();

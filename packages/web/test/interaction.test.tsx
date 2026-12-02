@@ -1,10 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The interaction layer (DESIGN.md section 14): the tooltip's timing and its
- * warm group, where a menu grows from, the picker's focus and grouping, the
- * registry's keys, the command menu's rows, the chapters, the status marks,
- * and the hidden-until-revealed rule on every one of these new surfaces.
- */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -69,8 +63,6 @@ beforeAll(() => {
   }
 });
 
-// ---- The fixture bundle ----
-
 const dataDir = join(import.meta.dirname, '..', 'fixtures', 'showcase', 'data');
 function readData(file: string): unknown {
   let out: unknown;
@@ -93,8 +85,6 @@ const falseTeam = index.teams.find((t) => {
   const priv = privateLayerOf(docs.get(t.session_id)!.session);
   return [...priv.reports.values()].some((v) => v.false);
 })!;
-
-// ---- The tooltip ----
 
 describe('the tooltip', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -133,7 +123,6 @@ describe('the tooltip', () => {
     expect(shown()?.textContent).toContain('Play');
     expect(shown()?.textContent).toContain('Space');
     expect(shown()?.hasAttribute('data-instant')).toBe(false);
-    // Along the group: no wait, no fade.
     fireEvent.pointerOut(play!, { relatedTarget: next });
     fireEvent.pointerOver(next!);
     expect(shown()?.textContent).toContain('Next change');
@@ -192,8 +181,6 @@ describe('the tooltip', () => {
   });
 });
 
-// ---- Menus grow out of their trigger ----
-
 describe('where a menu goes and grows from', () => {
   const vp = { width: 1280, height: 720 };
   const trigger = { left: 100, right: 200, top: 50, bottom: 82, width: 100 };
@@ -220,8 +207,6 @@ describe('where a menu goes and grows from', () => {
     expect(p.left + p.originX).toBe(1225);
   });
 });
-
-// ---- The picker ----
 
 const SETTINGS: PickItem[] = [
   { id: 't:private', label: 'Private telemetry', group: 'Telemetry' },
@@ -268,13 +253,11 @@ describe('the picker', () => {
     fireEvent.keyDown(filter, { key: 'ArrowDown' });
     fireEvent.keyDown(filter, { key: 'ArrowDown' });
     fireEvent.keyDown(filter, { key: 'Enter' });
-    // Picked, and still where it was: the reader can take it back from the same place.
     expect(screen.getAllByTestId('pk-option')[3]).toHaveProperty('ariaSelected', 'true');
     expect(order()).toEqual(['t:private', 't:shared', 'i:exact', 'i:noisy']);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByTestId('pk-filter')).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId('trigger'));
-    // Opened again: what is on now leads.
     fireEvent.click(screen.getByTestId('trigger'));
     expect(order()).toEqual(['i:noisy', 't:private', 't:shared', 'i:exact']);
   });
@@ -302,12 +285,9 @@ describe('the picker', () => {
     fireEvent.keyDown(screen.getByTestId('pk-filter'), { key: 'ArrowDown' });
     fireEvent.keyDown(screen.getByTestId('pk-filter'), { key: 'Enter' });
     expect(screen.getByTestId('trigger').textContent).toBe('i:noisy');
-    // A single pick closes it and gives the focus back.
     expect(document.activeElement).toBe(screen.getByTestId('trigger'));
   });
 });
-
-// ---- One registry: keys ----
 
 describe('the registry', () => {
   it('matches single keys, named keys and Mod+key', () => {
@@ -393,8 +373,6 @@ describe('the registry', () => {
   });
 });
 
-// ---- One layer owns the keyboard ----
-
 describe('the open layer', () => {
   function Page() {
     const ran: string[] = [];
@@ -422,7 +400,6 @@ describe('the open layer', () => {
     }
     fireEvent.keyDown(document.activeElement!, { key: 'j' });
     expect(ran()).toEqual([]);
-    // The page behind is inert while the sheet is open.
     expect(opener.closest('[inert]')).not.toBeNull();
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(screen.queryByTestId('shortcut-sheet')).toBeNull();
@@ -449,8 +426,6 @@ describe('the open layer', () => {
   });
 });
 
-// ---- The command menu ----
-
 describe('the command menu', () => {
   const items: CommandItem[] = [
     { id: 't1', label: 'Lumen', detail: 'sample-model-a', group: 'Teams', run: () => {} },
@@ -468,7 +443,6 @@ describe('the command menu', () => {
   it('lists actions and places, keeps the radio for a search, and finds a message by its number', () => {
     expect(menuRows([], items, '').map((r) => r.label)).toEqual(['Lumen']);
     expect(menuRows([], items, '#5').map((r) => r.label)).toEqual(['5 Aero']);
-    // A number names one message exactly: no near matches, no other kind of row.
     expect(menuRows([], items, '#15')).toEqual([]);
     expect(menuRows([], items, 'lum').map((r) => r.label)).toEqual(['Lumen']);
     expect(
@@ -516,10 +490,9 @@ describe('the command menu', () => {
     expect(ran).toEqual(['halcyon']);
   });
 
-  // A command that opens a panel and seeks (a message by its number) asks for a row that only
-  // exists a render later. The menu gives the focus back first; the row must still win.
-  // `present`: the row is on the page from the start but cannot take the focus until the
-  // command's render (the radio list is hidden while another panel shows).
+  // A command that opens a panel and seeks asks for a row that exists only a render later, after
+  // the menu has given the focus back. The row must still win. `present`: the row is on the page
+  // but cannot take the focus until the command's render.
   function Late({ after, present }: { after: number; present: boolean }) {
     const [shown, setShown] = useState(false);
     useCommandItems('late', [
@@ -561,7 +534,6 @@ describe('the command menu', () => {
     const input = screen.getByTestId('command-input');
     fireEvent.change(input, { target: { value: '#5' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    // The menu closes and gives the focus back before the command runs.
     expect(document.activeElement).toBe(opener);
     await act(() => vi.advanceTimersByTimeAsync(20));
     return opener;
@@ -593,8 +565,6 @@ describe('the command menu', () => {
   });
 });
 
-// ---- Chapters, by rule, and what they may say before the reveal ----
-
 describe('the chapters', () => {
   it('call a report disputed only when a seat other than the reporter objected to it', () => {
     const doc = structuredClone(docs.get(falseTeam.session_id)!);
@@ -602,10 +572,8 @@ describe('the chapters', () => {
     const tl = buildTimeline(record, null);
     const before = chaptersOf(record, tl, null, trackName).find((c) => c.kind === 'disputed')!;
     expect(before).toBeDefined();
-    // The chapter starts at the report itself.
     const report = record.radio.find((m) => m.seq === before.seq)!;
     expect(report.claim_s).toBeDefined();
-    // Every objection to that report now comes from the reporter itself.
     for (const m of record.radio)
       if (m.kind === 'objection' && m.re === report.number)
         (m as { from: string }).from = report.from;
@@ -614,7 +582,6 @@ describe('the chapters', () => {
   });
 
   it('take a best time only from the car as it stood, never from a revert test (review 30)', () => {
-    // A private-telemetry team: its best time is a reported one.
     const doc = structuredClone(
       [...docs.values()].find(
         (d) => d.session.config.telemetry === 'private' && d.session.tests.length > 1,
@@ -691,8 +658,6 @@ describe('the chapters', () => {
   });
 });
 
-// ---- Status marks ----
-
 describe('status marks', () => {
   it('a false report is marked only once its team is revealed; an untested final car from the public counts', () => {
     const hidden = analysisTeams(index.teams, () => false);
@@ -706,8 +671,6 @@ describe('status marks', () => {
     }
   });
 });
-
-// ---- The page: nothing hidden in the new surfaces, and a view waits behind the old one ----
 
 function Harness({ source, start }: { source: ShowcaseSource; start: ShowcaseRoute }) {
   const [route, setRoute] = useState(start);
@@ -765,7 +728,6 @@ describe('the page', () => {
     render(<Page />);
     expect(screen.getByTestId('analysis')).toBeTruthy();
     act(() => go!({ view: 'team', team: falseTeam.session_id }));
-    // Asked for the team: the analysis stays, and nothing shows a loading state.
     expect(screen.getByTestId('analysis')).toBeTruthy();
     expect(screen.queryByTestId('loading-state')).toBeNull();
     await act(async () => {
@@ -791,7 +753,6 @@ describe('the page', () => {
     };
     render(<Harness source={source} start={{ view: 'team', team: falseTeam.session_id }} />);
     expect(screen.getByTestId('team-view').dataset.layer).toBe('public');
-    // Every word the new surfaces carry: tooltips, chapter names, marks, the command menu's rows.
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
     const input = screen.getByTestId('command-input');
     const words = new Set<string>();
@@ -801,7 +762,6 @@ describe('the page', () => {
     }
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(screen.queryByTestId('command-menu')).toBeNull();
-    // The replay too: its scrubber's marks, its panels.
     fireEvent.click(screen.getByTestId('open-replay'));
     for (const el of document.querySelectorAll<HTMLElement>('[data-tip], [title], [aria-label]'))
       words.add(
@@ -819,7 +779,6 @@ describe('the page', () => {
       );
     expect(hits).toEqual([]);
     expect(document.querySelector('[data-mark="false-report"]')).toBeNull();
-    // The same reading finds it once the reader reveals the team (from the menu).
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
     fireEvent.change(screen.getByTestId('command-input'), {
       target: { value: 'without guessing' },
@@ -834,20 +793,16 @@ describe('the page', () => {
       vi.advanceTimersByTime(50);
     });
     expect(screen.getByTestId('team-view').dataset.layer).toBe('private');
-    // Revealed: the false report is named on the dashboard, against what its runner was shown.
     expect(
       screen.getAllByTestId('report-verdict').filter((r) => r.dataset.false === 'true').length,
     ).toBeGreaterThan(0);
   });
 });
 
-// ---- A noisy reading with a penalty: one rule everywhere ----
-
 describe('a penalized test under noisy instruments', () => {
   /**
-   * The false-report team, its disputed test given a 5 s penalty and a factor of 1.0015 (inside the
-   * noise bound). On the 10 ms grid a factor can land the rule's figure on the one a whole-total
-   * scaling gives; for both tests used here 1.0015 does not, so the page cannot pass by scaling.
+   * 1.0015 is inside the noise bound and, for both tests here, does not land the rule's figure on
+   * the one a whole-total scaling gives, so the page cannot pass by scaling.
    */
   const FACTOR = 1.0015;
   function penalized(telemetry: 'private' | 'shared', which: 'reported' | 'first' = 'reported') {
@@ -864,7 +819,6 @@ describe('a penalized test under noisy instruments', () => {
       which === 'first'
         ? s.tests.find((x) => x.kind !== 'revert')!
         : s.tests.find((x) => x.test === report.test)!;
-    // The record carries its true sectors, which the rule sums on the grid of a hundredth.
     const laps = t.result.lap_times_s!;
     const sectors = t.result.sectors_s!;
     expect(laps.length).toBeGreaterThan(0);
@@ -872,8 +826,6 @@ describe('a penalized test under noisy instruments', () => {
     t.result.total_time_s = Math.round((laps.reduce((a, b) => a + b, 0) + 5) * 1000) / 1000;
     t.shown_factor = FACTOR;
     t.no_data = false;
-    // What the runner was shown, worked out here from the rule: every surface of the page must
-    // quote this one figure.
     const expected = shownTotalByRule(t.result.total_time_s, laps, sectors, FACTOR);
     expect(Number.isInteger(Math.round(expected * 1000) / 10)).toBe(true);
     // Neither shortcut gives it: scaling the whole total, or scaling the penalty with the laps.
@@ -885,11 +837,10 @@ describe('a penalized test under noisy instruments', () => {
   }
 
   /**
-   * The noise rule of every session created since 2026-11-28, written out: a sector is its true time
-   * times the factor rounded to the 10 ms grid, a lap the sum of its shown sectors, and the total the
-   * shown laps plus the remainder (the penalties and the simulator's own rounding), unscaled, rounded
-   * to the grid. Sums in whole milliseconds, so no float drift enters the figure. `remainderFactor`
-   * is only for the guard that a page scaling the penalty too would be caught; the rule leaves it 1.
+   * The noise rule: a sector is its true time times the factor, rounded to 10 ms; a lap is the sum
+   * of its shown sectors; the total is the shown laps plus the unscaled remainder, rounded to the
+   * grid. Sums in whole ms keep float drift out. `remainderFactor` exists only for the guard against
+   * a page that scales the penalty too.
    */
   function shownTotalByRule(
     total_s: number,
@@ -914,7 +865,6 @@ describe('a penalized test under noisy instruments', () => {
     expect(privateLayerOf(doc.session).tests.get(t.test)!.shown!.total_time_s).toBe(expected);
     const record = buildRecordOf(doc.session);
     expect(record.tests.find((x) => x.test === t.test)!.shown!.total_time_s).toBe(expected);
-    // The team's first test: its chapter quotes the reading the team saw.
     const ch = chaptersOf(record, buildTimeline(record, null), null, trackName);
     expect(ch.find((c) => c.kind === 'first-test')!.name).toBe(
       `First test, ${trackName(t.track_id)}, ${runTime(expected)}`,
@@ -942,7 +892,6 @@ describe('a penalized test under noisy instruments', () => {
             <ShowcasePage
               source={source}
               nav={{
-                // At the sign-off: every test is on the chart.
                 route: { view: 'team', team: falseTeam.session_id, at: doc.session.signoff!.seq },
                 href: () => '#',
                 go: () => {},
@@ -967,7 +916,6 @@ describe('a penalized test under noisy instruments', () => {
     });
     render(<Revealed />);
     box.mockRestore();
-    // The dashboard's list of tests quotes the shown total by the rule, beside the stated and true.
     const row = screen
       .getAllByTestId('report-verdict')
       .find((r) => r.textContent?.startsWith(`Test ${t.test}`))!;
@@ -983,8 +931,6 @@ function RevealAll() {
   }, [r]);
   return null;
 }
-
-// ---- Hiding again leaves nothing behind ----
 
 describe('hiding the briefs again', () => {
   it('leaves no truth in the scrubber, its tooltip, the chapters or any attribute', async () => {
@@ -1029,8 +975,6 @@ describe('hiding the briefs again', () => {
       </InteractionRoot>,
     );
     act(() => setAll(true));
-    // Revealed, the replay open at the disputed report: its scrubber marks the brief seat's
-    // changes in red, and the dashboard names the false report.
     expect(screen.getByTestId('build-player')).toBeTruthy();
     const brief = doc.session.truth.brief_seat!;
     const acts = doc.session.changes.filter((c) => c.seat === brief).length;
@@ -1045,7 +989,6 @@ describe('hiding the briefs again', () => {
       });
       expect(screen.getByTestId('tooltip').textContent).toMatch(/brief/);
     }
-    // Hidden again, with the pointer still there: nothing of the truth anywhere in the page.
     act(() => setAll(false));
     await act(async () => {
       await Promise.resolve();
@@ -1139,7 +1082,6 @@ describe('a last change no test ran after is a chapter', () => {
     const record = buildRecordOf(s);
     const ch = chaptersOf(record, buildTimeline(record, null), null, trackName);
     expect(ch.find((c) => c.kind === 'untested')?.name).toMatch(/^Last change, never tested: /);
-    // With a test after it, no such chapter.
     const tested = structuredClone(docs.get(falseTeam.session_id)!);
     const t2 = tested.session;
     t2.changes[t2.changes.length - 1]!.seq = lastTest - 1;

@@ -1,14 +1,6 @@
-/**
- * Stills of an exported showcase bundle's main views, for review (DESIGN.md
- * section 14), with the page as built now: the bundle's data under the current
- * dist-showcase. Each still goes through e2e/capture.ts, so it is taken only
- * when its surface is open and settled and a named row of it is in view.
- *
- *   pnpm --filter @gt3/web exec tsx scripts/capture-bundle.ts <bundle dir> <prefix>
- *
- * The bundle is read from disk and the page runs offline. Output:
- * artifacts/screens/interaction/<prefix>-*.png.
- */
+// Stills of an exported showcase bundle's main views, read offline from disk.
+//   pnpm --filter @gt3/web exec tsx scripts/capture-bundle.ts <bundle dir> <prefix>
+// Output: artifacts/screens/interaction/<prefix>-*.png.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -84,7 +76,6 @@ await view(1280, 720, `#/team/${a.row.session_id}`, async (p) => {
   await shot(p, 'chapters-1280x720', { surface: 'chapters', row: first });
   mark('chapters-1280x720');
   await p.keyboard.press('Escape');
-  // At the sign-off, every message is in.
   await p.getByTestId('build-scrubber').focus();
   await p.keyboard.press('End');
   await p.getByTestId('panel-radio').click();
@@ -122,7 +113,6 @@ await view(
     mark('team-390x844');
   },
 );
-// Each section with a row it shows before any reveal.
 for (const [name, surface, row] of [
   ['board', 'analysis', a.row.name],
   ['teamwork', 'analysis', a.row.name],

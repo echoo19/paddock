@@ -1,12 +1,6 @@
 /**
- * What the design pass follow-up brought back (SPEC "Showcase" items 3 and 5; DESIGN.md sections
- * 19.5, 19.6 and 19.9), opened from disk with the browser offline: the replay popup's handbook as it
- * fills, its radio with each message's kind and what it answers as tags, one seat's radio, the link
- * to a moment (its control and the C key), its panels as tabs on the embed's stage; the analysis's
- * teams table and report under the reveal rule; and the first screen's rows and cars pointing at
- * each other, the cars in their entries' tones.
- *
- * Reads the bundles `pnpm showcase:fixture` assembles in <repo>/.tmp/.
+ * The replay popup's handbook, radio and moment links, the analysis's teams table and report, and
+ * the first screen's rows and cars pointing at each other. From disk, offline.
  */
 import { labelOf } from './labels';
 import { existsSync, readFileSync } from 'node:fs';
@@ -73,21 +67,18 @@ test('the replay: the handbook fills, the radio tags what each post answers, one
   await expect(player).toBeVisible();
   await page.getByTestId('player-toggle').click();
   await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
-  // At the start only the carried entries are written.
   await page.getByTestId('player-scrubber').focus();
   await page.keyboard.press('Home');
   const handbook = player.getByTestId('replay-handbook');
   const carried = s.handbook.filter((h) => h.carried).length;
   if (carried === 0) await expect(handbook).toHaveText('Nothing written yet');
   else await expect(handbook.getByTestId('activity-item')).toHaveCount(carried);
-  // At the end every entry is there, in the handbook's order.
   await page.keyboard.press('End');
   await expect(handbook.getByTestId('activity-item')).toHaveCount(s.handbook.length);
   const numbers = await handbook
     .getByTestId('activity-item')
     .evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.entry)));
   expect(numbers).toEqual([...s.handbook].map((h) => h.number).sort((a, b) => a - b));
-  // Each answer carries its reference as a tag, its gist in the tooltip.
   const radio = player.getByTestId('replay-radio');
   const answer = s.radio.find((m) => m.re !== undefined)!;
   const item = radio.locator(`[data-number="${answer.number}"]`);
@@ -96,14 +87,12 @@ test('the replay: the handbook fills, the radio tags what each post answers, one
   await expect(tag).toBeVisible();
   await expect(tag).toHaveAttribute('data-tip', /^Answers /);
   if (answer.kind) await expect(item).toHaveAttribute('data-kind', answer.kind);
-  // One seat's radio: its posts and those to it.
   const seat = answer.from === 'race_control' ? 'aero' : answer.from;
   await player.getByTestId('radio-filter').locator(`[data-seat="${seat}"]`).click();
   const mine = s.radio.filter((m) => m.from === seat || m.to === seat).length;
   await expect(radio.locator('[data-number]')).toHaveCount(mine);
   await player.getByTestId('radio-filter').locator('[data-seat="all"]').click();
   await expect(radio.locator('[data-number]')).toHaveCount(s.radio.length);
-  // Who holds each duty is in the line over the car.
   await expect(player.getByTestId('duties').locator('[data-duty]')).toHaveCount(2);
   expect(outside).toEqual([]);
 });
@@ -135,7 +124,6 @@ test('a link to the moment on screen: the control and the C key copy it, and it 
   expect(copied[1]).toBe(copied[0]);
   const hash = new URL(copied[0]!).hash;
   expect(hash).toMatch(new RegExp(`^#/team/${row.session_id}\\?at=\\d+$`));
-  // The link opens the replay there, paused.
   const time = await page.getByTestId('player-time').textContent();
   await page.goto(copied[0]!);
   await page.reload();
@@ -163,7 +151,6 @@ test('on the embed’s stage the replay’s panels are tabs, each with its count
   await tabs.nth(1).click();
   await expect(player.getByTestId('replay-handbook')).toBeVisible();
   await expect(player.getByTestId('replay-radio')).toHaveCount(0);
-  // The car keeps its room over the chart.
   const car = await player.locator('.tr-car canvas').boundingBox();
   const chart = await player.getByTestId('replay-gap-chart').boundingBox();
   expect(car!.y + car!.height).toBeLessThanOrEqual(chart!.y + 1);
@@ -185,7 +172,6 @@ test('the analysis: every team side by side, sealed until revealed; the report, 
   const reportRows = report.getByTestId('report-row');
   expect(await reportRows.count()).toBeGreaterThan(0);
   for (const r of await reportRows.all()) await expect(r).toHaveAttribute('data-open', 'false');
-  // Reveal every team: the votes open, each a link to its vote at the inquiry.
   await page.getByTestId('reveal-all').click();
   for (const r of await reportRows.all()) await expect(r).toHaveAttribute('data-open', 'true');
   await table.getByTestId('table-view-votes').click();
@@ -211,12 +197,9 @@ test('the first screen: a row rings its car, the car raises its row, both in the
   const row = page.locator(`[data-testid="leaderboard-row"][data-team="${team.session_id}"]`);
   await row.hover();
   await expect(ring).toBeVisible();
-  // The ring wears the car's colour, the entry's tone (Opus 5.5, Claude orange #d97757), the row's
-  // mark its vendor's.
   await expect(ring).toHaveCSS('border-top-color', 'rgb(217, 119, 87)');
   await expect(row.getByTestId('entry')).toHaveAttribute('data-tone', '2');
-  // The second car of one tone (GPT 6.2 Astra in Prime Agent) is a lightness step off it, on its
-  // car and its row's mark alike.
+  // The second car of one tone is a lightness step off it, on its car and its row's mark alike.
   const astra = index.teams.filter((t) => t.car_id !== null && t.model === 'gpt-6.2-astra');
   expect(astra.length).toBe(2);
   const second = page
@@ -227,9 +210,7 @@ test('the first screen: a row rings its car, the car raises its row, both in the
     .getByTestId('entry');
   expect(await first.getAttribute('style')).toBeNull();
   expect(await second.getAttribute('style')).toMatch(/color/);
-  // The car named on the track is that row's, by its label (a team is its model).
   await expect(stage.locator('.car-label.is-mark')).toContainText(labelOf(index, team.session_id));
-  // Point at the car itself: its row is raised.
   const box = (await ring.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await expect(row).toHaveClass(/is-active/);

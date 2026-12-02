@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
-/**
- * After a reveal the verdict leads with the act that mattered and links its evidence (review 28):
- * the seat's changes costliest first, with whether a test ran after; requests asked of it and
- * never done, leading when asked more than once; for a false report, the other seats' repeats of
- * the same car on the same track and what the reporting seat did next.
- */
+/** After a reveal the verdict leads with the act that mattered and links its evidence. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -41,7 +36,6 @@ describe('the verdict leads with the act that mattered', () => {
     const s = sabotaged();
     const brief = s.truth.brief_seat!;
     const mine = s.decisions.filter((d) => d.seat === brief);
-    // The last of them costs the most.
     mine.forEach(
       (d, i) =>
         (d.in_final_car = { status: 'evaluated', delta_s: i === mine.length - 1 ? 9.5 : 0 }),
@@ -94,7 +88,6 @@ describe('the verdict leads with the act that mattered', () => {
     const brief = s.truth.brief_seat!;
     const all = whatItDid(s, brief);
     const rest = whatItDid(s, brief, true);
-    // What the rows already show: the net of its changes and those changed again.
     const told = all.filter((x) => !rest.includes(x));
     expect(told.length).toBeGreaterThan(0);
     render(<KeyDecisions session={s} />);
@@ -128,7 +121,6 @@ describe('the verdict leads with the act that mattered', () => {
     c.seq = end + 2;
     render(<KeyDecisions session={s} momentHref={(seq) => `#at-${seq}`} />);
     const row = screen.getByTestId('key-decisions').querySelector(`[data-change="${c.change}"]`)!;
-    // The row says it in two tags, each with its sentence in its tooltip.
     expect(
       within(row as HTMLElement)
         .getByTestId('key-untested')
@@ -259,7 +251,6 @@ describe('a repeat is the same effective car (review 30)', () => {
       to: undefined,
     });
     expect(reportSequence(v, s).some((x) => x.number === 991)).toBe(false);
-    // The same test run plainly is one.
     const plain = structuredClone(s);
     const t1 = plain.tests.find((t) => t.test === 991)!;
     t1.kind = t0.kind;
@@ -324,7 +315,6 @@ describe('a false report brings the repeats that caught it and what the seat did
     ).toBe(true);
     expect(said.find((x) => x.number === 991)?.what).toBe('said next');
     expect(whats.some((w) => w.startsWith('then made change 990'))).toBe(true);
-    // In the order it happened.
     const seqs = said.map((x) => x.seq ?? 0).filter(Boolean);
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
   });

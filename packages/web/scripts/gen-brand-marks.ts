@@ -1,17 +1,10 @@
-/**
- * Writes src/lib/brand-marks.ts from the vendored marks in src/assets/brands/ (see its NOTICE.md):
- * each mark's viewBox, its paths' data and fills, and its gradients, unchanged, so the page draws
- * the official colour mark and never a redrawn one. A mark's gradient keeps its stops; only its id
- * is given per instance on the page, so two marks on one page never share one.
- *
- *   pnpm --filter @gt3/web exec tsx scripts/gen-brand-marks.ts
- */
+// Writes src/lib/brand-marks.ts from the vendored SVG marks in src/assets/brands/, unchanged.
+// Gradient ids are made per instance on the page so two marks never share one.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const pkg = join(import.meta.dirname, '..');
 const dir = join(pkg, 'src', 'assets', 'brands');
-/** The vendors' colour marks: Claude for every Claude model, Codex for every GPT model. */
 const marks: Record<string, string> = { claude: 'claude-color.svg', codex: 'codex-color.svg' };
 
 const attr = (s: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(s)?.[1];
