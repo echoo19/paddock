@@ -56,7 +56,6 @@ describe('trackGeometry', () => {
     expectValid('trackGeometry', geo);
     expect(geo.ds_m).toBeGreaterThan(1.9);
     expect(geo.ds_m).toBeLessThan(2.1);
-    // length_m is ds_m times the number of samples.
     expect(geo.centerline.length * geo.ds_m).toBeCloseTo(geo.length_m, 9);
     for (const key of ['left_edge', 'right_edge', 'curvature'] as const) {
       expect(geo[key].length).toBe(geo.centerline.length);
@@ -219,7 +218,6 @@ describe('runTimeTrial', () => {
       expect(lap.sectors_s[0] + lap.sectors_s[1] + lap.sectors_s[2]).toBeCloseTo(lap.time_s, 2);
     }
     expect(t.best_lap_s).toBe(Math.min(...t.laps.map((l) => l.time_s)));
-    // Lap 1 includes the standing start.
     expect(t.laps[0]?.min_speed_kph).toBe(0);
     expect(t.laps[0]?.time_s).toBeGreaterThan(t.best_lap_s ?? 0);
     expect(t.theoretical_lap_s).toBeLessThanOrEqual((t.best_lap_s ?? 0) + 1e-9);
@@ -301,7 +299,6 @@ describe('runTimeTrial', () => {
       [3, 3],
     ]);
     expect(events.filter((e) => e.type === 'lap').map((e) => e.lap)).toEqual([1, 2, 3]);
-    // Sector 3 of lap k ends at the same instant as lap k.
     for (const lapEvent of events.filter((e) => e.type === 'lap')) {
       const s3 = sectors.find((e) => e.lap === lapEvent.lap && e.sector === 3);
       expect(s3?.t_s).toBe(lapEvent.t_s);
@@ -425,7 +422,6 @@ describe('runRace', () => {
 
   it('agrees with the final replay frame', () => {
     const last = replay.frame_count - 1;
-    // Time on track: total_time_s less any penalty.
     expect((replay.frame_count - 1) * replay.dt_s).toBeGreaterThanOrEqual(
       Math.max(...result.classification.map((r) => r.total_time_s - (r.penalty_s ?? 0))),
     );
@@ -464,7 +460,6 @@ describe('runRace', () => {
       expect(s0[i]).toBeGreaterThan(length - 5000);
       expect(s0[i]).toBeLessThan(length);
     }
-    // Pole is closest to the line.
     for (let i = 1; i < s0.length; i++) expect(s0[i]).toBeLessThan(s0[i - 1] ?? 0);
   });
 

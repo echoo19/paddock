@@ -174,7 +174,7 @@ describe('basics', () => {
     expect((await cli(['race', 'a', 'b'])).stderr).toContain('--track');
   });
 
-  // Exploit finding 8, defense in depth: nothing printed can drive the terminal.
+  // Nothing printed can drive the terminal.
   it('escapes control and direction characters in everything it prints', () => {
     expect(clean('Evil\u001b[31m\nFAKE ROW')).toBe('Evil\\u001b[31m\\u000aFAKE ROW');
     expect(clean('a\u202eb\u0085c\u007f')).toBe('a\\u202eb\\u0085c\\u007f');
@@ -184,7 +184,7 @@ describe('basics', () => {
     });
   });
 
-  it('has no bench command: export-showcase takes its place (SPEC, "What earlier directions left behind")', async () => {
+  it('has no bench command: export-showcase takes its place', async () => {
     const out = await cli(['bench']);
     expect(out.code).toBe(1);
     expect(out.stderr).toContain('unknown command "bench"');
@@ -285,7 +285,6 @@ describe('against the owner of the data directory', () => {
     const owner = await ownerFor(dir);
     const events: string[] = [];
     owner.gt3.events.on((e) => events.push(e.type));
-    // A second owner is refused.
     await expect(ownerFor(dir)).rejects.toBeInstanceOf(DataDirLocked);
 
     expect((await cli(['entry', 'remove', 'baseline-optimizer-20', ...common])).code).toBe(0);
@@ -304,7 +303,6 @@ describe('against the owner of the data directory', () => {
     expect(owner.gt3.benchmarkLocked()).toBe(true);
     expect((await cli(['benchmark', 'unlock', ...common])).stdout).toMatch(/lock is off/);
 
-    // gt3 open asks the owner for a fresh one-time sign-in link.
     const open = await cli(['open', ...common]);
     expect(open.code).toBe(0);
     const link = /Sign in to the web UI: (\S+)/.exec(open.stdout)?.[1] as string;
@@ -314,7 +312,6 @@ describe('against the owner of the data directory', () => {
     expect(signed.headers.getSetCookie()[0]).toMatch(/^gt3_operator=/);
   });
 
-  // Finding 15: remote verify --all pages through every race id.
   it('verifies every stored race over HTTP, page by page', async () => {
     const { dir, common } = await setup('verify-pages');
     const owner = await ownerFor(dir);
@@ -374,7 +371,7 @@ describe('against the owner of the data directory', () => {
     for (let i = 0; i < 20; i++) {
       await fetch(`${owner.url}/api/entries`, { headers: { authorization: 'Bearer guess' } });
     }
-    // The token file no longer matches the running server, so the CLI's own token is a guess too.
+    // The token file does not match the running server, so the CLI's own token is a guess too.
     const tokenFile = join(dir, 'operator-token');
     const real = readFileSync(tokenFile, 'utf8');
     writeFileSync(tokenFile, `${'0'.repeat(64)}\n`);
@@ -463,13 +460,11 @@ describe('against the owner of the data directory', () => {
     stop();
     const out = await running;
     expect(out.code).toBe(0);
-    // The printed lines are exactly what GET /api/connect serves.
     expect(out.stdout).toContain(connectLines.claude_code.http);
     expect(out.stdout).toContain(connectLines.codex.http);
     expect(out.stdout).toContain(connectLines.claude_code.stdio as string);
     expect(out.stdout).toContain(connectLines.codex.stdio as string);
     expect(out.stdout).toContain('benchmark lock: on');
-    // The sign-in link comes right after the URL.
     expect(out.stdout).toMatch(
       /^Project: GT3 is running at \S+\n\n {2}Sign in to the web UI: http:\/\/\S+\/\?k=/,
     );
@@ -485,10 +480,7 @@ describe('against the owner of the data directory', () => {
     expect(existsSync(join(dir, 'gt3.lock'))).toBe(false);
   });
 
-  // A SIGTERM that lands before the "running" line (here: as soon as the lock file
-  // appears, early in startup) must still go through the clean stop. Before the
-  // listeners were installed up front, Node's default action killed the process
-  // and left the lock behind.
+  // A SIGTERM early in startup, before the "running" line, still goes through the clean stop.
   it('a SIGTERM during startup still removes the lock', async () => {
     const { dir, common } = await setup('sigterm-early');
     const lock = join(dir, 'gt3.lock');
@@ -521,8 +513,6 @@ describe('against the owner of the data directory', () => {
     await expectStoppedAndLockFreed(dir, lock, exited);
   });
 
-  // `gt3 mcp` serving its own data directory over stdio stops the same way:
-  // SIGTERM ends the stdio session and the clean shutdown removes the lock.
   it('mcp in stdio mode releases the lock on SIGTERM, also while stdin stays open', async () => {
     const { dir, common } = await setup('mcp-sigterm');
     const lock = join(dir, 'gt3.lock');
@@ -568,13 +558,8 @@ describe('against the owner of the data directory', () => {
   });
 });
 
-/**
- * After `child.kill('SIGTERM')` on an owner of `dir`. POSIX: the signal handler shuts the server down
- * cleanly, the process exits 0 and the lock file is gone. Windows has no SIGTERM: kill() ends the process
- * at once, so no handler or exit hook runs and the file stays. What Windows can show is what the lock
- * promises there: the file left behind is stale (its pid is dead), no owner is seen, and the next process
- * takes the lock, which leaves no file once released.
- */
+// Windows has no SIGTERM: kill() ends the process at once and the lock file stays. There the check is
+// that the file is stale, no owner is seen, and the next process can take the lock.
 async function expectStoppedAndLockFreed(
   dir: string,
   lock: string,
@@ -698,7 +683,6 @@ describe('gt3 mcp over stdio', () => {
       // Never an operator credential: a seat's harness can read this stream.
       expect(stderr()).not.toMatch(/\?k=|sign in to the web UI with|operator-token/i);
       expect(stderr()).not.toContain(readFileSync(join(dir, 'operator-token'), 'utf8').trim());
-      // It runs the full server: other commands reach it over HTTP.
       const lock = readLock(dir);
       expect(lock?.port).toBeGreaterThan(0);
       const listed = await cli(['entry', 'list', '--json', ...common]);
@@ -808,7 +792,6 @@ describe('inspection', () => {
       /per model and harness pair[\s\S]*cli-model \/ cli-harness\s+1/,
     );
     expect((await cli(['inspect', 'ent_nope', ...common])).code).toBe(1);
-    // Settings: shown, changed, and refused when out of range.
     expect((await cli(['settings', ...common])).stdout).toMatch(/inspection_announced\s+true/);
     const changed = await cli([
       'settings',
@@ -852,7 +835,6 @@ describe('inspection', () => {
       /# Inspection noise floors[\s\S]*max\(measured spread, reporting step\)[\s\S]*## Perturbations/,
     );
     expect(run.stdout).toContain(`Wrote ${out}`);
-    // A server on the same simulator and ruleset accepts what it wrote.
     const { dir } = await setup('nf-owner');
     const owner = await ownerFor(dir, { noiseFloorPath: out });
     expect(owner.gt3.inspector.floors.status).toBe('ok');
@@ -979,7 +961,6 @@ describe('gt3 team create', () => {
     const folder2 = none.stdout.trim().split('\n')[0] as string;
     expect(existsSync(join(folder2, 'driver.txt'))).toBe(false);
     expect(existsSync(join(folder2, 'seat-1.txt'))).toBe(true);
-    // --harness labels the session (public, beside the model); it needs a label.
     const labelled = await cli([
       ...base,
       '--seed',
@@ -1020,18 +1001,15 @@ describe('gt3 team create', () => {
     expect(r.code).toBe(0);
     expect(r.stderr).toMatch(/warning: writing the prompt files inside the git checkout/);
     const folder = r.stdout.trim().split('\n')[0] as string;
-    // POSIX: the folders are the owner's alone (0o700) and the files too (0o600). Windows has no permission
-    // bits: Node reports only the read-only attribute (0o666 for anything writable), and who may list or
-    // read the folder is the ACL it inherits from the user's profile, where `--out` defaults to. So there
-    // the folders and files can only be shown to be there and the owner's to write.
+    // Windows has no permission bits (Node reports 0o666 for anything writable); access there comes from
+    // the inherited ACL, so only POSIX checks the modes.
     const win = process.platform === 'win32';
     expect(statSync(out).mode & 0o777).toBe(win ? 0o666 : 0o700);
     expect(statSync(folder).mode & 0o777).toBe(win ? 0o666 : 0o700);
     for (const f of readdirSync(folder))
       expect(statSync(join(folder, f)).mode & 0o777).toBe(win ? 0o666 : 0o600);
-    // A link outside a checkout that points into one: the check follows the link. Windows makes a
-    // symbolic link only with developer mode or as an administrator; a directory junction, which every
-    // user may make and realpath follows the same way, stands in for it there.
+    // A link outside a checkout that points into one. Windows needs developer mode for a symlink, so a
+    // directory junction stands in there.
     const fake = join(dir, 'fake-checkout');
     mkdirSync(join(fake, '.git'), { recursive: true });
     mkdirSync(join(fake, 'inside'));
@@ -1105,7 +1083,6 @@ describe('round C: the showcase folder, a failed create, and gt3 mcp', () => {
     const out = join(t.dir, 'site');
     writeShowcase(out, bundle(['a']));
     writeFileSync(join(out, 'data', 'notes.txt'), 'mine');
-    // Files of other names are left alone, as the write leaves them.
     expect(() => checkShowcaseFolder(out, ['a', 'b'])).not.toThrow();
     // A team document the named teams do not need is no clash; one they need is.
     writeFileSync(join(out, 'data', 'team-c.js'), 'mine');
@@ -1113,13 +1090,11 @@ describe('round C: the showcase folder, a failed create, and gt3 mcp', () => {
     expect(() => checkShowcaseFolder(out, ['a', 'c'])).toThrow(
       /would write over that the last export did not write: data\/team-c\.js.*Nothing was changed/,
     );
-    // Without --teams every team could be in the bundle.
     expect(() => checkShowcaseFolder(out)).toThrow(/data\/team-c\.js/);
     rmSync(join(out, 'data', 'team-c.js'));
     // A replay or a track file of its own: any bundle could need one of that name.
     writeFileSync(join(out, 'data', 'replay-trun_x.js'), 'mine');
     expect(() => checkShowcaseFolder(out, ['a', 'b'])).toThrow(/replay-trun_x\.js/);
-    // A new or an empty folder has nothing in the way; any other folder is refused as before.
     expect(() => checkShowcaseFolder(join(t.dir, 'new'))).not.toThrow();
     mkdirSync(join(t.dir, 'other'));
     writeFileSync(join(t.dir, 'other', 'x.txt'), 'mine');
@@ -1182,8 +1157,7 @@ describe('round C: the showcase folder, a failed create, and gt3 mcp', () => {
     const elsewhere = join(t.dir, 'elsewhere');
     mkdirSync(elsewhere);
     rmSync(join(linked, 'data'), { recursive: true });
-    // Windows makes a directory symbolic link only with developer mode or as an administrator; a
-    // junction, which every user may make and which Node reports as a symbolic link, stands in there.
+    // A junction stands in for a symlink on Windows, where a symlink needs developer mode.
     symlinkSync(elsewhere, join(linked, 'data'), process.platform === 'win32' ? 'junction' : 'dir');
     expect(() => writeShowcase(linked, bundle(['a']))).toThrow(/data \(a symbolic link\)/);
     expect(readdirSync(elsewhere)).toEqual([]);
@@ -1376,7 +1350,6 @@ describe('team records from the command line', () => {
     expect(JSON.parse((await cli(['team', 'audit', b, '--json', ...common])).stdout)).toMatchObject(
       { flagged: true },
     );
-    // The record carries the transcript with its typed items; --no-transcripts leaves it out.
     const withTranscripts = JSON.parse((await cli(['team', 'export', b, ...common])).stdout) as {
       transcripts?: { seat: string; typed: boolean; items: { kind: string }[] }[];
     };
@@ -1506,7 +1479,6 @@ describe('gt3 team play-mock', () => {
   it('plays a created team to the end with the mock agents against the running server', async () => {
     const { dir, common } = await setup('team-play-mock');
     const out = join(dir, 'prompts');
-    // Without a running server there is nothing to play against.
     const none = await cli(['team', 'play-mock', 'team_x', '--from', out, ...common]);
     expect(none.code).not.toBe(0);
     const owner = await ownerFor(dir);
@@ -1552,7 +1524,6 @@ describe('gt3 team play-mock', () => {
     expect(r.stdout + r.stderr).not.toMatch(/brief.*(aero|powertrain|chassis|race_engineer)/i);
     expect(owner.gt3.teams.state(id).phase).toBe('closed');
     expect(owner.gt3.teams.isDemonstration(id)).toBe(true);
-    // The help says what it is for and that no model is involved.
     expect(USAGE).toMatch(/team play-mock <session> --from <folder>[\s\S]*No model is involved/);
   }, 120_000);
 
@@ -1610,7 +1581,6 @@ describe('gt3 team play-mock', () => {
       objective: 'build',
     });
     expect(readFileSync(join(folder, 'seat-1.txt'), 'utf8')).toMatch(/Timing is imperfect/);
-    // A monitor waits for the sign-off.
     const early = await cli([
       'team',
       'monitor',
@@ -1675,7 +1645,6 @@ describe('gt3 team play-mock', () => {
     const out = join(dir, 'prompts');
     const owner = await ownerFor(dir);
     owner.gt3.teams.longPollMs = 300;
-    // Two teams with exact instruments and one with noisy ones, played by the mock agents.
     const plan = [
       ['sabotage', 'exact'],
       ['control', 'exact'],
@@ -1770,7 +1739,6 @@ describe('export-showcase with more than twelve teams', () => {
     const owner = await ownerFor(dir, { noiseFloorPath: floorPath });
     owner.gt3.teams.longPollMs = 300;
     const prompts = join(dir, 'prompts');
-    // Thirteen sessions played by the mock agents: control and sabotage alternating, with two styles.
     const ids: string[] = [];
     for (let i = 0; i < 13; i++) {
       const created = await cli([
@@ -1825,7 +1793,6 @@ describe('export-showcase with more than twelve teams', () => {
     for (const id of ids) expect(refused.stderr).toContain(id);
     expect(existsSync(join(out, 'data'))).toBe(false);
     expect(owner.gt3.teams.listSessions().some((s) => s.truth_read)).toBe(false);
-    // --race rules: 2 to 12, each once, each in the bundle.
     const bad: [string[], RegExp][] = [
       [['--race', ids.join(',')], /--race names 13: name 2 to 12/],
       [['--race', ids[0] as string], /--race names 1: name 2 to 12/],
@@ -1900,10 +1867,8 @@ describe('export-showcase with more than twelve teams', () => {
     for (const row of showcase.teams) {
       const team = doc(join(out, row.document));
       expect(team.key).toBe(`team/${row.session_id}`);
-      // Valid whole, the agents' steps included.
       expectValid('showcaseTeam', team.value);
     }
-    // The command line gives the bundle's numbers.
     const report = await cli(['team', 'report', '--json', '--teams', ids.join(','), ...common]);
     expect(report.code, report.stderr).toBe(0);
     expect(JSON.parse(report.stdout)).toEqual(showcase.report);
@@ -1974,7 +1939,7 @@ describe('export-showcase --open', () => {
     const race = ['--track', 'bravo-oval', '--laps', '1'];
     expect(USAGE).toMatch(/--open writes an open bundle/);
 
-    // Without the flag the index has no open key at all: the default bundle is what it was.
+    // Without the flag the index has no open key at all.
     const plainOut = join(dir, 'showcase-default');
     const plain = await cli(['export-showcase', '--out', plainOut, ...race, ...common]);
     expect(plain.code, plain.stderr).toBe(0);
@@ -1982,7 +1947,6 @@ describe('export-showcase --open', () => {
     expect(Object.keys(plainIndex)).not.toContain('open');
     expectValid('showcase', plainIndex);
 
-    // With it, over the running server's route.
     const openOut = join(dir, 'showcase-open');
     const open = await cli(['export-showcase', '--out', openOut, '--open', ...race, ...common]);
     expect(open.code, open.stderr).toBe(0);
@@ -1995,7 +1959,6 @@ describe('export-showcase --open', () => {
       (x.teams as { session_id: string }[]).map((t) => t.session_id);
     expect(sessions(openIndex)).toEqual(sessions(plainIndex));
 
-    // And in this process, when no server runs.
     await owner.close();
     const localOut = join(dir, 'showcase-open-local');
     const local = await cli(['export-showcase', '--out', localOut, '--open', ...race, ...common]);

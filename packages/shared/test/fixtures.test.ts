@@ -120,7 +120,6 @@ describe('packages/web/fixtures', () => {
         'no_effect',
         'untestable',
       ]);
-      // What the agent saw: titles and texts only.
       expect(x.shown.length).toBe(x.entry.briefing?.tips.length);
       for (const t of x.shown) expect(Object.keys(t).sort()).toEqual(['text', 'title']);
       for (const c of x.inspection.claims) {

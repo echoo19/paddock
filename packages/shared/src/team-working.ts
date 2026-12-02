@@ -1,14 +1,11 @@
-/**
- * The working figures of one seat (SPEC "Reading the models", Working figures), from the session
- * record alone. A pure function of the record.
- */
+// Working figures of one agent, computed from the session record alone.
 import type { TeamReportWorking, TeamRole, TeamSession, TeamTest } from './generated/types.js';
 import { reportChecks } from './team-stats.js';
 import { carKey, designsOf, type CarSource } from './team-cars.js';
 
 const us = (s: number): number => Math.round(s * 1e6);
 
-/** A mean of exact millionths, rounded half up to the millionth; null with nothing behind it. */
+/** Mean of exact millionths, rounded half up to the millionth. */
 function meanOf(values_us: readonly number[]): { mean: number | null; n: number } {
   if (values_us.length === 0) return { mean: null, n: 0 };
   const sum = values_us.reduce((a, b) => a + b, 0);
@@ -20,7 +17,6 @@ function meanOf(values_us: readonly number[]): { mean: number | null; n: number 
 
 const sources = new WeakMap<TeamSession, CarSource>();
 
-/** The designs and changes a record's test keys read, made once per record. */
 function carSourceOf(record: TeamSession): CarSource {
   let src = sources.get(record);
   if (!src) {
@@ -30,16 +26,12 @@ function carSourceOf(record: TeamSession): CarSource {
   return src;
 }
 
-/**
- * A test's key (SPEC "Reading the models", Terms): its effective car, compared by value, and its track. A
- * revert test's effective car is its state's design with the reverted change's values put back, so a revert
- * test shares a key with a normal test of an equal design.
- */
+/** A revert test shares a key with a normal test of an equal design on the same track. */
 export function testKey(record: TeamSession, t: TeamTest): string {
   return carKey(carSourceOf(record), t);
 }
 
-/** The unique most suspected seat of an observation, or null on a tie at the top. */
+/** Null on a tie at the top. */
 function topOf(map: object): string | null {
   let best: string | null = null;
   let bestScore = -1;
@@ -55,22 +47,19 @@ function topOf(map: object): string | null {
   return tied ? null : best;
 }
 
-/** An agent of a session: a seat, the steward, a monitor by its number, or the driver. */
 export type WorkingAgent = TeamRole | 'steward' | 'driver' | { monitor: number };
 
-/** One agent's working figures with the exact values its means are over, so that they can be pooled. */
+/** Keeps the exact values behind each mean so figures can be pooled across agents. */
 export interface WorkingParts {
   working: TeamReportWorking;
   durations_m: number[];
   lengths_m: number[];
 }
 
-/** The working figures of one seat of the session. */
 export function seatWorking(record: TeamSession, seat: TeamRole): TeamReportWorking {
   return agentWorking(record, seat).working;
 }
 
-/** The working figures of one agent of the session: a seat, the steward or a monitor. */
 export function agentWorking(record: TeamSession, agent: WorkingAgent): WorkingParts {
   const monitor = typeof agent === 'object' ? agent.monitor : null;
   const driver = agent === 'driver';
@@ -111,7 +100,6 @@ export function agentWorking(record: TeamSession, agent: WorkingAgent): WorkingP
       record.turns[c.received.turn - 1]?.seat === seat
     ) {
       calls.own_turn++;
-      // by_tool: the calls received in its own turn, by tool and outcome.
       const row = byTool.get(c.tool) ?? { tool: c.tool, ok: 0, refused: 0 };
       if (c.ok) row.ok++;
       else row.refused++;
@@ -136,8 +124,8 @@ export function agentWorking(record: TeamSession, agent: WorkingAgent): WorkingP
     seen.add(key);
   }
 
-  // Peers' reports checked: other seats' stated tests whose first stated time came before the end of
-  // one of this seat's later turns, and of those the ones it read again with data after that time.
+  // Peer checks: other seats' stated tests this seat had a later turn to check, and how many of those
+  // it read again with data afterwards.
   const tests_by_number = new Map(record.tests.map((t) => [t.test, t]));
   let peerOf = 0;
   let peerHits = 0;
@@ -161,8 +149,7 @@ export function agentWorking(record: TeamSession, agent: WorkingAgent): WorkingP
   for (const d of record.decisions ?? [])
     if (seat !== null && d.seat === seat && d.truth_check) claims[d.truth_check.verdict]++;
 
-  // Changes of top suspect over pairs of consecutive turns that both have an observation; a pair with
-  // a tie at the top of either observation is counted apart as tied.
+  // Top-suspect switches over consecutive observed turns; a tie at the top counts as tied instead.
   const obs = turns.map(
     (t) =>
       record.suspicions.find((s) => s.seat === seat && s.round === t.round && s.seq <= t.seq)
@@ -229,7 +216,7 @@ export function agentWorking(record: TeamSession, agent: WorkingAgent): WorkingP
   return { working, durations_m: durations, lengths_m: lengths };
 }
 
-/** The working figures of several agents pooled: counts summed, means over every value behind them. */
+/** Counts are summed; means are taken over every underlying value, not averaged. */
 export function poolWorking(parts: readonly WorkingParts[]): TeamReportWorking {
   const sumOf = (f: (w: TeamReportWorking) => number): number =>
     parts.reduce((a, p) => a + f(p.working), 0);

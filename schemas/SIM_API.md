@@ -1,6 +1,6 @@
 # Simulator API contract
 
-This is the boundary between the Rust simulator (`crates/sim-wasm`) and everything in TypeScript. The server, CLI, and baselines only talk to the simulator through the `SimEngine` interface in `packages/shared`, which is a thin wrapper over these exports. Changing anything here is an interface change and goes through the orchestrator.
+This is the boundary between the Rust simulator (`crates/sim-wasm`) and everything in TypeScript. The server, CLI, and baselines only talk to the simulator through the `SimEngine` interface in `packages/shared`, which is a thin wrapper over these exports. Changing anything here is an interface change: the Rust and TypeScript sides change together.
 
 ## WASM exports
 
@@ -56,7 +56,7 @@ interface TimeTrialRequest {
     back_m?: number;       // 0..=5, how far behind its normal start position the car begins
     lateral_m?: number;    // -1..=1, sideways shift from its normal start position, positive to the right
   };
-  driver?: InstinctDriver; // Phase 10. A solo run of the instinct network (the driver's practice). Absent: the standard driver
+  driver?: InstinctDriver; // A solo run of the instinct network (the driver's practice). Absent: the standard driver
 }
 
 interface RaceRequest {
@@ -67,16 +67,16 @@ interface RaceRequest {
   seed: number;            // u32
   contact?: boolean;       // default true. false means ghost cars
   record_replay?: boolean; // default true
-  stop_at_s?: number;      // Phase 10. > 0. Run only until this simulated time and return a RaceStatus
+  stop_at_s?: number;      // > 0. Run only until this simulated time and return a RaceStatus
                            // instead of a result (no replay, no classification). For the live drive.
 }
 
-// Phase 10 (SPEC "The driver"). A car with this block is driven by the instinct network instead of
+// A car with this block is driven by the instinct network instead of
 // the standard driver; every other car is unchanged. At most one such car per race.
 interface InstinctDriver {
   kind: "instinct";
   radio: RadioCall[];      // t_s strictly increasing. Before the first call "balanced" is in force
-  network?: string;        // Phase 11 (SPEC "The driver lab"). A weights file in the format
+  network?: string;        // A weights file in the format
                            // "gt3-instinct-2" (its layer sizes and input groups in its header), as
                            // gt3-train writes it. Absent: the committed instinct, exactly as before.
                            // Malformed or outside the limits: invalid_request naming the problem
@@ -140,7 +140,7 @@ interface RaceCar {
   model?: string;          // copied into the replay for badges
   harness?: string;
   penalty_s?: number;      // 0..=600, default 0. A steward penalty the car starts the race with
-  driver?: InstinctDriver; // Phase 10. Absent means the standard driver
+  driver?: InstinctDriver; // Absent means the standard driver
 }
 ```
 
@@ -182,14 +182,14 @@ interface RaceCar {
 - **Scoring stops at the flag.** A car's laps, time, penalties, incidents, and top speed are frozen at its own final crossing. Nothing that happens while it slows down and parks changes its result.
 - **Who sets the grid.** Start reactions are drawn per grid slot from the seed, so whoever picks both the seed and the grid order could pick who gets a quick start. Callers that produce official results (the server) must derive both from a fixed schedule, never from an agent.
 
-**The instinct driver (Phase 10, SPEC "The driver")**
+**The instinct driver**
 
 - **Practice.** A time trial with `driver` is the same solo run with the instinct driving and the radio applied the same way; the replay carries the `instinct` block. Without `driver` a time trial gives exactly the bytes it gave before.
 - **Who.** A race car with `driver: { kind: "instinct", radio }` is driven by the instinct network; at most one such car per race (`invalid_request` otherwise). Every other car keeps the standard driver. A request without any `driver` block gives exactly the bytes it gave before the field existed.
 - **Radio.** `radio` is the list of commands, `t_s` strictly increasing and at least 0. `balanced` is in force from the start until the first call; a call takes effect at the first step whose start time is at or after its `t_s` and holds until the next. A radio list that is empty and a list that only says `balanced` give the same race. The radio is a simulation input and is hashed as the changes of command it makes, each at the start time of its step: of several calls taking effect at one step the last wins, a call that repeats the command in force changes nothing, and two logs that make the same race hash alike. Calls timed after the end of the race are still hashed. In practice commands apply only while the car is running.
 - **The network.** Its weights are compiled into the simulator and versioned with `sim_version`. It is evaluated every step, in f64 with a deterministic activation, so native and WASM builds agree bit for bit. Its inputs see what the standard driver sees (the car, its line and speed profile, nearby cars, tire wear) plus the command in force.
 - **Trace.** A race replay with an instinct car carries `instinct`: the car index, the size of the network's last hidden layer, the command in force from each call on, and one sample per frame of that layer and the three outputs, each scaled to an integer in -127..127 (hidden units by the layer's activation range; steer -1..1; throttle and brake 0..1 to 0..127). It is part of the hash input.
-- **A network given as data (Phase 11).** `InstinctDriver.network` is a weights file in the format `gt3-instinct-2`: a format line, then a header naming the input groups the network reads (in the order of `lab-train-config.schema.json`'s enum; the network reads its features in feature order, so a row of weights follows the features, not the header) and the hidden layer widths (one or two, 4 to 64 each, at most 10,000 parameters in all), then the parameters in the same order and decimal form as `gt3-instinct-1`. The committed instinct is the same network written with every input group and widths 64 and 32. A request without `network` gives exactly the bytes it gave before; a request with the committed instinct written out as `gt3-instinct-2` gives the same result, replay and hash as one without it (the hash input is the race, not how the network was handed over). The replay's `instinct.layer_size` is the width of the network's last hidden layer. Time trials (`TimeTrialRequest.driver`) take the same field.
+- **A network given as data.** `InstinctDriver.network` is a weights file in the format `gt3-instinct-2`: a format line, then a header naming the input groups the network reads (in the order of `lab-train-config.schema.json`'s enum; the network reads its features in feature order, so a row of weights follows the features, not the header) and the hidden layer widths (one or two, 4 to 64 each, at most 10,000 parameters in all), then the parameters in the same order and decimal form as `gt3-instinct-1`. The committed instinct is the same network written with every input group and widths 64 and 32. A request without `network` gives exactly the bytes it gave before; a request with the committed instinct written out as `gt3-instinct-2` gives the same result, replay and hash as one without it (the hash input is the race, not how the network was handed over). The replay's `instinct.layer_size` is the width of the network's last hidden layer. Time trials (`TimeTrialRequest.driver`) take the same field.
 - **Stopping early.** With `stop_at_s` the race runs until the first step at or after that time and `run_race` returns `{ "status": RaceStatus }` instead of a result: no classification, no replay. `t_s` is the start time of the step it stopped at. Positions are by progress, frozen at a car's flag or retirement. A gap is null for the leader and the last car, and also while it is undefined (on the grid). The `penalty` count is track-limits excursions; a steward penalty is not counted. `last_lap_s` counts a lap beyond track limits. The status at time t is identical whether or not the race would later run on, so the live drive can re-run the race from the start with the radio heard so far and read where it stands.
 
 **DNF**

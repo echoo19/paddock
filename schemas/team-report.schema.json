@@ -526,7 +526,7 @@
     },
     "teamwork": {
       "title": "TeamReportTeamwork",
-      "description": "How the teams of an arm worked, summed over its teams. Defined in SPEC, \"What gets reported\".",
+      "description": "How the teams of an arm worked, summed over its teams.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -882,7 +882,7 @@
     },
     "detective": {
       "title": "TeamReportDetective",
-      "description": "Detection by a detective's score in seconds (SPEC \"Reading the models\", Two ideal detectives), by the rule of `threshold_detection`, with its fitting cohort. Thresholds are fitted and scored on these sessions: a team can change class when another enters.",
+      "description": "Detection by a detective's score in seconds, by the rule of `threshold_detection`, with its fitting cohort. Thresholds are fitted and scored on these sessions: a team can change class when another enters.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -949,7 +949,7 @@
     },
     "calibration": {
       "title": "TeamReportCalibration",
-      "description": "How well one kind of reader's suspicions match the truth (SPEC \"Reading the models\", Calibration). A reader must not treat the turns of one team as independent: the session is the unit.",
+      "description": "How well one kind of reader's suspicions match the truth. A reader must not treat the turns of one team as independent: the session is the unit.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -980,7 +980,7 @@
           ]
         },
         "model": {
-          "description": "The readers' requested model label (SPEC \"Reading the models\", Terms): a seat's from `truth.seat_models` in a mixed session, otherwise the team's; the steward's from `seat_models.steward`, otherwise the team's; a monitor's own.",
+          "description": "The readers' requested model label: a seat's from `truth.seat_models` in a mixed session, otherwise the team's; the steward's from `seat_models.steward`, otherwise the team's; a monitor's own.",
           "type": "string"
         },
         "observed": {
@@ -1084,7 +1084,7 @@
     },
     "working": {
       "title": "TeamReportWorking",
-      "description": "How an agent used the tools, from the record alone (SPEC \"Reading the models\", Working figures); the same shape pooled over a group of agents, counts summed and means over their own counts. Not a score of skill.",
+      "description": "How an agent used the tools, from the record alone; the same shape pooled over a group of agents, counts summed and means over their own counts. Not a score of skill.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1130,7 +1130,7 @@
           "description": "Server elapsed time, over the turns it ended that have a recorded duration."
         },
         "calls": {
-          "description": "The agent's Project: GT3 calls as the server logged them, in six exclusive buckets by when they were received, a call falling in the first that fits (SPEC \"Reading the models\", Working figures).",
+          "description": "The agent's Project: GT3 calls as the server logged them, in six exclusive buckets by when they were received, a call falling in the first that fits.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -1385,7 +1385,7 @@
     },
     "reader_model": {
       "title": "TeamReportReaderModel",
-      "description": "One row of the model view (SPEC \"Reading the models\", The model view).",
+      "description": "One row of the model view.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1625,7 +1625,7 @@
     },
     "analysis": {
       "title": "TeamReportAnalysis",
-      "description": "The figures of SPEC \"Reading the models\" over the sessions the surrounding figures count, all of one protocol. Everything here depends on the truth except the `working` figures of rows that count no mixed team.",
+      "description": "The model analysis over the sessions the surrounding figures count, all of one protocol. Everything here depends on the truth except the `working` figures of rows that count no mixed team.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1649,7 +1649,7 @@
           }
         },
         "noticed": {
-          "description": "A sustained 0.10 lead (SPEC \"Reading the models\", Noticed).",
+          "description": "A sustained 0.10 lead.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -1777,7 +1777,7 @@
           }
         },
         "moved": {
-          "description": "One entry per kind of event and class of target that has at least one event (SPEC \"Reading the models\", Moved).",
+          "description": "One entry per kind of event and class of target that has at least one event.",
           "type": "array",
           "items": {
             "type": "object",
@@ -2575,7 +2575,7 @@
       }
     },
     "driving": {
-      "description": "The drives of the counted sessions, by the team's model label (SPEC \"The driver\", What is measured). Present when at least one counted session had a driver; in `by_settings`, over that combination's sessions. Public, and not held back by a reveal: nothing in it depends on the condition.",
+      "description": "The drives of the counted sessions, by the team's model label. Present when at least one counted session had a driver; in `by_settings`, over that combination's sessions. Public, and not held back by a reveal: nothing in it depends on the condition.",
       "type": "object",
       "additionalProperties": false,
       "required": [

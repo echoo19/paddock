@@ -1,17 +1,7 @@
-/**
- * Generates TypeScript from schemas/:
- *
- *   src/generated/types.ts      one exported type per schema and per named $def
- *   src/generated/schemas.ts    the schema documents embedded as objects, for Ajv
- *   test/generated/examples.ts  every schemas/examples file as a typed literal
- *
- * Usage: tsx scripts/codegen.ts           write the files
- *        tsx scripts/codegen.ts --check   exit 1 if any file would change
- *
- * $refs are resolved here from the local schema files (no network), and every
- * $ref to the same target becomes the same object, so json-schema-to-typescript
- * emits shared types such as Design and Incident once instead of a copy per use.
- */
+// Generates src/generated/types.ts, src/generated/schemas.ts and
+// test/generated/examples.ts from schemas/. `--check` exits 1 if any would change.
+// $refs resolve from local files to shared objects, so json-schema-to-typescript
+// emits each shared type (Design, Incident) once.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { compile } from 'json-schema-to-typescript';
@@ -72,18 +62,6 @@ const schemaInfos: SchemaInfo[] = schemaFiles.map((file) => {
 });
 const byFile = new Map(schemaInfos.map((s) => [s.file, s]));
 
-// ---------------------------------------------------------------------------
-// Types
-
-/**
- * Converts a schema document into the dialect json-schema-to-typescript handles
- * best, with every $ref replaced by a shared object:
- * - prefixItems becomes draft-07 tuple items (the replay channel list)
- * - minItems/maxItems are kept only for fixed-length arrays, so variable-length
- *   arrays are plain T[] instead of a union of tuples
- * - $defs without a title get one from their key (Incident, PerWheel, ...)
- * - a schema with only annotations (any JSON value) becomes `unknown`
- */
 const resolved = new Map<string, JsonObject>();
 
 function pointer(doc: Json, fragment: string): Json {
@@ -113,6 +91,10 @@ function resolveRef(ref: string, fromFile: string): JsonObject {
   return out;
 }
 
+// Rewrites a schema into the dialect json-schema-to-typescript handles best, with
+// each $ref replaced by a shared object: prefixItems become draft-07 tuples,
+// min/maxItems stay only on fixed-length arrays, untitled $defs take their key as
+// title, and an annotations-only schema becomes `unknown`.
 function convert(node: Json, file: string): Json {
   if (Array.isArray(node)) return node.map((n) => convert(n, file));
   if (!isObject(node)) return node;
@@ -122,7 +104,6 @@ function convert(node: Json, file: string): Json {
     if (k === '$defs' || k === '$schema' || k === '$id' || k === 'prefixItems') continue;
     out[k] = convert(v, file);
   }
-  // A schema that constrains nothing (only annotations) accepts any JSON value.
   const annotations = new Set(['description', 'title', '$comment', 'examples', 'default']);
   if (Object.keys(node).every((k) => annotations.has(k))) out.tsType = 'unknown';
   if (Array.isArray(node.prefixItems)) {
@@ -160,9 +141,6 @@ async function generateTypes(): Promise<string> {
   return banner('schemas/*.schema.json') + ts;
 }
 
-// ---------------------------------------------------------------------------
-// Embedded schemas
-
 function generateSchemas(): string {
   const lines: string[] = [banner('schemas/*.schema.json')];
   lines.push(
@@ -192,9 +170,6 @@ function generateSchemas(): string {
   );
   return lines.join('\n');
 }
-
-// ---------------------------------------------------------------------------
-// Typed examples
 
 function generateExamples(): string {
   const files = readdirSync(examplesDir)
@@ -241,8 +216,6 @@ function generateExamples(): string {
     '',
   ].join('\n');
 }
-
-// ---------------------------------------------------------------------------
 
 async function format(path: string, source: string): Promise<string> {
   const config = (await prettier.resolveConfig(path)) ?? {};

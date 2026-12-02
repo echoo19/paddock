@@ -1,30 +1,15 @@
 /**
  * Seeded evolutionary search over the design space.
  *
- * Unlimited mode: a (mu + lambda) genetic algorithm, restarted from several
- * independent random populations (drawn by the random sampler) whose final
- * populations are then merged and evolved together. Each generation breeds offspring by
- * tournament selection, uniform crossover by parameter group, and mutation
- * with a step size drawn log-uniformly per child, then repairs them to the
- * budget and minimum mass. A population has converged when its best score has
- * gone CONVERGENCE.stallGenerations generations without improving by more than
- * CONVERGENCE.minGain (relative) on the best score at its last significant
- * improvement (so a run of tiny gains cannot reset the counter forever), or stops
- * at CONVERGENCE.maxGenerations; which of the two happened is reported. Then a
- * coordinate search polishes the winner until no single step of any parameter,
- * any single effective gear, or a constant-spend wing reallocation improves it
- * at the smallest step.
+ * Unlimited mode: a (mu + lambda) GA from several independent random populations, merged and
+ * evolved again, then a coordinate-search polish. A population stops when its best has gone
+ * stallGenerations without beating the best at its last significant improvement by minGain
+ * (so tiny gains cannot reset the counter forever), or at maxGenerations.
  *
- * Limited mode: the same operators under an agent's budget of exactly N test
- * runs (one run = one design on one public track), using only complete public
- * results to decide: a few random designs are screened on the mixed track, the
- * best two are completed on every public track, and the rest of the budget goes
- * to (1 + 1) mutations of the best complete design, each run on every public
- * track (no child is dropped on a partial result, which would favour cars that
- * are quick on the first track run). Stops at exactly N runs.
+ * Limited mode: exactly N single-track runs, deciding only on complete public results, so no
+ * child is dropped on a partial result that would favour cars quick on the first track.
  *
- * Every decision depends only on the seed and on simulator results, never on
- * timing or worker order, so a seed gives the same search on any machine.
+ * Every decision depends only on the seed and simulator results, never on timing or worker order.
  */
 import type { Design, Ruleset } from '@gt3/shared';
 import { round3, type Evaluator } from './harness.js';
@@ -69,7 +54,7 @@ export const CONVERGENCE = {
   stallGenerations: 10,
   minGenerations: 15,
   maxGenerations: 160,
-  /** Coordinate-search steps, as fractions of each range, largest first. */
+  /** Fractions of each range, largest first. */
   polishSteps: [0.08, 0.04, 0.02, 0.01, 0.005] as readonly number[],
 } as const;
 
@@ -96,27 +81,23 @@ export interface Scored {
   total_s: number;
 }
 
-/** How one population's evolution ended. */
 export interface Phase {
   label: string;
   generations: number;
-  /** 'stalled' when the convergence rule fired, 'cap' at the generation limit. */
   stop: 'stalled' | 'cap';
   best_s: number;
 }
 
 export interface UnlimitedResult {
   best: Design;
-  /** Every evolve phase (each restart, then the merged population), in order. */
+  /** Each restart, then the merged population. */
   phases: Phase[];
   total_s: number;
   perTrack: { track_id: string; scored_s: number; run: RunResult }[];
   generations: number;
   designsEvaluated: number;
   polishPasses: number;
-  /** Best total reached by each independent restart before merging. */
   restartBests: number[];
-  /** Best total so far after each generation, then after each polish pass. */
   trace: number[];
 }
 
@@ -127,17 +108,11 @@ export interface OptimizeOptions {
   seed: number;
   laps?: number;
   runSeed?: number;
-  /** Overrides of GA and CONVERGENCE, for small test runs. Defaults are the published search. */
+  /** Overrides of GA and CONVERGENCE, for small test runs. */
   config?: Partial<SearchConfig>;
-  /** Choices held fixed (a constrained search). */
   fixed?: Fixed;
-  /**
-   * Known good designs (for example other objectives' winners) added to the
-   * merged population, so a multi-track search is never worse than one of
-   * them on its own objective.
-   */
+  /** Added to the merged population, so the search is never worse than any of them. */
   inject?: readonly Design[];
-  /** Progress callback, for the command line. */
   log?: (msg: string) => void;
 }
 
@@ -145,7 +120,6 @@ function keyOf(d: Design): string {
   return canonicalJson(performanceOnly(d));
 }
 
-/** Scores designs on the objective tracks (sum of scored times). */
 async function scoreAll(
   ev: Evaluator,
   designs: readonly Design[],
@@ -170,7 +144,7 @@ function tournament(pop: readonly Scored[], rng: Rng, k: number): Scored {
   return best as Scored;
 }
 
-/** One child: select, cross, mutate, repair. Null if repair fails. */
+/** Null if repair fails. */
 function breed(
   pop: readonly Scored[],
   rng: Rng,
@@ -189,14 +163,13 @@ function breed(
 }
 
 function sortScored(xs: Scored[]): Scored[] {
-  // Stable sort: ties keep their earlier position, which is seed-determined.
+  // Stable sort: ties keep their seed-determined order.
   return xs
     .map((x, i) => ({ x, i }))
     .sort((p, q) => p.x.total_s - q.x.total_s || p.i - q.i)
     .map((p) => p.x);
 }
 
-/** The unlimited search, run to convergence. */
 export async function optimizeUnlimited(opts: OptimizeOptions): Promise<UnlimitedResult> {
   const { evaluator: ev, ruleset: rs, tracks } = opts;
   const laps = opts.laps ?? TT.laps;
@@ -223,10 +196,9 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
   let generations = 0;
   const phases: Phase[] = [];
 
-  // Evolves a population until it stalls or hits the cap; returns the final population.
   const evolve = async (start: Scored[], r: Rng, label: string): Promise<Scored[]> => {
     let pop = sortScored(start).slice(0, cfg.mu);
-    // The best score at the last significant improvement: progress is measured from here.
+    // Progress is measured from the best at the last significant improvement.
     let anchor = (pop[0] as Scored).total_s;
     let stall = 0;
     let gens = 0;
@@ -261,7 +233,6 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
     return pop;
   };
 
-  // Independent restarts, each from its own random population.
   const finals: Scored[][] = [];
   const restartBests: number[] = [];
   for (let k = 0; k < cfg.restarts; k++) {
@@ -280,7 +251,6 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
     restartBests.push((pop[0] as Scored).total_s);
     log(`restart ${k + 1}: ${(pop[0] as Scored).total_s.toFixed(3)} s`);
   }
-  // Merge: the restarts' populations, plus any injected designs, breed together until they stall again.
   const injected: Design[] = [];
   for (const d of opts.inject ?? []) {
     const key = keyOf(d);
@@ -292,7 +262,6 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
   if (cfg.restarts > 1 || injected.length) pop = await evolve(pop, rng.fork(), 'merged');
   pop = sortScored(pop);
 
-  // Polish: steepest-descent coordinate search over every parameter.
   const polished = await polish(pop[0] as Scored, rs, fixed, seen, evalNew, cfg.polishSteps);
   const cur = polished.best;
   const passes = polished.passes;
@@ -316,9 +285,8 @@ export async function optimizeUnlimited(opts: OptimizeOptions): Promise<Unlimite
 }
 
 /**
- * Steepest-descent coordinate search from `start`: every neighbour at the
- * largest step, move to the best if it improves, repeat; at no improvement
- * halve to the next step. Ends when the smallest step finds nothing better.
+ * Steepest-descent coordinate search: move to the best neighbour while it improves, then drop to
+ * the next step. Ends when the smallest step finds nothing better.
  */
 export async function polish(
   start: Scored,
@@ -353,9 +321,8 @@ export async function polish(
 }
 
 /**
- * Aero resized, in their current proportion, to spend exactly the budget
- * left by everything else (cut if over, grown if under, each capped at its
- * range). Null if the rest alone is over budget.
+ * Aero resized in proportion to spend exactly the budget left by everything else, each capped at
+ * its range. Null if the rest alone is over budget.
  */
 export function fitAero(d: Design, rs: Ruleset): Design | null {
   const x = structuredClone(d);
@@ -391,21 +358,14 @@ export function fitAero(d: Design, rs: Ruleset): Design | null {
   return x;
 }
 
-/**
- * Every single-parameter step from `d` at `step` (fraction of range): each
- * continuous parameter up and down, each discrete parameter to each other
- * value, the aero traded front for rear at constant spend, and the gearing
- * scaled, each effective gear moved on its own, its ends moved with the gears
- * between respaced, and its gear count changed. Only legal designs are
- * returned, in a fixed order.
- */
+/** Every legal single-parameter step from `d` at `step` (fraction of range), in a fixed order. */
 export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
   const out: Design[] = [];
   const push = (x: Design): void => {
     const t = tidy(x, rs);
     if (isLegal(t, rs)) out.push(t);
   };
-  // A discrete change, plain and with the aero resized to spend the budget it frees or needs.
+  // Plain and with the aero resized to the budget the change frees or needs.
   const pushTrade = (x: Design): void => {
     push(x);
     const w = fitAero(x, rs);
@@ -421,7 +381,7 @@ export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
       push(x);
     }
   }
-  // Aero traded front for rear (and back) at the same spend, so a design on the cap can rebalance.
+  // Constant-spend wing trade, so a design on the cap can rebalance.
   {
     const cf = rs.costs.splitter_per_pct;
     const cr = rs.costs.rear_wing_per_pct;
@@ -469,7 +429,7 @@ export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
     x.tires.width = v;
     pushTrade(x);
   }
-  // Gearing, on overall ratios. A step of 1 is the whole log range of an overall ratio.
+  // A step of 1 is the whole log range of an overall ratio.
   const overall = d.powertrain.gear_ratios.map((r) => r * d.powertrain.final_drive);
   const n = overall.length;
   const first = overall[0] ?? 1;
@@ -481,7 +441,7 @@ export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
     push(x);
   };
   for (const s of [1 / f, f]) gear(overall.map((g) => g * s));
-  // Each effective gear on its own, as long as the order of the gears is kept.
+  // Each gear on its own, keeping the gears in order.
   for (let i = 0; i < n; i++) {
     for (const s of [1 / f, f]) {
       const o = [...overall];
@@ -503,7 +463,6 @@ export function neighbours(d: Design, step: number, rs: Ruleset): Design[] {
   return out;
 }
 
-/** One test run in the limited search's history. */
 export interface LimitedRun {
   design: Design;
   track: TrackRef;
@@ -512,15 +471,11 @@ export interface LimitedRun {
 
 export interface LimitedResult {
   best: Design;
-  /** The incumbent's scored total on the public tracks. */
   total_s: number;
   runs: LimitedRun[];
 }
 
-/**
- * How the limited search spends `budget` runs on `tracks` public tracks: as many complete
- * public results as fit after two runs of extra screening, of which two come from screening.
- */
+/** As many complete public results as fit after two runs of extra screening; two come from screening. */
 export function limitedPlan(
   budget: number,
   trackCount: number,
@@ -531,12 +486,11 @@ export function limitedPlan(
   const triples = Math.floor(Math.max(0, budget - 2) / trackCount) || 1;
   const complete = Math.min(2, triples);
   const children = triples - complete;
-  // Every run not spent on a complete result screens one more random design.
   const screen = budget - triples * trackCount + complete;
   return { screen, complete, children };
 }
 
-/** The limited search: exactly `budget` single-track test runs on `tracks`. */
+/** Exactly `budget` single-track test runs. */
 export async function optimizeLimited(
   opts: OptimizeOptions & { budget: number },
 ): Promise<LimitedResult> {
@@ -558,7 +512,7 @@ export async function optimizeLimited(
   };
   const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 
-  // Screen random designs on the mixed track (the middle one when no track says it is mixed).
+  // Screen on the mixed track, or the middle one when none is marked mixed.
   const mixed = tracks.findIndex((t) => t.kind === 'mixed');
   const screenTrack = tracks[mixed >= 0 ? mixed : Math.floor(tracks.length / 2)] as TrackRef;
   const screened: { design: Design; t: number; i: number }[] = [];
@@ -568,7 +522,6 @@ export async function optimizeLimited(
     screened.push({ design: d, t: await test(d, screenTrack), i });
   }
   screened.sort((a, b) => a.t - b.t || a.i - b.i);
-  // Complete the best screened designs on every other public track.
   const complete: { design: Design; per: number[] }[] = [];
   for (const s0 of screened.slice(0, plan.complete)) {
     const per: number[] = [];
@@ -577,7 +530,7 @@ export async function optimizeLimited(
     complete.push({ design: s0.design, per });
   }
   let incumbent = complete.reduce((a, b) => (sum(b.per) < sum(a.per) ? b : a));
-  // (1 + 1): each child runs on every public track and replaces the incumbent if its total is lower.
+  // (1 + 1) on complete public totals.
   for (let k = 0; k < plan.children; k++) {
     let child: Design | null = null;
     for (let guard = 0; guard < 100 && !child; guard++) {

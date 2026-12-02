@@ -1,12 +1,7 @@
 /**
- * loadWasmSim(): the real simulator, loaded from the wasm-bindgen `nodejs`
- * package that scripts/build-wasm.sh writes to crates/sim-wasm/pkg. Node only.
- *
- * The pkg directory is found in this order:
- *   1. options.pkgDir
- *   2. the GT3_SIM_PKG environment variable (absolute, or relative to the cwd)
- *   3. crates/sim-wasm/pkg under the repo root, found by walking up from this
- *      file and then from the cwd to the directory holding pnpm-workspace.yaml
+ * Loads the WASM simulator built by scripts/build-wasm.sh. Node only.
+ * Package lookup: options.pkgDir, then $GT3_SIM_PKG, then
+ * crates/sim-wasm/pkg under the repo root (from this file, then from the cwd).
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -30,7 +25,7 @@ import type { Ruleset, Track, TrackGeometry, ValidationResult } from './generate
 export const SIM_PKG_ENV = 'GT3_SIM_PKG';
 const PKG_RELATIVE = join('crates', 'sim-wasm', 'pkg');
 
-/** The functions wasm-bindgen exports (schemas/SIM_API.md). */
+/** The wasm-bindgen exports (schemas/SIM_API.md). */
 export interface SimWasmExports {
   sim_version(): string;
   validate_design(designJson: string, rulesetJson: string): string;
@@ -39,16 +34,14 @@ export interface SimWasmExports {
   theoretical_lap(requestJson: string): string;
   run_time_trial(requestJson: string): string;
   run_race(requestJson: string): string;
-  /** Test and debugging export. Optional so older simulator builds still load. */
+  /** Debug export; optional so builds without it still load. */
   run_scripted?: (requestJson: string) => string;
 }
 
 export interface LoadWasmSimOptions {
-  /** Directory containing the wasm-bindgen output. Overrides GT3_SIM_PKG. */
   pkgDir?: string;
 }
 
-/** Thrown when the simulator package has not been built. */
 export class WasmSimNotBuiltError extends Error {
   readonly pkgDir: string;
   constructor(pkgDir: string, detail: string) {
@@ -63,7 +56,7 @@ export class WasmSimNotBuiltError extends Error {
   }
 }
 
-/** Walks up from `start` to the directory that holds pnpm-workspace.yaml. */
+/** Nearest ancestor of `start` that holds pnpm-workspace.yaml. */
 export function findRepoRoot(start: string): string | undefined {
   let dir = resolve(start);
   for (;;) {
@@ -136,7 +129,6 @@ export function unwrapEnvelope<T>(raw: string, call: string): T {
   throw new SimError('internal', `${call} returned a malformed envelope: ${raw.slice(0, 120)}`);
 }
 
-/** Wraps raw wasm-bindgen exports in the typed SimEngine interface. */
 export function wrapSimExports(mod: SimWasmExports): SimEngine {
   const call = <T>(name: keyof SimWasmExports, run: () => string): T => {
     let raw: string;
@@ -190,7 +182,7 @@ export function wrapSimExports(mod: SimWasmExports): SimEngine {
   };
 }
 
-/** Loads the WASM simulator synchronously. Throws WasmSimNotBuiltError if the pkg is missing. */
+/** Synchronous. Throws WasmSimNotBuiltError if the package is missing. */
 export function loadWasmSim(options: LoadWasmSimOptions = {}): SimEngine {
   const pkgDir = resolveSimPkgDir(options);
   const file = entryFile(pkgDir);

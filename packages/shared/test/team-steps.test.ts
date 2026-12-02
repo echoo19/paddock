@@ -1,9 +1,7 @@
-/**
- * The agents' steps (SPEC "Reading the models", The agent view): on the example record they must give the
- * example team document's `agents`, worked by hand in schemas/examples/README-analysis.md; and a transcript
- * that drops, repeats or reorders calls must never put a message or a reasoning summary beside an action it
- * did not follow.
- */
+// On the example record the steps match the example team document's `agents`
+// (worked in schemas/examples/README-analysis.md), and a transcript that drops,
+// repeats or reorders calls never puts a message or reasoning beside an action
+// it did not follow.
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
@@ -103,7 +101,6 @@ describe('a transcript that drops, repeats or reorders calls', () => {
   });
 
   it('two dropped calls in one gap: every step of it is of unknown order', () => {
-    // Drop the transcript's post_radio at seq 29 as well.
     const r = withAeroItems((items) => items.filter((x) => x.i !== 13));
     const a = aeroOf(r);
     const gap = gapOf(a, a.steps.find((s) => s.seq === 27) as ShowcaseAgentStep);
@@ -194,7 +191,6 @@ describe('a record before protocol 2', () => {
     expect(amb.length).toBe(aero.transcript?.ambiguous);
     expect(amb.length).toBeGreaterThan(0);
     expect(amb.every((s) => !s.placed && s.source === 'transcript')).toBe(true);
-    // Unplaced steps come last.
     const firstUnplaced = aero.steps.findIndex((s) => !s.placed);
     expect(aero.steps.slice(firstUnplaced).every((s) => !s.placed)).toBe(true);
   });
@@ -290,7 +286,6 @@ describe('the caps', () => {
   });
 
   it('spends the allowances in step order, then offers what they left in step order, whole parts only', () => {
-    // Replayed independently over the output's true kept sizes.
     const left: Record<'args' | 'result' | 'text', number> = {
       args: STEP_ALLOWANCE.args,
       result: STEP_ALLOWANCE.results,
@@ -301,7 +296,6 @@ describe('the caps', () => {
     const sizeOf = (s: ShowcaseAgentStep, p: 'args' | 'result' | 'text'): number | null => {
       if (p in s) return bytes(s[p]);
       if (!s.dropped?.includes(p)) return null;
-      // A dropped part's size as it would have been kept.
       if (p === 'text')
         return bytes((s.chars as number) > 4096 ? 'x'.repeat(4096) : 'x'.repeat(s.chars as number));
       if (p === 'result')
@@ -337,11 +331,9 @@ describe('the caps', () => {
       if (keep) pool -= x.b;
       expect(x.p in x.s, `step ${x.s.i} ${x.p} ${keep ? 'kept' : 'dropped'}`).toBe(keep);
     }
-    // A step can keep its arguments and drop its result.
     const partial = aero.steps.find((s) => s.dropped?.includes('result'));
     expect(partial?.args).toBeDefined();
     expect(typeof partial?.result_bytes).toBe('number');
-    // The first long summaries are kept, the last dropped.
     const longs = aero.steps.filter((s) => s.kind === 'reasoning' && s.chars === 4000);
     expect(longs).toHaveLength(LONG);
     expect(longs[0]?.text).toBeDefined();

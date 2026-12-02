@@ -1,8 +1,5 @@
-/**
- * The stub's side of SIM_API.md "The instinct driver": the radio, stopping early with a RaceStatus, and
- * the replay's `instinct` block. The server builds the live drive against these; the real simulator's own
- * tests hold it to the same rules.
- */
+// The stub's instinct driver: the radio, stopping early with a RaceStatus, and
+// the replay's `instinct` block.
 import { describe, expect, it } from 'vitest';
 import {
   raceStatusOf,
@@ -87,7 +84,6 @@ describe('the stub instinct', () => {
     expect(block.layer_size).toBe(STUB_INSTINCT_LAYER);
     expect(block.trace.length).toBe(replay.frame_count * (STUB_INSTINCT_LAYER + 3));
     expect(block.commands[0]).toEqual({ t_s: 0, command: 'balanced' });
-    // The first step at or after 12.3456 s.
     const at = block.commands[1]!.t_s;
     expect(at).toBeGreaterThanOrEqual(12.3456);
     expect(at - 12.3456).toBeLessThan(STUB_DT);
@@ -99,7 +95,6 @@ describe('the stub instinct', () => {
     expect(pushed.result.result_hash).not.toBe(quiet.result.result_hash);
     const again = sim.runRace(race([{ t_s: 20, command: 'push' }]));
     expect(again.replay!.hash).toBe(pushed.replay!.hash);
-    // Before 20 s both races are the same.
     const statusQuiet = { status: raceStatusOf(sim, { ...race([]), stop_at_s: 19.5 }) };
     const statusPushed = {
       status: raceStatusOf(sim, { ...race([{ t_s: 20, command: 'push' }]), stop_at_s: 19.5 }),

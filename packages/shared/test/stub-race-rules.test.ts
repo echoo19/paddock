@@ -276,7 +276,6 @@ describe('overtakes and track-limits penalties', () => {
           expect(finish.time_s).toBe(row.total_time_s);
           expect(row.total_time_s).toBeCloseTo(finish.t_s + charged, 3);
         }
-        // A lap with an excursion is never the best lap nor a fastest lap.
         const laps = events.filter((e) => e.type === 'lap');
         const clean = laps.filter((l) => !pens.some((p) => p.lap === l.lap));
         const bestClean = Math.min(...clean.map((l) => l.time_s ?? Infinity));

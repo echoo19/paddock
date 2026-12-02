@@ -57,7 +57,7 @@
       "maximum": 4294967295
     },
     "noise_floor": {
-      "description": "The smallest effect that counts, per metric, in the metric's unit. See artifacts/audit-noise-floor.md.",
+      "description": "The smallest effect that counts, per metric, in the metric's unit.",
       "type": "object",
       "additionalProperties": false,
       "required": [

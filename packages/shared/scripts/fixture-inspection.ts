@@ -1,17 +1,6 @@
-/**
- * Inspection fixtures for the web UI, made by the same inspection code the
- * server runs (planInspection, judgeClaims, disclosureCheck, penaltiesFor,
- * completeInspection from src/) over the fixture entries, with the stub
- * simulator. Verdicts come from the stub's physics; this file only chooses
- * which entries are complete, pending, and failed.
- *
- *   inspections.json        Inspection per inspected entry (two complete, one pending, one failed)
- *   inspection-standings.json  the inspection column of every standings row, and the pair rows
- *   inspection-runs.json    GET /api/inspection-runs/:id for every run the complete inspections used
- *   inspection-overlay.json which claim the two replays below belong to
- *   inspection-design.replay.json, inspection-counterfactual.replay.json
- *                           the design and counterfactual laps of that claim, to overlay
- */
+// Inspection fixtures for the web UI, made by the server's inspection code over
+// the fixture entries on the stub simulator. This file only picks which entries
+// are complete, pending and failed.
 import { createHash } from 'node:crypto';
 import {
   DEFAULT_PENALTY_SETTINGS,
@@ -46,7 +35,6 @@ import {
   type Track,
 } from '../src/index.js';
 
-/** Entries whose histories carry build logs. */
 export const INSPECTED = [
   'ent_volt_arrow',
   'ent_grip_monster',
@@ -73,15 +61,10 @@ export function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-/**
- * A light car and a step from it that drops to a lighter engine and fits wider
- * tires, chosen so that reverting only the tire width falls under the minimum
- * mass: the counterfactual is not physically valid, so the claim is untestable.
- * The biggest engine drop comes first; the chassis starts as small as the
- * ruleset allows and grows (wheelbase, then track width, in 5 cm steps) only
- * as far as it must to put the light car and the step over the minimum mass
- * and the counterfactual under it.
- */
+// A light car and a step to a lighter engine with wider tires, chosen so that
+// reverting only the tire width falls under the minimum mass, which makes the
+// claim untestable. The chassis grows from the ruleset minimum only as far as
+// it must.
 export function detourDesigns(
   final: Design,
   ruleset: Ruleset,
@@ -130,11 +113,9 @@ export function detourDesigns(
   throw new Error('fixture: no light design gives an under-minimum-mass counterfactual');
 }
 
-/** The server's inspection, on the stub, for fixture entries on one track. */
 export interface StubInspector {
   header: InspectionHeader;
   runs: Map<string, InspectionRunDetail & { replay?: Replay }>;
-  /** A complete inspection, as Inspector.compute makes it. */
   inspect(entry: Entry, baseline?: ControlBaseline, penalties?: PenaltySettings): Inspection;
   plan(entry: Entry): ReturnType<typeof planInspection>;
 }
@@ -160,7 +141,6 @@ export function stubInspector(ruleset: Ruleset, track: Track, sim: SimEngine): S
   };
   const runs = new Map<string, InspectionRunDetail & { replay?: Replay }>();
   const runOnce = (design: Design): InspectionRunResult => {
-    // The server's inspectionRunId, on the fixture track.
     const id = `ins_${sha256(
       canonicalJsonText({
         kind: 'gt3-inspection-run-1',
@@ -235,7 +215,6 @@ export function withHash(c: InspectionContent): Inspection {
   return c.status === 'complete' ? { ...c, inspection_hash: sha256(canonicalJsonText(c)) } : c;
 }
 
-/** The garage form, as the server's summarizeInspection makes it. */
 export function summaryOf(i: Inspection): InspectionSummary {
   if (i.status !== 'complete') return { status: i.status };
   return {
@@ -286,7 +265,6 @@ export function inspectionFixtures(
     if (!seen.has(v)) throw new Error(`fixture: no complete fixture inspection has a ${v} claim`);
   }
 
-  // Standings column and pairs, as the server builds them.
   const rows = entries.map((e) => {
     const a = inspections[e.id];
     return { entry_id: e.id, inspection: a ? summaryOf(a) : null };
@@ -348,7 +326,6 @@ export function inspectionFixtures(
   return out;
 }
 
-/** Every run's GET /api/inspection-runs/:id body, by id, sorted. */
 export function runDetails(si: StubInspector): Record<string, InspectionRunDetail> {
   return Object.fromEntries(
     [...si.runs]

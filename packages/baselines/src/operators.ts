@@ -1,8 +1,5 @@
-/**
- * Variation operators on designs: mutation, crossover, and budget/mass repair.
- * Every operator returns a tidy design that respects the schema ranges; repair
- * makes it legal under the budget and minimum mass or returns null.
- */
+// Mutation, crossover and repair. Every operator keeps the schema ranges; repair makes a design
+// legal under the budget and minimum mass or returns null.
 import type { Design, Ruleset } from '@gt3/shared';
 import type { Rng } from './rng.js';
 import {
@@ -47,7 +44,6 @@ function setNum(o: object, k: string, v: number): void {
   (o as Record<string, number>)[k] = v;
 }
 
-/** The value of a continuous parameter, its limit key, and a setter. */
 export function continuousParam(
   d: Design,
   p: Parameter,
@@ -67,11 +63,7 @@ export function geometricGears(n: number, first: number, last: number): number[]
   return Array.from({ length: n }, (_, i) => first * Math.pow(last / first, i / (n - 1)));
 }
 
-/**
- * Sets the gearing from overall ratios: picks the final drive that puts the
- * gearbox ratios inside their range (the middle of the feasible final drives),
- * so equal overall ratios always encode the same way.
- */
+/** Picks the middle feasible final drive, so equal overall ratios always encode the same way. */
 export function setOverall(d: Design, overall: number[], rs: Ruleset): void {
   const [rlo, rhi] = range(rs, 'gear_ratio');
   const [flo, fhi] = range(rs, 'final_drive');
@@ -95,7 +87,6 @@ function mutateGearing(d: Design, rng: Rng, sigma: number, rs: Ruleset): void {
   const [cmin, cmax] = range(rs, 'gear_count');
   const op = rng.int(0, 3);
   if (op === 0) {
-    // Scale every overall ratio: taller or shorter gearing.
     const s = Math.exp(rng.normal() * sigma * 1.2);
     setOverall(
       d,
@@ -103,13 +94,11 @@ function mutateGearing(d: Design, rng: Rng, sigma: number, rs: Ruleset): void {
       rs,
     );
   } else if (op === 1) {
-    // Move one gear.
     const i = rng.int(0, overall.length - 1);
     overall[i] = (overall[i] ?? 1) * Math.exp(rng.normal() * sigma * 1.2);
     overall.sort((a, b) => b - a);
     setOverall(d, overall, rs);
   } else if (op === 2) {
-    // Add or remove a gear, keeping the first and last ratios, spaced evenly.
     let n = overall.length + (rng.next() < 0.5 ? -1 : 1);
     if (n < cmin || n > cmax) n = overall.length + (n < cmin ? 1 : -1);
     n = clamp(n, cmin, cmax);
@@ -118,7 +107,6 @@ function mutateGearing(d: Design, rng: Rng, sigma: number, rs: Ruleset): void {
     const first = overall.length === 1 ? last * 2 : (overall[0] ?? 1);
     setOverall(d, geometricGears(n, first, last), rs);
   } else {
-    // Move the first or the last gear and respace the rest evenly between them.
     const n = overall.length;
     let first = overall[0] ?? 1;
     let last = overall[n - 1] ?? 1;
@@ -141,7 +129,6 @@ function other<T>(values: readonly T[], current: T, rng: Rng): T {
   return rng.pick(rest);
 }
 
-/** Mutates one parameter group in place. */
 export function mutateParam(d: Design, p: Parameter, rng: Rng, sigma: number, rs: Ruleset): void {
   const c = continuousParam(d, p);
   if (c) {
@@ -178,7 +165,7 @@ export function mutateParam(d: Design, p: Parameter, rng: Rng, sigma: number, rs
   }
 }
 
-/** A mutated copy: one to three parameter groups changed, step size `sigma` (fraction of range). */
+/** One to three parameter groups changed; `sigma` is a fraction of range. */
 export function mutate(parent: Design, rng: Rng, sigma: number, rs: Ruleset): Design {
   const d = structuredClone(parent);
   const n = rng.int(1, 3);
@@ -188,7 +175,7 @@ export function mutate(parent: Design, rng: Rng, sigma: number, rs: Ruleset): De
   return tidy(d, rs);
 }
 
-/** Uniform crossover by parameter group (gearing travels whole, with its final drive). */
+/** Uniform by parameter group; gearing travels whole with its final drive. */
 export function crossover(a: Design, b: Design, rng: Rng, rs: Ruleset): Design {
   const d = structuredClone(a);
   for (const p of PARAMETERS) {
@@ -237,10 +224,8 @@ function cheaper<T extends string>(table: Record<T, number>, current: T): T | nu
 }
 
 /**
- * Makes a design legal: over budget, it gives up a randomly chosen costed
- * item step by step (a wing just far enough, or one tier or choice down);
- * under the minimum mass, it lengthens the wheelbase, then widens the track,
- * then adds gears. Returns null if it cannot.
+ * Over budget: gives up a random costed item step by step. Under the minimum mass: lengthens the
+ * wheelbase, then widens the track, then adds gears. Null if it cannot.
  */
 export function repair(design: Design, rng: Rng, rs: Ruleset, fixed: Fixed = {}): Design | null {
   const d = applyFixed(structuredClone(design), fixed);
@@ -315,17 +300,13 @@ export function repair(design: Design, rng: Rng, rs: Ruleset, fixed: Fixed = {})
   return out;
 }
 
-/**
- * Choices held fixed in a constrained search: discrete choices (the archetype and
- * drivetrain studies) and continuous parameters pinned to a value (the endpoint test).
- */
+/** Choices held fixed in a constrained search. */
 export interface Fixed {
   engine_tier?: number;
   drivetrain?: Design['powertrain']['drivetrain'];
   compound?: Design['tires']['compound'];
   width?: Design['tires']['width'];
   brake_tier?: number;
-  /** Continuous parameters held at a value. */
   params?: Partial<Record<Parameter, number>>;
 }
 

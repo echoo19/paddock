@@ -1,8 +1,4 @@
-/**
- * Ajv validators for every schema in schemas/, compiled from the embedded
- * schema documents. No filesystem or network access, so this module works in
- * Node and in a browser bundle.
- */
+// Ajv validators compiled from the embedded schema documents. Browser-safe.
 import { Ajv2020, type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormatsModule from 'ajv-formats';
 import { schemaNames, schemas, type SchemaName } from './generated/schemas.js';
@@ -11,9 +7,7 @@ import type { SchemaTypeMap } from './generated/types.js';
 /** One schema violation. `field` is a JSON pointer into the value, '' for the value itself. */
 export interface SchemaIssue {
   field: string;
-  /** The JSON Schema keyword that failed, e.g. `required`, `additionalProperties`, `maximum`. */
   keyword: string;
-  /** A readable sentence that starts with the field. */
   message: string;
 }
 
@@ -21,7 +15,6 @@ export type ValidationOutcome<T> = { ok: true; value: T } | { ok: false; errors:
 
 export type Validator<T> = (value: unknown) => ValidationOutcome<T>;
 
-/** Thrown by `parse`. */
 export class SchemaValidationError extends Error {
   readonly schema: SchemaName;
   readonly issues: SchemaIssue[];
@@ -118,7 +111,6 @@ function toIssue(err: ErrorObject): SchemaIssue {
   return { field, keyword: err.keyword, message: `${field || '(root)'} ${text}` };
 }
 
-/** Validates `value` against the named schema. */
 export function validateAs<K extends SchemaName>(
   name: K,
   value: unknown,
@@ -128,14 +120,13 @@ export function validateAs<K extends SchemaName>(
   return { ok: false, errors: (fn.errors ?? []).map(toIssue) };
 }
 
-/** Validates and returns the typed value, or throws SchemaValidationError. */
+/** Throws SchemaValidationError on failure. */
 export function parse<K extends SchemaName>(name: K, value: unknown): SchemaTypeMap[K] {
   const result = validateAs(name, value);
   if (!result.ok) throw new SchemaValidationError(name, result.errors);
   return result.value;
 }
 
-/** One line per issue. */
 export function formatIssues(issues: readonly SchemaIssue[]): string {
   return issues.map((i) => `- ${i.message}`).join('\n');
 }

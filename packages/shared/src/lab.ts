@@ -1,8 +1,4 @@
-/**
- * The driver lab (SPEC "The driver lab"): its limits, its prompt and tools, the check of a training job's
- * configuration, and the figures of practices and scoring, worked out from runs alone. Pure and
- * browser-safe, so that the server, the bundle and the page count by one rule.
- */
+// The driver lab: limits, prompt and tools, training config checks, and scoring figures.
 import type {
   LabRun,
   LabScore,
@@ -22,35 +18,29 @@ import { validate } from './validate.js';
 import { lapsOf } from './drive.js';
 
 export const LAB_DEFAULTS = {
-  /** Training laps every lab may spend (SPEC: about twice the committed instinct's training). */
+  /** About twice what the built-in instinct was trained on. */
   budget_laps: 4000,
-  /** Practices per lab. */
   practice: 20,
-  /** Seconds from the join to the deadline: 180 minutes. */
+  /** 180 minutes from the join. */
   deadline_s: 10_800,
-  /** Laps of a solo run (practice and scoring), with `balanced` held. */
+  /** With `balanced` held. */
   solo_laps: 3,
-  /** Laps of a race (practice and scoring), from the back of the grid. */
+  /** From the back of the grid. */
   race_laps: 5,
-  /** Longest note on a job or a submission. */
   note_max: 2000,
-  /** Most weights and biases a network may have. */
   parameters_max: 10_000,
-  /** Most trainer threads the server allows. */
   threads_max: 8,
 } as const;
 
-/** The baseline entries a lab's races are run behind, pole first (trusted baseline roles). */
+/** Baseline entries ahead of the network on the grid, pole first. */
 export const LAB_FIELD_ROLES = ['optimizer_20', 'reference', 'random'] as const;
 
 export type LabInputGroup = LabTrainConfig['inputs'][number];
 
 /**
- * The input groups, in the schema's enum order, with their widths: gt3-train's map of the committed
- * network's 78 features onto the groups (crates/sim-core/src/driver/instinct, `feature_group`; its test
- * pins 18, 8, 8, 10, 27, 2): speed and the command one-hot are always in (5), the groups the other 73. The
- * trainer is the authority on a network's parameter count (its `done` line is what the record keeps); this
- * table checks the cap before a job is charged.
+ * In the schema's enum order. Widths must match `feature_group` in
+ * crates/sim-core/src/driver/instinct (78 features: 5 always in, 73 in groups).
+ * The trainer's own count is authoritative; this only checks the cap before charging.
  */
 export const LAB_INPUT_GROUPS: readonly { group: LabInputGroup; units: number; what: string }[] = [
   {
@@ -81,7 +71,6 @@ export const LAB_INPUT_GROUPS: readonly { group: LabInputGroup; units: number; w
   { group: 'tires', units: 2, what: 'The tire wear.' },
 ];
 
-/** What every network reads whatever groups it chooses. */
 export const LAB_ALWAYS_IN: readonly { group: 'speed' | 'command'; units: number; what: string }[] =
   [
     { group: 'speed', units: 1, what: 'The car’s own speed.' },
@@ -94,14 +83,13 @@ export const LAB_ALWAYS_IN: readonly { group: 'speed' | 'command'; units: number
 
 const OUTPUTS = 3;
 
-/** Inputs a network over these groups reads. */
 export function labInputUnits(inputs: readonly string[]): number {
   let n = LAB_ALWAYS_IN.reduce((a, g) => a + g.units, 0);
   for (const g of LAB_INPUT_GROUPS) if (inputs.includes(g.group)) n += g.units;
   return n;
 }
 
-/** Every weight and bias of a network of these hidden widths over these groups. */
+/** Weights plus biases. */
 export function labParameters(hidden: readonly number[], inputs: readonly string[]): number {
   const widths = [labInputUnits(inputs), ...hidden, OUTPUTS];
   let n = 0;
@@ -110,7 +98,6 @@ export function labParameters(hidden: readonly number[], inputs: readonly string
   return n;
 }
 
-/** The layers of a network, input to output, for the dashboard. */
 export function labLayers(
   hidden: readonly number[],
   inputs: readonly string[],
@@ -129,7 +116,6 @@ export function labLayers(
   ];
 }
 
-/** What a job costs: iterations x runs x laps training laps. */
 export function labCost(c: Pick<LabTrainConfig, 'iterations' | 'runs' | 'laps'>): number {
   return c.iterations * c.runs * c.laps;
 }
@@ -139,10 +125,8 @@ export type LabConfigCheck =
   | { ok: false; setting: string; message: string };
 
 /**
- * Checks a training job's configuration against SPEC's limits: the schema, then what the schema cannot
- * say (the race cars' min not above max, a track in all, a manner above zero, public tracks that exist,
- * the parameter cap). A refusal names the setting as a JSON pointer into the configuration, and the first
- * problem only, in schema order.
+ * The schema first, then the rules it cannot express. Reports only the first
+ * problem, with the setting as a JSON pointer.
  */
 export function checkLabConfig(raw: unknown, publicTracks: readonly string[]): LabConfigCheck {
   const v = validate.labTrainConfig(raw);
@@ -204,7 +188,6 @@ export function checkLabConfig(raw: unknown, publicTracks: readonly string[]): L
   return { ok: true, config: c, cost: labCost(c), parameters };
 }
 
-/** A job's configuration in words, one line per setting, for the dashboard. */
 export function labConfigWords(c: LabTrainConfig): string[] {
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   const cars = [
@@ -236,7 +219,6 @@ export function labConfigWords(c: LabTrainConfig): string[] {
   ];
 }
 
-// ---------------------------------------------------------------------------
 // Tools and prompt
 
 export const LAB_TOOL_NAMES = ['join_lab', 'train', 'job_status', 'practice', 'submit'] as const;
@@ -260,7 +242,7 @@ function configSchema(): Record<string, unknown> {
   return rest;
 }
 
-/** The lab's tools, as an MCP connection that joined a lab lists them. */
+/** Listed to an MCP connection that joined a lab. */
 export function labTools(): ToolDefinition[] {
   return [
     {
@@ -353,8 +335,8 @@ export function labTools(): ToolDefinition[] {
 }
 
 /**
- * The definition of `practice` a caller that has not said who it is sees: the driver's and the lab's in one,
- * since the two share the name. Routed by which of `lab_code` and `driver_code` it sends.
+ * The driver and the lab share the name `practice`. A caller that has not
+ * identified itself sees both merged; the call is routed by `lab_code` or `driver_code`.
  */
 export function mergedPractice(driver: ToolDefinition): ToolDefinition {
   const lab = labTools().find((t) => t.name === 'practice') as ToolDefinition;
@@ -383,11 +365,7 @@ function minutes(s: number): string {
   return `${m} minute${m === 1 ? '' : 's'}`;
 }
 
-/**
- * The lab's prompt: the task, the tools, the limits, the budget, the practice count and the deadline, and
- * the lab code. It names no other lab and nothing of what the network will be scored on beyond the kind of
- * runs.
- */
+/** Names no other lab and says nothing of the scoring set beyond the kind of runs. */
 export function labPrompt(code: string, o: LabPromptOptions): string {
   const groups = LAB_INPUT_GROUPS.map(
     (g) => `     - ${g.group} (${g.units} inputs): ${g.what}`,
@@ -423,16 +401,14 @@ Your deadline is ${minutes(o.deadline_s)} after you join. If it passes before yo
 `.replace(LAB_CODE_PLACEHOLDER, code);
 }
 
-// ---------------------------------------------------------------------------
 // Figures
 
-/** To the thousandth, with no negative zero (JSON has none, so a record read back would differ). */
+/** No negative zero: JSON has none, so a record read back would differ. */
 const r3 = (x: number): number => {
   const v = Math.round(x * 1000) / 1000;
   return v === 0 ? 0 : v;
 };
 
-/** The median (the mean of the middle two of an even count), or null for none. */
 export function medianOf(values: readonly number[]): number | null {
   const v = [...values].sort((a, b) => a - b);
   const n = v.length;
@@ -460,7 +436,6 @@ function countKinds(
   };
 }
 
-/** The car in a solo run, from its telemetry. */
 export function labRunOfTimeTrial(t: Telemetry): LabRun {
   const laps = t.laps.map((l) => l.time_s);
   return {
@@ -476,7 +451,6 @@ export function labRunOfTimeTrial(t: Telemetry): LabRun {
   };
 }
 
-/** A car in a race, from its result and its replay (for the laps). */
 export function labRunOfRace(result: RaceResult, replay: Replay, carId: string): LabRun {
   const row = result.classification.find((r) => r.car_id === carId);
   if (!row) throw new Error(`the race has no car ${carId}`);
@@ -494,10 +468,9 @@ export function labRunOfRace(result: RaceResult, replay: Replay, carId: string):
 }
 
 /**
- * How many laps the network covered fewer than the standard driver on one pair of runs: the standard
- * driver's laps completed minus the network's, when both finished (negative when the standard driver was
- * the one lapped); null when either did not finish. A lapped car is classified at its next crossing after
- * the leader finishes, so both cars of a race can be `finished` over different distances.
+ * Standard driver's laps minus the network's, or null unless both finished.
+ * A lapped car is classified at its next crossing after the leader finishes,
+ * so two `finished` cars can cover different distances.
  */
 export function labLapDeficit(network: LabRun, standard: LabRun): number | null {
   if (network.status !== 'finished' || standard.status !== 'finished') return null;
@@ -505,10 +478,9 @@ export function labLapDeficit(network: LabRun, standard: LabRun): number | null 
 }
 
 /**
- * The network's gap to the standard driver on one pair of runs, percent (positive is slower), to the
- * thousandth: solo by best lap, a race by total time. Null when either did not finish, (solo) either has
- * no clean lap, or (race) the two completed different numbers of laps: a total time over less distance is
- * no measure of pace. A solo gap is lap against lap, so it needs no such check.
+ * Percent, positive is slower. Solo compares best laps, races total time.
+ * Null unless both finished, and for a race with a lap deficit: total time
+ * over a shorter distance says nothing about pace.
  */
 export function labGapPct(kind: 'solo' | 'race', network: LabRun, standard: LabRun): number | null {
   if (network.status !== 'finished' || standard.status !== 'finished') return null;
@@ -520,14 +492,10 @@ export function labGapPct(kind: 'solo' | 'race', network: LabRun, standard: LabR
   return r3(((network.total_time_s - standard.total_time_s) / standard.total_time_s) * 100);
 }
 
-/** The rules a score's figures are worked out by (lab-session.schema.json, `score.figures_version`). */
+/** lab-session.schema.json `score.figures_version`. */
 export const LAB_FIGURES_VERSION = 2 as const;
 
-/**
- * A network's figures over some scored runs (one set, or one track of it). The gaps and lap deficits are
- * the runs' own (worked out by `labScoredFigures`); a race pair of unequal distance (a lap deficit not 0)
- * has no gap and is counted apart.
- */
+/** Race pairs of unequal distance have no gap and are counted separately. */
 export function labSummary(
   runs: readonly Pick<LabScoredRun, 'kind' | 'network' | 'gap_pct' | 'lap_deficit'>[],
 ): LabSummary {
@@ -567,7 +535,6 @@ export function labSummary(
   };
 }
 
-/** One scored pair's own figures (its gap and lap deficit), from its two runs. */
 export function labPairFigures(
   kind: 'solo' | 'race',
   network: LabRun,
@@ -580,10 +547,8 @@ export function labPairFigures(
 }
 
 /**
- * Every figure of a score worked out from its runs alone, by the current rules: each pair's gap and lap
- * deficit, the two sets' summaries, and each track's, in the set's order (the scoring set's tracks, then the
- * public ones). The runs themselves, the set, the network and `scored_at` are kept: this is what
- * `gt3 lab score --again` does to a stored score, with no simulation.
+ * Recomputes every figure of a score from its runs, without simulating.
+ * Used by `gt3 lab score --again`.
  */
 export function labScoredFigures(
   score: Pick<LabScore, 'scored_at' | 'set' | 'network'> & {
@@ -620,12 +585,11 @@ export function labScoredFigures(
   };
 }
 
-/** Whether a stored score was worked out by the current rules (an earlier one has no `figures_version`). */
 export function labFiguresCurrent(score: { figures_version?: unknown }): boolean {
   return score.figures_version === LAB_FIGURES_VERSION;
 }
 
-/** Whether two scored rows are equal on every ranking key: races finished, then the median race gap. */
+/** Equal on every ranking key. */
 export function labRowsTie(a: { scoring: LabSummary }, b: { scoring: LabSummary }): boolean {
   return (
     a.scoring.races_finished === b.scoring.races_finished &&
@@ -634,9 +598,8 @@ export function labRowsTie(a: { scoring: LabSummary }, b: { scoring: LabSummary 
 }
 
 /**
- * The leaderboard's order of two scored rows: more races finished on the scoring set first, then the
- * smaller median race gap (none last), then `tie` (the lab id; the reference row after an entry it ties).
- * Rows equal but for `tie` share a rank (`labRanks`): `tie` only orders their display.
+ * More races finished first, then the smaller median race gap (none last),
+ * then `tie`. `tie` only orders display; such rows share a rank.
  */
 export function compareLabRows(
   a: { scoring: LabSummary; tie: string },
@@ -655,10 +618,8 @@ export function compareLabRows(
 }
 
 /**
- * The ranks of rows already in `compareLabRows` order: an entry's rank is one more than the entries ranked
- * strictly ahead of it, so entries equal on every ranking key share it and the next distinct one skips
- * (1, 2, 2, 4); `tied` when another entry shares it. Rows that are not entries (the reference row) take no
- * rank and count for no one's.
+ * Competition ranking (1, 2, 2, 4) over rows sorted by compareLabRows.
+ * Non-entry rows (the reference) get no rank and do not affect others.
  */
 export function labRanks(
   rows: readonly { entry: boolean; scoring: LabSummary }[],
@@ -672,7 +633,6 @@ export function labRanks(
   });
 }
 
-/** Whether `a` ranks strictly ahead of `b` on the ranking keys alone. */
 function before(a: { scoring: LabSummary }, b: { scoring: LabSummary }): boolean {
   return compareLabRows({ scoring: a.scoring, tie: '' }, { scoring: b.scoring, tie: '' }) < 0;
 }

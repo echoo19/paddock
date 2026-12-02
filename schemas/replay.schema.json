@@ -99,7 +99,7 @@
       }
     },
     "instinct": {
-      "description": "Phase 10. Present in a race replay with an instinct-driven car (SIM_API.md, \"The instinct driver\"). Part of the hash input.",
+      "description": "Present in a race replay with an instinct-driven car (SIM_API.md, \"The instinct driver\"). Part of the hash input.",
       "type": "object",
       "additionalProperties": false,
       "required": ["car", "layer_size", "commands", "trace"],

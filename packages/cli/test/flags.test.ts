@@ -1,8 +1,5 @@
-/**
- * The options the `gt3` parser accepts, against the ones the help text, docs/API.md and the README
- * document. A documented option the parser refuses (`gt3 export-showcase --teams` once answered
- * "unknown option") or an accepted option nobody documents fails here.
- */
+// Every option the parser accepts is documented (help text, docs/API.md, README), and every
+// documented option is accepted.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -15,7 +12,6 @@ const FLAG = /--([a-z][a-z0-9-]*)/g;
 const flagsIn = (text: string): string[] => [...text.matchAll(FLAG)].map((m) => m[1] as string);
 
 interface Block {
-  /** The command words, e.g. `team create`, `export-showcase`. */
   command: string;
   text: string;
 }
@@ -51,7 +47,6 @@ function usageParts(): { commands: Block[]; global: Set<string> } {
   return { commands, global };
 }
 
-/** The usage block whose command words are the longest prefix of `words`. */
 function usageBlockFor(commands: Block[], words: string[]): Block | undefined {
   let best: Block | undefined;
   for (const b of commands) {
@@ -65,17 +60,12 @@ function usageBlockFor(commands: Block[], words: string[]): Block | undefined {
 interface DocCommand {
   file: string;
   line: number;
-  /** The words after `gt3`. */
   words: string[];
   text: string;
 }
 
-/**
- * What a document says about `gt3` options: every `gt3 …` command (in inline code, or a line of a
- * fenced block with its indented continuation lines; `node …/bin.js …` counts as `gt3 …`), and every
- * inline code span that starts with an option, outside the sections and lines about Claude Code's and
- * Codex's options.
- */
+// Every `gt3 …` command in a document (inline code or a fenced line with its continuation lines) and
+// every inline option, skipping sections and lines about Claude Code's and Codex's own options.
 function docMentions(
   file: string,
   otherProgramSections: RegExp[] = [],
@@ -87,7 +77,6 @@ function docMentions(
   const words = (rest: string): string[] => rest.trim().split(/\s+/);
   let fenced = false;
   let current: DocCommand | undefined;
-  /** The level of the heading that opened a section about other programs, while inside it. */
   let otherSection = 0;
   text.split('\n').forEach((raw, i) => {
     const line = i + 1;
@@ -141,7 +130,6 @@ function shownWithValue(text: string, flagName: string): boolean[] {
 
 const accepted = [...VALUE_FLAGS, ...BOOL_FLAGS];
 
-/** Whether the parser takes `--name` (with a value when it is a value option) after these command words. */
 function parses(words: string[], name: string): { ok: boolean; message?: string } {
   try {
     const p = parseCliArgs([...words, `--${name}`, ...(VALUE_FLAGS.has(name) ? ['x'] : [])]);
@@ -200,7 +188,6 @@ describe('gt3 options: documented and accepted', () => {
   ] as const) {
     it(`every gt3 option in ${file} is accepted, listed in the help text for that command, and takes a value as shown`, () => {
       const { commands: docCommands, bare } = docMentions(file, [...others]);
-      // The extraction found the commands with options the documents show.
       const withOptions = docCommands.filter((c) => flagsIn(c.text).length > 0);
       expect(withOptions.map((c) => c.words.slice(0, 2).join(' '))).toEqual(
         expect.arrayContaining(

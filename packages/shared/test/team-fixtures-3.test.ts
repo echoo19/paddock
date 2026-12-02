@@ -1,14 +1,7 @@
-/**
- * The version 3 showcase fixture bundles, written by scripts/fixture-teams.ts (`pnpm --filter @gt3/shared
- * run fixtures:teams`, after scripts/build-wasm.sh): packages/web/fixtures/showcase-3/data, the protocol 2
- * teams, and packages/web/fixtures/showcase-3-protocol1/data, the protocol 1 pair in a bundle of its own.
- *
- * Current: each team's whole record (calls and transcripts included) is kept beside them in
- * test/fixtures/showcase-3-records, and what the bundles derive from the records (each agent's steps and
- * each row's numbers) must be what the current code computes from them; a change to the rules that is not
- * regenerated fails here. Every document validates whole against the current schemas, and the bundles have
- * the variety the page needs: every tactic, every kind of step, a mixed pair, a noisy team, a revert test.
- */
+// The version 3 showcase bundles written by scripts/fixture-teams.ts. Each
+// team's whole record sits in test/fixtures/showcase-3-records, and what the
+// bundles derive from it must match what the current code computes, so a rule
+// change that is not regenerated fails here.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

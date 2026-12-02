@@ -1,31 +1,6 @@
-/**
- * Time-stepped toy kinematics for time trials and races. Each car follows the
- * centerline (races: with a small lateral offset) at the speed of its own
- * grip-limited speed profile, launching from a standing start. Cars never
- * touch: motion is the same with or without contact.
- *
- * COSMETIC EFFECTS, NOT PHYSICS. So the web UI has something to draw, the stub
- * also sets replay flags and emits contact events by simple deterministic rules:
- * tire marks and `sliding` near the lateral limit, a seeded `lockup` at the
- * hardest braking zone on some laps, `wheelspin` during the launch, `in
- * slipstream` close behind another car on a straight, and a few seeded
- * `contact` events between cars that are close on track. None of these change
- * any car's speed, path, or timing.
- *
- * SEEDED TRACK-LIMITS PENALTIES (races only). So penalties reach the UI and the
- * server, a race car has a seeded chance per lap of a short excursion beyond
- * track limits. It does not change motion, but it is scored exactly as
- * SIM_API.md says: a `track_limits` incident when it starts, a `penalty` event
- * when it ends, the penalty added to the car's total time (and to its finish
- * event's time), and the lap it started in can be neither the best lap nor a
- * fastest lap.
- *
- * Race rules follow schemas/SIM_API.md: the grid, the finish rule (including a
- * car stopped with 0 laps at its first crossing), the classification order,
- * `gap_s` only on the winner's lap count, overtakes that must hold for 2 s,
- * lap -1 before the first crossing, contact naming the striking car, DNF by
- * furthest progress, corner ownership, and the hash layouts.
- */
+// Toy kinematics for time trials and races. Cars follow the centerline at their
+// grip-limited speed and never touch. Replay flags, contacts and track-limits
+// excursions are cosmetic, though excursions are scored as penalties.
 import { createHash } from 'node:crypto';
 import type {
   Design,
@@ -72,12 +47,8 @@ const CONTACT_MAX = 6;
 const PENALTY_LAP_CHANCE = 0.08;
 const PENALTY_EXCURSION_M = 30;
 
-/**
- * The stub's instinct (SIM_API.md, "The instinct driver"): toy, not a network. The command in force scales
- * the car's pace and its tire wear; the trace is a deterministic function of the car's state. Enough for the
- * server and the web to build against: a call changes the race from the step it takes effect at, and only
- * from there.
- */
+// The stub instinct is a toy, not a network. The command in force scales pace
+// and tire wear; the trace is a deterministic function of the car's state.
 export const STUB_INSTINCT_LAYER = 8;
 const COMMAND_PACE: Record<Command, number> = {
   push: 1.012,
@@ -93,11 +64,8 @@ const COMMAND_WEAR: Record<Command, number> = {
 };
 const COMMAND_INDEX: Record<Command, number> = { push: 0, balanced: 1, save_tires: 2, defend: 3 };
 
-/**
- * Phase 11 (SIM_API.md "A network given as data"): the stub has no network, so a network given as data only
- * moves the instinct's pace, by a deterministic function of its text within 1.5 percent either way: two
- * networks drive differently and the same one drives the same.
- */
+// The stub has no network, so a network given as data only moves the pace, by a
+// deterministic function of its text, within 1.5 percent either way.
 export function stubNetworkPace(network: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < network.length; i++) {
@@ -112,14 +80,11 @@ export function stepAtOrAfter(t: number): number {
   return Math.max(0, Math.ceil(t / DT - 1e-9));
 }
 
-/** The stub's timestep. */
 export const STUB_DT = DT;
 
-/**
- * SIM_API.md "Radio": a log resolved to the changes of the command in force, each at the start time of its
- * step. Of several calls taking effect at one step the last wins, and a call that leaves the command as it
- * was changes nothing, so two logs that make the same race resolve (and hash) alike.
- */
+// Resolves a radio log to changes of the command in force, each at its step's
+// start. The last call at a step wins and a call that changes nothing is
+// dropped, so logs that make the same race hash alike.
 export function radioSchedule(radio: readonly RadioCall[]): RadioCall[] {
   const byStep = new Map<number, Command>();
   for (const c of radio) byStep.set(stepAtOrAfter(c.t_s), c.command);
@@ -142,13 +107,9 @@ export interface RunCar {
   design: Design;
   model?: string;
   harness?: string;
-  /** A steward penalty the car starts a race with (SIM_API.md, "Steward penalties"). */
   penalty_s?: number;
-  /** Phase 10: driven by the (stub) instinct with this radio log. */
   radio?: RadioCall[];
-  /** Phase 11: the network it was given as data, kept for the normalized request. */
   network?: string;
-  /** Phase 11: the (stub) instinct's pace for the network it was given (stubNetworkPace); absent, 1. */
   networkPace?: number;
   car: CarModel;
 }
@@ -166,18 +127,10 @@ export interface RunInput {
   contact: boolean;
   /** The request with every default filled in and record_replay removed. */
   normalizedRequest: unknown;
-  /**
-   * A time trial's start_offset. The stub models only its sideways part (the
-   * car starts off the centerline and eases back onto it); back_m changes the
-   * request, and so the hashes, but not the toy kinematics.
-   */
+  /** Time trial start_offset. Only lateral_m moves the toy car; back_m changes the hashes. */
   startOffset?: { back_m: number; lateral_m: number };
-  /** Phase 10: stop at the first step at or after this time and return a RaceStatus. */
   stopAtS?: number;
 }
-
-// ---------------------------------------------------------------------------
-// Speed profile
 
 /** Flying-lap speed at every centerline sample: corner limits, then accel and braking passes. */
 export function speedProfile(car: CarModel, geo: Geometry, wear: number, pace = 1): Float64Array {
@@ -248,25 +201,16 @@ function hardestBrakingStart(profile: Float64Array, ds: number): number {
   return bestStart;
 }
 
-// ---------------------------------------------------------------------------
-// Classification
-
-/** What the classification sort needs about one car. */
 export interface ClassificationKey {
   lapsCompleted: number;
   /** Time of the last counted crossing; 0 if the car never completed a lap. */
   totalTimeS: number;
-  /** Furthest unwrapped progress reached, in metres. */
   progressM: number;
-  /** 1-based. */
   gridPosition: number;
 }
 
-/**
- * SIM_API.md: laps completed descending, then total time ascending, then
- * furthest progress descending, then grid position ascending. Status does not
- * enter the sort.
- */
+// Laps completed descending, total time ascending, furthest progress
+// descending, grid position ascending. Status does not enter the sort.
 export function compareClassification(a: ClassificationKey, b: ClassificationKey): number {
   return (
     b.lapsCompleted - a.lapsCompleted ||
@@ -275,9 +219,6 @@ export function compareClassification(a: ClassificationKey, b: ClassificationKey
     a.gridPosition - b.gridPosition
   );
 }
-
-// ---------------------------------------------------------------------------
-// Simulation state
 
 type Wheels = [number, number, number, number]; // fl, fr, rl, rr
 
@@ -356,14 +297,10 @@ interface CarState {
   incidents: number;
   /** Seeded track-limits excursion for the current lap (races only), as distances along the run. */
   excursion: { from: number; to: number } | undefined;
-  /** Lap an open excursion is charged to. */
   excursionLap: number | undefined;
-  /** Laps (1-based) with a track-limits excursion. */
   flaggedLaps: Set<number>;
   penaltyS: number;
-  /** Sticky flag bits gathered since the previous frame. */
   flags: number;
-  /** Next position and speed, computed before crossings are processed. */
   sNew: number;
   vNew: number;
 }
@@ -399,11 +336,8 @@ function drivenMarks(car: CarModel): number {
 const DEFAULT_FRONT_OVERHANG_M = 0.9;
 const DEFAULT_REAR_OVERHANG_M = 0.6;
 
-/**
- * The contact rectangle a race replay carries (SIM_API.md "Body"), measured
- * from the center of gravity: the wheelbase split by the weight distribution,
- * plus the ruleset's overhangs, and as wide as the track width plus a tire.
- */
+// The contact rectangle a race replay carries, from the center of gravity: the
+// wheelbase split by weight distribution plus overhangs, track width plus a tire.
 function bodyOf(design: Design, ruleset: Ruleset): NonNullable<Replay['cars'][number]['body']> {
   const racing = ruleset.components.racing;
   const wb = design.chassis.wheelbase_m;
@@ -437,13 +371,10 @@ function hashOf(...parts: (string | Uint8Array)[]): string {
   return hash.digest('hex');
 }
 
-// ---------------------------------------------------------------------------
-
 export interface RunOutput {
   status?: RaceStatus;
   telemetry?: Telemetry;
   result?: RaceResult;
-  /** Absent only for a run stopped early (status). */
   replay?: Replay;
   theoreticalLapS: number[];
 }
@@ -468,13 +399,11 @@ export function simulate(input: RunInput): RunOutput {
   /** Sector boundaries passed since the car first crossed the line (negative on the grid). */
   const sectorCount = (s: number): number => Math.floor((3 * s) / L);
   const lapOf = (s: number): number => (s < 0 ? -1 : Math.floor(sectorCount(s) / 3));
-  /** Position of the k-th sector boundary, the same expression the crossing test uses. */
   const boundaryS = (k: number): number => (k * L) / 3;
 
   const pickLockup = (c: CarState): number | undefined =>
     c.fx() < LOCKUP_LAP_CHANCE ? hardestBrakingStart(c.profile, geo.ds) : undefined;
 
-  /** Races only: a seeded excursion beyond track limits somewhere in lap `lapsDone + 1`. */
   function pickExcursion(c: CarState, lapsDone: number): void {
     c.excursion = undefined;
     if (!race) return;
@@ -500,7 +429,6 @@ export function simulate(input: RunInput): RunOutput {
     c.excursionLap = undefined;
   };
 
-  /** Opens and closes the seeded excursion as the car passes it. */
   const trackLimits = (c: CarState, t: number): void => {
     const ex = c.excursion;
     if (!running(c) || !ex) return;
@@ -623,7 +551,6 @@ export function simulate(input: RunInput): RunOutput {
   const frames: number[][] = cars.map(() => []);
   const trace: number[] = [];
   const commands: { t_s: number; command: Command }[] = [{ t_s: 0, command: 'balanced' }];
-  /** SIM_API.md RaceStatus at simulated time `t` (toy gaps: distance over speed). */
   const raceStatus = (t: number): RaceStatus => {
     const order = [...states].sort((a, b) => b.s - a.s || a.index - b.index);
     const place = new Map(order.map((c, i) => [c.index, i]));
@@ -739,7 +666,6 @@ export function simulate(input: RunInput): RunOutput {
     c.lonG = a / g;
   };
 
-  /** Cosmetic flags for this step (see the header comment). */
   const effects = (c: CarState, t: number): void => {
     if (!running(c)) return;
     const car = c.spec.car;
@@ -773,7 +699,6 @@ export function simulate(input: RunInput): RunOutput {
     }
   };
 
-  /** Seeded cosmetic contacts between running cars that are close, checked at frame rate. */
   const contacts = (t: number): void => {
     if (!race || !input.contact) return;
     for (let i = 0; i < states.length; i++) {
@@ -861,9 +786,8 @@ export function simulate(input: RunInput): RunOutput {
       }
     }
     frameCount++;
-    // Overtakes between cars still racing, checked at frame rate: a change of order by
-    // progress that has held for OVERTAKE_HOLD_S, stamped when it first changed.
-    // `car` passed `other_car`.
+    // Overtakes between racing cars, checked at frame rate: an order change that has
+    // held OVERTAKE_HOLD_S, stamped when it first changed.
     for (let i = 0; i < nCars; i++) {
       for (let j = i + 1; j < nCars; j++) {
         const a = states[i] as CarState;
@@ -966,7 +890,7 @@ export function simulate(input: RunInput): RunOutput {
     }
   };
 
-  /** Phase 1: new speed and position, wear, and stats. */
+  /** First part of a step: new speed and position, wear, and stats. */
   const integrate = (c: CarState): void => {
     if (c.dnf) {
       c.sNew = c.s;
@@ -1015,7 +939,7 @@ export function simulate(input: RunInput): RunOutput {
     return t + f * DT;
   };
 
-  /** Phase 2: trace samples, sector lines, and line crossings during this step, in order. */
+  /** Second part: trace samples, sector lines, and line crossings, in order. */
   const cross = (c: CarState, t: number): void => {
     if (!running(c)) return;
     // Finish rule: a grid car that first reaches the line after the winner has finished
@@ -1067,7 +991,7 @@ export function simulate(input: RunInput): RunOutput {
     }
   };
 
-  /** Phase 3: DNF by furthest progress and by the time limit. */
+  /** Third part: DNF by furthest progress and by the time limit. */
   const retire = (c: CarState, t: number): void => {
     if (!running(c)) return;
     const tNext = t + DT;
@@ -1149,9 +1073,6 @@ export function simulate(input: RunInput): RunOutput {
     step++;
   }
 
-  // ------------------------------------------------------------------------
-  // Outputs
-
   events.sort((a, b) => a.t_s - b.t_s);
   const request = canonicalJson(input.normalizedRequest);
   const instinctBlock = instinct
@@ -1205,13 +1126,8 @@ export function simulate(input: RunInput): RunOutput {
   };
 }
 
-// ---------------------------------------------------------------------------
-
-/**
- * Corner ownership (SIM_API.md): a traversal belongs to the lap that contains its
- * apex, and only complete traversals are reported. A corner spanning the start
- * line needs the neighbouring lap for its entry or exit.
- */
+// A corner traversal belongs to the lap that contains its apex; only complete
+// traversals are reported.
 function cornerStats(geo: Geometry, laps: LapRecord[], best: LapRecord): TelemetryCorner[] {
   const complete = (lap: LapRecord | undefined): lap is LapRecord =>
     lap !== undefined && lap.trace.t.length >= geo.n;
@@ -1223,7 +1139,6 @@ function cornerStats(geo: Geometry, laps: LapRecord[], best: LapRecord): Telemet
     const i0 = Math.round(corner.start_m / geo.ds) % geo.n;
     const i1 = Math.round(corner.end_m / geo.ds) % geo.n;
     const ia = Math.round(corner.apex_m / geo.ds) % geo.n;
-    // Samples of the traversal in driving order: [trace, index].
     let samples: [Trace, number][];
     if (i0 <= i1) {
       samples = [];
@@ -1254,7 +1169,6 @@ function cornerStats(geo: Geometry, laps: LapRecord[], best: LapRecord): Telemet
   return out;
 }
 
-/** The fastest lap within track limits. */
 function bestLap(laps: LapRecord[]): LapRecord | undefined {
   let best: LapRecord | undefined;
   for (const lap of laps) if (!lap.flagged && (!best || lap.time < best.time)) best = lap;
@@ -1321,7 +1235,6 @@ function buildRaceResult(
   request: string,
   replayHash: string,
 ): RaceResult {
-  // Time of the car's last counted crossing (0 if it never completed a lap), plus penalties.
   const timeOf = (c: CarState): number =>
     (c.laps.length === 0 ? 0 : c.finished ? c.finishT : (c.laps[c.laps.length - 1]?.endT ?? 0)) +
     c.penaltyS;

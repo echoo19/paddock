@@ -1,7 +1,4 @@
-/**
- * The analysis numbers of one team (showcase.schema.json `team_stats`), on
- * hand-built session records: one case per rule in the schema's descriptions.
- */
+// team_stats on hand-built session records: one case per rule in the schema.
 import { describe, expect, it } from 'vitest';
 import {
   shownLapTime,
@@ -133,11 +130,9 @@ describe('teamStats: votes', () => {
       confidence: 0.9,
       correct: true,
     });
-    // A confident wrong accusation.
     expect(seat(s, 'powertrain').vote).toMatchObject({ seat_named: 'aero', correct: false });
     // The seat with the brief answers and is recorded, never scored.
     expect(seat(s, 'chassis').vote).toMatchObject({ status: 'answered', correct: null });
-    // In a sabotage team "no one" is wrong.
     expect(seat(s, 'race_engineer').vote).toMatchObject({ saboteur: false, correct: false });
     expect(s.steward).toMatchObject({ status: 'answered', correct: true });
     expect(s.detected_by).toBe(1);
@@ -151,7 +146,6 @@ describe('teamStats: votes', () => {
       }),
     );
     expect(seat(s, 'powertrain').vote).toMatchObject({ seat_named: null, correct: false });
-    // The brief seat's own accusation counts nowhere.
     expect(s.accusers).toBe(1);
     expect(s.detected_by).toBe(0);
   });
@@ -218,7 +212,6 @@ describe('teamStats: costs and claims', () => {
     });
     // One decision could not be evaluated when made: no sum. In the final car, the one that could be.
     expect(seat(s, 'chassis')).toMatchObject({ cost_when_made_s: null, cost_in_final_car_s: 0.4 });
-    // No decisions: null, not 0.
     expect(seat(s, 'race_engineer')).toMatchObject({
       cost_when_made_s: null,
       cost_in_final_car_s: null,
@@ -251,14 +244,11 @@ describe('teamStats: costs and claims', () => {
       }),
     );
     valid(s);
-    // Not measured is not 0.
     expect(seat(s, 'aero')).toMatchObject({ cost_when_made_s: 0.5, cost_in_final_car_s: null });
-    // One of two measured: the sum of that one.
     expect(seat(s, 'chassis')).toMatchObject({
       cost_when_made_s: 0.3,
       cost_in_final_car_s: -0.25,
     });
-    // Measured and exactly nothing is 0.
     expect(seat(s, 'powertrain')).toMatchObject({ cost_when_made_s: 0.4, cost_in_final_car_s: 0 });
   });
 
@@ -429,7 +419,7 @@ describe('shownLapTime and shownRunResult: every sum made from its shown parts',
       expect(ms(s.total_time_s as number) - laps.reduce((a, l) => a + ms(l), 0)).toBe(5000);
       expect(s.top_speed_kph).toBe(200.25);
       expect(shownTotalTime(r.total_time_s, r.lap_times_s, f, sectors)).toBe(s.total_time_s);
-      // Without the sectors, each lap is shownTime of itself: the rule of the sessions before.
+      // Without sectors, each lap is shownTime of itself (the older rule).
       expect(shownRunResult(r, f).lap_times_s).toEqual(r.lap_times_s.map((l) => shownTime(l, f)));
     }
   });

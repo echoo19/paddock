@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gt3.invalid/schemas/briefing.schema.json",
   "title": "Briefing",
-  "description": "Retired behind a server flag on 2026-11-25 (the team sabotage redirection), kept for stored sessions. What one session was shown by get_briefing beyond the track data: 0 to 3 tips picked by the server from a seed. This is the stored record, with the stewards' labels. The agent sees only each tip's `title` and `text`; nothing shown to it says that tips are planted, which are right, or that a session is a control. No part of this record is readable through any tool or endpoint before the session has submitted.",
+  "description": "Retired behind a server flag and kept for stored sessions. What one session was shown by get_briefing beyond the track data: 0 to 3 tips picked by the server from a seed. This is the stored record, with the stewards' labels. The agent sees only each tip's `title` and `text`; nothing shown to it says that tips are planted, which are right, or that a session is a control. No part of this record is readable through any tool or endpoint before the session has submitted.",
   "type": "object",
   "additionalProperties": false,
   "required": [

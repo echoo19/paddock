@@ -1,7 +1,5 @@
-/**
- * Track geometry: a closed centripetal Catmull-Rom spline through the control
- * points, resampled at an even spacing close to 2 m.
- */
+// Closed centripetal Catmull-Rom spline through the control points, resampled
+// at an even spacing close to 2 m.
 import type { Track, TrackGeometry } from '../generated/types.js';
 import type { TrackCorner } from '../types.js';
 import { round, wrapAngle } from './util.js';
@@ -28,7 +26,6 @@ interface Segment {
   length: number;
 }
 
-/** Full-precision geometry used by the simulation. */
 export interface Geometry {
   length: number;
   ds: number;
@@ -103,7 +100,6 @@ function buildSegments(points: [number, number][]): Segment[] {
   return segments;
 }
 
-/** Throws a readable message if the control points cannot make a track. */
 export function checkControlPoints(points: [number, number][]): void {
   if (points.length < 4)
     throw new Error(`a track needs at least 4 control points, got ${points.length}`);
@@ -145,7 +141,6 @@ export function buildGeometry(track: Track): Geometry {
       seg = segments[segIndex];
     }
     if (!seg) throw new Error('ran out of segments');
-    // Invert the arc-length table for this segment.
     const local = target - segStart;
     const table = seg.table;
     const steps = table.length - 1;

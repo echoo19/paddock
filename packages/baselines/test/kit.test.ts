@@ -11,12 +11,12 @@ const rs = loadRuleset();
 const sim = loadWasmSim();
 const tracks = loadPublicTracks();
 
-/** A team session's test seed, derived from its seed the way the server derives it. */
+/** Derived the way the server derives a team session's test seed. */
 function teamTestSeed(seed: number): number {
   return createHash('sha256').update(`paddock-team-tests:${seed}`).digest().readUInt32BE(0);
 }
 
-/** The margin under the cap the kit car keeps: it spends half to two thirds of the budget. */
+/** The kit car spends half to two thirds of the budget. */
 const SPEND_MIN = 0.5;
 const SPEND_MAX = 2 / 3;
 

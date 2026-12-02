@@ -1,8 +1,5 @@
-/**
- * Design validation and the toy car model. Everything numeric is read from the
- * ruleset (limits, costs, components); allowed keys and cosmetic rules are read
- * from the embedded design schema.
- */
+// Design validation and the toy car model. Numbers come from the ruleset;
+// allowed keys and cosmetic rules come from the embedded design schema.
 import { designSchema } from '../generated/schemas.js';
 import type { Design, Ruleset, ValidationResult } from '../generated/types.js';
 import type { CostLine, DesignError, DesignErrorCode } from '../types.js';
@@ -10,9 +7,6 @@ import { isRecord, round } from './util.js';
 
 type Limits = Ruleset['limits'];
 type Range = [number, number];
-
-// ---------------------------------------------------------------------------
-// Reading the design schema
 
 interface SchemaNode {
   properties?: Record<string, SchemaNode>;
@@ -45,9 +39,6 @@ function allowedKeys(...path: string[]): string[] {
   return Object.keys(schemaAt(...path).properties ?? {});
 }
 
-// ---------------------------------------------------------------------------
-// Validation
-
 class Checker {
   readonly errors: DesignError[] = [];
 
@@ -55,7 +46,6 @@ class Checker {
     this.errors.push({ field, code, message });
   }
 
-  /** Returns the object at `obj[key]`, or undefined after recording why not. */
   object(
     obj: Record<string, unknown>,
     key: string,
@@ -86,7 +76,6 @@ class Checker {
     }
   }
 
-  /** A number inside `range`. Returns the value only if it is fully valid. */
   number(
     obj: Record<string, unknown>,
     key: string,
@@ -143,7 +132,6 @@ function range(limits: Limits, key: keyof Limits): Range {
   return limits[key];
 }
 
-/** The parts of a design needed to cost it and build the car model. */
 interface Parsed {
   wheelbase?: number;
   trackWidth?: number;
@@ -365,9 +353,6 @@ function checkCosmetic(cosmetic: Record<string, unknown>, c: Checker): void {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Cost and mass
-
 function costLines(p: Parsed, ruleset: Ruleset): CostLine[] {
   const k = ruleset.costs;
   const lines: CostLine[] = [];
@@ -477,13 +462,9 @@ export function validateDesignStub(design: unknown, ruleset: Ruleset): Validatio
   return result;
 }
 
-// ---------------------------------------------------------------------------
-// Toy car model
-//
-// Not physically right, only plausible and monotone: more engine tier means more
-// thrust, more wing means more downforce and more drag, mass divides every
-// force, and softer or wider tires have a higher friction coefficient, all with
-// the numbers taken from the ruleset.
+// Toy car model: plausible and monotone, not physically right. More engine
+// tier gives more thrust, more wing more downforce and drag, mass divides every
+// force, and softer or wider tires grip more.
 
 const ROLLING_COEF = 0.012;
 
@@ -507,7 +488,6 @@ export interface CarModel {
   maxBrakeForce: number;
   /** Friction coefficient at speed v (m/s) and mean tire wear (0-1). */
   mu(v: number, wear: number): number;
-  /** Engine thrust at the wheels and the gear that gives it. */
   thrust(v: number): { force: number; gear: number };
   drag(v: number): number;
   downforce(v: number): number;
@@ -517,7 +497,6 @@ export interface CarModel {
   accel(v: number, kappa: number, wear: number): number;
   /** Max deceleration (positive m/s^2) on a path of curvature kappa. */
   decel(v: number, kappa: number, wear: number): number;
-  /** Highest speed with lateral grip for |kappa|. */
   cornerSpeed(kappa: number, wear: number): number;
   /** Drag- and gearing-limited top speed (m/s). */
   topSpeed(): number;

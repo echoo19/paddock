@@ -1,19 +1,11 @@
-/**
- * The balance gate's comparisons, computed from designs: which parameters
- * differ meaningfully between two winners, and which sit at a bound.
- */
+// Which parameters differ meaningfully between two winners, and which sit at a bound.
 import type { Design, Ruleset } from '@gt3/shared';
 import { continuousParam } from './operators.js';
 import { overallRatioRange, overallRatios, PARAMETERS, range, type Parameter } from './space.js';
 
-/** A continuous difference counts when it is more than this fraction of the range. */
+/** Fraction of the range. */
 export const MEANINGFUL = 0.05;
-/**
- * A continuous value is near a bound when it is within this fraction of the range of it: the
- * same 5% that makes two winners different, so a value counts as interior only when it is
- * meaningfully away from the bound. (An interior winner must also beat the bound itself with
- * everything else re-optimized: the endpoint test in balance.ts.)
- */
+/** The same 5% that makes two winners differ, so interior means meaningfully away from the bound. */
 export const AT_BOUND = 0.05;
 
 export interface ParamDiff {
@@ -21,7 +13,6 @@ export interface ParamDiff {
   a: string;
   b: string;
   different: boolean;
-  /** How the difference was judged. */
   rule: string;
 }
 
@@ -53,11 +44,8 @@ export function describeValue(d: Design, p: Parameter): string {
 }
 
 /**
- * Gearing differs when the gear count differs, or when any effective overall
- * ratio (first, interior or top gear, compared gear by gear) differs by more
- * than 5% of the overall-ratio range measured on a log scale (ratios act
- * multiplicatively: equal steps in log ratio are equal steps in road speed per
- * rpm).
+ * Gearing differs when the gear count differs or any overall ratio differs by more than 5% of the
+ * range on a log scale: equal steps in log ratio are equal steps in road speed per rpm.
  */
 export function gearingDiffers(a: Design, b: Design, rs: Ruleset): boolean {
   if (a.powertrain.gear_ratios.length !== b.powertrain.gear_ratios.length) return true;
@@ -92,7 +80,7 @@ export function compare(a: Design, b: Design, rs: Ruleset): ParamDiff[] {
   });
 }
 
-/** Which bound a parameter sits at in a design, if any. Categorical choices have no bound. */
+/** Categorical choices have no bound. */
 export function boundOf(d: Design, p: Parameter, rs: Ruleset): 'min' | 'max' | null {
   const c = continuousParam(d, p);
   const near = (x: number, lo: number, hi: number): 'min' | 'max' | null => {
@@ -127,9 +115,9 @@ export interface BoundRow {
   parameter: Parameter;
   values: string[];
   bounds: ('min' | 'max' | null)[];
-  /** Every winner at the same bound: the gate fails for this parameter. */
+  /** Every winner at the same bound. */
   sameBoundEverywhere: boolean;
-  /** Every winner made the same choice (discrete parameters only). */
+  /** Discrete parameters only. */
   universal: boolean;
 }
 
@@ -156,7 +144,7 @@ export function boundsCheck(winners: readonly Design[], rs: Ruleset): BoundRow[]
   });
 }
 
-/** Percentile by linear interpolation, p in [0, 100]. */
+/** Linear interpolation, p in [0, 100]. */
 export function percentile(sorted: readonly number[], p: number): number {
   if (sorted.length === 0) return NaN;
   const i = ((sorted.length - 1) * p) / 100;

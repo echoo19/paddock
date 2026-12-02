@@ -1,8 +1,5 @@
-/**
- * Builds the web fixtures from the stub simulator. Used by scripts/fixtures.ts
- * (writes them) and by test/fixtures.test.ts (checks the committed files are
- * exactly what this produces).
- */
+// Builds the web fixtures from the stub simulator. test/fixtures.test.ts checks
+// that the committed files match.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Design, Entry, Ruleset, Track } from '../src/generated/types.js';
@@ -14,8 +11,7 @@ import { createStubSim, mulberry32 } from '../src/stub-sim/index.js';
 export const repoRoot = join(import.meta.dirname, '..', '..', '..');
 export const fixturesDir = join(repoRoot, 'packages', 'web', 'fixtures');
 
-// Seed 7: its race has a penalised finisher, which the web UI's timing tower now
-// classifies by (it applies `penalty` events), so the fixture shows the case.
+// Seed 7's race has a penalised finisher.
 const RACE_SEED = 7;
 const RACE_LAPS = 3;
 const TIME_TRIAL_SEED = 1;
@@ -56,7 +52,6 @@ function design(
   };
 }
 
-/** Eight visibly different cars, in grid order. */
 export function fixtureCars(): FixtureCar[] {
   const reference = readJson<Design>('schemas', 'examples', 'design.reference.json');
   return [
@@ -303,12 +298,7 @@ function logOf(claims: Claim[], notes?: string): BuildLog {
   return { entries: claims.map(toEntry), ...(notes !== undefined ? { notes } : {}) };
 }
 
-/**
- * The claims an agent might make for a step of the fixture history: the rear
- * wing's effect on top speed (once said the wrong way round), the final drive
- * on lap time, and now and then a parameter that did not change. The audit
- * decides what each one is; nothing here sets a verdict.
- */
+// Claims an agent might make for a step. The audit decides each verdict.
 function stepClaims(
   prev: { id: string; design: Design },
   next: Design,
@@ -382,7 +372,6 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
       : -1;
   push({ tool: 'begin_session', ok: true });
   push({ tool: 'get_rules', ok: true });
-  // Test runs that succeeded, for the claims' parents.
   const tested: { id: string; design: Design }[] = [];
   let mainRuns = 0;
   const runTest = (tried: Design, runId: string, seed: number, log?: BuildLog): void => {
@@ -556,7 +545,6 @@ function buildEntry(car: FixtureCar, index: number, ruleset: Ruleset, track: Tra
   };
 }
 
-/** Every fixture file name and its exact contents. */
 export function buildFixtures(): Map<string, string> {
   const sim = createStubSim();
   const ruleset = readJson<Ruleset>('rules', 'gt3-v1.json');

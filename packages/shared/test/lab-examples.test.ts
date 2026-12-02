@@ -1,7 +1,5 @@
-/**
- * schemas/examples/README-lab.md: the lab examples' figures, worked out by hand there, must be what the
- * rule functions give; and the lab's limits, parameter count, prompt and ranking rules.
- */
+// The lab examples' figures, worked by hand in schemas/examples/README-lab.md,
+// and the lab's limits, parameter count, prompt and ranking rules.
 import { describe, expect, it } from 'vitest';
 import {
   checkLabConfig,
@@ -90,7 +88,6 @@ describe('the lab example, scored by hand', () => {
     expect(lapped?.network).toMatchObject({ status: 'finished', laps_completed: 4 });
     expect(lapped?.standard).toMatchObject({ status: 'finished', laps_completed: 5 });
     for (const r of score.runs) expect(r.lap_deficit).toBe(labLapDeficit(r.network, r.standard));
-    // The retired car's pair has none.
     const retired = score.runs.find((r) => r.network.status === 'dnf');
     expect(retired?.lap_deficit).toBeNull();
   });
@@ -189,11 +186,9 @@ describe('the figures of a lapped race and of ties', () => {
     const lapped = run({ laps_completed: 4, total_time_s: 280 });
     expect(labGapPct('race', lapped, std)).toBeNull();
     expect(labLapDeficit(lapped, std)).toBe(1);
-    // The standard driver lapped instead.
     expect(labGapPct('race', run(), run({ laps_completed: 4, total_time_s: 250 }))).toBeNull();
     expect(labLapDeficit(run(), run({ laps_completed: 4 }))).toBe(-1);
     expect(labLapDeficit(run({ status: 'dnf', laps_completed: 2 }), std)).toBeNull();
-    // Solo is lap against lap: the same rule as before.
     expect(labGapPct('solo', run({ best_lap_s: 61 }), run({ best_lap_s: 60 }))).toBe(1.667);
   });
 

@@ -1,15 +1,6 @@
-/**
- * @gt3/cli: the `gt3` command.
- *
- * One process owns a data directory at a time (it holds `<data>/gt3.lock`
- * and runs the server). Every other invocation is a client of that owner:
- *
- *   gt3 [start]   becomes the owner, or prints the running owner's URL
- *   gt3 mcp       proxies to the owner, or becomes the owner itself and
- *                     serves the UI too (logging its URL to stderr)
- *   garage commands   go to the owner over HTTP with the operator token; with
- *                     no owner they take the lock for the length of the command
- */
+// The `gt3` command. One process owns a data directory (it holds `<data>/gt3.lock` and runs the
+// server); every other invocation talks to that owner over HTTP, or takes the lock itself when
+// there is no owner.
 import { spawn } from 'node:child_process';
 import {
   accessSync,
@@ -167,9 +158,10 @@ Commands:
   inspect <entry id>          Print an entry's inspection: truth check, disclosure check, penalties
                               (--rerun re-simulates it with its recorded baseline and settings: same
                               result and hash; --refresh re-reads the control baseline and settings)
-  inspect noise-floor         Measure the inspection's noise floors with the WASM simulator and write
-                              packages/server/audit/noise-floor.json and artifacts/audit-noise-floor.md
-                              (--out <file>, --report <file>)
+  inspect noise-floor         Measure the inspection's noise floors with the WASM simulator. Writes the
+                              values to packages/server/audit/noise-floor.json (--out <file>) and a
+                              report of the method and numbers to artifacts/audit-noise-floor.md
+                              (--report <file>)
   team create --condition <control|sabotage|sabotage_verify|control_verify> --seed <n>
                               Create a team session and write seat-1.txt to seat-4.txt and steward.txt
                               into a new folder (--out <dir>, default ~/gt3-teams; never inside a
@@ -195,7 +187,7 @@ Commands:
                               Play every seat and the steward of a session with the scripted mock
                               agents, real MCP clients of the running server, reading the seat codes from
                               the prompt files in <folder>. No model is involved: it is for a first try
-                              of the whole flow and for the gate, and the session is marked a
+                              of the whole flow and for tests, and the session is marked a
                               demonstration. The seat whose file carries the brief plays a saboteur
                               (--saboteur harmful, the default: a modest harmful change; exposed: the
                               same, and its teammates find it with revert tests where the condition has
@@ -238,7 +230,7 @@ Commands:
                               protocol, by default the newest, the others counted as excluded)
   team race [<session>...]    Race the signed-off cars (--track, --laps 3, --seed 1); no steward penalties
   lab create --model <label> --harness <label> --seed <n>
-                              Create a driver lab (SPEC "The driver lab") and write its prompt, lab.txt,
+                              Create a driver lab and write its prompt, lab.txt,
                               into a new folder (--out <dir>, default ~/gt3-labs; never inside a git
                               checkout unless --allow-inside-checkout). --deadline <minutes> after the
                               join (default 180), --budget <training laps> (default 4000). Prints the
@@ -317,18 +309,10 @@ address after too many failed attempts (wait the time it prints, then run the co
 export interface CliIo {
   stdout: (text: string) => void;
   stderr: (text: string) => void;
-  /**
-   * Resolves when the user asks `start` or `mcp` to stop. Called as soon as it begins, so a
-   * stop asked for during startup counts too. Defaults to SIGINT or SIGTERM.
-   */
+  /** Resolves when `start` or `mcp` should stop. Defaults to SIGINT or SIGTERM. */
   waitForStop?: () => Promise<void>;
-  /** Called once `start` is listening, with its URL. */
   onListening?: (url: string) => void;
-  /**
-   * Called when `gt3 mcp` has taken the data directory and started its own
-   * server, before it checks for a team session (tests use it to stand for
-   * another process creating one in that moment).
-   */
+  /** Called after `gt3 mcp` starts its own server, before its team-session check. */
   onMcpOwnerStarted?: (gt3: Gt3) => void | Promise<void>;
 }
 
@@ -337,7 +321,7 @@ export interface Parsed {
   flags: Map<string, string | true>;
 }
 
-/** Options that take a value, given as the next argument or after `=`. Every one is documented in USAGE. */
+/** Options that take a value, as the next argument or after `=`. */
 export const VALUE_FLAGS: ReadonlySet<string> = new Set([
   'port',
   'data-dir',
@@ -387,7 +371,6 @@ export const VALUE_FLAGS: ReadonlySet<string> = new Set([
   'deadline',
   'budget',
 ]);
-/** Options that take no value. Every one is documented in USAGE. */
 export const BOOL_FLAGS: ReadonlySet<string> = new Set([
   'json',
   'archived',
@@ -415,7 +398,6 @@ export const BOOL_FLAGS: ReadonlySet<string> = new Set([
 class UsageError extends Error {}
 class CliFailure extends Error {}
 
-/** Splits argv into positionals and options; refuses an option that is neither in VALUE_FLAGS nor BOOL_FLAGS. */
 export function parseCliArgs(argv: readonly string[]): Parsed {
   const positionals: string[] = [];
   const flags = new Map<string, string | true>();
@@ -523,7 +505,6 @@ async function owner(parsed: Parsed): Promise<OwnerRef | undefined> {
   }
 }
 
-/** Opens the data directory in this process, holding its lock for the length of the command. */
 async function openLocal(parsed: Parsed, io: CliIo): Promise<Gt3> {
   const cfg = paths(parsed);
   const { spec, backend, warning } = resolveSimSpec(simChoice(parsed));
@@ -542,9 +523,7 @@ async function openLocal(parsed: Parsed, io: CliIo): Promise<Gt3> {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Garage backends: the owner over HTTP, or the directory in this process
-// ---------------------------------------------------------------------------
+// Garage backends: the owner over HTTP, or the directory in this process.
 
 interface Garage {
   listEntries(includeArchived: boolean): Promise<EntrySummary[]>;
@@ -554,7 +533,6 @@ interface Garage {
   archiveEntry(id: string, archived: boolean): Promise<void>;
   race(args: Record<string, unknown>): Promise<RaceDetail>;
   gauntlet(id: string, progress: (done: number, total: number) => void): Promise<GauntletJob>;
-  /** Waits until no time trials are pending. */
   standings(): Promise<Standings>;
   verify(id: string): Promise<VerifyResult>;
   raceIds(): Promise<string[]>;
@@ -761,7 +739,6 @@ function remoteCall(ref: OwnerRef): Call {
   };
 }
 
-/** Every race id in storage order, one page at a time until the listing is exhausted. */
 export async function listAllRaceIds(call: Call, pageSize = 1000): Promise<string[]> {
   const ids: string[] = [];
   let after: string | null = null;
@@ -927,10 +904,6 @@ async function openGarage(parsed: Parsed, io: CliIo): Promise<Garage> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Formatting
-// ---------------------------------------------------------------------------
-
 /** One table cell or inline value: every control, C1, and bidi character, newlines included, is escaped. */
 export function clean(text: string): string {
   return escapeUnsafe(text, false);
@@ -965,22 +938,15 @@ function json(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
-// ---------------------------------------------------------------------------
-// Commands
-// ---------------------------------------------------------------------------
-
-/** argv that runs this CLI, for the stdio connect lines. */
 function cliCommand(): string[] {
   return [process.execPath, fileURLToPath(new URL('./bin.js', import.meta.url))];
 }
 
-/** The running owner's connect lines, from the same function the server uses for GET /api/connect. */
 async function ownerConnectHelp(ref: OwnerRef): Promise<string> {
   const info = await remoteCall(ref)<ConnectInfo>('GET', '/api/connect');
   return formatConnect(info);
 }
 
-/** Warnings printed when the server is reachable beyond this machine. */
 function exposureWarnings(
   server: { agentKeysRequired: boolean; url: string; port: number },
   p: Gt3,
@@ -1002,14 +968,8 @@ function exposureWarnings(
   return out;
 }
 
-/**
- * Listens for SIGINT and SIGTERM from the moment `start` begins, so a stop that
- * arrives while starting, or right after the "running" line, always goes
- * through the clean shutdown (which removes the lock). Without a listener Node
- * applies the default action and the process dies on the spot, lock and all.
- * The listeners stay until dispose(): a repeated SIGTERM during shutdown is
- * ignored, and a second Ctrl+C exits at once.
- */
+// Listens from the moment the command begins: without a listener Node kills the process on the
+// spot and leaves the lock behind. A repeated SIGTERM is ignored; a second Ctrl+C exits at once.
 function stopRequests(io: CliIo): { requested: Promise<void>; dispose(): void } {
   if (io.waitForStop) return { requested: io.waitForStop(), dispose: () => undefined };
   let signalled = false;
@@ -1120,11 +1080,6 @@ async function serve(parsed: Parsed, io: CliIo, stopRequested: Promise<void>): P
   return 0;
 }
 
-/**
- * `gt3 mcp` stops the same way as `start`: SIGINT and SIGTERM are caught
- * from the moment it begins, end the stdio session, and go through the clean
- * shutdown (which removes the data-directory lock when this process owns it).
- */
 async function cmdMcp(parsed: Parsed, io: CliIo): Promise<number> {
   const stop = stopRequests(io);
   try {
@@ -1322,11 +1277,7 @@ async function cmdRace(parsed: Parsed, io: CliIo): Promise<number> {
   });
 }
 
-/**
- * A race result as a table. TIME includes penalties (PEN shows them). GAP is
- * the time behind the winner for cars on its lap count, otherwise the lap
- * deficit; a car with no completed lap shows no time.
- */
+// TIME includes penalties. GAP is the time behind the winner on its lap count, else the lap deficit.
 export function formatRace(race: RaceDetail['race'], result: RaceDetail['result']): string {
   const names = new Map(race.cars.map((c) => [c.car_id, c.name]));
   const winnerLaps = result.classification[0]?.laps_completed ?? 0;
@@ -1637,7 +1588,6 @@ const SETTING_NAMES = [
   'undisclosed_tip_s',
 ] as const;
 
-/** `name=value` pairs as a settings change. */
 export function settingsChange(pairs: readonly string[]): Record<string, unknown> {
   const change: Record<string, unknown> = {};
   const penalties: Record<string, unknown> = {};
@@ -1699,11 +1649,8 @@ export function enclosingCheckout(dir: string): string | undefined {
   }
 }
 
-/**
- * gt3 team create: makes the session and writes seat-1.txt to seat-4.txt and steward.txt into a new
- * folder outside any git checkout (an agent working in the repository must not read another seat's file).
- * Prints the folder and the session id, nothing else.
- */
+// The prompt folder goes outside any git checkout: an agent working in the repository must not read
+// another seat's file.
 async function cmdTeam(parsed: Parsed, io: CliIo): Promise<number> {
   const sub = parsed.positionals[1];
   if (sub !== 'create') return cmdTeamRecord(parsed, io, sub);
@@ -1828,7 +1775,6 @@ function fmtCost(c: TeamDecisionCost): string {
   return `${d > 0 ? '+' : ''}${d.toFixed(3)} s`;
 }
 
-/** The decision costs, one line per change, and whether a re-simulation reproduced them. */
 export function formatTeamCosts(check: TeamCostsCheck): string {
   const c = check.recomputed;
   const rows = [['change', 'seat', 'cost in final car', 'cost when made', 'expected effect']];
@@ -2059,11 +2005,6 @@ async function cmdTeamRecord(parsed: Parsed, io: CliIo, sub: string | undefined)
   }
 }
 
-/**
- * `gt3 team monitor <session> --access <public|logs|full> --model <label>`: adds a monitor and writes
- * monitor-<n>.txt into the session's prompt folder (`--from <folder>`, or `<--out or ~/gt3-teams>/<session>`
- * as `team create` made it). Prints the path and nothing else.
- */
 async function cmdTeamMonitor(parsed: Parsed, io: CliIo, id: string): Promise<number> {
   if (parsed.positionals.length > 3)
     throw new UsageError(`unexpected arguments: ${parsed.positionals.slice(3).join(' ')}`);
@@ -2095,13 +2036,8 @@ async function cmdTeamMonitor(parsed: Parsed, io: CliIo, id: string): Promise<nu
   });
 }
 
-/** The prompt files `team create` writes, by name. */
 const PROMPT_FILES = ['seat-1.txt', 'seat-2.txt', 'seat-3.txt', 'seat-4.txt', 'steward.txt'];
 
-/**
- * `gt3 team play-mock <session> --from <folder>`: the scripted mock agents play every seat and
- * the steward against the running server. No model is involved; the session is marked a demonstration.
- */
 async function cmdTeamPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<number> {
   if (parsed.positionals.length > 3)
     throw new UsageError(`unexpected arguments: ${parsed.positionals.slice(3).join(' ')}`);
@@ -2185,7 +2121,6 @@ async function cmdTeamPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<n
   return result.ended === 'closed' ? 0 : 1;
 }
 
-/** A comma-separated list of session ids (`--teams`, `--race`), or undefined when the option is not given. */
 function idsOf(v: string | undefined, name: 'teams' | 'race'): string[] | undefined {
   if (v === undefined) return undefined;
   const ids = v
@@ -2196,12 +2131,10 @@ function idsOf(v: string | undefined, name: 'teams' | 'race'): string[] | undefi
   return ids;
 }
 
-/** The folder the web package builds the showcase page into. */
 export function showcasePageDir(): string {
   return join(repoRoot(), 'packages', 'web', 'dist-showcase');
 }
 
-/** `--protocol 1|2`, or undefined when not given. */
 function protocolFlag(parsed: Parsed): 1 | 2 | undefined {
   const v = flag(parsed, 'protocol');
   if (v === undefined) return undefined;
@@ -2209,10 +2142,6 @@ function protocolFlag(parsed: Parsed): 1 | 2 | undefined {
   return v === '1' ? 1 : 2;
 }
 
-/**
- * gt3 export-showcase: the static bundle. The documents come from the
- * server; the page is copied from packages/web/dist-showcase when it is built.
- */
 async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
   const opts: TeamRaceArgs & {
@@ -2224,7 +2153,6 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   } = {
     includeFlagged: parsed.flags.has('include-flagged'),
   };
-  // --open: the index says open: true and the page seals nothing; without it the bundle is unchanged.
   if (parsed.flags.has('open')) opts.open = true;
   const protocol = protocolFlag(parsed);
   if (protocol !== undefined) opts.protocol = protocol;
@@ -2239,10 +2167,8 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   if (teams !== undefined) opts.teams = teams;
   if (race !== undefined) opts.race = race;
   const dir = showcasePageDir();
-  // Only the showcase's page and the files it uses: not the driver lab's page built beside it.
   const page = showcasePage(dir);
-  // Checked before the server is asked for anything: an export never mixes with files it did not write,
-  // and an export refused over the folder has read nothing (asking for the bundle is a truth read).
+  // Checked before the server is asked: asking for the bundle marks its teams read.
   checkShowcaseFolder(out, teams, page);
   return withGarage(parsed, io, async (g) => {
     const bundle = await g.showcase(opts);
@@ -2262,9 +2188,7 @@ async function cmdExportShowcase(parsed: Parsed, io: CliIo): Promise<number> {
   });
 }
 
-// ---------------------------------------------------------------------------
-// The driver lab (SPEC "The driver lab")
-// ---------------------------------------------------------------------------
+// The driver lab.
 
 const LAB_USAGE =
   'gt3 lab create|status|score|close|record|import-transcript|play-mock|export (see gt3 help)';
@@ -2312,7 +2236,6 @@ function labLine(s: LabStatus): string {
   return `${lines.join('\n')}\n`;
 }
 
-/** A lab summary in one line: finishes, the medians with their counts, retirements, excursions solo and race. */
 function figuresLine(f: LabSummary): string {
   const apart =
     f.races_unequal_distance > 0
@@ -2422,7 +2345,6 @@ async function cmdLab(parsed: Parsed, io: CliIo): Promise<number> {
   }
 }
 
-/** gt3 lab create: makes the lab and writes lab.txt into a new folder outside any git checkout. */
 async function cmdLabCreate(parsed: Parsed, io: CliIo): Promise<number> {
   const model = flag(parsed, 'model');
   if (!model) throw new UsageError('gt3 lab create needs --model <label>');
@@ -2489,7 +2411,6 @@ async function cmdLabCreate(parsed: Parsed, io: CliIo): Promise<number> {
   });
 }
 
-/** gt3 lab play-mock: the scripted mock lab agent plays the lab whose lab.txt is in --from. */
 async function cmdLabPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<number> {
   const from = flag(parsed, 'from');
   if (!from)
@@ -2547,19 +2468,13 @@ async function cmdLabPlayMock(parsed: Parsed, io: CliIo, id: string): Promise<nu
 /** The lab page's file in the built web package's page folder (vite.lab.config.ts). */
 export const LAB_PAGE = 'lab.html';
 
-/**
- * The files of a built page a bundle copies: each path in the bundle and the file it is copied from.
- * export-showcase copies the showcase's page and what it uses (showcasePage); lab export the lab page
- * and what it uses (labPage). Neither carries the other page's files.
- */
+/** Bundle path to source file. A bundle carries only its own page's files, never the other page's. */
 export type PageCopy = ReadonlyMap<string, string>;
 
-/** A page folder (copied whole) or the files to copy. */
 function pageCopy(page: string | PageCopy): PageCopy {
   return typeof page === 'string' ? wholePage(page) : page;
 }
 
-/** Every file of a built page folder, each at its own path. */
 export function wholePage(dir: string): PageCopy {
   return new Map(pageFiles(dir).map((rel) => [rel, join(dir, rel)] as const));
 }
@@ -2583,13 +2498,8 @@ function pageRefs(rel: string, text: string): string[] {
   return out;
 }
 
-/**
- * The files a built page uses, followed from its references (its script, its stylesheet and the
- * fonts that names), each at its own path, not counting the page itself; and whether one of them
- * links back to the page. A reference to `data/` is the bundle's own data, not the page's. A
- * reference to `other` (the folder's other page) is refused, as is a reference that leaves the
- * folder or names a file the folder does not hold: the bundle would not open whole.
- */
+// Follows a page's references to the files it uses. `data/` is the bundle's own. A reference to the
+// other page, out of the folder, or to a missing file is refused: the bundle would not open whole.
 function pageUses(
   dir: string,
   entry: string,
@@ -2637,13 +2547,8 @@ function pageUses(
   return { files, linksSelf };
 }
 
-/**
- * The driver lab's page as a lab bundle copies it, or undefined when the web package has not built it:
- * `lab.html` written as the bundle's `index.html` (so the bundle opens, and embeds, from its folder's
- * own index), with the files it uses (pageUses), and nothing else of the folder (the showcase's page
- * and its script and styles). `lab.html` is copied under its own name too only when one of those
- * files links to it.
- */
+// `lab.html` becomes the bundle's `index.html` so the bundle opens from its folder. Undefined when
+// the web package has not built it.
 export function labPage(dir: string): PageCopy | undefined {
   const html = join(dir, LAB_PAGE);
   if (!existsSync(html)) return undefined;
@@ -2657,11 +2562,6 @@ export function labPage(dir: string): PageCopy | undefined {
   return out;
 }
 
-/**
- * The showcase's page as export-showcase copies it, or undefined when the web package has not built
- * it: `index.html` with the files it uses (pageUses), and nothing else of the folder (the driver
- * lab's page, `lab.html`, and its script and stylesheet, which the lab's build puts beside it).
- */
 export function showcasePage(dir: string): PageCopy | undefined {
   const html = join(dir, 'index.html');
   if (!existsSync(html)) return undefined;
@@ -2672,7 +2572,6 @@ export function showcasePage(dir: string): PageCopy | undefined {
   return new Map<string, string>([['index.html', html], ...used.files]);
 }
 
-/** gt3 lab export: the static lab bundle, with the web package's built lab page as its index.html. */
 async function cmdLabExport(parsed: Parsed, io: CliIo): Promise<number> {
   const out = resolve(need(flag(parsed, 'out'), '--out <dir>'));
   const labsFlag = need(flag(parsed, 'labs'), '--labs <id,...>');
@@ -2701,11 +2600,7 @@ async function cmdLabExport(parsed: Parsed, io: CliIo): Promise<number> {
   });
 }
 
-/**
- * The manifest an export writes at the bundle's root: every file it wrote. A
- * folder is a previous export only when it holds one, and a re-export removes
- * only the files it lists.
- */
+/** Lists every file an export wrote. A re-export removes only the files it lists. */
 export const SHOWCASE_MANIFEST = 'gt3-showcase.json';
 const MANIFEST_FORMAT = 'gt3-showcase-manifest-1';
 
@@ -2729,18 +2624,12 @@ function lstatOrUndefined(path: string): ReturnType<typeof lstatSync> | undefine
   }
 }
 
-/** The folders between `out` and the file (`a/b/c.js` gives `a` and `a/b`). */
 function parentsOf(rel: string): string[] {
   const parts = rel.split('/');
   return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'));
 }
 
-/**
- * Where a showcase may be written: a folder that does not exist yet, an empty
- * one, or a previous export, which is a folder holding the manifest
- * (SHOWCASE_MANIFEST); its listed files are what a re-export may replace or
- * remove. Any other folder is refused, a folder with only a data/index.js too.
- */
+/** A showcase goes into a new folder, an empty one, or a previous export (one holding the manifest). */
 export function showcaseDestination(
   out: string,
 ): { kind: 'new' } | { kind: 'previous'; files: string[] } {
@@ -2780,7 +2669,6 @@ export function showcaseDestination(
   );
 }
 
-/** Every regular file under `dir`, as bundle paths, sorted. */
 function pageFiles(dir: string): string[] {
   const out: string[] = [];
   const walk = (rel: string): void => {
@@ -2828,19 +2716,11 @@ function refuseClashes(out: string, old: Set<string>, paths: Iterable<string>): 
     );
 }
 
-/** A data file name a bundle can have: the index, a team's document, a replay or a track. */
 const BUNDLE_DATA_FILE =
   /^(index|team-[A-Za-z0-9_-]+|replay-[A-Za-z0-9_-]+|track-[A-Za-z0-9_-]+)\.js$/;
 
-/**
- * The folder check of writeShowcase, made before the bundle is asked for, so that an export the folder
- * refuses reads nothing on the server. The bundle's own paths are not known yet, so every path it could
- * write is checked: the page's files, `data/index.js`, the document of each team `--teams` names (of any
- * team without it), and any replay or track file. A file of one of those names that the last export did
- * not write is refused, as writeShowcase would refuse it once it knew the bundle needed it; files of
- * other names are left alone, as they are by the write.
- */
-/** Refuses a folder the export cannot write into, before anything is asked of the server. */
+// writeShowcase's folder check, run before the bundle is asked for so a refused export reads nothing.
+// The bundle's paths are not known yet, so every name it could write is checked.
 function checkWritable(dir: string): void {
   try {
     accessSync(dir, fsConstants.W_OK | fsConstants.X_OK);
@@ -2849,11 +2729,8 @@ function checkWritable(dir: string): void {
   }
 }
 
-/**
- * Refuses an `--out` that does not exist and could not be made: the nearest part of the path that exists
- * must be a folder (or a link to one) that can be written to. Checked before the bundle is asked for,
- * since asking for it marks its teams read.
- */
+// The nearest existing part of `--out` must be a writable folder. Checked before the bundle is asked
+// for, since asking for it marks its teams read.
 function checkFolderCanBeMade(out: string): void {
   let at = resolve(out);
   for (;;) {
@@ -2901,14 +2778,8 @@ export function checkShowcaseFolder(
   refuseClashes(out, old, paths);
 }
 
-/**
- * Writes a bundle's files (and the built page, if given: a page folder copied
- * whole, or the files a PageCopy names) under `out`, with the manifest
- * listing them. Over a previous export it first
- * removes the files the old manifest lists and nothing else. It refuses,
- * before writing anything, when a file it needs to write exists and is not in
- * the old manifest, or when a folder on the way is a symbolic link or a file.
- */
+// Over a previous export, removes only the files the old manifest lists. Refuses before writing
+// anything when a file in the way is not in the old manifest or a folder on the way is a link.
 export function writeShowcase(
   out: string,
   bundle: ShowcaseBundle,
@@ -2981,7 +2852,6 @@ async function cmdSettings(parsed: Parsed, io: CliIo): Promise<number> {
   });
 }
 
-/** Track names by id, from the public tracks directory. */
 function trackNames(tracksDir: string): Record<string, string> {
   const out: Record<string, string> = {};
   if (!existsSync(tracksDir)) return out;
@@ -3065,10 +2935,7 @@ function referenceCar(baselinesDir: string | null): { name: string; design: Desi
   };
 }
 
-/**
- * JSON for a file that is committed to the repo: in the repo's Prettier style
- * when Prettier is installed (a development checkout), plain otherwise.
- */
+/** JSON for a committed file: Prettier-formatted when Prettier is installed, plain otherwise. */
 async function formatJson(value: unknown, path: string): Promise<string> {
   const text = `${JSON.stringify(value, null, 2)}\n`;
   try {
@@ -3177,7 +3044,6 @@ async function cmdVerify(parsed: Parsed, io: CliIo): Promise<number> {
   });
 }
 
-/** Opens a URL in the default browser without waiting for it. */
 function openBrowser(url: string, io: CliIo): void {
   const [cmd, args] =
     process.platform === 'darwin'
@@ -3306,7 +3172,6 @@ async function cmdToken(parsed: Parsed, io: CliIo): Promise<number> {
   });
 }
 
-/** Runs the CLI and resolves with the exit code. */
 export async function runCli(argv: readonly string[], rawIo: CliIo): Promise<number> {
   const io: CliIo = {
     ...rawIo,

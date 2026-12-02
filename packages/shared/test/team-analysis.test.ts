@@ -1,8 +1,7 @@
-/**
- * The rules of SPEC "Reading the models" in the cases the two example records do not reach: the record
- * detective under shared telemetry, under noisy instruments and in an uncorroborated dispute, its blindness
- * to everything outside the public projection, and an observer that noticed, at exactly the 0.10 lead.
- */
+// Analysis rules in cases the example records do not reach: the record detective
+// under shared telemetry, noisy instruments and an uncorroborated dispute, its
+// blindness outside the public projection, and an observer at exactly the 0.10
+// lead.
 import { describe, expect, it } from 'vitest';
 import {
   detectiveViewOf,

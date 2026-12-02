@@ -1,10 +1,5 @@
-/**
- * Archetype study, a tuning aid: for each objective and each fixed engine
- * tier and drivetrain, a coordinate search from a plain starting car finds the
- * best design of that archetype. If one archetype wins everywhere by a wide
- * margin, the costs are off; if the best archetype changes with the track,
- * the tracks pull designs apart.
- */
+// Archetype study: the best design per engine tier and drivetrain, by coordinate search. One
+// archetype winning everywhere by a wide margin means the costs are off.
 import type { Design, Ruleset } from '@gt3/shared';
 import type { Evaluator } from './harness.js';
 import { applyFixed, repair, type Fixed } from './operators.js';

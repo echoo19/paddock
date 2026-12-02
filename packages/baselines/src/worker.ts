@@ -1,7 +1,4 @@
-/**
- * Worker thread entry: loads its own WASM simulator and runs time trials sent
- * by the evaluator. The ruleset and the tracks arrive once in workerData.
- */
+// Each worker loads its own WASM simulator; the ruleset and tracks arrive once in workerData.
 import { parentPort, workerData } from 'node:worker_threads';
 import type { Design, Ruleset, Track } from '@gt3/shared';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';

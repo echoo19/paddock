@@ -1,9 +1,7 @@
 /**
- * Time-trial evaluation of designs through the canonical WASM simulator,
- * parallel across worker threads (each loads its own simulator). Results are
- * assembled by task index, so they never depend on the worker count or on
- * which worker finished first. A cache keyed by design, track, laps, seed,
- * simulator version, and ruleset content skips runs already done.
+ * Time trials through the WASM simulator across worker threads. Results are assembled by task
+ * index, so they never depend on worker count or finish order. Runs are cached by design, track,
+ * laps, seed, simulator version and ruleset content.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,23 +23,21 @@ export interface EvalTask {
 
 export interface EvaluatorOptions {
   ruleset: Ruleset;
-  /** Every track a task may name. */
   tracks: readonly TrackRef[];
-  /** Worker threads; 0 runs in this thread. Default 0. */
+  /** 0 runs in this thread. Default 0. */
   workers?: number;
-  /** Directory for the persistent cache, or null for memory only. Default null. */
+  /** Null for memory only. Default null. */
   cacheDir?: string | null;
 }
 
-/** Bumped whenever RunResult changes shape, so a cache never serves results missing a field. */
+/** Bump when RunResult changes shape, so a cache never serves results missing a field. */
 export const RESULT_FORMAT = 2;
 
-/** Default cache location, inside the repo's gitignored scratch directory. */
 export function defaultCacheDir(): string {
   return join(repoRoot(), '.tmp', 'baselines-cache');
 }
 
-/** Where the compiled worker lives: next to this file in dist, or in dist when running from source. */
+/** Next to this file in dist, or in dist when running from source. */
 function workerUrl(): URL {
   const here = fileURLToPath(import.meta.url);
   if (here.endsWith('.js')) return new URL('./worker.js', import.meta.url);
@@ -78,9 +74,8 @@ export class Evaluator {
   readonly rulesetHash: string;
   readonly simVersion: string;
   readonly workerCount: number;
-  /** Simulator runs actually executed (cache misses). */
+  /** Cache misses. */
   runs = 0;
-  /** Cache hits. */
   hits = 0;
 
   private readonly sim: SimEngine;
@@ -135,7 +130,7 @@ export class Evaluator {
     for (const [h, t] of this.tracksByHash) tracks[h] = t.track;
     const starts: Promise<void>[] = [];
     for (let i = 0; i < this.workerCount; i++) {
-      // The compiled worker resolves @gt3/shared to its build, whatever conditions this process runs with.
+      // The compiled worker resolves @gt3/shared to its build, whatever this process's conditions.
       const worker = new Worker(url, {
         workerData: { ruleset: this.ruleset, tracks },
         execArgv: [],
@@ -196,7 +191,6 @@ export class Evaluator {
     }
   }
 
-  /** The cache key: design (performance fields), track content, laps, seed, simulator, ruleset. */
   key(design: Design, track: TrackRef, laps: number, seed: number): string {
     return sha256Hex(
       canonicalJson({
@@ -210,7 +204,7 @@ export class Evaluator {
     );
   }
 
-  /** Runs every task (cache first). Results are in task order. */
+  /** Results are in task order. */
   async run(tasks: readonly EvalTask[]): Promise<RunResult[]> {
     const keys = tasks.map((t) => this.key(t.design, t.track, t.laps, t.seed));
     const todo = new Map<string, EvalTask>();
@@ -261,10 +255,7 @@ export class Evaluator {
     });
   }
 
-  /**
-   * Protocol time-trial score of each design on the given tracks: the sum of
-   * per-track scored times (a DNF scores the full limit, as the server does).
-   */
+  /** Sum of per-track scored times; a DNF scores the full limit, as the server does. */
   async score(
     designs: readonly Design[],
     tracks: readonly TrackRef[],

@@ -1,8 +1,5 @@
-/**
- * schemas/examples/README-driving.md: the driving example's figures, worked out by hand there, must be what
- * the rule functions give from the record, and the example team document what the exporter's functions
- * make of it.
- */
+// The driving example's figures, worked by hand in
+// schemas/examples/README-driving.md, must be what the rule functions give.
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
@@ -124,7 +121,6 @@ describe('the driving example', () => {
       crashes: { contact: 1, spin: 0, off_track: 0, penalty: 0, retired: 0 },
       mean_tire_wear_pct: { front: 18.42, rear: 23.906 },
     });
-    // A set of sessions with no driver has no driving figures at all.
     expect(drivingByModel([B])).toBeUndefined();
   });
 
@@ -154,7 +150,6 @@ describe('the driving example', () => {
       'race_status',
     ]);
     expect(agentWorking(record, 'driver').working.calls).toMatchObject({ join: 1, inquiry: 13 });
-    // B's own team document has no driver.
     expect(
       teamAgents(B, { scrub: redactNearSeatCodesIn, sha256 }).map((a) => a.agent),
     ).not.toContain('driver');

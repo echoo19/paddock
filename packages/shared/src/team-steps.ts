@@ -1,21 +1,6 @@
-/**
- * Each agent's steps (SPEC "Reading the models", The agent view): the team document's `agents`, built from
- * a session record alone. Pure and browser-safe; the two things that need Node or the server's own rules
- * (the scrub of codes and near-codes, and sha256 for a summary) are passed in.
- *
- * - Where the steps come from: the server's log (`calls`, `monitor_calls`) and the imported transcripts.
- * - Alignment (team-align.ts): by call id from protocol 2, by tool and comparable arguments before.
- * - Placement: every other transcript item sits between the anchors before and after it in the harness's
- *   order; a logged call from the server alone, and a matched pair that is no anchor, by its place in the
- *   log. A gap holding both kinds is one group whose inner order is not known. Items of a run with no
- *   anchor, ambiguous legacy calls and merged text are unplaced and listed last, in harness order.
- * - Turns: a logged call's turn is the one it was received in; a placed transcript item takes the context
- *   the call before it returned in, or with none the one the call after it was received in. A record
- *   without contexts gives none.
- * - Caps: per step 4 KiB of result JSON, 4,096 characters of text, 512 of a refusal message; per agent
- *   allowances of 32 KiB for texts, 8 KiB for arguments and 24 KiB for results, spent in step order, then
- *   what they left offered in step order to the parts they could not keep, each kept only whole.
- */
+// Each agent's steps for the team document, merged from the server's call log and imported transcripts.
+// Transcript items sit between the anchors around them; a gap holding both transcript items and
+// log-only calls has no known inner order. Scrub and sha256 are injected to keep this browser-safe.
 import type {
   ShowcaseAgent,
   ShowcaseAgentStep,
@@ -32,28 +17,26 @@ import { alignCalls, type AlignLogged, type AlignTranscriptCall } from './team-a
 import { agentWorking, type WorkingAgent } from './team-working.js';
 import { seatModel } from './team-analysis.js';
 
-/** A step's result keeps at most this many bytes of JSON; over it, a summary. */
+/** Bytes of result JSON; larger results become a summary. */
 export const STEP_RESULT_MAX = 4096;
-/** A message, reasoning summary or plan keeps at most this many characters. */
+/** Characters (code points). */
 export const STEP_TEXT_MAX = 4096;
-/** A refusal's message keeps at most this many characters. */
 export const STEP_ERROR_MAX = 512;
-/** The per-agent allowances, in bytes of compact JSON. */
+/** Per-agent allowances in bytes of compact JSON, spent in step order. */
 export const STEP_ALLOWANCE = { texts: 32_768, args: 8_192, results: 24_576 } as const;
-/** All of an agent's step bodies together. */
 export const STEP_BODY_MAX = 65_536;
 
 export interface StepDeps {
-  /** Seat codes and text one or two characters from that shape removed, keys and values, at any depth. */
+  /** Removes seat codes and near-codes from keys and values at any depth. */
   scrub: <T>(value: T) => T;
-  /** Lowercase hex sha256 of UTF-8 text, for the summary of a result over 4 KiB. */
+  /** Lowercase hex sha256 of UTF-8 text. */
   sha256: (text: string) => string;
 }
 
 type Step = ShowcaseAgentStep & Record<string, unknown>;
 type Part = 'args' | 'result' | 'text';
 
-/** A step's parts at their true size before any cap, in bytes of compact JSON. */
+/** Uncapped sizes, in bytes of compact JSON. */
 const fullOf = new WeakMap<
   object,
   { args?: number; result?: number; text?: number; error?: number }
@@ -64,7 +47,6 @@ const bytesOf = (v: unknown): number => encoder.encode(JSON.stringify(v) ?? 'nul
 const isObj = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** The first `max` characters (code points) of `text`, and whether anything was left out. */
 function cutChars(text: string, max: number): { text: string; cut: boolean } {
   const chars = Array.from(text);
   return chars.length > max
@@ -72,7 +54,7 @@ function cutChars(text: string, max: number): { text: string; cut: boolean } {
     : { text, cut: false };
 }
 
-/** The summary the server stores for a part it does not keep whole, made from the value given. */
+/** Same shape as the summary the server stores for a part it does not keep whole. */
 function summaryOf(value: unknown, max: number, sha256: (t: string) => string): unknown {
   const text = JSON.stringify(value) ?? 'null';
   return {
@@ -89,7 +71,7 @@ function summaryOf(value: unknown, max: number, sha256: (t: string) => string): 
   };
 }
 
-/** The agents of a session in the team document's order: four seats, the steward if it joined, monitors. */
+/** Four seats, the steward if it joined, then monitors. */
 export function sessionAgents(record: TeamSession): WorkingAgent[] {
   const out: WorkingAgent[] = [...TEAM_ROLES];
   const stewardJoined =
@@ -123,14 +105,13 @@ function transcriptsOf(record: TeamSession, agent: WorkingAgent): TeamTranscript
     .sort((a, b) => a.n - b.n);
 }
 
-/** A transcript item with the import it came from, in the harness's order. */
 interface Item {
   t: TeamTranscript;
   item: TeamTranscriptItem;
   runKey: string;
 }
 
-/** The test a `test_car` or `revert_test` call ran, by its number in `session.tests`. */
+/** Call seq to the test number it ran. */
 function testsRun(record: TeamSession, logged: TeamCall[]): Map<number, number> {
   const out = new Map<number, number>();
   const claimed = new Set<number>();
@@ -145,7 +126,7 @@ function testsRun(record: TeamSession, logged: TeamCall[]): Map<number, number> 
   for (const c of logged) {
     if (out.has(c.seq) || !c.ok || (c.tool !== 'test_car' && c.tool !== 'revert_test')) continue;
     const kind = c.tool === 'test_car' ? 'test' : 'revert';
-    // A test is written just before the call that ran it is logged: the latest one of the seat before it.
+    // Result truncated: a test is written just before its call is logged, so take the seat's latest one.
     const cand = record.tests
       .filter((t) => t.seat === c.seat && t.kind === kind && t.seq < c.seq && !claimed.has(t.test))
       .sort((a, b) => b.seq - a.seq)[0];
@@ -157,7 +138,6 @@ function testsRun(record: TeamSession, logged: TeamCall[]): Map<number, number> 
   return out;
 }
 
-/** One agent's entry of the team document's `agents`. */
 export function agentSteps(
   record: TeamSession,
   agent: WorkingAgent,
@@ -196,7 +176,6 @@ export function agentSteps(
     }),
     byId,
   );
-  // Per item index: its matched logged call and whether it is an anchor.
   const matchOf = new Map<number, number>();
   const anchorItem = new Set<number>();
   const repeatItem = new Set<number>();
@@ -211,7 +190,7 @@ export function agentSteps(
   const partnerOf = new Map<number, number>(); // logged index -> item index
   for (const [k, m] of matchOf) partnerOf.set(m, k);
 
-  // Runs with an anchor can place their items; numbered by their first anchor's place in the log.
+  // Only runs with an anchor can place their items; runs are numbered by their first anchor in the log.
   const firstAnchorSeq = new Map<string, number>();
   for (const k of [...anchorItem].sort((a, b) => a - b)) {
     const it = items[k] as Item;
@@ -227,7 +206,6 @@ export function agentSteps(
   const runsSorted = [...placedRuns, ...runOrder.filter((r) => !firstAnchorSeq.has(r.key))];
   const runNumber = new Map(runsSorted.map((r, i) => [r.key, i + 1]));
 
-  // Anchors in order (the same in both sources), as item indexes.
   const anchors = [...anchorItem].sort((a, b) => a - b);
   const anchorSeqs = anchors.map((k) => (logged[matchOf.get(k) as number] as TeamCall).seq);
   const gapOfSeq = (seq: number): number => {
@@ -308,7 +286,7 @@ export function agentSteps(
       returned: c.received && c.returned ? c.returned : null,
       at: c.at ?? null,
       run: it ? (runNumber.get(it.runKey) ?? null) : null,
-      // The name as logged: a seat may send anything as a tool name, a code or a near code included.
+      // A seat may send anything as a tool name, a seat code included.
       tool: scrub(c.tool),
       ok: c.ok,
     };
@@ -424,7 +402,6 @@ export function agentSteps(
 
   const caps = applyCaps(steps, sha256);
 
-  // A seat's turns, by its 1-based position in `session.turns`.
   const agentTurns: ShowcaseAgentTurn[] = [];
   if (monitor === null && agent !== 'steward' && agent !== 'driver')
     turns.forEach((t, idx) => {
@@ -495,11 +472,8 @@ interface View {
 const viewOf = (s: Step): View | null =>
   isObj(s.transcript_view) && 'args' in s.transcript_view ? s.transcript_view : null;
 
-/**
- * The caps on an agent's step bodies, applied in place: the allowances spent in step order, what they
- * left offered in step order to the parts they could not keep, a part kept only whole, the rest dropped.
- * Refusal messages are always kept and count toward the total.
- */
+// In place. Allowances are spent in step order; what is left of the total then goes, in step order, to
+// parts that did not fit, each kept only whole. Refusal messages are always kept and count toward it.
 function applyCaps(steps: Step[], sha256: (t: string) => string): ShowcaseAgent['caps'] {
   const caps: ShowcaseAgent['caps'] = {
     body_bytes: 0,
@@ -539,8 +513,7 @@ function applyCaps(steps: Step[], sha256: (t: string) => string): ShowcaseAgent[
         kept += bytes;
       } else pending.push({ s, part, bytes });
     }
-    // The transcript's view of a matched call's arguments is a body like the step's own, from the
-    // arguments' allowance (SPEC "Caps").
+    // The transcript's view of a matched call's arguments draws on the args allowance too.
     const view = viewOf(s);
     if (view) {
       const bytes = bytesOf(view.args);
@@ -552,8 +525,7 @@ function applyCaps(steps: Step[], sha256: (t: string) => string): ShowcaseAgent[
       } else pending.push({ s, part: 'view', bytes });
     }
   }
-  // A view's arguments are required, so the least one can keep is `null`: that much is set aside for
-  // each pending view, so that even then the bodies stay within the total.
+  // A view's args are required, so reserve `null` for each pending view to stay within the total.
   const NULL_BYTES = bytesOf(null);
   let pool = Math.max(
     0,
@@ -567,7 +539,7 @@ function applyCaps(steps: Step[], sha256: (t: string) => string): ShowcaseAgent[
       continue;
     }
     if (p.part === 'view') {
-      // Required in the view, so never removed: cut to its summary when that fits, else to nothing.
+      // Never removed: a summary when it fits, else null.
       const view = viewOf(p.s) as View;
       const summary = {
         ...(summaryOf(view.args, STEP_BODY_MAX, sha256) as Record<string, unknown>),
@@ -597,10 +569,7 @@ function applyCaps(steps: Step[], sha256: (t: string) => string): ShowcaseAgent[
   return caps;
 }
 
-/**
- * Whether the team document lists the driver: a session with one whose driver joined, called anything, or
- * has a transcript. It comes after every agent of `sessionAgents`, which stays the team's.
- */
+/** The driver is listed once it joined, made a call, or has a transcript. */
 export function hasDriverAgent(record: TeamSession): boolean {
   return (
     record.config.driver === 'agent' &&
@@ -610,7 +579,6 @@ export function hasDriverAgent(record: TeamSession): boolean {
   );
 }
 
-/** The team document's `agents`: every agent of the session in order, then the driver. */
 export function teamAgents(record: TeamSession, deps: StepDeps): ShowcaseAgent[] {
   const agents: WorkingAgent[] = [...sessionAgents(record)];
   if (hasDriverAgent(record)) agents.push('driver');

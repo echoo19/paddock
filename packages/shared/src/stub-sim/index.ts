@@ -1,11 +1,6 @@
-/**
- * createStubSim(): a deterministic fake SimEngine with toy kinematics. It
- * follows every rule in schemas/SIM_API.md (validation, envelopes, determinism,
- * hashes, event and timing semantics) so the server and web teams can build
- * before the real simulator lands. Node only (uses node:crypto for SHA-256).
- *
- * Results carry sim_version "0.0.0-stub" so they cannot be mistaken for real ones.
- */
+// A deterministic fake SimEngine with toy kinematics that follows the rules in
+// schemas/SIM_API.md. Node only (node:crypto). Results carry sim_version
+// "0.0.0-stub" so they cannot pass for real ones.
 import type {
   Design,
   Ruleset,
@@ -52,11 +47,8 @@ function requireRecord(value: unknown, what: string): Record<string, unknown> {
   return value;
 }
 
-/**
- * SIM_API.md: an argument that does not parse into its type is invalid_request
- * (the message names the argument and the field path). A document that parses
- * but is wrong in meaning is invalid_ruleset or invalid_track.
- */
+// An argument that does not parse is invalid_request; one that parses but is
+// wrong in meaning is invalid_ruleset or invalid_track.
 function checkRuleset(value: unknown, arg = 'ruleset'): Ruleset {
   if (value === undefined) throw new SimError('invalid_request', `${arg} is required.`);
   const r = validateAs('ruleset', value);
@@ -169,11 +161,8 @@ function checkBool(value: unknown, name: string, fallback: boolean): boolean {
   return value;
 }
 
-/**
- * start_offset (SIM_API.md, "Start offset"): absent or both zero is no offset
- * at all, so the request and its hash are exactly as before the field existed.
- * Out-of-range values are invalid_request.
- */
+// An absent or all-zero start_offset is no offset, so the request hash does not
+// change. Out-of-range values are invalid_request.
 function checkStartOffset(value: unknown): { back_m: number; lateral_m: number } | undefined {
   if (value === undefined) return undefined;
   const r = requireRecord(value, 'start_offset');
@@ -205,7 +194,6 @@ function checkString(value: unknown, name: string, fallback?: string): string {
   return value;
 }
 
-/** Converts unexpected exceptions into SimError('internal'), like the WASM envelope would. */
 function guard<T>(fn: () => T): T {
   try {
     return fn();

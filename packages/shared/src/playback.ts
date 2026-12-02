@@ -1,8 +1,5 @@
-/**
- * Replay playback helpers shared by the server and the web UI, so both agree on
- * progress, interpolation, and gaps. Pure functions, safe for browser bundles.
- * Rules come from the "Replay playback" section of schemas/SIM_API.md.
- */
+// Replay playback math shared by the server and the web UI.
+// Rules: "Replay playback" in schemas/SIM_API.md.
 import type { Replay } from './generated/types.js';
 import { CH } from './replay-format.js';
 
@@ -31,7 +28,7 @@ function wrapMrad(h: number): number {
   return x;
 }
 
-/** Unwrapped race progress in cm: lap * length + s_cm. Never decreases for a car driving forward. */
+/** Unwrapped race progress in cm: lap * length + s_cm. */
 export function progressCm(replay: ReplayFrames, car: number, frame: number): number {
   return (
     channel(replay, car, frame, CH.lap) * lengthCm(replay) + channel(replay, car, frame, CH.s_cm)
@@ -43,22 +40,19 @@ export interface CarSample {
   t_s: number;
   x_cm: number;
   y_cm: number;
-  /** Shortest-arc interpolation, wrapped to (-3141.59, 3141.59]. */
+  /** Wrapped to (-3141.59, 3141.59]. */
   heading_mrad: number;
   speed_cms: number;
   steer_mrad: number;
   throttle_pct: number;
   brake_pct: number;
   wear_permille: number;
-  /** Linear between frames, unwrapped. */
+  /** Unwrapped. */
   progress_cm: number;
   /** progress_cm wrapped into [0, length). */
   s_cm: number;
-  /** From the earlier frame. */
   gear: number;
-  /** From the earlier frame. */
   lap: number;
-  /** From the earlier frame. */
   flags: number;
 }
 
@@ -71,10 +65,9 @@ function framePosition(replay: ReplayFrames, t_s: number): { i0: number; i1: num
 }
 
 /**
- * Interpolates a car at time t_s (clamped to the replay): positions and analog
- * channels linearly, heading along the shortest arc, progress linearly and then
- * wrapped; gear and flags from the earlier frame; lap derived from the
- * interpolated progress so lap and position never disagree just after the line.
+ * Interpolates a car at t_s (clamped). Heading takes the shortest arc; gear and
+ * flags come from the earlier frame. Lap is derived from interpolated progress
+ * so lap and position never disagree just after the line.
  */
 export function interpolateCar(replay: ReplayFrames, car: number, t_s: number): CarSample {
   const { i0, i1, u } = framePosition(replay, t_s);
@@ -107,15 +100,12 @@ export function interpolateCar(replay: ReplayFrames, car: number, t_s: number): 
   };
 }
 
-/** A gap in seconds, or a whole number of laps when the car is one or more laps behind. */
 export type Gap = { seconds: number } | { laps: number };
 
 /**
- * The gap from `carBehind` to `carAhead` at time t_s: how long ago the car ahead
- * was where the car behind is now. One or more full laps behind gives the lap
- * deficit instead. If `carBehind` is actually ahead, the result is negative.
- * Returns null when the car ahead was already past that point at the first
- * frame (for example on the grid), so no time can be measured.
+ * How long ago `carAhead` was where `carBehind` is now, or the lap deficit when
+ * a lap or more behind. Negative if `carBehind` is ahead. Null when the car
+ * ahead was already past that point at the first frame (on the grid).
  */
 export function gapSeconds(
   replay: ReplayFrames,
@@ -133,7 +123,7 @@ export function gapSeconds(
   }
   const lapsBehind = Math.floor(deficit / lengthCm(replay));
   if (lapsBehind >= 1) return { laps: lapsBehind };
-  // First frame at which the car ahead had reached the behind car's progress.
+  // Binary search for the first frame where the car ahead reached that progress.
   const last = replay.frame_count - 1;
   let lo = 0;
   let hi = Math.min(last, Math.ceil(t_s / replay.dt_s));

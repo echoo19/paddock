@@ -1,6 +1,3 @@
-/**
- * Where the committed balance outputs live, and the commands that regenerate them.
- */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SimEngine } from '@gt3/shared';
@@ -30,10 +27,7 @@ export function entryFileName(role: string): string {
   return `${role.replace('_', '-')}.json`;
 }
 
-/**
- * Writes the four entry files, formatted by the repo's Prettier so `pnpm format:check` accepts
- * them as they are written. Prettier is the workspace root's formatter; it changes layout only.
- */
+/** Formatted by the repo's Prettier so `pnpm format:check` accepts the files as written. */
 export async function writeEntries(data: BalanceData, dir: string = ENTRIES_DIR()): Promise<void> {
   mkdirSync(dir, { recursive: true });
   const entries = buildEntries(data);
@@ -51,7 +45,6 @@ export async function writeEntries(data: BalanceData, dir: string = ENTRIES_DIR(
   }
 }
 
-/** Writes a JSON file formatted by the repo's Prettier, so `pnpm format:check` accepts it as written. */
 export async function writeJsonFormatted(path: string, value: unknown): Promise<void> {
   const prettier = (await import('prettier')) as {
     format(text: string, opts: Record<string, unknown>): Promise<string>;
@@ -61,7 +54,6 @@ export async function writeJsonFormatted(path: string, value: unknown): Promise<
   writeFileSync(path, await prettier.format(JSON.stringify(value), { ...config, filepath: path }));
 }
 
-/** The exact commands behind every committed number, from the repo root. */
 export const REPRODUCE = [
   'source scripts/env.sh',
   'scripts/build-wasm.sh && pnpm build',
@@ -74,10 +66,6 @@ export const REPRODUCE = [
   'node packages/baselines/dist/cli.js report',
 ];
 
-/**
- * The report from the committed files: the balance data, the shipped and starting rulesets, and
- * the tip basis and seat study where they exist.
- */
 export function reportFromRepo(
   sim: SimEngine,
   paths: { data?: string; ruleset?: string } = {},

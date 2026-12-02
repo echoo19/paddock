@@ -1,31 +1,16 @@
-/**
- * Matching an agent's transcript calls to the calls the server logged for it (SPEC "Reading the models",
- * Alignment). Pure functions of the two lists, browser-safe.
- *
- * - With call ids (from protocol 2): a transcript call is matched to the logged call with the same id; a
- *   transcript call whose id was matched earlier in the transcript is a repeat and matches nothing. The
- *   anchors are the longest sequence of matched pairs in the same order in both, the one earliest in the
- *   transcript on a tie; the other matched pairs are out of order.
- * - Without (records before protocol 2): transcript calls are taken in order, each against the logged calls
- *   not yet matched and later than the last match. Exactly one candidate of the same tool and comparable
- *   arguments is a match; none, a step from the transcript alone; several, an ambiguous call, left unplaced.
- *   Every pair is in order by construction, so every pair is an anchor.
- *
- * A transcript covers the server's calls when every logged call is matched and every matched pair is an
- * anchor. Equal counts by tool do not suffice.
- */
+// Matches an agent's transcript calls to the calls the server logged for it.
+// By call id (protocol 2 on): a repeated id matches nothing; anchors are the longest run of pairs in the
+// same order in both, earliest on a tie. Without ids: each transcript call takes the one later unmatched
+// logged call with the same tool and arguments; several candidates leave it ambiguous.
 
-/** A call the server logged for the agent, in log order. */
 export interface AlignLogged {
   tool: string;
   call_id?: string;
-  /** Its arguments as stored (the seat code already removed). */
   args?: unknown;
-  /** True when only a summary of the arguments was stored: never comparable. */
+  /** Only a summary was stored, so the arguments never compare equal. */
   args_summary?: boolean;
 }
 
-/** A Project: GT3 call of the agent's transcripts, in the harness's order. */
 export interface AlignTranscriptCall {
   tool: string;
   call_id?: string;
@@ -34,26 +19,20 @@ export interface AlignTranscriptCall {
 }
 
 export interface Alignment {
-  /** For each transcript call, the index of the logged call it is matched to, or null. */
+  /** Per transcript call: index of the matched logged call, or null. */
   match: (number | null)[];
-  /** For each transcript call: a repeat of an id matched earlier (id rule only). */
   repeat: boolean[];
-  /** For each transcript call: several logged calls fitted it (legacy rule only). */
   ambiguous: boolean[];
-  /** For each transcript call: its matched pair is an anchor. False for an unmatched call. */
   anchor: boolean[];
-  /** Logged calls no transcript call matched, by index. */
+  /** Indexes of logged calls nothing matched. */
   unmatched: number[];
   /** Matched pairs that are not anchors. */
   out_of_order: number;
-  /** Every logged call is matched and every matched pair is an anchor. */
+  /** Every logged call matched and every pair an anchor. Equal counts by tool are not enough. */
   covers: boolean;
 }
 
-/**
- * A value as the comparison sees it: the seat code removed, every string trimmed and in NFC, keys in any
- * order (sorted), numbers as numbers. Undefined for a value that cannot be compared.
- */
+/** Seat code removed, strings trimmed and NFC, keys sorted. Undefined when not comparable. */
 export function comparableArgs(v: unknown, depth = 0): unknown {
   if (depth > 64) return undefined;
   if (typeof v === 'string') return v.trim().normalize('NFC');
@@ -79,10 +58,7 @@ function sameArgs(a: AlignLogged, b: AlignTranscriptCall): boolean {
   return x !== undefined && x === y;
 }
 
-/**
- * The positions (into `seq`) of the longest strictly increasing subsequence of `seq`, the one earliest in
- * position on a tie (lexicographically smallest positions).
- */
+/** Positions of the longest strictly increasing subsequence, lexicographically smallest on a tie. */
 export function earliestLongestIncreasing(seq: number[]): number[] {
   const n = seq.length;
   // f[i]: the length of the longest increasing subsequence that starts at i.
@@ -104,7 +80,6 @@ export function earliestLongestIncreasing(seq: number[]): number[] {
   return out;
 }
 
-/** Aligns by call id (`byId`) or by the legacy rule. */
 export function alignCalls(
   logged: AlignLogged[],
   transcript: AlignTranscriptCall[],

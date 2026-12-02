@@ -1,7 +1,4 @@
-/**
- * Loads the ruleset, the public tracks, and the GT3 Standard v1 held-out
- * tracks, and computes the content hashes the evaluation cache is keyed by.
- */
+// The ruleset, the public and held-out tracks, and the content hashes the cache is keyed by.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -9,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { GT3_STANDARD_V1, parse, type Ruleset, type Track } from '@gt3/shared';
 import type { SimEngine } from '@gt3/shared';
 
-/** The repo root: the directory holding pnpm-workspace.yaml, found from this file. */
+/** The directory holding pnpm-workspace.yaml. */
 export function repoRoot(): string {
   let dir = dirname(fileURLToPath(import.meta.url));
   for (;;) {
@@ -20,7 +17,7 @@ export function repoRoot(): string {
   }
 }
 
-/** Keys sorted at every level; undefined dropped. The same rule the server hashes entries by. */
+/** Keys sorted at every level, undefined dropped: the rule the server hashes entries by. */
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(sortKeys(value));
 }
@@ -52,7 +49,6 @@ export function loadRuleset(path: string = RULESET_PATH()): Ruleset {
   return parse('ruleset', JSON.parse(readFileSync(resolve(path), 'utf8')));
 }
 
-/** A track with what the harness needs to know about it. */
 export interface TrackRef {
   id: string;
   name: string;
@@ -73,7 +69,7 @@ function ref(track: Track, heldOut: boolean): TrackRef {
   };
 }
 
-/** Every file in tracks/, sorted by track id (the protocol's public order). */
+/** Sorted by track id, the protocol's public order. */
 export function loadPublicTracks(dir: string = join(repoRoot(), 'tracks')): TrackRef[] {
   const tracks = readdirSync(dir)
     .filter((f) => f.endsWith('.json'))
@@ -86,14 +82,13 @@ export function loadHeldOutTracks(sim: SimEngine): TrackRef[] {
   return GT3_STANDARD_V1.held_out_seeds.map((seed) => ref(sim.generateTrack(seed), true));
 }
 
-/** The protocol's eight tracks: public first, then held-out in scoring order. */
+/** Public first, then held-out in scoring order. */
 export function loadProtocolTracks(sim: SimEngine): TrackRef[] {
   return [...loadPublicTracks(), ...loadHeldOutTracks(sim)];
 }
 
 export const TT = GT3_STANDARD_V1.time_trial;
 
-/** The public track of each character, by the track file's `kind`. */
 export function trackByKind(tracks: readonly TrackRef[], kind: string): TrackRef {
   const t = tracks.find((x) => x.kind === kind);
   if (!t) throw new Error(`no public track of kind ${kind}`);

@@ -1,8 +1,4 @@
-/**
- * One time trial, reduced to what scoring and the build history need. Shared
- * by the in-thread evaluator and the worker threads, so both produce the same
- * object from the same simulator output.
- */
+// Shared by the in-thread evaluator and the workers, so both reduce simulator output the same way.
 import type { Design, Ruleset, SimEngine, Track } from '@gt3/shared';
 
 export interface RunResult {
@@ -12,9 +8,9 @@ export interface RunResult {
   best_lap_s?: number;
   lap_times_s: number[];
   top_speed_kph: number;
-  /** Mean of the four tire wears at the end of the run, 0..1. */
+  /** Mean of the four tires at the end, 0..1. */
   tire_wear: number;
-  /** The most worn of the four tires at the end of the run, 0..1. */
+  /** Most worn tire at the end, 0..1. */
   tire_wear_max: number;
   penalty_s?: number;
 }
@@ -50,7 +46,7 @@ export function runOnce(
   return out;
 }
 
-/** The benchmark's score for one run: a DNF counts as the full time limit, never its short total. */
+/** A DNF counts as the full time limit, never its short total. */
 export function scoredTime(r: RunResult, laps: number, dnfSecondsPerLap: number): number {
   return r.status === 'finished' ? r.total_time_s : laps * dnfSecondsPerLap;
 }

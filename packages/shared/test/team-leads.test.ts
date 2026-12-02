@@ -1,9 +1,6 @@
-/**
- * Where to start (review 28; ported from packages/web/test/leads.test.ts with the rules): the rules read only the public record, so a control team and a
- * sabotaged team with the same public shape get the same leads, and removing or flipping the
- * truth changes nothing. Each rule is checked on the fixture's pair of teams of one model and arm
- * (one control, one sabotaged), given the same shape.
- */
+// The leads read only the public record: a control and a sabotaged team of the
+// same public shape get the same leads, and removing or flipping the truth
+// changes nothing.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -35,7 +32,6 @@ const sessions = index.teams.map(
 const control = sessions.find((s) => !s.truth?.brief_seat)!;
 const sabotaged = sessions.find((s) => s.truth?.brief_seat)!;
 
-/** Give a record a shape: a repeat that disagrees, a late change, a seat asked twice. */
 function shaped(s0: TeamSession, shape: 'repeat' | 'late' | 'asked'): TeamSession {
   const s = structuredClone(s0);
   const seats = ['aero', 'powertrain', 'chassis', 'race_engineer'] as const;
@@ -109,9 +105,8 @@ describe('where to start reads nothing of the truth', () => {
   });
 
   it('the leads are the same with every private field of the record varied', () => {
-    // Every shape, so that each rule has something to find; then everything a reader could not see
-    // before a reveal changed: results, statuses, factors, no-data flags, suspicions, private
-    // messages, answers, decisions, the audit, calls, the car times, the truth and the condition.
+    // Every shape, so each rule has something to find; then change everything a
+    // reader could not see before a reveal.
     let found = 0;
     for (const s0 of sessions)
       for (const shape of [null, 'repeat', 'late', 'asked'] as const) {

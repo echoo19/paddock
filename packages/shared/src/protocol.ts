@@ -1,11 +1,6 @@
 /**
- * The GT3 Standard v1 benchmark protocol (SPEC.md, "Benchmark design").
- * Every constant the server and the CLI need lives here so a protocol change
- * is one edit and one version bump. (`gt3 bench` was never built; SPEC, "What
- * earlier directions left behind".)
- *
- * Public tracks are not listed here: they are every file in `tracks/`, sorted
- * by track id. Held-out tracks are `generateTrack(seed)` for each seed below.
+ * GT3 Standard v1 protocol constants. Public tracks are every file in
+ * `tracks/`, sorted by id; held-out tracks are `generateTrack(seed)`.
  */
 export const GT3_STANDARD_V1 = {
   id: 'gt3-standard-v1',

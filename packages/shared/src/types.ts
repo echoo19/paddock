@@ -1,7 +1,4 @@
-/**
- * Generated schema types plus short names for the nested shapes that other
- * packages pass around. Every alias here is derived from a generated type.
- */
+// Generated schema types plus short names for commonly used nested shapes.
 import type {
   Entry,
   RaceResult,

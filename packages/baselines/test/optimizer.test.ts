@@ -150,12 +150,10 @@ describe('unlimited optimizer', () => {
     expect(b.best).toEqual(a.best);
     expect(b.total_s).toBe(a.total_s);
     expect(valid(a.best)).toBe(true);
-    // The trace never gets worse.
     for (let i = 1; i < a.trace.length; i++) {
       expect(a.trace[i]).toBeLessThanOrEqual(a.trace[i - 1] as number);
     }
     expect(a.total_s).toBeLessThanOrEqual(a.trace[0] as number);
-    // Each restart and the merge report how they ended.
     expect(a.phases.map((p) => p.label)).toEqual(['restart 1', 'restart 2', 'merged']);
     for (const p of a.phases) expect(['stalled', 'cap']).toContain(p.stop);
   });

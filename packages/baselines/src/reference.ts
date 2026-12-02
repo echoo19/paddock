@@ -1,9 +1,5 @@
-/**
- * The reference car: a sensible hand-tuned design under gt3-v1, the
- * kind of car an engineer would build from the rules without a search. It is
- * the base of the sensitivity sweep and the `reference` baseline, so it keeps
- * enough budget in hand that every single-parameter change from it is legal.
- */
+// A sensible hand-tuned car, built from the rules without a search. It keeps enough budget in
+// hand that every single-parameter change from it is legal, since the sensitivity sweep starts here.
 import type { Design } from '@gt3/shared';
 
 export const REFERENCE_DESIGN: Design = {
