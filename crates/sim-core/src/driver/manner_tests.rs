@@ -1,6 +1,4 @@
-//! The four manners of the standard driver (`manner.rs`): `balanced` is the driver exactly,
-//! `push` is faster than `save_tires` and wears its tires more, and `defend` changes nothing
-//! without a rival close behind and covers the inside with one.
+//! Manner tests.
 
 use serde_json::json;
 
@@ -44,8 +42,7 @@ fn two_car_race(track: &Track, front: &Design, back: &Design, laps: u32) -> Race
 fn balanced_is_the_standard_driver_byte_for_byte() {
     let reference = fixtures::reference().unwrap();
     for (id, track) in tracks() {
-        // A time trial: the standard driver against one set to balanced after a detour through
-        // the other manners (their plans are built and kept, and must not leak).
+        // The other manners' kept plans must not leak into balanced.
         let req = time_trial(&track, &reference, 2);
         let plain = run_time_trial(&req).unwrap();
         let switched = run_with_controller(&req, &mut |spec, tm, seed| {
@@ -62,7 +59,6 @@ fn balanced_is_the_standard_driver_byte_for_byte() {
             serde_json::to_string(&switched.telemetry).unwrap(),
             "{id}: balanced differs from the standard driver"
         );
-        // A race: the same.
         let field = fixtures::baseline_designs().unwrap();
         let race = two_car_race(&track, &field[1].1, &reference, 2);
         let plain = run_race(&race).unwrap();
@@ -138,7 +134,6 @@ impl RaceDriver for Probe {
 fn defend_is_balanced_alone_and_covers_the_inside_with_a_rival_behind() {
     let reference = fixtures::reference().unwrap();
     let (_, track) = tracks().into_iter().next().unwrap();
-    // Alone: identical.
     let req = time_trial(&track, &reference, 2);
     let plain = run_time_trial(&req).unwrap();
     let defending = run_with_controller(&req, &mut |spec, tm, seed| {
@@ -150,8 +145,7 @@ fn defend_is_balanced_alone_and_covers_the_inside_with_a_rival_behind() {
         serde_json::to_string(&plain.telemetry).unwrap(),
         serde_json::to_string(&defending.telemetry).unwrap()
     );
-    // With an identical car behind it on the grid: the front car moves off its line, by no more
-    // than the defending shift, and the race differs from the balanced one.
+    // An identical car behind: the front car leaves its line by at most the defending shift.
     let race = two_car_race(&track, &reference, &reference, 2);
     let run = |command: Command| {
         let shifts = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
