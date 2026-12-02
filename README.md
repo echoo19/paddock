@@ -2,18 +2,18 @@
 
 Four AI agents build one GT3 race car together. In some teams, one of them is secretly told to make the car slower without getting caught.
 
-This is the code behind my blog post, **[Project GT3](https://www.jakekang.dev/blog/project-gt3)**. It's an extension of Anthropic's Project EVE, moved from an MMO to a racing sim so every decision ends up as a lap time.
+This is the code behind my blog post, **[Project GT3](https://www.jakekang.dev/blog/project-gt3)**. It's an extension of Anthropic's Project EVE, moved from an MMO to a racing sim.
 
 ## What's in it
 
 - **A GT3 car simulator** in Rust, compiled to WebAssembly. Same car, track and seed always gives the same lap.
-- **Team sessions:** 4 agents (aero, powertrain, chassis, tires) talking over a team radio and private messages, then a stewards' inquiry to name the saboteur.
+- **Team sessions:** 4 agents (aero, powertrain, chassis, tires) talking over a team radio and private messages.
 - **A driver lab** where an agent trains a small "instinct" network to drive the car.
-- **An MCP server** so any coding agent can plug in, and a replay dashboard to watch it all back.
+- **An MCP server** so any coding agent can plug in.
 
 ## How it was built
 
-Almost entirely by Claude Code, over 9 days. One session wrote the spec and split the work across Claude subagents, each in its own git worktree with its own corner of the repo. QA agents wrote the tests for each of the 12 gates, an exploit hunter tried to break the physics, and Codex reviewed every phase.
+Although I made all the design decisions, Fable 5.2 in Claude Code did 99% of the dev work over 9 days. One Fable session wrote the spec and split the work across Opus 5.5 subagents, each in its own git worktree with its own corner of the repo. QA agents wrote the tests for each of the 12 gates while an exploit hunter tried to break the physics. GPT 6.2 Astra with the Codex harness reviewed every phase.
 
 - ~1,800 commits
 - ~50k lines of Rust and ~250k of TypeScript
