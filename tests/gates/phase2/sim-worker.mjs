@@ -1,6 +1,5 @@
-// Worker thread for the gate 2 WASM suites: loads the canonical WASM simulator through
-// @gt3/shared's built loadWasmSim() and answers { id, method, arg } messages with
-// { id, value, ms } or { id, error: { code, message } }. `method` is a SimEngine method name.
+// Answers { id, method, arg } with { id, value, ms } or { id, error: { code, message } }, where
+// `method` is a SimEngine method on the WASM build.
 import { parentPort } from 'node:worker_threads';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';
 

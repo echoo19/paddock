@@ -1,33 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return -- simulator responses are read as untyped JSON on purpose */
-/**
- * BUILD "Phase 10", item 2 (revised 2026-11-29, see DECISIONS), on the canonical WASM build:
- *
- *   "With `balanced` held, the instinct finishes a five-lap race on the drive's track (the first
- *   public track, where every drive is raced) with the reference design and a spread of at least
- *   ten legal designs, without retiring, with at most one off-track excursion per race, and within
- *   3 percent of the standard driver's total time on each; and on every public track, solo, its
- *   lap is within 1.5 percent of the standard driver's for each of those designs. The race figures
- *   on the other public tracks are measured and reported, not gated. `push` is faster than
- *   `save_tires` over a lap and wears the tires more, on every public track for the reference
- *   design."
- *
- * QA's readings of the words the gate leaves open:
- * - The race is the drive's race (docs/API.md "The race and the clock"): the three baseline cars in
- *   entry id order, then the car last on the grid, five laps, contact on, seed 7. "Balanced held" is
- *   an empty radio log. The standard driver's figure is the same race with the standard driver in
- *   that car. "Within 3 percent" is |instinct - standard| <= 3 % of the standard driver's total.
- *   "Finishes without retiring" is the classification's status finished: by SIM_API.md's finish
- *   rule a lapped car is flagged at its next crossing and classified finished with fewer laps. When
- *   the two runs completed different numbers of laps their totals are compared per completed lap.
- * - The designs: the reference design and ten legal designs drawn by QA's generator from a fixed
- *   seed (tests/gates/support/designs.mjs), not chosen by the driver engineer.
- * - "Its lap", solo: the best lap of a three-lap time trial from a standing start, seed 1, both
- *   finished; within 1.5 % of the standard driver's best lap either way.
- * - "Over a lap", push against save_tires: the second (flying) lap of a two-lap time trial with the
- *   command in force from the start: its time, and the mean wear of the four tires it added
- *   (tire_wear_end of lap 2 minus that of lap 1).
- * The other tracks' race figures are written to artifacts/gates/phase10/instinct-races.json.
- */
+// The instinct with `balanced` held (an empty radio log) against the standard driver, over the
+// reference design and ten generated ones: the drive's race within 3%, solo best laps within 1.5%
+// on every public track, and push against save_tires over a flying lap.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -74,7 +48,7 @@ interface RacePair {
   gap_pct: number;
 }
 
-/** The instinct's total against the standard driver's, in percent; per completed lap if they differ. */
+/** Percent. A lapped car is classified finished with fewer laps, so compare per lap then. */
 function gapPct(i: Json, s: Json): number {
   const per = (r: Json) =>
     i.laps_completed === s.laps_completed ? r.total_time_s : r.total_time_s / r.laps_completed;
@@ -132,7 +106,7 @@ describe('gate 10 item 2: the instinct against the standard driver', () => {
     expect(failures).toEqual([]);
   });
 
-  /** Every design solo on every public track, instinct and standard driver; run once, logged once. */
+  /** Run once and shared by the two solo tests. */
   let soloRuns: Promise<SoloRun[]> | undefined;
   function solo(): Promise<SoloRun[]> {
     soloRuns ??= Promise.all(
@@ -161,7 +135,6 @@ describe('gate 10 item 2: the instinct against the standard driver', () => {
     );
     return soloRuns;
   }
-  /** The gate's bar on one solo pair: both finished, the best laps within 1.5 % either way. */
   const soloMisses = (runs: SoloRun[]): string[] =>
     runs.flatMap((r) =>
       r.inst.status !== 'finished' || r.std.status !== 'finished'
@@ -175,8 +148,7 @@ describe('gate 10 item 2: the instinct against the standard driver', () => {
 
   it('solo, on every public track: the best lap within 1.5 % of the standard driver’s (every design but the known-failing one)', async () => {
     const runs = await solo();
-    // Every track and design but one: 3 tracks x 11 designs - 1.
-    // The recorded pair is run too, so that its expected failure below cannot come from a missing run.
+    // The known-failing pair runs too, so its expected failure cannot come from a missing run.
     expect(runs.filter(isRecorded)).toHaveLength(1);
     const checked = runs.filter((r) => !isRecorded(r));
     expect(checked).toHaveLength(tracks.length * spread.length - 1);
@@ -191,7 +163,6 @@ describe('gate 10 item 2: the instinct against the standard driver', () => {
     ),
     async () => {
       const runs = (await solo()).filter(isRecorded);
-      // The recorded pair exists, so the expected failure cannot come from a missing run.
       expect(runs).toHaveLength(1);
       expect(soloMisses(runs)).toEqual([]);
     },
@@ -215,7 +186,6 @@ describe('gate 10 item 2: the instinct against the standard driver', () => {
           `${p.instinct.total_s.toFixed(3)} s, ${p.instinct.off_track} off track, ${p.gap_pct.toFixed(2)} %`,
       );
     }
-    // Measured: every pair has both figures.
     expect(pairs).toHaveLength(others.length * spread.length);
     for (const p of pairs) expect(Number.isFinite(p.gap_pct), `${p.track} ${p.design}`).toBe(true);
   });

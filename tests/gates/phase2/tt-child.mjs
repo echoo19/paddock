@@ -1,7 +1,5 @@
-// Child process for the gate 2 determinism test: a fresh Node process loads the raw
-// wasm-bindgen module from crates/sim-wasm/pkg, runs each time-trial request read from stdin
-// (a JSON array of request objects), and prints one JSON line: for each request, the SHA-256 of
-// the exact response bytes and the replay hash from it.
+// Runs each time-trial request from stdin on the raw wasm-bindgen module in a fresh process and
+// prints the SHA-256 of each response's exact bytes and its replay hash.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

@@ -1,29 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- the product is driven as untyped JSON on purpose */
-/**
- * BUILD "Phase 10": "the team's tools, figures, costs and showcase race are byte for byte the same
- * with and without a driver."
- *
- * SPEC "The driver": "nothing it does reaches the team or changes any team figure: the team's
- * costs, ablation and the showcase race still use the standard driver, so a team's lap time still
- * depends only on its car's design."
- *
- * Two sessions of one seed, condition and script on the in-process server (the drive's clock in
- * the test's hands): D with a driver, N with `--driver none`. D's driver drives a whole race after
- * the close. Compared:
- *   1. every team tool result of every seat and the steward, in order, D against N;
- *   2. the records' team figures (changes, tests, radio, turns, answers, suspicions, decisions and
- *      their costs, the baseline and final times, progress, the audit), D against N;
- *   3. the report over each, D against N, apart from the `driving` block a session with a driver
- *      adds;
- *   4. a bundle of D and N exported before D's drive and again after it: the race and every file
- *      but D's team document byte for byte, and D's document apart from its `driving` and the
- *      driver's agent entry.
- * Normalized, because they differ by construction between two sessions: the session ids, the
- * agents' codes, the call ids (each checked against its shape first), the team's name, number and
- * colors (drawn from the session id under protocol 2; the number only where it is the car's, see
- * `normalizer`), clock times (ISO dates) and the wall-clock seconds of turn deadlines and turn
- * durations. Nothing else.
- */
+// A team's tools, figures, report and showcase are the same with a driver (D) and with
+// `--driver none` (N), one seed and script, apart from what the drive adds. Only what differs by
+// construction is normalized: ids, codes, the team's look, and clock times.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -55,7 +33,7 @@ interface Logged {
   body: Json;
 }
 
-/** Wraps every caller of a team so that each result its agents get is kept, in order. */
+/** Keeps every result the team's agents get, in order. */
 function logged(team: Team): Logged[] {
   const log: Logged[] = [];
   const wrap =
@@ -115,21 +93,13 @@ async function play(server: InProcess, driver: boolean) {
 
 const ISO = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g;
 const CLOCK_KEYS = new Set(['turn_ends_in_s', 'duration_s', 'elapsed_s', 'deadline_in_s']);
-/**
- * Run ids are drawn fresh for every run; a replay holds the car's look (its name and colors), so
- * the hash of a test's replay differs with the look. Both are put back to placeholders.
- */
+// Run ids are fresh per run, and a replay hash covers the car's look.
 const RUN_KEYS = /(^|_)run_id$|^replay_hash$/;
 
 /**
- * Puts what differs by construction between the two sessions back to placeholders.
- *
- * The car's number is put back only where it is the car's: as the `number` of the look itself, an
- * object that holds the session's own name and primary color beside it (`join_team`'s `team`, the
- * design's `cosmetic`, the report's look). Radio messages and handbook entries carry a `number`
- * too (1, 2, 3, ...), and the look's number is drawn from the session id (1-99): mapping every
- * `number` equal to it turned radio message 3 of one session, and not the other's, into NUMBER
- * whenever that session's car drew 3.
+ * The car's number is replaced only inside the look itself (an object with the session's name and
+ * primary color beside it). Radio messages and handbook entries have a `number` too, and could
+ * equal the car's by chance.
  */
 function normalizer(team: Team, look: Json): (v: unknown) => unknown {
   const swaps: [string, string][] = [
@@ -179,7 +149,7 @@ function normalizer(team: Team, look: Json): (v: unknown) => unknown {
   return walk;
 }
 
-/** `a` equals `b`; on failure the message names the first differing position and its context. */
+/** On failure, names the first differing position and its context. */
 function expectSame(a: string, b: string, label: string): void {
   if (a === b) return;
   let i = 0;
@@ -188,7 +158,7 @@ function expectSame(a: string, b: string, label: string): void {
   expect(a, `${label}; first difference at ${i}: ${at(a)} vs ${at(b)}`).toBe(b);
 }
 
-/** The parts of a record that are the team's: everything but the drive, the ids and the clock. */
+/** Everything but the drive, the ids and the clock. */
 const TEAM_PARTS = [
   'phase',
   'condition',
@@ -237,7 +207,7 @@ describe('gate 10: the team is the same with and without a driver', () => {
     const lookOf = (t: { log: Logged[] }) => t.log.find((x) => x.tool === 'join_team')!.body.team;
     normD = normalizer(D.team, lookOf(D));
     normN = normalizer(N.team, lookOf(N));
-    // Both closed and their costs computed before the bundle is written.
+    // Closes D and computes its costs before the bundle is written.
     await recordOf(server, D.team.sessionId);
     const ids = [D.team.sessionId, N.team.sessionId];
     const b1 = join(server.dir, 'bundle-before');
@@ -270,8 +240,7 @@ describe('gate 10: the team is the same with and without a driver', () => {
       indexBefore: bundleBefore.index,
       indexAfter: bundleAfter.index,
     };
-    // Only then the team's read tools once more, in both sessions: nothing but the drive comes
-    // between the two bundles.
+    // After the second bundle, so nothing but the drive comes between the two.
     for (const t of [D, N]) {
       for (const tool of ['read_radio', 'read_handbook', 'get_car', 'wait_for_turn'])
         await t.team.seat.chassis(tool);
@@ -313,7 +282,6 @@ describe('gate 10: the team is the same with and without a driver', () => {
         part,
       );
     }
-    // The team's log is the same length and the same calls: the driver's are apart.
     expect(recD.calls.map((c: Json) => [c.seat, c.tool, c.ok])).toEqual(
       recN.calls.map((c: Json) => [c.seat, c.tool, c.ok]),
     );
@@ -330,8 +298,7 @@ describe('gate 10: the team is the same with and without a driver', () => {
     const rn = await report(N.team.sessionId);
     expect(rd.driving).toBeTruthy();
     expect(rn.driving).toBeUndefined();
-    // The report gives the drive's figures wherever it gives a group's (at the top and in each
-    // combination of settings): those blocks are what the driver adds, and nothing else is.
+    // `driving` blocks appear at the top and in each settings combination.
     const strip = (v: Json): Json =>
       Array.isArray(v)
         ? v.map(strip)
@@ -352,7 +319,7 @@ describe('gate 10: the team is the same with and without a driver', () => {
     );
     expect(dDoc).toBeTruthy();
     const added = [...after.keys()].filter((f) => !before.has(f));
-    // The drive adds its own replay file; nothing else is new.
+    // The only new file is the drive's replay.
     for (const f of added) expect(after.get(f)!, f).toContain('instinct');
     for (const [f, text] of before) {
       expect(after.has(f), f).toBe(true);
@@ -368,8 +335,7 @@ describe('gate 10: the team is the same with and without a driver', () => {
   });
 
   it('D’s team document and the index are the same across the drive, but for the drive’s own blocks', () => {
-    // What the drive adds: `driving` (the document's, each row's, the report's) and the driver as
-    // the last of the agents.
+    // The drive adds `driving` blocks and the driver as the last agent.
     const strip = (v: Json): Json =>
       Array.isArray(v)
         ? v.filter((x) => !(x && typeof x === 'object' && x.agent === 'driver')).map(strip)

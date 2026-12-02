@@ -1,12 +1,5 @@
-/**
- * A first look at whether each design parameter can matter (BUILD.md Phase 3 asks that every
- * parameter change lap time by at least 0.5% on at least one track; that is Phase 3's gate,
- * not this one). From the reference car, each parameter is swept across its full legal range
- * one at a time on the canonical WASM build, 2 laps per public track, and the best lap is
- * compared. Asserted here: every one-parameter variant of the reference car is valid and
- * finishes on every public track with a clean last lap and consistent telemetry. Reported: the largest best-lap change
- * per parameter and track, and which setting was quickest.
- */
+// Sweeps each parameter of the reference car across its legal range. Every variant must finish
+// clean on every public track; the lap time changes are reported, not asserted.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Design, Telemetry, TrackGeometry } from '@gt3/shared';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';
@@ -34,7 +27,7 @@ const spread = (name: string, n = 5): number[] => {
 };
 const refRatios = referenceDesign.powertrain.gear_ratios;
 
-/** Gear sets of 1 to 6 gears spanning the reference car's first to last ratio. */
+/** Spans the reference car's first to last ratio. */
 function gearSet(n: number): number[] {
   if (n === 1) return [1.65];
   const [first, last] = [refRatios[0]!, refRatios.at(-1)!];
@@ -62,9 +55,8 @@ const sweeps: { param: string; values: { label: string; edit: Edit }[] }[] = [
     })),
   })),
   {
-    // The reference car with a tier 5 engine is over the budget cap under the frozen prices, so
-    // that one cell pays for it with hard tires, the smallest single change that fits. It is
-    // labelled so the report does not read it as a one-parameter change.
+    // Tier 5 on the reference car is over the budget cap, so that cell also takes hard tires
+    // and is labelled as such.
     param: 'engine_tier',
     values: [1, 2, 3, 4, 5].map((v) => {
       const plain: Edit = (d) => void (d.powertrain.engine_tier = v);

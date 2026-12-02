@@ -1,7 +1,5 @@
-/**
- * Shared helpers for the gate 1 WASM tests and the golden replay test: repo file loading,
- * scripted request building, an Ajv instance compiled from schemas/ on disk, and a seeded RNG.
- */
+// Helpers for the WASM and golden replay tests: file loading, scripted requests, schema checks
+// and a seeded RNG.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -18,15 +16,11 @@ export function readJson<T = Json>(relative: string): T {
 
 export const RULESET_PATH = 'rules/gt3-v1.json';
 export const TRACK_PATH = 'schemas/examples/track.example.json';
-/**
- * QA's own gate track: the first control point sits on an 8 km straight with its neighbours
- * at (-500, 0) and (500, 0), so the start heading is exactly 0 and a car driven straight from
- * the line stays on the track for the whole straight. The example ring's start is not on a
- * straight (its neighbours are (-80, 30) and (200, 0)), so since sim 0.3.0 a long straight run
- * there leaves the track and meets the off-track surface.
- */
+// The start sits on an 8 km straight with neighbours at (-500, 0) and (500, 0), so the start
+// heading is exactly 0 and a car driven straight stays on track. The example ring's start is
+// not on a straight, so a long straight run there leaves the road.
 export const STRAIGHT_TRACK_PATH = 'tests/gates/phase1/track-long-straight.json';
-/** Distance from the start line to the end of the straight, m. */
+/** m */
 export const STRAIGHT_LENGTH_M = 8000;
 export const REFERENCE_DESIGN_PATH = 'schemas/examples/design.reference.json';
 
@@ -37,7 +31,6 @@ export interface ScriptedInputRow {
   steer: number;
 }
 
-/** A scripted request from repo files plus the run parameters. */
 export function scriptedRequest(opts: {
   design: unknown;
   seed: number;
@@ -59,10 +52,6 @@ export function scriptedRequest(opts: {
   if (opts.record_replay !== undefined) req.record_replay = opts.record_replay;
   return req as unknown as ScriptedRequest;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Ajv over schemas/*.schema.json (library loaded through @gt3/shared's dependency).
-// ---------------------------------------------------------------------------------------------
 
 interface AjvError {
   instancePath: string;
@@ -104,7 +93,6 @@ function ajv(): AjvInstance {
   return instance;
 }
 
-/** Throws with Ajv's messages if `value` does not satisfy `schemas/<kind>.schema.json`. */
 export function assertSchema(kind: string, value: unknown, label = kind): void {
   const fn = ajv().getSchema(`https://gt3.invalid/schemas/${kind}.schema.json`);
   if (!fn) throw new Error(`no schema ${kind}`);
@@ -117,10 +105,7 @@ export function assertSchema(kind: string, value: unknown, label = kind): void {
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Seeded RNG (mulberry32), independent of anything in the simulator.
-// ---------------------------------------------------------------------------------------------
-
+/** mulberry32, independent of anything in the simulator. */
 export class Rng {
   private state: number;
   constructor(seed: number) {

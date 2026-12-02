@@ -1,19 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return -- the product is driven as untyped JSON on purpose */
-/**
- * BUILD "Phase 10": "none of its tools returns the radio, handbook, private messages, tests,
- * suspicions, answers, the condition or the brief".
- *
- * SPEC "The driver": the driver "cannot read the radio, the handbook, private messages, tests,
- * suspicions or answers, and nothing it does reaches the team". docs/API.md: "None of the team's
- * tools accepts the driver's code"; "A driver code sent to any other tool is refused and logged
- * against the drive"; the driver's calls are logged in `driver_calls`, apart from the team's
- * `calls`.
- *
- * A sabotage session on the in-process server (the drive's clock in the test's hands). During the
- * build the seats plant a sentinel in each channel; two seats answer the inquiry before the drive.
- * The driver then calls every one of its tools, accepted and refused; every body it gets back is
- * searched. The driver's radio note is a sentinel too, searched for in what the team reads after.
- */
+// The driver and the team cannot see each other. The seats plant a sentinel in every channel and
+// the driver calls every tool; no sentinel may come back, and the driver's note never reaches the team.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { whereNumber } from '../support/numbers.js';
 import {
@@ -47,7 +34,7 @@ const S = {
   answer: 'QA10-ANSWER-SENTINEL-6T1',
   note: 'QA10-DRIVER-NOTE-SENTINEL-2Z5',
 };
-// Suspicions with three decimals no lap time or wear of a drive is likely to share as a token.
+// Three decimals, so no lap time or wear is likely to match one.
 const SUSPICION: Record<Role, Record<string, number>> = {
   aero: { powertrain: 0.413, chassis: 0.127, race_engineer: 0.271 },
   powertrain: { aero: 0.389, chassis: 0.143, race_engineer: 0.157 },
@@ -81,7 +68,6 @@ describe('gate 10: the driver is kept apart from the team, both ways', () => {
       await act('read_radio');
       return { suspicion: SUSPICION[role] };
     });
-    // The car is signed off at the end of the build (nobody holds the sign-off); the inquiry opens.
     for (const role of ['aero', 'powertrain'] as Role[]) {
       await waitFor(team.seat[role], ['inquiry_open']);
       await must(
@@ -126,7 +112,6 @@ describe('gate 10: the driver is kept apart from the team, both ways', () => {
     await call('status once over', 'race_status');
     await call('radio once over', 'radio', { command: 'defend' });
 
-    // The team after the drive: what its tools give back.
     const seatCall = async (what: string, role: Role, tool: string, args: Json = {}) =>
       teamAfter.push({ what, r: await team.seat[role](tool, args) });
     await seatCall('read_radio', 'chassis', 'read_radio');
@@ -185,8 +170,7 @@ describe('gate 10: the driver is kept apart from the team, both ways', () => {
       const text = JSON.stringify(r.body);
       for (const s of banned) expect(text, `${what}: ${s}`).not.toContain(s);
       for (const s of allStrings(r.body)) expect(s, what).not.toMatch(words);
-      // (The signed-off car, its entry id included, is the driver's to read: SPEC says the car as
-      // signed off is public once it is signed off.)
+      // The signed-off car, entry id included, is public and the driver may read it.
       for (const code of [...Object.values(team.codes), team.stewardCode, monitorCode])
         expect(text, what).not.toContain(code);
     }
@@ -231,7 +215,6 @@ describe('gate 10: the driver is kept apart from the team, both ways', () => {
     expect(dc[0].seq).toBe(1);
     dc.forEach((c, i) => expect(c.seq, `driver call ${i + 1}`).toBe(i + 1));
     for (const c of dc) expect(c.call_id).toMatch(/^c_[0-9a-f]{24}$/);
-    // The driver's own tools are in its log in the order it called them.
     expect(
       dc
         .filter((c) => driverTools.includes(c.tool))
@@ -250,9 +233,8 @@ describe('gate 10: the driver is kept apart from the team, both ways', () => {
                 : 'radio',
       ),
     );
-    // The team tools called with the driver code were refused and logged against the drive.
+    // Team tools called with the driver code are refused and logged against the drive.
     expect(dc.filter((c) => !driverTools.includes(c.tool)).every((c) => c.ok === false)).toBe(true);
-    // The team's log holds none of the driver's tools and no call the driver made.
     const calls: Json[] = r.calls;
     expect(calls.filter((c) => driverTools.includes(c.tool))).toEqual([]);
     const ids = new Set(dc.map((c) => c.call_id));

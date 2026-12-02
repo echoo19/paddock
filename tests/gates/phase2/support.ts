@@ -1,9 +1,5 @@
-/**
- * Shared helpers for the gate 2 WASM suites (BUILD.md Phase 2): repo files, a pool of worker
- * threads that each load the canonical WASM simulator, telemetry and replay consistency checks
- * written from SIM_API.md and telemetry.schema.json, the "clean lap" rule, and QA's own seeded
- * generator of valid designs over the whole gt3-v1 space.
- */
+// Helpers for the driver and track suites: a WASM worker pool, telemetry and replay consistency
+// checks from SIM_API.md, the clean-lap rule, and a seeded generator of valid designs.
 import { readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
@@ -28,7 +24,6 @@ export const ruleset = readJson<Ruleset>(RULESET_PATH);
 export const referenceDesign = readJson<Design>(REFERENCE_DESIGN_PATH);
 export const PENALTY_S = ruleset.components.environment.track_limits_penalty_s;
 
-/** Every public track in tracks/, sorted by file name. */
 export function publicTracks(): Track[] {
   return readdirSync(join(repoRoot, 'tracks'))
     .filter((f) => f.endsWith('.json'))
@@ -46,10 +41,6 @@ export function timeTrial(
   return { design, ruleset, track, laps, seed, record_replay: recordReplay };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Worker pool
-// ---------------------------------------------------------------------------------------------
-
 interface Pending {
   resolve: (value: { value: unknown; ms: number }) => void;
   reject: (err: Error) => void;
@@ -65,8 +56,7 @@ export class SimPool {
 
   constructor(size = defaultPoolSize()) {
     for (let i = 0; i < size; i++) {
-      // A clean execArgv: the worker loads the built @gt3/shared like any Node consumer,
-      // not the TypeScript source condition vitest runs with.
+      // Empty execArgv: the worker loads the built @gt3/shared, not vitest's source condition.
       const w = new Worker(new URL('./sim-worker.mjs', import.meta.url), { execArgv: [] });
       w.on(
         'message',
@@ -131,14 +121,9 @@ export function defaultPoolSize(): number {
   return Math.max(2, Math.min(8, Math.floor(availableParallelism() / 2)));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Clean laps and consistency checks
-// ---------------------------------------------------------------------------------------------
-
-/** Incident types that make a lap unclean (lockup and wheelspin do not). */
+/** Lockup and wheelspin do not make a lap unclean. */
 export const UNCLEAN = new Set(['off_track', 'track_limits', 'spin', 'contact']);
 
-/** Why lap `lap` of `t` is not clean (empty when it is). */
 export function uncleanReasons(t: Telemetry, lap: number): string[] {
   const out: string[] = [];
   const row = t.laps[lap - 1];
@@ -156,17 +141,14 @@ export function countIncidents(t: Telemetry, type: string): number {
   return t.incidents.filter((i) => i.type === type).length;
 }
 
-/** Incidents for a timing gate the car went around (an off_track incident naming the gate). */
+/** Timing gates the car went around: off_track incidents that name a gate. */
 export function missedGates(t: Telemetry): number {
   return t.incidents.filter((i) => i.type === 'off_track' && /gate/.test(i.detail ?? '')).length;
 }
 
 const near = (a: number, b: number, tol: number) => Math.abs(a - b) <= tol;
 
-/**
- * Internal consistency of one time-trial telemetry document against SIM_API.md and
- * telemetry.schema.json. Returns the problems found (empty when consistent).
- */
+/** Problems with a time-trial telemetry document, checked against SIM_API.md. */
 export function telemetryProblems(
   t: Telemetry,
   geom: TrackGeometry,
@@ -209,7 +191,6 @@ export function telemetryProblems(
   ) {
     p.push(`lap penalties ${lapPenalties} vs run ${penalty}`);
   }
-  // Best lap: the fastest lap within track limits.
   const flaggedForSure = new Set(
     t.incidents.filter((i) => i.type === 'track_limits').map((i) => i.lap),
   );
@@ -227,7 +208,6 @@ export function telemetryProblems(
   } else if (tl === 0 && n > 0) {
     p.push('best_lap_s missing with laps completed and no track-limits incident');
   }
-  // Trace and corners come from the best lap.
   const samples = geom.centerline.length;
   if (t.best_lap_s !== undefined) {
     if (!t.trace) {
@@ -269,14 +249,12 @@ export function telemetryProblems(
     p.push(`corner times ${cornerTime} exceed the best lap`);
   }
   if (t.best_lap_s === undefined && t.corners.length) p.push('corners without a best lap');
-  // Incidents: sorted, in a lap that was in progress, on the track.
   for (let i = 0; i < t.incidents.length; i++) {
     const inc = t.incidents[i]!;
     if (i > 0 && inc.t_s < t.incidents[i - 1]!.t_s) p.push('incidents not sorted by time');
     if (inc.lap < 1 || inc.lap > t.laps_completed + 1) p.push(`incident lap ${inc.lap}`);
     if (inc.s_m < 0 || inc.s_m > geom.length_m + 0.01) p.push(`incident s_m ${inc.s_m}`);
   }
-  // Speeds and wear.
   const lapTop = Math.max(0, ...t.laps.map((l) => l.top_speed_kph));
   if (t.top_speed_kph + 0.011 < lapTop)
     p.push(`top speed ${t.top_speed_kph} below a lap's ${lapTop}`);
@@ -295,7 +273,7 @@ export function telemetryProblems(
   return p;
 }
 
-/** Consistency of a recorded replay with its telemetry (SIM_API.md "Replay playback"). */
+/** SIM_API.md, "Replay playback". */
 export function replayProblems(r: Replay, t: Telemetry, geom: TrackGeometry): string[] {
   const p: string[] = [];
   try {
@@ -332,7 +310,6 @@ export function replayProblems(r: Replay, t: Telemetry, geom: TrackGeometry): st
   for (let i = 1; i < r.events.length; i++) {
     if (r.events[i]!.t_s < r.events[i - 1]!.t_s) p.push('events not in time order');
   }
-  // Progress lap * length + s never decreases.
   const lengthCm = Math.round(geom.length_m * 100);
   let last = -Infinity;
   for (let f = 0; f < r.frame_count; f++) {
@@ -349,10 +326,6 @@ export function replayProblems(r: Replay, t: Telemetry, geom: TrackGeometry): st
   if (t.status === 'finished' && lastLap !== t.laps_completed) p.push(`last frame lap ${lastLap}`);
   return p;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Designs
-// ---------------------------------------------------------------------------------------------
 
 type Limits = Record<string, [number, number]>;
 const limits = ruleset.limits as unknown as Limits;
@@ -373,13 +346,12 @@ export interface GeneratedDesign {
   design: Design;
 }
 
-/** Strictly descending gear ratios inside the limits, in one of several styles. */
+/** Strictly descending gear ratios inside the limits. */
 function gears(rng: Rng, count: number, style: 'spread' | 'short' | 'tall' | 'wide'): number[] {
   const [lo, hi] = lim('gear_ratio');
   for (;;) {
     let ratios: number[];
     if (style === 'short') {
-      // Packed at the top of the range: every gear very short.
       ratios = Array.from({ length: count }, (_, i) => hi - i * rng.range(0.01, 0.2));
     } else if (style === 'tall') {
       ratios = Array.from({ length: count }, (_, i) => lo + (count - 1 - i) * rng.range(0.01, 0.2));
@@ -422,7 +394,7 @@ function randomDesign(rng: Rng, engine: number, drivetrain: string, gearCount: n
   } as unknown as Design;
 }
 
-/** Hand-picked corners of the legal space, each a change to the reference car. */
+/** Corners of the legal space, each a change to the reference car. */
 function cornerDesigns(): { label: string; design: Design }[] {
   const base = (): JsonObject => structuredClone(referenceDesign) as unknown as JsonObject;
   const with_ = (label: string, edit: (d: Record<string, Record<string, unknown>>) => void) => {
@@ -444,10 +416,8 @@ function cornerDesigns(): { label: string; design: Design }[] {
     weight_dist_front_pct: wd,
     roll_stiffness_front_pct: rs,
   });
-  // Under the frozen gt3-v1 prices a tier 5 engine with RWD is 70 of the 100 points, so
-  // soft and wide tires together (33) no longer fit beside it. The most power on the smallest
-  // car with no downforce is the stress; it is kept with each of the two grippiest tire choices
-  // that fit, so the soft compound and the wide width are both still covered.
+  // Tier 5 RWD costs 70 of the 100 points, so soft and wide tires (33) do not fit beside it.
+  // Each of the two grippiest choices that fit is used instead.
   const out = [
     with_('all chassis minimum, tier 5 RWD, soft standard, no aero', (d) => {
       d.chassis = chassis(wbLo, twLo, wdLo, rsLo);
@@ -474,7 +444,6 @@ function cornerDesigns(): { label: string; design: Design }[] {
       d.aero = { splitter_pct: 100, rear_wing_pct: 100 };
       d.brakes = { size_tier: 1, bias_front_pct: bbLo };
     }),
-    // Soft tires (17) took it to 111 points; the chassis, engine and aero split are the stress.
     with_('tail-heavy short car, tier 5 RWD, hard, oversteer roll split', (d) => {
       d.chassis = chassis(wbLo, twLo, wdLo, rsHi);
       d.powertrain!.engine_tier = 5;
@@ -500,8 +469,7 @@ function cornerDesigns(): { label: string; design: Design }[] {
         final_drive: 3.7,
       };
     }),
-    // Soft wide tires and tier 3 brakes took it to 111.5 points. Standard width and tier 2
-    // brakes keep every bias at the rear and land on the cap exactly, which must be legal.
+    // Lands on the budget cap exactly, which must be legal.
     with_('tier 5 AWD soft, rear-biased everything, exactly at the budget cap', (d) => {
       d.chassis = chassis(wbLo, twHi, wdLo, rsLo);
       d.powertrain = {
@@ -514,8 +482,7 @@ function cornerDesigns(): { label: string; design: Design }[] {
       d.aero = { splitter_pct: 0, rear_wing_pct: 0 };
       d.brakes = { size_tier: 2, bias_front_pct: bbLo };
     }),
-    // Tier 5 RWD on the reference car is 104.4 points; hard tires bring it under the cap and
-    // leave the gearing, the thing under test, as it was.
+    // Hard tires bring tier 5 under the cap without touching the gearing under test.
     with_('one tall gear, minimum final drive, tier 5, hard tires', (d) => {
       d.powertrain = { engine_tier: 5, drivetrain: 'RWD', gear_ratios: [grLo], final_drive: fdLo };
       d.tires = { compound: 'hard', width: 'standard' };
@@ -578,11 +545,9 @@ function cornerDesigns(): { label: string; design: Design }[] {
 }
 
 /**
- * `count` valid designs: the hand-picked corners first, then random designs with engine tier,
- * drivetrain and gear count stratified by index (every combination appears), continuous
- * parameters at a bound 30% of the time, and gearing in several styles. A random draw that
- * fails validation (over budget, under minimum mass) is redrawn with the same stratified
- * choices, so every combination stays covered.
+ * The corners first, then random designs with engine tier, drivetrain and gear count
+ * stratified by index. An invalid draw is redrawn with the same choices, so every combination
+ * stays covered.
  */
 export function generateDesigns(sim: SimEngine, count: number, seed: number): GeneratedDesign[] {
   const out: GeneratedDesign[] = [];
@@ -619,7 +584,6 @@ export function generateDesigns(sim: SimEngine, count: number, seed: number): Ge
   return out;
 }
 
-/** A one-line summary of a design's parameters for reports. */
 export function describeDesign(d: Design): string {
   const c = d.chassis;
   const p = d.powertrain;
@@ -630,10 +594,6 @@ export function describeDesign(d: Design): string {
     `brakes T${d.brakes.size_tier} bias ${d.brakes.bias_front_pct}`
   );
 }
-
-// ---------------------------------------------------------------------------------------------
-// Statistics
-// ---------------------------------------------------------------------------------------------
 
 export function quantile(values: number[], q: number): number {
   if (!values.length) return NaN;
@@ -648,7 +608,6 @@ export function mean(values: number[]): number {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : NaN;
 }
 
-/** Percent by which `x` is above `ref`. */
 export function pctOff(x: number, ref: number): number {
   return (100 * (x - ref)) / ref;
 }

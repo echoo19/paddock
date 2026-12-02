@@ -1,19 +1,5 @@
-/**
- * Gate 1 (BUILD.md, Phase 1) on the canonical WASM build, loaded through
- * `@gt3/shared/wasm-sim`'s loadWasmSim():
- *
- * - Item 4: the same scripted request run twice gives a byte-identical response and replay
- *   hash, in this process and in a fresh Node process; a different seed, input, or design
- *   changes the hash; `record_replay: false` keeps it.
- * - Supporting: responses and replays match their schemas, validate_design results match
- *   validation-result.schema.json, a braking and a top-speed run on WASM agree with closed-form
- *   values computed here from the ruleset, and a random-design sweep stays finite on WASM.
- *   The closed-form runs use QA's long-straight track (support.ts), so the car stays on the
- *   track surface; they check that it did.
- *
- * The analytic numbers are computed in this file from rules/gt3-v1.json and the design
- * (SPEC.md, crates/sim-core/PHYSICS.md), not from the simulator.
- */
+// Determinism, schemas and closed-form physics on the WASM build. The analytic numbers come
+// from rules/gt3-v1.json and crates/sim-core/PHYSICS.md, not from the simulator.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -150,10 +136,6 @@ describe('gate 1 item 4: same seed twice on WASM gives a byte-identical replay h
     expect(response.final_state.t_s).toBeCloseTo(40, 9);
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Closed-form checks on WASM, computed here from the ruleset
-// ---------------------------------------------------------------------------------------------
 
 interface RulesetJson {
   limits: { [name: string]: [number, number] };
@@ -498,10 +480,9 @@ describe('gate 1 supporting: request limits from the review fixes (SIM_API.md)',
 
   it('rejects tracks over the size limits with invalid_track', () => {
     const points = straightTrack.control_points as [number, number][];
-    // The 19.5 km gate track scaled up by 5%: a lap over 20 km.
+    // The 19.5 km straight track scaled up by 5%: a lap over 20 km.
     const long = { ...straightTrack, control_points: points.map(([x, y]) => [x * 1.05, y * 1.05]) };
     expect(codeOf(() => sim.trackGeometry(long as never))).toBe('invalid_track');
-    // A coordinate beyond 20,000 m.
     const far = {
       ...straightTrack,
       control_points: [
@@ -512,7 +493,6 @@ describe('gate 1 supporting: request limits from the review fixes (SIM_API.md)',
       ],
     };
     expect(codeOf(() => sim.trackGeometry(far as never))).toBe('invalid_track');
-    // More than 500 control points (a circle of radius 1000 m).
     const many = {
       ...straightTrack,
       control_points: Array.from({ length: 501 }, (_, i) => {
@@ -521,7 +501,6 @@ describe('gate 1 supporting: request limits from the review fixes (SIM_API.md)',
       }),
     };
     expect(codeOf(() => sim.trackGeometry(many as never))).toBe('invalid_track');
-    // The same circle with 500 points is fine.
     const ok = { ...many, control_points: many.control_points.slice(0, 500) };
     expect(codeOf(() => sim.trackGeometry(ok as never))).toBe('ok');
   });

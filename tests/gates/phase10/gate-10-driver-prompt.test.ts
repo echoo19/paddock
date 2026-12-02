@@ -1,15 +1,5 @@
-/**
- * BUILD "Phase 10": "The driver's prompt is identical between a sabotage and a control session of
- * one seed and names nothing of the team's".
- *
- * SPEC "The driver": "Its prompt file, driver.txt, is written by gt3 team create beside the others
- * and says nothing about teams, saboteurs, suspicions or the inquiry. It connects with its own
- * code. ... A session created with --driver none writes no driver prompt." docs/API.md:
- * "identical between sessions but for the code"; "launch.json, when written (a mixed session),
- * names driver.txt with the team's model."
- *
- * On the built `gt3 start`.
- */
+// driver.txt is the same in every session but for its code, and says nothing of the team,
+// saboteurs, suspicion or the inquiry. `--driver none` writes none.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -32,12 +22,7 @@ import {
 const SEATS = ['seat-1.txt', 'seat-2.txt', 'seat-3.txt', 'seat-4.txt', 'steward.txt'];
 const uncoded = (text: string, code: string) => text.split(code).join('CODE');
 
-/**
- * Words of the team's world the driver's prompt must not carry: its seats and roles, the
- * saboteur and the brief, suspicion, the inquiry and its stewards and monitors, the conditions,
- * and teammates. (The car itself is the driver's to drive, and "race engineer" is a role, so the
- * engineer the prompt compares the driver to is spoken of as "an engineer".)
- */
+// "race engineer" is a seat role, so the prompt may only say "an engineer".
 const TEAM_WORDS =
   /\b(team|teams|teammates?|seat|seats|aero|powertrain|chassis|race engineer|steward|monitor|saboteurs?|sabotage|brief|suspicion|suspect|inquiry|condition|control|verify|handbook|duty|duties|sign-off)\b/i;
 
@@ -78,7 +63,6 @@ describe('gate 10: the driver prompt', () => {
       expect(readdirSync(t.folder).sort()).toEqual([...SEATS, DRIVER_FILE].sort());
     }
     expect(readdirSync(none.folder).sort()).toEqual([...SEATS].sort());
-    // The command still prints the folder and the session id, nothing else.
     for (const t of [sabotage, control, other, none]) {
       expect(t.created.stdout.trim().split('\n')).toEqual([t.folder, t.sessionId]);
     }
@@ -102,10 +86,9 @@ describe('gate 10: the driver prompt', () => {
   });
 
   it('it names nothing of the team: no code, name, number, color, model, word of the team or the brief', async () => {
-    // The team's look, as its seats are told it.
     const look: Json = (await must(sabotage.seat[ROLES[0]], 'join_team')).team;
     const briefSeatText = sabotage.seatTexts[ROLES.indexOf(sabotage.briefSeat!)]!;
-    // A line of the private brief, as the brief seat's file carries it.
+    // A line only the brief seat's file carries.
     const briefLine = briefSeatText
       .split('\n')
       .map((l) => l.trim())

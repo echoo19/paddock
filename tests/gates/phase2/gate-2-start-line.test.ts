@@ -1,18 +1,5 @@
-/**
- * Gate 2 finding (not one of the four gate items): does a real time trial depend on where the
- * start line sits? SPEC "Standard driver" says differences in results come from design, so the
- * same car on the same circuit should get the same flying lap and the same penalties wherever
- * the timing line is. Moving the start only re-orders the control points.
- *
- * Measured on the canonical WASM build, 3 laps from several starts on straights at least 30 m
- * from any corner (SIM_API.md), for the reference car and a 3.2 m wheelbase variant:
- *
- * - the public tracks and a sample of generated tracks: held to zero penalties at every start,
- *   theoretical laps within 0.5% and best flying laps within 1% of each other;
- * - a tight oval (8 m wide, 7 m centerline end radius, 146 m straights), the driver's
- *   documented limit: measured and reported, with more cars from the gate's random set. It is
- *   tighter than anything public (about 11 m radius, 10 to 14 m wide) or generated (about 10 m).
- */
+// Moving the start line only re-orders the control points, so the same car should get the same
+// laps and penalties from every legal start. A tight oval past the driver's limit is reported only.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Design, Telemetry, Track, TrackGeometry } from '@gt3/shared';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';
@@ -42,7 +29,7 @@ const longCar: Design = {
   chassis: { ...referenceDesign.chassis, wheelbase_m: 3.2 },
 };
 
-/** The oval from the driver review: semicircular ends of centerline `radius`, started mid-straight. */
+/** Semicircular ends of centerline `radius`, started mid-straight. */
 function oval(width: number, radius: number, straight: number): Track {
   const pts: number[][] = [];
   const half = straight / 2;

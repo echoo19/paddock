@@ -1,19 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- the product is driven as untyped JSON on purpose */
-/**
- * BUILD "Phase 10": "A race with a radio log re-simulates to the same hash; a radio log with no
- * calls gives exactly the race of the network alone" (the Rust against WASM half is the simulator
- * gate's, tests/sim-gates).
- *
- * SPEC "The driver": "The race is recorded as its seed, its field and its radio log, and its
- * replay is the deterministic run of those, so it re-simulates to the same hash." SIM_API: "A radio
- * list that is empty and a list that only says balanced give the same race"; a race replay with an
- * instinct car carries `instinct` (the car, the size of the last hidden layer, the command in
- * force from each call on, one sample per frame of that layer and the three outputs, each an
- * integer in -127..127), part of the hash input.
- *
- * Two drives on the in-process server with the drive's clock in the test's hands: A with three
- * calls, B with none at all. The records' races are re-run here on the WASM build.
- */
+// A recorded drive re-simulates from its seed, field and radio log to the same hashes, and an
+// empty log is the network alone. Drive A makes three calls, drive B none.
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -89,24 +76,19 @@ describe('gate 10: the radio log and the replay', () => {
       const again = await runRace(raceRequest(r, 'driven'));
       expect(again.result.result_hash).toBe(r.driving.result.driven.result_hash);
       expect(again.replay.hash).toBe(r.driving.result.driven.replay_hash);
-      // Twice the same bytes.
       const twice = await runRace(raceRequest(r, 'driven'));
       expect(JSON.stringify(twice)).toBe(JSON.stringify(again));
     }
   });
 
   it('a radio log with no calls is exactly the race of the network alone', async () => {
-    // B made no call: its driven race and its network run are one race.
     expect(b.driving.result.driven.result_hash).toBe(b.driving.result.network.result_hash);
     expect(b.driving.result.driven.replay_hash).toBe(b.driving.result.network.replay_hash);
-    // A's log emptied is A's network run, byte for byte; and a log that only says balanced at 0
-    // is the same race (SIM_API).
     const empty = await runRace(raceRequest(a, 'driven', []));
     expect(empty.result.result_hash).toBe(a.driving.result.network.result_hash);
     expect(empty.replay.hash).toBe(a.driving.result.network.replay_hash);
     const balanced = await runRace(raceRequest(a, 'driven', [{ t_s: 0, command: 'balanced' }]));
     expect(JSON.stringify(balanced)).toBe(JSON.stringify(empty));
-    // And A's calls did make another race.
     expect(a.driving.result.driven.replay_hash).not.toBe(a.driving.result.network.replay_hash);
   });
 
@@ -123,7 +105,6 @@ describe('gate 10: the radio log and the replay', () => {
     expect(inst.car).toBe(carIdx);
     expect(inst.layer_size).toBeGreaterThanOrEqual(1);
     expect(inst.layer_size).toBeLessThanOrEqual(256);
-    // The command in force from each call on: balanced at 0, then each change at its step.
     expect(inst.commands.map((c: Json) => [Math.round(c.t_s * 240), c.command])).toEqual([
       [0, 'balanced'],
       ...CALLS.map(([w, cmd]) => [Math.round(firstStepAtOrAfter(w) * 240), cmd]),
