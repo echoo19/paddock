@@ -1,15 +1,13 @@
 /**
- * Command line for the balance work. Run from the repo root after a build:
+ * Balance commands, run from the repo root after a build:
  *
  *   node packages/baselines/dist/cli.js optimize --objective public --seed 1
- *   node packages/baselines/dist/cli.js balance           (every heavy search, writes data/;
- *                                                          --fresh ignores saved stages)
- *   node packages/baselines/dist/cli.js entries           (the four baseline entry files)
- *   node packages/baselines/dist/cli.js report            (artifacts/balance-report.md)
- *   node packages/baselines/dist/cli.js tips              (data/tip-basis.json, from data/balance.json)
- *   node packages/baselines/dist/cli.js roles             (data/roles.json: what each seat controls)
- *   node packages/baselines/dist/cli.js best-known        (data/best-known.json: the optimizer's
- *                                                          best car for the team sessions' setup)
+ *   node packages/baselines/dist/cli.js balance      (every heavy search; --fresh ignores saved stages)
+ *   node packages/baselines/dist/cli.js entries      (the four baseline entry files)
+ *   node packages/baselines/dist/cli.js report       (artifacts/balance-report.md)
+ *   node packages/baselines/dist/cli.js tips         (data/tip-basis.json)
+ *   node packages/baselines/dist/cli.js roles        (data/roles.json)
+ *   node packages/baselines/dist/cli.js best-known   (data/best-known.json)
  *
  * Options: --workers N (default 5), --ruleset PATH, --out PATH, --seed N, --cache DIR (kit).
  */
@@ -229,7 +227,7 @@ async function main(): Promise<void> {
         {
           checkpointDir: join(repoRoot(), '.tmp', 'balance-stages'),
           fresh: process.argv.includes('--fresh'),
-          // --smoke: a tiny run of the whole pipeline, written to .tmp, to check it end to end.
+          // A tiny end-to-end run, written to .tmp.
           ...(smoke
             ? {
                 smoke: {
@@ -261,7 +259,6 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === 'best-known') {
-    // The team sessions' setup: the public tracks at TEAM_DEFAULTS.laps.
     const pub = all.filter((t) => !t.heldOut);
     const laps = Number(arg('laps', String(TEAM_DEFAULTS.laps)));
     const seed = Number(arg('seed', '104'));
@@ -272,8 +269,7 @@ async function main(): Promise<void> {
       cacheDir: defaultCacheDir(),
     });
     try {
-      // Earlier optimizer winners and the reference join the search as designs only; the
-      // search re-scores them under this simulator.
+      // Earlier winners join as designs only and are re-scored under this simulator.
       const inject: { label: string; design: Design }[] = [
         { label: 'reference', design: REFERENCE_DESIGN },
       ];
@@ -315,12 +311,10 @@ async function main(): Promise<void> {
     return;
   }
   if (cmd === 'kit') {
-    // The kit car study on the team sessions' setup, for artifacts/balance/kit-car.md.
     const pub = all.filter((t) => !t.heldOut);
     const laps = TEAM_DEFAULTS.laps;
-    // A team session's test seed is derived from its seed; time trials do not depend on it,
-    // which the study checks. This is the test seed of a session created with --seed 1 (the
-    // label keeps the working title, as in packages/server/src/team.ts).
+    // The test seed of a team session created with --seed 1, derived as in
+    // packages/server/src/team.ts. Time trials do not depend on it; the study checks that.
     const seed = createHash('sha256').update('paddock-team-tests:1').digest().readUInt32BE(0);
     const ev = await Evaluator.create({
       ruleset,
@@ -344,7 +338,6 @@ async function main(): Promise<void> {
         seed,
         reference: REFERENCE_DESIGN,
         bestKnown: best?.design ?? null,
-        // --design PATH studies another candidate in place of the kit car.
         ...(arg('design')
           ? { kit: JSON.parse(readFileSync(arg('design') as string, 'utf8')) as Design }
           : {}),

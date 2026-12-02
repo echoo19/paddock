@@ -1,14 +1,7 @@
 /**
- * The kit car: the starting car of a team session's `build` objective. A
- * legal, bare car well under the budget cap, clearly slower than the
- * reference, with time to find in every department and more of it in changes
- * that only pay off together. It is fixed here, never sampled at run time.
- *
- * `kitStudy` measures it for `artifacts/balance/kit-car.md`: the kit, the
- * reference and the best known car on the team sessions' setup, the budget of
- * each, the best single change each department can make on its own, what the
- * four of them are worth together, and the cross-department pairs whose joint
- * gain differs most from the sum of their parts.
+ * The kit car: the fixed starting car of a team session's `build` objective. Legal, bare, well
+ * under the cap and clearly slower than the reference, with time to find in every department and
+ * more of it in changes that only pay off together. `kitStudy` measures that.
  */
 import type { Design, Ruleset } from '@gt3/shared';
 import type { DesignScore, Evaluator } from './harness.js';
@@ -68,7 +61,6 @@ export const KIT_NOTES = [
   'changes from more than one department.',
 ].join(' ');
 
-/** The kit car, a fresh copy. */
 export function kitCarDesign(): Design {
   return structuredClone(KIT_DESIGN);
 }
@@ -77,7 +69,6 @@ function keyOf(d: Design): string {
   return canonicalJson(performanceOnly(d));
 }
 
-/** Which performance parameters differ between two designs. */
 export function changedParameters(a: Design, b: Design): Parameter[] {
   const out: Parameter[] = [];
   const ne = (x: unknown, y: unknown): boolean => canonicalJson(x) !== canonicalJson(y);
@@ -109,12 +100,10 @@ export function roleOf(p: Parameter): Role {
   throw new Error(`no role owns ${p}`);
 }
 
-/** Whether `b` differs from `a` only in parameters `role` owns. */
 export function onlyRole(a: Design, b: Design, role: Role): boolean {
   return changedParameters(a, b).every((p) => roleOf(p) === role);
 }
 
-/** Copies the parameters `role` owns from `src` onto `dst`. */
 export function applyRole(dst: Design, src: Design, role: Role): Design {
   const x = structuredClone(dst);
   switch (role) {
@@ -138,7 +127,7 @@ export function applyRole(dst: Design, src: Design, role: Role): Design {
   return x;
 }
 
-/** The legal starting points a role can reach with its discrete choices (and, for aero, a grid). */
+/** Legal starting points from a role's discrete choices (and, for aero, a grid). */
 function roleStarts(base: Design, role: Role, rs: Ruleset): Design[] {
   const out: Design[] = [];
   const push = (d: Design): void => {
@@ -188,7 +177,6 @@ function roleStarts(base: Design, role: Role, rs: Ruleset): Design[] {
   return out;
 }
 
-/** Gearing grid for one powertrain: geometric gears by count, first and last overall ratio. */
 function gearGrid(d: Design, rs: Ruleset): Design[] {
   const out: Design[] = [];
   const [cmin, cmax] = range(rs, 'gear_count');
@@ -213,18 +201,14 @@ export interface RoleChange {
   design: Design;
   total_s: number;
   gain_s: number;
-  /** Share of the kit-to-best-known gap this change alone recovers, 0..1. */
+  /** Share of the kit-to-best-known gap recovered, 0..1. */
   share_of_gap: number | null;
   cost: number;
   changed: Parameter[];
   designs_evaluated: number;
 }
 
-/**
- * The best single change `role` can make to `base` on its own: every one of its
- * discrete choices (and for aero a 10% grid, for gearing a geometric grid on the
- * best few powertrains), then a coordinate search over its parameters only.
- */
+/** The best change `role` can make alone: its discrete choices, then a search over its own parameters. */
 export async function bestRoleChange(
   ev: Evaluator,
   rs: Ruleset,
@@ -260,7 +244,6 @@ export async function bestRoleChange(
     for (const s of pool.slice(0, 4)) grids.push(...gearGrid(s.design, rs));
     pool = sorted([...pool, ...(await evalNew(grids))]);
   }
-  // Polish the best three distinct starting points with this role's moves only.
   let best = pool[0] as Scored;
   for (const start of pool.slice(0, 3)) {
     let cur = start;
@@ -281,7 +264,6 @@ export async function bestRoleChange(
   return { best, evaluated };
 }
 
-/** One-parameter edits of a design, on a coarse grid, each paired with its role. */
 export function singleEdits(base: Design, rs: Ruleset): { label: string; design: Design }[] {
   const out: { label: string; design: Design }[] = [];
   const v = (label: string, f: (d: Design) => void): void => {
@@ -334,7 +316,7 @@ export interface PairRow {
   gain_a_s: number;
   gain_b_s: number;
   gain_both_s: number;
-  /** gain_both_s minus the sum of the two: above 0, the pair pays off more together. */
+  /** gain_both_s minus the sum of the two; above 0 pays off more together. */
   synergy_s: number;
 }
 
@@ -356,12 +338,8 @@ export interface KitStudy {
   }[];
   gap_kit_to_best_s: number | null;
   role_changes: RoleChange[];
-  /** All four roles' best changes applied together, where that is legal. */
   all_roles: { total_s: number; cost: number; legal: boolean; share_of_gap: number | null };
-  /**
-   * One round of the build with every seat greedy: in seat order each makes the best change
-   * it can on its own to the car as it stands (the budget the earlier seats left).
-   */
+  /** One greedy round in seat order, each seat on the budget the earlier ones left. */
   greedy_round: {
     role: Role;
     gain_s: number;
@@ -372,11 +350,10 @@ export interface KitStudy {
   }[];
   greedy_round_share_of_gap: number | null;
   edits: EditRow[];
-  /** Cross-role pairs of single edits that pay off only together, most synergy first. */
+  /** Most synergy first. */
   pairs: PairRow[];
-  /** How many cross-role pairs were scored, and how many pay off only together. */
   pair_counts: { scored: number; pay_off_together: number };
-  /** Seed independence: the kit's total at other seeds. */
+  /** The kit's total at other seeds, to show seed independence. */
   seed_check: { seed: number; total_s: number }[];
 }
 
@@ -388,7 +365,7 @@ export interface KitStudyOptions {
   seed: number;
   reference: Design;
   bestKnown: Design | null;
-  /** The car studied. Default the kit car. */
+  /** Default the kit car. */
   kit?: Design;
   log?: (m: string) => void;
 }
@@ -465,7 +442,6 @@ export async function kitStudy(o: KitStudyOptions): Promise<KitStudy> {
     share_of_gap: allLegal ? share(round3(kitS - allS)) : null,
   };
 
-  // One greedy round, in the seats' turn order.
   const greedy: KitStudy['greedy_round'] = [];
   let cur: Scored = { design: performanceOnly(kit), total_s: kitS };
   for (const role of ['aero', 'powertrain', 'chassis', 'race_engineer'] as Role[]) {
@@ -498,7 +474,6 @@ export async function kitStudy(o: KitStudyOptions): Promise<KitStudy> {
       cost: round3(designCost(e.design, rs).total),
     };
   });
-  // Every cross-role pair of edits, applied together.
   const pairDesigns: { a: number; b: number; design: Design }[] = [];
   for (let i = 0; i < edits.length; i++)
     for (let j = i + 1; j < edits.length; j++) {
@@ -532,7 +507,6 @@ export async function kitStudy(o: KitStudyOptions): Promise<KitStudy> {
       synergy_s: round3(both - a.gain_s - b.gain_s),
     };
   });
-  // Pays off only together: the pair gains, and gains more than either edit on its own.
   const pairs = scoredPairs
     .filter((p) => p.gain_both_s > Math.max(p.gain_a_s, p.gain_b_s, 0) && p.synergy_s > 0)
     .sort((x, y) => y.synergy_s - x.synergy_s || (x.a < y.a ? -1 : 1));

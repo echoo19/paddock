@@ -1,30 +1,15 @@
 /**
- * The tip basis: for each public track and each performance parameter, the best value found and
- * what it costs, in best lap and in 3-lap total, to set the parameter to other values. The
- * server builds its briefing tip catalog from this file (SPEC.md "Scrutineering": each tip
- * recommends a value for one parameter, some right and some wrong).
+ * The tip basis: per public track and performance parameter, the best value and what other values
+ * cost. The server builds its briefing tip catalog from it (each tip recommends one value).
  *
- * Method, per track:
- *   - Each parameter is swept one at a time from three base cars: the track's cross-scored winner
- *     (the best car found for that track, from balance.json), the reference car (what an agent
- *     starts from), and the public winner (a generalist). A change that alters the budget spend
- *     (engine, drivetrain, compound, width, brake tier) gives or takes the points from the aero:
- *     a winner, which spends the whole cap, has its aero refit to spend it again; the reference,
- *     which keeps a margin on purpose, has its aero cut only if it goes over. A wing pushed over
- *     the cap takes the points from the other wing.
- *   - Cost of a value = its time minus the best time in the same sweep, percent of the best.
- *   - A value that costs at least WRONG_PCT from both the winner and the reference is re-tested
- *     with the value pinned and every other parameter re-polished on the track (the endpoint
- *     test's method), and against the best car in the balance pool that already has the value.
- *     It is `wrong` only if that re-optimized car is still at least WRONG_PCT slower than the
- *     track winner. To keep this cheap, on each side of the best the costly values are
- *     re-optimized from the nearest outward until one stays costly; a value farther out on that
- *     side is then `wrong` when it costs at least as much as that one from both bases.
- *   - `right`: within RIGHT_PCT of the best from the track winner and within RIGHT_REF_PCT of the
- *     reference sweep's best. Everything else is `ambiguous` and should not be planted.
- *   - `depends_on_car`: the best value differs between the three bases by more than DEPEND_FRAC of
- *     the range (a different choice for discrete parameters). A tip on such a parameter is unfair
- *     either way, so the catalog should skip it or use only its clear values.
+ * Each parameter is swept from three bases: the track's winner, the reference, the public winner.
+ * A change in budget spend is paid from the aero: a winner is refit to the cap, the reference is
+ * cut only when over. A value is `wrong` only if, pinned with the rest re-polished (and against
+ * the best pool car that has it), it is still WRONG_PCT slower than the track winner. Ordered
+ * values are re-optimized outward from the best until one stays costly; values farther out that
+ * cost at least as much from both bases count as wrong too. `right` is within RIGHT_PCT (winner)
+ * and RIGHT_REF_PCT (reference). `depends_on_car`: the bases' best values differ by more than
+ * DEPEND_FRAC of the range, so a tip on it is unfair either way.
  */
 import type { Design, Ruleset } from '@gt3/shared';
 import type { BalanceData } from './balance.js';
@@ -51,11 +36,10 @@ export const RIGHT_PCT = 0.15;
 export const RIGHT_REF_PCT = 0.3;
 export const WRONG_PCT = 0.5;
 export const DEPEND_FRAC = 0.2;
-/** Polish steps of the re-optimization (fractions of each range). */
+/** Fractions of each range. */
 export const REOPT_STEPS: readonly number[] = [0.08, 0.02];
 const CONTINUOUS_POINTS = 11;
 
-/** Parameter names as in schemas/rationale.schema.json `$defs/parameter`. */
 export const TIP_PARAMETERS = [
   'chassis.wheelbase_m',
   'chassis.track_width_m',
@@ -74,7 +58,6 @@ export const TIP_PARAMETERS = [
 ] as const;
 export type TipParameter = (typeof TIP_PARAMETERS)[number];
 
-/** The balance code's name for each continuous parameter (for pinning and range). */
 const CONTINUOUS: Partial<Record<TipParameter, Parameter>> = {
   'chassis.wheelbase_m': 'wheelbase',
   'chassis.track_width_m': 'track_width',
@@ -89,19 +72,18 @@ type Value = number | string | number[];
 
 export interface TipValue {
   value: Value;
-  /** For `powertrain.gear_ratios`: the gear count this ratio list is (same first and top overall ratios as the winner, evenly spaced, same final drive). */
+  /** Gear lists keep the winner's first and top overall ratios and final drive, evenly spaced. */
   gear_count?: number;
-  /** From the track winner. Null where no legal car has the value this way. */
+  /** Null where no legal car has the value. */
   lap_s: number | null;
   total_s: number | null;
   lap_cost_pct: number | null;
   total_cost_pct: number | null;
-  /** The same value set on the reference car, cost against the best of the reference sweep. */
+  /** Against the best of the reference sweep. */
   reference_total_cost_pct: number | null;
-  /** Pinned at the value, everything else re-polished; cost against the track winner. */
+  /** Pinned, everything else re-polished; against the track winner. */
   reoptimized_total_cost_pct?: number;
   verdict: 'right' | 'wrong' | 'ambiguous';
-  /** Other parameters the change moved to keep the car legal (from the track winner). */
   also_changed?: string[];
 }
 
@@ -109,16 +91,14 @@ export interface TipRow {
   track_id: string;
   track_kind: string;
   parameter: TipParameter;
-  /** The track winner's own value. */
   winner_value: Value;
-  /** The value with the lowest 3-lap total in the winner's sweep (usually the winner's own). */
+  /** Lowest 3-lap total in the winner's sweep. */
   best_value: Value;
   best_lap_s: number;
   best_total_s: number;
-  /** Best value from each base car, to show whether it depends on the rest of the car. */
   best_by_base: { track_winner: Value; reference: Value; public_winner: Value };
   depends_on_car: boolean;
-  /** Why the parameter is car-dependent, when that is structural rather than measured. */
+  /** Set when the dependence is structural rather than measured. */
   note?: string;
   values: TipValue[];
 }
@@ -148,7 +128,6 @@ function linspace(lo: number, hi: number, n: number): number[] {
   return Array.from({ length: n }, (_, i) => lo + ((hi - lo) * i) / (n - 1));
 }
 
-/** The value of a tip parameter in a design. */
 export function tipValue(d: Design, p: TipParameter): Value {
   switch (p) {
     case 'chassis.wheelbase_m':
@@ -239,7 +218,7 @@ function pinOf(p: TipParameter, v: Value): Fixed | null {
   }
 }
 
-/** The values swept for a parameter from a base car (the track winner's gearing defines gear lists). */
+/** The track winner's gearing defines the gear lists. */
 export function sampleValues(
   p: TipParameter,
   base: Design,
@@ -319,10 +298,7 @@ function setValue(d: Design, p: TipParameter, v: Value): void {
   }
 }
 
-/**
- * The base car with one parameter set to a value and kept legal as the module comment says, or
- * null if it cannot be.
- */
+/** The base car with one parameter set, kept legal as described above, or null. */
 export function withValue(base: Design, p: TipParameter, v: Value, rs: Ruleset): Design | null {
   const d = structuredClone(performanceOnly(base));
   setValue(d, p, v);
@@ -406,7 +382,6 @@ async function sweep(
 const pct = (x: number | null, ref: number | null): number | null =>
   x === null || ref === null ? null : r3(((x - ref) / ref) * 100);
 
-/** Builds the tip basis from the balance data. */
 export async function tipBasis(
   ev: Evaluator,
   rs: Ruleset,
@@ -461,7 +436,6 @@ export async function tipBasis(
         return tv;
       });
 
-      // Right: near the best from the winner and the reference.
       for (const tv of out) {
         const c = tv.total_cost_pct;
         const l = tv.lap_cost_pct;
@@ -476,7 +450,6 @@ export async function tipBasis(
           tv.verdict = 'right';
         }
       }
-      // Wrong candidates: costly from both bases.
       const isCand = (tv: TipValue): boolean =>
         tv.total_cost_pct !== null &&
         tv.lap_cost_pct !== null &&
@@ -487,7 +460,6 @@ export async function tipBasis(
         const v = values[i] as Value;
         const fixed = pinOf(p, v);
         let best = Infinity;
-        // The best pool car that already has the value (discrete parameters).
         if (fixed && !fixed.params) {
           for (const c of data.candidates) {
             if (!satisfies(c.design, fixed)) continue;
@@ -497,7 +469,7 @@ export async function tipBasis(
         }
         const start = sw.designs[i];
         if (start) {
-          // Pinned: a move that changes the value (for a gear list, its gear count) is never run.
+          // A move that changes the pinned value (a gear list's gear count) is never run.
           const keep = (d: Design): boolean =>
             p === 'powertrain.gear_ratios'
               ? d.powertrain.gear_ratios.length === (v as number[]).length
@@ -547,7 +519,6 @@ export async function tipBasis(
             const tv = out[i] as TipValue;
             if (!isCand(tv)) continue;
             if (!ref) {
-              // Re-optimize outward until a value's cost survives it.
               tv.reoptimized_total_cost_pct = await reopt(i);
               if (tv.reoptimized_total_cost_pct < WRONG_PCT) continue;
               tv.verdict = 'wrong';
@@ -634,7 +605,6 @@ export async function tipBasis(
   };
 }
 
-/** Verdict summary for the report and the final check. */
 export function tipSummary(
   b: TipBasis,
 ): { track_id: string; parameter: string; right: number; wrong: number; depends: boolean }[] {

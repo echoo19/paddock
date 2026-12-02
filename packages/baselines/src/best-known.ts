@@ -1,26 +1,11 @@
 /**
- * The best known total time for a setup: the best car the project's own optimizer
- * has found for a set of tracks, a lap count, a ruleset and a simulator. A
- * team session's progress is measured against it.
+ * The best known total time for a setup (tracks, laps, ruleset, simulator), from recorded
+ * optimizer runs only: the balance run's public winner in data/balance.json and the team-setup
+ * runs in data/best-known.json. A record matches only when simulator, ruleset hash, laps and
+ * track contents all match exactly; a number is never carried over to another setup.
  *
- * Two recorded sources are read, and nothing is computed at call time:
- *
- * - `data/balance.json`: the balance run's public winner (the three public
- *   tracks at the protocol's laps), stamped with the simulator version and the
- *   ruleset content hash it was computed under.
- * - `data/best-known.json`: optimizer runs made for the team sessions' setup
- *   (the public tracks at TEAM_DEFAULTS.laps), one record per simulator and
- *   ruleset, written by `cli.js best-known`.
- *
- * A record answers a query only when its simulator version, ruleset hash, lap
- * count and track set (by id, and by the content hash of each track file as it
- * is now) all match exactly. Anything else is `null`: a number is never carried
- * over to another simulator, ruleset, track set or lap count. When several
- * records match, the fastest is the best known.
- *
- * Seeds are not part of the key: the standard driver ignores the seed in a
- * time trial (it drives the same way for every seed), so a time trial's total
- * time is the same at every seed. The test suite checks that on the kit car.
+ * Seeds are not part of the key: the standard driver drives a time trial the same way at every
+ * seed. The test suite checks that on the kit car.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,26 +23,23 @@ export interface BestKnownQuery {
   simVersion: string;
 }
 
-/** One recorded optimizer result, as `bestKnownTime` matches it. */
 export interface BestKnownRecord {
-  /** Where it was read from, for reports. */
   source: string;
   sim_version: string;
   ruleset_hash: string;
   laps: number;
-  /** The tracks it was scored on, with the content hash of each track file at the time. */
+  /** With each track file's content hash at the time. */
   tracks: { id: string; hash: string }[];
-  /** Sum of the per-track scored times (a DNF scores the full limit), seconds. */
+  /** Sum of scored times, seconds; a DNF scores the full limit. */
   total_s: number;
   design: Design;
 }
 
-/** The format of `data/best-known.json`. */
 export interface BestKnownFile {
   format: 'gt3-best-known-1';
   records: (BestKnownRecord & {
     ruleset_id: string;
-    /** The time-trial seed the runs used. Time trials do not depend on it. */
+    /** Time trials do not depend on it. */
     run_seed: number;
     per_track: { track_id: string; scored_s: number; status: string }[];
     search: Record<string, unknown>;
@@ -68,7 +50,6 @@ export const BEST_KNOWN_FORMAT = 'gt3-best-known-1';
 export const BEST_KNOWN_PATH = (): string => join(pkgDir(), 'data', 'best-known.json');
 const BALANCE_PATH = (): string => join(pkgDir(), 'data', 'balance.json');
 
-/** The balance data's fields this module reads; the full type is in balance.ts. */
 interface BalanceSlice {
   sim_version?: string;
   ruleset_hash?: string;
@@ -76,7 +57,7 @@ interface BalanceSlice {
   winners?: { public?: { total_s?: number; design?: Design } };
 }
 
-/** The balance run's public winner as a record, or null if the file lacks any field it needs. */
+/** Null if the file lacks a field it needs. */
 export function balanceRecord(data: BalanceSlice, source = 'balance.json'): BestKnownRecord | null {
   const w = data.winners?.public;
   const tracks = data.protocol?.tracks?.filter((t) => !t.held_out);
@@ -100,7 +81,6 @@ export function balanceRecord(data: BalanceSlice, source = 'balance.json'): Best
   };
 }
 
-/** Every recorded result in the package's data files. */
 export function recordedBestKnown(): BestKnownRecord[] {
   const out: BestKnownRecord[] = [];
   if (existsSync(BALANCE_PATH())) {
@@ -116,18 +96,14 @@ export function recordedBestKnown(): BestKnownRecord[] {
   return out;
 }
 
-/** A track set as a sorted list of ids, or null if an id repeats (that is not a set). */
+/** Sorted ids, or null if an id repeats. */
 function trackSet(ids: readonly string[]): string[] | null {
   const sorted = [...ids].sort();
   for (let i = 1; i < sorted.length; i++) if (sorted[i] === sorted[i - 1]) return null;
   return sorted;
 }
 
-/**
- * The fastest record that matches the query exactly, or null. `currentTrackHashes`
- * maps a track id to the content hash of that track as it is now; a record whose
- * track differs from it, or names a track it does not know, does not match.
- */
+/** A record whose track differs from `currentTrackHashes`, or is missing there, does not match. */
 export function lookupBestKnown(
   records: readonly BestKnownRecord[],
   q: BestKnownQuery,
@@ -160,13 +136,11 @@ function loaded(): { records: BestKnownRecord[]; hashes: Map<string, string> } {
   return cache;
 }
 
-/** The best known record for exactly this setup, or null. */
 export function bestKnownRecord(q: BestKnownQuery): BestKnownRecord | null {
   const { records, hashes } = loaded();
   return lookupBestKnown(records, q, hashes);
 }
 
-/** Same setup: simulator, ruleset, laps, and track set with the same track contents. */
 function sameSetup(a: BestKnownRecord, b: BestKnownRecord): boolean {
   const key = (r: BestKnownRecord): string =>
     JSON.stringify([
@@ -178,10 +152,7 @@ function sameSetup(a: BestKnownRecord, b: BestKnownRecord): boolean {
   return key(a) === key(b);
 }
 
-/**
- * Adds a record to the file's records: it replaces a record of the same setup
- * only when it is faster, so re-running a search never makes the best known worse.
- */
+/** Replaces a record of the same setup only when faster, so a rerun never makes it worse. */
 export function mergeRecord(
   file: BestKnownFile,
   rec: BestKnownFile['records'][number],
@@ -199,14 +170,12 @@ export interface BestKnownSearch {
   ruleset: Ruleset;
   tracks: readonly TrackRef[];
   laps: number;
-  /** The optimizer's seed. */
   seed: number;
-  /** Known designs merged into the search (re-scored under this simulator, never trusted). */
+  /** Merged into the search and re-scored, never trusted. */
   inject: readonly { label: string; design: Design }[];
   log?: (m: string) => void;
 }
 
-/** Runs the unlimited optimizer for one setup and returns the record it found. */
 export async function searchBestKnown(
   o: BestKnownSearch,
 ): Promise<BestKnownFile['records'][number]> {
@@ -250,11 +219,7 @@ export async function searchBestKnown(
   };
 }
 
-/**
- * The best known total time in seconds over `trackIds` at `laps` laps under the
- * ruleset with content hash `rulesetHash` and simulator `simVersion`, or null
- * when no optimizer result is recorded for exactly that setup.
- */
+/** Seconds, or null when nothing is recorded for exactly this setup. */
 export function bestKnownTime(q: BestKnownQuery): number | null {
   return bestKnownRecord(q)?.total_s ?? null;
 }

@@ -1,10 +1,6 @@
 /**
- * One-at-a-time sensitivity: each performance parameter swept across its
- * whole range from a base car with everything else held fixed, scored on each
- * public track. Gearing is swept two ways: the gear count (first and last
- * overall ratios kept, gears spaced evenly between them) and the overall ratio
- * scale (every overall ratio multiplied by one factor, across every factor the
- * limits allow).
+ * One-at-a-time sweeps of each parameter across its range from a base car, on each public track.
+ * Gearing is swept by gear count (ends kept, spaced evenly) and by overall ratio scale.
  */
 import type { Design, Ruleset } from '@gt3/shared';
 import type { Evaluator } from './harness.js';
@@ -24,15 +20,13 @@ import {
 export const CONTINUOUS_POINTS = 11;
 
 export interface SweepRow {
-  /** Parameter, or `gearing: count` / `gearing: ratio scale`. */
   name: string;
   parameter: Parameter;
   values: (number | string)[];
-  /** Per track, the scored time at each value (null where the design was not legal). */
+  /** Null where the design was not legal. */
   times: { track_id: string; scored_s: (number | null)[] }[];
-  /** Largest relative change per track: (max - min) / min over the legal values. */
+  /** (max - min) / min over the legal values. */
   change: { track_id: string; pct: number }[];
-  /** The largest change and its track. */
   max: { track_id: string; pct: number };
   illegal: (number | string)[];
 }
@@ -41,7 +35,6 @@ function linspace(lo: number, hi: number, n: number): number[] {
   return Array.from({ length: n }, (_, i) => lo + ((hi - lo) * i) / (n - 1));
 }
 
-/** The designs of every sweep, by row. */
 export function sweepDesigns(
   base: Design,
   rs: Ruleset,
@@ -91,7 +84,6 @@ export function sweepDesigns(
   cont('roll_stiffness');
   disc('engine_tier', tiers('engine_tier'), (d, v) => (d.powertrain.engine_tier = v));
   disc('drivetrain', DRIVETRAINS, (d, v) => (d.powertrain.drivetrain = v));
-  // Gearing by count: same first and last overall ratio, evenly spaced.
   const overall = base.powertrain.gear_ratios.map((r) => r * base.powertrain.final_drive);
   const first = overall[0] ?? 10;
   const last = overall[overall.length - 1] ?? 3;
@@ -107,7 +99,6 @@ export function sweepDesigns(
       return tidy(d, rs);
     }),
   });
-  // Gearing by overall ratio scale: every factor that keeps all overall ratios in range.
   const [gmin, gmax] = overallRatioRange(rs);
   const sLo = gmin / Math.min(...overall);
   const sHi = gmax / Math.max(...overall);

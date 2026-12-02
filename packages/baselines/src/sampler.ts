@@ -1,16 +1,8 @@
 /**
- * Seeded random valid designs over the legal space. Every continuous chassis,
- * aero and brake parameter is uniform in its range and every discrete choice
- * uniform. Gearing is drawn as a car, not as an encoding: the gear count is
- * uniform, and the effective overall ratios (gearbox ratio times final drive)
- * come from GEARING_PRIOR, then a final drive is drawn uniformly among those
- * that can encode them. Designs over the budget or under the minimum mass are
- * rejected and redrawn, so the result is this prior conditioned on legality.
- *
- * Why not raw ratios: drawing each gearbox ratio and the final drive
- * independently weights gearing by how many encodings it has, and about a third
- * of such cars top out under 125 km/h at redline. The random baseline is meant
- * to be the average random car, not the average random encoding.
+ * Seeded random legal designs: continuous parameters and discrete choices uniform, gearing drawn
+ * as effective overall ratios from GEARING_PRIOR, illegal draws redrawn. Drawing raw gearbox
+ * ratios would weight gearing by its number of encodings, and about a third of such cars top out
+ * under 125 km/h. The random baseline should be the average random car, not encoding.
  */
 import type { Design, Ruleset } from '@gt3/shared';
 import { Rng } from './rng.js';
@@ -26,14 +18,10 @@ import {
 } from './space.js';
 
 /**
- * The gearing prior. With probability `plausible`, the top gear's overall ratio
- * is log-uniform in `top` (about 140 to 330 km/h at redline with the v1 wheel
- * and engines) and the first gear is the top times a spread log-uniform in
- * `spread`. Otherwise both come from the whole legal overall range (top
- * log-uniform over it, first log-uniform between the top and the maximum), so
- * every legal gearing can be drawn. The gears between are geometrically spaced
- * between first and top, each moved by up to `jitter` of a step in log ratio
- * (which keeps them in order).
+ * With probability `plausible` the top gear is log-uniform in `top` (about 140 to 330 km/h at
+ * redline) and first gear is top times a log-uniform `spread`; otherwise both span the whole legal
+ * range, so every legal gearing can be drawn. Interior gears are geometric, jittered by up to
+ * `jitter` of a log step, which keeps them in order.
  */
 export const GEARING_PRIOR = {
   plausible: 0.85,
@@ -46,7 +34,7 @@ function logUniform(rng: Rng, lo: number, hi: number): number {
   return Math.exp(rng.uniform(Math.log(lo), Math.log(hi)));
 }
 
-/** Overall ratios, highest first, for a car with `n` gears. */
+/** Highest first. */
 export function drawOverallRatios(rng: Rng, n: number, rs: Ruleset): number[] {
   const [gmin, gmax] = overallRatioRange(rs);
   let top: number;
@@ -69,7 +57,7 @@ export function drawOverallRatios(rng: Rng, n: number, rs: Ruleset): number[] {
   });
 }
 
-/** Gearbox ratios and a final drive that encode `overall`, the final drive uniform among those that can. */
+/** The final drive is uniform among those that can encode `overall`. */
 export function encodeOverall(
   rng: Rng,
   overall: readonly number[],
@@ -83,7 +71,7 @@ export function encodeOverall(
   return { final_drive: fd, gear_ratios: overall.map((g) => clamp(g / fd, rlo, rhi)) };
 }
 
-/** One draw from the prior (may be over budget or too light). */
+/** May be over budget or too light. */
 export function drawUnconstrained(rng: Rng, rs: Ruleset): Design {
   const u = (k: keyof Ruleset['limits']): number => rng.uniform(...range(rs, k));
   const i = (k: keyof Ruleset['limits']): number => rng.int(...range(rs, k));
@@ -109,7 +97,7 @@ export function drawUnconstrained(rng: Rng, rs: Ruleset): Design {
   };
 }
 
-/** A legal design, by rejection. Throws if the ruleset leaves almost nothing legal. */
+/** By rejection. Throws if the ruleset leaves almost nothing legal. */
 export function randomDesign(rng: Rng, rs: Ruleset): Design {
   for (let attempt = 0; attempt < 10_000; attempt++) {
     const d = tidy(drawUnconstrained(rng, rs), rs);
@@ -118,7 +106,6 @@ export function randomDesign(rng: Rng, rs: Ruleset): Design {
   throw new Error('no legal design found in 10,000 draws');
 }
 
-/** `count` legal designs from one seed. */
 export function randomDesigns(seed: number, count: number, rs: Ruleset): Design[] {
   const rng = new Rng(seed);
   return Array.from({ length: count }, () => randomDesign(rng, rs));

@@ -1,21 +1,8 @@
 /**
- * How much lap time each seat of a four-agent team controls, and how much of
- * the shared budget its part of the best cars spends.
- *
- * Seats: aero (aero), powertrain (engine, drivetrain, gearing), chassis
- * (wheelbase, track width, weight distribution, roll stiffness, brakes) and
- * race engineer (tire compound and width). Body style is cosmetic and has no
- * performance parameter.
- *
- * From the public winner, every parameter is swept one at a time across its
- * legal range (the sensitivity sweep, from that car instead of the reference).
- * A seat's range on a track is the gap between its best and worst legal
- * setting: each of its parameters set to its best (or worst) swept value
- * together, scored as one car, falling back to the single-parameter extremes
- * when the combination is not legal. Where the balance data re-optimized the
- * rest of the car with a seat's choice held (the choice searches, the
- * engine and drivetrain archetypes, the pinned chassis endpoints), the spread
- * of those re-polished times is given alongside.
+ * How much lap time each seat of a four-agent team controls, and how much budget its part of
+ * the best cars spends. From the public winner each parameter is swept alone; a seat's range is
+ * its best against its worst joint setting, falling back to single-parameter extremes when the
+ * joint setting is illegal.
  */
 import type { Design, Ruleset } from '@gt3/shared';
 import type { BalanceData } from './balance.js';
@@ -39,7 +26,6 @@ export const ROLES = {
 } as const satisfies Record<string, readonly Parameter[]>;
 export type Role = keyof typeof ROLES;
 
-/** Copy one parameter's fields from `src` into `dst`. */
 function copyParam(dst: Design, src: Design, p: Parameter): void {
   switch (p) {
     case 'wheelbase':
@@ -85,7 +71,6 @@ function copyParam(dst: Design, src: Design, p: Parameter): void {
   }
 }
 
-/** Points a seat spends on a design. */
 export function roleSpend(d: Design, rs: Ruleset): Record<Role, number> {
   const c = designCost(d, rs);
   const r = (x: number): number => Math.round(x * 100) / 100;
@@ -99,20 +84,18 @@ export function roleSpend(d: Design, rs: Ruleset): Record<Role, number> {
 
 export interface RoleRange {
   role: Role;
-  /** A track id, or `public` for the three public tracks summed. */
+  /** A track id, or `public` for the public tracks summed. */
   scope: string;
   base_s: number;
   best_s: number;
   worst_s: number;
   range_s: number;
   range_pct: number;
-  /** Whether best and worst came from a legal joint setting (else single-parameter extremes). */
   joint_best: boolean;
   joint_worst: boolean;
-  /** The parameter whose single sweep spans the most on this scope. */
   top_parameter: string;
   top_parameter_pct: number;
-  /** Spread of re-polished times with this seat's choices held, where the balance data has them. */
+  /** Re-polished times with this seat's choices held, where the balance data has them. */
   repolished?: { source: string; spread_s: number; spread_pct: number };
 }
 
@@ -120,11 +103,9 @@ export const ROLES_FORMAT = 'gt3-roles-2';
 
 export interface RoleStudy {
   format: string;
-  /** Simulator and ruleset the study was scored on. */
   sim_version: string;
   ruleset_id: string;
   ruleset_hash: string;
-  /** The balance data the base car was taken from, and which car it is there. */
   base_source: {
     sim_version: string;
     ruleset_hash: string;
@@ -132,7 +113,6 @@ export interface RoleStudy {
     name: string;
     from: string;
   };
-  /** The public tracks the study scored, in order. */
   tracks: string[];
   base: Design;
   ranges: RoleRange[];
@@ -152,12 +132,7 @@ function spendTable(data: BalanceData, rs: Ruleset): RoleStudy['spend'] {
   });
 }
 
-/**
- * Every way a seat study is out of date against the balance data, the shipped ruleset and the
- * simulator: empty when the study is current. The study's base must be the data's public winner,
- * scored on the same simulator and ruleset, with the same times on each public track the data
- * stores for it, and its budget table must be the data's winners.
- */
+/** Every way a seat study is out of date against the balance data, ruleset and simulator. */
 export function rolesMismatch(
   study: RoleStudy,
   data: BalanceData,
@@ -221,7 +196,6 @@ export async function roleStudy(
   const [baseScore] = await ev.score([base], pub);
   const scores = await ev.score(legal, pub);
   let k = 0;
-  // Per sweep row, per design: per-track times (null where illegal).
   const times = rows.map((r) =>
     r.designs.map((_, i) =>
       r.legal[i] ? (scores[k++]?.tracks.map((t) => t.scored_s) ?? null) : null,
@@ -249,7 +223,7 @@ export async function roleStudy(
       let hi = lo;
       let top = { name: '', pct: -1 };
       for (const p of params) {
-        // Gearing has two sweep rows (count and ratio scale); use the one with the widest span.
+        // Gearing has two sweep rows (count and ratio scale); use the wider.
         let pBest: { s: number; d: Design } | null = null;
         let pWorst: { s: number; d: Design } | null = null;
         rows.forEach((r, ri) => {
@@ -340,7 +314,6 @@ export async function roleStudy(
   };
 }
 
-/** Spread of the re-polished studies that hold this seat's choices, on one scope. */
 function repolished(
   data: BalanceData,
   role: Role,

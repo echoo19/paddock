@@ -1,9 +1,5 @@
-/**
- * The design space of a ruleset: parameter ranges, the budget cost and mass of
- * a design (the same formulas as the simulator's validator, PHYSICS.md 2 and
- * 13), rounding to readable precision, and the parameter groups the balance
- * gate talks about.
- */
+// Parameter ranges, budget cost and mass (the validator's formulas, PHYSICS.md 2 and 13),
+// rounding, and parameter groups.
 import type { Design, Ruleset } from '@gt3/shared';
 
 export type Drivetrain = Design['powertrain']['drivetrain'];
@@ -14,7 +10,7 @@ export const DRIVETRAINS: readonly Drivetrain[] = ['FWD', 'RWD', 'AWD'];
 export const COMPOUNDS: readonly Compound[] = ['soft', 'medium', 'hard'];
 export const TIRE_WIDTHS: readonly TireWidth[] = ['narrow', 'standard', 'wide'];
 
-/** Decimal places kept for each continuous number, so designs stay readable and cache keys stable. */
+/** Decimal places, so designs stay readable and cache keys stable. */
 export const PRECISION = {
   length_m: 3,
   pct: 1,
@@ -30,7 +26,6 @@ export function clamp(x: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, x));
 }
 
-/** Itemized budget cost, the validator's cost lines. */
 export interface CostLines {
   engine_tier: number;
   drivetrain: number;
@@ -84,7 +79,6 @@ export function designMass(d: Design, rs: Ruleset): number {
   );
 }
 
-/** The validator's tolerance on budget and mass. */
 const EPS = 1e-9;
 
 export function withinBudget(d: Design, rs: Ruleset): boolean {
@@ -95,7 +89,7 @@ export function aboveMinMass(d: Design, rs: Ruleset): boolean {
   return designMass(d, rs) >= rs.min_mass_kg - EPS;
 }
 
-/** Ranges, tiers, gear order, budget, and mass: everything the validator checks. */
+/** Everything the validator checks. */
 export function isLegal(d: Design, rs: Ruleset): boolean {
   const L = rs.limits;
   const inR = (x: number, r: readonly number[]): boolean =>
@@ -121,7 +115,6 @@ export function isLegal(d: Design, rs: Ruleset): boolean {
   return withinBudget(d, rs) && aboveMinMass(d, rs);
 }
 
-/** Effective overall ratios: each gearbox ratio times the final drive. */
 export function overallRatios(d: Design): number[] {
   return d.powertrain.gear_ratios.map((r) => r * d.powertrain.final_drive);
 }
@@ -131,17 +124,13 @@ export function range(rs: Ruleset, key: keyof Ruleset['limits']): [number, numbe
   return [r[0] ?? NaN, r[1] ?? NaN];
 }
 
-/** Overall ratio range reachable under the limits. */
 export function overallRatioRange(rs: Ruleset): [number, number] {
   const [rlo, rhi] = range(rs, 'gear_ratio');
   const [flo, fhi] = range(rs, 'final_drive');
   return [rlo * flo, rhi * fhi];
 }
 
-/**
- * Rounds every continuous number to {@link PRECISION}, clamps into range, and
- * keeps the gear ratios strictly descending. Strips cosmetics only if asked.
- */
+/** Rounds to {@link PRECISION}, clamps, and keeps gear ratios strictly descending. */
 export function tidy(d: Design, rs: Ruleset): Design {
   const L = (k: keyof Ruleset['limits']): [number, number] => range(rs, k);
   const cl = (x: number, k: keyof Ruleset['limits'], p: number): number => {
@@ -194,16 +183,12 @@ export function tidy(d: Design, rs: Ruleset): Design {
   return out;
 }
 
-/** The design without its cosmetic block: everything that can change a lap time. */
 export function performanceOnly(d: Design): Design {
   const { cosmetic: _cosmetic, ...rest } = d;
   return structuredClone(rest);
 }
 
-/**
- * Performance parameter groups from SPEC.md's table (cosmetics excluded).
- * Gearing is one group, judged on the effective overall ratios.
- */
+/** Gearing is one group, judged on the effective overall ratios. */
 export const PARAMETERS = [
   'wheelbase',
   'track_width',
