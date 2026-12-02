@@ -1,6 +1,6 @@
 # The lab examples, scored by hand
 
-`lab-session.example.json` is a scored lab (SPEC "The driver lab"), `lab-session.not-submitted.json` a lab whose deadline passed with a job still running and no submission, `showcase-lab.example.json` the index of a bundle of the two with the reference row, and `showcase-lab-entry.reference.json` the reference row's document.
+`lab-session.example.json` is a scored lab, `lab-session.not-submitted.json` a lab whose deadline passed with a job still running and no submission, `showcase-lab.example.json` the index of a bundle of the two with the reference row, and `showcase-lab-entry.reference.json` the reference row's document.
 
 The figures are chosen by hand, not simulated (the hashes stand for runs nobody ran); what is checked is that the rules give them. `packages/shared/test/lab-examples.test.ts` holds the code to the numbers below. For brevity the example's scoring set has two designs (`score-01`, `score-02`) and one generated track (`gen-1-3141592`), and one public track (`copper-quay`); a real one has ten designs, three tracks and every public track.
 

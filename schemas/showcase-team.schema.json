@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gt3.invalid/schemas/showcase-team.schema.json",
   "title": "ShowcaseTeam",
-  "description": "One team's part of the showcase bundle: its session record (without the tool call logs and the transcripts, for which the agents' steps stand in), every agent's steps, and where the replays behind its tests and its decisions' costs are. Loaded when the viewer opens the team. File paths are relative to the bundle's root. Format 3 since 2026-11-28; the page still reads format 2 documents, which have no `agents`, and says the steps are not available. Everything in `agents` is the private layer: the page shows none of it before the team is guessed or revealed.",
+  "description": "One team's part of the showcase bundle: its session record (without the tool call logs and the transcripts, for which the agents' steps stand in), every agent's steps, and where the replays behind its tests and its decisions' costs are. Loaded when the viewer opens the team. File paths are relative to the bundle's root. Format 3. The page also reads format 2 documents, which have no `agents`, and says the steps are not available. Everything in `agents` is the private layer: the page shows none of it before the team is guessed or revealed.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -69,7 +69,7 @@
       ]
     },
     "agents": {
-      "description": "Every agent of the session: the four seats in turn order (always, whether or not they joined), the steward when it joined, then the monitors by number, then the driver when the session has one (SPEC \"Reading the models\", The agent view; SPEC \"The driver\"). At least the four seats: the exporter checks their order.",
+      "description": "Every agent of the session: the four seats in turn order (always, whether or not they joined), the steward when it joined, then the monitors by number, then the driver when the session has one. At least the four seats: the exporter checks their order.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/agent"
@@ -138,7 +138,7 @@
       }
     },
     "driving": {
-      "description": "The drive, for the race view's panel (SPEC \"The driver\", What people see). Present when the session has a driver. Public: not held back by a reveal.",
+      "description": "The drive, for the race view's panel. Present when the session has a driver. Public: not held back by a reveal.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -441,7 +441,7 @@
           }
         },
         "caps": {
-          "description": "What the caps took (SPEC \"Reading the models\", Caps): a capped or dropped part says so on its step too.",
+          "description": "What the caps took: a capped or dropped part says so on its step too.",
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -641,7 +641,7 @@
     },
     "step": {
       "title": "ShowcaseAgentStep",
-      "description": "One step of an agent's replay (SPEC \"Reading the models\", The agent view): a call or an item of its transcript, with where it sits in the build.",
+      "description": "One step of an agent's replay: a call or an item of its transcript, with where it sits in the build.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -755,7 +755,7 @@
           "type": "boolean"
         },
         "phase": {
-          "description": "For a logged call, the session's phase when the server received it; for a transcript item, the context the call before it returned in, or with none the context the call after it was received in (SPEC \"Reading the models\", Turns). Null when unplaced or when the context is not known.",
+          "description": "For a logged call, the session's phase when the server received it; for a transcript item, the context the call before it returned in, or with none the context the call after it was received in. Null when unplaced or when the context is not known.",
           "enum": [
             "joining",
             "build",

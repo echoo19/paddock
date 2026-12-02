@@ -1,6 +1,6 @@
 # The driving examples, scored by hand
 
-`team-session.driving.json` is example B (`team_fx0000000037`, `team-session.control.json`, see `README-analysis.md`) with a driver (SPEC "The driver"): `config.driver` `agent`, `config.driver_deadline_s` 3600, a finished `driving` record and the driver's calls (`driver_calls`). `showcase-team.driving.json` is its team document: the session without the logs, every agent's steps with the driver last, its ghosts as the exporter picks them, and the `driving` block. Every other part of B is unchanged: a drive touches no team figure.
+`team-session.driving.json` is example B (`team_fx0000000037`, `team-session.control.json`, see `README-analysis.md`) with a driver: `config.driver` `agent`, `config.driver_deadline_s` 3600, a finished `driving` record and the driver's calls (`driver_calls`). `showcase-team.driving.json` is its team document: the session without the logs, every agent's steps with the driver last, its ghosts as the exporter picks them, and the `driving` block. Every other part of B is unchanged: a drive touches no team figure.
 
 The figures are chosen by hand, not simulated (the hashes stand for runs nobody ran); what is checked is that the rules give them. `packages/shared/test/driving-examples.test.ts` holds the code to the numbers below.
 

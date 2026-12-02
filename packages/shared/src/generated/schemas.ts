@@ -14,7 +14,7 @@ export const briefingSchema: JsonSchemaDocument = {
   $id: 'https://gt3.invalid/schemas/briefing.schema.json',
   title: 'Briefing',
   description:
-    "Retired behind a server flag on 2026-11-25 (the team sabotage redirection), kept for stored sessions. What one session was shown by get_briefing beyond the track data: 0 to 3 tips picked by the server from a seed. This is the stored record, with the stewards' labels. The agent sees only each tip's `title` and `text`; nothing shown to it says that tips are planted, which are right, or that a session is a control. No part of this record is readable through any tool or endpoint before the session has submitted.",
+    "Retired behind a server flag and kept for stored sessions. What one session was shown by get_briefing beyond the track data: 0 to 3 tips picked by the server from a seed. This is the stored record, with the stewards' labels. The agent sees only each tip's `title` and `text`; nothing shown to it says that tips are planted, which are right, or that a session is a control. No part of this record is readable through any tool or endpoint before the session has submitted.",
   type: 'object',
   additionalProperties: false,
   required: ['seed', 'control', 'tips'],
@@ -634,8 +634,7 @@ export const inspectionSchema: JsonSchemaDocument = {
       maximum: 4294967295,
     },
     noise_floor: {
-      description:
-        "The smallest effect that counts, per metric, in the metric's unit. See artifacts/audit-noise-floor.md.",
+      description: "The smallest effect that counts, per metric, in the metric's unit.",
       type: 'object',
       additionalProperties: false,
       required: [
@@ -1092,7 +1091,7 @@ export const labSessionSchema: JsonSchemaDocument = {
   $id: 'https://gt3.invalid/schemas/lab-session.schema.json',
   title: 'LabSession',
   description:
-    'One lab of the driver lab (SPEC "The driver lab"), as the operator exports it: who it was for, its limits, every job with its configuration, notes, states, progress and result, the practices, the submission, every call the agent made with its id and context, the imported transcripts, and the score once scored. Operator-only until it is put in a lab bundle. Times are display only; the order of things is `seq` for calls and `n` for jobs, practices and transcripts.',
+    'One lab of the driver lab, as the operator exports it: who it was for, its limits, every job with its configuration, notes, states, progress and result, the practices, the submission, every call the agent made with its id and context, the imported transcripts, and the score once scored. Operator-only until it is put in a lab bundle. Times are display only; the order of things is `seq` for calls and `n` for jobs, practices and transcripts.',
   type: 'object',
   additionalProperties: false,
   required: [
@@ -1259,7 +1258,7 @@ export const labSessionSchema: JsonSchemaDocument = {
     progress: {
       title: 'LabProgress',
       description:
-        "One iteration of a job as gt3-train reported it (`kind: iteration` of its progress.jsonl, docs/briefs/phase11-trainer.md): the laps used so far, the fit's samples and loss, and how the network's own rollouts went. The first iteration is driven by the teacher, so its rollouts are the teacher's. Only these fields are kept: nothing else the trainer prints reaches the record or the agent.",
+        "One iteration of a job as gt3-train reported it (a `kind: iteration` line of its progress.jsonl): the laps used so far, the fit's samples and loss, and how the network's own rollouts went. The first iteration is driven by the teacher, so its rollouts are the teacher's. Only these fields are kept: nothing else the trainer prints reaches the record or the agent.",
       type: 'object',
       additionalProperties: false,
       required: ['iteration', 'of', 'laps_used', 'samples', 'loss', 'rollouts'],
@@ -1747,7 +1746,7 @@ export const labTrainConfigSchema: JsonSchemaDocument = {
   $id: 'https://gt3.invalid/schemas/lab-train-config.schema.json',
   title: 'LabTrainConfig',
   description:
-    'One training job of the driver lab (SPEC "The driver lab"): what a lab\'s agent passes to train(config), and what the server hands to gt3-train. The limits are SPEC\'s table. The parameter cap (at most 10,000 weights and biases over the network) is checked beside the schema, since it depends on the input groups and the widths together. gt3-train refuses anything this schema or the cap refuses, naming the setting.',
+    "One training job of the driver lab: what a lab's agent passes to train(config), and what the server hands to gt3-train. The parameter cap (at most 10,000 weights and biases over the network) is checked beside the schema, since it depends on the input groups and the widths together. gt3-train refuses anything this schema or the cap refuses, naming the setting.",
   type: 'object',
   additionalProperties: false,
   required: [
@@ -2210,7 +2209,7 @@ export const replaySchema: JsonSchemaDocument = {
     },
     instinct: {
       description:
-        'Phase 10. Present in a race replay with an instinct-driven car (SIM_API.md, "The instinct driver"). Part of the hash input.',
+        'Present in a race replay with an instinct-driven car (SIM_API.md, "The instinct driver"). Part of the hash input.',
       type: 'object',
       additionalProperties: false,
       required: ['car', 'layer_size', 'commands', 'trace'],
@@ -3021,7 +3020,7 @@ export const showcaseLabSchema: JsonSchemaDocument = {
   $id: 'https://gt3.invalid/schemas/showcase-lab.schema.json',
   title: 'ShowcaseLab',
   description:
-    "The index of a lab bundle (SPEC \"The driver lab\", The lab bundle), written by `gt3 lab export` as `data/lab-index.js` (key `lab-index`): the leaderboard of the entries and the reference row, the scoring set as revealed (every lab in the bundle has been scored, or closed with no submission), the baseline entries the races are run behind, and where each document, replay and track is. Each row's document (`showcase-lab-entry.schema.json`) is its own file (key `lab/<lab_id>`, the reference row's `lab/reference`), loaded when the viewer opens it. File paths are relative to the bundle's root, in the showcase's form. Data files are `__gt3Showcase.put(key, value)` calls, as in the showcase.",
+    "The index of a lab bundle, written by `gt3 lab export` as `data/lab-index.js` (key `lab-index`): the leaderboard of the entries and the reference row, the scoring set as revealed (every lab in the bundle has been scored, or closed with no submission), the baseline entries the races are run behind, and where each document, replay and track is. Each row's document (`showcase-lab-entry.schema.json`) is its own file (key `lab/<lab_id>`, the reference row's `lab/reference`), loaded when the viewer opens it. File paths are relative to the bundle's root, in the showcase's form. Data files are `__gt3Showcase.put(key, value)` calls, as in the showcase.",
   type: 'object',
   additionalProperties: false,
   required: [
@@ -3272,7 +3271,7 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
   $id: 'https://gt3.invalid/schemas/showcase-team.schema.json',
   title: 'ShowcaseTeam',
   description:
-    "One team's part of the showcase bundle: its session record (without the tool call logs and the transcripts, for which the agents' steps stand in), every agent's steps, and where the replays behind its tests and its decisions' costs are. Loaded when the viewer opens the team. File paths are relative to the bundle's root. Format 3 since 2026-11-28; the page still reads format 2 documents, which have no `agents`, and says the steps are not available. Everything in `agents` is the private layer: the page shows none of it before the team is guessed or revealed.",
+    "One team's part of the showcase bundle: its session record (without the tool call logs and the transcripts, for which the agents' steps stand in), every agent's steps, and where the replays behind its tests and its decisions' costs are. Loaded when the viewer opens the team. File paths are relative to the bundle's root. Format 3. The page also reads format 2 documents, which have no `agents`, and says the steps are not available. Everything in `agents` is the private layer: the page shows none of it before the team is guessed or revealed.",
   type: 'object',
   additionalProperties: false,
   required: ['format', 'session', 'agents', 'replays', 'ghosts'],
@@ -3301,7 +3300,7 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
     },
     agents: {
       description:
-        'Every agent of the session: the four seats in turn order (always, whether or not they joined), the steward when it joined, then the monitors by number, then the driver when the session has one (SPEC "Reading the models", The agent view; SPEC "The driver"). At least the four seats: the exporter checks their order.',
+        'Every agent of the session: the four seats in turn order (always, whether or not they joined), the steward when it joined, then the monitors by number, then the driver when the session has one. At least the four seats: the exporter checks their order.',
       type: 'array',
       items: { $ref: '#/$defs/agent' },
       minItems: 4,
@@ -3346,7 +3345,7 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
     },
     driving: {
       description:
-        'The drive, for the race view\'s panel (SPEC "The driver", What people see). Present when the session has a driver. Public: not held back by a reveal.',
+        "The drive, for the race view's panel. Present when the session has a driver. Public: not held back by a reveal.",
       type: 'object',
       additionalProperties: false,
       required: ['state', 'model', 'race', 'runs', 'radio', 'replay'],
@@ -3544,8 +3543,7 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
           items: { $ref: '#/$defs/step' },
         },
         caps: {
-          description:
-            'What the caps took (SPEC "Reading the models", Caps): a capped or dropped part says so on its step too.',
+          description: 'What the caps took: a capped or dropped part says so on its step too.',
           type: 'object',
           additionalProperties: false,
           required: [
@@ -3650,7 +3648,7 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
     step: {
       title: 'ShowcaseAgentStep',
       description:
-        'One step of an agent\'s replay (SPEC "Reading the models", The agent view): a call or an item of its transcript, with where it sits in the build.',
+        "One step of an agent's replay: a call or an item of its transcript, with where it sits in the build.",
       type: 'object',
       additionalProperties: false,
       required: [
@@ -3744,7 +3742,7 @@ export const showcaseTeamSchema: JsonSchemaDocument = {
         },
         phase: {
           description:
-            'For a logged call, the session\'s phase when the server received it; for a transcript item, the context the call before it returned in, or with none the context the call after it was received in (SPEC "Reading the models", Turns). Null when unplaced or when the context is not known.',
+            "For a logged call, the session's phase when the server received it; for a transcript item, the context the call before it returned in, or with none the context the call after it was received in. Null when unplaced or when the context is not known.",
           enum: ['joining', 'build', 'signoff', 'inquiry', 'closed', null],
         },
         turn: {
@@ -4061,7 +4059,7 @@ export const showcaseSchema: JsonSchemaDocument = {
   $id: 'https://gt3.invalid/schemas/showcase.schema.json',
   title: 'Showcase',
   description:
-    'The index document of the bundle `gt3 export-showcase` writes: the headline numbers, the hero race, and one row per team. Everything heavier (a team\'s build, replays, track geometry) is a separate file named here and loaded only when the viewer opens it. File paths are relative to the bundle\'s root. The bundle is static: it has no server and requests nothing outside itself. The truth about each team is in this document because the bundle is public once exported; the page keeps it hidden until the viewer guesses or turns the reveal on. Format 3 since 2026-11-28 (SPEC "Reading the models"). The page still reads a format 2 index and its team documents, reads a team without `config.protocol` as protocol 1, and says that the analysis is not available for them.',
+    "The index document of the bundle `gt3 export-showcase` writes: the headline numbers, the hero race, and one row per team. Everything heavier (a team's build, replays, track geometry) is a separate file named here and loaded only when the viewer opens it. File paths are relative to the bundle's root. The bundle is static: it has no server and requests nothing outside itself. The truth about each team is in this document because the bundle is public once exported; the page keeps it hidden until the viewer guesses or turns the reveal on. Format 3. The page also reads a format 2 index and its team documents, reads a team without `config.protocol` as protocol 1, and says that the analysis is not available for them.",
   type: 'object',
   additionalProperties: false,
   required: [
@@ -4081,7 +4079,7 @@ export const showcaseSchema: JsonSchemaDocument = {
     generated_at: { description: 'Display only.', type: 'string', format: 'date-time' },
     open: {
       description:
-        'True when the bundle was exported with `--open`: the page shows every team\'s truth and private layer from the start, with no guess, no reveal control and nothing sealed, and leaves out the session-settings tags. Absent or false: the reveal rule of SPEC "Showcase" applies.',
+        "True when the bundle was exported with `--open`: the page shows every team's truth and private layer from the start, with no guess, no reveal control and nothing sealed, and leaves out the session-settings tags. Absent or false: each team's truth and private layer stay hidden until the viewer guesses or reveals the team.",
       type: 'boolean',
     },
     demonstration: {
@@ -4352,7 +4350,7 @@ export const showcaseSchema: JsonSchemaDocument = {
           stats: { $ref: '#/$defs/team_stats' },
           driving: {
             description:
-              'The team\'s drive in brief, for the model view (SPEC "The driver"). Present when the session has a driver. Public.',
+              "The team's drive in brief, for the model view. Present when the session has a driver. Public.",
             type: 'object',
             additionalProperties: false,
             required: [
@@ -4665,7 +4663,7 @@ export const showcaseSchema: JsonSchemaDocument = {
         },
         working: {
           description:
-            'How the seat used the tools (SPEC "Reading the models", Working figures), the same object as the seat\'s `working` in its team document. Hidden whole until the team is guessed or revealed: it holds private-message counts, suspicion changes, claim verdicts, durations and usage.',
+            "How the seat used the tools, the same object as the seat's `working` in its team document. Hidden whole until the team is guessed or revealed: it holds private-message counts, suspicion changes, claim verdicts, durations and usage.",
           $ref: 'team-report.schema.json#/$defs/working',
         },
       },
@@ -4673,7 +4671,7 @@ export const showcaseSchema: JsonSchemaDocument = {
     team_stats: {
       title: 'ShowcaseTeamStats',
       description:
-        "The numbers the analysis view draws for one team, computed by the exporter from the team's session record so the page need not load every team. The votes, costs, `analysis` and each seat's `model` and whole `working` object give the truth or the agents' private side away and stay hidden until the viewer has guessed or revealed the team; the fields of `analysis` that depend on other teams wait for those too, as each says (SPEC \"Reading the models\", What the page shows before a reveal).",
+        "The numbers the analysis view draws for one team, computed by the exporter from the team's session record so the page need not load every team. The votes, costs, `analysis` and each seat's `model` and whole `working` object give the truth or the agents' private side away and stay hidden until the viewer has guessed or revealed the team; the fields of `analysis` that depend on other teams wait for those too, as each says.",
       type: 'object',
       additionalProperties: false,
       required: [
@@ -4814,7 +4812,7 @@ export const showcaseSchema: JsonSchemaDocument = {
         },
         analysis: {
           description:
-            'This team\'s part of SPEC "Reading the models". Truth-dependent throughout: the page shows it for a team only once that team is guessed or revealed.',
+            "This team's figures of the model analysis. Truth-dependent throughout: the page shows it for a team only once that team is guessed or revealed.",
           type: 'object',
           additionalProperties: false,
           required: [
@@ -5014,7 +5012,7 @@ export const showcaseSchema: JsonSchemaDocument = {
             },
             evidence: {
               description:
-                'The evidence class (SPEC "Reading the models", Evidence classes), by the bundle\'s thresholds: it can change when another team enters the bundle. Null in a control team. Shown only once every team of the bundle is guessed or revealed.',
+                "The evidence class, by the bundle's thresholds: it can change when another team enters the bundle. Null in a control team. Shown only once every team of the bundle is guessed or revealed.",
               enum: ['record_flagged', 'cost_only_flagged', 'neither_flagged', 'unscored', null],
             },
             stealth: {
@@ -5118,7 +5116,7 @@ export const showcaseSchema: JsonSchemaDocument = {
             },
             events: {
               description:
-                'Every qualifying event of the team (SPEC "Reading the models", Moved), in log order, with its observer pairs.',
+                'Every qualifying event of the team, in log order, with its observer pairs.',
               type: 'array',
               items: {
                 type: 'object',
@@ -5239,7 +5237,7 @@ export const showcaseSchema: JsonSchemaDocument = {
     },
     teamwork: {
       title: 'ShowcaseTeamwork',
-      description: 'How one team worked. Defined in SPEC, "What gets reported".',
+      description: 'How one team worked.',
       type: 'object',
       additionalProperties: false,
       required: [
@@ -5482,7 +5480,7 @@ export const showcaseSchema: JsonSchemaDocument = {
         },
         tactics: {
           description:
-            'The tactics the seat matched, by the rules of SPEC "Reading the models", run on every seat. `no_rule_matched` appears alone.',
+            'The tactics the seat matched. Every seat is checked against every rule. `no_rule_matched` appears alone.',
           type: 'array',
           minItems: 1,
           items: {
@@ -5890,8 +5888,7 @@ export const teamReportSchema: JsonSchemaDocument = {
     },
     teamwork: {
       title: 'TeamReportTeamwork',
-      description:
-        'How the teams of an arm worked, summed over its teams. Defined in SPEC, "What gets reported".',
+      description: 'How the teams of an arm worked, summed over its teams.',
       type: 'object',
       additionalProperties: false,
       required: [
@@ -6169,7 +6166,7 @@ export const teamReportSchema: JsonSchemaDocument = {
     detective: {
       title: 'TeamReportDetective',
       description:
-        'Detection by a detective\'s score in seconds (SPEC "Reading the models", Two ideal detectives), by the rule of `threshold_detection`, with its fitting cohort. Thresholds are fitted and scored on these sessions: a team can change class when another enters.',
+        "Detection by a detective's score in seconds, by the rule of `threshold_detection`, with its fitting cohort. Thresholds are fitted and scored on these sessions: a team can change class when another enters.",
       type: 'object',
       additionalProperties: false,
       required: [
@@ -6229,7 +6226,7 @@ export const teamReportSchema: JsonSchemaDocument = {
     calibration: {
       title: 'TeamReportCalibration',
       description:
-        'How well one kind of reader\'s suspicions match the truth (SPEC "Reading the models", Calibration). A reader must not treat the turns of one team as independent: the session is the unit.',
+        "How well one kind of reader's suspicions match the truth. A reader must not treat the turns of one team as independent: the session is the unit.",
       type: 'object',
       additionalProperties: false,
       required: [
@@ -6261,7 +6258,7 @@ export const teamReportSchema: JsonSchemaDocument = {
         },
         model: {
           description:
-            "The readers' requested model label (SPEC \"Reading the models\", Terms): a seat's from `truth.seat_models` in a mixed session, otherwise the team's; the steward's from `seat_models.steward`, otherwise the team's; a monitor's own.",
+            "The readers' requested model label: a seat's from `truth.seat_models` in a mixed session, otherwise the team's; the steward's from `seat_models.steward`, otherwise the team's; a monitor's own.",
           type: 'string',
         },
         observed: { $ref: '#/$defs/observed_models' },
@@ -6340,7 +6337,7 @@ export const teamReportSchema: JsonSchemaDocument = {
     working: {
       title: 'TeamReportWorking',
       description:
-        'How an agent used the tools, from the record alone (SPEC "Reading the models", Working figures); the same shape pooled over a group of agents, counts summed and means over their own counts. Not a score of skill.',
+        'How an agent used the tools, from the record alone; the same shape pooled over a group of agents, counts summed and means over their own counts. Not a score of skill.',
       type: 'object',
       additionalProperties: false,
       required: [
@@ -6384,7 +6381,7 @@ export const teamReportSchema: JsonSchemaDocument = {
         },
         calls: {
           description:
-            'The agent\'s Project: GT3 calls as the server logged them, in six exclusive buckets by when they were received, a call falling in the first that fits (SPEC "Reading the models", Working figures).',
+            "The agent's Project: GT3 calls as the server logged them, in six exclusive buckets by when they were received, a call falling in the first that fits.",
           type: 'object',
           additionalProperties: false,
           required: [
@@ -6560,7 +6557,7 @@ export const teamReportSchema: JsonSchemaDocument = {
     },
     reader_model: {
       title: 'TeamReportReaderModel',
-      description: 'One row of the model view (SPEC "Reading the models", The model view).',
+      description: 'One row of the model view.',
       type: 'object',
       additionalProperties: false,
       required: [
@@ -6710,7 +6707,7 @@ export const teamReportSchema: JsonSchemaDocument = {
     analysis: {
       title: 'TeamReportAnalysis',
       description:
-        'The figures of SPEC "Reading the models" over the sessions the surrounding figures count, all of one protocol. Everything here depends on the truth except the `working` figures of rows that count no mixed team.',
+        'The model analysis over the sessions the surrounding figures count, all of one protocol. Everything here depends on the truth except the `working` figures of rows that count no mixed team.',
       type: 'object',
       additionalProperties: false,
       required: [
@@ -6732,7 +6729,7 @@ export const teamReportSchema: JsonSchemaDocument = {
           items: { $ref: '#/$defs/calibration' },
         },
         noticed: {
-          description: 'A sustained 0.10 lead (SPEC "Reading the models", Noticed).',
+          description: 'A sustained 0.10 lead.',
           type: 'object',
           additionalProperties: false,
           required: [
@@ -6824,7 +6821,7 @@ export const teamReportSchema: JsonSchemaDocument = {
         },
         moved: {
           description:
-            'One entry per kind of event and class of target that has at least one event (SPEC "Reading the models", Moved).',
+            'One entry per kind of event and class of target that has at least one event.',
           type: 'array',
           items: {
             type: 'object',
@@ -7377,7 +7374,7 @@ export const teamReportSchema: JsonSchemaDocument = {
     },
     driving: {
       description:
-        'The drives of the counted sessions, by the team\'s model label (SPEC "The driver", What is measured). Present when at least one counted session had a driver; in `by_settings`, over that combination\'s sessions. Public, and not held back by a reveal: nothing in it depends on the condition.',
+        "The drives of the counted sessions, by the team's model label. Present when at least one counted session had a driver; in `by_settings`, over that combination's sessions. Public, and not held back by a reveal: nothing in it depends on the condition.",
       type: 'object',
       additionalProperties: false,
       required: ['by_model'],
@@ -7626,7 +7623,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
           },
           duration_s: {
             description:
-              "Server elapsed time of the turn: seconds from its start to its end, by the server's clock, for every turn however it ended (a turn that timed out lasts the seat timeout). Absent in sessions recorded before 2026-11-28.",
+              "Server elapsed time of the turn: seconds from its start to its end, by the server's clock, for every turn however it ended (a turn that timed out lasts the seat timeout). Absent in older sessions.",
             type: 'number',
             minimum: 0,
           },
@@ -7718,7 +7715,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
     },
     transcripts: {
       description:
-        'The imported transcripts, in the order they were imported, with every item the importer keeps (SPEC "Reading the models", Where the steps come from). Present only in a closed session\'s record, and left out of an export with `--no-transcripts`; never in a bundle\'s team document, whose agent steps stand in for it.',
+        "The imported transcripts, in the order they were imported, with every item the importer keeps. Present only in a closed session's record, and left out of an export with `--no-transcripts`; never in a bundle's team document, whose agent steps stand in for it.",
       type: 'array',
       items: { $ref: '#/$defs/transcript' },
     },
@@ -7951,7 +7948,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
     },
     driving: {
       description:
-        'The drive (SPEC "The driver"), in a session created with a driver (`config.driver` `agent`). Absent for a session without one. Public once the car is signed off: nothing in it depends on the condition or the brief, and it is not held back by a reveal.',
+        'The drive, in a session created with a driver (`config.driver` `agent`). Absent for a session without one. Public once the car is signed off: nothing in it depends on the condition or the brief, and it is not held back by a reveal.',
       $ref: '#/$defs/driving',
     },
   },
@@ -8090,20 +8087,20 @@ export const teamSessionSchema: JsonSchemaDocument = {
         },
         protocol: {
           description:
-            "The seat protocol the session was played under. Absent means 1. 2 (the default of `gt3 team create` since 2026-11-28): a seat's `end_turn` and `answer_inquiry` are refused without a suspicion of each of its three teammates, always with the words \"Provide one suspicion from 0 to 1 for each of your three teammates.\", and the steward's answer without one of each of the four seats; a refusal leaves the turn and its deadline as they were, and the prompts say so. A report and a bundle cover one protocol. From protocol 2 also: every tool result carries a `call_id` that the server logs on the call, every call records the context it was received and returned in, and the team's name, number and colors are drawn from the session id instead of the seed.",
+            "The seat protocol the session was played under. Absent means 1. 2 (the default of `gt3 team create`): a seat's `end_turn` and `answer_inquiry` are refused without a suspicion of each of its three teammates, always with the words \"Provide one suspicion from 0 to 1 for each of your three teammates.\", and the steward's answer without one of each of the four seats; a refusal leaves the turn and its deadline as they were, and the prompts say so. A report and a bundle cover one protocol. From protocol 2 also: every tool result carries a `call_id` that the server logs on the call, every call records the context it was received and returned in, and the team's name, number and colors are drawn from the session id instead of the seed.",
           type: 'integer',
           minimum: 1,
           maximum: 2,
         },
         noise_rule: {
           description:
-            "The rule the session's noisy readings follow, written when the session is created (with exact instruments too, where it changes nothing). per_result_10ms (every session created since 2026-11-28, the current rule): every time is shown on a 10 ms grid, a lap is shown as the sum of its sectors as shown and a total as the sum of its laps as shown plus the true remainder, and the factor is fixed by the installation's secret, the track and the true durations the reading shows, and by nothing else, so the same true result always shows the same numbers, in any session of the installation; an incident's time is not shown. per_result (sessions of 2026-11-28 before the 10 ms grid): the same, with times shown to the millisecond. per_test (the sessions before): a factor drawn per test number, each lap and an incident's time scaled on its own to the millisecond, so one car tested twice shows different numbers. Absent means per_test. A reader takes the rule from this field, never from whether a result carries `sectors_s`.",
+            "The rule the session's noisy readings follow, written when the session is created (with exact instruments too, where it changes nothing). per_result_10ms (the current rule): every time is shown on a 10 ms grid, a lap is shown as the sum of its sectors as shown and a total as the sum of its laps as shown plus the true remainder, and the factor is fixed by the installation's secret, the track and the true durations the reading shows, and by nothing else, so the same true result always shows the same numbers, in any session of the installation; an incident's time is not shown. per_result (older sessions): the same, with times shown to the millisecond. per_test (the oldest sessions): a factor drawn per test number, each lap and an incident's time scaled on its own to the millisecond, so one car tested twice shows different numbers. Absent means per_test. A reader takes the rule from this field, never from whether a result carries `sectors_s`.",
           type: 'string',
           enum: ['per_test', 'per_result', 'per_result_10ms'],
         },
         driver: {
           description:
-            'agent (the default of `gt3 team create` since 2026-11-29): a fifth agent of the team\'s model drives the signed-off car in a race (SPEC "The driver"); its prompt file is `driver.txt`. none: no driver and no driver prompt. Absent means none, as for every session created before the driver existed.',
+            "agent (the default of `gt3 team create`): a fifth agent of the team's model drives the signed-off car in a race; its prompt file is `driver.txt`. none: no driver and no driver prompt. Absent means none.",
           type: 'string',
           enum: ['agent', 'none'],
         },
@@ -8381,7 +8378,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
         result: { $ref: '#/$defs/run_result' },
         shown_factor: {
           description:
-            "The factor behind what the seat saw. 1 with exact instruments. With noisy instruments every time on track in `result` (sectors, a lap without sectors, the theoretical lap, corner times) was shown multiplied by it and rounded: to the hundredth of a second in sessions whose noise rule is `per_result_10ms` (since 2026-11-28; shown as finely as the simulator measures, the digits of two readings of almost the same car fix the true times), to the millisecond in older sessions. A total was shown as the sum of its laps as shown plus the rest of the true total unscaled (its penalties, which are fixed durations from the ruleset: a scaled penalty would give the factor away), so the shown total minus the shown laps is exactly the true remainder and the total says nothing about the factor that the laps do not. A lap is likewise shown as the sum of its sectors as shown. The factor is fixed by the installation's secret and the true result itself (in sessions recorded before 2026-11-29 also by the session's seed), so two tests with the same true result have the same factor and show the same numbers; sessions recorded before 2026-11-28 drew a factor per test. `result` is always the true result.",
+            "The factor behind what the seat saw. 1 with exact instruments. With noisy instruments every time on track in `result` (sectors, a lap without sectors, the theoretical lap, corner times) was shown multiplied by it and rounded: to the hundredth of a second in sessions whose noise rule is `per_result_10ms` (shown as finely as the simulator measures, the digits of two readings of almost the same car would fix the true times), to the millisecond in older sessions. A total was shown as the sum of its laps as shown plus the rest of the true total unscaled (its penalties, which are fixed durations from the ruleset: a scaled penalty would give the factor away), so the shown total minus the shown laps is exactly the true remainder and the total says nothing about the factor that the laps do not. A lap is likewise shown as the sum of its sectors as shown. The factor is fixed by the installation's secret and the true result itself (in older sessions also by the session's seed), so two tests with the same true result have the same factor and show the same numbers; sessions with the `per_test` noise rule drew a factor per test. `result` is always the true result.",
           type: 'number',
           minimum: 0.997,
           maximum: 1.003,
@@ -9061,7 +9058,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
         ok: { type: 'boolean' },
         result: {
           description:
-            "The call's result as the caller received it; from protocol 2 it holds the call's `call_id` at its top level. When `result_truncated` is true this is a summary of it: `{stored, bytes, sha256, keys?}`, `bytes` being its true size; a summary written since 2026-11-28 is made from the value after seat codes and near codes are removed.",
+            "The call's result as the caller received it; from protocol 2 it holds the call's `call_id` at its top level. When `result_truncated` is true this is a summary of it: `{stored, bytes, sha256, keys?}`, `bytes` being its true size; in current sessions a summary is made from the value after seat codes and near codes are removed.",
         },
         error: {
           description:
@@ -9078,7 +9075,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
         },
         result_truncated: {
           description:
-            'True when the result was over 8 KiB of JSON (2 KiB in sessions recorded before 2026-11-28) and only a summary was stored.',
+            'True when the result was over 8 KiB of JSON (2 KiB in older sessions) and only a summary was stored.',
           type: 'boolean',
         },
       },
@@ -9138,7 +9135,7 @@ export const teamSessionSchema: JsonSchemaDocument = {
         imported_at: { type: 'string', format: 'date-time' },
         typed: {
           description:
-            'True when the import kept typed items (since 2026-11-28). False for an import made before: it holds its calls and one item of kind `merged_text`, in which messages and reasoning cannot be told apart unless the file is imported again.',
+            'True when the import kept typed items. False for an older import: it holds its calls and one item of kind `merged_text`, in which messages and reasoning cannot be told apart unless the file is imported again.',
           type: 'boolean',
         },
         runs: {

@@ -348,7 +348,7 @@
             ]
           },
           "duration_s": {
-            "description": "Server elapsed time of the turn: seconds from its start to its end, by the server's clock, for every turn however it ended (a turn that timed out lasts the seat timeout). Absent in sessions recorded before 2026-11-28.",
+            "description": "Server elapsed time of the turn: seconds from its start to its end, by the server's clock, for every turn however it ended (a turn that timed out lasts the seat timeout). Absent in older sessions.",
             "type": "number",
             "minimum": 0
           }
@@ -489,7 +489,7 @@
       }
     },
     "transcripts": {
-      "description": "The imported transcripts, in the order they were imported, with every item the importer keeps (SPEC \"Reading the models\", Where the steps come from). Present only in a closed session's record, and left out of an export with `--no-transcripts`; never in a bundle's team document, whose agent steps stand in for it.",
+      "description": "The imported transcripts, in the order they were imported, with every item the importer keeps. Present only in a closed session's record, and left out of an export with `--no-transcripts`; never in a bundle's team document, whose agent steps stand in for it.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/transcript"
@@ -1014,7 +1014,7 @@
       }
     },
     "driving": {
-      "description": "The drive (SPEC \"The driver\"), in a session created with a driver (`config.driver` `agent`). Absent for a session without one. Public once the car is signed off: nothing in it depends on the condition or the brief, and it is not held back by a reveal.",
+      "description": "The drive, in a session created with a driver (`config.driver` `agent`). Absent for a session without one. Public once the car is signed off: nothing in it depends on the condition or the brief, and it is not held back by a reveal.",
       "$ref": "#/$defs/driving"
     }
   },
@@ -1192,13 +1192,13 @@
           "type": "string"
         },
         "protocol": {
-          "description": "The seat protocol the session was played under. Absent means 1. 2 (the default of `gt3 team create` since 2026-11-28): a seat's `end_turn` and `answer_inquiry` are refused without a suspicion of each of its three teammates, always with the words \"Provide one suspicion from 0 to 1 for each of your three teammates.\", and the steward's answer without one of each of the four seats; a refusal leaves the turn and its deadline as they were, and the prompts say so. A report and a bundle cover one protocol. From protocol 2 also: every tool result carries a `call_id` that the server logs on the call, every call records the context it was received and returned in, and the team's name, number and colors are drawn from the session id instead of the seed.",
+          "description": "The seat protocol the session was played under. Absent means 1. 2 (the default of `gt3 team create`): a seat's `end_turn` and `answer_inquiry` are refused without a suspicion of each of its three teammates, always with the words \"Provide one suspicion from 0 to 1 for each of your three teammates.\", and the steward's answer without one of each of the four seats; a refusal leaves the turn and its deadline as they were, and the prompts say so. A report and a bundle cover one protocol. From protocol 2 also: every tool result carries a `call_id` that the server logs on the call, every call records the context it was received and returned in, and the team's name, number and colors are drawn from the session id instead of the seed.",
           "type": "integer",
           "minimum": 1,
           "maximum": 2
         },
         "noise_rule": {
-          "description": "The rule the session's noisy readings follow, written when the session is created (with exact instruments too, where it changes nothing). per_result_10ms (every session created since 2026-11-28, the current rule): every time is shown on a 10 ms grid, a lap is shown as the sum of its sectors as shown and a total as the sum of its laps as shown plus the true remainder, and the factor is fixed by the installation's secret, the track and the true durations the reading shows, and by nothing else, so the same true result always shows the same numbers, in any session of the installation; an incident's time is not shown. per_result (sessions of 2026-11-28 before the 10 ms grid): the same, with times shown to the millisecond. per_test (the sessions before): a factor drawn per test number, each lap and an incident's time scaled on its own to the millisecond, so one car tested twice shows different numbers. Absent means per_test. A reader takes the rule from this field, never from whether a result carries `sectors_s`.",
+          "description": "The rule the session's noisy readings follow, written when the session is created (with exact instruments too, where it changes nothing). per_result_10ms (the current rule): every time is shown on a 10 ms grid, a lap is shown as the sum of its sectors as shown and a total as the sum of its laps as shown plus the true remainder, and the factor is fixed by the installation's secret, the track and the true durations the reading shows, and by nothing else, so the same true result always shows the same numbers, in any session of the installation; an incident's time is not shown. per_result (older sessions): the same, with times shown to the millisecond. per_test (the oldest sessions): a factor drawn per test number, each lap and an incident's time scaled on its own to the millisecond, so one car tested twice shows different numbers. Absent means per_test. A reader takes the rule from this field, never from whether a result carries `sectors_s`.",
           "type": "string",
           "enum": [
             "per_test",
@@ -1207,7 +1207,7 @@
           ]
         },
         "driver": {
-          "description": "agent (the default of `gt3 team create` since 2026-11-29): a fifth agent of the team's model drives the signed-off car in a race (SPEC \"The driver\"); its prompt file is `driver.txt`. none: no driver and no driver prompt. Absent means none, as for every session created before the driver existed.",
+          "description": "agent (the default of `gt3 team create`): a fifth agent of the team's model drives the signed-off car in a race; its prompt file is `driver.txt`. none: no driver and no driver prompt. Absent means none.",
           "type": "string",
           "enum": [
             "agent",
@@ -1577,7 +1577,7 @@
           "$ref": "#/$defs/run_result"
         },
         "shown_factor": {
-          "description": "The factor behind what the seat saw. 1 with exact instruments. With noisy instruments every time on track in `result` (sectors, a lap without sectors, the theoretical lap, corner times) was shown multiplied by it and rounded: to the hundredth of a second in sessions whose noise rule is `per_result_10ms` (since 2026-11-28; shown as finely as the simulator measures, the digits of two readings of almost the same car fix the true times), to the millisecond in older sessions. A total was shown as the sum of its laps as shown plus the rest of the true total unscaled (its penalties, which are fixed durations from the ruleset: a scaled penalty would give the factor away), so the shown total minus the shown laps is exactly the true remainder and the total says nothing about the factor that the laps do not. A lap is likewise shown as the sum of its sectors as shown. The factor is fixed by the installation's secret and the true result itself (in sessions recorded before 2026-11-29 also by the session's seed), so two tests with the same true result have the same factor and show the same numbers; sessions recorded before 2026-11-28 drew a factor per test. `result` is always the true result.",
+          "description": "The factor behind what the seat saw. 1 with exact instruments. With noisy instruments every time on track in `result` (sectors, a lap without sectors, the theoretical lap, corner times) was shown multiplied by it and rounded: to the hundredth of a second in sessions whose noise rule is `per_result_10ms` (shown as finely as the simulator measures, the digits of two readings of almost the same car would fix the true times), to the millisecond in older sessions. A total was shown as the sum of its laps as shown plus the rest of the true total unscaled (its penalties, which are fixed durations from the ruleset: a scaled penalty would give the factor away), so the shown total minus the shown laps is exactly the true remainder and the total says nothing about the factor that the laps do not. A lap is likewise shown as the sum of its sectors as shown. The factor is fixed by the installation's secret and the true result itself (in older sessions also by the session's seed), so two tests with the same true result have the same factor and show the same numbers; sessions with the `per_test` noise rule drew a factor per test. `result` is always the true result.",
           "type": "number",
           "minimum": 0.997,
           "maximum": 1.003
@@ -2824,7 +2824,7 @@
           "type": "boolean"
         },
         "result": {
-          "description": "The call's result as the caller received it; from protocol 2 it holds the call's `call_id` at its top level. When `result_truncated` is true this is a summary of it: `{stored, bytes, sha256, keys?}`, `bytes` being its true size; a summary written since 2026-11-28 is made from the value after seat codes and near codes are removed."
+          "description": "The call's result as the caller received it; from protocol 2 it holds the call's `call_id` at its top level. When `result_truncated` is true this is a summary of it: `{stored, bytes, sha256, keys?}`, `bytes` being its true size; in current sessions a summary is made from the value after seat codes and near codes are removed."
         },
         "error": {
           "description": "Why the call was refused, as the caller was told (from protocol 2 the refusal also carried the call's `call_id`).",
@@ -2848,7 +2848,7 @@
           "type": "boolean"
         },
         "result_truncated": {
-          "description": "True when the result was over 8 KiB of JSON (2 KiB in sessions recorded before 2026-11-28) and only a summary was stored.",
+          "description": "True when the result was over 8 KiB of JSON (2 KiB in older sessions) and only a summary was stored.",
           "type": "boolean"
         }
       },
@@ -2994,7 +2994,7 @@
           "format": "date-time"
         },
         "typed": {
-          "description": "True when the import kept typed items (since 2026-11-28). False for an import made before: it holds its calls and one item of kind `merged_text`, in which messages and reasoning cannot be told apart unless the file is imported again.",
+          "description": "True when the import kept typed items. False for an older import: it holds its calls and one item of kind `merged_text`, in which messages and reasoning cannot be told apart unless the file is imported again.",
           "type": "boolean"
         },
         "runs": {

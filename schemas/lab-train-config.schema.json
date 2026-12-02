@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gt3.invalid/schemas/lab-train-config.schema.json",
   "title": "LabTrainConfig",
-  "description": "One training job of the driver lab (SPEC \"The driver lab\"): what a lab's agent passes to train(config), and what the server hands to gt3-train. The limits are SPEC's table. The parameter cap (at most 10,000 weights and biases over the network) is checked beside the schema, since it depends on the input groups and the widths together. gt3-train refuses anything this schema or the cap refuses, naming the setting.",
+  "description": "One training job of the driver lab: what a lab's agent passes to train(config), and what the server hands to gt3-train. The parameter cap (at most 10,000 weights and biases over the network) is checked beside the schema, since it depends on the input groups and the widths together. gt3-train refuses anything this schema or the cap refuses, naming the setting.",
   "type": "object",
   "additionalProperties": false,
   "required": ["seed", "hidden", "inputs", "iterations", "runs", "laps", "training_cars", "tracks", "race_share", "manners", "fit"],

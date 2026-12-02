@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://gt3.invalid/schemas/lab-session.schema.json",
   "title": "LabSession",
-  "description": "One lab of the driver lab (SPEC \"The driver lab\"), as the operator exports it: who it was for, its limits, every job with its configuration, notes, states, progress and result, the practices, the submission, every call the agent made with its id and context, the imported transcripts, and the score once scored. Operator-only until it is put in a lab bundle. Times are display only; the order of things is `seq` for calls and `n` for jobs, practices and transcripts.",
+  "description": "One lab of the driver lab, as the operator exports it: who it was for, its limits, every job with its configuration, notes, states, progress and result, the practices, the submission, every call the agent made with its id and context, the imported transcripts, and the score once scored. Operator-only until it is put in a lab bundle. Times are display only; the order of things is `seq` for calls and `n` for jobs, practices and transcripts.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "lab_id", "model", "harness", "seed", "sim_version", "ruleset", "ruleset_hash", "created_at", "joined_at", "closed_at", "closed_by", "state", "deadline_s", "deadline_at", "budget", "practice_budget", "jobs", "practices", "submission", "calls", "transcripts", "scoring", "score"],
@@ -77,7 +77,7 @@
     },
     "progress": {
       "title": "LabProgress",
-      "description": "One iteration of a job as gt3-train reported it (`kind: iteration` of its progress.jsonl, docs/briefs/phase11-trainer.md): the laps used so far, the fit's samples and loss, and how the network's own rollouts went. The first iteration is driven by the teacher, so its rollouts are the teacher's. Only these fields are kept: nothing else the trainer prints reaches the record or the agent.",
+      "description": "One iteration of a job as gt3-train reported it (a `kind: iteration` line of its progress.jsonl): the laps used so far, the fit's samples and loss, and how the network's own rollouts went. The first iteration is driven by the teacher, so its rollouts are the teacher's. Only these fields are kept: nothing else the trainer prints reaches the record or the agent.",
       "type": "object",
       "additionalProperties": false,
       "required": ["iteration", "of", "laps_used", "samples", "loss", "rollouts"],
