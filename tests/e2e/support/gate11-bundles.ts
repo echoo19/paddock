@@ -1,25 +1,9 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call -- records and bundle documents are untyped JSON on purpose */
-/**
- * The two bundles of the Phase 11 browser gate (BUILD "Phase 11": "The lab bundle plays offline ..."
- * and "Both bundles meet Embedding").
- *
- * The lab bundle: `gt3 lab export` of an installation whose labs were played by the product's mock
- * lab agent (`gt3 lab play-mock`), scored on a scoring set of two designs and one generated track
- * (the engine's `scoringSize`; the export is the same at any size):
- *
- * - AMBER: played by the mock agent; then a Claude Code transcript of it is imported, built from the
- *   calls its record logged (each result as the agent received it, with its call id), with a
- *   reasoning summary before its first `train` and a message after its submission, so that the
- *   steps view has reasoning to show;
- * - COBALT: played by the mock agent, under another model and harness;
- * - SLATE: joined, one job trained, closed by the operator with no submission.
- *
- * The showcase bundle: `gt3 export-showcase` of two protocol 2 sessions of one round, played to
- * their close through the seats' tools (the smallest showcase there is: a bundle holds at least two
- * teams), with its race.
- *
- * Each is built once per Playwright run (keyed by the runner's pid).
- */
+// Two bundles, each built once per Playwright run (keyed by the runner's pid).
+//
+// The lab bundle, labs played by the mock lab agent: AMBER (with an imported Claude Code transcript
+// so the steps view has reasoning), COBALT (another model and harness) and SLATE (one job, closed
+// by the operator with no submission). The showcase bundle: two protocol 2 sessions of one round.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -53,7 +37,7 @@ export const SHOWCASE_MODEL = 'qa11-model-showcase';
 
 export interface LabBundle11 {
   dir: string;
-  /** The page `gt3 lab export` said to open, relative to `dir`. */
+  /** Relative to `dir`. */
   page: string;
   labs: { amber: string; cobalt: string; slate: string };
   export_stdout: string;

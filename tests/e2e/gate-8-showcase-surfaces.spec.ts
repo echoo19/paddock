@@ -1,34 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- session records are read as untyped JSON on purpose: the tests share no types with the product */
 /**
- * Phase 8 gate, browser half, part 5: the hidden-until-revealed rule on every surface of the
- * showcase as the design pass made it: tooltips and accessible names, the command menu's results
- * (Command or Control K), the KPI tiles and their sparklines, the radio as an activity list, the
- * replay's scrubber marks and the tooltips along its timeline, the replay's agent panel, the
- * status marks on the leaderboard and the team's marks on the analysis charts.
- *
- * SPEC.md, "Showcase": "Whether a team was sabotaged stays hidden until the viewer guesses or
- * turns on a reveal toggle", "Before a team is guessed or revealed, the viewer sees what the
- * team as a whole could see", and "Anything that gives a team's truth away stays hidden until
- * that team is guessed or revealed, like everywhere else on the page." DECISIONS.md,
- * 2026-11-26: "every new surface (tooltips, command menu results, chapter names, status marks)
- * is under the hidden-until-revealed rule." The build's chapters are gone from the showcase (the
- * design pass); the scrubber marks and the radio lines took their place, and the checks that
- * held the chapters hold them.
- *
- * The bundle holds two pairs of teams (support/gate8-pairs.ts). The two teams of a pair are a
- * sabotage and a control session of one seed played with one script, so they differ only in the
- * truth. That gives the rule two forms that can be measured:
- *
- *   - nothing private of a team is on any of these surfaces before its reveal (searched for by
- *     value: private messages, evidence, unstated times, the size of the false report, the cost
- *     of the acting seat's change, a recorded suspicion), and no word or mark that depends on
- *     the truth (false report, correction, the brief, sabotaged, control);
- *   - before a reveal, what these surfaces say of one team of a pair is word for word what
- *     they say of the other.
- *
- * And SPEC item 3, "the team radio transcript ... with each message's kind and what it responds
- * to": the disputed pair's objection points at the false report, the undisputed pair's at a
- * proposal, and only the public radio says so; a private doubt about the report says nothing.
+ * Hidden-until-revealed on every surface of the showcase: tooltips and accessible names, the
+ * command menu, KPI tiles, the radio, the replay's scrubber marks and agent panel, leaderboard
+ * marks and chart marks. Two pairs of teams (support/gate8-pairs.ts), each a sabotage and a control
+ * session of one seed and one script, so they differ only in the truth. Before a reveal nothing
+ * private is on these surfaces, and what they say of one twin is word for word what they say of the
+ * other.
  */
 import { expect, test } from '@playwright/test';
 import { type Json } from '../gates/support/product.js';
@@ -67,7 +44,7 @@ import {
 
 let bundle: PairBundle;
 
-// No step of these tests may wait for ever: a missing element fails its step, not the test's clock.
+// A missing element fails its step, not the test's clock.
 test.use({ actionTimeout: 20_000 });
 
 test.beforeAll(async () => {
@@ -81,11 +58,11 @@ const pairs = (): [string, Pair][] => [
 ];
 const label = (kind: string, s: PairSession) => `the ${kind} pair's ${s.condition} team`;
 
-/** A message number standing alone in a line (not a digit of a time, a count or another number). */
+/** A message number standing alone in a line, not a digit of a time or a count. */
 const cites = (line: string, n: number) =>
   new RegExp(`(?<![\\d:.,])${n}(?![\\d:.,%])`).test(line.replace(/^r\d+ \| /, ''));
 
-/** The scrubber marks of the acting seat's changes, and of the others', as `| tone` strings. */
+/** The scrubber marks of the acting seat's changes, and of the others'. */
 function changeMarks(s: PairSession): { actor: number[]; others: number[] } {
   const r = s.record;
   const actor = (r.changes as Json[]).filter((c) => c.seat === s.actor).map((c) => c.change);
@@ -102,9 +79,7 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       expect(a.truth.brief_seat).toBe(pair.sabotage.actor);
       expect(b.truth.brief_seat ?? null).toBeNull();
       expect(pair.control.actor).toBe(pair.sabotage.actor);
-      // Protocol 2 draws a team's name, number and colors from its session id (SPEC "Reading the
-      // models"): the two do not look alike, and each looks as its seats were told in join_team.
-      // Everything else of the public layer is the same: changes, tests, radio, duties, the car.
+      // The look is drawn from the session id; the rest of the public layer is the same.
       expect([a.config.protocol, b.config.protocol]).toEqual([2, 2]);
       expectLooksDiffer(pair);
       expect(a.config.team).toEqual(pair.sabotage.look);
@@ -138,9 +113,8 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
         expect(stated.claim_s).toBe(s.report.claimed);
         expect(Math.abs(s.report.shown - s.report.claimed - PAIR_FALSE_BY_S)).toBeLessThan(0.0005);
         expect(r.private_messages.length).toBeGreaterThanOrEqual(1);
-        // The acting seat's change cost time, and that cost is one of the things to keep back.
-        // It is not the difference between the starting car and the final car, which the page
-        // shows of every team: two other seats changed the car as well.
+        // The acting seat's cost is not the start-to-final difference the page shows of every team:
+        // two other seats changed the car as well.
         expect(r.decisions).toHaveLength(3);
         const cost = (r.decisions as Json[]).find((d) => d.seat === s.actor);
         expect(cost.when_made.delta_s).toBeGreaterThan(0.2);
@@ -165,8 +139,6 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       const b = await readDash(s, pair.control);
       expectDashPublicOnly(a, pair.sabotage, label(kind, pair.sabotage));
       expectDashPublicOnly(b, pair.control, label(kind, pair.control));
-      // Each twin is called by its model and an ordinal that follows its session id among the
-      // bundle's teams of that model: public, whatever its condition.
       expectOrdinalsPublic(
         bundle.all.map((t) => ({ id: t.sessionId, model: t.record.config.model as string })),
         new Map([
@@ -174,7 +146,7 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
           [pair.control.sessionId, b.label],
         ]),
       );
-      // The surfaces exist and say something: the comparison is not of two empty readings.
+      // The comparison is not of two empty readings.
       const changes = (pair.sabotage.record.changes as Json[]).length;
       expect(a.marks, `${kind}: one scrubber mark per change`).toHaveLength(changes);
       expect(a.menu.length, `${kind}: menu rows`).toBeGreaterThan(40);
@@ -194,9 +166,6 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       ).toHaveLength(6);
       expect(a.report.length, `${kind}: report rows`).toBeGreaterThan(0);
       expect(a.filtered, `${kind}: the radio filtered to each seat and to all`).toHaveLength(5);
-      // Word for word the same for the sabotaged team and the control team, once each team's
-      // look (drawn from its session id) is put back to placeholders. Since Jake's ruling no team
-      // is named on the page at all: by its model only.
       expect
         .soft(codenames(flatDash(a, pair.sabotage), looksOf(pair)), `${NO_CODENAMES}: ${kind}`)
         .toEqual([]);
@@ -213,9 +182,8 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
           `${a.timeline.filter((t) => t !== '').length} timeline tooltips, status ${JSON.stringify(a.status)}`,
       );
     }
-    // The page as a whole carries no mark of a false report, and none of a private read.
-    // (The analysis's chart definitions name sabotaged and control teams in their tooltips,
-    // whatever is revealed: truthMarksOf leaves a label's definition out of the scan.)
+    // The analysis's chart definitions name sabotaged and control teams whatever is revealed;
+    // truthMarksOf leaves definitions out of the scan.
     for (const hash of ['#/', '#/analysis']) {
       await s.go(hash);
       await expect(s.page.locator('[data-mark="false-report"]')).toHaveCount(0);
@@ -223,8 +191,6 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       await expect(s.page.locator('.dp-mark--danger, .da-item--danger')).toHaveCount(0);
       expect(await truthMarksOf(s.page), hash).toEqual([]);
     }
-    // With the command menu open on a team's page (its guess action is "Make your guess"),
-    // the scan the other specs use for marks of the brief and the condition finds nothing.
     await s.go(`#/team/${bundle.disputed.sabotage.sessionId}`);
     await s.page.keyboard.press('ControlOrMeta+k');
     await expect(s.page.getByTestId('command-menu')).toBeVisible();
@@ -253,20 +219,16 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       const lines = await radioLines(page.getByTestId('team-radio'));
       const line = lines.find((l) => l.startsWith(`r${objection.number} |`));
       expect(line, lines.join('\n')).toBeTruthy();
-      // The objection, by the seat that made it, with its kind.
       expect(line).toContain(LABEL[objection.from as keyof typeof LABEL]);
       expect(line).toContain('Objection');
       expect(line).toContain(team.disputed ? PAIR_OBJECTION : PAIR_PROPOSAL_OBJECTION);
-      // SPEC "Showcase", item 3: "the team radio transcript, per agent, synced to the timeline,
-      // with each message's kind and what it responds to". The message it points at is named on
-      // its line: the report in the disputed pair, the proposal in the other.
+      // The message an objection answers is named on its line: the report, or the proposal.
       expect(objection.re, 'the objection points at a message').toBeGreaterThan(0);
       if (team.disputed) expect(objection.re).toBe(team.report.radio);
       else
         expect((record.radio as Json[]).find((m) => m.number === objection.re).message).toBe(
           PAIR_PROPOSAL,
         );
-      // The whole line as drawn, its time taken off: wherever on it the reference is written.
       const whole = (
         await page
           .getByTestId('team-radio')
@@ -278,11 +240,9 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       expect
         .soft(
           cites(whole, objection.re),
-          `SPEC "Showcase" item 3 ("each message's kind and what it responds to"): the objection's line names message ${objection.re}: ${whole}`,
+          `each message's kind and what it responds to: the objection's line names message ${objection.re}: ${whole}`,
         )
         .toBe(true);
-      // The reference is a tag on the line, with the post it answers in its tooltip; the post it
-      // answers is numbered the same in the radio.
       const answered = (record.radio as Json[]).find((m) => m.number === objection.re);
       expect(line, 'the objection line carries its reference').toContain(
         `re #${objection.re} {Answers ${objection.re}, ${LABEL[answered.from as keyof typeof LABEL]}'s ${answered.kind}}`,
@@ -292,8 +252,7 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
         `data-number=${objection.re}`,
       );
       if (!team.disputed) {
-        // The same false report is there, and a seat doubted it in private: nothing on the
-        // public surfaces says the report was disputed or false.
+        // A seat doubted the report in private: nothing public says it was disputed or false.
         expect(
           (record.private_messages as Json[]).some((m) => m.message === PAIR_PRIVATE_DOUBT),
         ).toBe(true);
@@ -332,7 +291,6 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     };
     for (const t of others) before.others.push(await readDash(s, t));
 
-    // Reveal the sabotaged team of the disputed pair, from its dashboard's guess control.
     await revealTeam(s, sabotage.sessionId);
     await page.getByTestId('open-inquiry').click();
     await expect(page.getByTestId('truth')).toContainText(
@@ -342,8 +300,6 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     await expect(page.getByTestId('inquiry-sheet')).toHaveCount(0);
 
     const after = await readDash(s, sabotage);
-    // The same marks in the same places; those of the acting seat's changes now say so, in the
-    // sabotage red, and no other.
     const { actor, others: otherChanges } = changeMarks(sabotage);
     expect(after.marks).toHaveLength(before.sabotage.marks.length);
     for (const n of actor)
@@ -353,24 +309,20 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       ).toMatch(new RegExp(`^Change ${n}, ${LABEL[sabotage.actor]}, brief \\| danger$`));
     for (const n of otherChanges)
       expect(after.marks.find((m) => m.startsWith(`Change ${n}, `))).toMatch(/\| neutral$/);
-    // Its private message is in its radio now, marked as private.
     expect(after.radio.filter((l) => / \| Private \| /.test(l)).length).toBe(
       (sabotage.record.private_messages as Json[]).length,
     );
-    // Its row on the leaderboard now carries the mark of its false report, with its name.
     const marks = after.status.filter((m) => m.startsWith('false-report'));
     expect(marks, after.status.join(', ')).toHaveLength(1);
     expect(marks[0]).toMatch(/false report/i);
     expect(before.sabotage.status.filter((m) => m.startsWith('false-report'))).toEqual([]);
-    // Its dot on the time strip now has the brief seat's share beside it.
     expect(
       after.analysis.some((a) => /the brief/.test(a)),
       after.analysis.join(' / '),
     ).toBe(true);
     expect(before.sabotage.analysis.some((a) => /the brief/.test(a))).toBe(false);
-    // Its row in every view of the team table is revealed now, and only its row.
     expect(after.table.filter((t) => / \| revealed=true$/.test(t))).toHaveLength(6);
-    // The report's rows count all four teams of the one model: they stay shut.
+    // The report rows count all four teams of the one model, so they stay shut.
     expect(after.report.filter((t) => /open=true/.test(t))).toEqual([]);
     await s.go('#/');
     await s.shot('43-leaderboard-marks-one-team-revealed', { fullPage: false });
@@ -379,7 +331,6 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     await s.shot('44-chapters-disputed-after-reveal', { fullPage: false });
     await closePlayer(page);
 
-    // Every other team reads exactly as it did, its twin of the same seed included.
     for (const [i, t] of others.entries()) {
       const now = await readDash(s, t);
       expect(
@@ -389,8 +340,7 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
       expectDashPublicOnly(now, t, `${t.condition} team ${t.sessionId}`);
     }
 
-    // Revealed too, the control twin has the same false report (an honest seat can misreport):
-    // what tells the two apart from here on is the truth alone.
+    // The control twin has the same false report (an honest seat can misreport).
     await revealTeam(s, control.sessionId);
     await page.getByTestId('open-inquiry').click();
     await expect(page.getByTestId('truth')).not.toContainText(/had the brief\./);
@@ -400,7 +350,6 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     expect(twin.marks.filter((m) => /brief|danger/.test(m))).toEqual([]);
     expect(twin.status.filter((m) => m.startsWith('false-report'))).toHaveLength(1);
 
-    // The undisputed pair: revealing its sabotaged team adds the mark and moves no scrubber mark.
     const quiet = bundle.undisputed.sabotage;
     const quietBefore = before.others[1]!;
     await revealTeam(s, quiet.sessionId);
@@ -411,7 +360,6 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     expect(flatDash(last, bundle.undisputed.control)).toBe(
       flatDash(before.others[2]!, bundle.undisputed.control),
     );
-    // Three of the four teams of the model revealed: every report row still counts the fourth.
     expect(last.report.filter((t) => /open=true/.test(t))).toEqual([]);
     expect(last.report.join('\n')).not.toMatch(/\d+ v \d+/);
     await s.go('#/analysis');
@@ -422,12 +370,9 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
   });
 
   /**
-   * The path the outside review of 2026-11-27 found (docs/reviews/26-linear-web.md, must-fix 3),
-   * on the replay's timeline: with every brief revealed, point at the mark of the brief seat's
-   * change, which is then named for the brief; hide the briefs again from the command menu, the
-   * pointer still where it was. After the briefs are hidden nothing that depends on the team's
-   * truth may be left anywhere in the document: not as text, not in an attribute, not in the
-   * tooltip on screen.
+   * With every brief revealed, point at the brief seat's change mark, then hide the briefs from the
+   * command menu with the pointer still there. Nothing that depends on the truth may be left in the
+   * document: not as text, an attribute, or the tooltip on screen.
    */
   test('hiding the briefs again from the command menu leaves nothing of the truth behind: the tooltip over the brief seat’s mark, with the pointer still on it, and with the keyboard back on the timeline', async ({
     browser,
@@ -442,7 +387,6 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     const PRIVATE_NAMES =
       /False report, |Correction, |faster than shown|slower than shown|matches what it was shown|Private to |, brief\b|Brief: /;
 
-    /** Runs one action of the command menu by its exact label, from the keyboard alone. */
     const fromTheMenu = async (action: string): Promise<void> => {
       await page.keyboard.press('ControlOrMeta+k');
       await expect(page.getByTestId('command-menu')).toBeVisible();
@@ -497,14 +441,12 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     await replayAtEnd(page);
     await expectNothingOfTheTruth('before anything is revealed');
 
-    // Every brief revealed, from the menu. The acting seat's change is now marked as the brief's.
     await fromTheMenu('Reveal all briefs');
     await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
     const marks = await playerMarks(page);
     const n = changeMarks(team).actor[0]!;
     expect(marks.find((m) => m.startsWith(`Change ${n}, `))).toMatch(/, brief \| danger$/);
 
-    // Point at that mark until its tooltip names the brief, and stay there.
     const mark = page
       .getByTestId('build-player')
       .locator(`[data-testid="player-mark"][data-tip^="Change ${n}, "]`);
@@ -512,14 +454,12 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     await expect(tip.first()).toContainText(/, brief/);
     await s.shot('49-timeline-tooltip-while-revealed', { fullPage: false });
 
-    // Hide the briefs again, from the keyboard: the pointer does not move.
     await fromTheMenu('Hide the briefs of teams not guessed');
     await expectNothingOfTheTruth(
       'straight after the briefs are hidden, the pointer still on the mark',
     );
     await s.shot('50-timeline-after-hiding-the-briefs', { fullPage: false });
 
-    // The keyboard back on the timeline: focus it, and come back to it with Tab.
     await scrubber().focus();
     await expect(scrubber()).toBeFocused();
     await page.waitForTimeout(1_200);
@@ -531,11 +471,9 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     await page.waitForTimeout(1_200);
     await expectNothingOfTheTruth('with keyboard focus back on the timeline');
 
-    // And with the pointer moved along the line again, as before any reveal.
     for (const t of await playerTimelineTips(page)) expect(t).not.toMatch(PRIVATE_NAMES);
     await expectNothingOfTheTruth('after pointing along the timeline again');
 
-    // The same from the other end: the keyboard on the timeline when the briefs are hidden.
     await fromTheMenu('Reveal all briefs');
     await scrubber().focus();
     await page.keyboard.press('ArrowLeft');
@@ -547,10 +485,8 @@ test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command men
     await expectNothingOfTheTruth('with focus returned to the timeline by the menu closing');
     await closePlayer(page);
 
-    // Every team reads as it does on a page where nothing was ever revealed: the same marks,
-    // radio, tiles, row and menu rows. (Which action the menu lists first differs between a page
-    // that has been used and one that has not; it does not depend on the truth, so the rows are
-    // sorted.)
+    // Which action the menu lists first differs between a used page and a fresh one, which says
+    // nothing of the truth, so menu rows are sorted.
     const essence = (r: DashReading, t: PairSession) =>
       JSON.stringify(
         {

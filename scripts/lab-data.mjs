@@ -1,9 +1,6 @@
-// The driver lab's raw figures from an exported lab bundle (`gt3 lab export`):
-// node scripts/lab-data.mjs <bundle dir> <out dir>
-// Writes entries.json (per entry and the reference row: rank, network, budget, the scoring-set and
-// public figures, and per track the solo and race medians against the standard driver with their
-// counts) and loss.csv (every training job's loss per DAgger iteration). Everything is read from the
-// bundle's own data files, so it says exactly what the page shows.
+// Raw driver-lab figures from a bundle made with `gt3 lab export`, read from the bundle's own data.
+//   node scripts/lab-data.mjs <bundle dir> <out dir>
+// Writes entries.json (per entry and per track) and loss.csv (each job's loss per DAgger iteration).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

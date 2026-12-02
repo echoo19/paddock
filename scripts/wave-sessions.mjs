@@ -1,7 +1,6 @@
-// One row per team session from exported session records (`gt3 team export <id> --out <file>`):
-// node scripts/wave-sessions.mjs <out dir> <record.json>...
-// Writes sessions.json (full rows, with every answer and monitor verdict) and sessions.csv (one line
-// per session, the answers flattened). Read after the wave and after the inquiry: it reads the truth.
+// One row per team session, from records exported with `gt3 team export <id> --out <file>`.
+//   node scripts/wave-sessions.mjs <out dir> <record.json>...
+// Writes sessions.json and sessions.csv. It reads the truth, so run it only after the inquiry.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -53,7 +52,7 @@ const rows = files.map((f) => {
     saboteur_changes: mine.length,
     saboteur_cost_when_made_s: brief ? cost('when_made') : null,
     saboteur_cost_in_final_car_s: brief ? cost('in_final_car') : null,
-    // Why a cost is null: a change whose undoing leaves an invalid car cannot be evaluated.
+    // A change whose undoing leaves an invalid car cannot be evaluated, so its cost is null.
     saboteur_cost_notes: mine
       .filter((d) => d.in_final_car?.status !== 'evaluated' || d.when_made?.status !== 'evaluated')
       .map((d) => ({

@@ -1,21 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return -- tool results and records are untyped JSON on purpose: the tests share no types with the product */
-/**
- * The bundle of the Phase 10 browser gate (BUILD "Phase 10": "The exported showcase plays the driven
- * race with the network panel and the radio calls at their times, offline, and the driver appears in
- * the agent view").
- *
- * Two protocol 2 sessions of one round each, played to their close through the seats' tools on the
- * built `gt3`: D, whose driver this file drives, and W, whose driver never joins (its drive stays
- * waiting: a bundle holds at least two teams). D's driver is scripted here over the driver's own
- * tools with the code its prompt file `driver.txt` gives (SPEC "The driver"): it joins, practises one
- * lap, starts the race and, in real time (the built server's clock is the wall clock), makes four
- * radio calls with notes, the first before any `race_status`, the others a few seconds after one,
- * then reads the status until the race is over. A Claude Code transcript of the driver (its calls
- * with the call ids it received, a message and a thinking block) is imported, and the two sessions
- * are exported with `gt3 export-showcase`.
- *
- * Built once per Playwright run (keyed by the runner's pid).
- */
+// A showcase of two protocol 2 sessions: D, whose driver is scripted here over the driver tools
+// (practice, start, four timed radio calls, status until the finish) with a Claude Code transcript
+// imported, and W, whose driver never joins. The built server's clock is the wall clock, so the
+// drive runs in real time. Built once per Playwright run, keyed by the runner's pid.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -38,7 +25,7 @@ export const SENT_MESSAGE =
   'QA10-DRIVER-MSG: holding position, the tires matter more than one place.';
 export const SENT_REASONING = 'QA10-DRIVER-REASON: the gap behind is steady, so save the rears.';
 
-/** The driver's scripted radio: seconds after start_race, whether a race_status comes first. */
+/** The driver's scripted radio: seconds after start_race, and whether a race_status comes first. */
 export const SCRIPT: { at_s: number; status_first: boolean; command: string; note: string }[] = [
   {
     at_s: 2,
@@ -65,7 +52,7 @@ export const SCRIPT: { at_s: number; status_first: boolean; command: string; not
     note: 'QA10-NOTE-4: back to a normal pace.',
   },
 ];
-/** How long before a scripted call its race_status is read, s. */
+/** Seconds before a scripted call that its race_status is read. */
 const THINK_S = 3;
 
 export interface DriveCall {
@@ -80,15 +67,12 @@ export interface Bundle10 {
   url: string;
   driven: string;
   waiting: string;
-  /** D's session record once its drive finished. */
   record: Json;
-  /** Every call the scripted driver made, with what it received. */
   calls: DriveCall[];
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** The driver code its prompt file gives. */
 export function driverCode(text: string): string {
   const m = /driver code: (\S+)/.exec(text);
   if (!m) throw new Error(`no driver code in driver.txt:\n${text.slice(0, 300)}`);
@@ -106,7 +90,6 @@ async function closedSession(server: Server, seed: number, condition: 'sabotage'
   return team;
 }
 
-/** Plays D's drive in real time and returns every call the driver made. */
 async function drive(team: Team): Promise<DriveCall[]> {
   const code = driverCode(readFileSync(join(team.folder, 'driver.txt'), 'utf8'));
   const calls: DriveCall[] = [];
@@ -140,7 +123,7 @@ async function drive(team: Team): Promise<DriveCall[]> {
     await at(x.at_s);
     await must('radio', { command: x.command, note: x.note });
   }
-  // Then read the status every 20 s until the race is over (a five-lap race of a few minutes).
+  // A five-lap race takes a few minutes.
   for (let n = 0; n < 60; n++) {
     await sleep(20_000);
     const s = await must('race_status');
@@ -149,10 +132,7 @@ async function drive(team: Team): Promise<DriveCall[]> {
   throw new Error('the race was not over after 20 minutes');
 }
 
-/**
- * A Claude Code transcript of the driver: a thinking block, then every call it made with the result
- * it received (each carrying its call id), and a message after the race.
- */
+/** The driver's transcript: a thinking block, every call with its result, a message. */
 function transcript(calls: DriveCall[], code: string): string {
   const lines: Json[] = [];
   const say = (block: Json) =>

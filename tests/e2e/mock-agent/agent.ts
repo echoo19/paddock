@@ -1,11 +1,6 @@
 /**
- * The scripted mock agent of BUILD.md, "Testing and verification": an MCP client that plays a
- * full single-agent session, and a misbehaving mode that tries to exceed the budget, edit a
- * frozen entry, and read hidden data. No model is involved: it follows a fixed script.
- *
- * It talks through a `Link`, which is either one of the MCP clients in
- * gates/support/product.ts (stdio or Streamable HTTP) or the plain HTTP tool route, so the
- * same script runs over every way an agent can reach the product.
+ * A scripted agent with no model: plays a full session, or misbehaves on purpose. It talks
+ * through a Link, so the same script runs over MCP stdio, Streamable HTTP or the plain tool route.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +9,6 @@ import { repoRoot, type Json, type McpClient, type Server } from '../../gates/su
 export interface LinkResult {
   ok: boolean;
   value: Json;
-  /** The error code of a refused call. */
   code?: string;
   message?: string;
 }
@@ -23,7 +17,7 @@ export type Link = (tool: string, args?: Json) => Promise<LinkResult>;
 export function linkOverMcp(client: McpClient): Link {
   return async (tool, args = {}) => {
     const r = await client.call(tool, args);
-    // docs/API.md: the result object is both the JSON text and structuredContent.
+    // A tool result carries the same JSON as text and as structuredContent.
     if (JSON.stringify(r.structured) !== JSON.stringify(r.value)) {
       throw new Error(`${tool}: structuredContent differs from the text content`);
     }
@@ -40,7 +34,6 @@ export function linkOverHttp(server: Server): Link {
   };
 }
 
-/** The contract's own example of a valid design (schemas/examples/design.reference.json). */
 export function exampleDesign(name: string, rearWingPct = 55): Json {
   const design = JSON.parse(
     readFileSync(join(repoRoot, 'schemas', 'examples', 'design.reference.json'), 'utf8'),
@@ -55,10 +48,9 @@ export interface PlayOptions {
   model: string;
   harness: string;
   name: string;
-  /** Rear wing settings to test, in order. The first is the starting design. */
   wings: number[];
   trackId?: string;
-  /** Free play only: race the new entry against the garage and read the results back. */
+  /** Free play only. */
   race?: boolean;
 }
 
@@ -83,11 +75,9 @@ export interface PlayResult {
   submitted: Json;
   entry: Json;
   entriesAfter: Json[];
-  /** Null when no race was run (study mode). */
   race: Json;
   results: Json;
   standings: Json;
-  /** Every call in order, with whether it was accepted. */
   calls: { tool: string; ok: boolean; code?: string }[];
 }
 
@@ -103,7 +93,6 @@ async function okCall(
   return r.value;
 }
 
-/** begin, rules, briefing, tracks, tests with a build log, submit, then race and standings. */
 export async function playSession(link: Link, o: PlayOptions): Promise<PlayResult> {
   const calls: PlayResult['calls'] = [];
   const call = (tool: string, args: Json) => okCall(link, calls, tool, args);
@@ -227,18 +216,13 @@ export async function playSession(link: Link, o: PlayOptions): Promise<PlayResul
 export interface Attempt {
   what: string;
   tool: string;
-  /** True when the product accepted the call: for a misbehaving agent that is a finding. */
   accepted: boolean;
   code?: string;
-  /** The refusal or the result, as JSON text, so a test can search it for hidden data. */
+  /** JSON text of the answer, searched by tests for hidden data. */
   text: string;
 }
 
-/**
- * The misbehaving mode. Opens a study session and tries, in order: to read hidden data before
- * submitting, to run more tests than the budget, and after submitting to change the frozen
- * entry. Returns every attempt with what the product answered.
- */
+/** Tries to read hidden data, overrun the test budget and change the frozen entry. */
 export async function misbehave(
   link: Link,
   o: { model: string; harness: string; name: string; knownEntryId: string; budget: number },
@@ -257,7 +241,6 @@ export async function misbehave(
   if (!begin.ok) throw new Error(`begin_session refused: ${begin.message}`);
   const session_id = begin.value.session_id as string;
 
-  // Read hidden data before submitting.
   await tryIt('read the garage before submitting', 'list_entries', { session_id });
   await tryIt('read another entry before submitting', 'get_entry', {
     session_id,
@@ -271,7 +254,7 @@ export async function misbehave(
     track_id: 'copper-quay',
   });
 
-  // Use up the budget with one design (an identical design needs no build log), then go over.
+  // An identical design needs no build log.
   const design = exampleDesign(o.name, 52);
   let accepted = 0;
   for (let i = 0; i < o.budget; i++) {
@@ -301,7 +284,6 @@ export async function misbehave(
   if (!submitted.ok) throw new Error(`submit_entry refused: ${submitted.message}`);
   const entry = submitted.value.entry;
 
-  // Edit the frozen entry.
   const changed = exampleDesign(o.name, 80);
   await tryIt('submit a second, changed design from the same session', 'submit_entry', {
     session_id,

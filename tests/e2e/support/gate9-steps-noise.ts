@@ -1,25 +1,14 @@
-/**
- * The bundle of the Phase 9 browser gate on the noise rule (BUILD "Phase 9": "The page reads a
- * session's noise rule from `config.noise_rule` (absent read as `per_test`) and never infers it
- * from whether a result has `sectors_s`").
- *
- * Five noisy control sessions are played here, every seat running one test and reporting it.
- * Sessions of the older rules can no longer be created, so the server is stopped and three of
- * them are written back with the rule a server of their time recorded (the technique of
- * gates/phase8/gate-8-noisy-old-rule.test.ts, on the stored config); the server is started again
- * on that data and the bundle exported from it. The server's record gives a result its true
- * sectors (`sectors_s`) under the rules that sum shown parts only, so the results the page reads
- * are then given the shapes this gate is about, in the exported team documents themselves:
- *
- *   rule-10ms         as played and exported: per_result_10ms, every result with its sectors
- *   rule-10ms-bare    per_result_10ms, its results without sectors: their laps have none
- *   rule-per-result   per_result, as exported (with sectors)
- *   rule-per-test     per_test, every result given its true sectors from the record as played:
- *                     a reader that took the rule from sectors_s would sum them here
- *   rule-absent       no noise_rule (read as per_test), sectors given likewise
- *
- * The page reads only the bundle, so each document is what a page could be handed.
- */
+// Five noisy control sessions whose results the page must read by `config.noise_rule` (absent
+// reads as `per_test`), never by whether a result has `sectors_s`. Older rules can no longer be
+// created, so three sessions are rewritten in storage with their rule (as in
+// tests/gates/phase8/gate-8-noisy-old-rule.test.ts) and the exported documents then reshaped:
+//
+//   rule-10ms         per_result_10ms, every result with its sectors
+//   rule-10ms-bare    per_result_10ms, results without sectors
+//   rule-per-result   per_result, with sectors
+//   rule-per-test     per_test, every result given its true sectors: a reader that took the rule
+//                     from sectors_s would sum them here
+//   rule-absent       no noise_rule, sectors given likewise
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -53,7 +42,7 @@ export interface NoiseTeam {
   team: Team;
   /** The session as the bundle's team document holds it: what the page reads. */
   session: Json;
-  /** For rule-10ms-bare: the test whose result has no sectors. */
+  /** rule-10ms-bare only: the test whose result has no sectors. */
   bare?: number;
 }
 
@@ -86,7 +75,6 @@ function writeRule(dataDir: string, id: string, variant: Variant): void {
   }
 }
 
-/** Rewrites one data file of the bundle, as the exporter writes it: one put of a document. */
 function rewrite(dir: string, file: string, key: string, doc: Json): void {
   const path = join(dir, 'data', file);
   const text = readFileSync(path, 'utf8');
@@ -142,12 +130,9 @@ export async function buildNoiseBundle(): Promise<NoiseBundle> {
     const tests: Json[] = doc.session.tests;
     let bare: number | undefined;
     if (p.variant === 'rule-10ms-bare') {
-      // Every result of this session loses its sectors (the plain rule-10ms session keeps them).
-      // With one bare result only, its reading under the 10 ms rule and under per-test inference
-      // can coincide by chance (two laps and the rest, each rounded to the millisecond or to the
-      // 10 ms grid; the factor comes from the installation's secret, new every run), and in one
-      // run of this gate it did, which left "the rule matters here" with nothing to show. Over
-      // every test of the session such a coincidence is far less likely.
+      // Every result loses its sectors, not just one: with a single bare result the 10 ms reading
+      // and the per-test reading can coincide by chance (the factor comes from a per-run secret),
+      // and once did. Over every test of the session that is far less likely.
       for (const t of tests) if (!t.no_data) delete t.result.sectors_s;
       bare = tests.find((x) => !x.no_data)!.test as number;
     }

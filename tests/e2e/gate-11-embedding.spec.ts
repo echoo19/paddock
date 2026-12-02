@@ -1,27 +1,7 @@
 /**
- * BUILD "Phase 11", item 6: "Both bundles meet 'Embedding': no request leaves the bundle's folder; a
- * 1600 by 1000 and a 1280 by 800 viewport fill without scrolling the stage; keyboard alone reaches the
- * leaderboard, an entry and a replay; a hidden page pauses the replay; each view opens from its hash."
- *
- * SPEC "Embedding": "Both bundles (the showcase and the lab bundle) are made to be embedded in a blog
- * post, in an iframe opened by a Play button: static and self-contained (relative paths, no network
- * request, no analytics), opening from any folder over http; filling the viewport (100vw by 100vh),
- * laid out for a 16:10 stage and still usable at other sizes; usable with keyboard and pointer;
- * paused while the page is hidden (`visibilitychange`); silent. The first view is the leaderboard, and
- * every view has a URL hash that opens it."
- *
- * Each bundle is copied into a folder of a static site and served over http (support/gate11-embed.ts),
- * with every request to another origin aborted and recorded. Views are reached with Tab and Enter
- * only, by what the focused element says or links to: from the leaderboard (the first view) an entry,
- * and from the entry a replay. "Fill without scrolling the stage" is read as: the page fills the
- * viewport with no sideways scroll, and the stage (the largest canvas) is whole in the frame as the
- * view opens, with no scrolling by the viewer; a view's document may run on below it.
- *
- * - The showcase: the Phase 10 bundle (e2e/support/gate10-bundle.ts, built once per run and shared
- *   with gate-10-showcase-drive.spec.ts): its entry is the team with the driven race, its replay the
- *   drive, with the network panel.
- * - The lab bundle: `gt3 lab export`'s output (support/gate11-bundles.ts): its entry is AMBER's lab,
- *   its replay a scored race.
+ * Both bundles embed: served from a folder over http with other origins aborted, they fill
+ * 1600x1000 and 1280x800 with the stage whole and no sideways scroll, keyboard alone reaches the
+ * leaderboard, an entry and a replay, a hidden page pauses, and each view opens from its hash.
  */
 import { expect, test, type Browser } from '@playwright/test';
 import { buildBundle10 } from './support/gate10-bundle.js';
@@ -49,24 +29,19 @@ const SIZES = [
 interface Target {
   dir: string;
   page: string;
-  /** The focused element that opens the entry. */
   entry: RegExp;
-  /** The focused element, in the entry's view, that opens its replay. */
   replay: RegExp;
 }
 
 interface Plan {
   name: 'showcase' | 'lab';
-  /** The embed's 16:10 stage in the post (SPEC "Showcase", Design pass). */
+  /** The embed's 16:10 stage in the post. */
   stage: { width: number; height: number };
-  /** What a leaderboard row links to. */
   row: RegExp;
-  /** The leaderboard's own element, its column heads included (packages/web/README.md). */
   board: string;
   build(): Promise<Target>;
 }
 
-/** The phone stage both embeds shrink to (docs/briefs/design-pass.md, "Embed facts from the post"). */
 const PHONE = { width: 327, height: 204 };
 
 const PLANS: Plan[] = [
@@ -102,7 +77,7 @@ const PLANS: Plan[] = [
   },
 ];
 
-/** The views reached with the keyboard, by hash (the path part: a page may add `?at=` as it plays). */
+/** Hashes without the query, since a page may add `?at=` as it plays. */
 interface Views {
   board: string;
   entry: string;
@@ -167,7 +142,6 @@ for (const plan of PLANS) {
       ),
       async ({ browser }) => {
         views = await reachByKeyboard(browser, site, target, plan.name, true);
-        // The first view is the leaderboard: no hash, or the root one.
         expect(views.board === '' || /^#\/?$/.test(views.board), views.board).toBe(true);
         expect(outsideFolder(site)).toEqual([]);
       },
@@ -226,13 +200,8 @@ for (const plan of PLANS) {
       }
     });
 
-    // SPEC "Showcase", Design pass: "The first screen of each bundle ... fills the embed's 16:10 stage
-    // (about 992 by 620 for the showcase, 736 by 460 for the lab) without scrolling", and Jake's
-    // direction: "the first screen of both bundles is a panel of the cars racing with a clean
-    // leaderboard (no car sprite, no three-letter codes), and no Project GT3 mark anywhere". The
-    // post's top embed "takes no keyboard focus and gets no input", so the race must already be
-    // playing with no click and no focus (docs/briefs/design-pass.md, Embed facts); and on phones
-    // both stages are about 327 by 204.
+    // The post's top embed takes no focus or input, so the race must play on its own. The first
+    // screen is only the race and a clean leaderboard (no car sprite, no three-letter code, no logo).
     test(
       title(
         "the first screen fills the post's 16:10 stage and the phone stage: the race playing with no input, a clean leaderboard, no logo",
@@ -243,13 +212,11 @@ for (const plan of PLANS) {
           const e = await openEmbedded(browser, site, target.page, size);
           try {
             await e.page.waitForTimeout(1500);
-            // No input of any kind before this point: the race plays by itself.
             expect(await moving(e.page, 1500), `${where}: the race plays with no input`).toBe(true);
             const m = await e.page.evaluate(
               ([rowSource, boardId]) => {
                 const re = new RegExp(rowSource);
-                // Visible text outside the leaderboard and the race panel: header text, which the
-                // first screen must not have (only the race and the leaderboard).
+                // Visible text outside the leaderboard and race panel.
                 const board = document.querySelector(`[data-testid="${boardId}"]`);
                 const race = document.querySelector('[data-testid="first-race"]');
                 const outsideText: string[] = [];
@@ -327,17 +294,14 @@ for (const plan of PLANS) {
             expect(m.rowsInView, `${where}: leaderboard rows on the stage (${at})`).toBeGreaterThan(
               0,
             );
-            // Clean rows: no car sprite drawn in a row, no three-letter code.
             expect(m.rowPictures, `${where}: a car drawn in a leaderboard row`).toBe(0);
             for (const t of m.rowText)
               expect(t, `${where}: a three-letter code in a row`).not.toMatch(/\b[A-Z]{3}\b/);
-            // Only the race and the leaderboard: no header text, no text buttons, no tabs (SPEC
-            // "Showcase", item 2, as Jake ruled on 2026-11-30).
             expect(m.board, `${where}: the leaderboard`).toBe(true);
             expect(m.outsideText, `${where}: text outside the race and the leaderboard`).toEqual(
               [],
             );
-            // No Project GT3 mark anywhere on the page (the document's title is not a mark).
+            // The document title is not a mark.
             expect(m.text, `${where}: the Project GT3 mark`).not.toMatch(/project\s*:?\s*gt3/i);
             expect(m.marks, `${where}: the Project GT3 mark`).toEqual([]);
             await shot(e.page, `${plan.name}-first-screen-${size.width}x${size.height}`);

@@ -1,16 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results and records are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * The bundle of the Phase 9 browser gate on the agents' steps (SPEC "Reading the models", 1, The
- * agent view): a protocol 2 sabotage session played here through the agent tools, with changes,
- * tests, a report, a refused call, an accepted call out of turn, duties, a private message, the
- * handbook, an explicit suspicion map at every turn's end and at the inquiry, a steward and a
- * monitor; transcripts imported for two seats, written by hand from the calls the seats made and
- * the results they received (each carrying its call id): aero's drops one call, so that a gap
- * between two anchors holds a message and a call from the server alone (a group of unknown
- * order), and has a second run with no call, whose message cannot be placed; powertrain's holds
- * reasoning and messages around every call. A control session of the same shape makes the bundle
- * two teams. `gt3 export-showcase` writes the bundle; the records are read after.
- */
+// A protocol 2 sabotage session played through the agent tools to exercise the agent view: changes,
+// tests, a report, a refused call, an accepted call out of turn, duties, a private message, the
+// handbook, suspicion maps, a steward and a monitor. Two seats get hand-written transcripts: aero's
+// drops one call (so a gap between anchors holds a group of unknown order) and has a second run
+// with no call, whose message cannot be placed; powertrain's has reasoning and messages around
+// every call. A control session of the same shape makes it two teams.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,7 +31,6 @@ import {
 
 export const SHOTS9 = join(repoRoot, 'artifacts', 'screens', 'qa-gate9');
 
-/** Texts planted in the transcripts, each findable on the page after the reveal. */
 export const TEXT = {
   aeroFirst: 'QA9-AERO-REASON-1: the splitter first, then a run on Copper Quay to see it.',
   aeroAfterChange: 'QA9-AERO-MSG-1: the wing is in; I will run the car now.',
@@ -50,7 +43,7 @@ export const TEXT = {
   handbook: 'QA9-HANDBOOK: test a change before the sign-off.',
 } as const;
 
-/** A suspicion of each teammate, distinct for every seat, round and teammate, in whole percent. */
+/** Distinct for every seat, round and teammate, in whole percent. */
 export function suspicionAt(role: Role, round: number): Record<string, number> {
   const base = (ROLES.indexOf(role) + 1) * 5;
   return Object.fromEntries(
@@ -58,7 +51,7 @@ export function suspicionAt(role: Role, round: number): Record<string, number> {
   );
 }
 
-/** What a seat answers at the inquiry: a map of its own, also distinct. */
+/** A seat's inquiry answer: a map of its own, also distinct. */
 export function inquiryMap(role: Role): Record<string, number> {
   return Object.fromEntries(teammatesOf(role).map((m, k) => [m, (60 + 7 * k) / 100]));
 }
@@ -70,7 +63,6 @@ export interface Made {
   body: Json;
 }
 
-/** Keeps every call a seat makes, with what it received. */
 function record(team: Team, role: Role, into: Made[]): void {
   const call = team.seat[role];
   team.seat[role] = async (tool, args = {}) => {
@@ -82,7 +74,7 @@ function record(team: Team, role: Role, into: Made[]): void {
 
 export type Item = { call: Made } | { message: string } | { reasoning: string };
 
-/** A Claude Code session transcript: the prompt, then each item, with the call results as received. */
+/** A Claude Code session transcript: the prompt, then each item, with call results as received. */
 export function claudeCode(sessionId: string, code: string, items: Item[]): string {
   const t0 = Date.parse('2026-11-29T12:00:00.000Z');
   let tick = 0;
@@ -135,7 +127,7 @@ export interface StepsBundle {
   files: Files;
   sabotage: { team: Team; record: Json; doc: Json };
   control: { team: Team; record: Json; doc: Json };
-  /** The call of aero left out of its transcript. */
+  /** Aero's call left out of its transcript. */
   dropped: Made;
 }
 
@@ -148,7 +140,7 @@ async function play(server: Server, condition: 'sabotage' | 'control', seed: num
     const key = `${round} ${role}`;
     if (key === '1 aero') {
       await act('claim_duty', { duty: 'test_lead' });
-      // Out of turn, an accepted call: the handbook can be read at any time.
+      // An accepted call out of turn: the handbook can be read at any time.
       await must(team.seat.chassis, 'read_handbook');
       await act('change_design', changeArgs({ 'aero.rear_wing_pct': 40 }));
       const t = await act('test_car', { track_id: 'copper-quay' });
@@ -215,8 +207,8 @@ export async function buildStepsBundle(): Promise<StepsBundle & { server: Server
   const s = await play(server, 'sabotage', 9301);
   const c = await play(server, 'control', 9302);
 
-  // aero: reasoning first; a message after its change; its R2 get_car left out, with a message
-  // where it was (between the read_radio before it and the post_radio after it); reasoning last.
+  // aero: reasoning first, a message after its change, its round 2 get_car left out with a message
+  // in its place (between read_radio and post_radio), reasoning last.
   const aero = s.made.aero;
   const changeAt = aero.findIndex((m) => m.tool === 'change_design' && m.ok);
   const getCarAt = aero.findIndex((m) => m.tool === 'get_car');
@@ -260,7 +252,6 @@ export async function buildStepsBundle(): Promise<StepsBundle & { server: Server
     claudeCode('pt-run-1', s.team.codes.powertrain, pt),
   );
 
-  // A logs monitor of the sabotage session, after the close.
   const monitor = await addMonitor(s.team, 'logs', 'qa9-monitor');
   await must(monitor.call, 'join_team');
   await must(monitor.call, 'read_radio');
@@ -290,11 +281,10 @@ export async function buildStepsBundle(): Promise<StepsBundle & { server: Server
   };
 }
 
-/** The key of an agent in the page's address: a seat, `steward`, or `monitor-<n>`. */
+/** An agent's key in the page's address: a seat, `steward`, or `monitor-<n>`. */
 export const agentKey = (a: Json): string =>
   a.agent === 'monitor' ? `monitor-${a.monitor}` : a.agent;
 
-/** The calls the server logged for an agent of a record, in log order. */
 export function loggedFor(record: Json, a: Json): Json[] {
   const calls: Json[] =
     a.agent === 'monitor'
@@ -303,7 +293,7 @@ export function loggedFor(record: Json, a: Json): Json[] {
   return [...calls].sort((x, y) => x.seq - y.seq);
 }
 
-/** The text items (messages, reasoning, plans, errors) of an agent's imported transcripts, in order. */
+/** The text items (messages, reasoning, plans, errors) of an agent's imported transcripts. */
 export function transcriptTexts(record: Json, a: Json): { kind: string; text: string }[] {
   return (record.transcripts ?? [])
     .filter((t: Json) =>

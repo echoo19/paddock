@@ -1,8 +1,5 @@
-/**
- * Readers for the surfaces the interaction round added, shared by the showcase and the app
- * specs of the Phase 8 gate: what a tooltip can say, the command menu's rows, the chapters of a
- * build, the status marks in a row.
- */
+// Readers for tooltips, command menu rows, build chapters and status marks, shared by the
+// showcase and app specs.
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Words these surfaces may use of a team only once it is guessed or revealed. */
@@ -11,7 +8,7 @@ export const TRUTH_WORDS =
 
 export const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-/** Every tooltip source and accessible name inside a region: what a tooltip there can say. */
+/** Every tooltip source and accessible name inside a region. */
 export async function tipSources(scope: Locator): Promise<string[]> {
   return scope.evaluate((root) => {
     const out: string[] = [];
@@ -35,7 +32,7 @@ export async function tipSources(scope: Locator): Promise<string[]> {
   });
 }
 
-/** Points at something and returns what the tooltip says, or '' when none comes up. */
+/** Points at something and returns its tooltip, or '' when none comes up. */
 export async function tipAt(
   page: Page,
   target: Locator,
@@ -52,7 +49,7 @@ export async function tipAt(
   return clean(await tip.first().innerText());
 }
 
-/** The tooltips along the build's timeline, at 25 points from one end to the other. */
+/** At 25 points from one end to the other. */
 export async function timelineTips(page: Page): Promise<string[]> {
   const scrubber = page.getByTestId('build-scrubber');
   await scrubber.scrollIntoViewIfNeeded();
@@ -89,7 +86,7 @@ export const QUERIES = [
   'QA-PAIR',
 ];
 
-/** Every row the command menu offers, for every query above: its text and its attributes. */
+/** Every row the command menu offers for every query above: its text and attributes. */
 export async function menuRows(page: Page): Promise<string[]> {
   await page.keyboard.press('ControlOrMeta+k');
   const menu = page.getByTestId('command-menu');
@@ -119,7 +116,7 @@ export async function menuRows(page: Page): Promise<string[]> {
   return out;
 }
 
-/** The chapters of the build on screen: the control's own words and every name in its list. */
+/** The chapter control's own words and every name in its list. */
 export async function chapterNames(page: Page): Promise<{ current: string; list: string[] }> {
   const control = page.getByTestId('chapter-current');
   await control.scrollIntoViewIfNeeded();
@@ -132,7 +129,7 @@ export async function chapterNames(page: Page): Promise<{ current: string; list:
   return { current, list };
 }
 
-/** The status marks in a row or cell: each mark's kind and its accessible name. */
+/** Each mark's kind and accessible name. */
 export async function marksIn(scope: Locator): Promise<string[]> {
   return scope.evaluate((root) =>
     Array.from(root.querySelectorAll('[data-mark]')).map(

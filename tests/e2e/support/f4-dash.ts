@@ -1,18 +1,8 @@
-/**
- * Helpers for the Phase 9 and Phase 10 browser specs on the showcase as the design pass left it
- * (SPEC "Showcase", Design pass and Jake's direction): a row opens the team's dashboard with only a
- * back button and its compact controls (Replay, Guess, Drive); the build's replay, the radio and
- * one agent's steps open in a popup over it (`build-player`), where a picker (`agent-strip`)
- * follows one agent, the steward, a monitor or the driver, in its steps or its record; the guess
- * and the reveal are a popover of the Guess control (`guess-open`, `guess-popover`), and the same
- * answers sit in the agent's panel of the replay before the reveal (`steps-sealed`). The replay's
- * side panels are the radio (numbered, tagged, filtered by seat), the handbook and the agent; on a
- * short or narrow screen they become tabs (`player-tabs`, `player-tab`).
- */
+// Helpers for the showcase's team dashboard: the replay popup (`build-player`) with its agent
+// picker, the Guess popover, and the player's tabs on a short or narrow screen.
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { Opened } from './gate8-page.js';
 
-/** The replay popup. */
 export const player = (page: Page): Locator => page.getByTestId('build-player');
 
 /** The serialized DOM, the accessibility tree, the title and the address. */
@@ -24,10 +14,7 @@ export async function everything(page: Page): Promise<string> {
   return `${dom}\n${aria}`;
 }
 
-/**
- * Reveals one team without guessing, as a reader does on its dashboard: Guess, then Reveal in its
- * popover. Closes the inquiry that opens after it.
- */
+/** Reveals one team without guessing (Guess, then Reveal) and closes the inquiry. */
 export async function revealTeam(s: Opened, id: string): Promise<void> {
   const page = s.page;
   await s.go(`#/team/${id}`);
@@ -46,7 +33,6 @@ export async function revealTeam(s: Opened, id: string): Promise<void> {
   await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
 }
 
-/** Opens the agent picker of the replay on one agent (opening the replay when needed). */
 export async function follow(page: Page, key: string): Promise<Locator> {
   if ((await player(page).count()) === 0) await page.getByTestId('open-replay').click();
   const p = player(page);
@@ -57,14 +43,12 @@ export async function follow(page: Page, key: string): Promise<Locator> {
   return p;
 }
 
-/** Shows the agent's steps, or its record (beliefs, working figures, calls), in the replay. */
 export async function agentView(page: Page, view: 'steps' | 'record'): Promise<void> {
   const b = player(page).getByTestId(`agent-view-${view}`);
   await b.click();
   await expect(b).toHaveAttribute('aria-pressed', 'true');
 }
 
-/** Pauses the replay and puts it at its end with the slider's End key. */
 export async function replayToEnd(page: Page): Promise<void> {
   const p = player(page);
   const toggle = p.getByTestId('player-toggle');
@@ -79,11 +63,8 @@ export async function replayToEnd(page: Page): Promise<void> {
   );
 }
 
-/**
- * Everything one team's page can show as it stands, without guessing or revealing: the dashboard,
- * the guess popover open, the replay at its end with every agent of the picker followed in turn in
- * each of its views. Each state is read whole (DOM, accessibility tree, title, address).
- */
+// Every state of one team's page, without guessing or revealing, each read whole: the dashboard,
+// the guess popover, and the replay at its end following every agent in each view.
 export async function unfoldTeam(page: Page): Promise<string[]> {
   const out: string[] = [await everything(page)];
   const guess = page.getByTestId('guess-open');
@@ -98,7 +79,6 @@ export async function unfoldTeam(page: Page): Promise<string[]> {
   await expect(player(page)).toBeVisible();
   await replayToEnd(page);
   out.push(await everything(page));
-  // The radio filtered to each seat in turn, then all of it again.
   const filter = player(page).getByTestId('radio-filter').locator('button');
   for (let i = 0, n = await filter.count(); i < n; i++) {
     await filter.nth(i).click();
@@ -119,7 +99,7 @@ export async function unfoldTeam(page: Page): Promise<string[]> {
       out.push(await everything(page));
     }
   }
-  // On a short or narrow screen the player's panels become tabs: every tab, each in turn.
+  // On a short or narrow screen the panels become tabs.
   const size = page.viewportSize();
   await page.setViewportSize({ width: 820, height: 600 });
   const tabs = player(page).getByTestId('player-tabs').getByTestId('player-tab');
@@ -133,7 +113,6 @@ export async function unfoldTeam(page: Page): Promise<string[]> {
   return out;
 }
 
-/** Every view of the analysis's team table, each read whole, then the first view again. */
 export async function unfoldAnalysis(page: Page): Promise<string[]> {
   const out: string[] = [];
   const views = page.getByTestId('team-table').locator('[data-testid^="table-view-"]');

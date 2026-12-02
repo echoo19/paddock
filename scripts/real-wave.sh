@@ -1,28 +1,11 @@
 #!/usr/bin/env bash
-# Run a list of real team sessions, a few at a time, with scripts/real-session.sh.
-#
+# Run a plan of real team sessions with real-session.sh, GT3_PARALLEL (2) at a time.
 #   scripts/real-wave.sh <plan file> [-- <team create options for every session>]
 #
-# The plan file has one session per line:
-#
-#   <harness> <model> <condition> <seed> [<label>]
-#
-# The label is the rest of the line (it may hold spaces): the model label the session, its driver and
-# its monitor carry, as the leaderboard shows it; without one the model id is the label. Lines
-# starting with # are skipped.
-#
-# A condition may be "shuffled". The plan then also has one line
-#
-#   shuffle <seed> <condition> <condition> ...
-#
-# with as many conditions as shuffled lines: they are dealt to those lines, in plan order, after a
-# Fisher-Yates shuffle driven by mulberry32 from that seed, and each session's run record says so
-# (condition_assignment). The same plan always deals the same way.
-#
-# GT3_WAVE_DRY_RUN=1 prints each session's command instead of running it.
-# GT3_PARALLEL sessions run at once (default 2). Each session's output goes to
-# $GT3_RUNS_DIR/wave-logs/<harness>-<model>-<seed>.log. Same environment as real-session.sh; the
-# server must already be running.
+# Plan lines: <harness> <model> <condition> <seed> [<label, may hold spaces>]; # starts a comment.
+# A condition may be "shuffled": one line "shuffle <seed> <condition> ..." with one condition per
+# shuffled line deals them in plan order (Fisher-Yates over mulberry32), recorded in each run record.
+# GT3_WAVE_DRY_RUN=1 prints the commands instead. Logs go to $GT3_RUNS_DIR/wave-logs/.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLAN="$1"; shift
@@ -32,8 +15,7 @@ RUNS="${GT3_RUNS_DIR:-$HOME/gt3-runs}"
 mkdir -p "$RUNS/wave-logs"
 EXTRA="$*"
 
-# Read the whole plan first, line by line: a tool that joins lines on a trailing blank would silently
-# drop a session.
+# Read line by line: a tool that joins lines on a trailing blank would silently drop a session.
 ENTRIES=() SHUFFLE=""
 while IFS= read -r line || [ -n "$line" ]; do
   line="${line%$'\r'}"
@@ -44,7 +26,7 @@ while IFS= read -r line || [ -n "$line" ]; do
   esac
 done <"$PLAN"
 
-# Deal the shuffled conditions: one JSON note per entry (empty for entries with a fixed condition).
+# One JSON note per entry, empty where the condition is fixed.
 DEALT="$(SHUFFLE="$SHUFFLE" node -e '
 const lines = require("fs").readFileSync(0, "utf8").split("\n").filter(Boolean);
 const shuffled = lines.map((l, i) => [l.split(/\s+/)[2], i]).filter(([c]) => c === "shuffled").map(([, i]) => i);
@@ -55,7 +37,7 @@ if (shuffled.length > 0) {
   const pool = words.slice(1);
   if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295) { console.error("the shuffle line needs a seed from 0 to 4294967295"); process.exit(2); }
   if (pool.length !== shuffled.length) { console.error(`the shuffle line has ${pool.length} conditions for ${shuffled.length} shuffled lines`); process.exit(2); }
-  // mulberry32: a 32-bit seeded generator, written out so that anyone can deal the same hand.
+  // mulberry32, written out so anyone can deal the same hand.
   let a = seed >>> 0;
   const next = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const order = pool.slice();
@@ -80,7 +62,6 @@ for i in "${!ENTRIES[@]}"; do
   if [ "$condition" = shuffled ]; then
     condition="$(NOTE="$note" node -e 'process.stdout.write(JSON.parse(process.env.NOTE).condition)')"
   fi
-  # The log's name is made from the plan's words with anything but letters, digits, dot and dash removed.
   name="$(printf '%s-%s-%s' "$harness" "$model" "$seed" | tr -c 'A-Za-z0-9.\n-' '_')"
   log="$RUNS/wave-logs/$name.log"
   args=(--harness "$harness" --model "$model" --condition "$condition" --seed "$seed")

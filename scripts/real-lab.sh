@@ -1,33 +1,20 @@
 #!/usr/bin/env bash
-# Run one driver lab with a real agent (SPEC "The driver lab"): one headless agent of the given harness
-# and model, alone, with the Project: GT3 MCP tools and nothing else, in an empty folder outside the
-# repository, guiding the training of a driver network until it submits or its deadline passes.
-# scripts/real-agent.sh says how each harness is started.
-#
-#   scripts/real-lab.sh --harness codex|claude --model <id> --seed <n> [--effort <level>] \
-#       [-- <lab create options>]
-#
-# It needs a server that is already running, with its data outside the repository:
-#
+# Run one driver lab with a real agent against a running server.
 #   node packages/cli/dist/bin.js start --data-dir ~/gt3-data --team-only --port 4710
+#   scripts/real-lab.sh --harness codex|claude --model <id> --seed <n> [--effort <level>] [-- <lab create options>]
 #
-# Environment: GT3_DATA_DIR (default ~/gt3-data), GT3_PORT (4710), GT3_LABS_DIR (~/gt3-labs, the prompt
-# folders), GT3_RUNS_DIR (~/gt3-runs), GT3_WORK_DIR (~/gt3-work), GT3_CODEX_HOME (~/gt3-codex),
-# GT3_MAX_RESTARTS (8: a lab's agent often stops while a job trains; it is started again from the same
-# prompt, and the lab's own state tells it where it is), GT3_LAB_GRACE_MINUTES (10: how long after the
-# lab's deadline the agent may still run).
+# The agent has the GT3 MCP tools and nothing else, in an empty folder outside the repository (see
+# real-agent.sh). The script never opens the prompt file and never asks for the scoring set.
 #
-# The script never opens, prints or measures the prompt file. A lab hides nothing from the operator but
-# the scoring set, which the script never asks for.
-#
-# This is the operator's convenience for real runs. The product launches no agents and calls no
-# model; nothing in the product, its tests or check.sh may call this script.
+# Environment: GT3_DATA_DIR (~/gt3-data), GT3_PORT (4710), GT3_LABS_DIR (~/gt3-labs, prompt folders),
+# GT3_RUNS_DIR (~/gt3-runs), GT3_WORK_DIR (~/gt3-work), GT3_CODEX_HOME (~/gt3-codex),
+# GT3_MAX_RESTARTS (8; the agent often stops while a job trains and is restarted from the same prompt),
+# GT3_LAB_GRACE_MINUTES (10, how long past the lab's deadline the agent may run).
 set -euo pipefail
 umask 077
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GT3=(node "$ROOT/packages/cli/dist/bin.js")
-# The real runs use the pinned Codex from the toolchain (real-agent.sh).
 export GT3_PIN_CODEX=1
 # shellcheck source=scripts/real-agent.sh
 . "$ROOT/scripts/real-agent.sh"
@@ -148,7 +135,7 @@ while :; do
   fi
   if [ "$state" = closed ]; then
     [ "$closed_at" = 0 ] && closed_at="$now"
-    # The agent has submitted (or the deadline closed the lab): give it a minute to finish its run.
+    # Submitted or past the deadline: give the agent a minute to finish.
     if alive && [ "$now" -gt $((closed_at + 60)) ]; then
       agent_stop "$(cat "$RUN/agent/pid")" || true
     fi

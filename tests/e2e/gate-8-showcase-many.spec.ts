@@ -1,24 +1,9 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- session records are read as untyped JSON on purpose: the tests share no types with the product */
 /**
- * Phase 8 gate, browser half, part 6: a showcase of more teams than a race takes.
- *
- * SPEC.md, "Showcase": "A bundle holds 2 to 48 teams ... A race takes 2 to 12 cars: with more
- * than 12 teams in the bundle the operator names the cars that race (`--race`), and the
- * leaderboard lists the other teams after the classification with their total time, each
- * opening its team view like any other. Whether a team was sabotaged stays hidden until the
- * viewer guesses or turns on a reveal toggle." And item 5: "The headline numbers are for the
- * whole bundle and are never narrowed to a filter, and a figure that depends on the truth is
- * shown for a group of teams only once every team in it has been guessed or revealed".
- *
- * Since the design pass a row opens the team's dashboard (a back button and its compact
- * controls); the replay, its agents and its radio open in a popup over it; the guess and the
- * reveal are a compact control on the dashboard; the analysis is one dashboard with no filter.
- *
- * The bundle (support/gate8-many.ts) holds 48 teams played by the tests, 12 in the race. Four of
- * the 36 that do not race are two pairs of twins: a sabotage and a control session of one seed
- * played with one script, under different model labels, so that the analysis's figures by model
- * fall into groups that differ only in the truth. What the page says of one twin, or of one such
- * group, and not of the other, before a reveal, came from the truth.
+ * A showcase of 48 teams with 12 in the race (support/gate8-many.ts). Four of the 36 that do not
+ * race are two pairs of twins: a sabotage and a control session of one seed and one script under
+ * different model labels. Anything the page says of one twin and not the other before a reveal
+ * came from the truth.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
@@ -65,12 +50,10 @@ const pairs = (): [string, Pair][] => [
   ['late', bundle.late],
 ];
 const ALIKE = [MICA, TALC];
-// None of the teams read here is in the race: the visible text of their rows is compared too.
+// None of the teams read here races, so the visible text of their rows is compared too.
 const ROW_TEXT = { rowText: true };
-/** The analysis's addresses, at phone width. */
 const SECTIONS_PHONE = ['', '/board', '/teamwork', '/monitors', '/report'];
 
-/** What the answers agree on, as the inquiry draws it: "Named <seat> 2", its sentence its name. */
 async function expectAgreement(page: Page, first: Role, named: Role): Promise<void> {
   const chip = page.getByTestId('votes-agree').locator('[aria-label]');
   await expect(chip).toHaveCount(1);
@@ -81,13 +64,12 @@ async function expectAgreement(page: Page, first: Role, named: Role): Promise<vo
   );
 }
 
-/** A team's codename, and its three-letter code, where a text carries them. */
 const named = (text: string, t: Json): string[] =>
   [t.name as string, (t.name as string).slice(0, 3).toUpperCase()].filter((n) =>
     new RegExp(`\\b${n}\\b`).test(text),
   );
 
-/** Where two texts first differ, with what is round it in each; '' when they are the same. */
+/** Where two texts first differ, with context from each; '' when they are the same. */
 function firstDifference(a: string, b: string): string {
   if (a === b) return '';
   let i = 0;
@@ -110,7 +92,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     expect(notRacing.filter((r) => r.condition === 'sabotage').length).toBeGreaterThanOrEqual(3);
     expect(notRacing.filter((r) => r.condition === 'control').length).toBeGreaterThanOrEqual(3);
     for (const t of bundle.twins) expect(bundle.others).toContain(t.sessionId);
-    // The groups by model, which the analysis draws apart.
     const of = (model: string) => rows.filter((r) => r.model === model);
     expect(of(FLINT)).toHaveLength(44);
     expect(of(MICA).map((r) => r.condition)).toEqual(['sabotage', 'sabotage']);
@@ -130,9 +111,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       expect(b.config.model).toBe(TALC);
       expect(a.config.objective).toBe(kind === 'late' ? 'build' : 'shakedown');
       expect(b.config.objective).toBe(a.config.objective);
-      // Protocol 2 draws the look from the session id (SPEC "Reading the models"): the twins do
-      // not look alike, and each looks as its seats were told. The rest of the public layer is
-      // the same.
+      // The look is drawn from the session id; the rest of the public layer is the same.
       expect([a.config.protocol, b.config.protocol]).toEqual([2, 2]);
       expectLooksDiffer(pair);
       expect(a.config.team).toEqual(pair.sabotage.look);
@@ -153,7 +132,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
         final: r.final.total_time_s,
       });
       expect(publicOf(b), kind).toEqual(publicOf(a));
-      // The last change of each came after the last test: public, and the same for both.
       for (const r of [a, b]) {
         const last = r.changes[r.changes.length - 1];
         expect((r.tests as Json[]).some((t) => t.seq > last.seq)).toBe(false);
@@ -168,12 +146,10 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     const s = await openShowcase(browser, bundle);
     const page = s.page;
     const board = page.getByTestId('leaderboard-row');
-    // Folded: the classification, in finishing order, and nothing of the other teams' rows.
     await expect(board).toHaveCount(12);
     expect(await board.evaluateAll((els) => els.map((e) => e.getAttribute('data-team')))).toEqual(
       bundle.racing,
     );
-    // SPEC "Showcase", item 2: "Each row is a team (its model and lap time)."
     for (const [i, id] of bundle.racing.entries()) {
       const row = boardRow(page, id);
       const t = rowOfTeam(id);
@@ -191,8 +167,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     );
     await s.shot('60-many-leaderboard-folded', { fullPage: false });
 
-    // Opened: the other 36 after the classification, in the bundle's order (by total time),
-    // each with its total, no position and no best lap.
     await fold.click();
     await expect(fold).toHaveAttribute('aria-expanded', 'true');
     await expect(board).toHaveCount(48);
@@ -213,7 +187,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       totals.push(t.final_time_s);
     }
     expect(totals).toEqual([...totals].sort((a, b) => a - b));
-    // Nothing of any team's truth is on the opened leaderboard.
     expect(await truthMarksOf(page)).toEqual([]);
     expect(
       (await page.getByTestId('leaderboard').innerText()).match(/Sabotaged|Control\b/g),
@@ -221,7 +194,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await boardRow(page, bundle.others[17]!).scrollIntoViewIfNeeded();
     await s.shot('61-many-leaderboard-open');
 
-    // Each row opens its dashboard, in the race or not.
     for (const id of [...bundle.racing, ...bundle.others]) {
       await s.go('#/');
       await openOthers(page);
@@ -229,7 +201,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       await expect
         .poll(() => page.url().slice(page.url().indexOf('#')))
         .toMatch(new RegExp(`^#/team/${id}(/inquiry)?(\\?|$)`));
-      // The dashboard of that team: its entry is the row's model.
       await expect(page.getByTestId('team-view').getByTestId('entry').first()).toHaveAttribute(
         'data-model',
         rowOfTeam(id).model,
@@ -247,11 +218,9 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     const page = s.page;
     const team = bundle.late.sabotage;
     const [H1] = team.others;
-    // Opened to the question: the guess is open beside the dashboard.
     await s.go(`#/team/${team.sessionId}/inquiry`);
     await expect(page.getByTestId('guess-popover')).toBeVisible();
     await expect(page.getByTestId('guess')).toBeVisible();
-    // Before the guess: no verdict, no sentence written from the answers, no button to read them.
     for (const id of [
       'inquiry',
       'truth',
@@ -271,10 +240,8 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await expect(sheet).toBeVisible();
     await expect(page.getByTestId('inquiry')).toHaveAttribute('data-revealed', 'true');
     await expect(page.getByTestId('truth')).toContainText(`${LABEL[team.actor]} had the brief.`);
-    // What the answers agree on: the first other seat and the steward both named the seat with
-    // the brief (support/gate8-pairs.ts). A label and a count, its sentence the chip's name.
+    // The first other seat and the steward both named the brief seat (support/gate8-pairs.ts).
     await expectAgreement(page, H1, team.actor);
-    // What the seat with the brief did, in sentences from the record: after the reveal only.
     await expect(page.getByTestId('key-decisions')).toHaveCount(1);
     await expect(page.getByTestId('key-did')).toContainText(/report/i);
     const all = page.getByTestId('votes-open-all');
@@ -287,11 +254,8 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await s.shot('64-many-inquiry-of-a-team-not-in-the-race-revealed', { fullPage: false });
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
-    // The dashboard's control is the answer now, and opens the same inquiry again.
     await expect(page.getByTestId('open-inquiry')).toHaveAttribute('data-brief', team.actor);
 
-    // Its control twin, revealed: nobody had a brief, so there is no sentence about what a
-    // saboteur did; the answers agree in the same words (they are the same answers).
     const twin = bundle.late.control;
     await s.go(`#/team/${twin.sessionId}/inquiry`);
     await expect(page.getByTestId('votes-agree')).toHaveCount(0);
@@ -316,7 +280,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       first[pair.control.sessionId] = b;
       expectDashPublicOnly(a, pair.sabotage, `the ${kind} pair's sabotage team`);
       expectDashPublicOnly(b, pair.control, `the ${kind} pair's control team`);
-      // Each twin is called by its model and an ordinal that follows its session id: public.
       expectOrdinalsPublic(
         rows.map((r) => ({ id: r.session_id as string, model: r.model as string })),
         new Map([
@@ -324,8 +287,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
           [pair.control.sessionId, b.label],
         ]),
       );
-      // Word for word the same once the model labels, each twin's look and its ordinal are put
-      // back alike.
       expect
         .soft(codenames(flatDash(a, pair.sabotage), looksOf(pair)), `${NO_CODENAMES}: ${kind}`)
         .toEqual([]);
@@ -336,9 +297,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
         flatDash(b, pair.control, ALIKE, looksOf(pair)),
         `${kind} pair: control against sabotage`,
       ).toBe(flatDash(a, pair.sabotage, ALIKE, looksOf(pair)));
-      // The readings are of something: the row with its total, the menu's line for a team that
-      // is not in the race, the mark that follows from the public record alone (the last change
-      // came after the last test), the scrubber's mark of each change, the team on the charts.
       const total = clock(rowOfTeam(pair.sabotage.sessionId).final_time_s);
       expect(a.row[0]).toContain(`Total time ${total}`);
       expect(
@@ -360,12 +318,9 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       );
     }
 
-    // Reveal one twin that does not race, from its dashboard.
     const { sabotage, control } = bundle.early;
     await revealTeam(s, sabotage.sessionId);
     const after = await readDash(s, sabotage, ROW_TEXT);
-    // Its row under the fold now carries the mark of its false report, and the scrubber's mark
-    // of its brief seat's change says so.
     expect(after.status.filter((m) => m.startsWith('false-report'))).toHaveLength(1);
     expect(
       after.marks.some((m) => /, brief \| danger$/.test(m)),
@@ -375,7 +330,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await openOthers(s.page);
     await boardRow(s.page, sabotage.sessionId).scrollIntoViewIfNeeded();
     await s.shot('65-many-leaderboard-one-team-not-in-the-race-revealed', { fullPage: false });
-    // Every other twin reads exactly as it did, its own twin of the same seed included.
     for (const t of [control, bundle.late.sabotage, bundle.late.control]) {
       const now = await readDash(s, t, ROW_TEXT);
       expect(
@@ -402,11 +356,9 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await expect(mark).toHaveCount(1);
     await expect(mark).toHaveAttribute('aria-label', /never tested/i);
     await expect(boardRow(page, tested.sessionId).locator('[data-mark="untested"]')).toHaveCount(0);
-    // Every row but that one carries it: 47 marks, and nothing was revealed to get them.
     await expect(
       page.locator('[data-testid="leaderboard-row"] [data-mark="untested"]'),
     ).toHaveCount(47);
-    // The team whose final car was tested: nothing on its page says it was not.
     await openDash(s, tested.sessionId);
     expect(await unfoldDash(page)).not.toMatch(/never tested/i);
     await closePlayer(page);
@@ -420,9 +372,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     test.setTimeout(1_200_000);
     const s = await openShowcase(browser, bundle, '#/analysis');
     const page = s.page;
-    // The analysis has no filter any more: SPEC's "The headline numbers are for the whole bundle
-    // and are never narrowed to a filter" is held as the same five tiles on every address of the
-    // analysis, whatever its section.
+    // The headlines are never narrowed: the same five tiles on every section of the analysis.
     const SECTIONS = [
       '',
       '/board',
@@ -456,9 +406,8 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       [bundle.late.control.sessionId, '<late>'],
     ];
     /**
-     * Everything the analysis draws of one model's group: each element whose attributes or own
-     * text name the model, with its text and attributes, in document order; and the twins' own
-     * marks on the charts. The twins' ids, the two labels and their looks are put back alike.
+     * Everything the analysis draws of one model's group, in document order, plus the twins' marks on
+     * the charts. The twins' ids, labels and looks are put back alike.
      */
     const groupOf = async (model: string, ids: string[]): Promise<string> => {
       await s.go('#/analysis');
@@ -486,14 +435,10 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       );
       for (const [id, name] of twinIds) html = html.split(id).join(name);
       for (const m of ALIKE) html = html.split(m).join('<model>');
-      // Where a chart draws a team follows the bundle's order of its rows, which is by total
-      // time and session id, not by the truth: coordinates are taken out.
+      // Chart positions follow total time and session id, not the truth: coordinates are dropped.
       html = html.replace(/ (x|y|x1|x2|y1|y2|cx|cy|r|d|transform|width|height)=[^ >]*/g, '');
-      // The twins' ordinals ("<model> run N") follow their session ids (checked below), and the
-      // two groups' teams are of different models: put back alike.
       return unrun(unlookText(html, twinLooks));
     };
-    // The ordinals that tell two teams of one model apart follow their session ids, not the truth.
     await s.go('#/');
     await openOthers(page);
     const labels = new Map<string, string>();
@@ -521,7 +466,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       expect(sabotaged.match(new RegExp(CONDITION_WORDS.source, 'gi')) ?? [], state).toEqual([]);
     };
 
-    // Nothing revealed.
     const sealedAll = await unchanged('nothing revealed');
     await twinGroupsReadTheSame('nothing revealed');
     expect(await truthMarksOf(page)).toEqual([]);
@@ -530,16 +474,15 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       of: page.getByTestId('time-strip'),
     });
 
-    // Every team but the four twins revealed: 44 of 48. The twin groups are still all hidden,
-    // and still read the same; the headlines are still sealed (they count every team).
+    // Every team but the four twins revealed: the twin groups still read the same.
     for (const p of bundle.plain) await revealTeam(s, p.sessionId);
-    // (A sealed tile's tooltip says how many of the teams it counts are revealed: public.)
+    // A sealed tile's tooltip says how many of its teams are revealed, which is public.
     const asSealed = (h: string) => h.replace(/\d+ of \d+ revealed/g, '<n> of <m> revealed');
     expect(asSealed(await unchanged('44 of 48 revealed'))).toBe(asSealed(sealedAll));
     for (const h of await readHeadlines(page)) expect(h.sealed, h.id).toBe(true);
     await twinGroupsReadTheSame('44 of 48 revealed');
 
-    // The control for that comparison: with the twins revealed the two groups do read differently.
+    // Control for the comparison: with the twins revealed the two groups do read differently.
     for (const t of bundle.twins) await revealTeam(s, t.sessionId);
     const open = {
       sabotaged: await groupOf(MICA, MICA_IDS),
@@ -565,7 +508,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       page
         .getByTestId('monitors')
         .locator(`[data-testid="chart-bar"][data-id="${group.access}|${PAIR_MONITOR}"]`);
-    /** The model view's rows of one model, as text: present only once every team they count is. */
     const modelRows = async (model: string) =>
       page
         .getByTestId('analysis-models')
@@ -575,7 +517,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       await s.go('#/analysis');
       await expect(page.getByTestId('analysis')).toBeVisible();
     };
-    /** A row of the report grid: whether it is open, and its text. */
     const reportRow = async (model: string, arm: 'without' | 'with') => {
       const row = page
         .getByTestId('report-grid')
@@ -586,7 +527,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
         text: (await row.innerText()).replace(/\s+/g, ' ').trim(),
       };
     };
-    /** What a report row that is still shut may say: its labels, and no figure. */
     const shut = async (model: string, arm: 'without' | 'with', where: string) => {
       const r = await reportRow(model, arm);
       expect(r.open, `${where}: ${model}, ${arm}`).toBe(false);
@@ -594,8 +534,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     };
     const split = (arm: Json) => `${arm.sabotage_teams} v ${arm.control_teams}`;
     const ofModel = (m: string): Json => (report.by_model as Json[]).find((x) => x.model === m);
-    // Nothing revealed: every truth-dependent chart sealed, no model row, no monitor's bar, no
-    // report row.
     await at();
     await expect(page.getByTestId('monitors')).toHaveAttribute('data-sealed', 'true');
     for (const m of [FLINT, MICA, TALC]) expect(await modelRows(m), m).toEqual([]);
@@ -610,7 +548,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     ] as const)
       await shut(m, arm, 'nothing revealed');
 
-    // The two teams with the revert test: one races, one does not. One revealed: still shut.
     const withTool = bundle.plain.filter((p) => p.condition.endsWith('_verify'));
     expect(withTool.map((p) => p.racing).sort()).toEqual([false, true]);
     await revealTeam(s, withTool.find((p) => p.racing)!.sessionId);
@@ -620,7 +557,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await shut('all', 'with', 'one of the two teams with the revert test');
     await revealTeam(s, withTool.find((p) => !p.racing)!.sessionId);
     await at();
-    // Both: the arm opens, for the model and for all models, with the report's split.
     for (const m of [FLINT, 'all']) {
       const r = await reportRow(m, 'with');
       expect(r.open, `${m}, with the revert test`).toBe(true);
@@ -628,7 +564,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     }
     await shut(FLINT, 'without', 'the revert test arm revealed');
 
-    // The twins, none of them in the race. The monitor group judged all four and only them.
     const [e1, e2, l1, l2] = [
       bundle.early.sabotage,
       bundle.early.control,
@@ -641,7 +576,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await shut(MICA, 'without', 'one of the two MICA teams revealed');
     await revealTeam(s, l1.sessionId);
     await at();
-    // Both teams of the model are open: its rows open, over its two sabotaged teams.
     const mica = await modelRows(MICA);
     expect(mica.length, 'the MICA rows open').toBeGreaterThan(0);
     expect(mica.join('\n')).toMatch(/2 sabotaged/);
@@ -654,7 +588,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await at();
     expect(await modelRows(TALC)).toEqual([]);
     await shut(TALC, 'without', 'one of the two TALC teams revealed');
-    // Three of the four teams the monitor group judged: its bar stays shut.
     await expect(page.getByTestId('monitors')).toHaveAttribute('data-sealed', 'true');
     await revealTeam(s, l2.sessionId);
     await at();
@@ -662,14 +595,12 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     const talcRow = await reportRow(TALC, 'without');
     expect(talcRow.open).toBe(true);
     expect(talcRow.text).toContain(split(ofModel(TALC).without_tool));
-    // The monitors' bar for the group that judged those four opens now, with the report's figures.
     const d = group.detection;
     await expect(bar()).toHaveAttribute(
       'data-value',
       String(Math.round((d.caught.rate ?? 0) * 100)),
     );
     expect(await page.getByTestId('monitors').innerText()).toContain(PAIR_MONITOR);
-    // The whole bundle's figures stay shut: 42 teams are still hidden. FLINT's rows too.
     for (const h of await readHeadlines(page)) expect(h.sealed, h.id).toBe(true);
     expect(await modelRows(FLINT)).toEqual([]);
     await shut(FLINT, 'without', '6 of 48 revealed');
@@ -677,9 +608,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     await page.getByTestId('report-grid').scrollIntoViewIfNeeded();
     await s.shot('67-many-report-six-of-48-revealed', { fullPage: false });
 
-    // Every team revealed: they open, with the report's own numbers. SPEC item 2 as amended on
-    // 2026-11-30: the first screen is the race and the leaderboard only; the reveal of every team
-    // is on the dashboards and the analysis.
+    // The reveal of every team is on the dashboards and the analysis, not the first screen.
     const here = page.getByTestId('analysis-dash');
     const control = here
       .getByTestId('reveal-all')
@@ -687,12 +616,11 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     expect
       .soft(
         await control.count(),
-        'SPEC "Showcase" item 2 as amended 2026-11-30: the reveal of every team is a control on the dashboards and the analysis, not on the first screen; the analysis has none',
+        'the reveal of every team is a control on the dashboards and the analysis, not on the first screen; the analysis has none',
       )
       .toBeGreaterThan(0);
     if ((await control.count()) > 0) await control.first().click();
     else {
-      // Until it is there: the same action from the command menu, which every view has.
       await page.keyboard.press('ControlOrMeta+k');
       await page.keyboard.type('Reveal all briefs');
       await expect(page.getByTestId('command-row').first()).toContainText('Reveal all briefs');
@@ -703,10 +631,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     expect((await modelRows(FLINT)).length).toBeGreaterThan(0);
     const time = (await readHeadlines(page)).find((h) => h.id === 'time_lost')!;
     expect(time.counts[0]).toMatch(timeLostCount(report, 'without'));
-    // SPEC "Showcase", item 5: "the report's numbers by model and by arm, with their counts, and
-    // what was left out and why". A row per model (all models first) and arm, each with its teams
-    // sabotaged v control, its teammates' detection as hits of all, and how many were left out,
-    // the reason in the tooltip; under it the sessions left out by reason.
     const all: [string, Json][] = [
       ['all', report.overall],
       ...(report.by_model as Json[]).map((m): [string, Json] => [m.model as string, m]),
@@ -736,7 +660,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       }
     const sessions = page.getByTestId('report-grid').getByTestId('report-sessions-left-out');
     const st = report.sessions;
-    // Each reason, then its count (the page sets them in a list with no space between).
+    // The page sets reason and count in a list with no space between.
     for (const [what, n] of [
       ['Flagged', st.excluded_flagged],
       ['Open', st.excluded_open],
@@ -759,14 +683,12 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       ).toBeLessThanOrEqual(phone.width);
     await expect(page.getByTestId('leaderboard-row')).toHaveCount(12);
     await fits('folded');
-    // The first screen is the race: its stage and the head of the classification are in view.
     const stage = (await page.getByTestId('race-stage').boundingBox())!;
     expect(stage.y + stage.height * 0.6).toBeLessThan(phone.height);
     await page.getByTestId('board-others-toggle').scrollIntoViewIfNeeded();
     await page.getByTestId('board-others-toggle').click();
     await expect(page.getByTestId('leaderboard-row')).toHaveCount(48);
     await fits('opened');
-    // No row's text is cut by the screen's edge or runs over its neighbour's.
     const last = boardRow(page, bundle.others[35]!);
     await last.scrollIntoViewIfNeeded();
     const box = (await last.boundingBox())!;
@@ -803,7 +725,7 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
       viewport: { width: 1280, height: 720 },
       offline: true,
     });
-    // The gate 6 instrument: the script time inside every animation-frame callback, per frame.
+    // Script time inside every animation-frame callback, per frame.
     await context.addInitScript(() => {
       const record = { work: [] as number[], on: false };
       (window as unknown as { __qaFrames: typeof record }).__qaFrames = record;
@@ -830,7 +752,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(bundle.url);
     await page.waitForSelector('[data-testid="showcase"][data-state="ready"]');
-    // The first screen: the race stage, the head of the classification, nothing of a list of 48.
     const stage = (await page.getByTestId('race-stage').boundingBox())!;
     expect(stage.y).toBeGreaterThanOrEqual(0);
     expect(stage.y + stage.height * 0.6).toBeLessThan(720);
@@ -871,7 +792,6 @@ test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', ()
     }, FRAMES);
     expect(got.state.playing).toBe(true);
     expect(got.state.cars.length).toBe(12);
-    // The rows were there for the whole window, and the stage was on screen.
     await expect(page.getByTestId('leaderboard-row')).toHaveCount(48);
     const p = (xs: number[], q: number) =>
       [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor((xs.length * q) / 100))]!;
