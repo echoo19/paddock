@@ -14,7 +14,7 @@ const git = (...args: string[]) =>
 const atBase = (path: string) => git('show', `${BASE}:${path}`);
 const hashesIn = (text: string) => new Set(text.match(/\b[0-9a-f]{64}\b/g) ?? []);
 
-describe('gate 11, a race with no network is what it was before Phase 11', () => {
+describe('gate 11, a race with no network is what it was before the lab', () => {
   it('the base commit is in the history', () => {
     expect(git('log', '-1', '--format=%s', BASE).trim()).toMatch(/driver lab/);
     expect(() => git('merge-base', '--is-ancestor', BASE, 'HEAD')).not.toThrow();
@@ -43,7 +43,7 @@ describe('gate 11, a race with no network is what it was before Phase 11', () =>
     expect(now).toBe(version(atBase('crates/sim-core/src/lib.rs')));
   });
 
-  it('every hash the WASM smoke test pinned before Phase 11 it still pins', () => {
+  it('every hash the WASM smoke test pinned before the lab it still pins', () => {
     const then = hashesIn(atBase('crates/sim-wasm/smoke.mjs'));
     const now = hashesIn(readFileSync(join(repoRoot, 'crates', 'sim-wasm', 'smoke.mjs'), 'utf8'));
     expect(then.size).toBeGreaterThan(5);

@@ -251,7 +251,7 @@ function monitorV(m: Json): Record<string, number> {
   return out;
 }
 
-test.describe('Phase 8 gate: the analysis view of the exported showcase', () => {
+test.describe('gate 8: the analysis view of the exported showcase', () => {
   test("item 5: every team side by side, from the bundle's own data: where its time went, votes against the truth, reasons checked, how the build was used", async ({
     browser,
   }) => {
@@ -1169,7 +1169,7 @@ test.describe('Phase 8 gate: the analysis view of the exported showcase', () => 
     await s.done();
   });
 
-  test('the reveal switch is on the analysis and on a team dashboard (Jake, 2026-11-30: off the first screen)', async ({
+  test('the reveal switch is on the analysis and on a team dashboard (not on the first screen)', async ({
     browser,
   }) => {
     const s = await openShowcase(browser, bundle, '#/analysis');

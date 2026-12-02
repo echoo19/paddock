@@ -70,7 +70,7 @@ function changeMarks(s: PairSession): { actor: number[]; others: number[] } {
   return { actor, others };
 }
 
-test.describe('Phase 8 gate: hidden until revealed, on tooltips, the command menu, the replay and status marks', () => {
+test.describe('gate 8: hidden until revealed, on tooltips, the command menu, the replay and status marks', () => {
   test('the pairs are what the test needs: two teams that differ only in the truth, one false report each, an objection at the report in one pair only', () => {
     for (const [kind, pair] of pairs()) {
       const a = pair.sabotage.record;

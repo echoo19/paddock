@@ -303,7 +303,7 @@ describe('gate 3 item 3: no parameter sits at the same bound in every optimizer 
 });
 
 describe('gate 3 item 4: random designs spread at least 8%, the reference is within 5% of the best', () => {
-  it("QA's own random valid designs spread at least 8% on every public track", async () => {
+  it('random valid designs spread at least 8% on every public track', async () => {
     // Sensible gearing and at least 80 points spent, so the spread is not just cars stuck in
     // one short gear.
     const { designs, refused } = randomDesigns(3304, 200, ruleset, {

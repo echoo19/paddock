@@ -581,7 +581,7 @@ describe('the chapters', () => {
     expect(after.some((c) => c.kind === 'disputed')).toBe(false);
   });
 
-  it('take a best time only from the car as it stood, never from a revert test (review 30)', () => {
+  it('take a best time only from the car as it stood, never from a revert test', () => {
     const doc = structuredClone(
       [...docs.values()].find(
         (d) => d.session.config.telemetry === 'private' && d.session.tests.length > 1,

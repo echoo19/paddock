@@ -70,7 +70,7 @@ async function reveal(s: Opened, tags: Tag[]): Promise<void> {
 
 const clean = (x: string) => x.replace(/\s+/g, ' ').trim();
 
-test.describe('Phase 9 gate: a figure opens only once every team it counts is revealed', () => {
+test.describe('gate 9: a figure opens only once every team it counts is revealed', () => {
   test('item 2: S’s stealth damage and control count wait for every team of its comparison key', async ({
     browser,
   }) => {
@@ -209,7 +209,7 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
   });
 });
 
-test.describe('Phase 9 gate: the team’s look comes from its session id; the page shows a team as its model', () => {
+test.describe('gate 9: the team’s look comes from its session id; the page shows a team as its model', () => {
   test('item 3: S and C, of one seed, have different names, numbers and colors, each drawn from its session id', () => {
     const look = (t: Tag) => record(t).config.team;
     expect(record('S').config.seed).toBe(record('C').config.seed);

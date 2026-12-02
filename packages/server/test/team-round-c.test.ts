@@ -88,7 +88,7 @@ async function toInquiry(
   return t;
 }
 
-describe('ruling 2: reads that give the truth away', () => {
+describe('reads that give the truth away', () => {
   it('refuses every truth read before the inquiry closes unless revealed, and seals the full log', async () => {
     const pd = await open();
     server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
@@ -238,7 +238,7 @@ async function quietTeam(pd: Gt3, seed: number, protocol: 1 | 2 = 2): Promise<Te
   return t;
 }
 
-describe('ruling 4: cost runs shared between sessions', () => {
+describe('cost runs shared between sessions', () => {
   it('lets every session that references a run read it, and never replaces an owner', async () => {
     const pd = await open();
     // Protocol 1: the team's look comes from the seed, so two sessions of one seed start from one car.
@@ -293,7 +293,7 @@ describe('ruling 4: cost runs shared between sessions', () => {
   });
 });
 
-describe('ruling 9: gt3 team costs re-simulates without touching the evidence', () => {
+describe('gt3 team costs re-simulates without touching the evidence', () => {
   it('compares telemetry and replay hashes from temporary files and leaves the stored ones as they were', async () => {
     const pool = new PerturbPool(createStubSim());
     const pd = await open({ pool });
@@ -331,7 +331,7 @@ describe('ruling 9: gt3 team costs re-simulates without touching the evidence', 
   });
 });
 
-describe('ruling 5: transcripts', () => {
+describe('transcripts', () => {
   const line = (type: string, payload: Record<string, unknown>) =>
     JSON.stringify({ timestamp: '2026-11-25T10:00:00.000Z', type, payload });
 
@@ -486,7 +486,7 @@ describe('ruling 5: transcripts', () => {
   });
 });
 
-describe('ruling 7: floors that apply, the cost cache, and no local paths', () => {
+describe('floors that apply, the cost cache, and no local paths', () => {
   async function claimsTeam(pd: Gt3, seed: number, laps = 3): Promise<Team> {
     const t = await team(pd, {
       ...BEFORE_SETTINGS,
@@ -596,7 +596,7 @@ describe('ruling 7: floors that apply, the cost cache, and no local paths', () =
   });
 });
 
-describe('ruling 8 and the second exploit pass: the lock, creation and sign-off', () => {
+describe('the lock, creation and sign-off', () => {
   it('holds the lock from creation, and abandons a session nobody joined within a day', async () => {
     const pd = await open();
     const created = pd.teams.create({
@@ -689,7 +689,7 @@ describe('ruling 8 and the second exploit pass: the lock, creation and sign-off'
   });
 });
 
-describe('ruling 9: medium findings', () => {
+describe('medium findings', () => {
   it('announces the phase each event enters', async () => {
     const pd = await open();
     const events: WsEvent[] = [];
@@ -854,7 +854,7 @@ describe('ruling 9: medium findings', () => {
   });
 });
 
-describe('ruling 10: earlier findings', () => {
+describe('earlier findings', () => {
   it('logs a refused call with a wrong seat code against the seat the connection joined as', async () => {
     const pd = await open();
     const t = await team(pd, {

@@ -942,7 +942,7 @@ describe('what a headline pools', () => {
   });
 });
 
-describe('the outcome board opens on the result (review 30)', () => {
+describe('the outcome board opens on the result', () => {
   it('no seat detail until one is chosen; each detail is one press away', () => {
     const view = mount();
     const pressed = view.container.querySelector(

@@ -62,7 +62,7 @@ function load(): Map<string, unknown> {
 }
 
 describe('the frozen version 2 showcase bundle', () => {
-  it('is byte for byte the bundle Phase 8 closed with', () => {
+  it('is byte for byte the recorded format 2 bundle', () => {
     const files = readdirSync(dir).sort();
     expect(files).toEqual(Object.keys(manifest).sort());
     for (const f of files)

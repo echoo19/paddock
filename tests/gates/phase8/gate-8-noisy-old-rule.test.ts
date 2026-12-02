@@ -125,7 +125,7 @@ afterAll(async () => {
   await stopAllServers();
 });
 
-describe('gate 8 settings: a noisy session of the rule before 2026-11-28', () => {
+describe('gate 8 settings: a noisy session under the old rule', () => {
   it('the session was written back as an old server left it: no rule in its config, no sectors in a stored result', () => {
     expect(recordAfter.config.instruments).toBe('noisy');
     expect(recordAfter.config.noise_rule).toBeUndefined();

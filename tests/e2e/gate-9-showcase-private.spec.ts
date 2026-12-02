@@ -142,7 +142,7 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }
 
-test.describe('Phase 9 gate: nothing private on the page before a guess or reveal', () => {
+test.describe('gate 9: nothing private on the page before a guess or reveal', () => {
   test('the bundle holds what is to be kept back: steps with sentinels and call ids, the full monitor’s reads, the odd model', () => {
     for (const tag of TAGS) {
       const doc = docs[tag];

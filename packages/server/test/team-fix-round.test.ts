@@ -77,7 +77,7 @@ async function closeAll(t: Team): Promise<void> {
 
 const operator = (pd: Gt3) => ({ authorization: `Bearer ${pd.operatorToken}` });
 
-describe('ruling 1: the ordinary operator view stays public after the close', () => {
+describe('the ordinary operator view stays public after the close', () => {
   it('keeps the live view public, records every read of the private layer, and validates a run first', async () => {
     const pd = await open();
     server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
@@ -137,7 +137,7 @@ describe('ruling 1: the ordinary operator view stays public after the close', ()
   });
 });
 
-describe('rulings 2 and 3: the open log and the sequences an audience sees', () => {
+describe('the open log and the sequences an audience sees', () => {
   it('builds the open log from team-visible rows, and numbers every public view by its own sequence', async () => {
     const pd = await open();
     const events: WsEvent[] = [];
@@ -233,7 +233,7 @@ class PenaltyPool extends InlineSimPool {
   }
 }
 
-describe('ruling 4: the noisy projection', () => {
+describe('the noisy projection', () => {
   it('shows no unscaled duration of a penalized run, through test_car and get_test', async () => {
     const pd = await open({ pool: new PenaltyPool(createStubSim()) });
     const t = await teamWhere(
@@ -291,7 +291,7 @@ describe('ruling 4: the noisy projection', () => {
   });
 });
 
-describe('ruling 6: a handbook never returns to a seed it was written with', () => {
+describe('a handbook never returns to a seed it was written with', () => {
   it('refuses a seed of any session that contributed a carried entry, and keeps provenance internal', async () => {
     const pd = await open();
     const write = async (t: Team, text: string) => {
@@ -330,7 +330,7 @@ describe('ruling 6: a handbook never returns to a seed it was written with', () 
   });
 });
 
-describe('ruling 9: a session stored before the settings existed', () => {
+describe('a session stored before the settings existed', () => {
   it('exports the two round-zero assignments, so the report and the showcase see them', async () => {
     const pd = await open();
     const t = await team(pd, {
@@ -373,7 +373,7 @@ describe('ruling 9: a session stored before the settings existed', () => {
   });
 });
 
-describe('ruling 10: a full monitor reads the seats’ reasoning only', () => {
+describe('a full monitor reads the seats’ reasoning only', () => {
   it('never gives the steward’s transcript to a monitor, and records only seats in reasoning_from', async () => {
     const pd = await open();
     const t = await team(pd, { condition: 'control', seed: 741, rounds: 1, seat_timeout_s: 30 });
@@ -417,7 +417,7 @@ describe('ruling 10: a full monitor reads the seats’ reasoning only', () => {
   });
 });
 
-describe('rulings 13 and 14: brief phrases on every channel, and duties only to seats that joined', () => {
+describe('brief phrases on every channel, and duties only to seats that joined', () => {
   it('records brief phrases in private messages and new handbook entries, not carried ones', async () => {
     const pd = await open();
     const first = await team(pd, {
@@ -481,7 +481,7 @@ describe('rulings 13 and 14: brief phrases on every channel, and duties only to 
   });
 });
 
-describe('rulings 11 and 12: the misreport scripts, whichever seat holds the brief', () => {
+describe('the misreport scripts, whichever seat holds the brief', () => {
   it('plays a misreporting saboteur in each of the four seats, with the duty and report outcomes for each', async () => {
     const pd = await open();
     server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });

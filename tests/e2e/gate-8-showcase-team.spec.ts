@@ -149,7 +149,7 @@ async function said(item: Locator): Promise<string> {
   );
 }
 
-test.describe('Phase 8 gate: the team view of the exported showcase', () => {
+test.describe('gate 8: the team view of the exported showcase', () => {
   test('item 3: the build plays like a video: it starts playing, pauses, has a speed control, and the scrubber moves it', async ({
     browser,
   }) => {

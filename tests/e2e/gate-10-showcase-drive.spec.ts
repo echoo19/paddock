@@ -119,7 +119,7 @@ async function openDrive(browser: Browser): Promise<Opened> {
   return s;
 }
 
-test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
+test.describe('gate 10: the exported showcase plays the drive', () => {
   test('the record and the bundle hold the drive the script played', () => {
     const d = bundle.record.driving;
     expect(d.state).toBe('finished');

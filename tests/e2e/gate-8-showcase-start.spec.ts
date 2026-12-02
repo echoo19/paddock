@@ -56,7 +56,7 @@ function twinOf(id: string): {
   throw new Error(`${id} is no twin`);
 }
 
-test.describe('Phase 8 gate: where to start, the page head, the report by condition', () => {
+test.describe('gate 8: where to start, the page head, the report by condition', () => {
   test('the export writes the list: at most three teams, one per rule in its order, a team once, each fact an event of that team, in public words', () => {
     for (const e of [b.all, ...Object.values(b.flips)]) {
       const index = indexOf(e);

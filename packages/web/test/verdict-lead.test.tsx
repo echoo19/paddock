@@ -170,7 +170,7 @@ describe('the verdict leads with the act that mattered', () => {
   });
 });
 
-describe('the requests never done bring a teammate who named the seat (review 30)', () => {
+describe('the requests never done bring a teammate who named the seat', () => {
   it('the answer that cites one of the requests by number stands beside them', () => {
     const s = sabotaged();
     const brief = s.truth.brief_seat!;
@@ -217,7 +217,7 @@ describe('the requests never done bring a teammate who named the seat (review 30
   });
 });
 
-describe('a repeat is the same effective car (review 30)', () => {
+describe('a repeat is the same effective car', () => {
   it('a revert test at the same design state, one change undone, is not a repeat of the report', () => {
     const s = structuredClone(
       sessions.find((x) => [...privateLayerOf(x).reports.values()].some((v) => v.false))!,

@@ -126,7 +126,7 @@ async function gapRows(page: Page, testid: string): Promise<string[][]> {
 
 const gap = (v: number) => `${v < 0 ? '−' : v > 0 ? '+' : ''}${Math.abs(v).toFixed(3)}`;
 
-test.describe('Phase 8 gate: the showcase keeps the private layer back until the guess or reveal', () => {
+test.describe('gate 8: the showcase keeps the private layer back until the guess or reveal', () => {
   test("item 2: with nothing revealed, no team's private layer is in the DOM, the title or the address: first screen and analysis", async ({
     browser,
   }) => {

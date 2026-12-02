@@ -581,7 +581,7 @@ describe('gate 0: schema files', () => {
     }
   });
 
-  it('the contracts retired on 2026-11-24 and 2026-11-25 are gone everywhere', () => {
+  it('the retired contracts are gone everywhere', () => {
     for (const kind of ['rationale', 'audit']) {
       expect(diskSchemaKinds).not.toContain(kind);
       expect(Object.values(schemaFiles)).not.toContain(`${kind}${SCHEMA_SUFFIX}`);

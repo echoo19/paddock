@@ -97,7 +97,7 @@ async function briefs(page: Page): Promise<Record<string, string>> {
     );
 }
 
-test.describe('Phase 8 gate: the exported showcase, from disk, networking disabled', () => {
+test.describe('gate 8: the exported showcase, from disk, networking disabled', () => {
   test('item 1: the bundle is self-contained: it loads from file:// offline and requests nothing outside its folder', async ({
     browser,
   }) => {

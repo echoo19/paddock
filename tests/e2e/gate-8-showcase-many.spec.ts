@@ -78,7 +78,7 @@ function firstDifference(a: string, b: string): string {
   return `at ${i} of ${a.length} and ${b.length}:\n  ${cut(a)}\n  ${cut(b)}`;
 }
 
-test.describe('Phase 8 gate: a showcase of 48 teams, 12 of them in the race', () => {
+test.describe('gate 8: a showcase of 48 teams, 12 of them in the race', () => {
   test('the bundle is what the test needs: 12 racing and 36 not, both kinds of team among those, and twins that differ only in the truth and the model label', () => {
     expect(rows).toHaveLength(48);
     expect(bundle.racing).toHaveLength(12);

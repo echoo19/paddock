@@ -154,7 +154,7 @@ describe('codex exec --json: reading the stream', () => {
     expect(parseTranscript(bare).calls.every((c) => c.id === undefined)).toBe(true);
   });
 
-  it('used to be refused, and the message now names the format', () => {
+  it('is refused with a message that names the format', () => {
     expect(() => parseTranscript('{"type":"turn.started"}\n{"type":"other"}\n')).toThrow(
       /codex exec --json/,
     );

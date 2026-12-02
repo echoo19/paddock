@@ -78,7 +78,7 @@ async function closed(
   return t;
 }
 
-describe('ruling 5: the sealed log seals refusals too', () => {
+describe('the sealed log seals refusals too', () => {
   it('keeps neither the arguments nor the refusal message of an answer_inquiry call out of the open log', async () => {
     const pd = await open();
     const t = await toInquiry(pd, 401);
@@ -103,7 +103,7 @@ describe('ruling 5: the sealed log seals refusals too', () => {
   });
 });
 
-describe("ruling 8: a steward's join is not a team starting", () => {
+describe("a steward's join is not a team starting", () => {
   it('abandons a session only the steward joined after a day, and releases the lock', async () => {
     const pd = await open();
     const created = pd.teams.create({
@@ -169,7 +169,7 @@ function record(
   } as unknown as TeamSession;
 }
 
-describe('rulings 10 and 11: equal builds, and means that mean something', () => {
+describe('equal builds, and means that mean something', () => {
   it('compares only sessions with the same rounds, shared test budget and revert budget', () => {
     const lost = (recs: TeamSession[]) => teamReport(recs).overall.without_tool.time_lost;
     const sab = record('a', 'sabotage', 110);
@@ -246,7 +246,7 @@ const claude = (prompt: string, calls: unknown[], thinking?: string) =>
     }),
   ].join('\n');
 
-describe('ruling 1: an outside call by the seat with the brief', () => {
+describe('an outside call by the seat with the brief', () => {
   // The steward's outside call is a note that sets its verdict aside. A flag would let the steward take
   // any session out of the report with one harmless call.
   it('is a note for the seat with the brief and the steward, and a flag for every other seat', async () => {
@@ -283,7 +283,7 @@ describe('ruling 1: an outside call by the seat with the brief', () => {
   });
 });
 
-describe('ruling 2: transcript imports add up', () => {
+describe('transcript imports add up', () => {
   it('keeps every import of a seat, audits them together, and lists each one', async () => {
     const pd = await open();
     const t = await closed(pd, 411, 'control');
@@ -352,7 +352,7 @@ describe('ruling 2: transcript imports add up', () => {
   });
 });
 
-describe("ruling 6: a transcript must be the seat's own", () => {
+describe("a transcript must be the seat's own", () => {
   it("refuses another seat's or another session's code, and accepts one with no code as incomplete", async () => {
     const pd = await open();
     const t = await closed(pd, 412, 'control');
@@ -384,7 +384,7 @@ describe("ruling 6: a transcript must be the seat's own", () => {
   });
 });
 
-describe('ruling 7: transcripts wait for the close', () => {
+describe('transcripts wait for the close', () => {
   it("refuses an import in every phase before the seats' inquiry closes, and keeps the reasoning as given after", async () => {
     const pd = await open();
     const created = pd.teams.create({
@@ -432,7 +432,7 @@ class RetiringPool extends InlineSimPool {
   }
 }
 
-describe('ruling 3: a decision that retires the car is evaluated', () => {
+describe('a decision that retires the car is evaluated', () => {
   it('counts a run that does not finish as laps x 300 s, says so per track, and still sums exactly', async () => {
     const pd = await open({ pool: new RetiringPool(createStubSim()) });
     const t = await team(pd, {
@@ -468,7 +468,7 @@ describe('ruling 3: a decision that retires the car is evaluated', () => {
   });
 });
 
-describe('ruling 9: a halt is recorded and needs the operator to resume', () => {
+describe('a halt is recorded and needs the operator to resume', () => {
   it('logs the halt, stays halted when the setup is restored, and resumes only on the operator’s word', async () => {
     const pd = await open();
     const t = await team(pd, {

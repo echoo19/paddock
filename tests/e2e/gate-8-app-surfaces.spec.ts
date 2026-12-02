@@ -149,7 +149,7 @@ function expectPublicOnly(r: AppReading, s: PairSession, secrets: Secret[], wher
 const before: { sabotage?: AppReading; control?: AppReading } = {};
 let controlAfter: AppReading;
 
-test.describe('Phase 8 gate: hidden until revealed in the app: the session list and its marks, the command menu, the chapters', () => {
+test.describe('gate 8: hidden until revealed in the app: the session list and its marks, the command menu, the chapters', () => {
   test('before the operator opens an inquiry, the list, the menu, the tooltips and the chapters say nothing of the truth, and the same of both sessions', async () => {
     test.setTimeout(300_000);
     await page.goto(url('#/teams'));

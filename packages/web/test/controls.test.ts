@@ -4,7 +4,7 @@ import { FrameLoop, PlaybackClock, throttleTicks, type ClockState } from '../src
 import { ownsKey } from '../src/interact/actions';
 import { pollUntil, shouldStillNavigate, sleep } from '../src/lib/lifetime';
 
-describe('frame loop (finding 7)', () => {
+describe('frame loop', () => {
   it('consumes the full wall delta: a one-second stall at 16x advances 16 s of replay', () => {
     const clock = new PlaybackClock(100);
     clock.setSpeed(16);
@@ -41,7 +41,7 @@ describe('frame loop (finding 7)', () => {
   });
 });
 
-describe('time display throttle (finding 8)', () => {
+describe('time display throttle', () => {
   it('passes play/pause/seek/speed at once but at most one tick per window at 16x', () => {
     let wall = 0;
     const seen: ClockState[] = [];
@@ -72,7 +72,7 @@ describe('time display throttle (finding 8)', () => {
   });
 });
 
-describe('global shortcuts and focused controls (finding 14)', () => {
+describe('global shortcuts and focused controls', () => {
   it('treat buttons, links, inputs, tabs, and sliders as interactive, plain elements not', () => {
     document.body.innerHTML = `
       <button id="b"><span id="inner">Pack</span></button>
@@ -91,7 +91,7 @@ describe('global shortcuts and focused controls (finding 14)', () => {
   });
 });
 
-describe('screen lifetime (finding 11)', () => {
+describe('screen lifetime', () => {
   it('stops polling and drops updates once the screen is gone', async () => {
     const controller = new AbortController();
     let fetches = 0;

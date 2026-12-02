@@ -46,7 +46,7 @@ describe('the derived theme', () => {
     }
   });
 
-  it('the ground is jet black and every hairline is #1f1f1f (the design pass)', () => {
+  it('the ground is jet black and every hairline is #1f1f1f', () => {
     expect(tokensCss).toMatch(/--ground: oklch\(0 0 0\);/);
     const t = deriveTheme(THEME);
     expect(css(t.rule!)).toBe(css(t.edge!));
