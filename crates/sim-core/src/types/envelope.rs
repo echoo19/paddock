@@ -1,9 +1,4 @@
-//! The response envelope from `schemas/SIM_API.md`:
-//!
-//! ```json
-//! { "ok": true, "value": ... }
-//! { "ok": false, "error": { "code": "invalid_request", "message": "..." } }
-//! ```
+//! The response envelope from `schemas/SIM_API.md`.
 
 use std::fmt;
 
@@ -11,14 +6,13 @@ use serde::de::{self, Deserializer};
 use serde::ser::Serializer;
 use serde::{Deserialize, Serialize};
 
-/// Error codes an export can return.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
     /// Malformed JSON, a missing field, or a value of the wrong shape.
     InvalidRequest,
-    /// A design failed validation. The message is the first validation error.
+    /// The message is the first validation error.
     InvalidDesign,
     InvalidTrack,
     InvalidRuleset,
@@ -45,7 +39,6 @@ impl fmt::Display for ErrorCode {
     }
 }
 
-/// The `error` object of a failed call.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -78,7 +71,6 @@ impl SimError {
         Self::new(ErrorCode::InvalidRuleset, message)
     }
 
-    /// `not_implemented` for the named export.
     pub fn not_implemented(export: &str) -> Self {
         Self::new(
             ErrorCode::NotImplemented,
@@ -99,7 +91,6 @@ impl fmt::Display for SimError {
 
 impl std::error::Error for SimError {}
 
-/// What every JSON-returning export returns.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Envelope<T> {
     Ok(T),
@@ -125,8 +116,7 @@ impl<T> From<Envelope<T>> for Result<T, SimError> {
 }
 
 impl<T: Serialize> Envelope<T> {
-    /// Serializes the envelope. Never fails: if the value cannot be serialized, the result is
-    /// an `internal` error envelope instead.
+    /// Never fails: a value that cannot be serialized becomes an `internal` error.
     pub fn to_json(&self) -> String {
         match serde_json::to_string(self) {
             Ok(json) => json,
@@ -135,7 +125,7 @@ impl<T: Serialize> Envelope<T> {
     }
 }
 
-/// An `internal` error envelope built without any fallible step.
+/// Built without any fallible step.
 pub fn internal_error_json(message: &str) -> String {
     let message = serde_json::Value::String(message.to_owned());
     format!(r#"{{"ok":false,"error":{{"code":"internal","message":{message}}}}}"#)

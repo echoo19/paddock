@@ -1,28 +1,13 @@
-//! Serde types that mirror `schemas/*.schema.json` one to one.
+//! Serde types that mirror `schemas/*.schema.json` one to one. Serde checks shape only;
+//! ranges and patterns are checked by `validate_design` and the request checks.
 //!
-//! Conventions:
-//! - Every object in the schemas has `additionalProperties: false`, so every struct here
-//!   uses `deny_unknown_fields`.
-//! - Optional schema properties are `Option<T>` and are omitted when `None`.
-//! - Enum variants serialize to the exact schema strings.
-//! - Schema `integer` maps to a Rust integer type, schema `number` to `f64`.
-//! - Fixed-length arrays (`minItems == maxItems`) are Rust arrays and serialize as JSON arrays.
-//!
-//! Serde enforces shape: required fields, types, enums, constants, unknown fields, and fixed
-//! array lengths. Numeric ranges, string patterns, and variable array lengths are rules for
-//! `validate_design` and the request checks, not for deserialization.
-//!
-//! Plain serde derives are looser than the schemas in three ways, and these types close them:
-//! a struct also deserializes from a positional JSON array, a unit enum also deserializes from
-//! `{"variant": null}`, and an optional field also accepts an explicit `null`. Structs and
-//! enums therefore derive with `#[serde(remote = "Self")]` and get their trait impls from
-//! [`json_object!`] (objects only) and [`json_string_enum!`] (strings only), and optional
-//! fields use `deserialize_with = "non_null"`.
+//! Plain derives would accept a struct as a JSON array, a unit enum as `{"variant": null}`,
+//! and `null` for an optional field. The schemas reject all three, hence `remote = "Self"`
+//! with [`json_object!`] / [`json_string_enum!`] and `deserialize_with = "non_null"`.
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-/// Implements `Serialize` and `Deserialize` for structs declared with
-/// `#[derive(Serialize, Deserialize)] #[serde(remote = "Self")]`, accepting only a JSON object.
+/// Serde impls for a `remote = "Self"` struct that accept only a JSON object.
 /// Use `Name<T>` for a struct with one type parameter.
 macro_rules! json_object {
     ($($ty:ident $(<$param:ident>)?),* $(,)?) => {$(
@@ -61,8 +46,7 @@ macro_rules! json_object {
     )*};
 }
 
-/// Implements `Serialize` and `Deserialize` for unit enums declared with
-/// `#[derive(Serialize, Deserialize)] #[serde(remote = "Self")]`, accepting only a JSON string.
+/// Serde impls for a `remote = "Self"` unit enum that accept only a JSON string.
 macro_rules! json_string_enum {
     ($($ty:ident),* $(,)?) => {$(
         impl ::serde::Serialize for $ty {
@@ -93,17 +77,14 @@ macro_rules! json_string_enum {
     )*};
 }
 
-/// `deserialize_with` for optional fields: absent means `None` (via `#[serde(default)]`), and an
-/// explicit `null` is rejected like any other wrong type, as the schemas require.
+/// Optional field: absent is `None` (with `#[serde(default)]`), `null` is rejected.
 fn non_null<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)
 }
 
-/// `deserialize_with` for optional fields kept as raw JSON whose schema is an object: like
-/// [`non_null`], so absent is `None` and the value is kept as received, but `null` is rejected
-/// rather than read as `Some(Value::Null)`.
+/// [`non_null`] for a field kept as raw JSON, so `null` is not read as `Some(Value::Null)`.
 fn non_null_value<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<serde_json::Value>, D::Error> {
@@ -115,9 +96,7 @@ fn non_null_value<'de, D: Deserializer<'de>>(
     }
 }
 
-/// `deserialize_with` for schema `integer` fields: accepts a JSON integer, or a number with no
-/// fractional part such as `3.0` (the same value in JSON Schema), if it fits the target type.
-/// Fractions and out-of-range values are rejected.
+/// Schema `integer`: accepts `3` or `3.0` (equal in JSON Schema) if it fits the target type.
 fn integral<'de, D: Deserializer<'de>, T: TryFrom<u64>>(deserializer: D) -> Result<T, D::Error> {
     struct IntegralVisitor;
 
@@ -156,7 +135,7 @@ fn integral<'de, D: Deserializer<'de>, T: TryFrom<u64>>(deserializer: D) -> Resu
     })
 }
 
-/// [`integral`] for an optional field (absent means `None`; `null` is rejected).
+/// [`integral`] for an optional field.
 fn integral_opt<'de, D: Deserializer<'de>, T: TryFrom<u64>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {

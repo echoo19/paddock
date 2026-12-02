@@ -403,10 +403,9 @@ front-drive cases the simulator therefore beats the refined prediction by a few 
 ## 10. Scripted runs and replays (`scripted.rs`, `replay.rs`)
 
 - The car starts at the full-precision start sample, facing along the track, at
-  `initial_speed_ms` (0 to 150 m/s), lap 0, progress 0. Note that the start sample's heading
-  is the spline tangent there, which follows the neighbouring control points; a car driven
-  straight from the line only follows a straight if the points either side of the start are
-  collinear with it.
+  `initial_speed_ms` (0 to 150 m/s), lap 0, progress 0. The start heading is the spline
+  tangent, which follows the neighbouring control points, so a car driven straight from the
+  line only follows a straight if the points either side of the start are collinear with it.
 - Each step uses the script input active at the step's start time: the last input with
   `t_s <= t` (a later entry wins a tie), zeros before the first.
 - Before each step the surface under each wheel is found: the CG is projected
@@ -473,19 +472,12 @@ progress until it comes back. Time trials and races apply the rule
 (`CarRecorder::with_track_limits`); `run_scripted` is not scored and applies none (no flagged
 laps, no penalties).
 
-`tests/run_off.rs` drives four stretches where lines across the run-off are shorter than any
-on the pavement (the review's chicane, an S, a bulge and a kink) with the reference car and
-the most powerful, the least draggy and an AWD car, from three entry speeds (20 and 35 m/s and
-the fastest the pavement plan allows, up to 50 m/s, after a 100 m straight run-up). Every
-line is planned within the same limits: lateral grip, and braking within both the tires' grip
-and what the test's controller can apply with the car's brakes. Lines within
-limits: the pavement line (all four wheels on), one with the center on the edge (two wheels on
-the grass), and one using the whole allowance. Cutting lines: elastic bands allowed 0.5 m past
-the allowance or out to the gates' ends, the pavement line pulled half and three quarters of
-the way to the straight, and the straight flat out. Every cutting line either goes around a
-gate (and earns nothing for the stretch) or, with its penalty, takes at least as long as the
-best line within limits; the smallest margin is 1.58 s (sim 0.6.0: the straight line through
-the review chicane in the tier 5 car on narrow hard tires, entering at 40.8 m/s).
+`tests/run_off.rs` checks that cutting does not pay. On four stretches where lines across
+the run-off are shorter than any on the pavement (a chicane, an S, a bulge and a kink), with
+four contrasting cars and three entry speeds, every cutting line either goes around a gate or,
+with its penalty, takes at least as long as the best line within limits. The smallest margin
+is 1.58 s (the straight line through the chicane in the tier 5 car on narrow hard tires,
+entering at 40.8 m/s).
 
 **Laps and sectors.** Crossing a sector gate ends a sector, and crossing gate 0 ends sector 3
 and the lap: each emits a `sector` event (lap in progress, sector, sector time) and gate 0 a
@@ -503,8 +495,8 @@ when `ahead <= span`; `span` when the projection is past the next gate by less t
 the rest of the lap (credit stops at the uncrossed gate); otherwise 0 (the projection is
 behind the last gate). `beyond` follows the projection, not the way the car faces or moves:
 while a car turns round, reverses, or slides, any forward movement of its projection up to
-the next gate counts (QA measured 1.85 m while a car drove backwards), but `P` never passes a gate the
-car has not crossed and never goes back. Replay `lap` and every
+the next gate counts (1.85 m has been measured while a car drove backwards), but `P` never
+passes a gate the car has not crossed and never goes back. Replay `lap` and every
 incident's lap come from the laps actually completed.
 
 **Next gate for the driver** (`CarRecorder::next_gate`, `gate_side`): the gate's index,
@@ -539,8 +531,8 @@ including a standstill. The brake fade gives a longitudinal stiffness of `F_Bmax
 also far below the limit. Load transfer follows the contact-patch forces through a lag of
 `load_transfer_time_s`, and lock or spin sets in continuously over the onset band. Under the
 shipped ruleset (0.05 s lag, 0.1 band) the tested constant-brake regime settles to a steady
-deceleration instead of a step-to-step limit cycle (`tests/review*.rs`, brake 0.5 to 1.0 on
-a short-wheelbase, tail-light car); the ruleset checks require at least 0.02 s and 0.05 so an
+deceleration instead of a step-to-step limit cycle (brake 0.5 to 1.0 on a short-wheelbase,
+tail-light car); the ruleset checks require at least 0.02 s and 0.05 so an
 accepted ruleset cannot remove the damping. The rev limiter's impulse bound (section 6) keeps
 a car on the limiter from overshooting the redline and switching wheelspin on and off, with
 any wheel size, gearing and brake. Drag enters as a velocity scale factor and cannot add
@@ -656,7 +648,7 @@ any controller):
   car on the three public tracks at the corners of the range (`examples/start_offset.rs`), the
   launch is within one step (1/240 s) of the normal start's to 1 m/s and within 13 ms to
   10 m/s, all three laps are clean, laps 2 and 3 move by at most 1 ms, and lap 1 grows by
-  0.10 to 0.13 s at `back_m = 5` (sim 0.6.0).
+  0.10 to 0.13 s at `back_m = 5`.
 - **Finish:** when the last requested lap is completed (interpolated crossing time). A
   `finish` event records the total time (time on track plus penalties); the car coasts on to the next 20 Hz frame, which
   carries the finished flag, and the run ends. During the coast the replay's progress and
@@ -668,8 +660,8 @@ any controller):
   event marks the time, the car stops, and the next frame carries the retired flag.
 - The replay hash covers the request with `car_id` and `name` resolved (`name` defaults to
   `design.cosmetic.name`, then `"Car"`), in struct order, without `record_replay`, and with
-  `start_offset` last only when it moves the car (so an absent or zero offset hashes as before
-  the field existed).
+  `start_offset` last only when it moves the car (so an absent or zero offset hashes like no
+  offset).
 
 How each telemetry number is measured:
 
@@ -739,7 +731,7 @@ loop over cars runs in that order and every loop over pairs visits `(i, j)` with
 that order. Nothing iterates a hash map.
 
 **Numbers.** The race numbers come from the ruleset's `components.racing` block
-(`RacingComponent`). The block is optional: a ruleset without it (gt3-v1 today) uses
+(`RacingComponent`). The block is optional: a ruleset without it (such as gt3-v1) uses
 `RacingComponent::DEFAULT`, which is exactly:
 
 | Field | Default | Meaning |
@@ -883,7 +875,7 @@ start_reaction_spread_s * u` with `u` uniform in `[0, 1)`, then one driver seed 
 top 32 bits of the next draw) passed to `make`/`Driver::with_line`. Until its reaction time a
 car is held with full brake and no throttle (its driver is still called every step). The seed
 affects nothing else: no car's physical capability, grid slot, or numbers. The standard driver
-currently ignores its seed.
+ignores its seed.
 
 ### 15.5 What a driver sees of other cars
 
@@ -904,22 +896,19 @@ of these; `body_width_m > 0` marks them as filled. Every
 driver sees the same start-of-step snapshot, so the order drivers are called in does not
 matter.
 
-**Giving way (driver convention, not physics).** The standard driver's racecraft includes a
-yield rule (`driver/traffic.rs`, `Courtesy::STANDARD`, details in `src/driver/README.md`): a
-clearly slower car lets a clearly quicker one by. The pace a car shows other drivers
-(`pace_s`) is its planned lap at its tires' current wear, not on fresh tires: soft tires fade
-fast enough under gt3-v1 for a fresh-tire plan to overstate a car's pace by up to 2.5%.
-From the second lap on, car B behind car A is owed a yield when B's planned lap (`pace_s`) is
-at least 1% quicker than A's, and either at
-least 1.5% quicker (no road proof needed) or 1% to 1.5% quicker with the time gap between them
-closed by at least 0.35 s lap on lap at one of 16 places around the lap, watched within 45 m
-and counted on A's side only while A drives at 92% of its plan or more. Closeness: B within
-0.8 s of A for a leaky 3 s with a corner exit in that time. The yielding car lifts to B's speed
-minus 8 m/s (never below 75% of its plan) and steps 1 m aside once B has pulled out. With no
-other car in sight the driver is unchanged, so time trials are bit for bit identical with and
-without the rule. Most places gained between cars of clearly different pace come from this
-rule. It is part of the driver, not of the simulator: the race loop knows nothing of it beyond
-filling `pace_s`, and a driver given to `run_race_with` may ignore it.
+**Giving way (driver convention, not physics).** The standard driver lets a clearly quicker
+car by (`driver/traffic.rs`, `Courtesy::STANDARD`). `pace_s` is the planned lap at the tires'
+current wear, because soft tires fade enough under gt3-v1 for a fresh-tire plan to overstate
+pace by up to 2.5%. From the second lap on, car B behind car A is owed a yield when B's
+`pace_s` is at least 1.5% quicker than A's, or 1% to 1.5% quicker and B has closed the time
+gap by at least 0.35 s lap on lap at one of 16 places around the lap (watched within 45 m,
+counted only while A drives at 92% of its plan or more), and B has been within 0.8 s of A for
+a leaky 3 s with a corner exit in that time. The yielding car lifts to B's speed minus 8 m/s
+(never below 75% of its plan) and steps 1 m aside once B has pulled out. With no other car in
+sight the driver is unchanged, so time trials are bit for bit identical with and without the
+rule. Most places gained between cars of clearly different pace come from it. The race loop
+knows nothing of it beyond filling `pace_s`, and a driver given to `run_race_with` may ignore
+it.
 
 ### 15.6 The step
 
@@ -1007,9 +996,8 @@ classification array and the fastest lap (`null` when absent).
 
 - `race::run_race_with(request, make)` runs a race with any `RaceDriver` per car (the standard
   `Driver` implements it). `race::standin::StandIn` wraps the standard driver with a crude
-  stand-in for traffic behaviour (move beside a car close ahead, lift when about to hit it); it
-  exists only so the simulator can measure passing before the driver's racecraft lands, and
-  `run_race` never uses it.
+  stand-in for traffic behaviour (move beside a car close ahead, lift when about to hit it) for
+  measuring passing without the driver's racecraft; `run_race` never uses it.
 - Examples (native, for development; WASM is canonical): `race` (one race, classification,
   incidents, speed), `race_gate` (many seeds with the production driver by default, or the
   stand-in: finishes, retirements, contacts, the gains of a car about 2% faster starting last,
@@ -1019,19 +1007,18 @@ classification array and the fastest lap (`null` when absent).
 
 ### 15.12 The instinct car, the radio, and the race status (`race/instinct.rs`)
 
-SIM_API.md "The instinct driver". New in Phase 10; nothing here changes a race without a
-`driver` block or `stop_at_s`, so `SIM_VERSION`, every golden hash and the smoke test's pinned
-race hashes are unchanged.
+See `schemas/SIM_API.md`, "The instinct driver". Nothing here changes a race without a
+`driver` block or `stop_at_s`.
 
 - **The argument.** `RaceArgs` is the whole `run_race` argument: a `RaceRequest` plus each car's
   `driver` block and `stop_at_s`, kept out of `RaceRequest` and `RaceCar` (as `start_offset` is
-  kept out of `TimeTrialRequest`) so existing struct literals still compile. At most one car may
+  kept out of `TimeTrialRequest`). At most one car may
   have a block (`invalid_request` otherwise); radio `t_s` are finite, at least 0 and strictly
   increasing; `stop_at_s` is finite and above 0. `race::run_race_args` is what the WASM export
   calls; `race::run_race_args_with(args, make)` takes any drivers.
 - **The driver.** The instinct car's `RaceDriver` also implements `set_command`,
   `trace_layer_size` (1 to 256) and `trace_sample` (the hidden units, then steer, throttle,
-  brake, each -127..=127). `instinct::Seat` wraps the driver engineer's `InstinctDriver`
+  brake, each -127..=127). `instinct::Seat` wraps `InstinctDriver`
   (`driver::instinct`, last hidden layer of `driver::LAYER_SIZE` = 32 units), maps the radio
   command to `driver::Command`, and keeps `InstinctDriver::trace()` after every step.
 - **The radio.** A call at `t_s` takes effect at step `k`, the first with `k / 240 >= t_s`
@@ -1070,5 +1057,5 @@ race hashes are unchanged.
   the instinct (`instinct::Seat`) driving: the radio is resolved and applied exactly as in a
   race (while the car is running), the replay carries the `instinct` block with `car: 0`, the
   normalized request carries `driver` after `start_offset`, and the block is appended to the
-  replay hash input. Without `driver` a time trial gives the bytes it gave before.
+  replay hash input. Without `driver` a time trial is the plain one, byte for byte.
   `time_trial::run_time_trial_with(args, make)` takes any `RaceDriver`.

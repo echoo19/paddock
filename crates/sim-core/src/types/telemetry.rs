@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::RunStatus;
 
-/// Telemetry from one time-trial run. Tire wear is a 0-1 fraction.
+/// Tire wear is a 0-1 fraction.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -16,17 +16,15 @@ pub struct Telemetry {
     pub laps_requested: u32,
     pub laps_completed: u32,
     pub status: RunStatus,
-    /// Time from the standing start to the end of the last completed lap, plus `penalty_s`.
-    /// This is the number scores use.
+    /// Standing start to the end of the last completed lap, plus `penalty_s`. Scores use this.
     pub total_time_s: f64,
-    /// Total track-limits penalty time added to `total_time_s`. Absent means none.
+    /// Track-limits penalty, already in `total_time_s`.
     #[serde(
         default,
         deserialize_with = "super::non_null",
         skip_serializing_if = "Option::is_none"
     )]
     pub penalty_s: Option<f64>,
-    /// Absent if no lap was completed.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -42,9 +40,8 @@ pub struct Telemetry {
     pub laps: Vec<LapTelemetry>,
     pub top_speed_kph: f64,
     pub peak: PeakG,
-    /// Wear at the end of the run.
     pub tire_wear: PerWheel,
-    /// Per-corner numbers from the best lap.
+    /// From the best lap.
     pub corners: Vec<CornerTelemetry>,
     /// Filled in by the server.
     #[serde(
@@ -60,7 +57,6 @@ pub struct Telemetry {
         skip_serializing_if = "Option::is_none"
     )]
     pub trace: Option<Trace>,
-    /// SHA-256 of the run's replay, lowercase hex.
     pub replay_hash: String,
 }
 
@@ -68,11 +64,10 @@ pub struct Telemetry {
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct LapTelemetry {
-    /// 1-based. Lap 1 is from a standing start.
+    /// 1-based. Lap 1 starts standing.
     pub lap: u32,
-    /// Time on track for this lap, without penalties.
+    /// Without penalties.
     pub time_s: f64,
-    /// Penalties incurred during this lap. Absent means none.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -85,7 +80,6 @@ pub struct LapTelemetry {
     pub tire_wear_end: PerWheel,
 }
 
-/// Peak forces over the run, in g.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -95,7 +89,6 @@ pub struct PeakG {
     pub accel_g: f64,
 }
 
-/// One value per wheel.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -114,9 +107,8 @@ pub struct CornerTelemetry {
     pub entry_speed_kph: f64,
     pub min_speed_kph: f64,
     pub exit_speed_kph: f64,
-    /// Time spent between the corner's start and end.
     pub time_s: f64,
-    /// Filled in by the server. Negative means faster than the reference.
+    /// Filled in by the server. Negative is faster than the reference.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -133,14 +125,13 @@ pub struct ReferenceLap {
     pub best_lap_s: f64,
 }
 
-/// An incident in a time trial or race (`telemetry.schema.json#/$defs/incident`).
+/// `telemetry.schema.json#/$defs/incident`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct Incident {
     pub t_s: f64,
     pub lap: u32,
-    /// Distance along the centerline from the start line.
     pub s_m: f64,
     #[serde(rename = "type")]
     pub kind: IncidentType,
@@ -151,7 +142,6 @@ pub struct Incident {
         skip_serializing_if = "Option::is_none"
     )]
     pub car_id: Option<String>,
-    /// The other car in a contact.
     #[serde(
         default,
         deserialize_with = "super::non_null",

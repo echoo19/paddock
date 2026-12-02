@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{Design, TrackGeometry};
 
-/// A compact recording of a time trial or race. Car state is sampled every `dt_s` seconds and
-/// stored as integers: `frames[car][frame * channels.len() + channel]`.
+/// Car state sampled every `dt_s` seconds as integers:
+/// `frames[car][frame * channels.len() + channel]`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -19,30 +19,25 @@ pub struct Replay {
     pub seed: u32,
     pub laps: u32,
     pub track: TrackGeometry,
-    /// Seconds between frames.
     pub dt_s: f64,
     pub frame_count: u32,
     pub channels: ReplayChannels,
-    /// Cars in grid order. The index is the car index used by `frames` and `events`.
+    /// Grid order; the index is the car index in `frames` and `events`.
     pub cars: Vec<ReplayCar>,
-    /// One flat integer array per car, length `frame_count * 12`. Signed: the `lap` channel is
-    /// -1 for a grid car that has not reached the start line yet.
+    /// Length `frame_count * 12` per car. Signed: `lap` is -1 before a grid car reaches the line.
     pub frames: Vec<Vec<i32>>,
-    /// In time order.
     pub events: Vec<ReplayEvent>,
-    /// The instinct car's network trace, in a race replay with an instinct-driven car. Part of
-    /// the hash input.
+    /// The instinct car's network trace, if any. Part of the hash input.
     #[serde(
         default,
         deserialize_with = "super::non_null",
         skip_serializing_if = "Option::is_none"
     )]
     pub instinct: Option<super::ReplayInstinct>,
-    /// SHA-256, lowercase hex, over the simulation inputs and all frame data.
+    /// SHA-256 hex over the simulation inputs and all frame data.
     pub hash: String,
 }
 
-/// The replay format constant, `gt3-replay-1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 pub enum ReplayFormat {
@@ -59,7 +54,6 @@ pub enum ReplayKind {
     Race,
 }
 
-/// Channel order of every frame in format `gt3-replay-1`.
 pub const REPLAY_CHANNELS: [&str; 12] = [
     "x_cm",
     "y_cm",
@@ -75,11 +69,10 @@ pub const REPLAY_CHANNELS: [&str; 12] = [
     "flags",
 ];
 
-/// Number of integer channels per frame.
 pub const REPLAY_CHANNEL_COUNT: usize = REPLAY_CHANNELS.len();
 
-/// Bits of the `flags` channel. Bits 0-5 and 8-11 are set if the condition held at any
-/// simulation step since the previous frame.
+/// `flags` channel bits. Bits 0-5 and 8-11 are set if the condition held at any step since
+/// the previous frame.
 pub mod replay_flags {
     pub const LOCKUP: i32 = 1 << 0;
     pub const WHEELSPIN: i32 = 1 << 1;
@@ -89,18 +82,13 @@ pub mod replay_flags {
     pub const SLIDING: i32 = 1 << 5;
     pub const FINISHED: i32 = 1 << 6;
     pub const RETIRED: i32 = 1 << 7;
-    /// The front-left tire is leaving a mark.
     pub const TIRE_MARK_FL: i32 = 1 << 8;
-    /// The front-right tire is leaving a mark.
     pub const TIRE_MARK_FR: i32 = 1 << 9;
-    /// The rear-left tire is leaving a mark.
     pub const TIRE_MARK_RL: i32 = 1 << 10;
-    /// The rear-right tire is leaving a mark.
     pub const TIRE_MARK_RR: i32 = 1 << 11;
 }
 
-/// The fixed `channels` array. Serializes as [`REPLAY_CHANNELS`] and only deserializes from
-/// exactly that array, in that order.
+/// Deserializes only from exactly [`REPLAY_CHANNELS`], in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct ReplayChannels;
 
@@ -133,16 +121,14 @@ impl<'de> Deserialize<'de> for ReplayChannels {
     }
 }
 
-/// A car in a race request or a replay.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct RaceCar {
-    /// Entry id, or any label for test runs. Unique within a race.
+    /// Unique within a race.
     pub car_id: String,
     pub name: String,
     pub design: Design,
-    /// Copied into the replay for badges.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -155,9 +141,8 @@ pub struct RaceCar {
         skip_serializing_if = "Option::is_none"
     )]
     pub harness: Option<String>,
-    /// A steward penalty the car starts the race with, s: 0..=600, absent means 0. Counted in
-    /// the car's penalties exactly like track-limits time; it never changes how the car drives.
-    /// Race requests only: a replay does not carry it on the car, only as a `penalty` event.
+    /// Steward penalty, s, 0..=600. Counted like track-limits time; never changes the driving.
+    /// A replay carries it only as a `penalty` event.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -167,13 +152,12 @@ pub struct RaceCar {
 }
 
 impl RaceCar {
-    /// The steward penalty when it adds time: `None` when absent or 0 (either sign).
+    /// `None` when absent or 0 (either sign).
     pub fn steward_penalty_s(&self) -> Option<f64> {
         self.penalty_s.filter(|p| *p != 0.0)
     }
 }
 
-/// A car in a replay: the request car, plus its contact body in race replays.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -181,8 +165,7 @@ pub struct ReplayCar {
     pub car_id: String,
     pub name: String,
     pub design: Design,
-    /// The rectangle the simulator uses for contact, measured from the center of gravity.
-    /// Present in race replays, absent in time-trial and scripted replays.
+    /// Race replays only.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -204,7 +187,6 @@ pub struct ReplayCar {
 }
 
 impl ReplayCar {
-    /// The replay entry of a request car, with no body.
     pub fn from_request(car: &RaceCar) -> Self {
         ReplayCar {
             car_id: car.car_id.clone(),
@@ -217,19 +199,16 @@ impl ReplayCar {
     }
 }
 
-/// A car's contact rectangle, from its center of gravity, m.
+/// Contact rectangle from the center of gravity, m.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct ReplayBody {
-    /// Center of gravity to the nose.
     pub front_m: f64,
-    /// Center of gravity to the tail.
     pub rear_m: f64,
     pub width_m: f64,
 }
 
-/// A discrete moment for the broadcast overlay and effects.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -237,31 +216,30 @@ pub struct ReplayEvent {
     pub t_s: f64,
     #[serde(rename = "type")]
     pub kind: ReplayEventType,
-    /// Car index. The single race-wide start event uses car 0.
+    /// The race-wide start event uses car 0.
     pub car: u32,
-    /// Second car index. For overtake, the car that was passed.
+    /// For overtake, the car that was passed.
     #[serde(
         default,
         deserialize_with = "super::non_null",
         skip_serializing_if = "Option::is_none"
     )]
     pub other_car: Option<u32>,
-    /// 1-based lap number. The lap just completed for lap, fastest_lap, and finish. The lap in
-    /// progress for sector.
+    /// 1-based. The lap just completed, or for sector the lap in progress.
     #[serde(
         default,
         deserialize_with = "super::non_null",
         skip_serializing_if = "Option::is_none"
     )]
     pub lap: Option<u32>,
-    /// 1-3, for sector events.
+    /// 1-3.
     #[serde(
         default,
         deserialize_with = "super::non_null",
         skip_serializing_if = "Option::is_none"
     )]
     pub sector: Option<u8>,
-    /// Lap or sector time for lap, sector, fastest_lap. Total time for finish.
+    /// Lap or sector time; total time for finish.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -280,15 +258,14 @@ pub struct ReplayEvent {
         skip_serializing_if = "Option::is_none"
     )]
     pub y: Option<f64>,
-    /// 0-1 strength for contact effects.
+    /// 0-1.
     #[serde(
         default,
         deserialize_with = "super::non_null",
         skip_serializing_if = "Option::is_none"
     )]
     pub intensity: Option<f64>,
-    /// For penalty events: who gave it. Absent means track limits; the simulator sets it only
-    /// on the steward penalty event at time 0.
+    /// Absent means track limits. Set only on the steward penalty event at time 0.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -297,7 +274,6 @@ pub struct ReplayEvent {
     pub source: Option<PenaltySource>,
 }
 
-/// Who gave a penalty, `ReplayEvent.source`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(rename_all = "snake_case")]
@@ -324,8 +300,7 @@ pub enum ReplayEventType {
 }
 
 impl ReplayEventType {
-    /// Optional fields this event type must carry, mirroring the `allOf`/`if`/`then` rules in
-    /// `replay.schema.json`.
+    /// Mirrors the `allOf`/`if`/`then` rules in `replay.schema.json`.
     pub fn required_payload(self) -> &'static [&'static str] {
         match self {
             ReplayEventType::Lap
@@ -342,7 +317,6 @@ impl ReplayEventType {
 }
 
 impl ReplayEvent {
-    /// Names of the payload fields this event's type requires but that are absent.
     pub fn missing_payload(&self) -> Vec<&'static str> {
         self.kind
             .required_payload()

@@ -2,16 +2,14 @@
 
 use serde::{Deserialize, Serialize};
 
-/// What `validate_design` returns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct ValidationResult {
     pub valid: bool,
     pub errors: Vec<ValidationError>,
-    /// Present even when the design is invalid, as far as it could be computed.
+    /// As far as it could be computed, even for an invalid design.
     pub cost: CostReport,
-    /// Total car mass. Absent if it could not be computed.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -36,8 +34,7 @@ pub struct ValidationResult {
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct ValidationError {
-    /// JSON pointer into the design, e.g. `/powertrain/gear_ratios/2`. Empty for whole-design
-    /// errors such as the budget cap.
+    /// JSON pointer into the design. Empty for whole-design errors such as the budget cap.
     pub field: String,
     pub code: ValidationErrorCode,
     pub message: String,
@@ -73,14 +70,11 @@ pub struct CostReport {
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct CostLine {
-    /// Cost table line, e.g. `engine_tier`.
     pub item: String,
-    /// The value chosen, as text.
     pub choice: String,
     pub points: f64,
 }
 
-/// Headline numbers computed from the design.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]

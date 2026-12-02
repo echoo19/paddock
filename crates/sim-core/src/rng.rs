@@ -1,10 +1,6 @@
-//! The simulator's own seeded PRNG, so results never depend on an external crate's version.
-//!
-//! SplitMix64 to expand the `u32` request seed, then xoshiro256** for the stream. Both are
-//! small, well studied, and fully specified here, so any later phase (track generator, race
-//! grids) gets the same numbers on every build. The Phase 1 physics uses no randomness.
+//! Seeded PRNG kept in the crate so results never depend on an external crate's version.
+//! SplitMix64 expands the `u32` seed; xoshiro256** produces the stream.
 
-/// A deterministic random number generator seeded from a request seed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rng {
     s: [u64; 4],
@@ -19,7 +15,6 @@ fn splitmix64(state: &mut u64) -> u64 {
 }
 
 impl Rng {
-    /// A generator for `seed`. Different seeds give unrelated streams.
     pub fn new(seed: u32) -> Self {
         let mut state = u64::from(seed);
         let s = [
@@ -31,7 +26,6 @@ impl Rng {
         Rng { s }
     }
 
-    /// Next 64 random bits (xoshiro256**).
     pub fn next_u64(&mut self) -> u64 {
         let [s0, s1, s2, s3] = self.s;
         let result = s1.wrapping_mul(5).rotate_left(7).wrapping_mul(9);
@@ -45,23 +39,21 @@ impl Rng {
         result
     }
 
-    /// Uniform in `[0, 1)` with 53 random bits.
+    /// Uniform in `[0, 1)` with 53 random bits, which fit the mantissa exactly.
     pub fn next_f64(&mut self) -> f64 {
-        // 53 bits fit an f64 mantissa exactly.
         (self.next_u64() >> 11) as f64 * (1.0 / 9_007_199_254_740_992.0)
     }
 
-    /// Uniform in `[lo, hi)`.
     pub fn range(&mut self, lo: f64, hi: f64) -> f64 {
         lo + (hi - lo) * self.next_f64()
     }
 
-    /// Uniform integer in `0..n`. Returns 0 when `n` is 0.
+    /// Uniform in `0..n`; 0 when `n` is 0.
     pub fn below(&mut self, n: u32) -> u32 {
         if n == 0 {
             return 0;
         }
-        // Lemire's multiply-shift; the tiny bias is irrelevant here and it is deterministic.
+        // Lemire's multiply-shift. The tiny bias does not matter.
         (((self.next_u64() >> 32) * u64::from(n)) >> 32) as u32
     }
 }
@@ -82,8 +74,7 @@ mod tests {
 
     #[test]
     fn known_first_values() {
-        // Pinned so an accidental change to the generator is caught: anything seeded from it
-        // (generated tracks, grids) would silently change.
+        // Pinned: a change here silently changes generated tracks and grids.
         let mut r = Rng::new(0);
         assert_eq!(r.next_u64(), 11_091_344_671_253_066_420);
         assert_eq!(r.next_u64(), 13_793_997_310_169_335_082);

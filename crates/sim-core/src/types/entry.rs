@@ -5,8 +5,7 @@ use serde_json::Value;
 
 use super::{Design, RunStatus};
 
-/// A submitted car, one JSON file in the garage folder. Written by the server; the simulator
-/// only reads it.
+/// A submitted car. Written by the server; the simulator only reads it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -25,7 +24,6 @@ pub struct Entry {
     pub agent: AgentIdentity,
     pub mode: EntryMode,
     pub design: Design,
-    /// The agent's written design notes.
     pub notes: String,
     pub ruleset: String,
     pub sim_version: String,
@@ -51,19 +49,16 @@ pub struct Entry {
         skip_serializing_if = "Option::is_none"
     )]
     pub test_budget: Option<u32>,
-    /// What the session was shown by `get_briefing`, with the stewards' labels
-    /// (`schemas/briefing.schema.json`), kept as received: the simulator never interprets it.
+    /// `schemas/briefing.schema.json`, kept as received and never interpreted.
     #[serde(
         default,
         deserialize_with = "super::non_null_value",
         skip_serializing_if = "Option::is_none"
     )]
     pub briefing: Option<Value>,
-    /// Every call in the session, in order.
     pub build_history: Vec<BuildStep>,
 }
 
-/// The entry format constant, `gt3-entry-1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 pub enum EntryFormat {
@@ -112,11 +107,10 @@ pub struct AgentIdentity {
         skip_serializing_if = "Option::is_none"
     )]
     pub harness_version: Option<String>,
-    /// Always false in v1 (schema `const: false`).
+    /// Schema `const: false`.
     pub verified: bool,
 }
 
-/// One call in a session's build history.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -124,7 +118,6 @@ pub struct BuildStep {
     pub seq: u32,
     pub at: String,
     pub tool: String,
-    /// False if the call was rejected or errored.
     pub ok: bool,
     #[serde(
         default,
@@ -132,17 +125,14 @@ pub struct BuildStep {
         skip_serializing_if = "Option::is_none"
     )]
     pub error: Option<String>,
-    /// Design passed to validate_design, run_test, or submit_entry, when it is structurally a
-    /// Design.
+    /// The design argument, when it parsed as a Design.
     #[serde(
         default,
         deserialize_with = "super::non_null",
         skip_serializing_if = "Option::is_none"
     )]
     pub design: Option<Design>,
-    /// The raw value passed as the design when it was not structurally a Design, kept as
-    /// received. Any JSON value, including `null`: absent is `None`, `null` is
-    /// `Some(Value::Null)`.
+    /// The design argument when it did not parse. Here `null` is `Some(Value::Null)`.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -179,7 +169,6 @@ pub struct BuildStep {
         skip_serializing_if = "Option::is_none"
     )]
     pub result: Option<TestRunSummary>,
-    /// Outcome of validate_design.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -192,8 +181,7 @@ pub struct BuildStep {
         skip_serializing_if = "Option::is_none"
     )]
     pub cost_total: Option<f64>,
-    /// The build log passed to run_test or submit_entry (`schemas/build-log.schema.json`),
-    /// kept as received: the simulator never interprets it.
+    /// `schemas/build-log.schema.json`, kept as received and never interpreted.
     #[serde(
         default,
         deserialize_with = "super::non_null_value",
@@ -202,7 +190,6 @@ pub struct BuildStep {
     pub build_log: Option<Value>,
 }
 
-/// Headline result of a test run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -215,7 +202,6 @@ pub struct TestRunSummary {
         skip_serializing_if = "Option::is_none"
     )]
     pub best_lap_s: Option<f64>,
-    /// Every completed lap, in order.
     #[serde(
         default,
         deserialize_with = "super::non_null",

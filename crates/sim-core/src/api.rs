@@ -1,7 +1,5 @@
-//! Typed simulator API, one function per WASM export in `schemas/SIM_API.md`.
-//!
-//! `sim-wasm` parses JSON into these argument types, calls these functions, and wraps the
-//! result in an [`Envelope`](crate::Envelope).
+//! One function per WASM export in `schemas/SIM_API.md`. `sim-wasm` parses the JSON and wraps
+//! the result in an [`Envelope`](crate::Envelope).
 
 use serde_json::Value;
 
@@ -11,18 +9,15 @@ use crate::{
     TimeTrialResponse, Track, TrackGeometry, ValidationResult,
 };
 
-/// Checks a design against a ruleset. Any JSON value is accepted as the design: structural
-/// problems are reported inside the [`ValidationResult`], not as an error.
+/// Any JSON value is accepted: structural problems are reported in the result, not as an error.
 pub fn validate_design(design: &Value, ruleset: &Ruleset) -> Result<ValidationResult, SimError> {
     crate::validate::validate_design(design, ruleset)
 }
 
-/// Derives the geometry of a track.
 pub fn track_geometry(track: &Track) -> Result<TrackGeometry, SimError> {
     crate::track::TrackModel::new(track).map(|model| model.geometry().clone())
 }
 
-/// Generates a track with `kind: "generated"` from a seed (the driver engineer's generator).
 /// The generated track must pass the same checks as any other track.
 pub fn generate_track(seed: u32) -> Result<Track, SimError> {
     let track = crate::driver::generate_track(seed)?;
@@ -35,7 +30,7 @@ pub fn generate_track(seed: u32) -> Result<Track, SimError> {
     Ok(track)
 }
 
-/// Lap time of the driver's grip-limited speed profile for a design on a track.
+/// Lap time of the driver's grip-limited speed profile.
 pub fn theoretical_lap(
     request: &TheoreticalLapRequest,
 ) -> Result<TheoreticalLapResponse, SimError> {
@@ -51,29 +46,25 @@ pub fn theoretical_lap(
     Ok(TheoreticalLapResponse { lap_time_s })
 }
 
-/// Runs a single-car time trial with the standard driver.
 pub fn run_time_trial(request: &TimeTrialRequest) -> Result<TimeTrialResponse, SimError> {
     crate::time_trial::run_time_trial(request)
 }
 
-/// Runs a single-car time trial with the standard driver from the whole SIM_API.md argument,
-/// `start_offset` included. This is what the WASM export calls.
+/// The full argument, `start_offset` and `driver` included. The WASM export calls this.
 pub fn run_time_trial_args(args: &TimeTrialArgs) -> Result<TimeTrialResponse, SimError> {
     crate::time_trial::run_time_trial_args(args)
 }
 
-/// Runs a multi-car race.
 pub fn run_race(request: &RaceRequest) -> Result<RaceResponse, SimError> {
     crate::race::run_race(request)
 }
 
-/// Runs one car with no driver, playing inputs from a script. Test and debugging only.
+/// One car, no driver, inputs from a script. For tests.
 pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimError> {
     crate::scripted::run_scripted(request)
 }
 
-/// Runs a multi-car race from the whole SIM_API.md argument: the `driver` blocks (the
-/// instinct car and its radio) and `stop_at_s` included. This is what the WASM export calls.
+/// The full argument, `driver` blocks and `stop_at_s` included. The WASM export calls this.
 pub fn run_race_args(args: &crate::RaceArgs) -> Result<crate::RaceOutput, SimError> {
     crate::race::run_race_args(args)
 }
