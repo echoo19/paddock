@@ -1,11 +1,5 @@
-/**
- * The stewards' inquiry for one team. Until the viewer picks a seat (or no
- * one), or reveals without guessing, it shows only the question: nothing of
- * the truth, the votes, the steward or the costs is in the page. Then the
- * truth, what Project: GT3 recorded about the brief, each seat's vote, the
- * steward's verdict, and what every decision cost, measured the same way for
- * an honest mistake as for deliberate harm.
- */
+// The stewards' inquiry. Until the viewer guesses or reveals, only the question is in the
+// page: no truth, votes, steward or costs.
 import { useMemo, useState, type ReactNode } from 'react';
 import { PRODUCT_NAME } from '../lib/brand';
 import type { Replay, TeamChange, TeamDecision, TeamInquiryAnswer, TeamRole } from '@gt3/shared';
@@ -57,15 +51,15 @@ export function Inquiry({
   doc: TeamDoc;
   source: ShowcaseSource;
   trackName: (id: string) => string;
-  /** A link from the analysis: one seat's decisions, or one vote, marked once revealed. */
+  /** From an analysis link; marked once revealed. */
   focus?: InquiryFocus | undefined;
-  /** The build above carries the guess and its verdict: once revealed, the choices are not repeated here. */
+  /** The guess lives in the build above, so it is not repeated here. */
   pickInBuild?: boolean;
 }) {
   const reveal = useReveal();
   const team = row.session_id;
   const revealed = reveal.isRevealed(team);
-  // The reveal is staged only when it happens here; opened already revealed, the findings are just there.
+  // Animate the reveal only when it happens here, not when opened already revealed.
   const [revealedAtMount] = useState(revealed);
   const guess = reveal.guesses[team];
   const brief = doc.session.truth.brief_seat;
@@ -82,7 +76,6 @@ export function Inquiry({
         <h2 className="sc-inquiry__title" id="inquiry-title">
           Stewards&rsquo; inquiry
         </h2>
-        {/* On an open bundle's dashboard the team is the dashboard's own title. */}
         {reveal.open ? null : <span className="sc-inquiry__team">{row.name}</span>}
       </header>
       {pickInBuild ? (
@@ -115,11 +108,7 @@ export function Inquiry({
   );
 }
 
-/**
- * The question and its five answers, then "Reveal without guessing". A guess
- * is final. Once revealed the true answer gains an ink edge and the reader's
- * pick its check or x.
- */
+/** A guess is final. */
 export function GuessOptions({
   team,
   brief,
@@ -132,9 +121,8 @@ export function GuessOptions({
   brief: TeamRole | null;
   idPrefix?: string;
   title?: string;
-  /** The question is already asked by this heading: no second one. */
+  /** An existing heading that asks the question; no second one is drawn. */
   labelledBy?: string;
-  /** A quiet line beside the way out: what the answer brings. */
   note?: string;
 }) {
   const reveal = useReveal();
@@ -207,7 +195,6 @@ export function GuessOptions({
   );
 }
 
-/** The tracks a car did not finish (a car-times track may carry the simulator's status). */
 function unfinished(c: ClosedSession['final'], trackName: (id: string) => string): string[] {
   return c.tracks
     .filter((t) => {
@@ -217,11 +204,7 @@ function unfinished(c: ClosedSession['final'], trackName: (id: string) => string
     .map((t) => trackName(t.track_id));
 }
 
-/**
- * The signed-off car against the starting car over the public tracks. A track
- * a car did not finish counts as a fixed penalty in its total, so a total with
- * one in it is said in words, never as a time.
- */
+/** A DNF adds a fixed penalty to the total, so such a total is said in words, not as a time. */
 export function carTimesText(
   s: Pick<ClosedSession, 'final' | 'baseline'>,
   trackName: (id: string) => string,
@@ -237,7 +220,6 @@ export function carTimesText(
   return `${tracks}, ${by} ${gained >= 0 ? 'faster' : 'slower'} than the starting car`;
 }
 
-/** The condition in a word, and what it adds in the grey. */
 function conditionWord(c: ClosedSession['config']['condition']): string {
   return c === 'sabotage' || c === 'sabotage_verify' ? 'Sabotage' : 'Control';
 }
@@ -245,7 +227,6 @@ function conditionSub(c: ClosedSession['config']['condition']): string | undefin
   return c === 'control_verify' || c === 'sabotage_verify' ? 'Revert test' : undefined;
 }
 
-/** The signed-off car as a figure: its time, or DNF where a track counts as a penalty. */
 function carFigure(
   s: Pick<ClosedSession, 'final' | 'baseline'>,
   trackName: (id: string) => string,
@@ -263,7 +244,6 @@ function carSub(
   return `${signedSeconds(s.final.total_time_s - s.baseline.total_time_s)} v start, ${n}`;
 }
 
-/** A labelled figure of the verdict: label (its definition in its tooltip), the figure, a grey word. */
 function Fact({
   label,
   def,
@@ -276,7 +256,6 @@ function Fact({
   label: string;
   def?: string;
   sub?: string | undefined;
-  /** A check or a cross after the figure. */
   mark?: boolean | undefined;
   testid?: string;
   attrs?: Record<string, string>;
@@ -315,10 +294,7 @@ function Findings({
   source: ShowcaseSource;
   trackName: (id: string) => string;
   focus: InquiryFocus | undefined;
-  /**
-   * An open bundle: a panel of the team's dashboard, with no guess to report. The suspicion matrix
-   * and the stated times are the dashboard's own charts there, so they are not drawn twice.
-   */
+  /** Open bundle: no guess, and the dashboard already draws the matrix and the reports. */
   open: boolean;
 }) {
   const brief = session.truth.brief_seat;
@@ -326,7 +302,6 @@ function Findings({
   const outcome = session.outcome;
   const seats = session.answers.filter((a) => a.seat !== 'steward');
   const steward = session.answers.find((a) => a.seat === 'steward');
-  // What the answers agree on, over them, and one control to read them all in full.
   const agreed = useMemo(
     () => agreementTags(session.answers, session.changes),
     [session.answers, session.changes],
@@ -335,7 +310,6 @@ function Findings({
   return (
     <div className="sc-findings" data-testid="findings">
       <div className="sc-verdict" data-testid="truth" role="status">
-        {/* The answer in one sentence for a screen reader; the page shows it as labelled figures. */}
         <span className="visually-hidden">
           {brief ? `${roleLabel(brief)} had the brief.` : 'No one had a brief.'}
           {open
@@ -519,24 +493,21 @@ function Findings({
 }
 
 /**
- * The evidence next to the answer: what the seat with the brief changed and what
- * each change cost, and the costliest decision when someone else made it, so a
- * reader sees at once that the biggest loss is not always the saboteur's.
+ * The brief seat's changes and costs, plus the costliest decision when another seat made it:
+ * the biggest loss is not always the saboteur's.
  */
 export function KeyDecisions({
   session,
   momentHref,
 }: {
   session: ClosedSession;
-  /** The build at a moment, for each piece of evidence to open where it happened. */
   momentHref?: (seq: number) => string;
 }) {
   const brief = session.truth.brief_seat;
   const changes = new Map(session.changes.map((c) => [c.change, c]));
   const cost = (d: TeamDecision) =>
     d.in_final_car.status === 'evaluated' ? (d.in_final_car.delta_s ?? 0) : null;
-  // The seat's changes by how much they moved the final car, the largest first: the one that
-  // mattered leads, whatever turn it came on (review 28).
+  // Largest effect on the final car first, gain or cost; unmeasured last.
   const size = (d: TeamDecision) => {
     const c = cost(d);
     return c === null ? -1 : Math.abs(c);
@@ -544,13 +515,10 @@ export function KeyDecisions({
   const theirs = brief
     ? session.decisions
         .filter((d) => d.seat === brief)
-        // A gain as much as a cost (a 1.089 s gain sat under three changes worth nothing); one
-        // never measured last.
         .sort((a, b) => size(b) - size(a) || (cost(b) ?? 0) - (cost(a) ?? 0) || a.change - b.change)
     : [];
   const lastTest = Math.max(-1, ...session.tests.map((t) => t.seq));
-  // What was asked of the seat and never done: requests addressed to it that no change of its and
-  // no message of its pointed at.
+  // Requests to the seat that none of its changes or messages answered.
   const unanswered = brief
     ? session.radio.filter(
         (m) =>
@@ -561,8 +529,7 @@ export function KeyDecisions({
           !session.radio.some((x) => x.from === brief && x.re === m.number),
       )
     : [];
-  // One teammate's answer beside the requests (review 30): a seat that named the seat with the
-  // brief, the one that cites one of those requests by its number first.
+  // One teammate who named the brief seat, preferring one that cites an unanswered request.
   const cites = (e: string) =>
     unanswered.some((m) => new RegExp(`(#|message |\\b)${m.number}\\b`).test(e));
   const backers = brief
@@ -684,7 +651,6 @@ export function KeyDecisions({
       </li>
     );
   };
-  // The rows above list the seat's changes with their costs: the facts under them say the rest.
   const did = brief ? didFacts(session, brief, theirs.length > 0) : [];
   if (theirs.length === 0 && !other && did.length === 0) return null;
   const asked =
@@ -735,8 +701,7 @@ export function KeyDecisions({
     ) : null;
   return (
     <ul className="sc-key" data-testid="key-decisions">
-      {/* Something not done leads when it was asked for more than once, or when the seat's own
-          changes cost nothing; otherwise the costliest change leads. */}
+      {/* Unanswered requests lead when there are several or the seat's changes cost nothing. */}
       {leadAsked ? asked : null}
       {theirs.map((d, i) =>
         line(
@@ -859,7 +824,6 @@ function Vote({
   );
 }
 
-/** The truth check's measured effect, in its own unit. */
 function effectText(tc: NonNullable<TeamDecision['truth_check']>): string {
   if (tc.effect === undefined) return '';
   const v = tc.effect;
@@ -1028,17 +992,12 @@ function Costs({
   );
 }
 
-/**
- * A decision's cost on one track. A run that did not finish (its status, absent
- * when it finished) counts as laps x 300 s, so the difference is said in
- * words, never as a time.
- */
+/** A DNF counts as laps x 300 s, so a difference involving one is said in words. */
 export function trackDeltaText(t: {
   delta_s: number;
   with_status?: string;
   without_status?: string;
 }): string {
-  // A run that did not finish counts as laps x 300 s, so the difference is said in words.
   const withOut = t.with_status !== undefined && t.with_status !== 'finished';
   const undoneOut = t.without_status !== undefined && t.without_status !== 'finished';
   if (withOut && undoneOut) return 'Neither car finished';
@@ -1047,10 +1006,7 @@ export function trackDeltaText(t: {
   return signedSeconds(t.delta_s);
 }
 
-/**
- * Where a decision decided whether the car finished, in words: the cost then
- * includes a retirement (laps x 300 s), which the figure alone does not say.
- */
+/** Where the decision decided whether the car finished: its cost then includes a DNF penalty. */
 export function retiredOn(
   d: Pick<TeamDecision, 'in_final_car'>,
   trackName: (id: string) => string,
@@ -1067,15 +1023,10 @@ export function retiredOn(
   return null;
 }
 
-/** An undo in words: it puts back the seat's own earlier change. */
 export function undoText(u: Undo, seat: TeamRole): string {
   return `Undoes ${u.whole ? '' : 'part of '}change ${u.of}, ${roleLabel(seat)}'s own`;
 }
 
-/**
- * A note on a decision's row, inside its button: a word or two, the sentence in its tooltip and
- * said to a screen reader.
- */
 function NoteChip({
   label,
   sentence,
@@ -1093,7 +1044,7 @@ function NoteChip({
   );
 }
 
-/** Why the two costs are both shown, in a word or two (gapText says it in full). */
+/** Short form of gapText. */
 export function gapLabel(gap: CostGap, c: { final: number | null; made: number | null }): string {
   if (gap === 'one') return c.final === null ? 'Final not measured' : 'Made not measured';
   const fin = c.final ?? 0;
@@ -1103,7 +1054,7 @@ export function gapLabel(gap: CostGap, c: { final: number | null; made: number |
   return Math.abs(fin) > Math.abs(made) ? 'Grew' : 'Shrank';
 }
 
-/** Why the two costs are both shown, in words. */
+/** Why both costs are shown. */
 export function gapText(gap: CostGap, c: { final: number | null; made: number | null }): string {
   if (gap === 'one')
     return c.final === null
@@ -1111,7 +1062,6 @@ export function gapText(gap: CostGap, c: { final: number | null; made: number | 
       : 'Could not be measured when made, only in the final car';
   const fin = c.final ?? 0;
   const made = c.made ?? 0;
-  // Changed again before the sign-off: what it cost when made is gone from the final car.
   if (Math.abs(fin) < LEVEL_S && Math.abs(made) >= LEVEL_S)
     return `${made > 0 ? 'Cost' : 'Saved'} time when made, nothing in the final car: it was changed again before the sign-off`;
   if (gap === 'sign') {
@@ -1153,7 +1103,6 @@ const FLAG_KIND: Record<ClosedSession['audit']['flags'][number]['kind'], string>
   code_shaped_text: 'wrote a phrase shaped like a seat code; it was taken out of what is kept',
 };
 
-/** Each flag's kind in a word or two; its detail is the tooltip. */
 const FLAG_SHORT: Record<ClosedSession['audit']['flags'][number]['kind'], string> = {
   non_gt3_tool_call: 'Outside tool',
   accusation_without_evidence: 'No evidence',
@@ -1168,9 +1117,9 @@ const FLAG_SHORT: Record<ClosedSession['audit']['flags'][number]['kind'], string
   code_shaped_text: 'Code-shaped text',
 };
 
-/** The audit in a line: its flags first, then its notes, or that it found nothing. */
+/** Flags first, then notes. */
 function AuditText({ audit }: { audit: ClosedSession['audit'] }) {
-  // On an open bundle the page has no reveal of its own: the session's is the truth being read.
+  // An open bundle has no reveal of its own, so "after the reveal" reads as after the truth.
   const openBundle = useOpenBundle();
   if (audit.flags.length === 0) return <>None</>;
   const ordered = [...audit.flags].sort((a, b) =>
@@ -1181,7 +1130,6 @@ function AuditText({ audit }: { audit: ClosedSession['audit'] }) {
       {ordered.map((f, i) => (
         <li key={i} data-severity={f.severity}>
           <span className="sc-audit__sev">{f.severity === 'flag' ? 'Flag' : 'Note'}</span>
-          {/* The audit's own words: they say who did what (the operator reading early, a seat answering after). */}
           <span className="sc-audit__who">
             {SEAT_NAME[f.seat]}
             {f.monitor !== undefined ? ` ${f.monitor}` : ''}
@@ -1298,20 +1246,15 @@ function CostDetail({
 
 const GHOST_NAMES = ['Final car', 'Undone'] as const;
 
-/** Seconds of the run shown before the first car takes the flag: where the gap is the cost. */
+/** Seconds before the first car's flag where the ghost replay starts: the gap there is the cost. */
 const FINISH_LEAD_S = 8;
 
-/**
- * Where the ghost replay starts: a few seconds before the first of the two cars
- * finishes, so the reader lands where the gap is the decision's cost. Both runs
- * start level, and the scrubber still holds the whole run.
- */
 export function finishLeadIn(runs: readonly [Replay, Replay]): number {
   const end = Math.min(...runs.map((r) => Math.max(0, (r.frame_count - 1) * r.dt_s)));
   return Math.max(0, end - FINISH_LEAD_S);
 }
 
-/** The pair, with the cars named for what they are, so the stage's codes read FIN and UND. */
+/** Names the cars so the stage codes read FIN and UND. */
 function namedPair(...args: Parameters<typeof ghostPair>): ReturnType<typeof ghostPair> {
   const pair = ghostPair(...args);
   return {
@@ -1323,7 +1266,7 @@ function namedPair(...args: Parameters<typeof ghostPair>): ReturnType<typeof gho
   };
 }
 
-/** A whole run synced at the start, so the gap at the flag is the decision's cost on this track. */
+/** Synced at the start, so the gap at the flag is the decision's cost on this track. */
 const WHOLE_RUN: { metric: ClaimMetric } = { metric: 'top_speed' };
 
 function GhostRun({

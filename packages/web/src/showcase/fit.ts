@@ -1,9 +1,5 @@
-/**
- * A stage whole in the first screen (SPEC "Embedding"): the page in a 16:10 iframe must show a race
- * without being scrolled. `useStageFit` keeps `--stage-top` on an element at its distance from the
- * top of the document, so its stylesheet can cap the stage at the viewport's height less that
- * (`max-height: calc(100dvh - var(--stage-top) - gap)`). Measured again when the page reflows.
- */
+// Sets `--stage-top` to the element's offset from the document top, so CSS can cap the stage
+// at `100dvh - var(--stage-top)` and a 16:10 embed shows the race without scrolling.
 import { useLayoutEffect, type RefObject } from 'react';
 
 export function useStageFit(ref: RefObject<HTMLElement | null>): void {

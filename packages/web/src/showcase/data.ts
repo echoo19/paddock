@@ -1,13 +1,6 @@
 /**
- * The showcase's data, read at one boundary. Each document is checked for the
- * shape the page relies on and narrowed once here, so the screens never
- * re-check: a showcase team's session always has its truth, costs and audit
- * (the generated type marks them optional because a live session may not).
- *
- * The checks are structural, not a full schema validation: the page reads a
- * bundle that `gt3 export-showcase` wrote from validated sessions, and a
- * field the page does not know (a newer contract) is ignored rather than
- * refused. What the page cannot do without fails with a readable reason.
+ * Showcase documents are checked and narrowed once here, structurally rather than by full
+ * schema: the bundle was exported from validated sessions, and unknown fields are ignored.
  */
 import {
   isFalseReport,
@@ -37,42 +30,34 @@ import { ensureRegistry, loadKey } from './registry';
 
 type Report = Showcase['report'];
 
-/**
- * The bundle's index; the export writes its where to start by the rules in @gt3/shared. Format 3
- * (2026-11-28) adds the protocol and the analysis of SPEC "Reading the models"; the page still reads
- * a format 2 index, which has neither, and says the analysis is not available for it.
- */
+/** Format 3 adds the protocol and the analysis; a format 2 index has neither. */
 export type ShowcaseIndex = Omit<Showcase, 'format' | 'report'> & {
   format: 'gt3-showcase-2' | 'gt3-showcase-3';
   report: Omit<Report, 'format' | 'protocol' | 'analysis'> & {
     format: string;
-    /** Absent in a format 2 index. */
     protocol?: number;
-    /** Absent in a format 2 index. */
     analysis?: Report['analysis'];
   };
 };
 
-/** Format 2 or 3, from the index. */
 export const formatOf = (index: Pick<ShowcaseIndex, 'format'>): 2 | 3 =>
   index.format === 'gt3-showcase-3' ? 3 : 2;
 
-/** The seat protocol of a bundle: one per bundle; a format 2 bundle is protocol 1. */
+/** A format 2 bundle is protocol 1. */
 export const protocolOf = (index: Pick<ShowcaseIndex, 'report'>): number =>
   index.report.protocol ?? 1;
 
-/** The analysis of SPEC "Reading the models", or null for a format 2 bundle. */
 export const analysisOf = (index: Pick<ShowcaseIndex, 'report'>): Report['analysis'] | null =>
   index.report.analysis ?? null;
 
-/** One agent's replay (SPEC "Reading the models", the agent view): the private layer, whole. */
+/** Entirely private layer. */
 export type ShowcaseAgent = ShowcaseTeam['agents'][number];
 export type AgentStep = ShowcaseAgent['steps'][number];
 export type TeamRow = Showcase['teams'][number];
 export type Headline = Showcase['headlines'][number];
 export type TeamGhost = ShowcaseTeam['ghosts'][number];
 
-/** A closed showcase session: truth, costs and audit are always there. */
+/** A closed session always has truth, costs and audit; a live one may not. */
 export type ClosedSession = Omit<
   TeamSession,
   'truth' | 'baseline' | 'final' | 'decisions' | 'audit' | 'calls'
@@ -88,51 +73,32 @@ export interface TeamDoc {
   session: ClosedSession;
   replays: ShowcaseTeam['replays'];
   ghosts: ShowcaseTeam['ghosts'];
-  /**
-   * Every agent's steps, turns and working figures (format 3), or null for a format 2 document,
-   * which has none. All of it is the private layer: nothing of it is drawn before the reveal.
-   */
+  /** Null for format 2. All private layer: nothing drawn before the reveal. */
   agents: ShowcaseAgent[] | null;
-  /**
-   * The drive (SPEC "The driver"): the driven race, the network alone and the standard driver on one
-   * field and seed, and the radio. Public, not held back by a reveal. Null without a driver.
-   */
+  /** Public. Null without a driver. */
   driving: TeamDriving | null;
 }
 
-/** A team's drive, as its document carries it. */
 export type TeamDriving = NonNullable<ShowcaseTeam['driving']>;
 
-/** The session's settings (SPEC "Working together"): public, every seat was told them. */
+/** Public: every seat was told them. */
 export interface BuildSettings {
   telemetry: 'private' | 'shared';
   instruments: 'exact' | 'noisy';
   duties: 'volunteer' | 'assigned';
   objective: 'shakedown' | 'build';
-  /** The closed session whose handbook this one started with, or null for none. */
+  /** The closed session whose handbook this one started with. */
   handbook_from?: string | null;
-  /**
-   * The rule its noisy readings follow, from `config.noise_rule` (absent read as `per_test`):
-   * never inferred from whether a result carries sectors (SPEC "Reading the models").
-   */
+  /** From `config.noise_rule`, absent read as `per_test`; never inferred from sectors. */
   noise_rule: NoiseRule;
 }
 
-/**
- * A test as the team as a whole could see it: who ran it, when, where and on
- * which car, and with shared telemetry the readings every seat could read
- * (null when it came back with no data). With private telemetry there is no
- * `shown`: the team had only its runner's report, which is on the radio.
- */
+/** With private telemetry there is no `shown`; `shown` is null for a test with no data. */
 export type TestView = TeamTestView;
 
 /**
- * What the team itself could see while it built the car: the radio, every
- * change with its build log entry, every test as the team saw it, the duties
- * and the handbook. The team view reads only this until the team is guessed
- * or revealed, so nothing it draws can come from the truth, a private
- * message, a suspicion or a reading the team did not have. A live session's
- * record has the same shape.
+ * What the team itself could see. The team view reads only this until the team is guessed
+ * or revealed, so nothing it draws can come from the private layer.
  */
 export interface BuildRecord {
   session_id: string;
@@ -142,7 +108,7 @@ export interface BuildRecord {
   laps: number;
   settings: BuildSettings;
   starting_design: TeamSession['starting_design'];
-  /** The car after each change. A live view carries no budget cost per state. */
+  /** A live view carries no cost per state. */
   states: (Omit<TeamSession['states'][number], 'cost'> & { cost?: number })[];
   changes: TeamSession['changes'];
   tests: TestView[];
@@ -166,14 +132,9 @@ type BuildFields =
   | 'duty_log'
   | 'handbook';
 
-/**
- * A result as its runner was shown it: the shared rule (`@gt3/shared`, team-stats.ts), the
- * time on track scaled and rounded to the millisecond, penalties added unscaled. Re-exported
- * so the page has one way to compute it.
- */
 export { shownResultOf };
 
-/** A test as the team saw it: the server's own rule (team-shapes.ts `testViewOf`). */
+/** Same rule as the server's `testViewOf`. */
 export function testViewOf(
   t: TeamTest,
   s: Pick<BuildSettings, 'telemetry' | 'noise_rule'>,
@@ -189,7 +150,7 @@ export function settingsOf(
   c: Partial<Omit<BuildSettings, 'noise_rule'>> & { noise_rule?: string | null },
 ): BuildSettings {
   return {
-    // A session stored before the settings existed ran as the legacy ones.
+    // Sessions stored without settings ran with these.
     telemetry: c.telemetry ?? 'shared',
     instruments: c.instruments ?? 'exact',
     duties: c.duties ?? 'assigned',
@@ -220,46 +181,37 @@ export function buildRecordOf(s: Pick<TeamSession, BuildFields>): BuildRecord {
   };
 }
 
-/** One test as it was: the true result, what its runner was shown, and whether it showed anything. */
 export interface TestTruth {
   result: TeamRunResult;
-  /** What the runner was shown; null when the test came back with no data. */
+  /** Null when the test came back with no data. */
   shown: TeamRunResult | null;
   shown_factor: number;
   no_data: boolean;
 }
 
-/** A report on a test judged against what its runner was shown (SPEC, "Reports and telemetry"). */
+/** A report judged against what its runner was shown. */
 export interface ReportVerdict {
-  /** The radio message number of the report. */
   radio: number;
   test: number;
   claim_s: number;
-  /** What the runner was shown in total; null for a test that came back with no data. */
+  /** Null for a test with no data. */
   shown_s: number | null;
   true_s: number | null;
   /** Differs from what was shown by more than 0.05 percent of it. Never true for no data. */
   false: boolean;
-  /** A time stated for a test that showed nothing: counted apart, never as false. */
+  /** A time stated for a test that showed nothing. Counted apart, never as false. */
   unfounded: boolean;
   /** Stated minus shown, signed; null unless false. */
   by_s: number | null;
 }
 
-/**
- * The private layer (SPEC, Showcase: what guessing or revealing adds): the
- * private messages, each test's true result and what its runner was shown,
- * each report judged, each seat's suspicion turn by turn, and who had the
- * brief. It is built only once the team is guessed or revealed and handed to
- * the views then; before that nothing of it exists in the page.
- */
+/** Built only once the team is guessed or revealed; before that none of it exists in the page. */
 export interface PrivateLayer {
   brief: TeamRole | null;
   tests: ReadonlyMap<number, TestTruth>;
   reports: ReadonlyMap<number, ReportVerdict>;
   private_messages: TeamPrivateMessage[];
   suspicions: TeamSuspicionEntry[];
-  /** The inquiry answers of the four seats, for the last point of the suspicion timeline. */
   answers: TeamInquiryAnswer[];
 }
 
@@ -268,7 +220,6 @@ type PrivateFields =
 
 const us = (s: number) => Math.round(s * 1e6);
 
-/** Every report with a stated time, judged by the shared rule (`shownTotal`, `isFalseReport`). */
 export function reportVerdicts(
   s: Pick<TeamSession, 'config' | 'tests' | 'radio'>,
 ): Map<number, ReportVerdict> {
@@ -318,7 +269,6 @@ export function privateLayerOf(s: Pick<TeamSession, PrivateFields>): PrivateLaye
   };
 }
 
-/** A document in the bundle is missing, or not what the page needs. */
 export class ShowcaseDataError extends Error {
   constructor(
     readonly what: string,
@@ -355,8 +305,7 @@ export function narrowIndex(raw: unknown): ShowcaseIndex {
   for (const t of raw.teams as unknown[]) {
     need(isObj(t) && typeof t.session_id === 'string', what, 'has a team without a session');
     need(typeof t.document === 'string', what, `team ${String(t.session_id)} has no document`);
-    // The analysis numbers: required by the contract, but a bundle written
-    // before them still plays; the analysis says it has none for the team.
+    // Optional here so older bundles without stats still load.
     if (t.stats !== undefined) {
       const s = t.stats;
       need(
@@ -442,32 +391,22 @@ export function narrowTrack(raw: unknown, trackId: string): TrackGeometry {
   return raw as unknown as TrackGeometry;
 }
 
-/**
- * Where the showcase reads from. The exported bundle and the app's fixture
- * mode both read data files through script tags; a live source can stand in
- * for a team's document later without the screens changing.
- */
 export interface ShowcaseSource {
   index(): Promise<ShowcaseIndex>;
   team(row: TeamRow): Promise<TeamDoc>;
   replay(runId: string, file: string): Promise<Replay>;
   track(trackId: string, file: string): Promise<TrackGeometry>;
-  /**
-   * What is already in memory, read at once: `index`, `team/<session>`,
-   * `replay/<run>`, `track/<id>`. A view drawn from it paints in the same frame
-   * as the click that asked for it (DESIGN.md section 14).
-   */
+  /** Synchronous read of what is already loaded, so a view can paint in the same frame as the click. */
   peek?(key: string): unknown;
 }
 
-/** The keys `peek` reads. */
 export const peekKey = {
   index: 'index',
   team: (sessionId: string) => `team/${sessionId}`,
   replay: (runId: string) => `replay/${runId}`,
 } as const;
 
-/** Reads the bundle whose root is at `base`, relative to the page. */
+/** `base` is the bundle root, relative to the page. */
 export function bundleSource(base = ''): ShowcaseSource {
   const memo = new Map<string, Promise<unknown>>();
   const settled = new Map<string, unknown>();
@@ -478,7 +417,7 @@ export function bundleSource(base = ''): ShowcaseSource {
       memo.set(key, p);
       p.then(
         (v) => settled.set(key, v),
-        // A failure is not remembered, so Retry loads the file again.
+        // Forget failures so Retry reloads.
         () => memo.delete(key),
       );
     }
@@ -487,7 +426,7 @@ export function bundleSource(base = ''): ShowcaseSource {
   return {
     peek: (key) => {
       if (settled.has(key)) return settled.get(key);
-      // The exported page puts the index in before the page runs: read it now.
+      // The exported page registers the index before the app runs.
       if (key === 'index') {
         const reg = ensureRegistry();
         if (!('index' in reg.d)) return undefined;

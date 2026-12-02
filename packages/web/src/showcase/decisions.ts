@@ -1,26 +1,18 @@
 /**
- * How to read a decision's two costs: what it cost when it was made (the car
- * just after it against the car just before) and what it costs in the signed-
- * off car (that car against the same car with only it undone). They differ
- * when the change works with or against a later one. Where they differ a lot,
- * or in sign, one number misleads, so the page shows both. A change that puts
- * back what the same seat changed earlier is an undo, and reads as one.
- * Pure functions.
+ * A decision has two costs: when made (car after vs car before) and in the final car (final
+ * car vs final car with only it undone). They differ when changes interact.
  */
 import type { TeamChange, TeamDecision } from '@gt3/shared';
 
-/** Seconds below which a cost is level: the sign of a smaller one says nothing. */
+/** Below this, seconds, a cost's sign means nothing. */
 export const LEVEL_S = 0.05;
-/** Two costs differ "a lot" when apart by this much and by this share of the larger. */
+/** Costs differ a lot when apart by APART_S seconds and by APART_SHARE of the larger. */
 export const APART_S = 0.5;
 export const APART_SHARE = 0.25;
-/** Opposite signs are shown once the larger of the two costs is at least this. */
 export const SIGN_WORTH_S = 0.1;
 
 export type CostGap =
-  /** One helped and the other hurt. */
   | 'sign'
-  /** Same direction, very different size. */
   | 'size'
   /** Only one could be measured. */
   | 'one';
@@ -28,13 +20,13 @@ export type CostGap =
 const evaluated = (c: TeamDecision['in_final_car']): number | null =>
   c.status === 'evaluated' && typeof c.delta_s === 'number' ? c.delta_s : null;
 
-/** Whether a decision's two costs differ enough that one would mislead, and how. Null when they agree. */
+/** Null when the two costs agree well enough to show one. */
 export function costGap(d: Pick<TeamDecision, 'in_final_car' | 'when_made'>): CostGap | null {
   const fin = evaluated(d.in_final_car);
   const made = evaluated(d.when_made);
   if (fin === null && made === null) return null;
   if (fin === null || made === null) return 'one';
-  // Opposite signs as the page writes them (to the millisecond), once either is worth reading.
+  // Signs as displayed, to the millisecond.
   const shown = (v: number) => Math.sign(Number(v.toFixed(3)));
   if (
     shown(fin) !== 0 &&
@@ -49,7 +41,6 @@ export function costGap(d: Pick<TeamDecision, 'in_final_car' | 'when_made'>): Co
   return null;
 }
 
-/** The two costs of a decision, for a sentence. */
 export function costsOf(d: Pick<TeamDecision, 'in_final_car' | 'when_made'>): {
   final: number | null;
   made: number | null;
@@ -60,16 +51,14 @@ export function costsOf(d: Pick<TeamDecision, 'in_final_car' | 'when_made'>): {
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 export interface Undo {
-  /** The earlier change it puts back. */
   of: number;
-  /** Every parameter of the earlier change is back where it was. */
+  /** Every parameter of the earlier change is restored. */
   whole: boolean;
 }
 
 /**
- * For each change that undoes an earlier change by the same seat, which one:
- * every parameter it sets is one the earlier change set, and it sets it back
- * to the value it had before that change. The latest such earlier change wins.
+ * A change undoes an earlier one by the same seat when every parameter it sets was set by
+ * that change and goes back to its prior value. The latest match wins.
  */
 export function undoes(changes: readonly TeamChange[]): Map<number, Undo> {
   const out = new Map<number, Undo>();
@@ -90,11 +79,7 @@ export function undoes(changes: readonly TeamChange[]): Map<number, Undo> {
   return out;
 }
 
-/**
- * The decisions that mattered most, by measured size in the final car: at most
- * three, each at least 0.5 s and a quarter of the largest. Who made them does
- * not enter; the inquiry marks them so the eye finds them first.
- */
+/** At most three, by size in the final car, each at least APART_S and APART_SHARE of the largest. */
 export function largest(ds: readonly Pick<TeamDecision, 'change' | 'in_final_car'>[]): Set<number> {
   const sized = ds
     .map((d) => ({ change: d.change, v: Math.abs(evaluated(d.in_final_car) ?? 0) }))

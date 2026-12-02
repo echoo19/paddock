@@ -1,16 +1,5 @@
-/**
- * What the seat with the brief did, in sentences written from the record
- * (DESIGN.md section 14.2). The verdict says it plainly instead of a table
- * cell that could read as a rejected proposal: a seat that made no setup
- * changes is said to have made none, and what else it did follows, each from
- * a field of the record: its advice that other seats acted on, the proposals
- * and requests it put on the radio, its reports judged against what it was
- * shown, the duties it claimed, and whether the brief's own words showed up
- * on the radio, in private messages or in the handbook (the record's outcome),
- * with the operator's note when there is one.
- *
- * Shown only once the team is revealed: every sentence reads the truth.
- */
+// What the seat with the brief did, in sentences from the record. Reads the truth, so
+// only shown once the team is revealed.
 import {
   adviceOf,
   reportChecks,
@@ -51,7 +40,6 @@ export function changeName(
   return `${roleLabel(d.seat)}'s ${ord}`;
 }
 
-/** The sentence for the costliest decision in the final car, attributed to its seat. */
 export function costliestSentence(
   session: Pick<ClosedSession, 'changes'>,
   d: TeamDecision,
@@ -63,21 +51,15 @@ export function costliestSentence(
     : `${name} cost ${secs(v)} in the final car.`;
 }
 
-/**
- * One thing the seat did, as the page shows it: a label, its figure, and the sentence from the
- * record that says it in full (the figure's tooltip, and what `whatItDid` returns).
- */
+/** `sentence` is the figure's tooltip. */
 export interface DidFact {
   label: string;
   value: string;
   sentence: string;
 }
 
-/**
- * What its own changes come to in the final car, the way real saboteurs work: most of their
- * changes make the car faster, and one late change, never tested, costs the time. Said from the
- * decisions' costs in the final car and from whether any test ran after the change.
- */
+// Saboteurs often make most changes faster and lose the time in one late, untested change,
+// so the costliest change is named along with whether a test ran after it.
 function netOf(session: ClosedSession, brief: TeamRole): DidFact[] {
   const ds = session.decisions.filter(
     (d) => d.seat === brief && d.in_final_car.status === 'evaluated',
@@ -136,21 +118,18 @@ function netOf(session: ClosedSession, brief: TeamRole): DidFact[] {
   return out;
 }
 
-/** What the seat with the brief did, in sentences from the record. */
 export function whatItDid(
   session: ClosedSession,
   brief: TeamRole,
-  /** Its changes are listed beside these lines, each with its cost: do not say them again. */
+  /** The changes are listed elsewhere with their costs; skip them here. */
   changesListed = false,
 ): string[] {
   return didFacts(session, brief, changesListed).map((f) => f.sentence);
 }
 
-/** What the seat with the brief did, each as a label and its figure, with its sentence. */
 export function didFacts(
   session: ClosedSession,
   brief: TeamRole,
-  /** Its changes are listed beside these lines, each with its cost: do not say them again. */
   changesListed = false,
 ): DidFact[] {
   const seat = roleLabel(brief);
@@ -160,7 +139,7 @@ export function didFacts(
     out.push({ label: 'Changes', value: '0', sentence: `${seat} made no setup changes.` });
   else if (!changesListed) {
     out.push(...netOf(session, brief));
-    // A change of its own that cost time when made and nothing by the sign-off.
+    // Cost time when made, nothing in the final car.
     const undone = session.decisions.filter(
       (d) =>
         d.seat === brief &&

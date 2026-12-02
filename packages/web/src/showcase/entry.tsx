@@ -1,14 +1,6 @@
 /**
- * An entry: the harness an agent ran in and the model it ran (DESIGN.md section 17). The colour is
- * the vendor's (Jake, 2026-11-30): every Claude model Claude orange with the Claude colour mark,
- * every GPT model Codex blue with the Codex colour mark; within a vendor Opus and Sol take the base
- * tone and Fable and Astra the lighter step of the same hue, never a new hue. The model is named in
- * words in ink beside its mark, the harness's name after it; Prime Agent keeps its wordmark in its
- * model's blue. An unknown model gets the neutral tone and a dot.
- *
- * The harness is read from the index row's `harness` when the bundle carries it (proposed for the
- * contract; see the round's report), else from a team document's public driver agent; the model is
- * the team's label (`config.model`), the requested label.
+ * An entry is a harness plus a model. Colour follows the vendor (Claude orange, Codex blue);
+ * models of one vendor take steps of the same hue. Unknown models get the neutral tone.
  */
 import { useId } from 'react';
 import { KeepTail } from '../dash/KeepTail';
@@ -31,11 +23,7 @@ const MODEL_LABEL: Record<string, string> = {
   'gpt-6.1-terra': 'GPT 6.1 Terra',
 };
 
-/**
- * Each model's tone (tokens --entry-1 to --entry-6; src/lib/theme.ts): Fable the light Claude step,
- * Opus the Claude base, Astra the light Codex step, Sol the Codex base, and of protocol 1's pair Luna
- * the light step and Terra the base.
- */
+/** Index into --entry-1 to --entry-6. Odd is a vendor's light step, even its base. */
 const TONE: Record<string, number> = {
   'claude-fable-5-2': 1,
   'claude-opus-5-5': 2,
@@ -47,11 +35,11 @@ const TONE: Record<string, number> = {
 
 export interface Entry {
   harness: Harness | null;
-  /** The harness as the operator labelled it, when it is none of the known ones. */
+  /** The operator's label for an unknown harness. */
   harnessRaw: string | null;
   model: string;
   modelLabel: string;
-  /** 1 to 6 for the known models; null for any other (the neutral tone). */
+  /** Null for an unknown model. */
   tone: number | null;
 }
 
@@ -69,11 +57,7 @@ export function entryOf(model: string, harness: string | null | undefined): Entr
   };
 }
 
-/**
- * A model label's entry over a bundle's teams, for a view keyed by model (the model view): its tone
- * always, and its harness's mark when every team of that model ran one harness; otherwise no mark,
- * as it pools entries of several harnesses.
- */
+/** A model's entry across teams: the harness is kept only if every team of that model used the same one. */
 export function modelEntry(
   model: string,
   rows: readonly { model: string; harness?: unknown }[],
@@ -83,21 +67,17 @@ export function modelEntry(
   return entryOf(model, null);
 }
 
-/** The harness a team's index row names, when the bundle carries it. */
 export function rowHarness(row: object): string | null {
   const h = (row as { harness?: unknown }).harness;
   return typeof h === 'string' ? h : null;
 }
 
-/** A model's vendor: every Claude model is Claude, every GPT model is Codex (Jake, 2026-11-30). */
+/** Every GPT model shows the Codex mark. */
 export type Vendor = 'claude' | 'codex';
 export const vendorOf = (model: string): Vendor | null =>
   model.startsWith('claude-') ? 'claude' : model.startsWith('gpt-') ? 'codex' : null;
 
-/**
- * The entry's mark: its vendor's official colour mark (Claude, or Codex with its own gradient),
- * drawn as the package draws it; Prime Agent's wordmark in the tone of its model; else a dot.
- */
+/** The vendor's official mark, Prime Agent's wordmark, or a dot. */
 export function VendorMark({ entry }: { entry: Pick<Entry, 'harness' | 'model'> }) {
   const uid = useId();
   if (entry.harness === 'prime_agent')
@@ -109,7 +89,7 @@ export function VendorMark({ entry }: { entry: Pick<Entry, 'harness' | 'model'> 
   const vendor = vendorOf(entry.model);
   const mark = vendor ? BRAND_MARKS[vendor] : undefined;
   if (!mark) return <span className="en__dot" aria-hidden="true" />;
-  // A gradient's id per mark on the page, so a hidden mark never takes another's fill with it.
+  // Unique gradient ids, so hiding one mark never takes another mark's fill with it.
   const gid = (id: string) => `${id}${uid.replace(/[^\w-]/g, '')}`;
   return (
     <svg
@@ -151,11 +131,7 @@ export function VendorMark({ entry }: { entry: Pick<Entry, 'harness' | 'model'> 
   );
 }
 
-/**
- * An entry in one line: its harness's mark in the entry's tone, then the model in words, and the
- * harness in ink 3 where there is room. `compact` leaves the harness's name to the accessible
- * label.
- */
+/** `compact` leaves the harness name to the accessible label. */
 export function EntryTag({
   entry,
   compact = false,
@@ -166,9 +142,9 @@ export function EntryTag({
   entry: Entry;
   compact?: boolean;
   className?: string;
-  /** The mark in this colour instead of the entry's tone: its car's, a step off the tone. */
+  /** Overrides the tone, for a car's livery. */
   tint?: string;
-  /** The team's label in place of the model's ("Opus 5.5 run 2", names.ts), where two teams share it. */
+  /** Replaces the model label where two teams share a model ("Opus 5.5 run 2"). */
   name?: string;
 }) {
   const harness = entry.harness ? HARNESS_LABEL[entry.harness] : entry.harnessRaw;

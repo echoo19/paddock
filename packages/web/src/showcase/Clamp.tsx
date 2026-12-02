@@ -1,11 +1,5 @@
-/**
- * Long radio text (DESIGN.md section 14): a real agent's report runs to five
- * or six lines with several numbers in it. Everywhere a message is quoted (the
- * radio, a turn's record, the verdict's evidence) it shows its first lines and
- * a More control that opens the rest in place; a message that fits shows no
- * control. The whole text is always in the page, for find and for a screen
- * reader; only its height is held.
- */
+// Clamps long text to a few lines with a More toggle. The full text stays in the DOM for
+// find-in-page and screen readers; only the height is limited.
 import {
   createContext,
   useContext,
@@ -15,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 
-/** A list can open every clamp in it at once (the votes' evidence): true opens them all. */
+/** True opens every clamp below it. */
 export const ClampAll = createContext(false);
 
 export function Clamp({
@@ -26,11 +20,8 @@ export function Clamp({
   lead,
 }: {
   text: string;
-  /** Set before the text on its first line (a message's number). */
   lead?: ReactNode;
-  /** How many lines show before More. */
   lines?: number;
-  /** Set in quotation marks, as a reason or a reply is. */
   quote?: boolean;
   className?: string;
 }) {
@@ -39,7 +30,6 @@ export function Clamp({
   const [own, setOpen] = useState(false);
   const all = useContext(ClampAll);
   const open = own || all;
-  // Measured when the text or the width changes, never per frame.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
