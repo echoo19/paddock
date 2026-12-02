@@ -14,11 +14,9 @@ use crate::{
     ScriptedInput, ScriptedRequest, ScriptedResponse, SimError, Track,
 };
 
-/// Physics steps per replay frame.
 const STEPS_PER_FRAME: u64 = (STEP_HZ as u64) / (FRAME_HZ as u64);
 
-/// The request as it enters the hash: every default filled in, `record_replay` removed, in
-/// struct field order.
+/// The request as hashed: defaults filled in, `record_replay` removed, struct field order.
 #[derive(Serialize)]
 struct NormalizedScripted<'a> {
     design: &'a Design,
@@ -30,8 +28,7 @@ struct NormalizedScripted<'a> {
     inputs: &'a [ScriptedInput],
 }
 
-/// The script's input at time `t`: the last input with `t_s <= t` (a later entry wins a tie),
-/// or all zeros before the first.
+/// The last input with `t_s <= t` (a later entry wins a tie), or zeros before the first.
 fn input_at(inputs: &[ScriptedInput], t: f64) -> Controls {
     let index = inputs.partition_point(|i| i.t_s <= t);
     match index.checked_sub(1).and_then(|i| inputs.get(i)) {
@@ -44,7 +41,6 @@ fn input_at(inputs: &[ScriptedInput], t: f64) -> Controls {
     }
 }
 
-/// Runs a scripted request. See SIM_API.md and PHYSICS.md for the semantics.
 pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimError> {
     request.check().map_err(SimError::invalid_request)?;
     check_ruleset(&request.ruleset)?;
@@ -59,7 +55,7 @@ pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimEr
         start.heading,
         request.initial_speed_ms,
     );
-    // Scripted runs are not scored: no track-limits rule (no flagged laps, no penalties).
+    // Not scored, so no track-limits rule.
     let mut recorder = CarRecorder::on_start_line(0);
     let mut events = vec![ReplayEvent {
         t_s: 0.0,
@@ -75,7 +71,7 @@ pub fn run_scripted(request: &ScriptedRequest) -> Result<ScriptedResponse, SimEr
         source: None,
     }];
 
-    // Whole steps, then one shorter step for any remainder, so the run ends at duration_s.
+    // A shorter last step so the run ends exactly at duration_s.
     let duration = request.duration_s;
     let full_steps = (duration * STEP_HZ + 1e-6).floor() as u64;
     let remainder = duration - full_steps as f64 / STEP_HZ;
