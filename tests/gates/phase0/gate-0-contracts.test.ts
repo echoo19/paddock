@@ -402,7 +402,7 @@ const topLevelKeys = {
       'demonstration',
       'where_to_start',
     ],
-    optional: ['generated_at'],
+    optional: ['generated_at', 'open'],
   },
   teamReport: {
     required: [
