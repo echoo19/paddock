@@ -1,21 +1,16 @@
-//! The standard driver: one controller that drives every car (owned by the driver engineer).
+//! The standard driver: one controller that drives every car.
 //!
-//! The simulator calls the driver through this interface only. See `README.md` in this
-//! directory for the contract.
+//! [`Driver::new`] plans once per car; [`Driver::control`] runs once per physics step. A driver
+//! sees only its arguments (no clock, no global state, trig through [`crate::math`]), so a run
+//! is a pure function of its request. A [`RacingLine`] can be built once and shared.
 //!
-//! - [`Driver::new`] builds the driver for one car on one track, and may precompute a plan
-//!   (racing line, speed profile) from the track and the car's own [`CarSpec`].
-//! - [`Driver::control`] is called once per physics step ([`crate::DT`]) with a
-//!   [`DriverInput`] and returns the [`Controls`] for that step.
-//! - [`theoretical_lap_s`] is the lap time of the driver's own speed profile for a car.
-//! - [`generate_track`] makes a held-out track from a seed.
-//!
-//! Everything a driver may use arrives through these arguments. There is no wall clock and no
-//! global state, so a run is a pure function of its request.
-//!
-//! The parts: [`model`] (what a car can do at the limit), [`line`] (the racing line),
-//! [`profile`] (the speed profile), [`control`] (the per-step controller), and [`generator`]
-//! (held-out tracks).
+//! - [`model`]: limits at the grip edge (PHYSICS.md 8.3), with a cornering state satisfying
+//!   `m V^2 (a C_f - b C_r) <= K C_f C_r L^2`, `K = 2`.
+//! - [`line`], [`profile`]: minimum-curvature line and speed profile, fresh and worn.
+//! - [`control`], [`rejoin`]: tracking, pedals, and recovery through the next gate (PHYSICS.md
+//!   section 10).
+//! - [`traffic`]: racecraft; [`Courtesy::STANDARD`] lets a clearly quicker car by.
+//! - [`manner`]: radio commands. [`instinct`]: the network driver (`instinct/weights.txt`).
 
 mod control;
 pub mod generator;
@@ -48,36 +43,29 @@ use crate::{CarSpec, SimError, Track};
 /// Where the car is relative to the track, computed by the simulator before each step.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct TrackPosition {
-    /// Distance along the centerline of the CG's nearest centerline point, `[0, length)`, m.
+    /// CG's distance along the centerline, `[0, length)`, m.
     pub s_m: f64,
-    /// Signed lateral offset of the CG from the centerline, positive to the right, m.
+    /// CG's lateral offset from the centerline, positive right, m.
     pub offset_m: f64,
-    /// Car heading minus the centerline heading at `s_m`, wrapped to `(-pi, pi]`, rad.
-    /// Positive means the car points to the right of the track direction.
+    /// Car heading minus centerline heading, `(-pi, pi]`, rad, positive pointing right.
     pub heading_error_rad: f64,
-    /// Centerline curvature at `s_m`, 1/m, positive turning right.
+    /// Centerline curvature, 1/m, positive turning right.
     pub curvature: f64,
-    /// Whether each wheel (FL, FR, RL, RR) is on the track surface.
+    /// FL, FR, RL, RR.
     pub wheels_on_track: [bool; 4],
-    /// Timing progress (laps times length plus distance into the lap) per SIM_API.md, m. It
-    /// never decreases, and stops at the next gate until the car crosses it.
+    /// Never decreases; stops at the next gate until the car crosses it, m.
     pub timing_progress_m: f64,
-    /// The timing gate the car must cross next. A car that went around it (`side` is
-    /// `Past`) makes no timing progress until it comes back and crosses it forwards.
     pub next_gate: NextGate,
 }
 
 /// The next timing gate (PHYSICS.md section 10).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NextGate {
-    /// Index into `TrackModel::gates`.
     pub index: usize,
-    /// Distance of the gate along the centerline, m.
     pub s_m: f64,
-    /// The gate's ends, world m: left and right of the direction of travel.
+    /// Gate ends, world m.
     pub left: [f64; 2],
     pub right: [f64; 2],
-    /// Whether the car is before, at, or past the gate's line.
     pub side: GateSide,
 }
 
@@ -93,119 +81,88 @@ impl Default for NextGate {
     }
 }
 
-/// Another car near this one, as the driver sees it. Empty in time trials; Phase 4 races
-/// fill it in.
+/// Another car near this one, as the driver sees it. Empty in time trials.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct NearbyCar {
-    /// CG position, world m.
+    /// CG position and velocity, world m and m/s.
     pub x: f64,
     pub y: f64,
-    /// CG velocity, world m/s.
     pub vx: f64,
     pub vy: f64,
-    /// Heading, rad.
     pub heading: f64,
-    /// Its wheelbase and track width, m (the body is larger; Phase 4 defines contact shapes).
     pub wheelbase_m: f64,
     pub track_width_m: f64,
-    /// Its timing progress, m (comparable with [`TrackPosition::timing_progress_m`]).
     pub progress_m: f64,
-    /// Its grid index (the request's `cars` order).
     pub car_index: usize,
-    /// Its contact body from its CG: to the nose, to the tail, and the width, m. The race fills
-    /// these and the fields below together; `body_width_m > 0` marks them as filled.
+    /// Contact body from the CG, m. `body_width_m > 0` marks this and the fields below filled.
     pub body_front_m: f64,
     pub body_rear_m: f64,
     pub body_width_m: f64,
-    /// Its centerline projection: distance along the centerline and lateral offset, m.
     pub s_m: f64,
     pub offset_m: f64,
-    /// Its signed distance along the track from the viewing car, wrapped to half a lap, m,
-    /// positive ahead.
+    /// Along-track distance from the viewing car, wrapped to half a lap, positive ahead, m.
     pub ds_m: f64,
-    /// Its speed, m/s.
     pub speed_ms: f64,
-    /// The flying lap its driver plans in it at its tires' current wear, s (its own speed
-    /// profile, [`Driver::planned_lap_s`]), or 0 when unknown.
+    /// [`Driver::planned_lap_s`] of its driver, or 0 when unknown.
     pub pace_s: f64,
 }
 
 /// Everything the driver may look at in one step.
 #[derive(Debug, Clone, Copy)]
 pub struct DriverInput<'a> {
-    /// Simulated time at the start of this step, s.
     pub t_s: f64,
-    /// The car being driven.
     pub spec: &'a CarSpec,
     pub car: &'a CarState,
-    /// The previous step's output (zeroed before the first step): accelerations, per-wheel
-    /// load, capacity, demand, utilization, lock and spin state, gear, rpm.
+    /// Previous step's output, zeroed before the first step.
     pub last: &'a StepOutput,
     pub track: &'a TrackModel,
     pub position: TrackPosition,
-    /// Other cars, nearest first. Empty in time trials.
+    /// Nearest first.
     pub nearby: &'a [NearbyCar],
 }
 
-/// The standard driver for one car on one track.
 #[derive(Debug, Clone)]
 pub struct Driver {
     plan: Plan,
     state: control::State,
-    /// The manner in force ([`Command`]); `Balanced` races on `plan`.
     command: Command,
-    /// Plans of the other manners, built the first time each is asked for.
+    /// Plans of the other manners, built on first use.
     manners: Vec<(Command, Plan)>,
 }
 
-/// Grip the controller plans with, as a fraction of the model's limit: headroom for tracking
-/// corrections, gusts of load transfer, and the yaw dynamics the quasi-steady model leaves
-/// out. [`theoretical_lap_s`] plans with the full limit.
+/// Grip share planned with; the headroom covers tracking and unmodelled yaw dynamics.
 const PLAN_GRIP: f64 = 0.98;
 
-/// Everything precomputed for one car on one track.
 #[derive(Debug, Clone)]
 pub(crate) struct Plan {
     pub model: model::CarModel,
     pub line: Arc<line::Line>,
-    /// Target speed at each line sample, m/s, on fresh tires.
+    /// Per line sample, fresh and fully worn tires, m/s. The controller interpolates by the grip
+    /// actually lost.
     pub speed: Vec<f64>,
-    /// The same on fully worn tires (the compound's whole grip loss at full wear, `worn_loss`):
-    /// the controller interpolates by the grip actually lost. Wear changes the grip-limited parts
-    /// of the lap (cornering, braking, traction) and nothing that power or the limiter sets.
     pub speed_worn: Vec<f64>,
-    /// The braking envelope on fresh and on fully worn tires (`profile::Profile::envelope`):
-    /// where the plan is limited by drive, a car with more drive than its plan (in another
-    /// car's tow) may go faster, up to the speed from which it can still brake for the corners.
+    /// Highest speed that can still brake for every corner, m/s.
     pub envelope: Vec<f64>,
     pub envelope_worn: Vec<f64>,
-    /// Grip loss of the worn profile (the compound's loss at full wear), 0-1.
+    /// 0-1.
     pub worn_loss: f64,
-    /// The car's limits at the planning grip.
     pub limits: profile::Limits,
-    /// For racecraft, per line sample: the direction of the next corner (+1 right, -1 left, 0
-    /// none on the lap) and the distance to it, m; and the distance to the next braking zone
-    /// of the speed profile, m.
+    /// Next corner's direction (+1 right, -1 left) and distance, distance to the next braking
+    /// zone, m.
     pub corner_dir: Vec<f64>,
     pub corner_dist: Vec<f64>,
     pub brake_dist: Vec<f64>,
-    /// Straight-line braking deceleration by speed, for racecraft (`traffic::brake_table`).
     pub brake_table: Vec<f64>,
-    /// The flying lap of the planned profile (fresh tires, the grip the controller plans with),
-    /// s: the pace this driver will attempt in this car.
     pub lap_s: f64,
-    /// The same on fully worn tires (`speed_worn`), s.
     pub lap_worn_s: f64,
-    /// Share of each wheel's remaining friction drive and brake may use while racing.
+    /// Share of each wheel's remaining friction drive and brake may use.
     pub long_use: f64,
-    /// Covers the inside of the next corner against a car close behind (`defend`).
     pub defend: bool,
-    /// Lifts off the throttle this long before each braking zone, s (`save_tires`; 0 never).
+    /// Lift before each braking zone, s (0 never).
     pub coast_s: f64,
 }
 
 impl Plan {
-    /// The plan for `model` on `line` at `manner`'s planning grip.
     fn build(
         spec: &CarSpec,
         model: model::CarModel,
@@ -224,8 +181,6 @@ impl Plan {
             let k = line.curvature.get(i).copied().unwrap_or(0.0);
             (k.abs() > 1.0 / CORNER_RADIUS_M).then(|| k.signum())
         });
-        // A braking zone starts where the profile drops by more than a gear shift's coasting
-        // costs over the next few samples.
         let n = speed.len().max(1);
         let (_, brake_dist) = next_where(&line.seg, |i| {
             let a = speed.get(i).copied().unwrap_or(0.0);
@@ -257,15 +212,12 @@ impl Plan {
     }
 }
 
-/// A corner, for racecraft, is where the racing line is tighter than this radius, m.
 const CORNER_RADIUS_M: f64 = 150.0;
-/// A braking zone, for racecraft, starts where the planned speed drops by more than this
-/// (m/s) within this many samples.
+/// A braking zone: planned speed drops more than this (m/s) within that many samples.
 const BRAKE_ZONE_DROP_MS: f64 = 2.0;
 const BRAKE_ZONE_SAMPLES: usize = 10;
 
-/// Per sample, the distance to the next sample (wrapping) where `hit` holds, and that sample's
-/// `value`: `(value, distance)`, `(0, infinity)` if none on the lap.
+/// Per sample, the value at and distance to the next sample where `hit` holds, `(0, inf)` if none.
 fn next_where(seg: &[f64], hit: impl Fn(usize) -> Option<f64>) -> (Vec<f64>, Vec<f64>) {
     let n = seg.len();
     let mut value = vec![0.0; n];
@@ -292,16 +244,8 @@ fn next_where(seg: &[f64], hit: impl Fn(usize) -> Option<f64>) -> (Vec<f64>, Vec
     (value, dist)
 }
 
-/// A racing line for one track and one car geometry ([`LineGeometry`]). Building it is the
-/// largest part of planning, so a run can build it once and pass it to both
-/// [`Driver::with_line`] and [`theoretical_lap_with_line`], and a race can share it between
-/// cars whose geometry is equal. Cheap to clone.
-///
-/// A line is bound to what it was built from: the car geometry, compared exactly, and a
-/// fingerprint of the track's sampled centerline (every sample's position, the width, and the
-/// spacing), not only its id, so a different circuit under the same id never reuses it. Handed
-/// a line that does not fit, [`Driver::with_line`] and [`theoretical_lap_with_line`] build the
-/// right one instead (they cannot fail or panic), with the same result as [`Driver::new`].
+/// A racing line bound to a car geometry and a centerline fingerprint (not the track id). A line
+/// that does not fit is rebuilt by its users.
 #[derive(Debug, Clone)]
 pub struct RacingLine {
     geometry: LineGeometry,
@@ -309,8 +253,7 @@ pub struct RacingLine {
     line: Arc<line::Line>,
 }
 
-/// A fingerprint of the track geometry a racing line depends on: FNV-1a over the bits of the
-/// width, the sample spacing, and every centerline sample's position and heading.
+/// FNV-1a over the width, the sample spacing, and every centerline sample.
 fn track_fingerprint(track: &TrackModel) -> u64 {
     const PRIME: u64 = 0x0000_0100_0000_01b3;
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -333,7 +276,6 @@ fn track_fingerprint(track: &TrackModel) -> u64 {
 }
 
 impl RacingLine {
-    /// The line for cars of `geometry` on `track`.
     pub fn new(track: &TrackModel, geometry: LineGeometry) -> RacingLine {
         RacingLine {
             geometry,
@@ -342,25 +284,20 @@ impl RacingLine {
         }
     }
 
-    /// The line for the car `spec` on `track`.
     pub fn for_car(spec: &CarSpec, track: &TrackModel) -> RacingLine {
         RacingLine::new(track, LineGeometry::of(spec))
     }
 
-    /// The car geometry this line was built for.
     pub fn geometry(&self) -> LineGeometry {
         self.geometry
     }
 
-    /// Whether this line fits the car `spec` on `track`: built for this car geometry on this
-    /// exact track geometry.
     pub fn fits(&self, spec: &CarSpec, track: &TrackModel) -> bool {
         self.geometry == LineGeometry::of(spec)
             && self.track == track_fingerprint(track)
             && self.line.len() == track.sample_count()
     }
 
-    /// The line itself, rebuilt if it does not fit this car and track.
     fn for_use(&self, spec: &CarSpec, track: &TrackModel) -> Arc<line::Line> {
         if self.fits(spec, track) {
             Arc::clone(&self.line)
@@ -371,15 +308,11 @@ impl RacingLine {
 }
 
 impl Driver {
-    /// Builds the driver for `spec` on `track`: the racing line for this car's width and the
-    /// speed profile for its own capabilities. `seed` is accepted for interface stability;
-    /// the standard driver drives the same way for every seed.
+    /// The standard driver drives the same way for every `seed`.
     pub fn new(spec: &CarSpec, track: &TrackModel, seed: u32) -> Driver {
         Driver::with_line(spec, track, &RacingLine::for_car(spec, track), seed)
     }
 
-    /// [`Driver::new`] with a racing line built beforehand (it is rebuilt if it was made for a
-    /// different car geometry or track).
     pub fn with_line(spec: &CarSpec, track: &TrackModel, line: &RacingLine, seed: u32) -> Driver {
         let _ = seed;
         let model = model::CarModel::new(spec);
@@ -394,9 +327,7 @@ impl Driver {
         .with_courtesy(Some(Courtesy::STANDARD))
     }
 
-    /// Races in the manner of `command` from the next step on ([`Command`], `manner.rs`).
-    /// `Balanced` is the standard driver exactly; the plan of another manner is built the first
-    /// time it is asked for (a speed profile, a few milliseconds) and kept.
+    /// Takes effect from the next step. Another manner's plan is built on first use and kept.
     pub fn set_command(&mut self, command: Command) {
         self.command = command;
         if command == Command::Balanced || self.manners.iter().any(|(c, _)| *c == command) {
@@ -413,19 +344,16 @@ impl Driver {
         self.manners.push((command, plan));
     }
 
-    /// This driver in the manner of `command` ([`Driver::set_command`]).
     #[must_use]
     pub fn with_command(mut self, command: Command) -> Driver {
         self.set_command(command);
         self
     }
 
-    /// The manner in force.
     pub fn command(&self) -> Command {
         self.command
     }
 
-    /// The plan of the manner in force.
     fn active(&self) -> &Plan {
         if self.command == Command::Balanced {
             return &self.plan;
@@ -436,7 +364,6 @@ impl Driver {
             .map_or(&self.plan, |(_, p)| p)
     }
 
-    /// The controls for the next step.
     pub fn control(&mut self, input: &DriverInput<'_>) -> Controls {
         if self.command == Command::Balanced {
             return control::control(&self.plan, &mut self.state, input);
@@ -449,8 +376,7 @@ impl Driver {
         control::control(plan, &mut self.state, input)
     }
 
-    /// The plan at centerline sample `i` (wrapped): line offset (m, positive right), line
-    /// curvature (1/m), and target speed (m/s). For diagnostics and tests.
+    /// Line offset (m, positive right), curvature (1/m), target speed (m/s) at sample `i`.
     pub fn plan_at(&self, i: usize) -> (f64, f64, f64) {
         let n = self.plan.line.len().max(1);
         let i = i % n;
@@ -462,97 +388,74 @@ impl Driver {
         )
     }
 
-    /// The racing line's bound on `|offset|` at centerline sample `i` (wrapped), m. For
-    /// diagnostics and tests.
+    /// Bound on `|offset|` at sample `i`, m.
     pub fn line_bound_at(&self, i: usize) -> f64 {
         let b = &self.plan.line.bounds;
         b.get(i % b.len().max(1)).copied().unwrap_or(0.0)
     }
 
-    /// Controller internals of the last step, for diagnostics: wanted acceleration (m/s^2),
-    /// the lateral acceleration the pedals budgeted for (m/s^2), the largest brake input and
-    /// the largest drive force (N) the grip allowed (0 when not in that mode), the curvature
-    /// the path loop wanted and the one commanded (1/m), and the feedforward and yaw-feedback
-    /// steer (rad).
+    /// Last step's controller internals: wanted acceleration and the lateral acceleration the
+    /// pedals budgeted for (m/s^2), largest brake input and drive force (N) the grip allowed,
+    /// wanted and commanded curvature (1/m), feedforward and yaw-feedback steer (rad).
     pub fn debug(&self) -> [f64; 8] {
         let [a, b, c, d] = self.state.debug;
         let [e, f, g, h] = self.state.debug_steer;
         [a, b, c, d, e, f, g, h]
     }
 
-    /// Racecraft internals, for diagnostics and tests: the lane's offset from the line (m),
-    /// the side of a pass in progress (0 for none), whether traffic held the car back this step,
-    /// and how long following has been holding it (s).
+    /// Lane offset (m), pass side (0 none), held back this step, time held (s).
     pub fn racecraft_debug(&self) -> (f64, f64, bool, f64) {
         self.state.racecraft_debug()
     }
 
-    /// Whether racecraft is passing a car, and whether it is giving way to one. For diagnostics
-    /// and training.
+    /// Passing, giving way.
     pub fn manoeuvre(&self) -> (bool, bool) {
         self.state.manoeuvre()
     }
 
-    /// Gap to the car ahead that racecraft follows, m (infinite for none). For diagnostics.
+    /// m, infinite for none.
     pub fn racecraft_gap(&self) -> f64 {
         self.state.racecraft_gap()
     }
 
-    /// The flying lap this driver plans in this car, s: its own speed profile at the grip the
-    /// controller plans with (what it will actually attempt, a little slower than
-    /// [`theoretical_lap_s`]), at the tires' wear as of the last step: between the fresh and the
-    /// fully worn profile by the grip the tires have lost, as the controller drives. Fresh
-    /// before the first step. Shown to other drivers as [`NearbyCar::pace_s`], so the courtesy
-    /// rule compares the pace the cars have now, not the pace they had on new tires.
+    /// Planned flying lap at current wear, s. Shown to others as [`NearbyCar::pace_s`].
     pub fn planned_lap_s(&self) -> f64 {
         let p = self.active();
         p.lap_s + (p.lap_worn_s - p.lap_s) * self.state.worn_share
     }
 
-    /// This driver with the courtesy rule set (`None` turns it off). The standard driver races
-    /// with [`Courtesy::STANDARD`]: it lets a car through whose planned lap is at least 1%
-    /// quicker than its own and that has shown it on the road, once that car has been close
-    /// behind for a while (`traffic` module docs). Off is for tests and comparisons.
+    /// `None` turns the courtesy rule off.
     #[must_use]
     pub fn with_courtesy(mut self, rule: Option<Courtesy>) -> Driver {
         self.state.set_courtesy(rule);
         self
     }
 
-    /// Courtesy so far, for diagnostics: yields started, yields completed (the other car went
-    /// by), and the grid index of the car the last completed yield let by.
+    /// Yields started, yields completed, and the grid index the last completed yield let by.
     pub fn courtesy_debug(&self) -> (u32, u32, Option<usize>) {
         self.state.courtesy_debug()
     }
 
-    /// The courtesy rule's record of the car with grid index `key`: seconds this car has been
-    /// close behind it and whether a corner exit fell in that time; the same for it close
-    /// behind this car. For diagnostics.
+    /// Time close behind car `key` (s) and whether a corner exit fell in it; the same reversed.
     pub fn courtesy_close(&self, key: usize) -> (f64, bool, f64, bool) {
         self.state.courtesy_close(key)
     }
 
-    /// The last yield's separation across the road (m), road left before the braking zone (s),
-    /// time the other car needs to get by (s), and its grid index. For diagnostics.
+    /// Last yield: lateral separation (m), road before braking (s), time to pass (s), grid index.
     pub fn courtesy_probe(&self) -> [f64; 4] {
         self.state.courtesy_probe()
     }
 
-    /// Passes this car started for a yield it was owed, lifts it started for a yield it gave,
-    /// and steps it was owed a yield. For diagnostics.
+    /// Passes started for an owed yield, lifts started for a given yield, steps owed a yield.
     pub fn courtesy_diag(&self) -> [u32; 3] {
         self.state.courtesy_diag()
     }
 
-    /// Whether the controller is racing (not recovering). For diagnostics and tests.
     pub fn is_racing(&self) -> bool {
         self.state.mode == control::Mode::Race
     }
 
-    /// For experiments: a lane `shift[i]` m off this car's racing line at each centerline
-    /// sample (kept inside the line's own edge bounds, which the lane may use), with the speed profile of that path at
-    /// `grip` of the model's limit (fresh and worn). `attack` lets the car use its braking
-    /// envelope on straights.
+    /// A lane `shift[i]` m off the line, clamped to its bounds, profiled at `grip`.
     #[doc(hidden)]
     pub fn lab_lane(&self, track: &TrackModel, shift: &[f64], grip: f64, attack: bool) -> LabLane {
         let line = &self.plan.line;
@@ -580,9 +483,7 @@ impl Driver {
         }
     }
 
-    /// For experiments: the minimum-curvature path confined to `lo[i]..=hi[i]` (offsets from the
-    /// centerline, within the racing line's bounds) at each centerline sample, as offsets from
-    /// the racing line.
+    /// Minimum-curvature path within centerline offsets `lo..=hi`, as offsets from the line.
     #[doc(hidden)]
     pub fn lab_band(&self, track: &TrackModel, lo: &[f64], hi: &[f64]) -> Vec<f64> {
         let line = &self.plan.line;
@@ -593,15 +494,13 @@ impl Driver {
             .collect()
     }
 
-    /// For experiments: drive `lane` (racecraft keeps its following and side-by-side rules but
-    /// starts no pass), or the normal racecraft with `None`.
+    /// Drive `lane`, keeping following and side-by-side rules, no passes.
     #[doc(hidden)]
     pub fn set_lab_lane(&mut self, lane: Option<LabLane>) {
         self.state.lab = lane;
     }
 }
 
-/// A lane and its speed profile, for experiments ([`Driver::lab_lane`]).
 #[doc(hidden)]
 #[derive(Debug, Clone)]
 pub struct LabLane {
@@ -614,28 +513,21 @@ pub struct LabLane {
 }
 
 impl LabLane {
-    /// The lane's planned speed at centerline sample `i`, m/s (fresh tires).
     pub fn speed_at(&self, i: usize) -> f64 {
         let n = self.speed.len().max(1);
         self.speed.get(i % n).copied().unwrap_or(0.0)
     }
-    /// The lane's offset from the racing line at sample `i`, m.
     pub fn shift_at(&self, i: usize) -> f64 {
         let n = self.shift.len().max(1);
         self.shift.get(i % n).copied().unwrap_or(0.0)
     }
 }
 
-/// Lap time of the driver's own grip-limited speed profile for `spec` on `track`, flying lap,
-/// fresh tires, s: the racing line this car's driver uses, the full cornering, braking, and
-/// traction limits of the car model (which keeps the rear axle's yaw stability reserve, see
-/// `model.rs`), and the shift policy's time without drive. The controller plans the same way
-/// at 98% of grip.
+/// Flying lap of the speed profile at full grip on fresh tires, s.
 pub fn theoretical_lap_s(spec: &CarSpec, track: &TrackModel) -> Result<f64, SimError> {
     theoretical_lap_with_line(spec, track, &RacingLine::for_car(spec, track))
 }
 
-/// [`theoretical_lap_s`] on a racing line built beforehand (rebuilt if it does not fit).
 pub fn theoretical_lap_with_line(
     spec: &CarSpec,
     track: &TrackModel,
@@ -654,8 +546,7 @@ pub fn theoretical_lap_with_line(
     }
 }
 
-/// A held-out track with `kind: "generated"` and its `generator` block, from `seed`: see
-/// [`generator`]. Deterministic for a seed; passes every track check.
+/// A held-out track from `seed` that passes every track check.
 pub fn generate_track(seed: u32) -> Result<Track, SimError> {
     generator::generate(seed)
 }

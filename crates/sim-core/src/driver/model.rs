@@ -1,91 +1,60 @@
 //! What one car can do at the limit, from its own [`CarSpec`] (PHYSICS.md sections 2 to 8).
-//!
-//! The model is quasi-steady: the load transfer lag has settled, the car follows a path of
-//! known curvature at speed `V` with lateral acceleration `A`, and the axles carry the lateral
-//! force that balances the yaw moment (`m A b / L` front, `m A a / L` rear). On top of that it
-//! includes what PHYSICS.md section 8.3 lists as the refinements the plain grip bound leaves
-//! out:
-//!
-//! - per-wheel loads with longitudinal and lateral transfer, the same clamps as the simulator;
-//! - load sensitivity, so the inside and outside wheels of an axle have different capacity;
-//! - the friction circle per wheel (`Fy <= sqrt(C^2 - X^2)`), with drive and brake split
-//!   equally between the two wheels of an axle, so the weaker wheel limits the axle;
-//! - the steer angle: the front lateral force is tilted by it (`cos(delta)`), braking on
-//!   steered wheels needs more lateral force and driving them less, and the tilted lateral
-//!   force scrubs speed (`Fy tan(delta)`) that the drive must replace;
-//! - the drive force that holds speed against drag shifts load rearward and uses part of the
-//!   driven wheels' grip.
-//!
-//! All functions are pure and deterministic.
+//! Quasi-steady, with the refinements PHYSICS.md section 8.3 lists: per-wheel loads, load
+//! sensitivity, a friction circle per wheel, steer angle tilt and scrub, and drive load transfer.
 
 use crate::CarSpec;
 use crate::math::{asin, tan};
 
-/// Share of full lock a planned corner may need, slip included: the rest is for the
-/// controller's corrections.
+/// Share of full lock a planned corner may use; the rest is for corrections.
 const STEER_RESERVE: f64 = 0.85;
-/// Fixed-point passes on the steer angle in [`CarModel::can_hold`].
 const STEER_ITERATIONS: usize = 3;
-/// Yaw-control reserve: each axle keeps lateral room for half the yaw moment that corrects a
-/// yaw-rate error of [`YAW_ERROR_SHARE`] of the yaw rate within [`YAW_RESPONSE_S`]. It scales
-/// with the car's own yaw inertia and yaw rate, and is zero on a straight.
+/// Yaw-control reserve: each axle keeps lateral room for half the moment that corrects this
+/// share of the yaw rate within this time.
 const YAW_ERROR_SHARE: f64 = 0.1;
 const YAW_RESPONSE_S: f64 = 0.25;
-/// Yaw stability with the driver's yaw control: the planned state must satisfy
-/// `m V^2 (a C_f - b C_r) <= YAW_AUTHORITY C_f C_r L^2` with tangent cornering stiffnesses.
-/// GT3 v1's higher centre of gravity and stronger load sensitivity make an oversteering
-/// car lose its rear faster than the driver can catch it: at 4 (the value before) rear-heavy
-/// cars rotated past their line under trail braking and put a wheel off.
+/// Yaw stability: `m V^2 (a C_f - b C_r) <= YAW_AUTHORITY C_f C_r L^2`, tangent stiffnesses.
+/// At 4 rear-heavy cars rotated past their line under trail braking.
 const YAW_AUTHORITY: f64 = 2.0;
-/// Bisection steps for the longitudinal force an axle can add.
 const AXLE_BISECTION: usize = 24;
-/// The search for the largest longitudinal force that applies at its own loads: steps up to
-/// [`LOAD_SPAN`] times the friction limit at no transfer plus [`LOAD_SPAN_N`], then bisects.
+/// Largest force that applies at its own loads: step up to `LOAD_SPAN` times the no-transfer
+/// limit plus `LOAD_SPAN_N`, then bisect.
 const LOAD_STEPS: usize = 6;
 const LOAD_BISECTION: usize = 9;
 const LOAD_SPAN: f64 = 1.5;
 const LOAD_SPAN_N: f64 = 500.0;
 
-/// Whether the car is driving or braking along the path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
     Drive,
     Brake,
 }
 
-/// The longitudinal limit at one speed and lateral acceleration.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct LongLimit {
-    /// Drive mode: the largest drive force at the wheels (N, the `F_drive` of PHYSICS.md
-    /// section 6) the driven wheels can take. Brake mode: the largest brake input (0..1).
+    /// Drive: largest drive force at the wheels, N (`F_drive`, PHYSICS.md section 6).
+    /// Brake: largest brake input, 0..1.
     pub effort: f64,
-    /// Net body-frame longitudinal contact force at that effort, N (positive forward):
-    /// `c1 * effort + c0` in drive mode.
+    /// Net body-frame longitudinal contact force at that effort, N, forward positive.
     pub fx_n: f64,
-    /// Drive mode: the contact force is `c1 * F + c0` for a drive force `F` up to `effort`.
+    /// Drive mode: contact force is `c1 * F + c0` for drive force `F` up to `effort`.
     pub c1: f64,
     pub c0: f64,
-    /// The front wheel angle the model expects, rad.
+    /// Front wheel angle, rad.
     pub delta: f64,
-    /// The body sideslip the model expects, rad (positive pointing into the turn).
+    /// Body sideslip, rad, positive into the turn.
     pub beta: f64,
     /// Whether the lateral force alone fits within grip.
     pub feasible: bool,
 }
 
-/// One axle state of [`CarModel::long_limit`] at given loads: the wheel capacities, the largest
-/// effort friction allows, the contact force as a function of the effort, and the lateral force
-/// each axle must carry.
 #[derive(Debug, Clone, Copy)]
 struct AtLoads {
     caps: [f64; 4],
-    /// The largest effort each wheel's friction circle allows (yaw stability not checked).
+    /// Largest effort the friction circles allow, yaw stability not checked.
     effort_max: f64,
-    /// The contact force at that effort, N.
     fx_max: f64,
-    /// Whether the lateral force alone fits.
     feasible: bool,
-    /// Drive mode: contact force `c1 F + c0`; brake mode in a bend: `-k b + c0`.
+    /// Drive: contact force `c1 F + c0`. Brake in a bend: `-c1 b + c0`.
     c1: f64,
     c0: f64,
     fy_front: f64,
@@ -94,7 +63,6 @@ struct AtLoads {
     cos_d: f64,
 }
 
-/// The car model: derived numbers from the spec, and the limit solvers.
 #[derive(Debug, Clone)]
 pub(crate) struct CarModel {
     pub m: f64,
@@ -116,16 +84,15 @@ pub(crate) struct CarModel {
     pub alpha_peak: f64,
     pub curve_b: f64,
     pub curve_c: f64,
-    /// Yaw moment of inertia, kg m^2.
+    /// Yaw inertia, kg m^2.
     pub yaw_inertia: f64,
-    /// Sliding friction share and slide onset band of the tire curve (PHYSICS.md section 5).
+    /// Tire curve sliding ratio and onset band (PHYSICS.md section 5).
     pub sliding: f64,
     pub onset_band: f64,
     spec: CarSpec,
 }
 
-/// The four wheel loads (FL, FR, RL, RR) of PHYSICS.md section 4 for settled contact forces
-/// `fx` (body x) and `fy` (body y, positive to the right), with downforce `down_f`, `down_r`.
+/// Wheel loads (FL, FR, RL, RR) of PHYSICS.md section 4 for settled body-frame forces `fx`, `fy`.
 pub(crate) fn wheel_loads(m: &CarModel, down_f: f64, down_r: f64, fx: f64, fy: f64) -> [f64; 4] {
     let front0 = m.m * m.g * m.wd + down_f;
     let rear0 = m.m * m.g * (1.0 - m.wd) + down_r;
@@ -151,16 +118,14 @@ pub(crate) fn wheel_loads(m: &CarModel, down_f: f64, down_r: f64, fx: f64, fy: f
     ]
 }
 
-/// The largest longitudinal force magnitude each of two wheels (capacities `c1`, `c2`, equal
-/// longitudinal force on both) can carry while together still giving lateral force `y`:
-/// solves `sqrt(c1^2 - x^2) + sqrt(c2^2 - x^2) = y`. `None` when `y` alone exceeds them.
+/// Largest equal longitudinal force two wheels can carry while still giving lateral force `y`:
+/// solves `sqrt(c1^2 - x^2) + sqrt(c2^2 - x^2) = y`.
 pub(crate) fn axle_long_room(c1: f64, c2: f64, y: f64) -> Option<f64> {
     let (big, small) = if c1 >= c2 { (c1, c2) } else { (c2, c1) };
     let y = y.abs();
     if y > big + small {
         return None;
     }
-    // With the weaker wheel fully used longitudinally, the stronger still gives this much.
     if y <= (big * big - small * small).max(0.0).sqrt() {
         return Some(small.max(0.0));
     }
@@ -168,8 +133,7 @@ pub(crate) fn axle_long_room(c1: f64, c2: f64, y: f64) -> Option<f64> {
     Some((small * small - root * root).max(0.0).sqrt())
 }
 
-/// Share of lateral room `room` that a lateral force `need` uses: zero lateral demand uses none
-/// (and gives no slip angle), even when the longitudinal force has used all the room.
+/// Zero lateral demand uses no room, even when the longitudinal force used all of it.
 fn use_of(need: f64, room: f64) -> f64 {
     if need <= 0.0 {
         0.0
@@ -180,8 +144,7 @@ fn use_of(need: f64, room: f64) -> f64 {
     }
 }
 
-/// Lateral force two wheels with capacities `c1`, `c2` can still give while each carries a
-/// longitudinal force of magnitude `x`. Negative when `x` exceeds either capacity.
+/// Negative when `x` exceeds either capacity.
 fn axle_lateral_room(c1: f64, c2: f64, x: f64) -> f64 {
     let x2 = x * x;
     if x2 > c1 * c1 || x2 > c2 * c2 {
@@ -228,19 +191,15 @@ impl CarModel {
         self.k_drag * v * v
     }
 
-    /// Friction capacity of a fresh tire at `load`, scaled by `grip`.
     pub fn capacity(&self, load: f64, grip: f64) -> f64 {
         grip * self.spec.tire_mu_at(load, 0.0) * load
     }
 
-    /// Capacities of the four wheels at `loads`: each tire's full measured capacity.
     fn capacities(&self, loads: [f64; 4], grip: f64) -> [f64; 4] {
         loads.map(|z| self.capacity(z, grip))
     }
 
-    /// Lateral force each axle must carry on a path of lateral acceleration `a_lat` at `v`:
-    /// the steady split that balances the yaw moment, plus each axle's share of the yaw-control
-    /// reserve (room for a corrective moment `I_z * YAW_ERROR_SHARE * |r| / YAW_RESPONSE_S`).
+    /// Steady yaw-balanced split plus each axle's share of the yaw-control reserve.
     pub fn axle_lateral(&self, v: f64, a_lat: f64) -> (f64, f64) {
         let a_lat = a_lat.abs();
         let r = a_lat / v.max(1.0);
@@ -251,28 +210,20 @@ impl CarModel {
         )
     }
 
-    /// Body sideslip on a steady path (rad, positive when the velocity points into the turn
-    /// relative to the car's axis): `b |kappa|` from the geometry, less the rear slip angle the
-    /// rear axle's lateral load needs.
+    /// Rad, positive into the turn: `b |kappa|` less the rear slip angle.
     pub fn sideslip(&self, v: f64, a_lat: f64, u_rear: f64) -> f64 {
         let kappa = a_lat.abs() / (v * v).max(1.0);
         self.b * kappa - self.slip_for(u_rear)
     }
 
-    /// Slope of the normalized lateral curve `sin(C atan(B alpha))` at `alpha`, per radian.
     fn curve_slope(&self, alpha: f64) -> f64 {
         let x = self.curve_b * alpha;
         self.curve_c * self.curve_b * crate::math::cos(self.curve_c * crate::math::atan(x))
             / (1.0 + x * x)
     }
 
-    /// Whether the car is stable in yaw at speed `v` with axles giving lateral force at
-    /// utilizations `u_f`, `u_r` of their lateral rooms `room_f`, `room_r`. Each axle's tangent
-    /// cornering stiffness is its room times the tire curve's slope at its operating slip; the
-    /// bicycle model is stable while `m V^2 (a C_f - b C_r) <= K C_f C_r L^2` (`K` the yaw
-    /// authority the driver adds). A front at its peak (understeer) stays stable; a rear at its
-    /// peak has no stiffness left and the car spins, so an oversteer-limited car cannot be
-    /// planned at its rear's limit.
+    /// Bicycle model with tangent cornering stiffnesses. A rear at its peak has no stiffness left,
+    /// so an oversteer-limited car cannot be planned at its rear's limit.
     pub fn yaw_stable(&self, v: f64, room_f: f64, u_f: f64, room_r: f64, u_r: f64) -> bool {
         let c_f = room_f.max(0.0) * self.curve_slope(self.slip_for(u_f));
         let c_r = room_r.max(0.0) * self.curve_slope(self.slip_for(u_r));
@@ -281,19 +232,16 @@ impl CarModel {
             || self.m * v * v * oversteer <= YAW_AUTHORITY * c_f * c_r * self.wb * self.wb
     }
 
-    /// Slip angle at which the tire gives `fraction` (0..1) of its available lateral force:
-    /// the inverse of `sin(C atan(B alpha))` on its rising side.
+    /// Inverse of `sin(C atan(B alpha))` on its rising side.
     pub fn slip_for(&self, fraction: f64) -> f64 {
         let u = crate::math::clamp(fraction, 0.0, 1.0);
         tan(asin(u) / self.curve_c) / self.curve_b
     }
 
-    /// Loads at speed `v` holding speed against drag with lateral transfer from `a_lat`.
     pub fn loads_at(&self, v: f64, a_lat: f64) -> [f64; 4] {
         self.loads(v, self.drag(v), a_lat)
     }
 
-    /// Settled loads at speed `v` with contact forces `fx` and lateral acceleration `a_lat`.
     fn loads(&self, v: f64, fx: f64, a_lat: f64) -> [f64; 4] {
         let q = v * v;
         wheel_loads(
@@ -305,12 +253,9 @@ impl CarModel {
         )
     }
 
-    /// The interval of longitudinal force magnitudes per wheel (`x` up to both capacities) that
-    /// leave enough lateral room for `need(x)`, `need` linear in `x`. The margin
-    /// `room(x) - need(x)` is concave (two circle terms less a linear one), so the feasible set
-    /// is one interval. On a steered driven axle drive adds a lateral component, so `x = 0` can
-    /// be infeasible while some drive is feasible; then the margin's maximum (ternary search)
-    /// lies inside the interval. `None` if no `x` fits.
+    /// Range of per-wheel longitudinal force that leaves lateral room for `need(x)`. The margin
+    /// is concave, so the feasible set is one interval. On a steered driven axle `x = 0` can
+    /// fail while some drive fits, so the interval is found from the margin's peak.
     pub(crate) fn axle_x_interval(
         c1: f64,
         c2: f64,
@@ -360,9 +305,8 @@ impl CarModel {
         Some((lo, hi))
     }
 
-    /// Longitudinal force of a wheel with capacity `cap` asked for `x` (magnitude), straight
-    /// ahead: up to the capacity it delivers `x`; past it the force falls toward sliding
-    /// friction across the onset band (PHYSICS.md section 5, slip angle 0).
+    /// Past capacity the force falls toward sliding friction across the onset band (PHYSICS.md
+    /// section 5, zero slip angle).
     fn wheel_force(&self, cap: f64, x: f64) -> f64 {
         if cap <= 0.0 {
             return 0.0;
@@ -375,10 +319,8 @@ impl CarModel {
         cap * ((1.0 - s) + s * self.sliding)
     }
 
-    /// Straight-line braking: the brake input that maximizes the total braking force at the
-    /// loads that decelerations sets, allowing the front axle past its first lock where that is
-    /// genuinely more force (the rear still brakes harder), but never the rear (a sliding rear
-    /// has no lateral grip and the car spins). Returns (input, total braking force).
+    /// Best straight-line brake input and total force. The front may brake past its first lock
+    /// where that gives more force; the rear never does, since a sliding rear spins the car.
     fn best_straight_brake(&self, caps: [f64; 4]) -> (f64, f64) {
         let [fl, fr, rl, rr] = caps;
         let bf = self.brake_max * self.brake_front / 2.0;
@@ -392,7 +334,7 @@ impl CarModel {
         };
         let rear_limit = lock(rl.min(rr), br).min(1.0);
         let total = |beta: f64| self.straight_brake_force(caps, beta);
-        // The total is piecewise linear in the input: its best is at a breakpoint.
+        // Piecewise linear in the input, so the best is at a breakpoint.
         let band = 1.0 + self.onset_band;
         let candidates = [
             lock(fl, bf),
@@ -412,7 +354,6 @@ impl CarModel {
         best
     }
 
-    /// Total braking force in a straight line at brake input `beta` with wheel capacities `caps`.
     fn straight_brake_force(&self, caps: [f64; 4], beta: f64) -> f64 {
         let [fl, fr, rl, rr] = caps;
         let bf = self.brake_max * self.brake_front / 2.0;
@@ -423,45 +364,32 @@ impl CarModel {
             + self.wheel_force(rr, beta * br)
     }
 
-    /// The front wheel angle for a path of lateral acceleration `a_lat` at speed `v` whose
-    /// axles use `u_f`, `u_r` of their lateral room: kinematic plus front minus rear slip.
     fn steer_angle(&self, v: f64, a_lat: f64, u_f: f64, u_r: f64) -> f64 {
         self.steer_needed(v, a_lat, u_f, u_r)
             .clamp(0.0, self.max_steer)
     }
 
-    /// [`CarModel::steer_angle`] before clipping to full lock: the kinematic angle
-    /// `atan(L kappa)` plus front minus rear slip.
+    /// Before clipping to full lock: `atan(L kappa)` plus front minus rear slip.
     fn steer_needed(&self, v: f64, a_lat: f64, u_f: f64, u_r: f64) -> f64 {
         let v2 = (v * v).max(1.0);
         let kin = crate::math::atan(self.wb * a_lat.abs() / v2);
         kin + self.slip_for(u_f) - self.slip_for(u_r)
     }
 
-    /// The longitudinal limit at speed `v` and lateral acceleration `a_lat` (sign ignored), with
-    /// tire capacities scaled by `grip`.
+    /// Longitudinal limit at `v` and `|a_lat|` with grip scaled by `grip`.
     ///
-    /// The force and the load transfer it causes must agree: braking moves load forward, which
-    /// can unload an inside rear wheel until it, not the brakes, limits the pedal, and driving
-    /// moves load back. Iterating "loads from the last force, force from those loads" does not
-    /// settle when the limiting wheel loses grip faster than the force grows (a front-biased car
-    /// braking in a bend with most of its roll stiffness at the rear alternates between a light
-    /// and a heavy stop and can end on the heavy one, a stop the car cannot make). So the limit
-    /// is the largest force `y` that the car can apply at the loads `y` itself causes: within
-    /// every wheel's friction circle and, in a bend, stable in yaw at the effort that gives
-    /// exactly `y` (stability is not monotone in the effort: braking a front-biased car uses up
-    /// front grip, which steadies it, so a harder stop that would be stable at lighter loads
-    /// does not count). Found by stepping up from no force to the first failure and bisecting.
+    /// The force and its load transfer must agree. A fixed-point iteration can oscillate and
+    /// settle on a stop the car cannot make, so this finds the largest force that applies at its
+    /// own loads and, in a bend, is yaw stable at the matching effort (stability is not
+    /// monotone in effort).
     pub fn long_limit(&self, v: f64, a_lat: f64, mode: Mode, grip: f64) -> LongLimit {
         let a_lat = a_lat.abs();
-        // Forward for drive, rearward for braking: the force's magnitude along that direction.
         let sign = match mode {
             Mode::Drive => 1.0,
             Mode::Brake => -1.0,
         };
         let mut delta = self.steer_angle(v, a_lat, 0.5, 0.5);
         let at = |y: f64, delta: f64| self.at_loads(v, a_lat, mode, grip, delta, sign * y);
-        // Whether force `y` can be applied at its own loads, and the effort that applies it.
         let applies = |y: f64, delta: f64| -> Option<(AtLoads, f64)> {
             let s = at(y, delta);
             if !s.feasible || sign * s.fx_max < y {
@@ -473,8 +401,7 @@ impl CarModel {
         let mut y = 0.0;
         for pass in 0..STEER_ITERATIONS {
             if pass == 0 {
-                // The largest force that applies: step up to the first that does not, then
-                // bisect. Later passes only refine the steer angle at that force.
+                // Step up to the first force that fails, then bisect. Later passes refine steer.
                 let top = LOAD_SPAN * (sign * at(0.0, delta).fx_max).max(0.0) + LOAD_SPAN_N;
                 let mut lo = 0.0;
                 let mut hi = None;
@@ -500,7 +427,7 @@ impl CarModel {
                 y = lo;
             }
             if pass > 0 && y > 0.0 && applies(y, delta).is_none() {
-                // The refined steer angle moved the edge: back off to a force that applies.
+                // The refined steer moved the edge: back off.
                 let (mut lo, mut hi) = (0.0, y);
                 for _ in 0..LOAD_BISECTION {
                     let mid = 0.5 * (lo + hi);
@@ -513,8 +440,7 @@ impl CarModel {
                 y = lo;
             }
             let s = at(y, delta);
-            // At no force that applies (`y = 0` failing too): no braking, or in drive mode all
-            // the drive friction allows if it cannot even hold the scrub (the car slows).
+            // Nothing applies: no braking, or in drive all the friction allows (the car slows).
             let effort = match applies(y, delta) {
                 Some((_, effort)) => effort,
                 None if mode == Mode::Drive && s.feasible && s.fx_max < 0.0 => s.effort_max,
@@ -552,7 +478,6 @@ impl CarModel {
         }
     }
 
-    /// Per-wheel longitudinal force on a front and a rear wheel at `effort`.
     fn axle_forces(&self, mode: Mode, effort: f64) -> (f64, f64) {
         match mode {
             Mode::Drive => (
@@ -566,8 +491,7 @@ impl CarModel {
         }
     }
 
-    /// Lateral force the front tires must give in their own frame with a per-wheel longitudinal
-    /// force `x`: braking tilts it against the turn, driving with it.
+    /// Front lateral force in the tire frame: braking tilts it against the turn, driving with it.
     fn front_need(&self, s: &AtLoads, mode: Mode, x: f64) -> f64 {
         let tilt = match mode {
             Mode::Drive => -1.0,
@@ -576,7 +500,6 @@ impl CarModel {
         ((s.fy_front + tilt * 2.0 * x * s.sin_d) / s.cos_d).max(0.0)
     }
 
-    /// The body-frame contact force at `effort`.
     fn fx_at(&self, s: &AtLoads, mode: Mode, a_lat: f64, effort: f64) -> f64 {
         match mode {
             Mode::Drive => s.c1 * effort + s.c0,
@@ -585,13 +508,11 @@ impl CarModel {
         }
     }
 
-    /// The effort (up to the friction limit) whose contact force is `fx`.
     fn effort_for(&self, s: &AtLoads, mode: Mode, a_lat: f64, fx: f64) -> f64 {
         let e = match mode {
             Mode::Drive if s.c1 > 0.0 => (fx - s.c0) / s.c1,
             Mode::Brake if a_lat <= 0.0 => {
-                // Straight-line braking is piecewise linear in the input (past the front's
-                // first lock the force falls toward sliding friction): bisect for the force.
+                // Piecewise linear past the front's first lock: bisect.
                 let (mut lo, mut hi) = (0.0, s.effort_max);
                 for _ in 0..AXLE_BISECTION {
                     let mid = 0.5 * (lo + hi);
@@ -609,7 +530,6 @@ impl CarModel {
         e.clamp(0.0, s.effort_max)
     }
 
-    /// Whether the car is stable in yaw at `effort` with the loads and lateral forces of `s`.
     fn stable_at(&self, v: f64, s: &AtLoads, mode: Mode, effort: f64) -> bool {
         let [cfl, cfr, crl, crr] = s.caps;
         let (xf, xr) = self.axle_forces(mode, effort);
@@ -620,8 +540,6 @@ impl CarModel {
         rf > 0.0 && rr > 0.0 && self.yaw_stable(v, rf, uf, rr, ur)
     }
 
-    /// The axle state at the loads a body-frame contact force `fx_loads` causes, with the front
-    /// wheels at `delta`: capacities, and the largest effort each wheel's friction circle allows.
     #[allow(clippy::too_many_arguments)]
     fn at_loads(
         &self,
@@ -654,8 +572,7 @@ impl CarModel {
         let xr = Self::axle_x_interval(crl, crr, |_| fy_rear);
         match mode {
             Mode::Drive => {
-                // Drive force F puts sf F / 2 on each front wheel and (1 - sf) F / 2 on each
-                // rear one; both must sit inside their axle's feasible interval.
+                // Each axle's per-wheel share of drive must sit inside its feasible interval.
                 let mut lo: f64 = 0.0;
                 let mut hi = f64::INFINITY;
                 let mut ok = true;
@@ -679,8 +596,6 @@ impl CarModel {
                 let bf = self.brake_max * self.brake_front / 2.0;
                 let br = self.brake_max * (1.0 - self.brake_front) / 2.0;
                 if a_lat <= 0.0 {
-                    // Straight ahead: the pedal that stops hardest, past the front's first
-                    // lock if that brakes harder.
                     s.effort_max = self.best_straight_brake(caps).0;
                 } else {
                     let mut b: f64 = 1.0;
@@ -691,7 +606,6 @@ impl CarModel {
                         b = b.min(xr.map_or(0.0, |i| i.1) / br);
                     }
                     s.effort_max = if s.feasible { b } else { 0.0 };
-                    // Contact force -c1 b + c0: the tilted front brake force and the scrub.
                     s.c1 = 2.0 * bf / cos_d + 2.0 * br;
                     s.c0 = -fy_front * tan_d;
                 }
@@ -701,18 +615,14 @@ impl CarModel {
         s
     }
 
-    /// Acceleration along the path (m/s^2) from a body-frame longitudinal contact force `fx` on
-    /// a path of lateral acceleration `a_lat` at speed `v` with sideslip `beta`: the velocity
-    /// points `beta` off the car's axis, so the lateral force has a component along it.
+    /// Path acceleration, m/s^2. With sideslip the lateral force has a component along the path.
     pub fn path_accel(&self, v: f64, fx: f64, a_lat: f64, beta: f64) -> f64 {
         let (sb, cb) = (crate::math::sin(beta), crate::math::cos(beta).max(0.5));
         (fx / cb + self.m * a_lat.abs() * sb / cb - self.drag(v)) / self.m
     }
 
-    /// Whether the car can hold speed `v` on a path with lateral acceleration `a_lat`: the
-    /// drive force that balances drag and front scrub (net of the lateral force's component
-    /// along the path) fits on the driven wheels with the lateral force each axle must carry,
-    /// and the steer it needs is within full lock.
+    /// Whether the drive that holds `v` against drag and scrub fits with each axle's lateral load,
+    /// within full lock.
     pub fn can_hold(&self, v: f64, a_lat: f64, grip: f64) -> bool {
         let a_lat = a_lat.abs();
         let (fy_front, fy_rear) = self.axle_lateral(v, a_lat);
@@ -720,16 +630,13 @@ impl CarModel {
         let drag = self.drag(v);
         let loads = self.loads(v, drag, a_lat);
         let [cfl, cfr, crl, crr] = self.capacities(loads, grip);
-        // Lateral room with no longitudinal force first: the steer estimate needs it.
         let room_f0 = axle_lateral_room(cfl, cfr, 0.0);
         let room_r0 = axle_lateral_room(crl, crr, 0.0);
         if room_f0 <= 0.0 || room_r0 <= 0.0 {
             return a_lat == 0.0;
         }
-        // The path must be drivable at all: the unclipped steer it needs within full lock. For
-        // this check the rear slip gets no credit (it varies with the car's balance and the
-        // inside and outside fronts differ at large lock), so a bend near full lock is taken
-        // slowly enough to keep some turning authority in hand.
+        // The unclipped steer must fit within the reserve, with no credit for rear slip, so
+        // bends near full lock keep some authority.
         let v2 = (v * v).max(1.0);
         let worst = crate::math::atan(self.wb * a_lat / v2) + self.slip_for(fy_front / room_f0);
         if worst > STEER_RESERVE * self.max_steer {
@@ -741,7 +648,6 @@ impl CarModel {
             let (sin_d, cos_d) = (crate::math::sin(delta), crate::math::cos(delta).max(0.2));
             let tan_d = sin_d / cos_d;
             let c1 = sf / cos_d + (1.0 - sf);
-            // Body-frame force that holds speed: zero acceleration along the path.
             let (sb, cb) = (crate::math::sin(beta), crate::math::cos(beta).max(0.5));
             let fx_needed = drag * cb - self.m * a_lat * sb;
             let force = ((fx_needed + fy_front * tan_d) / c1).max(0.0);
@@ -763,8 +669,6 @@ impl CarModel {
         true
     }
 
-    /// The largest lateral acceleration the car can hold at speed `v` (bisection on
-    /// [`CarModel::can_hold`]).
     pub fn max_lateral(&self, v: f64, grip: f64) -> f64 {
         let q = v * v;
         let total = self.m * self.g + (self.q_front + self.q_rear) * q;

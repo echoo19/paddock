@@ -1,8 +1,5 @@
-//! The instinct car in a race (SIM_API.md "The instinct driver"): the `driver` block and its
-//! radio, the replay's `instinct` block and the hash, and `stop_at_s` with a `RaceStatus`.
-//!
-//! The instinct car is the driver engineer's network behind `race::instinct::Seat`. These tests
-//! check the race's handling of the instinct car; how well it drives is the driver's gate.
+//! The instinct car in a race: the `driver` block and its radio, the replay's `instinct` block
+//! and the hash, and `stop_at_s` with a `RaceStatus`. How well it drives is tested elsewhere.
 
 mod common;
 
@@ -38,7 +35,6 @@ fn plain() -> Value {
     })
 }
 
-/// The instinct car is at the back of the grid, as in the drive.
 const INSTINCT: usize = 2;
 
 /// `plain()` with the instinct in the last car and this radio log.
@@ -95,7 +91,6 @@ fn requests_without_the_new_fields_give_the_same_bytes() {
     let a = args(&request);
     assert!(a.drivers.is_empty());
     assert_eq!(a.stop_at_s, None);
-    // The whole argument serializes back to the request it was parsed from, defaults written.
     let written = serde_json::to_value(&a).unwrap();
     assert_eq!(common::json_diff(&with_defaults(&request), &written), None);
     let bare: RaceRequest = serde_json::from_value(request.clone()).unwrap();
@@ -122,7 +117,6 @@ fn a_radio_log_re_simulates_to_the_same_hash() {
         .validate("race-result", &serde_json::to_value(&first.result).unwrap())
         .unwrap();
 
-    // The block: the car, the layer, the commands as they took effect, a sample per frame.
     let block = replay.instinct.as_ref().unwrap();
     assert_eq!(block.car, INSTINCT as u32);
     assert_eq!(block.layer_size as usize, sim_core::driver::LAYER_SIZE);
@@ -142,16 +136,13 @@ fn a_radio_log_re_simulates_to_the_same_hash() {
     let width = block.layer_size as usize + 3;
     assert_eq!(block.trace.len(), replay.frame_count as usize * width);
     assert!(block.trace.iter().all(|v| (-127..=127).contains(v)));
-    // The first frame is before the network ran; later frames carry samples.
     assert!(block.trace[..width].iter().all(|v| *v == 0));
     assert!(block.trace[width..].iter().any(|v| *v != 0));
 
-    // A different log is a different race and a different hash.
     let mut other = log();
     other[1]["t_s"] = json!(12.0);
     let changed = race(&with_radio(other));
     assert_ne!(changed.result.replay_hash, first.result.replay_hash);
-    // The radio changes the driving, not only the hash.
     let silent = race(&with_radio(json!([])));
     assert_ne!(silent.replay.as_ref().unwrap().frames, replay.frames);
     assert_ne!(changed.result.result_hash, first.result.result_hash);
@@ -175,8 +166,7 @@ fn a_radio_log_re_simulates_to_the_same_hash() {
 
 #[test]
 fn the_radio_and_the_trace_are_in_the_hash() {
-    // The same frames and events with a different trace must hash differently: run the race
-    // through `run_race_args_with` with a seat whose trace is shifted by one in one unit.
+    // Same frames and events with a trace shifted by one unit must hash differently.
     struct Shifted(Seat, Vec<i8>);
     impl RaceDriver for Shifted {
         fn control(&mut self, input: &DriverInput<'_>) -> Controls {
@@ -231,7 +221,6 @@ fn an_empty_log_is_a_balanced_log_and_the_network_alone() {
     for radio in [
         json!([{ "t_s": 0.0, "command": "balanced" }]),
         json!([{ "t_s": 1.0, "command": "balanced" }, { "t_s": 5.0, "command": "balanced" }]),
-        // Push for no step at all: both calls take effect at the same step.
         json!([{ "t_s": 3.0001, "command": "push" }, { "t_s": 3.0002, "command": "balanced" }]),
     ] {
         assert_eq!(
@@ -249,7 +238,6 @@ fn an_empty_log_is_a_balanced_log_and_the_network_alone() {
         }]
     );
 
-    // The network alone, driven without any driver block: the same driving.
     let alone = run_race_with(
         &serde_json::from_value(plain()).unwrap(),
         &mut |i, spec, track, seed, line| {
@@ -310,8 +298,6 @@ fn a_call_takes_effect_at_the_first_step_at_or_after_its_time() {
         vec![(240, Command::Push), (481, Command::SaveTires)]
     );
 
-    // In a race: what the instinct car's driver is told, against the time of each step it
-    // drives.
     let seen: RefCell<Vec<(f64, Command)>> = RefCell::new(Vec::new());
     struct Watch<'a>(Seat, Command, &'a RefCell<Vec<(f64, Command)>>);
     impl RaceDriver for Watch<'_> {
@@ -353,7 +339,6 @@ fn a_call_takes_effect_at_the_first_step_at_or_after_its_time() {
     })
     .unwrap();
     let seen = seen.into_inner();
-    // Balanced is set before the race starts.
     assert_eq!(seen[0], (0.0, Command::Balanced));
     let mut before = Command::Balanced;
     for &(t, command) in &calls {
@@ -399,7 +384,6 @@ fn at_most_one_instinct_car_and_a_well_formed_radio() {
             "{message}"
         );
     }
-    // Shape: unknown commands, kinds, fields and null are rejected when parsing.
     for driver in [
         json!({ "kind": "instinct", "radio": [{ "t_s": 1.0, "command": "attack" }] }),
         json!({ "kind": "neural", "radio": [] }),
@@ -479,7 +463,6 @@ fn stop_at_s_returns_the_status_at_the_first_step_at_or_after_it() {
         status(&before).cars[INSTINCT].command,
         Some(Command::SaveTires)
     );
-    // The standard driver's cars report a status too.
     let mut no_instinct = plain();
     no_instinct["stop_at_s"] = json!(15.0);
     assert!(
@@ -495,7 +478,6 @@ fn the_status_does_not_depend_on_what_comes_later() {
     let mut request = with_radio(json!([{ "t_s": 5.0, "command": "push" }]));
     request["stop_at_s"] = json!(25.0);
     let base = status(&request);
-    // Calls after the stop.
     let mut later = with_radio(json!([
         { "t_s": 5.0, "command": "push" },
         { "t_s": 25.0001, "command": "save_tires" },
@@ -507,11 +489,9 @@ fn the_status_does_not_depend_on_what_comes_later() {
     let mut longer = request.clone();
     longer["laps"] = json!(5);
     assert_eq!(status(&longer), base);
-    // Whether the replay is recorded.
     let mut quiet = request.clone();
     quiet["record_replay"] = json!(false);
     assert_eq!(status(&quiet), base);
-    // And it is repeatable byte for byte.
     assert_eq!(
         serde_json::to_string(&status(&request)).unwrap(),
         serde_json::to_string(&base).unwrap()
@@ -525,7 +505,6 @@ fn a_stop_after_the_flag_is_the_end_of_the_race() {
     request["stop_at_s"] = json!(10_000.0);
     let s = status(&request);
     let frames = full.replay.as_ref().unwrap().frame_count;
-    // The run ends on the frame after the last car stopped.
     assert!(
         (s.t_s - f64::from(frames - 1) / 20.0).abs() < 1e-9,
         "{} vs {frames}",
@@ -570,10 +549,6 @@ fn with_defaults(request: &Value) -> Value {
     r["record_replay"] = json!(true);
     r
 }
-
-// ------------------------------------------------------------------------------------------
-// Practice: a time trial with the instinct (`TimeTrialRequest.driver`).
-// ------------------------------------------------------------------------------------------
 
 fn practice_plain() -> Value {
     json!({
@@ -655,7 +630,6 @@ fn practice_with_a_radio_log_re_simulates_and_carries_the_trace() {
     assert_ne!(silent.replay.as_ref().unwrap().frames, replay.frames);
     assert_ne!(silent.telemetry.replay_hash, first.telemetry.replay_hash);
 
-    // Without the replay the telemetry is the same.
     let mut quiet = request.clone();
     quiet["record_replay"] = json!(false);
     let quiet = trial(&quiet);
@@ -673,7 +647,6 @@ fn practice_with_an_empty_log_is_a_balanced_log_and_the_network_alone() {
     ] {
         assert_eq!(trial_bytes(&practice(radio.clone())), empty, "{radio}");
     }
-    // The network alone, without a driver block: the same driving.
     let args: sim_core::TimeTrialArgs = serde_json::from_value(practice_plain()).unwrap();
     let alone = sim_core::time_trial::run_time_trial_with(&args, &mut |spec, track, seed, line| {
         Box::new(Seat::new(spec, track, line, seed))

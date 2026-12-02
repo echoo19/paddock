@@ -1,9 +1,7 @@
 // Race speed on the canonical WASM build. Run after scripts/build-wasm.sh:
 //   node crates/sim-wasm/race-bench.mjs [laps=10] [cars=8] [seed=1]
-// Runs one race per public track with `cars` variants of the reference design and prints the
-// simulated race time against wall-clock and CPU time (CPU time is steadier on a busy machine),
-// plus a split of the CPU time into planning (building each car's racing line and speed
-// profiles) and stepping, from a 1-lap race of the same grid.
+// One race per public track; prints simulated time against wall and CPU time, and the CPU
+// split between planning and stepping.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 

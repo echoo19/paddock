@@ -51,9 +51,7 @@ const garbage = errorOf(sim.validate_design('{this is not json', JSON.stringify(
 assert.equal(garbage.code, 'invalid_request');
 assert.match(garbage.message, /design_json is not valid JSON/);
 
-// run_race: a small race finishes, byte-identical on repeat, schema-shaped, with both hashes
-// pinned in crates/sim-wasm/tests/envelope.rs as well (native and WASM must agree). The hashes
-// change whenever the driver or the race rules do; update both together.
+// Hashes pinned in tests/envelope.rs too: native and WASM must agree.
 const raceRequest = JSON.stringify({
   cars: [
     { car_id: 'reference', name: 'Reference', design: reference },
@@ -78,20 +76,18 @@ assert.equal(race.result.classification[0].laps_completed, 2);
 assert.equal(race.replay.kind, 'race');
 assert.equal(race.replay.hash, race.result.replay_hash);
 assert.equal(race.replay.frames.length, 3);
-// Race replays carry each car's contact body.
 for (const car of race.replay.cars) {
   assert.ok(car.body.front_m > 0 && car.body.rear_m > 0 && car.body.width_m > car.design.chassis.track_width_m);
 }
 assert.equal(race.replay.events[0].type, 'start');
 assert.ok(race.replay.events.some((e) => e.type === 'finish'));
-// Grid cars start behind the line: lap -1 in the first frame.
 for (const frames of race.replay.frames) assert.equal(frames[8], -1);
 assert.equal(race.result.result_hash, '3655197074d06c34a64fb8438048ac3b7f4d548bb2f2a3030f0b6e88513220e1');
 assert.equal(race.result.replay_hash, '002c7bc346d07e368d6e6f09ea2d040a0247e968a1c563c53949ab9cf0e2c2fa');
 const quietRace = valueOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), record_replay: false })));
 assert.equal(quietRace.replay, undefined);
 assert.deepEqual(quietRace.result, race.result);
-// Steward penalties: 0 is the same bytes as absent; a penalty moves the result, not the frames.
+// A penalty moves the result, not the frames.
 const withPenalty = (p) => {
   const r = JSON.parse(raceRequest);
   r.cars[0].penalty_s = p;
@@ -114,10 +110,8 @@ assert.equal(errorOf(sim.run_race(withPenalty(601))).code, 'invalid_request');
 const badRace = errorOf(sim.run_race(JSON.stringify({ ...JSON.parse(raceRequest), cars: [] })));
 assert.equal(badRace.code, 'invalid_request');
 
-// The instinct driver (Phase 10): the last car driven by the instinct with a radio log, its
-// replay trace, and the race status with stop_at_s. Pinned in crates/sim-wasm/tests/envelope.rs
-// as well (native and WASM must agree on the hashes and on the status bytes). They change
-// whenever the driver, the instinct network, or the race rules do; update both together.
+// The instinct in the last car with a radio log, and the status with stop_at_s. Pinned in
+// tests/envelope.rs too.
 const instinctRequest = (edit = () => {}) => {
   const r = JSON.parse(raceRequest);
   r.cars[2].driver = {
@@ -149,11 +143,9 @@ assert.ok(block.trace.every((v) => Number.isInteger(v) && v >= -127 && v <= 127)
 assert.equal(instinctRace.replay.hash, instinctRace.result.replay_hash);
 assert.equal(instinctRace.result.result_hash, 'da459d86e69a074036d59f642f148828eddd4663e472d620470ea3882729d475');
 assert.equal(instinctRace.result.replay_hash, '0bb2b1d75d35ddfa427cee9c7326ae0b2b2550b518ce778a7e601549a4839385');
-// No radio calls is the network alone, and a log that only says balanced is the same race.
 const alone = sim.run_race(instinctRequest((r) => (r.cars[2].driver.radio = [])));
 assert.equal(sim.run_race(instinctRequest((r) => (r.cars[2].driver.radio = [{ t_s: 0, command: 'balanced' }]))), alone);
 assert.equal(valueOf(alone).replay.instinct.commands.length, 1);
-// stop_at_s: only the status, the same bytes natively.
 const statusEnvelope = sim.run_race(instinctRequest((r) => (r.stop_at_s = 30)));
 const { status } = valueOf(statusEnvelope);
 assert.deepEqual(Object.keys(valueOf(statusEnvelope)), ['status']);
@@ -169,7 +161,6 @@ assert.equal(
   createHash('sha256').update(statusEnvelope).digest('hex'),
   '93eb860ecb92f69779d005ed214b2285b0df27326f43f81a2f183ee39f5416db',
 );
-// The status at 30 s does not depend on calls after it.
 assert.equal(
   sim.run_race(
     instinctRequest((r) => {
@@ -196,11 +187,9 @@ const scriptedRequest = {
     { t_s: 8, throttle: 0, brake: 1, steer: 0.5 },
   ],
 };
-// validate_design: the examples are valid, broken designs name the field.
 const validation = valueOf(sim.validate_design(JSON.stringify(reference), JSON.stringify(ruleset)));
 assert.equal(validation.valid, true);
-// gt3-v1 as frozen in Phase 3; crates/sim-core/tests/validator.rs derives the same
-// numbers from the ruleset.
+// crates/sim-core/tests/validator.rs derives the same numbers from the ruleset.
 assert.equal(validation.cost.total, 74.4);
 assert.equal(validation.cost.remaining, 25.6);
 assert.equal(validation.mass_kg, 702.5);
@@ -219,7 +208,6 @@ assert.equal(broken.valid, false);
 assert.equal(broken.errors[0].field, '/chassis/wheelbase_m');
 assert.equal(broken.errors[0].code, 'out_of_range');
 
-// track_geometry: length is exactly ds times the sample count.
 const geometry = valueOf(sim.track_geometry(JSON.stringify(track)));
 assert.equal(geometry.track_id, 'example-ring');
 assert.equal(geometry.length_m, geometry.ds_m * geometry.centerline.length);
@@ -231,13 +219,11 @@ const eight = {
 };
 assert.equal(errorOf(sim.track_geometry(JSON.stringify(eight))).code, 'invalid_track');
 
-// run_scripted: the same request twice gives byte-identical output and the same hash.
 const first = sim.run_scripted(JSON.stringify(scriptedRequest));
 const second = sim.run_scripted(JSON.stringify(scriptedRequest));
 assert.equal(first, second);
 const scripted = valueOf(first);
-// Pinned in crates/sim-wasm/tests/envelope.rs as well: the native build must produce the same
-// hash. A deliberate physics change updates both and bumps SIM_VERSION.
+// Pinned in tests/envelope.rs too. A physics change updates both and bumps SIM_VERSION.
 assert.equal(scripted.replay_hash, '19327a4e843745a31a942b13e29e2ba70826dc068df9477ed06fcfa45b7ee6da');
 assert.equal(scripted.replay.hash, scripted.replay_hash);
 assert.equal(scripted.replay.frame_count, 401);
@@ -259,7 +245,6 @@ const tooWide = errorOf(
 assert.equal(tooWide.code, 'invalid_design');
 assert.match(tooWide.message, /\/aero\/splitter_pct/);
 
-// run_time_trial with the standard driver: finishes, full telemetry, byte-identical repeats.
 const trialRequest = JSON.stringify({ design: reference, ruleset, track, laps: 2, seed: 3 });
 const trialA = sim.run_time_trial(trialRequest);
 assert.equal(trialA, sim.run_time_trial(trialRequest));
@@ -269,7 +254,6 @@ assert.equal(telemetry.status, 'finished');
 assert.equal(telemetry.laps_completed, 2);
 assert.equal(telemetry.laps.length, 2);
 assert.equal(telemetry.best_lap_s, Math.min(...telemetry.laps.map((l) => l.time_s)));
-// The driver's own grip-limited lap: positive, and a little below the lap it drives.
 assert.ok(
   telemetry.theoretical_lap_s > 0 &&
     telemetry.theoretical_lap_s < telemetry.best_lap_s &&
@@ -281,12 +265,9 @@ assert.ok(telemetry.corners.length > 0);
 assert.equal(trial.replay.hash, telemetry.replay_hash);
 assert.equal(trial.replay.cars[0].body, undefined);
 assert.ok(trial.replay.events.some((e) => e.type === 'finish'));
-// Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree. The hash
-// changes whenever the driver does; update both together.
+// Pinned in tests/envelope.rs too.
 assert.equal(telemetry.replay_hash, '07921ea4f83c29a217d5761daab7f7e734c89a3131ee02fda65bb9b53b1d193b');
 
-// start_offset: absent or zero is the same bytes; a real offset changes the run; out of range
-// is invalid_request.
 const trialWith = (start_offset) =>
   sim.run_time_trial(JSON.stringify({ design: reference, ruleset, track, laps: 2, seed: 3, start_offset }));
 assert.equal(trialWith({ back_m: 0, lateral_m: 0 }), trialA);
@@ -299,10 +280,8 @@ for (const bad of [{ back_m: 5.5 }, { back_m: -1 }, { lateral_m: 1.5 }, { latera
   assert.equal(errorOf(trialWith(bad)).code, 'invalid_request', JSON.stringify(bad));
 }
 
-// The driver's practice (Phase 10): the same time trial with the instinct and a radio log.
-// Pinned in crates/sim-wasm/tests/envelope.rs as well: native and WASM must agree on the hash
-// and on the whole envelope. They change whenever the driver, the instinct network, or the
-// physics do; update both together.
+// Practice: the same time trial with the instinct and a radio log. Pinned in
+// tests/envelope.rs too, whole envelope.
 const practice = (radio) =>
   sim.run_time_trial(
     JSON.stringify({ design: reference, ruleset, track, laps: 2, seed: 3, driver: { kind: 'instinct', radio } }),
@@ -329,12 +308,9 @@ assert.deepEqual(
 assert.equal(practice([]), practice([{ t_s: 0, command: 'balanced' }]));
 assert.equal(errorOf(practice([{ t_s: -1, command: 'push' }])).code, 'invalid_request');
 
-// theoretical_lap: the same number the time trial reports.
 const theoretical = valueOf(sim.theoretical_lap(JSON.stringify({ design: reference, ruleset, track })));
 assert.equal(Math.round(theoretical.lap_time_s * 1000) / 1000, telemetry.theoretical_lap_s);
 
-// generate_track: a generated track that track validation accepts, the same for the same seed
-// and different for another.
 const generatedOne = sim.generate_track(1);
 assert.equal(generatedOne, sim.generate_track(1));
 const generated = valueOf(generatedOne);
@@ -359,12 +335,8 @@ assert.match(badScript.message, /inputs\[0\]\.throttle/);
 const badSeed = errorOf(sim.generate_track(-1));
 assert.equal(badSeed.code, 'invalid_request');
 
-// The Phase 10 gate's check: an instinct race with a radio log on a public track gives the same
-// controls and the same race hash in WASM as natively. Pinned in crates/sim-wasm/tests/envelope.rs
-// (native_instinct_controls_and_hash_match_the_wasm_smoke_test), with the controls taken the
-// same way: the instinct car's steer, throttle and brake channels in every frame, then the
-// network's three outputs in every trace sample, as one JSON integer array.
-// With `network` (Phase 11) the instinct car drives that network instead.
+// Instinct controls and race hash on a public track, pinned in tests/envelope.rs
+// (native_instinct_controls_and_hash_match_the_wasm_smoke_test), controls taken the same way.
 const gateRaceRequest = (network) =>
   JSON.stringify({
     cars: [
@@ -412,11 +384,8 @@ const gateRace = valueOf(gateRaceEnvelope);
   assert.equal(gateRace.result.result_hash, '1bfee624227103db4a8a035fe9549ecd0cc48f1a93ad1b7dff8380c95e8547bf');
 }
 
-// A network given as data (Phase 11, SIM_API.md "A network given as data"). The committed
-// instinct written as gt3-instinct-2 (the -1 file with its header lines replaced) gives the same
-// envelope, byte for byte, as no network. A network of another shape (five input groups, one
-// hidden layer of 20) gives the controls and hashes pinned natively in
-// crates/sim-wasm/tests/network.rs. A malformed one is invalid_request naming the problem.
+// A network given as data. The committed instinct as gt3-instinct-2 gives the same bytes as no
+// network; small-net gives the controls and hashes pinned in tests/network.rs.
 {
   const weights = readFileSync(new URL('crates/sim-core/src/driver/instinct/weights.txt', repo), 'utf8');
   const committedV2 = weights.replace(

@@ -4,10 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{Drivetrain, Point, TireCompound, TireWidth};
 
-/// An inclusive `[min, max]` range.
+/// Inclusive `[min, max]`.
 pub type Range = [f64; 2];
 
-/// A versioned ruleset: hard limits, budget costs, and component physics.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -22,16 +21,14 @@ pub struct Ruleset {
         skip_serializing_if = "Option::is_none"
     )]
     pub description: Option<String>,
-    /// Maximum total cost in points.
+    /// Points.
     pub budget_cap: f64,
-    /// Cars lighter than this are rejected.
     pub min_mass_kg: f64,
     pub limits: Limits,
     pub costs: Costs,
     pub components: Components,
 }
 
-/// Hard parameter ranges, `[min, max]` inclusive.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -50,23 +47,22 @@ pub struct Limits {
     pub brake_bias_front_pct: Range,
 }
 
-/// Budget cost table, in points.
+/// Points.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct Costs {
-    /// Cost of engine tiers 1..5, index 0 is tier 1.
+    /// Index 0 is tier 1.
     pub engine_tier: [f64; 5],
     pub drivetrain: PerDrivetrain<f64>,
     pub tire_compound: PerCompound<f64>,
     pub tire_width: PerWidth<f64>,
-    /// Cost of brake tiers 1..3, index 0 is tier 1.
+    /// Index 0 is tier 1.
     pub brake_tier: [f64; 3],
     pub splitter_per_pct: f64,
     pub rear_wing_per_pct: f64,
 }
 
-/// One value per drivetrain option.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -89,7 +85,6 @@ impl<T> PerDrivetrain<T> {
     }
 }
 
-/// One value per tire compound.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -109,7 +104,6 @@ impl<T> PerCompound<T> {
     }
 }
 
-/// One value per tire width.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -129,26 +123,23 @@ impl<T> PerWidth<T> {
     }
 }
 
-/// Physical properties of each choice. Read by the simulator.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct Components {
     pub environment: Environment,
     pub chassis: ChassisComponent,
-    /// One per tier, index 0 is tier 1.
+    /// Index 0 is tier 1.
     pub engines: [Engine; 5],
     pub gearbox: Gearbox,
     pub drivetrains: PerDrivetrain<DrivetrainComponent>,
     pub tire_compounds: PerCompound<TireCompoundComponent>,
     pub tire_widths: PerWidth<TireWidthComponent>,
     pub tire_model: TireModel,
-    /// One per tier, index 0 is tier 1.
+    /// Index 0 is tier 1.
     pub brakes: [BrakeComponent; 3],
     pub aero: AeroComponent,
-    /// Car-to-car contact, slipstream, body shape, and the start (`components.racing`,
-    /// optional). When absent the simulator uses [`RacingComponent::DEFAULT`], the defaults in
-    /// PHYSICS.md section 15, so a ruleset without it means exactly those numbers.
+    /// Absent means [`RacingComponent::DEFAULT`] (PHYSICS.md section 15).
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -158,41 +149,31 @@ pub struct Components {
 }
 
 impl Components {
-    /// The racing numbers in force: `racing`, or [`RacingComponent::DEFAULT`] when absent.
     pub fn racing(&self) -> RacingComponent {
         self.racing.clone().unwrap_or(RacingComponent::DEFAULT)
     }
 }
 
-/// Numbers for multi-car races (PHYSICS.md section 15).
+/// Multi-car race numbers. PHYSICS.md section 15 has a table of what each field means.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct RacingComponent {
-    /// Body ahead of the front axle, m. Body length is the wheelbase plus both overhangs.
     pub front_overhang_m: f64,
-    /// Body behind the rear axle, m.
     pub rear_overhang_m: f64,
-    /// Coefficient of restitution of car-to-car contact, 0-1.
     pub contact_restitution: f64,
-    /// Coulomb friction coefficient between two car bodies in contact.
     pub contact_friction: f64,
-    /// Fraction of a follower's drag removed directly behind another car, 0-1.
     pub slipstream_drag_reduction: f64,
-    /// Fraction of a follower's downforce lost directly behind another car, 0-1.
     pub slipstream_downforce_loss: f64,
-    /// Gap behind the leading car's tail at which the wake has faded to nothing, m.
     pub slipstream_range_m: f64,
-    /// Half-width of the wake at the leading car's tail, as a multiple of its body width.
+    /// Wake half-width at the leader's tail, in leader body widths.
     pub slipstream_half_width: f64,
-    /// Shortest start reaction time, s.
     pub start_reaction_min_s: f64,
-    /// Spread of the start reaction time above the minimum, s (uniform, from the seed).
+    /// Uniform spread above the minimum, drawn from the seed.
     pub start_reaction_spread_s: f64,
 }
 
 impl RacingComponent {
-    /// The numbers used when a ruleset has no `components.racing` block.
     pub const DEFAULT: RacingComponent = RacingComponent {
         front_overhang_m: 0.9,
         rear_overhang_m: 0.6,
@@ -213,13 +194,13 @@ impl RacingComponent {
 pub struct Environment {
     pub gravity_ms2: f64,
     pub air_density_kgm3: f64,
-    /// Multiplier on the friction of a tire outside the track edges.
+    /// Off-track tire friction multiplier.
     pub off_track_grip_scale: f64,
-    /// Rolling drag of a tire outside the track edges, N per m/s of contact patch speed.
+    /// Off-track rolling drag per tire, N per m/s of contact patch speed.
     pub off_track_drag_n_per_ms: f64,
-    /// Most rolling drag of a tire outside the track edges, as a multiple of its load.
+    /// Cap on that drag, as a multiple of the tire's load.
     pub off_track_drag_max_g: f64,
-    /// Time added for each track-limits excursion, s.
+    /// Per excursion, s.
     pub track_limits_penalty_s: f64,
 }
 
@@ -227,7 +208,7 @@ pub struct Environment {
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct ChassisComponent {
-    /// Tub, driver, and fixed parts, before any chosen component.
+    /// Tub, driver, and fixed parts.
     pub base_mass_kg: f64,
     pub mass_per_m_wheelbase_kg: f64,
     pub mass_per_m_track_width_kg: f64,
@@ -235,9 +216,9 @@ pub struct ChassisComponent {
     pub wheel_radius_m: f64,
     /// Yaw inertia is this factor times mass times `(wheelbase^2 + track_width^2) / 12`.
     pub yaw_inertia_factor: f64,
-    /// Front wheel steer angle at full lock (steer input 1), radians.
+    /// Front wheel angle at steer input 1, rad.
     pub max_steer_rad: f64,
-    /// Time constant of the first-order lag between tire forces and load transfer, seconds.
+    /// First-order lag from tire forces to load transfer, s.
     pub load_transfer_time_s: f64,
 }
 
@@ -254,12 +235,12 @@ pub struct Engine {
     pub torque_curve: Vec<Point>,
 }
 
-/// Makes gear count a tradeoff: every gear adds mass and every shift interrupts drive.
+/// Every gear adds mass and every shift interrupts drive.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct Gearbox {
-    /// Time with no drive torque during each gear change.
+    /// No drive torque during a shift, s.
     pub shift_time_s: f64,
     pub mass_per_gear_kg: f64,
 }
@@ -269,9 +250,7 @@ pub struct Gearbox {
 #[serde(deny_unknown_fields)]
 pub struct DrivetrainComponent {
     pub mass_kg: f64,
-    /// Fraction of engine torque that reaches the wheels.
     pub efficiency: f64,
-    /// Percent of drive torque sent to the front axle.
     pub front_torque_pct: f64,
 }
 
@@ -290,33 +269,29 @@ pub struct TireCompoundComponent {
 pub struct TireWidthComponent {
     pub width_m: f64,
     pub mu_scale: f64,
-    /// Vertical load on one tire at which its friction coefficient equals
-    /// `mu_peak * mu_scale`.
+    /// Load on one tire at which mu equals `mu_peak * mu_scale`, N.
     pub nominal_load_n: f64,
-    /// Fractional change in friction coefficient per kN of load on one tire away from
-    /// `nominal_load_n`: lower above it, higher below it.
+    /// Fractional drop in mu per kN above `nominal_load_n` (rise below it).
     pub load_sensitivity: f64,
-    /// Mass of the set of four.
+    /// Set of four.
     pub mass_kg: f64,
-    /// Drag area (m^2) added by the set of four.
+    /// Set of four, m^2.
     pub cd_a: f64,
 }
 
-/// Shape of the tire force curves, shared by every compound and width.
+/// Tire force curve shape, shared by every compound and width.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct TireModel {
-    /// Slip angle at which lateral force peaks, radians.
+    /// rad.
     pub peak_slip_angle_rad: f64,
-    /// Friction of a fully sliding tire as a fraction of its peak friction. In `(0, 1)`.
+    /// Sliding mu over peak mu, in `(0, 1)`.
     pub sliding_mu_ratio: f64,
-    /// Longitudinal slip ratio at peak force; sets the sliding speed of a gripping tire.
+    /// Sets the sliding speed of a gripping tire.
     pub peak_slip_ratio: f64,
-    /// Lower bound on the load-sensitivity factor.
     pub load_factor_floor: f64,
-    /// Demand above grip, as a fraction of grip, over which a tire goes from peak force to
-    /// fully sliding.
+    /// Demand above grip, as a fraction of grip, from peak force to fully sliding.
     pub slide_onset_band: f64,
 }
 

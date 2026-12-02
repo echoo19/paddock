@@ -1,34 +1,7 @@
-//! Car-to-car contact (PHYSICS.md section 15.2): oriented rectangles moving through a step,
-//! contacts found in time order by conservative advancement, and impulses solved for every
-//! simultaneous contact together.
-//!
-//! **Motion.** Over one step each body moves with a constant velocity and yaw rate (its path
-//! velocity) until a contact changes them. Positions and headings change only by that motion
-//! and velocities only by impulses, so a contact never moves a car sideways by fiat: linear and
-//! angular momentum about any fixed point are conserved, and a car's path through the step is
-//! the physical one (a car pushed over a timing line crosses it after the push).
-//!
-//! **Contacts in time order.** For each pair whose swept bounding circles meet, conservative
-//! advancement finds the first moment the bodies touch: from the closest features, the gap
-//! cannot close faster than the relative velocity along the normal plus each body's rotation
-//! times its reach, so the step advances by the gap over that bound until the gap is within
-//! [`TOI_TOLERANCE_M`]. No glancing contact can pass between two samples. At a contact every pair
-//! within [`CONTACT_SKIN_M`] is solved together; pairs touching but not approaching are left
-//! alone until they start to approach.
-//!
-//! **Impulses**, for every touching pair at once and independent of the order of the cars:
-//! (1) the inelastic normal impulses, by relaxed projected Jacobi passes (each contact's own
-//! update, weighted by one over the most contacts either of its cars has, so every pass is a
-//! convex combination of single-contact updates and can only remove energy) until no contact
-//! approaches; (2) restitution, `e` times each normal impulse, all at once (energy-checked);
-//! (3) Coulomb friction along each contact's tangent, bounded by the friction coefficient times
-//! its normal impulse, by the same relaxed passes; (4) the inelastic normal pass again if
-//! friction left a contact approaching. Every impulse is equal and opposite at one point.
-//!
-//! **Residual.** After the step no pair overlaps by more than [`RESIDUAL_OVERLAP_M`]; that is
-//! checked, and a pair beyond it (which the solver should never produce) is moved apart as a
-//! fallback (order-independent Jacobi passes that include every overlap the moves create),
-//! counted in [`SolverStats::fallbacks`], and reported as a touch.
+//! Car-to-car contact (PHYSICS.md section 15.2). Bodies move at constant velocity through a
+//! step, contacts are found in time order by conservative advancement, and simultaneous
+//! contacts are solved together by Jacobi passes, so the result does not depend on car order.
+//! Velocities change only by equal and opposite impulses, so momentum is conserved.
 
 use crate::car::CarSpec;
 use crate::math::{cos, sin, wrap_angle};
@@ -44,11 +17,8 @@ pub const APPROACH_EPS_MS: f64 = 1e-4;
 pub const RESIDUAL_OVERLAP_M: f64 = 5e-3;
 /// The fallback separation pushes this far past touching, m.
 pub const SEPARATION_SLOP_M: f64 = 5e-3;
-/// Most contact events (and line crossings) processed in one step.
 pub const MAX_EVENTS: usize = 64;
-/// Most conservative-advancement iterations for one pair before it is checked as a contact.
 pub const MAX_ADVANCE_STEPS: usize = 64;
-/// Most passes of each impulse phase.
 pub const SOLVER_PASSES: usize = 2000;
 /// An impulse phase has converged when no contact wants to change its velocity by more, m/s.
 pub const SOLVER_TOLERANCE_MS: f64 = 1e-7;
@@ -57,36 +27,29 @@ const MANIFOLD_SLOP_M: f64 = 2e-3;
 /// Extra room in the swept broad phase, m.
 const SWEEP_MARGIN_M: f64 = 0.05;
 const NONE: usize = usize::MAX;
-/// Most passes of the fallback separation.
 const FALLBACK_PASSES: usize = 1000;
 
-/// A car's body for contact: a rectangle around its CG, plus its mass properties.
+/// A rectangle around the CG plus mass properties. Positions in world m.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Body {
-    /// CG position, world m.
     pub x: f64,
     pub y: f64,
-    /// Heading, rad, and its unit vector (`cos heading`, `sin heading`).
     pub heading: f64,
     pub ux: f64,
     pub uy: f64,
-    /// CG to the front edge, m.
+    /// CG to the front and rear edges, m.
     pub front: f64,
-    /// CG to the rear edge, m.
     pub rear: f64,
-    /// Half the body width, m.
     pub half_width: f64,
-    /// CG velocity, world m/s.
     pub vx: f64,
     pub vy: f64,
-    /// Yaw rate, rad/s, positive clockwise on screen (from +x toward +y).
+    /// Yaw rate, rad/s, positive clockwise on screen.
     pub yaw_rate: f64,
     pub mass: f64,
     pub inertia: f64,
 }
 
 impl Body {
-    /// The body of `car` with the footprint of `spec`.
     pub fn of(spec: &CarSpec, car: &CarState) -> Body {
         let (s, c) = car.heading_sin_cos();
         Body {
@@ -106,7 +69,6 @@ impl Body {
         }
     }
 
-    /// The body turned to `heading`.
     pub fn with_heading(mut self, heading: f64) -> Body {
         self.heading = heading;
         self.ux = cos(heading);
@@ -114,7 +76,6 @@ impl Body {
         self
     }
 
-    /// The body after moving freely for `dt` seconds at its velocity and yaw rate.
     pub fn advanced(&self, dt: f64) -> Body {
         let mut b = *self;
         b.x = self.x + self.vx * dt;
@@ -126,24 +87,23 @@ impl Body {
         b
     }
 
-    /// The rectangle's center, world m.
+    /// Rectangle center, which is not the CG.
     pub fn center(&self) -> [f64; 2] {
         let c = (self.front - self.rear) / 2.0;
         [self.x + c * self.ux, self.y + c * self.uy]
     }
 
-    /// Half length and half width of the rectangle, m.
     pub fn half_extents(&self) -> (f64, f64) {
         ((self.front + self.rear) / 2.0, self.half_width)
     }
 
-    /// Radius of the circle around the CG that contains the rectangle, m.
+    /// Radius around the CG that contains the rectangle, m.
     pub fn reach(&self) -> f64 {
         let l = self.front.max(self.rear);
         (l * l + self.half_width * self.half_width).sqrt()
     }
 
-    /// The four corners, world m: front-left, front-right, rear-right, rear-left.
+    /// Front-left, front-right, rear-right, rear-left.
     pub fn corners(&self) -> [[f64; 2]; 4] {
         let (fx, fy) = (self.ux, self.uy);
         let (rx, ry) = (-self.uy, self.ux); // body right
@@ -157,8 +117,7 @@ impl Body {
         ]
     }
 
-    /// Outward unit normals of the edges from corner `k` to corner `k + 1`: front, right, rear,
-    /// left.
+    /// Outward normals of the edges from corner `k` to `k + 1`: front, right, rear, left.
     fn edge_normals(&self) -> [[f64; 2]; 4] {
         let (rx, ry) = (-self.uy, self.ux);
         [
@@ -169,7 +128,6 @@ impl Body {
         ]
     }
 
-    /// Whether `p` is inside (or on) the rectangle.
     pub fn contains(&self, p: [f64; 2]) -> bool {
         let (dx, dy) = (p[0] - self.x, p[1] - self.y);
         let a = dx * self.ux + dy * self.uy;
@@ -177,31 +135,26 @@ impl Body {
         a <= self.front + 1e-12 && a >= -self.rear - 1e-12 && b.abs() <= self.half_width + 1e-12
     }
 
-    /// Velocity of the body point `p`, world m/s.
     pub fn point_velocity(&self, p: [f64; 2]) -> [f64; 2] {
         let (rx, ry) = (p[0] - self.x, p[1] - self.y);
         [self.vx - self.yaw_rate * ry, self.vy + self.yaw_rate * rx]
     }
 
-    /// Kinetic energy, translational plus rotational, J.
     pub fn kinetic_energy(&self) -> f64 {
         0.5 * self.mass * (self.vx * self.vx + self.vy * self.vy)
             + 0.5 * self.inertia * self.yaw_rate * self.yaw_rate
     }
 
-    /// Linear momentum, kg m/s.
     pub fn momentum(&self) -> [f64; 2] {
         [self.mass * self.vx, self.mass * self.vy]
     }
 
-    /// Angular momentum about the fixed world point `o`, orbital plus spin, kg m^2/s
-    /// (positive clockwise on screen, like the yaw rate).
+    /// About the fixed world point `o`, orbital plus spin, positive clockwise on screen.
     pub fn angular_momentum_about(&self, o: [f64; 2]) -> f64 {
         let (rx, ry) = (self.x - o[0], self.y - o[1]);
         self.mass * (rx * self.vy - ry * self.vx) + self.inertia * self.yaw_rate
     }
 
-    /// Where `p` is on the body: "front", "rear", or "side".
     pub fn part_at(&self, p: [f64; 2]) -> &'static str {
         let (dx, dy) = (p[0] - self.x, p[1] - self.y);
         let a = dx * self.ux + dy * self.uy;
@@ -216,14 +169,11 @@ impl Body {
     }
 }
 
-/// An overlap between two bodies.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Manifold {
-    /// Unit normal pointing from the first body to the second.
+    /// From the first body to the second.
     pub normal: [f64; 2],
-    /// Penetration depth along the normal, m (positive).
     pub depth: f64,
-    /// Contact point, world m.
     pub point: [f64; 2],
 }
 
@@ -235,8 +185,7 @@ fn cross(u: [f64; 2], v: [f64; 2]) -> f64 {
     u[0] * v[1] - u[1] * v[0]
 }
 
-/// The separating-axis test of two rectangles. `None` when they do not overlap (touching
-/// counts as not overlapping).
+/// Separating-axis test. Touching counts as not overlapping.
 pub fn collide(a: &Body, b: &Body) -> Option<Manifold> {
     let ca = a.center();
     let cb = b.center();
@@ -264,8 +213,8 @@ pub fn collide(a: &Body, b: &Body) -> Option<Manifold> {
         }
     }
     let (normal, depth) = best?;
-    // Contact point: the mean of the corners of each body inside the other; without any (two
-    // rectangles crossing like a plus sign), midway between the deepest points of each.
+    // Mean of the corners inside the other body; for a plus-sign crossing with none, midway
+    // between the deepest points.
     let mut sum = [0.0, 0.0];
     let mut count = 0.0;
     for p in b.corners() {
@@ -307,33 +256,27 @@ pub fn collide(a: &Body, b: &Body) -> Option<Manifold> {
     })
 }
 
-/// The signed distance between two bodies and where they are closest.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Separation {
-    /// Distance between the rectangles, m; negative is the penetration depth of an overlap.
+    /// m; negative is penetration depth.
     pub distance: f64,
-    /// Unit normal from the first body to the second.
+    /// From the first body to the second.
     pub normal: [f64; 2],
-    /// Contact point (the closest points' midpoint, averaged over equally close features).
     pub point: [f64; 2],
-    /// The contact points the impulse acts at: the closest points' midpoints of every feature
-    /// pair within 2 mm of the closest (two for faces side by side), at least 1 cm apart; one
-    /// point for an overlap.
+    /// Impulse points: midpoints of every feature pair within 2 mm of the closest, at least
+    /// 1 cm apart. One point for an overlap.
     pub points: [[f64; 2]; 4],
     pub count: usize,
 }
 
 impl Separation {
-    /// The contact points.
     pub fn points(&self) -> &[[f64; 2]] {
         self.points.get(..self.count).unwrap_or_default()
     }
 }
 
-/// Contact points closer than this are one, m.
 const POINT_MERGE_M: f64 = 0.01;
 
-/// The closest point to `p` on the segment `s0`-`s1`, and whether it is inside the segment.
 fn closest_on_segment(p: [f64; 2], s0: [f64; 2], s1: [f64; 2]) -> ([f64; 2], bool) {
     let d = [s1[0] - s0[0], s1[1] - s0[1]];
     let len2 = dot(d, d);
@@ -346,8 +289,7 @@ fn closest_on_segment(p: [f64; 2], s0: [f64; 2], s1: [f64; 2]) -> ([f64; 2], boo
     ([s0[0] + d[0] * t, s0[1] + d[1] * t], t > 0.0 && t < 1.0)
 }
 
-/// The signed distance between `a` and `b`: the separating-axis overlap when they overlap,
-/// otherwise the exact distance between the rectangles (the closest vertex-edge pair).
+/// Signed distance: the separating-axis overlap, or else the closest vertex-edge distance.
 pub fn separation(a: &Body, b: &Body) -> Separation {
     if let Some(m) = collide(a, b) {
         return Separation {
@@ -360,8 +302,7 @@ pub fn separation(a: &Body, b: &Body) -> Separation {
     }
     let (ca, cb) = (a.corners(), b.corners());
     let (na, nb) = (a.edge_normals(), b.edge_normals());
-    // Every vertex of one body against every edge of the other: (distance, normal a to b,
-    // midpoint of the closest points).
+    // Every vertex against every edge of the other body: (distance, normal a to b, midpoint).
     let mut candidates = [(f64::INFINITY, [0.0; 2], [0.0; 2]); 32];
     let mut k = 0;
     for (verts, edges, normals, flip) in [(&cb, &ca, &na, false), (&ca, &cb, &nb, true)] {
@@ -420,9 +361,8 @@ pub fn separation(a: &Body, b: &Body) -> Separation {
     }
 }
 
-/// A body's path through a step, for the line-crossing hook: its position at the start, the
-/// points where its velocity changed (fraction of the step, position), and its position at
-/// the end along its current velocity.
+/// A body's path through a step: start, (step fraction, position) where its velocity changed,
+/// and end.
 #[derive(Debug, Clone, Copy)]
 pub struct Path<'a> {
     pub start: [f64; 2],
@@ -430,19 +370,16 @@ pub struct Path<'a> {
     pub end: [f64; 2],
 }
 
-/// Moments, in time order with the contacts, when a body may stop taking part in contact (a
-/// race car crossing the line to take the flag).
+/// Moments, in time order with the contacts, when a body may leave contact (a car taking the
+/// flag).
 pub trait Exits {
-    /// The fraction of the step at which body `i` next reaches such a moment along `path`, if
-    /// it does within this step. Called again whenever its path changes, until [`Exits::exit`]
-    /// has been called for it.
+    /// Step fraction of body `i`'s next exit along `path`. Called again whenever the path
+    /// changes, until [`Exits::exit`] has been called for it.
     fn exit_time(&mut self, i: usize, path: &Path<'_>) -> Option<f64>;
-    /// Body `i` reached that moment at `tau`, in time order with the contacts (ties by index).
-    /// Returns whether it leaves contact from then on.
+    /// Ties are broken by index. Returns whether the body leaves contact.
     fn exit(&mut self, i: usize, tau: f64) -> bool;
 }
 
-/// No body ever leaves contact.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoExits;
 
@@ -456,38 +393,30 @@ impl Exits for NoExits {
     }
 }
 
-/// One body's motion through a step of [`Solver::run`].
 #[derive(Debug, Clone, Default)]
 pub struct Motion {
-    /// Whether this slot holds a body this step.
     pub present: bool,
-    /// Still in contact (it may leave at an exit).
     pub in_contact: bool,
-    /// The body at `anchor` (fraction of the step), with the velocity it moves at from there.
-    /// After [`Solver::run`], the body at the end of the step.
+    /// The body at step fraction `anchor`, moving at its velocity from there. After
+    /// [`Solver::run`], the body at the end of the step.
     pub body: Body,
     pub anchor: f64,
-    /// Position at the start of the step.
     pub start: [f64; 2],
-    /// Where its velocity changed: (fraction of the step, position). A fallback separation adds
-    /// a point at 1 (the position before it was moved).
+    /// (step fraction, position) where the velocity changed. A fallback separation adds a
+    /// point at 1, the position before the move.
     pub waypoints: Vec<(f64, [f64; 2])>,
-    /// Change of velocity and yaw rate from contact over the step.
     pub dv: [f64; 2],
     pub dw: f64,
-    /// Moved by the fallback separation.
     pub corrected: bool,
     exit: Option<f64>,
     exit_done: bool,
 }
 
 impl Motion {
-    /// The body at fraction `tau` of the step (`dt` long).
     pub fn at(&self, tau: f64, dt: f64) -> Body {
         self.body.advanced((tau - self.anchor) * dt)
     }
 
-    /// Whether contact changed its motion this step.
     pub fn changed(&self) -> bool {
         !self.waypoints.is_empty() || self.corrected
     }
@@ -523,36 +452,27 @@ impl Motion {
     }
 }
 
-/// A contact resolved in a step.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Touch {
-    /// The two bodies, `i < j`.
+    /// `i < j`.
     pub i: usize,
     pub j: usize,
-    /// When, as a fraction of the step.
     pub tau: f64,
-    /// Normal impulse, N s (0 for a fallback separation).
+    /// N s; 0 for a fallback separation.
     pub normal_ns: f64,
-    /// Change of relative velocity from the normal impulse, m/s.
+    /// Relative velocity change from the normal impulse, m/s.
     pub dv: f64,
-    /// Each body's approach speed toward the other along the normal before the impulse, m/s.
+    /// Each body's speed toward the other along the normal before the impulse, m/s.
     pub approach: [f64; 2],
-    /// Contact point, world m.
     pub point: [f64; 2],
-    /// Closing speed before the impulse, m/s.
     pub closing: f64,
 }
 
-/// What a step of the solver did.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct SolverStats {
-    /// Contact events and exits processed.
     pub events: usize,
-    /// Steps that hit [`MAX_EVENTS`].
     pub event_cap_hits: usize,
-    /// Pairs whose advancement hit [`MAX_ADVANCE_STEPS`].
     pub advance_cap_hits: usize,
-    /// Steps that needed the fallback separation.
     pub fallbacks: usize,
     /// Largest overlap left at the end of the step, m.
     pub residual_m: f64,
@@ -562,7 +482,7 @@ pub struct SolverStats {
 struct Pair {
     i: usize,
     j: usize,
-    /// Fraction of the step of its next contact, infinite for none.
+    /// Step fraction of the next contact, infinite for none.
     next: f64,
     active: bool,
 }
@@ -584,12 +504,11 @@ struct GroupBody {
 struct GroupContact {
     i: usize,
     j: usize,
-    /// Local indices into the group's bodies.
     a: usize,
     b: usize,
     n: [f64; 2],
     t: [f64; 2],
-    /// The pair's reported contact point, on the first of its points.
+    /// Set on the pair's first point only.
     report: Option<[f64; 2]>,
     ra: [f64; 2],
     rb: [f64; 2],
@@ -598,14 +517,14 @@ struct GroupContact {
     weight: f64,
     vn0: f64,
     approach: [f64; 2],
-    /// Normal impulse over every phase, N s.
+    /// Normal impulse over all phases, N s.
     normal: f64,
-    /// The current phase's accumulated impulse, N s.
+    /// This phase's accumulated impulse, N s.
     acc: f64,
     delta: f64,
 }
 
-/// Contact through one step for any set of bodies. Keeps its buffers between steps.
+/// Keeps its buffers between steps.
 #[derive(Debug, Clone, Default)]
 pub struct Solver {
     motions: Vec<Motion>,
@@ -625,12 +544,10 @@ impl Solver {
         Solver::default()
     }
 
-    /// The motion of body `i` after [`Solver::run`].
     pub fn motion(&self, i: usize) -> Option<&Motion> {
         self.motions.get(i).filter(|m| m.present)
     }
 
-    /// The contacts resolved by the last [`Solver::run`], in time order.
     pub fn touches(&self) -> &[Touch] {
         &self.touches
     }
@@ -639,10 +556,6 @@ impl Solver {
         self.stats
     }
 
-    /// Moves `bodies` (each at its pose at the start of a step of `dt` seconds, with its velocity
-    /// over the step) through the step: contact between them in time order when `contact`, and
-    /// `exits` in time order with it. Afterwards [`Solver::motion`] has each body at the end of
-    /// the step, its velocity changes, and its path.
     pub fn run(
         &mut self,
         bodies: &[Option<Body>],
@@ -724,7 +637,6 @@ impl Solver {
             }
         }
 
-        // Everyone to the end of the step.
         for m in &mut self.motions {
             if m.present {
                 m.body = m.at(1.0, dt);
@@ -749,8 +661,7 @@ impl Solver {
         }
     }
 
-    /// Whether `i` and `j` can meet in what is left of the step from `tau` (swept bounding
-    /// circles).
+    /// Swept bounding circles: whether `i` and `j` can meet in the rest of the step.
     fn close(&self, i: usize, j: usize, tau: f64) -> bool {
         let (Some(a), Some(b)) = (self.motions.get(i), self.motions.get(j)) else {
             return false;
@@ -790,7 +701,6 @@ impl Solver {
         self.arm(self.pairs.len() - 1, tau);
     }
 
-    /// The bodies of pair `k` at `tau`.
     fn pair_at(&self, k: usize, tau: f64) -> Option<(Body, Body)> {
         let p = self.pairs.get(k)?;
         let dt = self.dt;
@@ -800,7 +710,8 @@ impl Solver {
         ))
     }
 
-    /// Finds pair `k`'s next contact from `tau` by conservative advancement.
+    /// Conservative advancement: the gap closes no faster than the normal relative velocity
+    /// plus each body's rotation times its reach, so no glancing contact is skipped.
     fn arm(&mut self, k: usize, tau: f64) {
         let next = self.next_contact(k, tau);
         if let Some(p) = self.pairs.get_mut(k) {
@@ -819,13 +730,12 @@ impl Solver {
             if closing_speed(&a, &b, &s) < -APPROACH_EPS_MS {
                 return tau0;
             }
-            // Touching and not approaching: the next contact is a fresh approach, at most half
-            // a skin into overlap (always a little deeper than now).
+            // Touching but not approaching: wait for a fresh approach, at most half a skin
+            // deeper than now.
             target = (s.distance - CONTACT_SKIN_M)
                 .max(-CONTACT_SKIN_M / 2.0)
                 .min(s.distance - 2.0 * TOI_TOLERANCE_M);
         }
-        // Displacements over a whole step.
         let rel = [(a.vx - b.vx) * dt, (a.vy - b.vy) * dt];
         let rot = (a.yaw_rate * dt).abs() * a.reach() + (b.yaw_rate * dt).abs() * b.reach();
         let full = dot(rel, rel).sqrt() + rot;
@@ -839,7 +749,6 @@ impl Solver {
                 return tau;
             }
             let advance = if d > 0.0 {
-                // The gap along the closest direction closes no faster than this.
                 let closing = dot(rel, s.normal).max(0.0) + rot;
                 let to_touch = if closing > 0.0 {
                     d / closing
@@ -866,7 +775,6 @@ impl Solver {
         tau
     }
 
-    /// A contact at `tau`: solves every touching pair together.
     fn contact_event(&mut self, tau: f64, exits: &mut dyn Exits) {
         let dt = self.dt;
         self.contacts.clear();
@@ -926,7 +834,7 @@ impl Solver {
             }
         }
         if !any_approach {
-            // A grazing approach that did not touch: look again from here.
+            // A graze that did not touch: look again from here.
             for k in 0..self.pairs.len() {
                 if self.pairs.get(k).is_some_and(|p| p.active && p.next <= tau) {
                     self.arm(k, tau);
@@ -935,7 +843,6 @@ impl Solver {
             return;
         }
 
-        // Every body in the group moves from here with its new velocity.
         for gb in &self.bodies {
             if let Some(m) = self.motions.get_mut(gb.index)
                 && m.anchor != tau
@@ -963,7 +870,6 @@ impl Solver {
             self.friction,
         );
 
-        // Write the new velocities back and record where each path bends.
         let mut changed: Vec<usize> = Vec::new();
         for gb in &self.bodies {
             let Some(m) = self.motions.get_mut(gb.index) else {
@@ -981,7 +887,7 @@ impl Solver {
             m.waypoints.push((tau, [m.body.x, m.body.y]));
             changed.push(gb.index);
         }
-        // One touch per pair: its impulse over all its points.
+        // One touch per pair, summing the impulse over its points.
         for c in &self.contacts {
             let Some(point) = c.report else { continue };
             let normal: f64 = self
@@ -1024,7 +930,6 @@ impl Solver {
         }
     }
 
-    /// The index of body `index` in the group, adding it (at `body`, its pose at the contact).
     fn local_body(&mut self, index: usize, body: &Body) -> usize {
         if let Some(k) = self.bodies.iter().position(|b| b.index == index) {
             return k;
@@ -1043,9 +948,8 @@ impl Solver {
         self.bodies.len() - 1
     }
 
-    /// Checks the overlap left at the end of the step; beyond [`RESIDUAL_OVERLAP_M`], moves
-    /// overlapping bodies apart (including overlaps the moves create) and reports each pair
-    /// moved as a touch.
+    /// Beyond [`RESIDUAL_OVERLAP_M`], which the solver should never leave, moves overlapping
+    /// bodies apart and reports each pair moved as a touch.
     fn check_residual(&mut self) {
         let n = self.motions.len();
         let overlap = |m: &[Motion], i: usize, j: usize| -> Option<Manifold> {
@@ -1068,9 +972,8 @@ impl Solver {
             return;
         }
         self.stats.fallbacks += 1;
-        // Jacobi passes, so the result does not depend on the order of the cars: every
-        // overlapping pair's push from the same positions, each weighted by one over the most
-        // overlaps either of its cars has, applied together.
+        // Jacobi passes, so car order does not matter: each push is weighted by one over the
+        // most overlaps either car has.
         let mut pushes: Vec<(usize, usize, Manifold)> = Vec::new();
         let mut deg = vec![0u32; n];
         for _ in 0..FALLBACK_PASSES {
@@ -1143,14 +1046,14 @@ impl Solver {
     }
 }
 
-/// Relative normal velocity of `a` and `b` at `p` (negative closing).
+/// Negative when closing.
 fn normal_speed_at(a: &Body, b: &Body, n: [f64; 2], p: [f64; 2]) -> f64 {
     let va = a.point_velocity(p);
     let vb = b.point_velocity(p);
     dot([vb[0] - va[0], vb[1] - va[1]], n)
 }
 
-/// The fastest closing of `a` and `b` over their contact points (negative closing).
+/// Fastest closing over the contact points, negative when closing.
 fn closing_speed(a: &Body, b: &Body, s: &Separation) -> f64 {
     s.points()
         .iter()
@@ -1167,7 +1070,7 @@ fn relative_velocity(bodies: &[GroupBody], c: &GroupContact) -> [f64; 2] {
     [vb[0] - va[0], vb[1] - va[1]]
 }
 
-/// Applies `p` along `d` at contact `c`: to its second body, and the opposite to its first.
+/// `p` along `d` on the second body, the opposite on the first.
 fn apply(bodies: &mut [GroupBody], c: &GroupContact, d: [f64; 2], p: f64) {
     if let Some(b) = bodies.get_mut(c.b) {
         b.vx += p * d[0] * b.inv_m;
@@ -1188,7 +1091,8 @@ fn group_energy(bodies: &[GroupBody]) -> f64 {
         .sum()
 }
 
-/// Relaxed projected Jacobi passes of inelastic normal impulses until no contact approaches.
+/// Relaxed projected Jacobi passes of inelastic normal impulses. Each update is weighted by one
+/// over the most contacts either car has, so a pass can only remove energy.
 fn normal_passes(bodies: &mut [GroupBody], contacts: &mut [GroupContact]) {
     for c in contacts.iter_mut() {
         c.acc = 0.0;
@@ -1214,7 +1118,6 @@ fn normal_passes(bodies: &mut [GroupBody], contacts: &mut [GroupContact]) {
     }
 }
 
-/// Solves one group of simultaneous contacts (see the module docs).
 fn solve_group(
     bodies: &mut [GroupBody],
     contacts: &mut [GroupContact],
@@ -1222,10 +1125,9 @@ fn solve_group(
     friction: f64,
 ) {
     let before = group_energy(bodies);
-    // 1. Compression: inelastic normal impulses.
     normal_passes(bodies, contacts);
 
-    // 2. Restitution: e times each, all at once, never above the energy before the contact.
+    // Restitution all at once, never above the energy before the contact.
     if restitution > 0.0 {
         let mut scale = 1.0;
         for _ in 0..30 {
@@ -1249,7 +1151,7 @@ fn solve_group(
         }
     }
 
-    // 3. Friction along each tangent, at most `friction` times the normal impulse.
+    // Coulomb friction along each tangent.
     if friction > 0.0 {
         for c in contacts.iter_mut() {
             c.acc = 0.0;
@@ -1273,7 +1175,7 @@ fn solve_group(
         }
     }
 
-    // 4. Friction can turn a contact back toward its partner: stop that, inelastically.
+    // Friction can turn a contact back toward its partner.
     let approaching = contacts
         .iter()
         .any(|c| dot(relative_velocity(bodies, c), c.n) < -SOLVER_TOLERANCE_MS);
@@ -1282,9 +1184,7 @@ fn solve_group(
     }
 }
 
-/// Free flight of `bodies` through a step of `dt` with contact between them: each starts at its
-/// pose and moves at its velocity, contacts are solved in time order, and each ends at its pose
-/// at the end of the step with its new velocity. For tests and tools.
+/// One step of free flight with contact, for tests and tools.
 pub fn solve_step(
     bodies: &mut [Option<Body>],
     dt: f64,
@@ -1334,8 +1234,7 @@ mod tests {
         assert!(collide(&a, &b).is_none());
         let s = separation(&a, &b);
         assert!((s.distance - 0.01).abs() < 1e-12, "{s:?}");
-        // Side by side: the contact point is the middle of the shared stretch (rear 2.0 m to
-        // front 2.2 m).
+        // Middle of the shared stretch, rear 2.0 m to front 2.2 m.
         assert!((s.point[0] - 0.1).abs() < 1e-9, "{s:?}");
     }
 
@@ -1361,7 +1260,7 @@ mod tests {
         let (touches, stats) = solve_step(&mut bodies, dt, 0.2, 0.3);
         assert_eq!(touches.len(), 1, "{touches:?}");
         let t = touches[0];
-        // They touch when the 2 cm gap closes at 10 m/s: 2 ms into the step.
+        // 2 cm at 10 m/s: 2 ms.
         assert!((t.tau * dt - 0.002).abs() < 1e-4, "{t:?}");
         assert!(t.approach[0] > t.approach[1]); // a drove into b
         let p1: f64 = bodies.iter().flatten().map(|b| b.momentum()[0]).sum();
@@ -1371,7 +1270,6 @@ mod tests {
         assert_eq!(stats.fallbacks, 0);
         let (a, b) = (bodies[0].unwrap(), bodies[1].unwrap());
         assert!(collide(&a, &b).is_none());
-        // Separating at e times the closing speed.
         assert!(((b.vx - a.vx) - 2.0).abs() < 1e-6, "{} {}", a.vx, b.vx);
     }
 }

@@ -1,6 +1,3 @@
-//! Shared helpers for sim-core integration tests: repo paths, JSON loading, schema validators,
-//! and numeric-aware JSON comparison.
-
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
@@ -9,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-/// Base URI that every schema `$id` lives under.
 pub const SCHEMA_BASE: &str = "https://gt3.invalid/schemas/";
 
 pub fn repo_root() -> PathBuf {
@@ -19,8 +15,7 @@ pub fn repo_root() -> PathBuf {
         .expect("repo root exists")
 }
 
-/// Every `*.json` file directly inside `dir` (relative to the repo root), sorted by name.
-/// A missing directory yields an empty list.
+/// Sorted `*.json` files directly in `dir`; empty if `dir` is missing.
 pub fn json_files(dir: &str) -> Vec<PathBuf> {
     let dir = repo_root().join(dir);
     let Ok(read) = fs::read_dir(&dir) else {
@@ -51,7 +46,6 @@ pub fn file_name(path: &Path) -> &str {
         .expect("utf-8 file name")
 }
 
-/// Schema names (`design`, `track-geometry`, ...) from `schemas/*.schema.json`, sorted.
 pub fn schema_names() -> Vec<String> {
     json_files("schemas")
         .iter()
@@ -63,8 +57,7 @@ pub fn schema_names() -> Vec<String> {
         .collect()
 }
 
-/// One compiled validator per schema file, with every schema registered as a resource under
-/// its `$id` so cross-file `$ref`s resolve locally. Validation is offline: an unregistered
+/// Every schema is registered under its `$id`, so `$ref`s resolve offline and an unregistered
 /// reference fails to build instead of being fetched.
 pub struct SchemaSet {
     validators: BTreeMap<String, jsonschema::Validator>,
@@ -113,7 +106,6 @@ impl SchemaSet {
         SchemaSet { validators }
     }
 
-    /// Validates `value` against the named schema and returns every error as text.
     pub fn validate(&self, name: &str, value: &Value) -> Result<(), String> {
         let validator = self
             .validators
@@ -131,8 +123,8 @@ impl SchemaSet {
     }
 }
 
-/// Compares two JSON values structurally, treating numbers as equal when their numeric values
-/// are equal (`678` == `678.0`). Returns the JSON pointer of the first difference.
+/// Numbers compare by value (`678` == `678.0`). Returns the JSON pointer of the first
+/// difference.
 pub fn json_diff(expected: &Value, actual: &Value) -> Option<String> {
     diff_at(expected, actual, String::new())
 }

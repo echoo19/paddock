@@ -1,7 +1,6 @@
 #![allow(clippy::disallowed_methods)] // Test-side checks need not match WASM bit for bit.
-//! Races: determinism, schema validity, the grid, the finish rule and classification, contact,
-//! slipstream, the nearby list, parking and retirement, and a property test over random grids
-//! of random designs on generated tracks.
+//! Races: determinism, the grid, the finish rule, classification, contact, slipstream, the
+//! nearby list, parking and retirement, and random grids on generated tracks.
 
 mod common;
 
@@ -70,7 +69,6 @@ fn request(n: usize, track: Track, laps: u32, seed: u32, contact: bool) -> RaceR
     }
 }
 
-/// Frame `f` of car `c`: the 12 channels.
 fn frame(r: &RaceResponse, c: usize, f: usize) -> [i32; 12] {
     let frames = &r.replay.as_ref().unwrap().frames[c];
     frames[f * 12..f * 12 + 12].try_into().unwrap()
@@ -130,7 +128,6 @@ fn results_and_replays_match_their_schemas() {
                 .iter()
                 .all(|f| f.len() == replay.frame_count as usize * 12)
         );
-        // Events in time order, one start.
         assert!(replay.events.windows(2).all(|w| w[0].t_s <= w[1].t_s));
         assert_eq!(
             replay
@@ -140,11 +137,9 @@ fn results_and_replays_match_their_schemas() {
                 .count(),
             1
         );
-        // Every grid car starts behind the line: lap -1 in the first frame.
         for c in 0..5 {
             assert_eq!(frame(&r, c, 0)[8], -1, "car {c}");
         }
-        // Overtake events agree with the classification.
         for c in &r.result.classification {
             let index = replay
                 .cars
@@ -162,7 +157,6 @@ fn results_and_replays_match_their_schemas() {
     }
 }
 
-/// The largest design the ruleset allows.
 fn biggest() -> Design {
     let mut d = reference();
     d["chassis"]["wheelbase_m"] = json!(3.2);
@@ -189,8 +183,7 @@ fn check_grid(track: &Track, label: &str) {
     let driver_line = RacingLine::for_car(&spec, &model);
     let driver = Driver::with_line(&spec, &model, &driver_line, 1);
     let line_model = model.clone();
-    // A line on the centerline, one far off the left edge (clamped onto the road), and the
-    // standard driver's own.
+    // The far-left line is clamped onto the road.
     let lines: [(f64, LineFn); 3] = [
         (1.0, Box::new(|_| 0.0)),
         (-1.0, Box::new(|_| -40.0)),
@@ -257,7 +250,6 @@ fn grid_slots_are_on_the_road_behind_the_line_and_apart() {
     }
 }
 
-/// A driver built from a closure over the standard driver's controls.
 struct Wrapped<F: FnMut(&DriverInput<'_>, Controls) -> Controls> {
     driver: Driver,
     edit: F,
@@ -293,7 +285,6 @@ fn the_finish_rule_classifies_lapped_retired_and_penalised_cars() {
     let response = run_race_with(&req, &mut |i, spec, track, seed, line| {
         let driver = Driver::with_line(spec, track, line, seed);
         match i {
-            // Slow: 6% throttle, so it is lapped.
             1 => Box::new(Wrapped {
                 driver,
                 edit: |_: &DriverInput<'_>, mut c: Controls| {
@@ -302,7 +293,6 @@ fn the_finish_rule_classifies_lapped_retired_and_penalised_cars() {
                 },
                 shift: None,
             }),
-            // Stops for good after 30 s: retired by the no-progress rule.
             2 => Box::new(Wrapped {
                 driver,
                 edit: |input: &DriverInput<'_>, c: Controls| {
@@ -318,7 +308,6 @@ fn the_finish_rule_classifies_lapped_retired_and_penalised_cars() {
                 },
                 shift: None,
             }),
-            // Drives beyond the edge once a lap on a stretch: track-limits penalties.
             3 => Box::new(Wrapped {
                 driver,
                 edit: |input: &DriverInput<'_>, mut c: Controls| {
@@ -391,7 +380,6 @@ fn the_finish_rule_classifies_lapped_retired_and_penalised_cars() {
         assert!((wide.total_time_s - winner.total_time_s - gap).abs() < 2e-3);
     }
 
-    // The classification order is the rule's.
     for w in result.classification.windows(2) {
         let (a, b) = (&w[0], &w[1]);
         let key =
@@ -405,8 +393,6 @@ fn the_finish_rule_classifies_lapped_retired_and_penalised_cars() {
         assert_eq!(c.position as usize, i + 1);
     }
 
-    // The flag: every finisher crosses at or after the winner, and only finishers with a lap
-    // have a finish event.
     let index = |id: &str| replay.cars.iter().position(|c| c.car_id == id).unwrap() as u32;
     let finish_t = |car: u32| {
         replay
@@ -415,7 +401,6 @@ fn the_finish_rule_classifies_lapped_retired_and_penalised_cars() {
             .find(|e| e.kind == ReplayEventType::Finish && e.car == car)
             .map(|e| e.t_s)
     };
-    // The road winner is the first finish event, and it completed the distance.
     let first = replay
         .events
         .iter()
@@ -433,7 +418,6 @@ fn the_finish_rule_classifies_lapped_retired_and_penalised_cars() {
         .find(|e| e.kind == ReplayEventType::Retire && e.car == index("car3"))
         .expect("retire event");
 
-    // The retired car's frames repeat its last pose with the retired flag.
     let q = index("car3") as usize;
     let first_retired = (retire.t_s / replay.dt_s).ceil() as usize + 1;
     let pose = frame(&response, q, first_retired);
@@ -443,8 +427,6 @@ fn the_finish_rule_classifies_lapped_retired_and_penalised_cars() {
         assert!(fr[11] & replay_flags::RETIRED != 0);
     }
 
-    // Finished cars park: their lap never moves on after the flag, and they end at rest off
-    // the racing line with the finished flag.
     let last = frame_count(&response) - 1;
     let winner_index = index(&winner.car_id) as usize;
     let laps_at_finish = frame(&response, winner_index, last)[8];
@@ -492,8 +474,7 @@ fn body(x: f64, y: f64, heading: f64, vx: f64, vy: f64, yaw: f64) -> Option<Body
 
 const STEP: f64 = 1.0 / 240.0;
 
-/// Runs one step of contact on `bodies` (apart at the start, meeting during the step) and
-/// checks the conservation laws, the energy, and that nothing is left overlapping.
+/// One contact step on `bodies`: checks momentum, energy, and that nothing is left overlapping.
 fn check_contact(label: &str, mut bodies: Vec<Option<Body>>) -> Vec<contact::Touch> {
     let n = bodies.len();
     for i in 0..n {
@@ -590,8 +571,7 @@ fn contact_conserves_momentum_and_angular_momentum_never_adds_energy_and_separat
             body(2.2 + 1.0 + 0.05, 0.2, FRAC_PI_2, 0.0, 0.0, 0.0),
         ],
     );
-    // Side by side, sliding past at 1 m/s and closing sideways (the review's angular momentum
-    // case, without any overlap to correct).
+    // Side by side, sliding past and closing sideways, with no overlap to correct.
     check_contact(
         "sliding alongside",
         vec![
@@ -599,7 +579,6 @@ fn contact_conserves_momentum_and_angular_momentum_never_adds_energy_and_separat
             body(0.0, 2.0005, 0.0, 31.0, -0.5, 0.0),
         ],
     );
-    // Eight cars nose to tail 3 cm apart, the back ones faster: a pile-up inside one step.
     let pile: Vec<Option<Body>> = (0..8)
         .map(|k| {
             let k = f64::from(k);
@@ -619,8 +598,7 @@ fn contact_conserves_momentum_and_angular_momentum_never_adds_energy_and_separat
     assert!(pairs.len() >= 7, "every neighbour is hit: {pairs:?}");
 }
 
-/// The bodies at the end of a step of `bodies` with indices permuted by `perm` (body `k` of
-/// the result is body `perm[k]` of the input), mapped back to the input order.
+/// One step of `bodies` taken in the order `perm`, mapped back to the input order.
 fn permuted_step(bodies: &[Option<Body>], perm: &[usize]) -> Vec<Body> {
     let mut shuffled: Vec<Option<Body>> = perm.iter().map(|&k| bodies[k]).collect();
     let (touches, stats) = contact::solve_step(&mut shuffled, STEP, 0.2, 0.3);
@@ -653,8 +631,7 @@ fn assert_same_motion(label: &str, a: &[Body], b: &[Body]) {
 
 #[test]
 fn simultaneous_contacts_do_not_depend_on_the_order_of_the_cars() {
-    // The review's case: three equal cars nose to tail, the outer two closing on the middle one
-    // at 30 m/s from both sides, both gaps closing in the same instant.
+    // Both gaps close in the same instant.
     let three = vec![
         body(-4.3 - 0.05, 0.0, 0.0, 30.0, 0.0, 0.0),
         body(0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
@@ -669,8 +646,6 @@ fn simultaneous_contacts_do_not_depend_on_the_order_of_the_cars() {
     for perm in [[2, 1, 0], [1, 0, 2], [1, 2, 0], [0, 2, 1], [2, 0, 1]] {
         assert_same_motion("three in a line", &base, &permuted_step(&three, &perm));
     }
-    // A cluster: four cars converging on a stopped one inside the step, with headings and yaw,
-    // and a sixth closing on the pack.
     let cluster = vec![
         body(0.0, 0.0, 0.02, 0.0, 0.0, 0.0),
         body(-4.35, 0.3, 0.01, 12.0, 0.0, 0.2),
@@ -692,8 +667,7 @@ fn simultaneous_contacts_do_not_depend_on_the_order_of_the_cars() {
 
 #[test]
 fn a_glancing_contact_between_the_ends_of_a_step_is_found() {
-    // Mid-step b's rear-left corner is 3 cm inside a's front-right corner on both axes; at the
-    // start and the end of the step the bodies are clear.
+    // Overlapping only mid-step: clear at both ends of the step.
     let a = body(0.0, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
     let mid = Body {
         x: 4.3 - 0.03,
@@ -721,8 +695,6 @@ fn a_glancing_contact_between_the_ends_of_a_step_is_found() {
 
 #[test]
 fn a_long_line_leaves_no_overlap_and_reports_every_touch() {
-    // Twelve equal cars 1 cm apart, the last one arriving at 20 m/s: the impulse runs up the
-    // line inside the step.
     let line: Vec<Option<Body>> = (0..12)
         .map(|k| {
             let k = f64::from(k);
@@ -732,8 +704,8 @@ fn a_long_line_leaves_no_overlap_and_reports_every_touch() {
         .collect();
     let touches = check_contact("line of 12", line);
     assert!(touches.iter().any(|t| (t.i, t.j) == (10, 11)));
-    // The fallback: twelve cars overlapping by 1 cm each (a state the solver never produces)
-    // are moved apart, including the overlaps each move creates, and every pair is reported.
+    // Fallback for a state the solver never produces: every overlap, including ones a move
+    // creates, is separated and reported.
     let mut overlapped: Vec<Option<Body>> = (0..12)
         .map(|k| body(-f64::from(k) * 4.29, 0.0, 0.0, 0.0, 0.0, 0.0))
         .collect();
@@ -756,7 +728,6 @@ fn a_long_line_leaves_no_overlap_and_reports_every_touch() {
     }
 }
 
-/// A driver that floors it toward the centerline: every car converges at the start.
 struct Charger;
 
 impl RaceDriver for Charger {
@@ -829,10 +800,7 @@ fn a_pile_up_from_a_standing_start_stays_finite_and_apart() {
     }
 }
 
-/// Two identical ghost cars: the follower's largest gain on the leader in meters of race
-/// progress, relative to where the grid put it.
-/// The standard driver blind to other cars: it drives its time-trial line and speed, so a
-/// follower's approach measures the tow alone (with racecraft it would hold its gap).
+/// The standard driver blind to other cars, so a follower's approach measures the tow alone.
 struct Blind(Driver);
 
 impl RaceDriver for Blind {
@@ -866,7 +834,6 @@ fn tow(ruleset: Ruleset) -> f64 {
     let length = r.replay.as_ref().unwrap().track.length_m;
     let progress = |fr: [i32; 12]| f64::from(fr[8]) * length + f64::from(fr[9]) / 100.0;
     let mut lead = f64::NEG_INFINITY;
-    // Only while both are racing (before either finishes).
     for f in 200..frame_count(&r) {
         let (a, b) = (frame(&r, 0, f), frame(&r, 1, f));
         if (a[11] | b[11]) & replay_flags::FINISHED != 0 {
@@ -896,8 +863,7 @@ fn slipstream_draws_an_identical_follower_up() {
     );
 }
 
-/// The force itself: a car in a wake loses drag in proportion to the wake strength, and the
-/// wake ends once the bodies overlap lengthwise.
+/// Drag loss scales with wake strength, and the wake ends once the bodies overlap lengthwise.
 #[test]
 fn slipstream_scales_the_drag_force() {
     use sim_core::race::slipstream::{self, WakeCar};
@@ -915,7 +881,6 @@ fn slipstream_scales_the_drag_force() {
         rear: spec.body_rear_m,
         body_width_m: spec.body_width_m,
     };
-    // One step from the same state: the drag and downforce forces the step used.
     let forces = |air: sim_core::AirScale| {
         let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, speed);
         let coast = Controls {
@@ -947,7 +912,6 @@ fn slipstream_scales_the_drag_force() {
             "gap {gap}: downforce {towed_downforce} N, expected {want_downforce} N"
         );
     }
-    // Overlapping lengthwise: no tow at all.
     let alongside = wake_car(-(length - 0.5));
     assert_eq!(
         slipstream::wake(&leader, &alongside, length - 0.5, &racing),
@@ -958,7 +922,6 @@ fn slipstream_scales_the_drag_force() {
 /// What a driver was shown: time, its own centerline distance, and the nearby cars.
 type Seen = Rc<RefCell<Vec<(f64, f64, Vec<NearbyCar>)>>>;
 
-/// Records what the driver of car 0 is shown.
 struct Recorder {
     driver: Driver,
     seen: Seen,
@@ -1010,7 +973,6 @@ fn drivers_see_the_cars_near_them_nearest_first() {
     let mut across_line = 0;
     for (t, s, nearby) in seen.iter() {
         if *t < 0.01 {
-            // On the grid everyone is close.
             assert_eq!(nearby.len(), 5, "at the start: {}", nearby.len());
         }
         let mut last = -1.0;
@@ -1034,7 +996,6 @@ fn drivers_see_the_cars_near_them_nearest_first() {
             assert!(ds.abs() >= last - 0.5, "t {t}: not nearest first");
             last = ds.abs();
             assert!(car.wheelbase_m > 2.0 && car.track_width_m > 1.4);
-            // The race fills the body, projection, distance, and speed fields.
             assert!(car.body_width_m > car.track_width_m, "{car:?}");
             assert!(car.body_front_m > 0.0 && car.body_rear_m > 0.0);
             assert!(car.car_index > 0 && car.car_index < 6);
@@ -1052,10 +1013,8 @@ fn drivers_see_the_cars_near_them_nearest_first() {
     assert!(across_line > 0, "cars across the start line are seen");
 }
 
-/// The standard driver from every slot. As ghosts (no contact) every car finishes, on every
-/// public track. With contact the standard driver does not yet race in traffic (that is the
-/// driver's racecraft, still to come), so cars may be knocked out; the race still ends with
-/// every car finished or retired by the rules, and the same seed gives the same result hash.
+/// As ghosts every car finishes. With contact cars may be knocked out, but the race still ends
+/// with every car finished or retired, and the same seed gives the same hash.
 #[test]
 fn eight_standard_drivers_race_on_every_public_track() {
     for (k, name) in ["copper-quay", "hollow-ridge", "long-reach"]
@@ -1169,7 +1128,6 @@ fn random_grids_on_generated_tracks_stay_sane_and_terminate() {
             f64::from(replay.frame_count) * replay.dt_s <= limit + 1.0,
             "race {race} ran past the time limit"
         );
-        // Every car inside a box around the track.
         let geometry = model.geometry();
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
         for p in &geometry.centerline {
@@ -1202,7 +1160,6 @@ fn random_grids_on_generated_tracks_stay_sane_and_terminate() {
     }
 }
 
-/// Unused helper kept honest: the line passed to drivers fits the car.
 #[test]
 fn every_driver_gets_a_line_that_fits_its_car() {
     let req = request(3, public_track("copper-quay"), 1, 1, false);
@@ -1219,8 +1176,7 @@ fn every_driver_gets_a_line_that_fits_its_car() {
     assert_eq!(fits, vec![true; 3]);
 }
 
-/// Every grid slot launches promptly: no car starts so far off its racing line that its driver
-/// cannot pull away (each passes 5 m/s within its reaction plus about a second).
+/// Each car passes 5 m/s within its reaction time plus about a second.
 #[test]
 fn every_grid_slot_launches_promptly() {
     for name in ["copper-quay", "hollow-ridge", "long-reach"] {

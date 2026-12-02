@@ -1,11 +1,5 @@
-//! Tests of the instinct, among them the Phase 10 gate's instinct items (BUILD "Phase 10"):
-//! the network's size, `balanced` on the drive's track (Copper Quay) with the reference design
-//! and a spread of legal designs (five laps from the back of the grid, no retirement, at most one
-//! off-track excursion, within 3% of the standard driver's total time), solo flying laps within
-//! 1.5% of the standard driver's on every public track for each of those designs, `push` faster
-//! than `save_tires` with more wear, and the training's determinism. Reproducing the committed weights from the
-//! seed retrains for minutes and is run by
-//! `cargo run --release -p sim-core --example train_instinct -- --check`.
+//! The instinct against the standard driver: races within 3%, flying laps within 1.5%, and
+//! `push` faster than `save_tires` with more wear.
 
 #![allow(clippy::disallowed_methods)] // Test-side arithmetic need not match WASM bit for bit.
 
@@ -31,7 +25,6 @@ fn the_network_has_two_hidden_layers_and_at_most_ten_thousand_parameters() {
     assert_eq!(layers[0].w.len(), INPUTS * HIDDEN_1);
     assert_eq!(layers[1].w.len(), HIDDEN_1 * LAYER_SIZE);
     assert_eq!(layers[2].w.len(), LAYER_SIZE * OUTPUTS);
-    // Trained, not a placeholder.
     assert!(net.params().filter(|p| **p != 0.0).count() > PARAMETERS / 2);
     eprintln!(
         "instinct: {INPUTS} inputs, hidden {HIDDEN_1} and {LAYER_SIZE}, {OUTPUTS} outputs, {PARAMETERS} parameters"
@@ -53,7 +46,6 @@ fn the_weights_file_reads_back_bit_for_bit() {
     assert!(Net::parse(&text.replace("gt3-instinct-1", "other")).is_err());
     let short: String = text.lines().take(10).collect::<Vec<_>>().join("\n");
     assert!(Net::parse(&short).is_err());
-    // The committed file is that network in that format: its parameters line for line.
     let committed: Vec<&str> = WEIGHTS.lines().filter(|l| !l.starts_with('#')).collect();
     let written: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
     assert_eq!(committed, written);
@@ -133,7 +125,7 @@ fn the_trace_is_the_last_layer_and_the_controls_scaled_to_127() {
             hi[k] = hi[k].max(trace[k]);
         }
     }
-    // The panel lights up: most hidden units and all three outputs move during a lap.
+    // Most hidden units and all three outputs move during a lap.
     let moving = (0..TRACE_WIDTH).filter(|&k| hi[k] > lo[k]).count();
     assert!(
         moving >= TRACE_WIDTH * 3 / 4,
@@ -190,7 +182,6 @@ fn the_compiled_driver_is_the_network_of_the_weights_file() {
     let design = fixtures::reference().unwrap();
     let (a, _) =
         eval::gate_race(track, &design, 1, 5, Some(compiled()), Command::Balanced).unwrap();
-    // The same race built through `InstinctDriver::new`, twice: identical.
     let req: crate::RaceRequest = serde_json::from_value(serde_json::json!({
         "cars": a.result.grid.iter().map(|id| {
             let d = if id == eval::CAR_ID { design.clone() } else {
@@ -220,8 +211,7 @@ fn the_compiled_driver_is_the_network_of_the_weights_file() {
     }
 }
 
-/// The gate's balanced races on one public track: every design, five laps from the back of the
-/// grid, instinct against the standard driver in the same car on the same field and seed.
+/// Every design, instinct against the standard driver in the same car, field and seed.
 fn balanced_gate(track_index: usize) {
     let tracks = fixtures::public_tracks().unwrap();
     let (tid, track) = &tracks[track_index];
@@ -273,8 +263,7 @@ fn balanced_gate(track_index: usize) {
                 instinct.off_track
             ));
         }
-        // Within 3% means no more than 3% slower: a standard car held up in traffic where the
-        // instinct got by is not a failure of the instinct.
+        // One-sided: the standard car may be held up where the instinct got by.
         if ratio > 0.03 {
             failures.push(format!(
                 "{did}: {:+.2}% against the standard driver",
@@ -287,8 +276,7 @@ fn balanced_gate(track_index: usize) {
 
 #[test]
 fn balanced_on_the_drive_track_finishes_cleanly_within_three_percent_of_the_standard_driver() {
-    // Copper Quay, the first public track: the track every drive is raced on (BUILD Phase 10).
-    // The other public tracks' race figures are printed by `--eval` and not asserted.
+    // Other tracks' race figures are printed by `--eval`, not asserted.
     balanced_gate(0);
 }
 
@@ -303,7 +291,6 @@ fn balanced_solo_laps_are_within_one_and_a_half_percent_of_the_standard_driver_e
     let mut failures = Vec::new();
     for (tid, track) in fixtures::public_tracks().unwrap() {
         for (did, design) in &designs {
-            // Three laps held in balanced; laps 2 and 3 are flying laps.
             let c = [Command::Balanced; 3];
             let standard = eval::practice(&track, design, &c, None).unwrap();
             let instinct = eval::practice(&track, design, &c, Some(Arc::clone(&net))).unwrap();
@@ -337,7 +324,6 @@ fn push_is_faster_than_save_tires_over_a_lap_and_wears_the_tires_more() {
     let design = fixtures::reference().unwrap();
     let net = compiled();
     for (tid, track) in fixtures::public_tracks().unwrap() {
-        // A flying lap in each: the second lap of a practice run held in that command.
         let push =
             eval::practice(&track, &design, &[Command::Push; 2], Some(Arc::clone(&net))).unwrap();
         let save = eval::practice(
@@ -371,7 +357,6 @@ fn training_is_deterministic_and_does_not_depend_on_the_thread_count() {
     let text_a = train::weights_text(&a, &ta);
     assert_eq!(text_a, train::weights_text(&b, &tb));
     assert!(ta.samples > 1000);
-    // Another seed trains another network.
     let c = train::Config::quick(8);
     let tc = train::train(&c, &mut |_| {}).unwrap();
     assert_ne!(ta.net, tc.net);

@@ -1,5 +1,4 @@
-//! What training and the gate measure on: the ruleset, the public tracks, the reference design,
-//! the baseline entries, legal designs drawn at random, and the gate's spread of designs.
+//! Compiled-in data for training and evaluation, and random legal designs.
 
 use serde_json::{Value, json};
 
@@ -13,7 +12,6 @@ const TRACKS: [&str; 3] = [
     include_str!("../../../../../tracks/hollow-ridge.json"),
     include_str!("../../../../../tracks/long-reach.json"),
 ];
-/// The baseline entries (`packages/baselines/entries`), by id.
 const ENTRIES: [(&str, &str); 4] = [
     (
         "reference",
@@ -37,12 +35,10 @@ fn bad(what: &str, err: impl std::fmt::Display) -> SimError {
     SimError::internal(format!("instinct fixtures: {what}: {err}"))
 }
 
-/// The GT3 v1 ruleset.
 pub fn ruleset() -> Result<Ruleset, SimError> {
     serde_json::from_str(RULES).map_err(|e| bad("ruleset", e))
 }
 
-/// The public tracks, by id: Copper Quay, Hollow Ridge, Long Reach.
 pub fn public_tracks() -> Result<Vec<(String, Track)>, SimError> {
     TRACKS
         .iter()
@@ -63,13 +59,10 @@ fn reference_value() -> Result<Value, SimError> {
     serde_json::from_str(REFERENCE).map_err(|e| bad("reference design", e))
 }
 
-/// The reference design.
 pub fn reference() -> Result<Design, SimError> {
     serde_json::from_value(reference_value()?).map_err(|e| bad("reference design", e))
 }
 
-/// The baseline entries' designs, by entry id (`reference`, `random`, `optimizer-20`,
-/// `optimizer-unlimited`).
 pub fn baseline_designs() -> Result<Vec<(String, Design)>, SimError> {
     ENTRIES
         .iter()
@@ -82,12 +75,11 @@ pub fn baseline_designs() -> Result<Vec<(String, Design)>, SimError> {
         .collect()
 }
 
-/// Whether `design` is legal under `rules` (it builds a car).
 pub fn legal(design: &Design, rules: &Ruleset) -> bool {
     CarSpec::new(design, rules).is_ok()
 }
 
-/// Sets `design[group][field]` (both levels exist in the reference design).
+/// Both levels must exist in the reference design.
 fn set(design: &mut Value, group: &str, field: &str, value: Value) {
     if let Some(g) = design.get_mut(group).and_then(Value::as_object_mut) {
         g.insert(field.to_string(), value);
@@ -98,10 +90,7 @@ fn round3(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
 }
 
-/// A legal design drawn from `rng`: every chassis, aero and brake number uniform over most of
-/// its legal range, every discrete choice uniform, four to six gears spaced geometrically from
-/// a first gear of 2.4 to 3.6 to a top gear of 0.75 to 1.15, a final drive of 3.0 to 4.4.
-/// Draws that are over the budget are drawn again; after 200 the reference is returned.
+/// Over-budget draws are redrawn; after 200 tries the reference design is returned.
 pub fn random_design(rng: &mut Rng, rules: &Ruleset) -> Result<Design, SimError> {
     let base = reference_value()?;
     for _ in 0..200 {
@@ -207,12 +196,11 @@ pub fn random_design(rng: &mut Rng, rules: &Ruleset) -> Result<Design, SimError>
     reference()
 }
 
-/// A named change to the reference design: (group, field, value) triples.
+/// (group, field, value) changes to the reference design.
 type Variant<'a> = (&'a str, &'a [(&'a str, &'a str, Value)]);
 
-/// The gate's spread of designs: the reference first, the four baseline entries, then legal
-/// variants that move one or two choices each (engine, tires, drivetrain, aero, brakes,
-/// chassis), none of them drawn the way training draws its designs.
+/// The reference, the baseline entries, then hand-picked variants. None is drawn the way
+/// training draws designs, so they test generalization.
 pub fn gate_designs() -> Result<Vec<(String, Design)>, SimError> {
     let rules = ruleset()?;
     let base = reference_value()?;

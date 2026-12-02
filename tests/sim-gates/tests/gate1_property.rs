@@ -1,9 +1,6 @@
-//! Gate 1 (BUILD.md, Phase 1), item 5: no NaN or infinite value for 10,000 random valid
-//! designs, each driven with random scripted inputs. Also checks that outputs stay physically
-//! bounded, that every wheel respects its friction circle, that the four wheel loads sum to
-//! weight plus downforce on every step, and that the validator's verdict,
-//! cost, and mass agree with an independent calculation from the ruleset (SPEC.md
-//! "Regulations": budget cap and minimum mass), and with the car model's mass.
+//! 10,000 random valid designs on random scripted inputs: no NaN or infinity, bounded outputs,
+//! friction circles respected, loads summing to weight plus downforce, and the validator's
+//! verdict, cost and mass matching an independent calculation from the ruleset.
 
 mod common;
 
@@ -63,8 +60,7 @@ fn finite_output(out: &StepOutput) -> bool {
         })
 }
 
-/// One random control segment. Extremes are common: full lock, full throttle with full
-/// brake, brake while steering.
+/// One random control segment. Extremes are common.
 fn random_controls(rng: &mut Rng) -> Controls {
     if rng.chance(0.08) {
         return Controls {
@@ -87,7 +83,6 @@ fn random_controls(rng: &mut Rng) -> Controls {
 struct DriveStats {
     max_speed: f64,
     max_yaw: f64,
-    /// Steps with at least one wheel off the track surface.
     off_track_steps: usize,
 }
 
@@ -104,13 +99,11 @@ fn drive(spec: &CarSpec, model: &Model, rng: &mut Rng, label: &str) -> DriveStat
         rng.range(-std::f64::consts::PI, std::f64::consts::PI),
         v0,
     );
-    // A geared car cannot go faster than peak power against drag, unless it started faster.
-    // Margin for the drive force acting at the wheels of a yawing car.
+    // Power bound, with margin for drive force at the wheels of a yawing car.
     let speed_cap = v0.max(model.top_speed_power_bound()) * 1.02 + 1.0;
     let steps = (DURATION_S / DT).round() as usize;
     let mut controls = random_controls(rng);
-    // Which wheels are on the track surface (sim 0.3.0: off it a tire has less grip and
-    // rolling drag). Often all four, otherwise a random pattern.
+    // Wheels on the track surface: often all four, otherwise random.
     let mut surface = [true; 4];
     let mut next_change = 0usize;
     let mut stats = DriveStats {
@@ -136,8 +129,7 @@ fn drive(spec: &CarSpec, model: &Model, rng: &mut Rng, label: &str) -> DriveStat
         let v_start = car.speed_ms();
         let out = car.step_on(spec, controls, surface);
         let t = (k + 1) as f64 * DT;
-        // Load is conserved: the four loads sum to weight plus downforce (PHYSICS.md section
-        // 4, computed here from the ruleset), whatever the inputs.
+        // PHYSICS.md section 4: loads sum to weight plus downforce.
         let (df, dr) = model.downforce(v_start);
         let weight = model.m * model.g + df + dr;
         let total: f64 = out.wheels.iter().map(|w| w.load_n).sum();
@@ -225,7 +217,6 @@ fn item5_ten_thousand_random_valid_designs_stay_finite_and_bounded() {
         let model = Model::new(&design, &rules);
         let label = format!("design #{valid}: {design}");
 
-        // The validator's numbers match an independent calculation.
         let reported_cost = result["cost"]["total"].as_f64().expect("cost.total");
         assert!(
             approx(reported_cost, my_cost, 2e-6),
@@ -258,7 +249,6 @@ fn item5_ten_thousand_random_valid_designs_stay_finite_and_bounded() {
             continue;
         }
 
-        // Validator and car model agree on mass.
         let spec = CarSpec::new(&typed_design(&design), &common::rules_typed())
             .unwrap_or_else(|err| panic!("{label}: valid design rejected by CarSpec: {err:?}"));
         assert!(
@@ -313,7 +303,6 @@ fn item5_ten_thousand_random_valid_designs_stay_finite_and_bounded() {
         "off-track surface barely exercised"
     );
 
-    // The generator covered the space, including its corners.
     assert!(tiers.iter().all(|&n| n > 200), "engine tiers {tiers:?}");
     assert!(
         gear_counts[1..].iter().all(|&n| n > 200),

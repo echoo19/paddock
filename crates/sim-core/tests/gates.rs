@@ -23,7 +23,6 @@ fn intersects(a: &Gate, b: &Gate) -> bool {
     (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u)
 }
 
-/// Every invariant gates must satisfy.
 fn check_gates(m: &TrackModel, label: &str) {
     let gates = m.gates();
     let half = m.width_m() / 2.0;
@@ -41,7 +40,6 @@ fn check_gates(m: &TrackModel, label: &str) {
         );
     }
     for (i, g) in gates.iter().enumerate() {
-        // Ordered, about 10 m apart.
         let next = gates.get(i + 1).map_or(length, |n| n.s_m);
         assert!(next > g.s_m, "{label}: gate {i} out of order");
         assert!(
@@ -49,13 +47,11 @@ fn check_gates(m: &TrackModel, label: &str) {
             "{label}: gap after gate {i} is {}",
             next - g.s_m
         );
-        // The center is on the centerline.
         let p = m.point_at(g.s_m);
         assert!(
             (p.x - g.center[0]).hypot(p.y - g.center[1]) < 1e-9,
             "{label}: gate {i} center"
         );
-        // Spans the whole track width on both sides, and no more than the run-off.
         let left = (g.left[0] - g.center[0]).hypot(g.left[1] - g.center[1]);
         let right = (g.right[0] - g.center[0]).hypot(g.right[1] - g.center[1]);
         assert!(
@@ -66,7 +62,6 @@ fn check_gates(m: &TrackModel, label: &str) {
             left <= half + 10.0 + 1e-9 && right <= half + 10.0 + 1e-9,
             "{label}: gate {i}"
         );
-        // Perpendicular to the direction of travel.
         let along =
             (g.right[0] - g.left[0]) * g.tangent[0] + (g.right[1] - g.left[1]) * g.tangent[1];
         assert!(along.abs() < 1e-6, "{label}: gate {i} not perpendicular");
@@ -79,8 +74,7 @@ fn check_gates(m: &TrackModel, label: &str) {
             );
         }
     }
-    // No gate reaches onto another part of the track: every point of a gate beyond its own
-    // edge projects back onto (about) the gate's own place on the centerline.
+    // No gate reaches onto another part of the track.
     for (i, g) in gates.iter().enumerate() {
         for f in 0..=40 {
             let t = f64::from(f) / 40.0;
@@ -103,8 +97,6 @@ fn check_gates(m: &TrackModel, label: &str) {
 /// A path of straights and arcs: `(length, turn)` pieces, where `turn` is the heading change
 /// in radians (positive turns right), sampled into control points about every 1.5 m.
 fn path(pieces: &[(f64, f64)]) -> Vec<[f64; 2]> {
-    // Integrate in fine steps and keep a point every 1.5 m of arc length, so the spacing is
-    // even regardless of piece boundaries.
     let total: f64 = pieces.iter().map(|p| p.0).sum();
     let spacing = total / (total / 1.5).round();
     let (mut x, mut y, mut h) = (0.0_f64, 0.0_f64, 0.0_f64);
@@ -130,7 +122,6 @@ fn path(pieces: &[(f64, f64)]) -> Vec<[f64; 2]> {
             }
         }
     }
-    // The last point closes onto the first.
     let last = points.pop().unwrap();
     assert!(
         last[0].hypot(last[1]) < 1e-3,
@@ -139,9 +130,8 @@ fn path(pieces: &[(f64, f64)]) -> Vec<[f64; 2]> {
     points
 }
 
-/// An arc of radius `r` turning `angle` (positive right), with spiral transitions of length
-/// `spiral` at both ends (curvature ramping linearly in 8 pieces), so the spline through it
-/// has no curvature step to overshoot.
+/// An arc with spiral transitions at both ends, so the spline has no curvature step to
+/// overshoot.
 fn eased_arc(r: f64, angle: f64, spiral: f64) -> Vec<(f64, f64)> {
     let k = angle.signum() / r;
     let pieces = 8;
@@ -167,7 +157,6 @@ fn bulb(r: f64, a: f64) -> Vec<(f64, f64)> {
     out
 }
 
-/// How far to the right of its entry a bulb ends.
 fn bulb_offset(r: f64, a: f64) -> f64 {
     let (mut x, mut y, mut h) = (0.0_f64, 0.0_f64, 0.0_f64);
     for (length, turn) in bulb(r, a) {
@@ -188,7 +177,6 @@ fn bulb_angle(r: f64, offset: f64) -> f64 {
     let (mut lo, mut hi) = (0.0, 1.5);
     for _ in 0..60 {
         let mid = 0.5 * (lo + hi);
-        // A wider bulb (larger a) brings the return closer to the entry.
         if bulb_offset(r, mid) > offset {
             lo = mid;
         } else {
@@ -226,7 +214,6 @@ fn tight_hairpin() {
 fn two_straights_one_meter_apart() {
     // Width 10, straights 11 m apart center to center: 1 m between their edges.
     let m = model(bulb_track(10.0, 11.0, 12.0)).unwrap_or_else(|e| panic!("{}", e.message));
-    // The layout really has the other straight 11 m to the right of the first one's middle.
     let p = m.point_at(75.0);
     let (x, y) = (p.x - 11.0 * p.heading.sin(), p.y + 11.0 * p.heading.cos());
     let other = m.project(x, y);

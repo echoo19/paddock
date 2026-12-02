@@ -1,14 +1,6 @@
-//! Native tests of a network given as data (SIM_API.md "A network given as data", Phase 11):
-//! `InstinctDriver.network` in `run_race` and `TimeTrialRequest.driver.network` in
-//! `run_time_trial`.
-//!
-//! - The committed instinct written as `gt3-instinct-2` gives the same envelope, byte for byte,
-//!   as no `network` (so the same result, replay and hashes).
-//! - A network of another shape (`tests/fixtures/small-net.txt`: five input groups, one hidden
-//!   layer of 20 units, trained by `gt3-train` from `tests/fixtures/small-net.config.json`)
-//!   drives the race and the practice whose controls and hashes are pinned here and in
-//!   `smoke.mjs`, so native and WASM agree.
-//! - A malformed or over-limit network is `invalid_request` naming the problem.
+//! A `network` given as data in `run_race` and `run_time_trial`. `small-net.txt` (one hidden
+//! layer of 20, trained by `gt3-train` from `small-net.config.json`) is pinned here and in
+//! `smoke.mjs`.
 
 use serde_json::{Value, json};
 use sim_core::driver::instinct::Net;
@@ -44,15 +36,13 @@ fn small_net() -> String {
     read_text("crates/sim-wasm/tests/fixtures/small-net.txt")
 }
 
-/// The committed instinct as `gt3-instinct-2`.
 fn committed_v2() -> String {
     Net::compiled()
         .unwrap()
         .to_text(&["the committed instinct".to_string()])
 }
 
-/// The Phase 10 gate race of `smoke.mjs` (the instinct last, with a radio log), with
-/// `network` in the instinct's driver block when given.
+/// The instinct race of `smoke.mjs`.
 fn race(network: Option<&str>) -> Value {
     let mut driver = json!({
         "kind": "instinct",
@@ -79,7 +69,7 @@ fn race(network: Option<&str>) -> Value {
     })
 }
 
-/// The practice of `smoke.mjs`: two laps, push at 5 s and save_tires at 30 s.
+/// The practice of `smoke.mjs`.
 fn practice(network: Option<&str>) -> Value {
     let mut driver = json!({
         "kind": "instinct",
@@ -98,8 +88,7 @@ fn practice(network: Option<&str>) -> Value {
     })
 }
 
-/// The instinct car's controls in a replay: per frame its steer, throttle and brake channels,
-/// then per trace sample the network's three outputs (as in `envelope.rs`).
+/// As in `envelope.rs`.
 fn instinct_controls(replay: &Value) -> Vec<i64> {
     let car = replay["instinct"]["car"].as_u64().unwrap() as usize;
     let width = replay["instinct"]["layer_size"].as_u64().unwrap() as usize + 3;
@@ -132,7 +121,7 @@ fn the_committed_network_as_data_gives_the_same_bytes_as_no_network() {
     let without = run_race_json(&race(None).to_string());
     let with = run_race_json(&race(Some(&text)).to_string());
     assert_eq!(with, without, "a race");
-    // The pinned Phase 10 race is still that race.
+    // Still the race pinned in `envelope.rs`.
     let out = ok_value(&with);
     assert_eq!(
         out["result"]["replay_hash"],
@@ -141,7 +130,6 @@ fn the_committed_network_as_data_gives_the_same_bytes_as_no_network() {
     let without = run_time_trial_json(&practice(None).to_string());
     let with = run_time_trial_json(&practice(Some(&text)).to_string());
     assert_eq!(with, without, "a practice");
-    // The stopped race too.
     let mut stop = race(Some(&text));
     stop["stop_at_s"] = json!(30.0);
     let mut stop_without = race(None);
@@ -176,7 +164,6 @@ fn a_network_of_another_shape_drives_the_pinned_race_and_practice() {
     );
     let controls = instinct_controls(replay);
     assert!(controls.iter().any(|v| *v != 0));
-    // Another network drives another race.
     assert_ne!(
         out["result"]["replay_hash"],
         ok_value(&run_race_json(&race(None).to_string()))["result"]["replay_hash"]
@@ -218,8 +205,7 @@ fn a_network_of_another_shape_drives_the_pinned_race_and_practice() {
     );
 }
 
-// Pinned in `smoke.mjs` as well: native and WASM must agree. They change whenever the physics,
-// the driver's plan, the features or the network evaluation do.
+// Pinned in `smoke.mjs` too: native and WASM must agree.
 const PINNED_RACE_CONTROLS: &str =
     "dc21cc10d58ffd2e65eee10b7a3d6ee34fb28d5659fe203f05617ba66e8d8608";
 const PINNED_RACE_REPLAY: &str = "b733c35dd523e10ec3975a7a00861ceea15386ec0622504c7caeefecc1cc42a4";
@@ -298,7 +284,6 @@ fn a_malformed_or_over_limit_network_is_an_invalid_request_naming_the_problem() 
             "expected \"{expect}\" in: {message}"
         );
     }
-    // Not a string.
     let mut r = race(None);
     r["cars"][2]["driver"]["network"] = json!(42);
     let (code, message) = error_of(&run_race_json(&r.to_string()));
@@ -307,7 +292,6 @@ fn a_malformed_or_over_limit_network_is_an_invalid_request_naming_the_problem() 
         message.contains("cars[2].driver.network") && message.contains("string"),
         "{message}"
     );
-    // Two networks.
     let mut r = race(Some(&net));
     r["cars"][0]["driver"] = json!({ "kind": "instinct", "radio": [], "network": net });
     let (code, message) = error_of(&run_race_json(&r.to_string()));

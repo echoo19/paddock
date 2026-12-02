@@ -1,13 +1,6 @@
-//! A stand-in for racecraft, for the simulator's own tests and measurements only: `run_race`
-//! never uses it. The standard driver drives as if alone until the driver engineer's racecraft
-//! lands; this wrapper lets the simulator check that contact and slipstream make passing
-//! possible and fair with *some* traffic behaviour.
-//!
-//! It wraps the standard [`Driver`] and changes only two things. When a car is close ahead in
-//! its lane, it picks the side with more room and drives a lane offset beside that car (by
-//! showing the driver an offset shifted by the lane change, so the driver's own path loop puts
-//! it there); it eases back to the racing line once clear. When it is about to run into the car
-//! ahead and cannot get beside it, it lifts and brakes.
+//! A simple traffic wrapper around the standard [`Driver`] for simulator tests of contact and
+//! slipstream. `run_race` never uses it. It steers beside a car close ahead, on the side with
+//! more room, by showing the driver a shifted offset, and brakes when it cannot get beside.
 
 use crate::driver::{Driver, DriverInput};
 use crate::math::{cos, sin};
@@ -16,20 +9,17 @@ use crate::vehicle::Controls;
 
 use super::RaceDriver;
 
-/// Cars this far ahead along the track or closer are traffic, m.
 const LOOK_AHEAD_M: f64 = 40.0;
-/// Lateral clearance from another car's center line the pass aims for, m.
+/// From the other car's center line, m.
 const PASS_CLEARANCE_M: f64 = 2.6;
-/// Fastest change of the lane offset, m/s.
 const SHIFT_RATE_MS: f64 = 2.5;
-/// Brake when closing on a car in the lane within this gap, s of closing time.
+/// Time to collision, s.
 const BRAKE_TTC_S: f64 = 0.35;
 
-/// The standard driver with stand-in traffic behaviour.
 #[derive(Debug, Clone)]
 pub struct StandIn {
     driver: Driver,
-    /// Current lane offset relative to the racing line, m.
+    /// Lane offset from the racing line, m.
     shift: f64,
 }
 
@@ -50,7 +40,6 @@ impl RaceDriver for StandIn {
         let my_heading = input.car.heading;
         let (hx, hy) = (cos(my_heading), sin(my_heading));
 
-        // The nearest car ahead whose lane overlaps ours, and anything alongside.
         let mut target: Option<f64> = None;
         let mut brake = false;
         let mut alongside: Option<f64> = None;
@@ -74,7 +63,6 @@ impl RaceDriver for StandIn {
             if closing <= 0.0 && ds > 12.0 {
                 continue;
             }
-            // Pass on the side with more room.
             let left_room = p.offset_m + half;
             let right_room = half - p.offset_m;
             let aim = if left_room > right_room {
@@ -90,7 +78,6 @@ impl RaceDriver for StandIn {
         let limit = (half - 1.5).max(0.0);
         let wanted = match (target, alongside) {
             (Some(aim), _) => aim.clamp(-limit, limit) - line,
-            // Beside someone: hold the lane.
             (None, Some(_)) => self.shift,
             (None, None) => 0.0,
         };

@@ -1,24 +1,8 @@
-//! Gate 0 (BUILD.md, Phase 0): Rust types round-trip the examples.
-//!
-//! Every file in `schemas/examples/` (schema chosen by file-name prefix), `rules/` (Ruleset),
-//! and `tracks/` (Track) must deserialize into its sim-core type and serialize back to the same
-//! JSON, with numbers compared by value. Each type must also refuse a document with an unknown
-//! top-level field or with any top-level field the schema lists as required removed, so the
-//! Rust types are as strict as the schemas at the root.
-//!
-//! Schemas the simulator never consumes have TypeScript types only (DECISIONS.md, 2026-11-24,
-//! ruled for `audit` and `rationale`; their successors `build-log`, `briefing` and `inspection`,
-//! and the Phase 8 team contracts, are documents the server and web read and the simulator never
-//! sees, so the same ruling applies). They are listed by name in `TS_ONLY`; any other schema
-//! without a Rust type fails here rather than being skipped. Their examples are round-tripped
-//! through the TS types by `tests/gates/phase0`. The Rust `Entry` carries an entry's build logs
-//! and briefing as opaque JSON, so entry examples that hold them still round-trip here.
-//!
-//! `lab-train-config` (Phase 11) has no serde type: the trainer parses it by hand
-//! (`driver::instinct::config`). Its examples go through that parser and back
-//! (`Config::from_json`, then `Config::to_json`) and are held to the same checks as every other
-//! Rust-typed kind. The lab's documents (`lab-session`, `showcase-lab`, `showcase-lab-entry`)
-//! are server and web documents and fall under the TS-only ruling.
+//! Every example in `schemas/examples/`, `rules/` and `tracks/` deserializes into its sim-core
+//! type and serializes back to the same JSON (numbers by value), and each type refuses an
+//! unknown or missing required top-level field. Schemas the simulator never reads are in
+//! `TS_ONLY`; any other schema without a Rust type fails. `lab-train-config` goes through the
+//! trainer's hand-written parser (`Config::from_json`, `Config::to_json`).
 
 use std::path::{Path, PathBuf};
 
@@ -33,7 +17,7 @@ use sim_gates::{json_files, read_json};
 
 const SCHEMA_SUFFIX: &str = ".schema.json";
 
-/// Schemas with TypeScript types only, by the orchestrator's ruling. Not round-tripped in Rust.
+/// Schemas with TypeScript types only. Not round-tripped in Rust.
 const TS_ONLY: &[&str] = &[
     "briefing",
     "build-log",
@@ -47,7 +31,6 @@ const TS_ONLY: &[&str] = &[
     "team-session",
 ];
 
-/// Schemas that have a Rust type in sim-core.
 const RUST_TYPED: &[&str] = &[
     "design",
     "entry",
@@ -74,7 +57,6 @@ fn name(path: &Path) -> &str {
         .expect("utf-8 name")
 }
 
-/// Deserializes into `T` and serializes back to JSON.
 fn through<T: DeserializeOwned + Serialize>(value: &Value) -> Result<Value, String> {
     let typed: T = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
     serde_json::to_value(&typed).map_err(|e| e.to_string())
@@ -98,7 +80,6 @@ fn through_kind(kind: &str, value: &Value) -> Result<Value, String> {
     }
 }
 
-/// The files whose schema has a Rust type.
 fn rust_cases() -> Vec<(String, PathBuf)> {
     cases()
         .into_iter()
@@ -143,7 +124,7 @@ fn first_difference(a: &Value, b: &Value, at: &str) -> Option<String> {
     }
 }
 
-/// Schema kind from an example name: the text before the first dot must name a schema file.
+/// The text before the first dot must name a schema file.
 fn kind_for_example(file: &str, kinds: &[String]) -> Result<String, String> {
     let (prefix, rest) = file
         .split_once('.')
@@ -178,9 +159,8 @@ fn cases() -> Vec<(String, PathBuf)> {
     out
 }
 
-/// The path relative to the repository root, its parts joined with `/` on every platform, so
-/// that it compares with the forward-slash paths written in this file (`display()` would give
-/// backslashes on Windows).
+/// Repo-relative path joined with `/` on every platform (`display()` gives backslashes on
+/// Windows).
 fn relative(path: &Path) -> String {
     let root = sim_gates::repo_root();
     path.strip_prefix(&root)
@@ -234,7 +214,7 @@ fn every_schema_is_rust_typed_or_ruled_ts_only() {
         "a schema is neither Rust-typed nor in the TS-only ruling"
     );
     assert!(RUST_TYPED.iter().all(|k| !TS_ONLY.contains(k)));
-    // Every Rust-typed kind is mapped (through_kind panics on an unmapped kind).
+    // through_kind panics on an unmapped kind.
     for kind in RUST_TYPED {
         let _ = through_kind(kind, &Value::Null);
     }

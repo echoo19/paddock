@@ -1,5 +1,4 @@
-//! Negative tests: documents that break the schema shape must fail to deserialize, and request
-//! defaults from SIM_API.md must apply.
+//! Documents that break the schema shape fail to deserialize, and request defaults apply.
 
 mod common;
 
@@ -23,7 +22,6 @@ fn track() -> Value {
     read_repo_json("schemas/examples/track.example.json")
 }
 
-/// Asserts the design fails to deserialize and the error mentions `needle`.
 fn assert_design_rejected(design: Value, needle: &str) {
     let err = serde_json::from_value::<Design>(design).expect_err("design should be rejected");
     let message = err.to_string();
@@ -155,7 +153,6 @@ fn optional_fields_reject_explicit_null() {
     telemetry["best_lap_s"] = Value::Null;
     assert!(serde_json::from_value::<sim_core::Telemetry>(telemetry).is_err());
 
-    // Absent optional fields are still fine.
     let mut design = reference_design();
     design.as_object_mut().unwrap().remove("cosmetic");
     let parsed: Design = serde_json::from_value(design).unwrap();
@@ -355,7 +352,6 @@ fn tire_widths_require_nominal_load() {
     assert!(SchemaSet::load().validate("ruleset", &missing).is_err());
 }
 
-/// The entry example with one build-history step replaced by `step`.
 fn entry_with_step(step: Value) -> Value {
     let mut entry = read_repo_json("schemas/examples/entry.example.json");
     entry["build_history"] = json!([step]);
@@ -385,7 +381,6 @@ fn rejected_design_keeps_any_json_value() {
         assert_eq!(common::json_diff(&entry, &back), None);
     }
 
-    // Absent stays absent.
     let step = json!({ "seq": 1, "at": "2026-11-23T20:00:00Z", "tool": "get_rules", "ok": true });
     let typed: Entry = serde_json::from_value(entry_with_step(step)).unwrap();
     assert_eq!(typed.build_history[0].rejected_design, None);

@@ -1,7 +1,5 @@
-//! The instinct car in a race: the radio schedule, the trace, and the network behind it.
-//!
-//! The network is the driver engineer's [`InstinctDriver`] (`src/driver/instinct`); [`Seat`]
-//! gives it the radio ([`RaceDriver::set_command`]) and records its trace after every step.
+//! The instinct car in a race: [`Seat`] wraps an [`InstinctDriver`], feeds it the radio and
+//! records its trace after every step.
 
 use crate::driver::{DriverInput, InstinctDriver, RacingLine, TRACE_WIDTH};
 use crate::track::TrackModel;
@@ -10,11 +8,11 @@ use crate::{CarSpec, Command, RadioCall};
 
 use super::RaceDriver;
 
-/// A radio call this far in the future is treated as being here: every race has ended long
-/// before (the time limit is 300 s per lap, at most 50 laps), s.
+/// Later radio calls are clamped to this, s. Every race ends long before (300 s per lap, at
+/// most 50 laps).
 const RADIO_HORIZON_S: f64 = 1.0e7;
 
-/// The index of the first step whose start time `k / STEP_HZ` is at or after `t_s`.
+/// First step whose start time `k / STEP_HZ` is at or after `t_s`.
 pub fn first_step_at_or_after(t_s: f64) -> u64 {
     let t = if t_s.is_nan() {
         0.0
@@ -32,11 +30,8 @@ pub fn first_step_at_or_after(t_s: f64) -> u64 {
     k
 }
 
-/// A radio log resolved to steps: the step at which each change of the command in force takes
-/// effect, and the new command. Calls that take effect at the same step leave the last one in
-/// force; calls that do not change the command in force are dropped. `balanced` is in force
-/// before the first entry. An empty log and a log that only says `balanced` both give no
-/// entries.
+/// Resolves a radio log to (step, command) changes. On a shared step the last call wins; calls
+/// that change nothing are dropped. `balanced` is implied before the first entry.
 pub fn radio_schedule(radio: &[RadioCall]) -> Vec<(u64, Command)> {
     let mut by_step: Vec<(u64, Command)> = Vec::with_capacity(radio.len());
     for call in radio {
@@ -55,15 +50,12 @@ pub fn radio_schedule(radio: &[RadioCall]) -> Vec<(u64, Command)> {
     by_step
 }
 
-/// The start time of step `k`, s.
 pub fn step_time(k: u64) -> f64 {
     k as f64 / STEP_HZ
 }
 
-/// Units in the instinct network's last hidden layer.
 pub const LAYER_SIZE: usize = crate::driver::LAYER_SIZE;
 
-/// The simulator's radio command as the driver's.
 pub fn driver_command(command: Command) -> crate::driver::Command {
     match command {
         Command::Push => crate::driver::Command::Push,
@@ -73,8 +65,6 @@ pub fn driver_command(command: Command) -> crate::driver::Command {
     }
 }
 
-/// The instinct car's seat: the driver engineer's [`InstinctDriver`] with what the race needs
-/// of it, the radio and the trace (its last sample, kept after every step).
 #[derive(Debug, Clone)]
 pub struct Seat {
     net: InstinctDriver,
@@ -86,7 +76,6 @@ impl Seat {
         Seat::of(InstinctDriver::new(spec, track, line, seed))
     }
 
-    /// A seat around a given network (tests and training).
     pub fn of(net: InstinctDriver) -> Self {
         Seat {
             sample: net.trace(),
@@ -94,7 +83,6 @@ impl Seat {
         }
     }
 
-    /// The network.
     pub fn network(&self) -> &InstinctDriver {
         &self.net
     }

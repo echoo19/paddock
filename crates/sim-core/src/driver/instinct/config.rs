@@ -1,10 +1,6 @@
-//! A training job's configuration (`schemas/lab-train-config.schema.json`, SPEC "The driver
-//! lab"), checked by hand against the schema's limits and the parameter cap, and the data
-//! training reads: the ruleset, the public tracks, the baseline entries and the reference
-//! design, compiled in or read from a repository.
-//!
-//! A refusal names the setting as a JSON pointer into the configuration (`/fit/batch`,
-//! `/hidden/1`, `""` for the whole document) and says what is wrong.
+//! A training job's configuration (`schemas/lab-train-config.schema.json`), checked by hand
+//! against the schema's limits, and the data training reads. Refusals name the setting as a
+//! JSON pointer (`/fit/batch`, `""` for the whole document).
 
 use std::path::Path;
 
@@ -14,34 +10,24 @@ use super::fixtures;
 use super::net::{InputGroup, Shape, ShapeError};
 use crate::{Design, Ruleset, SimError, Track};
 
-/// The seed the committed weights were trained from.
 pub const SEED: u32 = 20_261_129;
 
-/// The cars a job trains in.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrainingCars {
-    /// The reference design (`schemas/examples/design.reference.json`).
     pub reference: bool,
-    /// The baseline entries' designs (`packages/baselines/entries`).
     pub baselines: bool,
-    /// Legal designs drawn at random from the job's seed.
     pub random_designs: u32,
-    /// A new random design for every car that takes one, instead of one of the
-    /// `random_designs` drawn at the start (the committed instinct's training; the schema's
-    /// `training_cars.redraw`).
+    /// A fresh random design per car instead of one of the `random_designs` drawn at the start.
     pub redraw: bool,
 }
 
-/// The tracks a job trains on.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrainingTracks {
-    /// Public track ids, in the repository's order (by id) whatever order they were given in.
+    /// Sorted by id whatever order they were given in.
     pub public: Vec<String>,
-    /// Tracks generated from the job's seed.
     pub generated: u32,
 }
 
-/// How often each manner is the command in force.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Manners {
     pub push: f64,
@@ -50,7 +36,6 @@ pub struct Manners {
     pub defend: f64,
 }
 
-/// The fit after each iteration.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fit {
     pub epochs: usize,
@@ -60,39 +45,30 @@ pub struct Fit {
     pub batch: usize,
 }
 
-/// A training job.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub seed: u32,
-    /// The input groups and hidden widths.
     pub shape: Shape,
-    /// DAgger iterations (the first is driven by the teacher).
+    /// The teacher drives the first iteration.
     pub iterations: usize,
-    /// Runs per iteration.
     pub runs: usize,
-    /// Laps per run.
     pub laps: u32,
     pub training_cars: TrainingCars,
     pub tracks: TrainingTracks,
-    /// The share of runs that are races.
     pub race_share: f64,
-    /// How many other cars a race run has, drawn between these.
     pub race_cars: (u32, u32),
-    /// Noise on the controls and steering kicks in some runs.
     pub noise: bool,
     pub kicks: bool,
     pub manners: Manners,
     pub fit: Fit,
-    /// A sample is kept every this many steps (not a setting of the lab: 6).
+    /// Not a lab setting: 6.
     pub record_every: u64,
-    /// Worker threads for the runs (the result does not depend on it).
+    /// The result does not depend on it.
     pub threads: usize,
 }
 
-/// Why a configuration is refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
-    /// JSON pointer to the setting.
     pub setting: String,
     pub message: String,
 }
@@ -106,15 +82,13 @@ impl Refusal {
     }
 }
 
-/// Keeps a share written in decimal at the value it reads as (a threshold of `1 - 0.7` is 0.3,
-/// not 0.30000000000000004): rounded to 12 decimals.
+/// Rounds to 12 decimals so `1 - 0.7` stays 0.3, not 0.30000000000000004.
 pub(crate) fn tidy(x: f64) -> f64 {
     (x * 1e12).round() / 1e12
 }
 
 impl Config {
-    /// The configuration of the committed weights
-    /// (`schemas/examples/lab-train-config.committed.json`).
+    /// `schemas/examples/lab-train-config.committed.json`.
     pub fn standard() -> Config {
         Config {
             seed: SEED,
@@ -158,8 +132,7 @@ impl Config {
         }
     }
 
-    /// A small run for tests of the training code itself: the committed run's settings, two
-    /// iterations of four one-lap runs, a sample every 24 steps.
+    /// A small job for testing the training code.
     pub fn quick(seed: u32) -> Config {
         Config {
             seed,
@@ -179,20 +152,17 @@ impl Config {
         }
     }
 
-    /// Training laps the job costs: iterations x runs x laps.
     pub fn laps_cost(&self) -> u64 {
         self.iterations as u64 * self.runs as u64 * u64::from(self.laps)
     }
 
-    /// The configuration in a JSON text (the schema's document).
     pub fn parse(text: &str) -> Result<Config, Refusal> {
         let v: Value = serde_json::from_str(text)
             .map_err(|e| Refusal::at("", format!("the configuration is not JSON: {e}")))?;
         Config::from_json(&v)
     }
 
-    /// The configuration in the schema's document, checked against the schema and the
-    /// parameter cap. Public track ids are checked against the tracks by [`Config::check_with`].
+    /// Public track ids are checked later, by [`Config::check_with`].
     pub fn from_json(v: &Value) -> Result<Config, Refusal> {
         let root = object(v, "")?;
         only(
@@ -419,7 +389,6 @@ impl Config {
         })
     }
 
-    /// Checks the public track ids against `resources` and puts them in its order.
     pub fn check_with(&mut self, resources: &Resources) -> Result<(), Refusal> {
         for (k, id) in self.tracks.public.iter().enumerate() {
             if !resources.public_tracks.iter().any(|(i, _)| i == id) {
@@ -448,7 +417,7 @@ impl Config {
         Ok(())
     }
 
-    /// The configuration as the schema's document (`redraw` only when set).
+    /// Writes `redraw` only when set.
     pub fn to_json(&self) -> Value {
         let mut cars = json!({
             "reference": self.training_cars.reference,
@@ -509,7 +478,7 @@ fn array<'a>(v: &'a Value, at: &str) -> Result<&'a Vec<Value>, Refusal> {
 }
 
 fn only(o: &Map<String, Value>, at: &str, keys: &[&str]) -> Result<(), Refusal> {
-    // In key order (serde_json's map is ordered), so the refusal is the same every time.
+    // serde_json's map is ordered, so the refusal is deterministic.
     for k in o.keys() {
         if !keys.contains(&k.as_str()) {
             return Err(Refusal::at(
@@ -536,7 +505,7 @@ fn int(v: &Value, at: &str, lo: u64, hi: u64) -> Result<u64, Refusal> {
             Err(bad())
         };
     }
-    // JSON Schema's integer is any number with no fraction (4.0 is 4).
+    // JSON Schema's integer is any number with no fraction: 4.0 is 4.
     match n.as_f64() {
         Some(f) if f.fract() == 0.0 && f >= lo as f64 && f <= hi as f64 => Ok(f as u64),
         _ => Err(bad()),
@@ -558,8 +527,7 @@ fn boolean(v: &Value, at: &str) -> Result<bool, Refusal> {
         .ok_or_else(|| Refusal::at(at, "must be true or false"))
 }
 
-/// What training reads: the ruleset, the public tracks (by id, in id order), the baseline
-/// entries (in [`ENTRY_ORDER`], then any others by id) and the reference design.
+/// Tracks are in id order; baseline entries in [`ENTRY_ORDER`], then any others by id.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Resources {
     pub ruleset: Ruleset,
@@ -568,7 +536,6 @@ pub struct Resources {
     pub reference: Design,
 }
 
-/// The order of the baseline entries training picks from.
 pub const ENTRY_ORDER: [&str; 4] = ["reference", "random", "optimizer-20", "optimizer-unlimited"];
 
 fn bad(what: &str, err: impl std::fmt::Display) -> SimError {
@@ -576,7 +543,6 @@ fn bad(what: &str, err: impl std::fmt::Display) -> SimError {
 }
 
 impl Resources {
-    /// The data compiled into the simulator (`fixtures`).
     pub fn compiled() -> Result<Resources, SimError> {
         Ok(Resources {
             ruleset: fixtures::ruleset()?,
@@ -586,8 +552,8 @@ impl Resources {
         })
     }
 
-    /// The data of the repository at `root`: `rules/gt3-v1.json`, `tracks/*.json`,
-    /// `packages/baselines/entries/*.json`, `schemas/examples/design.reference.json`.
+    /// Reads `rules/gt3-v1.json`, `tracks/*.json`, `packages/baselines/entries/*.json` and
+    /// `schemas/examples/design.reference.json` under `root`.
     pub fn from_repo(root: &Path) -> Result<Resources, SimError> {
         let read = |rel: &Path| -> Result<Value, SimError> {
             let path = root.join(rel);
@@ -650,7 +616,6 @@ impl Resources {
         })
     }
 
-    /// The baseline entry `id`'s design.
     pub fn entry(&self, id: &str) -> Option<&Design> {
         self.entries.iter().find(|(i, _)| i == id).map(|(_, d)| d)
     }

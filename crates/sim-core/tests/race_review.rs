@@ -1,7 +1,6 @@
 #![allow(clippy::disallowed_methods)] // Test-side checks need not match WASM bit for bit.
-//! Regressions for the race review (docs/reviews/12-sim-race.md): timing along the physical
-//! path, scoring frozen at the flag, who wins, sectors from the back of the grid, replay
-//! bodies, the all-DNF gap, top speed after contact, and leaving contact at the flag.
+//! Race regressions: timing along the physical path, scoring frozen at the flag, the winner,
+//! sectors from the back of the grid, replay bodies, the all-DNF gap, and contact at the flag.
 
 mod common;
 
@@ -81,7 +80,7 @@ fn a_push_over_the_line_is_timed_after_the_contact() {
         crossed > t_contact && crossed < t1,
         "crossing at {crossed}, contact at {t_contact}"
     );
-    // The old way: one straight segment to the pushed pose, timed before the contact.
+    // A single straight segment to the pushed pose would time it before the contact.
     let (track, mut rec, _, _) = near_the_line(0.02);
     rec.after_step(&track, &car, &Default::default(), t0, t1, &mut events);
     assert!(rec.take_first_crossing().expect("crossed") < t_contact);
@@ -152,8 +151,7 @@ fn a_car_that_takes_the_flag_inside_a_step_is_out_of_contact_from_then_on() {
             .with_heading(0.0),
         )
     };
-    // Car 0 crosses x = 0 a quarter into the step; car 1, behind and faster, would reach its
-    // tail at about half the step.
+    // Car 0 crosses a quarter into the step; car 1 would reach it at about half.
     let bodies = vec![
         body(-0.25 * 0.05, 12.0),
         body(-4.3 - 0.06, 12.0 + 0.06 / (0.5 * dt)),
@@ -161,7 +159,6 @@ fn a_car_that_takes_the_flag_inside_a_step_is_out_of_contact_from_then_on() {
     let mut solver = Solver::new();
     solver.run(&bodies, dt, 0.2, 0.3, true, &mut LineAtZero);
     assert!(solver.touches().is_empty(), "{:?}", solver.touches());
-    // Without the flag they touch.
     let mut solver = Solver::new();
     solver.run(&bodies, dt, 0.2, 0.3, true, &mut contact::NoExits);
     assert_eq!(solver.touches().len(), 1);
@@ -211,7 +208,6 @@ fn no_penalty_is_charged_after_the_flag() {
                 class.total_time_s,
                 class.penalty_s
             );
-            // No penalty event for this car after its finish.
             assert!(
                 !replay
                     .events
@@ -244,7 +240,6 @@ fn check_winner(r: &sim_core::RaceResponse) {
             assert!(c.gap_s.is_none(), "{c:?}");
         }
     }
-    // The flag came out at the first finish on the road, and everyone else finished after it.
     let first = replay
         .events
         .iter()
@@ -262,7 +257,6 @@ fn check_winner(r: &sim_core::RaceResponse) {
 
 #[test]
 fn a_penalised_first_finisher_is_classified_behind_the_winner() {
-    // The review's case: Copper Quay, one lap, twelve reference cars, seed 8.
     let reference = design("reference");
     let req = RaceRequest {
         cars: (0..12)
@@ -289,10 +283,9 @@ fn a_penalised_first_finisher_is_classified_behind_the_winner() {
         "first on the road {road} at {:.3}; P1 {} {:.3}",
         first.t_s, p1.car_id, p1.total_time_s
     );
-    // A deterministic version: a two-car ghost race where the car first over the line carries a
-    // track-limits penalty and a slower car crosses less than that penalty later. How much
-    // slower a given design is depends on the ruleset, so the clean car is the first of a ladder
-    // of ever slower designs that gives the race this shape.
+    // Deterministic version: the first car over the line has a track-limits penalty and a
+    // slower car crosses less than that later. The slower design is searched for, since the
+    // gap depends on the ruleset.
     let penalty = rules().components.environment.track_limits_penalty_s;
     let mut tried = Vec::new();
     let found = slower_designs().into_iter().find_map(|(label, slower)| {
@@ -355,7 +348,6 @@ fn a_penalised_first_finisher_is_classified_behind_the_winner() {
     assert!(cutter.gap_s.unwrap() > 0.0);
 }
 
-/// Designs slower than the reference, from a little to a lot, each with a label.
 fn slower_designs() -> Vec<(String, Design)> {
     let mut out = Vec::new();
     for (tier, compound) in [
@@ -382,8 +374,7 @@ fn slower_designs() -> Vec<(String, Design)> {
 /// Where the cutter runs wide, m along the centerline.
 const CUT: (f64, f64) = (700.0, 740.0);
 
-/// The standard driver, but it runs wide with all four wheels off on one stretch: one
-/// track-limits penalty, and little time lost.
+/// The standard driver, but four wheels off on one stretch: one penalty, little time lost.
 struct Cutter {
     driver: sim_core::driver::Driver,
 }
@@ -393,7 +384,6 @@ impl sim_core::race::RaceDriver for Cutter {
         let mut c = self.driver.control(input);
         let p = input.position;
         let half = input.track.width_m() / 2.0;
-        // On one stretch, put the whole car beyond the edge on the side it is already on.
         if p.s_m > CUT.0 && p.s_m < CUT.1 {
             let away = if p.offset_m < 0.0 { -1.0 } else { 1.0 };
             let target = away * (half + 2.0);
@@ -407,7 +397,6 @@ impl sim_core::race::RaceDriver for Cutter {
     }
 }
 
-/// A ring of the given length, 40 control points.
 fn ring(length: f64) -> Track {
     let r = length / (2.0 * std::f64::consts::PI);
     let points: Vec<Value> = (0..40)

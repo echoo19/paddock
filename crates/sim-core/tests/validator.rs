@@ -8,7 +8,6 @@ use sim_core::{ErrorCode, Ruleset, ValidationErrorCode, ValidationResult, api};
 
 use common::{SchemaSet, read_repo_json};
 
-/// An edit applied to a JSON document.
 type Edit = Box<dyn Fn(&mut Value)>;
 
 fn rules_value() -> Value {
@@ -44,8 +43,8 @@ fn num(v: &Value) -> f64 {
     v.as_f64().unwrap_or_else(|| panic!("not a number: {v}"))
 }
 
-/// The cost lines of a design, read straight from the ruleset JSON by the rule SPEC.md
-/// states (tier tables are indexed by tier - 1, aero cost per percent), in report order.
+/// Cost lines read straight from the ruleset JSON (tier tables indexed by tier - 1, aero cost
+/// per percent), in report order.
 fn expected_cost_lines(design: &Value, rules: &Value) -> Vec<(&'static str, f64)> {
     let costs = &rules["costs"];
     let tier = |v: &Value| usize::try_from(v.as_u64().unwrap() - 1).unwrap();
@@ -333,7 +332,6 @@ fn every_kind_of_error_names_its_field() {
         );
         let error = result.errors.iter().find(|e| e.field == field).unwrap();
         assert!(!error.message.is_empty());
-        // The whole simulator refuses it too, naming the field.
         let err = sim_core::CarSpec::new(
             &match serde_json::from_value(design.clone()) {
                 Ok(d) => d,
@@ -402,8 +400,7 @@ fn budget_and_minimum_mass() {
         "derived numbers still help fix the design"
     );
 
-    // Exactly at the cap is fine. Under gt3-v1: engine tier 4, RWD, soft, standard
-    // width, brake tier 3, aero 10/100.
+    // Exactly at the cap is fine.
     let mut at_cap = reference();
     at_cap["powertrain"]["engine_tier"] = json!(4);
     at_cap["powertrain"]["drivetrain"] = json!("RWD");
@@ -421,14 +418,12 @@ fn budget_and_minimum_mass() {
     assert_eq!(result.cost.total, cap);
     assert_eq!(result.cost.remaining, 0.0);
     assert!(result.valid, "{:?}", result.errors);
-    // One more percent of front splitter goes over.
     at_cap["aero"]["splitter_pct"] = json!(11);
     assert_eq!(
         codes(&validate(&at_cap)),
         [(String::new(), ValidationErrorCode::OverBudget)]
     );
 
-    // The lightest car the limits allow is under the minimum mass, and that is its only error.
     let mut light = reference();
     light["chassis"]["wheelbase_m"] = json!(2.2);
     light["chassis"]["track_width_m"] = json!(1.5);
@@ -450,7 +445,6 @@ fn budget_and_minimum_mass() {
     );
     assert!(result.derived.is_some());
 
-    // Ballast through the ruleset: at exactly the minimum it is valid, a gram under it is not.
     let mut ballast = rules.clone();
     let base = num(&ballast["components"]["chassis"]["base_mass_kg"]);
     ballast["components"]["chassis"]["base_mass_kg"] = json!(base + (min_mass - light_mass));

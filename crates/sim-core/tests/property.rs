@@ -1,7 +1,6 @@
 #![allow(clippy::disallowed_methods)] // Test-side bounds need not match WASM bit for bit.
-//! Property test: 10,000 random valid designs under random scripted inputs never produce a NaN
-//! or infinite value, and stay physically bounded. Uses the crate's own seeded PRNG, so every
-//! run checks the same designs.
+//! 10,000 random designs under random inputs stay finite and physically bounded. The crate's
+//! seeded PRNG makes every run check the same designs.
 
 mod common;
 
@@ -136,7 +135,6 @@ fn check(out: &StepOutput, car: &CarState, spec: &CarSpec, design: usize, step: 
             fail("load", w.load_n);
         }
     }
-    // Load is conserved: the four loads sum to weight plus downforce, none negative.
     let total: f64 = out.wheels.iter().map(|w| w.load_n).sum();
     let expected = spec.mass_kg * spec.gravity_ms2 + out.downforce_front_n + out.downforce_rear_n;
     if (total - expected).abs() > 1e-9 * expected {
@@ -150,8 +148,6 @@ fn check(out: &StepOutput, car: &CarState, spec: &CarSpec, design: usize, step: 
             );
         }
     }
-    // Physical bounds: no car in this ruleset reaches 120 m/s, spins faster than 30 rad/s,
-    // or pulls more than 10 g.
     if out.speed_ms > 120.0 {
         fail("speed", out.speed_ms);
     }
@@ -186,7 +182,6 @@ fn random_valid_designs_stay_finite_and_bounded() {
                 controls = random_controls(&mut rng);
             }
             if rng.below(120) == 0 {
-                // Now and then put some wheels on the off-track surface.
                 surface = if rng.below(2) == 0 {
                     [true; 4]
                 } else {
@@ -251,7 +246,6 @@ fn a_car_at_rest_stays_at_rest() {
             assert_eq!((car.x, car.y, car.heading), (1.0, 2.0, 0.5));
             assert_eq!(car.speed_ms(), 0.0);
         }
-        // Braking a slowly rolling car stops it without reversing.
         let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, 0.3);
         for _ in 0..2400 {
             car.step(

@@ -1,10 +1,5 @@
-//! Gate 1 (BUILD.md, Phase 1), items 1 to 3: top speed, braking distance, and steady-state
-//! cornering against analytic values.
-//!
-//! The analytic values come from `common::Model`, which this suite computes from the ruleset
-//! JSON and the design (SPEC.md and crates/sim-core/PHYSICS.md), never from sim-core helpers.
-//! The simulated values come from stepping a `CarState` with `Controls` and reading back the
-//! state and `StepOutput`. Run with `--nocapture` to see the tables.
+//! Top speed, braking distance and steady-state cornering against analytic values computed
+//! in `common::Model` from the ruleset JSON, not from sim-core. `--nocapture` prints tables.
 
 mod common;
 
@@ -22,9 +17,7 @@ fn assert_valid(design: &Value) {
     );
 }
 
-// =============================================================================================
-// Item 1: top speed within 2% of the analytic drag-limited value
-// =============================================================================================
+// Top speed: within 2% of the analytic drag-limited value.
 
 struct TopSpeedRun {
     terminal: f64,
@@ -32,8 +25,7 @@ struct TopSpeedRun {
     drift: f64,
 }
 
-/// Full throttle from a standstill for `seconds`. Terminal speed is the mean of the last 2 s;
-/// `drift` is how much that mean moved from the 2 s before (convergence check).
+/// Terminal speed is the mean of the last 2 s; `drift` is its change from the 2 s before.
 fn run_full_throttle(spec: &CarSpec, seconds: f64) -> TopSpeedRun {
     let mut car = CarState::new(spec, 0.0, 0.0, 0.0, 0.0);
     let steps = (seconds / DT).round() as usize;
@@ -62,8 +54,8 @@ fn run_full_throttle(spec: &CarSpec, seconds: f64) -> TopSpeedRun {
     }
 }
 
-/// A design whose top gear puts the engine exactly at its peak-power rpm at the power-limited
-/// top speed (my own calculation), with six gears spaced geometrically from 3.0.
+/// Top gear puts the engine at peak-power rpm at the power-limited top speed; six gears spaced
+/// geometrically from 3.0.
 fn matched_gearing(mut design: Value, top_gear_scale: f64) -> Value {
     let model = Model::of(&design);
     let v = model.top_speed_power_bound();
@@ -183,14 +175,12 @@ fn item1_top_speed_within_2pct_of_drag_limited_value() {
             "{label}: top speed error {:.3}%",
             err * 100.0
         );
-        // Physics ceiling: a geared car can never beat peak power against drag.
         assert!(
             run.max_speed <= bound * 1.001,
             "{label}: max speed {} exceeds the power bound {}",
             run.max_speed,
             bound
         );
-        // With matched gearing the geared value and the pure power bound coincide.
         assert!(
             rel_err(analytic, bound).abs() < 0.005,
             "{label}: gearing not matched"
@@ -200,7 +190,7 @@ fn item1_top_speed_within_2pct_of_drag_limited_value() {
 
 #[test]
 fn item1_note_gearing_limited_top_speed() {
-    // Same engine and aero, top gear 40% too short (rev limited) or 40% too tall (over-geared).
+    // Top gear 40% too short (rev limited) or 40% too tall.
     let cases = [
         ("G1 tier3 short top gear", 1.4),
         ("G2 tier3 tall top gear", 0.6),
@@ -238,7 +228,6 @@ fn item1_note_gearing_limited_top_speed() {
             run.max_speed <= bound * 1.001,
             "{label}: beats the power bound"
         );
-        // Gearing, not drag, limits these cars: clearly below the power bound.
         assert!(
             analytic < bound * 0.97,
             "{label}: expected a gearing-limited case"
@@ -252,21 +241,14 @@ fn item1_note_gearing_limited_top_speed() {
     }
 }
 
-// =============================================================================================
-// First-principles audit applied to every step of the braking and cornering runs
-// =============================================================================================
-
-/// Per-step checks that hold whatever the documented model says (review brief checks (a) and
-/// (b)): no tire delivers more than its peak friction times its load, with the peak friction
-/// computed here from the ruleset (`mu0 * LF(Fz) * (1 - loss * wear)`, on the track surface);
-/// the four loads are non-negative and sum to weight plus downforce; the aero forces are the
-/// documented `q * ClA` and `q * CdA` at the speed the step started from.
+/// Per-step first-principles checks: no tire exceeds `mu0 * LF(Fz) * (1 - loss * wear) * Fz`,
+/// loads are non-negative and sum to weight plus downforce, aero forces are `q * ClA` and
+/// `q * CdA` at the step's starting speed.
 #[derive(Debug, Default, Clone, Copy)]
 struct Audit {
     steps: usize,
-    /// Steps where some wheel was inside the onset band (0 < slide fraction < 1).
+    /// Steps with some wheel in the onset band (0 < slide fraction < 1).
     onset_steps: usize,
-    /// Largest `|F| / (mu Fz)` seen on any wheel.
     max_force_ratio: f64,
     /// Largest `|sum Fz - (m g + Df + Dr)|`, N.
     max_load_error_n: f64,
@@ -321,9 +303,7 @@ impl Audit {
     }
 }
 
-// =============================================================================================
-// Item 2: braking distance from 200 km/h within 5% of the analytic value
-// =============================================================================================
+// Braking distance from 200 km/h: within 5% of the analytic value.
 
 struct BrakeRun {
     distance: f64,
@@ -333,11 +313,10 @@ struct BrakeRun {
     audit: Audit,
     /// (time at the end of the step, speed at the start, deceleration during the step).
     trace: Vec<(f64, f64, f64)>,
-    /// Mean tire wear (front pair, rear pair) at the start of each step of `trace`.
+    /// Mean tire wear (front, rear) at the start of each step of `trace`.
     wear: Vec<[f64; 2]>,
 }
 
-/// Constant brake `beta`, no throttle, wheels straight, from `v0` until the car stops.
 fn run_brake(spec: &CarSpec, model: &Model, v0: f64, beta: f64) -> BrakeRun {
     let mut car = CarState::new(spec, 0.0, 0.0, 0.0, v0);
     let mut distance = 0.0;
@@ -380,9 +359,8 @@ fn run_brake(spec: &CarSpec, model: &Model, v0: f64, beta: f64) -> BrakeRun {
     }
 }
 
-/// Whether the documented model predicts a lockup anywhere in a stop from `v0`: in the steady
-/// state at some speed, or on the first steps, before the load-transfer lag has moved any
-/// load forward (PHYSICS.md section 4: the filtered force starts at zero).
+/// Whether the model predicts a lockup in a stop from `v0`, in the steady state or on the first
+/// steps before the load-transfer lag moves load forward (PHYSICS.md section 4).
 fn predicts_lock(model: &Model, v0: f64, beta: f64) -> bool {
     let (bf, br) = model.brake_demands(beta);
     let (front0, rear0) = model.axle_loads_static(v0);
@@ -569,12 +547,10 @@ fn item2_braking_from_200kph_within_5pct() {
             "{label}: braking distance error {:.2}%",
             err * 100.0
         );
-        // No car stops shorter than its tires allow.
         assert!(
             run.distance >= ideal * 0.99,
             "{label}: beats the all-wheels-at-peak bound"
         );
-        // Straight line: no yaw from symmetric braking.
         assert!(
             run.lateral_drift < 1e-6,
             "{label}: drifted {} m sideways",
@@ -582,7 +558,6 @@ fn item2_braking_from_200kph_within_5pct() {
         );
         assert!(run.time > 0.0);
         if !steady_lock {
-            // My numeric integration and the closed form agree when nothing locks.
             assert!(
                 rel_err(analytic, closed).abs() < 1e-4,
                 "{label}: integration check"
@@ -595,9 +570,7 @@ fn item2_braking_from_200kph_within_5pct() {
     }
 }
 
-// =============================================================================================
-// Item 3: steady-state cornering force within 5% of the grip and load prediction
-// =============================================================================================
+// Steady-state cornering: within 5% of the grip and load prediction.
 
 #[derive(Debug, Clone, Copy, Default)]
 struct CornerPoint {
@@ -615,11 +588,7 @@ struct CornerSweep {
     audit: Audit,
 }
 
-/// Quasi-static steer sweep at constant speed. Steer rises in small steps; at each step the
-/// car settles for 1.3 s with a PI speed hold on the throttle, then the last 0.5 s is
-/// averaged. A point counts when speed, yaw rate and gear were steady over the window. The
-/// result is the largest steady lateral acceleration `V * r` (centripetal, from the state).
-/// Every step goes through the first-principles audit.
+/// Quasi-static steer sweep at constant speed. Returns the largest steady `V * r`.
 fn corner_sweep(spec: &CarSpec, model: &Model, v_target: f64) -> CornerSweep {
     let mut car = CarState::new(spec, 0.0, 0.0, 0.0, v_target);
     let mut integ = 0.0_f64;
@@ -650,7 +619,6 @@ fn corner_sweep(spec: &CarSpec, model: &Model, v_target: f64) -> CornerSweep {
         (out, u)
     };
 
-    // Settle straight first.
     for _ in 0..(2.0 / DT) as usize {
         step_once(&mut car, 0.0, &mut integ);
     }
@@ -726,7 +694,6 @@ fn corner_sweep(spec: &CarSpec, model: &Model, v_target: f64) -> CornerSweep {
                 below_peak += 1;
             }
         }
-        // Well past the peak in steady understeer: nothing more to find.
         if below_peak >= 25 {
             break;
         }
@@ -739,14 +706,8 @@ fn corner_sweep(spec: &CarSpec, model: &Model, v_target: f64) -> CornerSweep {
     }
 }
 
-/// Steady cornering held by a yaw-rate controller instead of a fixed steer angle. A car whose
-/// rear axle saturates first can be open-loop unstable before its grip limit: at a fixed steer
-/// it spins before reaching the steady state the gate asks about, although that steady state
-/// exists and a driver holds it. Here the target lateral acceleration `A` rises in steps of
-/// 0.05 m/s^2; at each the steer is a PI loop on the yaw rate `A / V`, the throttle the same
-/// PI speed hold as the sweep. A point counts when speed, yaw rate and body slip angle were all
-/// steady over the last 0.5 s of a 2.5 s hold and neither input was saturated, so `V * r` is
-/// the centripetal acceleration. Every step goes through the first-principles audit.
+/// Steady cornering held by a PI yaw-rate loop: a car whose rear saturates first can spin at a
+/// fixed steer before its grip limit, though a driver could hold that steady state.
 fn corner_hold(spec: &CarSpec, model: &Model, v_target: f64, from: f64, to: f64) -> CornerSweep {
     let mut car = CarState::new(spec, 0.0, 0.0, 0.0, v_target);
     let (mut iv, mut ir) = (0.0_f64, 0.0_f64);
@@ -1092,7 +1053,6 @@ fn item3_steady_state_cornering_within_5pct() {
             "{}: too few steady points under the yaw-rate hold",
             case.label
         );
-        // Physics ceiling: never more lateral force than all four tires' friction.
         assert!(
             sim <= total * 1.005,
             "{}: corners beyond total tire grip",
@@ -1103,7 +1063,6 @@ fn item3_steady_state_cornering_within_5pct() {
             "{}: corners beyond total tire grip under the yaw-rate hold",
             case.label
         );
-        // (d): no downforce at all on the zero-lift ruleset with the aero at 0.
         if case.zero_lift {
             assert_eq!(
                 sweep.audit.max_downforce_n, 0.0,
@@ -1118,17 +1077,13 @@ fn item3_steady_state_cornering_within_5pct() {
         } else {
             assert!(sweep.audit.max_downforce_n > 0.0);
         }
-        // The gate item: the steady state, held by the yaw-rate controller, is within 5% of the
-        // grip-and-load prediction of the documented model.
         assert!(
             err_held.abs() <= 0.05,
             "{}: {:.2}% from the grip-and-load prediction under the yaw-rate hold",
             case.label,
             err_held * 100.0
         );
-        // The fixed-steer sweep is held to the same 5% wherever it reaches the limit. A sweep
-        // that ends in a spin met an unstable car before the limit; it is reported, and it
-        // still may not exceed the prediction by more than 5%.
+        // A sweep that spins before the limit still may not exceed the prediction by 5%.
         if sweep.ended_by_spin {
             assert!(
                 err_refined <= 0.05,
@@ -1159,14 +1114,8 @@ fn item3_steady_state_cornering_within_5pct() {
     }
 }
 
-// =============================================================================================
-// First-principles checks (c), (d), (e)
-// =============================================================================================
-
-/// (c) A car holding a steady speed pushes on the ground with a drive force equal to drag.
-/// Drag acts at the CG (PHYSICS.md section 3), the drive force at the ground `h` below it, so
-/// the couple `D h` must move exactly `D h / L` of load from the front axle to the rear.
-/// Coasting (no tire force) must move none. Checked as a pitch-moment balance about the CG.
+/// At steady speed, drive force equals drag. Drag acts at the CG (PHYSICS.md section 3) and
+/// drive at the ground `h` below, so `D h / L` of load moves rearward. Coasting moves none.
 #[test]
 fn fp_c_drive_force_at_steady_speed_shifts_load_rearward_by_the_couple() {
     println!("\n(c) steady-speed load shift: rear axle gain vs drag couple D h / L");
@@ -1232,8 +1181,7 @@ fn fp_c_drive_force_at_steady_speed_shifts_load_rearward_by_the_couple() {
         let shift = rear - rear0;
         let expected = drag * model.h / model.wheelbase;
         let err = rel_err(shift, expected);
-        // Pitch moment about the CG, nose-up positive: drive force at the ground (h below),
-        // axle reactions at +a and -b, downforce at the axles.
+        // Pitch moment about the CG, nose-up positive.
         let moment = tire_fx * model.h + (front - df) * model.a - (rear - dr) * model.b;
         let moment_rel = moment / (model.m * model.g * model.wheelbase);
         println!(
@@ -1266,7 +1214,6 @@ fn fp_c_drive_force_at_steady_speed_shifts_load_rearward_by_the_couple() {
         );
     }
 
-    // Coasting: drag alone, at the CG, moves no load at any speed.
     let design = top_speed_design(3, "AWD", 100.0, 100.0, "wide", 2.0, 1.0);
     let model = Model::of(&design);
     let spec = car_spec(&design);
@@ -1287,8 +1234,7 @@ fn fp_c_drive_force_at_steady_speed_shifts_load_rearward_by_the_couple() {
     assert!(worst < 1e-6, "coasting moved {worst} N of load");
 }
 
-/// (d) With the splitter and wing at 0 on the zero-lift ruleset, no downforce at any speed, on either
-/// axle, exactly. (The cornering cases K1z, K3z, K6z check the same on every step of item 3.)
+/// Splitter and wing at 0 on the zero-lift ruleset: exactly no downforce on either axle.
 #[test]
 fn fp_d_zero_lift_ruleset_and_zero_wings_give_exactly_zero_downforce() {
     let rules = common::rules_json_zero_lift();
@@ -1316,19 +1262,14 @@ fn fp_d_zero_lift_ruleset_and_zero_wings_give_exactly_zero_downforce() {
         assert_eq!(out.downforce_front_n, 0.0, "front downforce at step {k}");
         assert_eq!(out.downforce_rear_n, 0.0, "rear downforce at step {k}");
     }
-    // The base ruleset's body lift is not zero, so the variant is what makes the case clean.
     assert!(common::num(&common::rules_json(), "/components/aero/body_cl_a") > 0.0);
     println!(
         "\n(d) zero-lift variant, aero 0, 90 m/s start, 30 s weaving: Df = Dr = 0 on every step"
     );
 }
 
-/// Reversals of the deceleration after the load-transfer transient and above the brake-fade
-/// band: how many times the step-to-step change of the deceleration changes sign, and the
-/// largest swing between two consecutive turning points relative to the mean deceleration.
-/// A step-to-step limit cycle reverses on almost every step; a settled run, whose steady
-/// state only drifts with speed (drag, downforce, wheels entering the onset band), reverses
-/// at most a few times.
+/// Sign changes of the step-to-step deceleration change, and the largest relative swing. A
+/// limit cycle reverses almost every step; a settled run only a few times.
 fn reversals(trace: &[(f64, f64, f64)]) -> (usize, f64, usize) {
     let pts: Vec<f64> = trace
         .iter()
@@ -1365,10 +1306,8 @@ fn reversals(trace: &[(f64, f64, f64)]) -> (usize, f64, usize) {
     (count, swing / mean_a, pts.len())
 }
 
-/// Steady-state deceleration `A(V)` of the documented model on a 0.05 m/s grid up to `v0`,
-/// and the largest deviation a first-order lag of `transfer_time` can produce near each grid
-/// speed: `tau * |dA/dt|` with `dA/dt = (dA/dV) * (-A)`, maximized over the speeds the car
-/// passes in the 4 lag constants before.
+/// Steady deceleration `A(V)` on a 0.05 m/s grid, and the lag allowance `tau * |dA/dt|` with
+/// `dA/dt = (dA/dV) * (-A)`, maximized over the previous 4 lag constants.
 struct SteadyDecel {
     dv: f64,
     a: Vec<f64>,
@@ -1406,8 +1345,8 @@ impl SteadyDecel {
     }
 }
 
-/// (e) Constant-input braking settles to the documented steady deceleration instead of a
-/// step-to-step limit cycle, including brake levels that hold a wheel inside the onset band.
+/// Constant-input braking settles to the steady deceleration, with no step-to-step limit cycle,
+/// including brake levels that hold a wheel in the onset band.
 #[test]
 fn fp_e_constant_braking_has_no_limit_cycle() {
     let v0 = 200.0 / 3.6;
@@ -1423,8 +1362,7 @@ fn fp_e_constant_braking_has_no_limit_cycle() {
         let d = brake_design(case);
         let model = Model::of(&d);
         let spec = car_spec(&d);
-        // Full brake, half brake, and a level that holds the front at 1.05 utilization at
-        // 100 km/h (inside the onset band) when the brakes can reach it.
+        // The third level holds the front at 1.05 utilization at 100 km/h (onset band).
         let mut levels = vec![1.0, 0.5];
         let target = |beta: f64| model.brake_utilization(v0 / 2.0, beta).0 - 1.05;
         if target(1.0) > 0.0 && target(0.05) < 0.0 {
@@ -1444,8 +1382,7 @@ fn fp_e_constant_braking_has_no_limit_cycle() {
             let (count, swing, n) = reversals(&run.trace);
             let (uf, ur) = model.brake_utilization(v0 / 2.0, beta);
             let steady = SteadyDecel::new(&model, v0, beta);
-            // Distance from the documented steady state beyond what the load-transfer lag
-            // explains (0.2% of A allowed for the grid and the finite step).
+            // Deviation beyond the lag allowance; 0.2% of A for the grid and finite step.
             let mut fit: f64 = 0.0;
             let mut excess: f64 = 0.0;
             let mut worst = (0.0, 0.0, 0.0, 0.0);
@@ -1453,10 +1390,7 @@ fn fp_e_constant_braking_has_no_limit_cycle() {
                 if t < 0.5 || v < 3.0 {
                     continue;
                 }
-                // The documented steady state on the tires as worn as they are at this step:
-                // a locked stop on soft tires wears them by a few percent, and the simulator
-                // grips less for it (PHYSICS.md section 5). The lag allowance is the fresh
-                // model's; wear changes far more slowly than the load transfer.
+                // A locked stop wears soft tires a few percent (PHYSICS.md section 5).
                 let (_, lag) = steady.at(v);
                 let target = model.brake_decel_worn(v, beta, wear_f, wear_r);
                 fit = fit.max((a - target).abs() / target);
@@ -1511,8 +1445,8 @@ fn fp_e_constant_braking_has_no_limit_cycle() {
     );
 }
 
-/// Control for (e): the reversal detector does flag a step-to-step cycle riding on a smooth
-/// deceleration (the kind a stepwise lock model produces), and passes the smooth curve alone.
+/// Control: the reversal detector flags a step-to-step cycle on a smooth deceleration and
+/// passes the smooth curve alone.
 #[test]
 fn fp_e_reversal_detector_catches_a_step_to_step_cycle() {
     let smooth: Vec<(f64, f64, f64)> = (0..2000)

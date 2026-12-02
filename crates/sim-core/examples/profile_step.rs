@@ -1,5 +1,4 @@
-//! Where a car-step's time goes, natively: planning, driver control, the physics step, and the
-//! timing recorder (projection, gates, replay bookkeeping). Profiling only; WASM is canonical.
+//! Profiles where a car step's time goes: planning, driver, physics, timing.
 //!
 //! ```text
 //! cargo run --release -p sim-core --example profile_step -- <design.json> <track.json> [seconds]

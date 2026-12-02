@@ -1,6 +1,6 @@
 [package]
 name = "sim-gates"
-description = "Heavy simulator gate tests (owned by QA) and shared helpers for loading repo files."
+description = "Heavy simulator gate tests and shared helpers for loading repo files."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

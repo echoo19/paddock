@@ -1,5 +1,5 @@
-//! `run_time_trial`: one car, the standard driver, the timing rule, the DNF rules, the replay,
-//! and the telemetry. PHYSICS.md section 14 describes every number.
+//! Single-car time trial with timing, DNF rules, replay, and telemetry. PHYSICS.md section 14
+//! has every number.
 
 use serde::Serialize;
 
@@ -19,25 +19,24 @@ use crate::{
     replay_flags,
 };
 
-/// A run stops after this many simulated seconds per lap requested.
+/// Simulated seconds allowed per lap requested.
 pub const SECONDS_PER_LAP_LIMIT: f64 = 300.0;
-/// A car whose timing progress has not grown by [`NO_PROGRESS_MIN_M`] in this long retires.
+/// A car that gains less than [`NO_PROGRESS_MIN_M`] over this window retires, s.
 pub const NO_PROGRESS_WINDOW_S: f64 = 20.0;
 pub const NO_PROGRESS_MIN_M: f64 = 1.0;
-/// Time constant of the filter on accelerations for peak g and the trace, s.
+/// Acceleration filter time constant for peak g and the trace, s.
 pub const ACCEL_FILTER_S: f64 = 0.1;
-/// Lockup, wheelspin, and off-track episodes separated by less than this are one incident, s.
+/// Episodes closer than this are one incident, s.
 pub const INCIDENT_MERGE_S: f64 = 0.5;
-/// A car slower than this for [`STALL_TIME_S`] has stalled.
+/// Below this speed (m/s) for [`STALL_TIME_S`] the car has stalled.
 pub const STALL_SPEED_MS: f64 = 1.0;
 pub const STALL_TIME_S: f64 = 3.0;
 
 const STEPS_PER_FRAME: u64 = (STEP_HZ as u64) / (FRAME_HZ as u64);
 
-/// The request as it enters the hash: defaults filled in (`car_id`, `name` resolved),
-/// `record_replay` removed, struct field order. `start_offset` is present only when it moves
-/// the car, so a request without one, or with both values 0, hashes as before the field
-/// existed.
+/// The request as hashed: defaults filled in, `record_replay` removed, struct field order. A
+/// zero or absent `start_offset` and an absent `driver` are left out, so such requests keep
+/// their hashes.
 #[derive(Serialize)]
 struct NormalizedTimeTrial<'a> {
     design: &'a Design,
@@ -49,14 +48,11 @@ struct NormalizedTimeTrial<'a> {
     name: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     start_offset: Option<&'a StartOffset>,
-    /// The instinct's `driver` block, its radio resolved as in a race; absent for the standard
-    /// driver, so such a request hashes as before the field existed.
     #[serde(skip_serializing_if = "Option::is_none")]
     driver: Option<crate::race::HashedDriver>,
 }
 
-/// One distance sample of the run, taken each time timing progress passes a multiple of the
-/// track's sample spacing.
+/// Taken each time timing progress passes a multiple of the sample spacing.
 #[derive(Debug, Clone, Copy)]
 struct Sample {
     speed: f64,
@@ -67,7 +63,7 @@ struct Sample {
     longitudinal_g: f64,
 }
 
-/// A run of steps where a condition held, with gaps shorter than [`INCIDENT_MERGE_S`] merged.
+/// Steps where a condition held, with gaps shorter than [`INCIDENT_MERGE_S`] merged.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Episode {
     pub(crate) open: Option<usize>,
@@ -75,7 +71,7 @@ pub(crate) struct Episode {
 }
 
 impl Episode {
-    /// Feeds the condition at time `t`. Returns true when a new episode starts.
+    /// Returns true when a new episode starts.
     pub(crate) fn update(&mut self, condition: bool, t: f64) -> bool {
         if condition {
             let starts = self.open.is_none() || t - self.last_true_t > INCIDENT_MERGE_S;
@@ -105,7 +101,6 @@ pub(crate) fn wheel_list(mask: [bool; 4]) -> String {
     names.join(", ")
 }
 
-/// Per-lap numbers gathered while the lap is driven.
 #[derive(Debug, Clone)]
 struct LapState {
     sectors: Vec<f64>,
@@ -123,13 +118,12 @@ impl LapState {
     }
 }
 
-/// Everything the telemetry needs, gathered step by step.
 struct Gather {
     length: f64,
     ds: f64,
     samples: Vec<Sample>,
     laps: Vec<LapTelemetry>,
-    /// Unrounded lap times, parallel to `laps`, for ranking.
+    /// Unrounded, parallel to `laps`, for ranking.
     lap_times: Vec<f64>,
     current: LapState,
     corners: CornerTracker,
@@ -211,7 +205,6 @@ impl Gather {
         self.incidents.len() - 1
     }
 
-    /// An incident at an explicit lap and distance into it.
     fn incident_at(&mut self, t: f64, lap: u32, s: f64, kind: IncidentType, detail: String) {
         self.incidents.push(Incident {
             t_s: round_to(t, 3),
@@ -230,8 +223,7 @@ impl Gather {
         }
     }
 
-    /// Accounts for one step from `t0` to `t1` in which timing progress went from `p0` to
-    /// `p1`. `new_events` are the replay events the step produced.
+    /// `p0..p1` is timing progress over the step; `new_events` are the step's replay events.
     #[allow(clippy::too_many_arguments)]
     fn after_step(
         &mut self,
@@ -258,9 +250,8 @@ impl Gather {
         let speed = out.speed_ms;
         self.top_speed = self.top_speed.max(speed);
 
-        // Distance samples, one per sample spacing of timing progress passed. A car that
-        // starts behind the line (a start offset) fills sample 0 when it first reaches the
-        // line; from the line itself, sample 0 is the car at rest.
+        // A car starting behind the line fills sample 0 when it reaches the line; from the
+        // line itself, sample 0 is the car at rest.
         if p0 < 0.0
             && p1 >= 0.0
             && let Some(first) = self.samples.first_mut()
@@ -287,7 +278,6 @@ impl Gather {
             next += 1;
         }
 
-        // Laps and sectors from the replay events.
         for event in new_events {
             match event.kind {
                 ReplayEventType::Sector => {
@@ -317,7 +307,6 @@ impl Gather {
         self.current.top = self.current.top.max(speed);
         self.current.min = self.current.min.min(speed);
 
-        // Incidents.
         if self.lockup.update(out.lockup, t1) {
             self.lockup_wheels = [false; 4];
             let index = self.incident(t1, p1, IncidentType::Lockup, None);
@@ -353,8 +342,7 @@ impl Gather {
             let detail = format!("{} wheels off the track", self.off_wheels);
             self.set_detail(self.off_track.open, detail);
         }
-        // A missed timing gate: the car is beyond its next gate's line without having
-        // crossed it. One incident per gate per lap.
+        // One missed-gate incident per gate per lap.
         let lap_now = self.lap_in_progress(p1);
         if let Some((gate, gate_s)) = missed
             && self.missed_gate != Some((lap_now, gate))
@@ -375,7 +363,6 @@ impl Gather {
                 self.incident(event.t_s, p1, IncidentType::Spin, None);
             }
         }
-        // Stall: slower than STALL_SPEED_MS for STALL_TIME_S.
         if speed < STALL_SPEED_MS {
             let since = *self.stall_since.get_or_insert(t1);
             if !self.stall_reported && t1 - since >= STALL_TIME_S {
@@ -394,7 +381,7 @@ impl Gather {
     }
 }
 
-/// One corner's place on the lap, relative to its start.
+/// `apex` and `length` are relative to `start`.
 #[derive(Debug, Clone, Copy)]
 struct CornerSpan {
     id: u32,
@@ -403,7 +390,6 @@ struct CornerSpan {
     length: f64,
 }
 
-/// A traversal in progress.
 #[derive(Debug, Clone, Copy)]
 struct Attempt {
     entry_t: f64,
@@ -412,7 +398,6 @@ struct Attempt {
     apex_lap: Option<u32>,
 }
 
-/// A completed traversal: entry to exit in one go.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Traversal {
     pub corner_id: u32,
@@ -423,10 +408,9 @@ pub(crate) struct Traversal {
     pub time_s: f64,
 }
 
-/// Tracks corner traversals from the car's centerline projection, step by step. An attempt
-/// starts when the projection passes a corner's start forwards, takes the lap in progress
-/// when it passes the apex, and completes when it passes the end. Leaving through the start
-/// backwards abandons it, so an entry is never joined to a later exit.
+/// Corner traversals from the centerline projection. The lap is taken at the apex. Leaving
+/// backwards through the start abandons an attempt, so an entry is never joined to a later
+/// exit.
 #[derive(Debug, Clone)]
 pub(crate) struct CornerTracker {
     length: f64,
@@ -456,8 +440,6 @@ impl CornerTracker {
         }
     }
 
-    /// The projection moved from `s0` to `s1` (m into the lap) between `t0` and `t1`; `speed`
-    /// is the car's speed at `t1` and `lap` the lap in progress.
     pub(crate) fn step(&mut self, s0: f64, s1: f64, (t0, t1): (f64, f64), speed: f64, lap: u32) {
         let half = self.length / 2.0;
         let rel = |s: f64, origin: f64| {
@@ -476,7 +458,6 @@ impl CornerTracker {
                     attempt.apex_lap = Some(lap);
                 }
                 if d1 < 0.0 {
-                    // Backwards out through the start: abandoned.
                     *active = None;
                 } else if d0 < span.length && d1 >= span.length {
                     let f = (span.length - d0) / (d1 - d0);
@@ -504,7 +485,6 @@ impl CornerTracker {
     }
 }
 
-/// The next gate as the driver sees it.
 pub fn next_gate_view(recorder: &CarRecorder, track: &TrackModel, car: &CarState) -> NextGate {
     match recorder.next_gate(track) {
         Some(gate) => NextGate {
@@ -523,14 +503,11 @@ fn per_wheel(wear: [f64; 4]) -> PerWheel {
     PerWheel { fl, fr, rl, rr }
 }
 
-/// Runs a single-car time trial with the standard driver. See SIM_API.md and PHYSICS.md
-/// section 14.
 pub fn run_time_trial(request: &TimeTrialRequest) -> Result<TimeTrialResponse, SimError> {
     run_time_trial_offset(request, None)
 }
 
-/// [`run_time_trial`] for the whole SIM_API.md argument, `start_offset` and `driver` included:
-/// with a `driver` block the instinct drives, with its radio (the driver's practice).
+/// The WASM entry point. With a `driver` block the instinct drives.
 pub fn run_time_trial_args(args: &TimeTrialArgs) -> Result<TimeTrialResponse, SimError> {
     let instinct = args.driver.is_some();
     run_time_trial_with(args, &mut |spec, track, seed, line| {
@@ -546,16 +523,12 @@ fn run_time_trial_offset(
     request: &TimeTrialRequest,
     offset: Option<&StartOffset>,
 ) -> Result<TimeTrialResponse, SimError> {
-    // One racing line serves both the driver and the theoretical lap.
     run_with_line(request, offset, None, &mut |spec, track, seed, line| {
         Box::new(Driver::with_line(spec, track, line, seed))
     })
 }
 
-/// [`run_time_trial_args`] with any race driver: `make` builds it from the car, the track, the
-/// seed and the car's racing line. With a `driver` block the radio reaches it through
-/// [`RaceDriver::set_command`] and its trace is recorded from [`RaceDriver::trace_sample`].
-/// For tests and driver development.
+/// [`run_time_trial_args`] with any driver, for tests and driver development.
 pub fn run_time_trial_with<'c>(
     args: &TimeTrialArgs,
     make: &mut MakeSoloDriver<'c>,
@@ -573,12 +546,9 @@ pub fn run_time_trial_with<'c>(
     )
 }
 
-/// Builds the driver of a time trial from the car, the track, the seed, and the car's racing
-/// line.
 pub type MakeSoloDriver<'c> =
     dyn FnMut(&CarSpec, &TrackModel, u32, &RacingLine) -> Box<dyn RaceDriver + 'c> + 'c;
 
-/// A [`Controller`] closure as a race driver (it has no racing line to report).
 struct ControllerDriver<'c>(Controller<'c>);
 
 impl RaceDriver for ControllerDriver<'_> {
@@ -591,24 +561,18 @@ impl RaceDriver for ControllerDriver<'_> {
     }
 }
 
-/// The instinct in a time trial: its radio schedule and what the replay records of it.
 struct Net {
     layer: usize,
     schedule: Vec<(u64, Command)>,
     next: usize,
     commands: Vec<RadioCall>,
     trace: Vec<i8>,
-    /// The network was evaluated since the last frame.
     ran: bool,
 }
 
-/// A per-step controller: the [`Driver::control`] signature as a closure.
 pub type Controller<'c> = Box<dyn FnMut(&DriverInput<'_>) -> Controls + 'c>;
 
-/// Runs a time trial with any controller instead of the standard driver: for tests and for
-/// driver development. `make` builds the controller from the car, the track, and the seed,
-/// exactly as [`Driver::new`] is called. Everything else (timing, DNF, replay, telemetry,
-/// `theoretical_lap_s` from [`driver::theoretical_lap_s`]) is the same as `run_time_trial`.
+/// A time trial with any per-step controller, for tests and driver development.
 pub fn run_with_controller<'c>(
     request: &TimeTrialRequest,
     make: &mut dyn FnMut(&CarSpec, &TrackModel, u32) -> Controller<'c>,
@@ -618,7 +582,6 @@ pub fn run_with_controller<'c>(
     })
 }
 
-/// [`run_with_controller`] for the whole SIM_API.md argument, `start_offset` included.
 pub fn run_args_with_controller<'c>(
     args: &TimeTrialArgs,
     make: &mut dyn FnMut(&CarSpec, &TrackModel, u32) -> Controller<'c>,
@@ -631,12 +594,10 @@ pub fn run_args_with_controller<'c>(
     )
 }
 
-/// Where a start offset puts the car: the centerline point `back_m` behind the start line,
-/// moved `lateral_m` along the track normal there (positive right), facing along the
-/// centerline. Also the CG's distance behind the line, 0 when the car is on it.
+/// Returns (x, y, heading, distance behind the line).
 fn offset_start(track: &TrackModel, offset: &StartOffset) -> (f64, f64, f64, f64) {
     let length = track.length_m();
-    // A distance too small to move the point off the line in floating point is the line.
+    // Too small to move the point off the line in floating point: the line itself.
     let back = if offset.back_m > 0.0 && length - offset.back_m < length {
         offset.back_m
     } else {
@@ -656,7 +617,7 @@ fn offset_start(track: &TrackModel, offset: &StartOffset) -> (f64, f64, f64, f64
     )
 }
 
-/// The run itself: builds the car's racing line once, for the theoretical lap and for `make`.
+/// One racing line serves both the driver and the theoretical lap.
 fn run_with_line<'c>(
     request: &TimeTrialRequest,
     offset: Option<&StartOffset>,
@@ -669,7 +630,7 @@ fn run_with_line<'c>(
             .check()
             .map_err(|err| SimError::invalid_request(format!("start_offset.{err}")))?;
     }
-    // Absent and all-zero offsets are the same normal start, byte for byte.
+    // An all-zero offset is the normal start, byte for byte.
     let offset = offset.filter(|o| !o.is_zero());
     check_ruleset(&request.ruleset)?;
     let spec = CarSpec::new(&request.design, &request.ruleset)?;
@@ -677,8 +638,7 @@ fn run_with_line<'c>(
     let line = RacingLine::for_car(&spec, &track);
     let theoretical = driver::theoretical_lap_with_line(&spec, &track, &line).ok();
     let mut driver = make(&spec, &track, request.seed, &line);
-    // The instinct: balanced from the start, its radio resolved to steps as in a race, a zero
-    // trace sample for the first frame.
+    // As in a race: zero trace sample for the first frame.
     let mut net = match instinct {
         None => None,
         Some(block) => {
@@ -745,7 +705,7 @@ fn run_with_line<'c>(
     recorder.record_frame(&track, &car, controls, 0.0, 1);
 
     let time_limit = SECONDS_PER_LAP_LIMIT * f64::from(laps);
-    // Timing progress at each of the last NO_PROGRESS_WINDOW_S of steps, as a ring.
+    // Ring of timing progress over the last NO_PROGRESS_WINDOW_S.
     let window = (NO_PROGRESS_WINDOW_S * STEP_HZ).round() as usize;
     let mut history = vec![0.0_f64; window.max(1)];
     let mut status: Option<RunStatus> = None;
@@ -755,7 +715,6 @@ fn run_with_line<'c>(
         let t0 = k as f64 / STEP_HZ;
         let t1 = (k + 1) as f64 / STEP_HZ;
         if status.is_none() {
-            // The radio: each change takes effect at the first step at or after its time.
             if let Some(net) = net.as_mut() {
                 while let Some(&(step, command)) = net.schedule.get(net.next)
                     && step <= k
@@ -847,7 +806,6 @@ fn run_with_line<'c>(
                     .rev()
                     .find(|e| e.kind == ReplayEventType::Lap)
                     .map_or(t1, |e| e.t_s);
-                // An excursion still open at the line is charged at the line.
                 recorder.close_excursion(finish_t, &mut events);
                 events.push(ReplayEvent {
                     t_s: finish_t,
@@ -865,7 +823,6 @@ fn run_with_line<'c>(
                 status = Some(RunStatus::Finished);
                 recorder.add_flags(replay_flags::FINISHED);
             } else {
-                // Progress now against progress exactly NO_PROGRESS_WINDOW_S earlier.
                 let slot = (k as usize) % history.len();
                 let before = history.get(slot).copied().unwrap_or(0.0);
                 if let Some(entry) = history.get_mut(slot) {
@@ -892,8 +849,7 @@ fn run_with_line<'c>(
                 }
             }
         } else if status == Some(RunStatus::Finished) {
-            // Roll on to the next frame after the line, so the replay shows the finish. The
-            // replay's progress and flags keep up with the car; the result stays fixed.
+            // Roll on to the next frame so the replay shows the finish. Events are discarded.
             let (_, on_track) = recorder.track_view(&track, &spec, &car);
             controls = Controls::default();
             last = car.step_on(&spec, controls, on_track);
@@ -901,7 +857,6 @@ fn run_with_line<'c>(
             recorder.after_step(&track, &car, &last, t0, t1, &mut ignored);
             recorder.add_flags(replay_flags::FINISHED);
         } else {
-            // A retired car stops where it is.
             car.vx = 0.0;
             car.vy = 0.0;
             car.yaw_rate = 0.0;
@@ -936,8 +891,7 @@ fn run_with_line<'c>(
 
     let status = status.unwrap_or(RunStatus::Dnf);
     let laps_completed = recorder.laps_completed().min(laps);
-    // Time on track, plus every penalty charged (on the official events, so nothing from the
-    // coast past the line).
+    // From the official events only, so nothing from the coast past the line.
     let on_track = if laps_completed == 0 {
         0.0
     } else if status == RunStatus::Finished {
@@ -1039,7 +993,7 @@ fn assemble(
     wear: [f64; 4],
     hash: &str,
 ) -> Telemetry {
-    // Best lap: the fastest completed lap within track limits, ranked by its unrounded time.
+    // Within track limits, ranked by unrounded time.
     let best = t
         .laps
         .iter()
@@ -1054,7 +1008,7 @@ fn assemble(
         None => (Vec::new(), None),
     };
 
-    // Penalties, each charged to the lap its excursion started in; absent when none.
+    // Each penalty is charged to the lap its excursion started in.
     let positive = |v: f64| (v > 0.0).then(|| round_to(v, 3));
     let laps: Vec<LapTelemetry> = t
         .laps
@@ -1105,7 +1059,7 @@ fn assemble(
     }
 }
 
-/// The complete traversals that belong to `lap` by apex, first per corner, in corner order.
+/// Traversals whose apex fell in `lap`, first per corner.
 fn corners_of(t: &Gather, track: &TrackModel, lap: u32) -> Vec<CornerTelemetry> {
     let mut out: Vec<CornerTelemetry> = Vec::new();
     for corner in track.corners() {
@@ -1129,7 +1083,6 @@ fn corners_of(t: &Gather, track: &TrackModel, lap: u32) -> Vec<CornerTelemetry> 
     out
 }
 
-/// The trace channels of `lap`, one value per centerline sample.
 fn trace_of(t: &Gather, track: &TrackModel, lap: u32, n: usize) -> Option<Trace> {
     let first = (lap.saturating_sub(1) as usize).checked_mul(n)?;
     let samples = t.samples.get(first..first.checked_add(n)?)?;
@@ -1179,7 +1132,6 @@ mod tests {
         }
     }
 
-    /// Finding 11: an abandoned entry is never joined to a later exit.
     #[test]
     fn a_reversed_entry_is_not_joined_to_a_later_exit() {
         let track = ring_track();
@@ -1217,7 +1169,7 @@ mod tests {
         drive(&mut tracker, &path);
         assert_eq!(tracker.done.len(), 1, "{:?}", tracker.done);
         let traversal = tracker.done[0];
-        // 40 m at 1 m per 0.1 s: 4 s, entered on the second pass.
+        // 40 m at 1 m per 0.1 s, entered on the second pass.
         assert!(
             (traversal.time_s - 4.0).abs() < 1e-9,
             "{}",
@@ -1226,7 +1178,6 @@ mod tests {
         assert_eq!(traversal.apex_lap, 1);
     }
 
-    /// A clean traversal is timed from start to end.
     #[test]
     fn a_clean_traversal_is_timed_start_to_end() {
         let track = ring_track();

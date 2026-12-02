@@ -1,8 +1,5 @@
-//! Helpers for the timing-rule suites (SIM_API.md "Timing and corners", PHYSICS.md section
-//! 10): QA's own test tracks, a pure-pursuit path follower written here, and bounds derived
-//! from the documented checkpoint-gate rule.
-//!
-//! The follower drives a polyline this file builds; it never looks at the standard driver.
+//! Test tracks, a pure-pursuit path follower, and bounds from the checkpoint-gate rule
+//! (PHYSICS.md section 10). The follower never uses the standard driver.
 
 use std::f64::consts::PI;
 
@@ -10,20 +7,14 @@ use serde_json::json;
 use sim_core::{CarSpec, CarState, Controls, Track, TrackModel};
 
 pub const STEP_HZ: f64 = 240.0;
-/// PHYSICS.md section 10: gates about every 10 m.
+// Gate rule constants, PHYSICS.md section 10.
 pub const GATE_SPACING_M: f64 = 10.0;
-/// PHYSICS.md section 10: a gate reaches at most this far past the inside edge of a bend.
+/// Reach past the inside edge of a bend.
 pub const INSIDE_REACH_M: f64 = 2.0;
-/// PHYSICS.md section 10: and this far into the outside run-off (both sides on a straight).
+/// Reach into the outside run-off (both sides on a straight).
 pub const RUN_OFF_M: f64 = 10.0;
-/// PHYSICS.md section 10: radius 500 m or more counts as straight for gate extents.
 pub const STRAIGHT_KAPPA: f64 = 2e-3;
 
-// ---------------------------------------------------------------------------------------------
-// Tracks
-// ---------------------------------------------------------------------------------------------
-
-/// Points from `a` (inclusive) toward `b` (exclusive), at most `step` apart.
 pub fn straight(a: (f64, f64), b: (f64, f64), step: f64) -> Vec<[f64; 2]> {
     let len = (b.0 - a.0).hypot(b.1 - a.1);
     let n = (len / step).ceil().max(1.0) as usize;
@@ -35,8 +26,7 @@ pub fn straight(a: (f64, f64), b: (f64, f64), step: f64) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// Points on a circle around `c` (screen coordinates, angle clockwise from +x) from `from`
-/// degrees (inclusive) to `to` (exclusive) in 15 degree steps.
+/// Screen angles, clockwise from +x, 15 degree steps, `to` exclusive.
 pub fn arc(c: (f64, f64), r: f64, from: f64, to: f64) -> Vec<[f64; 2]> {
     let n = ((to - from).abs() / 15.0).round() as usize;
     (0..n)
@@ -58,9 +48,8 @@ pub fn track(id: &str, points: Vec<[f64; 2]>) -> Track {
     .expect("track parses")
 }
 
-/// Track A, a rounded rectangle driven clockwise on screen: start at (0, 0) on a straight
-/// along +x with neighbours (-55, 0) and (50, 0) in line, corners of radius 40. Its infield is
-/// 476 m by 226 m of grass between the edges; outside the start straight (y < 0) is open.
+/// Track A: rounded rectangle, clockwise, start at (0, 0) along +x, corners of radius 40.
+/// The infield is 476 m by 226 m of grass.
 pub fn rounded_rectangle() -> Track {
     let mut p = Vec::new();
     p.extend(straight((0.0, 0.0), (310.0, 0.0), 50.0));
@@ -75,8 +64,8 @@ pub fn rounded_rectangle() -> Track {
     track("qa-rounded-rectangle", p)
 }
 
-/// Track B, a paperclip: two 600 m legs 40 m apart joined by hairpins of radius 20. Start at
-/// (0, 0) on the outbound leg along +x. Between the legs is 28 m of grass.
+/// Track B: paperclip, two 600 m legs 40 m apart, hairpins of radius 20, 28 m of grass
+/// between the legs.
 pub fn paperclip() -> Track {
     let mut p = Vec::new();
     p.extend(straight((0.0, 0.0), (400.0, 0.0), 50.0));
@@ -87,11 +76,6 @@ pub fn paperclip() -> Track {
     track("qa-paperclip", p)
 }
 
-// ---------------------------------------------------------------------------------------------
-// Paths and the follower
-// ---------------------------------------------------------------------------------------------
-
-/// A polyline the follower drives, with cumulative length.
 #[derive(Default, Clone)]
 pub struct Path {
     pub pts: Vec<(f64, f64)>,
@@ -110,8 +94,7 @@ impl Path {
         }
     }
 
-    /// The centerline from `s_from` to `s_to` (either direction, any real numbers), offset
-    /// `offset(s)` to the right of the track (negative is left).
+    /// Centerline from `s_from` to `s_to` in either direction, offset right (negative left).
     pub fn centerline(
         &mut self,
         model: &TrackModel,
@@ -128,7 +111,6 @@ impl Path {
         }
     }
 
-    /// Circle around `c` from `from` to `to` degrees (screen angles), 0.5 m spacing.
     pub fn arc(&mut self, c: (f64, f64), r: f64, from: f64, to: f64) {
         let n = ((to - from).to_radians().abs() * r / 0.5).ceil() as usize;
         for i in 0..=n {
@@ -138,7 +120,6 @@ impl Path {
     }
 }
 
-/// Smooth bump 0 -> 1 -> 0 over [lo, hi].
 pub fn bump(s: f64, lo: f64, hi: f64) -> f64 {
     if s <= lo || s >= hi {
         0.0
@@ -147,25 +128,22 @@ pub fn bump(s: f64, lo: f64, hi: f64) -> f64 {
     }
 }
 
-/// Smooth plateau: ramps 0 -> 1 over [a, b], holds to c, ramps back to 0 by d.
+/// Ramps 0 -> 1 over [a, b], holds to c, back to 0 by d.
 pub fn plateau(s: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
     ramp(s, a, b) * (1.0 - ramp(s, c, d))
 }
 
-/// Smooth ramp 0 -> 1 over [lo, hi].
 pub fn ramp(s: f64, lo: f64, hi: f64) -> f64 {
     let u = ((s - lo) / (hi - lo)).clamp(0.0, 1.0);
     u * u * (3.0 - 2.0 * u)
 }
 
-/// Pure pursuit on a path with a PI speed hold.
 pub struct Pursuit<'a> {
     pub path: &'a Path,
     pub idx: usize,
     pub integ: f64,
-    /// Lookahead `look0 + look_per_ms * speed`, m. A pure-pursuit follower cuts inside a bend
-    /// of radius R by roughly lookahead^2 / (2 R), so tests that must hold a precise offset
-    /// through a bend use a shorter one.
+    /// Lookahead `look0 + look_per_ms * speed`, m. Pure pursuit cuts a bend of radius R by
+    /// about lookahead^2 / (2 R).
     pub look0: f64,
     pub look_per_ms: f64,
 }
@@ -223,10 +201,6 @@ impl<'a> Pursuit<'a> {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Bounds from the documented gate rule
-// ---------------------------------------------------------------------------------------------
-
 type P = (f64, f64);
 
 fn point_segment(p: P, a: P, b: P) -> f64 {
@@ -244,7 +218,6 @@ fn cross(o: P, a: P, b: P) -> f64 {
     (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)
 }
 
-/// Distance between two segments in the plane (0 if they cross).
 pub fn segment_distance(a0: P, a1: P, b0: P, b1: P) -> f64 {
     let d1 = cross(a0, a1, b0);
     let d2 = cross(a0, a1, b1);
@@ -259,17 +232,14 @@ pub fn segment_distance(a0: P, a1: P, b0: P, b1: P) -> f64 {
         .min(point_segment(b1, a0, a1))
 }
 
-/// A gate as two world points (left end, right end).
+/// (left end, right end).
 pub fn gate_segment(model: &TrackModel, i: usize) -> (P, P) {
     let g = &model.gates()[i];
     ((g.left[0], g.left[1]), (g.right[0], g.right[1]))
 }
 
-/// The shortest distance any CG path can travel from touching gate `from` to touching gate
-/// `to`, passing every gate between them in order (indices wrap; `to == from` means a whole
-/// lap). A path that visits segments in order is at least as long as the sum of the
-/// distances between consecutive segments, so this is a strict lower bound under the
-/// documented rule, whatever line is driven.
+/// Lower bound on any path from gate `from` to gate `to` through every gate between (wraps;
+/// `to == from` is a whole lap): the sum of distances between consecutive gate segments.
 pub fn gate_path_lower_bound(model: &TrackModel, from: usize, to: usize) -> f64 {
     let n = model.gates().len();
     let mut total = 0.0;
@@ -287,8 +257,7 @@ pub fn gate_path_lower_bound(model: &TrackModel, from: usize, to: usize) -> f64 
     total
 }
 
-/// Index of the gate the documented rule puts at each sector start: gate 0, then the gates
-/// nearest `L/3` and `2L/3` (PHYSICS.md section 10).
+/// Sector start gates: 0, then nearest `L/3` and `2L/3`.
 pub fn sector_gate_indices(model: &TrackModel) -> [usize; 3] {
     let starts = model.sector_starts_m();
     let gates = model.gates();

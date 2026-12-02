@@ -1,6 +1,5 @@
-//! Replay events must carry the payload their type requires. The schema enforces this with
-//! `allOf`/`if`/`then`; `ReplayEvent::missing_payload` mirrors it in Rust. These tests check
-//! both, and that they agree for every event type.
+//! Replay events carry the payload their type requires: the schema and
+//! `ReplayEvent::missing_payload` agree for every event type.
 
 mod common;
 
@@ -36,7 +35,6 @@ fn payload_value(field: &str) -> Value {
     }
 }
 
-/// The example replay with its events replaced by `events`.
 fn replay_with_events(events: Vec<Value>) -> Value {
     let mut replay = read_repo_json("schemas/examples/replay.example.json");
     replay["events"] = Value::Array(events);
@@ -78,7 +76,6 @@ fn every_event_type_requires_exactly_its_payload() {
     for name in ALL_TYPES {
         let required = kind_of(name).required_payload();
 
-        // With the whole required payload, the event is valid in both.
         let mut full = bare_event(name);
         for field in required {
             full[*field] = payload_value(field);
@@ -140,7 +137,6 @@ fn flag_bits_cover_tire_marks() {
     assert_eq!(marks, 0b1111 << 8);
     assert_eq!(replay_flags::RETIRED, 1 << 7);
 
-    // A frame using every defined bit is still a valid replay.
     let schemas = SchemaSet::load();
     let mut replay = read_repo_json("schemas/examples/replay.example.json");
     replay["frames"][0][11] = json!(0x0fff);

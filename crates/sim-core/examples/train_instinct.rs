@@ -1,17 +1,14 @@
-//! Trains the instinct network and writes its weights (SPEC "The driver").
+//! Trains the instinct network and writes its weights.
 //!
 //! ```text
 //! cargo run --release -p sim-core --example train_instinct              # train, write weights.txt
 //! cargo run --release -p sim-core --example train_instinct -- --check   # train, compare with weights.txt
-//! cargo run --release -p sim-core --example train_instinct -- --eval [weights]  # the gate's figures
+//! cargo run --release -p sim-core --example train_instinct -- --eval [weights]  # race and lap figures
 //! cargo run --release -p sim-core --example train_instinct -- --teacher # the standard driver's manners
 //! ```
 //!
-//! Training reads its settings from `schemas/examples/lab-train-config.committed.json` through
-//! the same configuration path as `gt3-train` (and checks they are `train::Config::standard()`).
-//! `--threads N` sets the worker threads for the training runs (default 4); the weights do not
-//! depend on it. `--seed N` trains from another seed (for experiments). `--out PATH` writes
-//! somewhere else than the committed file. `--check` exits with status 1 if the retrained
+//! Settings come from `schemas/examples/lab-train-config.committed.json`, read as `gt3-train`
+//! reads them. Also `--threads N`, `--seed N`, `--out PATH`. `--check` exits 1 if the retrained
 //! weights differ from the committed file by a single byte.
 
 use std::sync::Arc;
@@ -69,7 +66,6 @@ fn main() {
         evaluate(&path);
         return;
     }
-    // The committed instinct's configuration, read the way gt3-train reads a job's.
     let text = std::fs::read_to_string(COMMITTED_CONFIG)
         .unwrap_or_else(|e| panic!("cannot read {COMMITTED_CONFIG}: {e}"));
     let mut cfg = train::Config::parse(&text)
@@ -337,9 +333,8 @@ fn trace(spec: &str, path: &str) {
     println!("{:?}", eval::figures(&r, eval::CAR_ID));
 }
 
-/// How far apart two standard drivers are in the gate race when one of them steers 0.0005 of
-/// full lock off what it wants: the race's own sensitivity, which bounds what any comparison of
-/// one race can show.
+/// The race's own sensitivity: the gap between two standard drivers when one steers 0.0005 of
+/// full lock off. It bounds what comparing a single race can show.
 fn noise() {
     use sim_core::driver::{Driver, DriverInput};
     use sim_core::race::RaceDriver;

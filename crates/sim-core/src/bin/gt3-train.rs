@@ -1,27 +1,12 @@
-//! `gt3-train`: one training job of the driver lab (SPEC "The driver lab"), run natively.
+//! Runs one instinct training job natively.
 //!
 //! ```text
 //! gt3-train --config <file> --out <dir> --repo <repo root> [--threads N]
 //! ```
 //!
-//! Reads the job's configuration (`schemas/lab-train-config.schema.json`), and the ruleset, the
-//! public tracks, the baseline entries and the reference design from the repository; checks the
-//! configuration against the schema's limits and the 10,000-parameter cap; trains; and writes
-//! `<dir>/weights.txt` (`gt3-instinct-2`) and `<dir>/progress.jsonl`, one JSON line per
-//! iteration and a last line when the job is done, each flushed as it is written (and echoed on
-//! stdout):
-//!
-//! ```text
-//! {"kind":"iteration","iteration":1,"of":14,"laps_used":144,"samples":..,"loss":..,
-//!  "rollouts":{"runs":..,"finished":..,"excursions":..,"time_vs_teacher_pct":..}}
-//! {"kind":"done","parameters":7235,"laps_used":2016,"weights_sha256":"..","seconds":..}
-//! ```
-//!
-//! `iteration` counts from 1. A configuration that is refused writes nothing, prints one line
-//! `{"kind":"refused","setting":"<json pointer>","message":".."}` on stdout and exits with
-//! status 2. Any other failure is a line `{"kind":"error","message":".."}` (in `progress.jsonl`
-//! too once it exists) and status 1. The weights do not depend on `--threads` (default: the
-//! machine's cores, at most 8).
+//! Writes `<dir>/weights.txt` and `<dir>/progress.jsonl` (one `iteration` line each, then
+//! `done`), echoed on stdout. A refused configuration prints a `refused` line and exits 2; any
+//! other failure prints an `error` line and exits 1. Weights do not depend on `--threads`.
 
 use std::fs::File;
 use std::io::Write;
@@ -80,14 +65,13 @@ fn parse_args() -> Result<Args, String> {
     })
 }
 
-/// Writes one line to stdout, flushed.
 fn say(line: &str) {
     let mut stdout = std::io::stdout().lock();
     let _ = writeln!(stdout, "{line}");
     let _ = stdout.flush();
 }
 
-/// One line of output, its fields in the documented order (`kind` first).
+/// Fields serialize in declaration order, `kind` first.
 fn text<T: Serialize>(line: &T) -> String {
     serde_json::to_string(line)
         .unwrap_or_else(|_| r#"{"kind":"error","message":"unprintable line"}"#.to_string())
@@ -134,7 +118,7 @@ struct Done {
     seconds: f64,
 }
 
-/// The progress file: each line written to it and to stdout, flushed.
+/// Each line goes to the file and to stdout, flushed.
 struct Log {
     file: File,
 }

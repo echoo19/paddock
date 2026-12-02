@@ -1,11 +1,10 @@
-//! Native race for development (WASM is canonical; this is for iteration and profiling).
+//! Native race for development and profiling.
 //!
 //! ```text
 //! cargo run --release -p sim-core --example race -- <track.json> <laps> <seed> [cars] [design.json ...]
 //! ```
 //!
-//! Without designs, the grid is `cars` (default 8) variants of the reference design. Prints the
-//! classification, incidents by kind, and simulation speed.
+//! Without designs, the grid is `cars` (default 8) variants of the reference design.
 
 use std::time::Instant;
 
@@ -18,7 +17,7 @@ fn read<T: serde::de::DeserializeOwned>(path: &str) -> T {
     serde_json::from_str(&text).unwrap_or_else(|err| panic!("{path} does not parse: {err}"))
 }
 
-/// Variant `i` of the reference design: aero and gearing nudged so cars differ a little.
+/// Aero and gearing nudged so cars differ a little.
 fn variant(reference: &Value, i: usize) -> Value {
     let mut d = reference.clone();
     let f = i as f64;
@@ -133,7 +132,6 @@ fn main() {
         .as_ref()
         .filter(|_| std::env::var("LAUNCH").is_ok())
     {
-        // Launch: when each car first passes 5 m/s.
         let launch: Vec<String> = replay
             .frames
             .iter()

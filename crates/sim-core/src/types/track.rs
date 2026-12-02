@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Point;
 
-/// A track source file: closed centripetal Catmull-Rom control points with constant width.
+/// Closed centripetal Catmull-Rom control points with constant width.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -18,9 +18,8 @@ pub struct Track {
         skip_serializing_if = "Option::is_none"
     )]
     pub description: Option<String>,
-    /// Track width, edge to edge.
     pub width_m: f64,
-    /// `[x, y]` in meters, driven in the order listed. The start/finish line is at the first.
+    /// Driven in order. The start/finish line is at the first.
     pub control_points: Vec<Point>,
     #[serde(
         default,
@@ -28,7 +27,6 @@ pub struct Track {
         skip_serializing_if = "Option::is_none"
     )]
     pub default_laps: Option<u32>,
-    /// Present on generated tracks so they can be regenerated.
     #[serde(
         default,
         deserialize_with = "super::non_null",

@@ -1,18 +1,6 @@
-//! Track limits on time trials (SIM_API.md "Timing and corners: Track limits", PHYSICS.md
-//! section 10, sim 0.5.0), driven natively by a path follower written here
-//! (`time_trial::run_with_controller`, which runs the same timing, penalties and telemetry as
-//! `run_time_trial` with any controller):
-//!
-//! - one excursion with all four wheels off (centre more than half the car's track width
-//!   beyond the edge) costs exactly one 5 s penalty, flags the lap, and is reported once;
-//! - two wheels off (centre beyond the edge, inner wheels on) costs nothing;
-//! - going around a gate earns no progress: the car that does not come back retires under
-//!   the no-progress rule, and the excursion still open is charged at retirement;
-//! - a corner cut inside the gates' reach is credited but penalised once per excursion, and
-//!   with the penalty it is slower than the legal inside line at the same speed.
-//!
-//! Every scenario is checked against the car's own positions (replay frames projected onto
-//! the centerline here), so the test knows independently how far off the car really went.
+//! Track limits on time trials (PHYSICS.md section 10), driven by a path follower through
+//! `time_trial::run_with_controller`. Each scenario is checked against the car's own positions
+//! projected onto the centerline here.
 
 mod common;
 
@@ -28,7 +16,7 @@ const PENALTY_S: f64 = 5.0;
 struct Outcome {
     telemetry: Value,
     events: Vec<Value>,
-    /// (t, |offset| from the centerline, progress) per replay frame.
+    /// (t, |offset|, progress) per replay frame.
     frames: Vec<(f64, f64, f64)>,
 }
 
@@ -119,7 +107,6 @@ fn path_with(model: &TrackModel, laps: f64, offset: impl Fn(f64) -> f64) -> Path
     path
 }
 
-/// Half the car's track width and half the track width for the base design on `model`.
 fn halves(model: &TrackModel) -> (f64, f64) {
     let spec = car_spec(&base_design());
     (spec.track_width_m / 2.0, model.width_m() / 2.0)
@@ -131,8 +118,7 @@ fn one_excursion_with_all_four_wheels_off_costs_exactly_one_penalty() {
     let model = TrackModel::new(&track).expect("track");
     let (half_car, half_road) = halves(&model);
     let length = model.length_m();
-    // Lap 2, on the start straight (x 40 to 180; gates reach 10 m past both edges there),
-    // swing 2 m beyond the limit to the outside (left) and come back.
+    // Lap 2, start straight: 2 m beyond the limit and back (gates reach 10 m past the edge).
     let target = half_road + half_car + 2.0;
     let path = path_with(&model, 3.0, |s| {
         -target
@@ -167,7 +153,6 @@ fn one_excursion_with_all_four_wheels_off_costs_exactly_one_penalty() {
         t["total_time_s"],
         t["best_lap_s"]
     );
-    // The scenario really had all four wheels off, once, on the straight.
     assert!(worst > limit + 1.0, "the car never went fully off");
     assert!(
         beyond.windows(2).all(|w| w[1] - w[0] < 0.051),
@@ -187,15 +172,14 @@ fn one_excursion_with_all_four_wheels_off_costs_exactly_one_penalty() {
         (f(&t["total_time_s"]) - (sum + PENALTY_S)).abs() < 0.003,
         "total is time on track plus the penalty"
     );
-    // The flagged lap cannot be the best lap (lap 1 has the standing start, so lap 3 is).
+    // Lap 1 has the standing start, so lap 3 is best.
     assert!((f(&t["best_lap_s"]) - laps[2]).abs() < 1e-9);
     assert!(
         laps[1] < laps[0],
         "lap 2 on track is quicker than the standing lap 1"
     );
     assert_eq!(t["trace"]["lap"], 3);
-    // One penalty event for lap 2, of 5 s, when the excursion ended: the first gate passed
-    // back within the limits, so within about one gate spacing after the car came back.
+    // The penalty lands at the first gate passed back within the limits.
     let pe = events(&o, "penalty");
     assert_eq!(pe.len(), 1);
     assert_eq!(pe[0]["lap"], 2);
@@ -218,7 +202,7 @@ fn two_wheels_off_costs_nothing() {
     let model = TrackModel::new(&track).expect("track");
     let (half_car, half_road) = halves(&model);
     let length = model.length_m();
-    // Lap 2: the centre 0.35 m beyond the left edge, the inner wheels 0.5 m inside it.
+    // Centre 0.35 m beyond the edge, inner wheels 0.5 m inside it.
     let target = half_road + half_car - 0.5;
     let path = path_with(&model, 3.0, |s| {
         -target
@@ -262,9 +246,7 @@ fn going_around_a_gate_earns_no_progress_and_the_car_retires() {
     let model = TrackModel::new(&track).expect("track");
     let (_, half_road) = halves(&model);
     let length = model.length_m();
-    // Lap 2: 20 m left of the centreline on the start straight, beyond the gates' 10 m of
-    // run-off, then back to the centreline and on round the track. The follower never goes
-    // back for the gates it went around.
+    // Lap 2: 20 m off, beyond the gates' 10 m run-off. The follower never goes back.
     let target = half_road + 14.0;
     let path = path_with(&model, 3.0, |s| {
         -target
@@ -298,10 +280,8 @@ fn going_around_a_gate_earns_no_progress_and_the_car_retires() {
     assert_eq!(retire.len(), 1);
     assert!(!missed.is_empty(), "a missed-gate incident names the gate");
     assert_eq!(missed[0]["lap"], 2);
-    // Progress stopped at the missed gate, and the no-progress rule (SIM_API.md DNF) fired
-    // 20 s after the last metre of progress: progress grew less than 1 m over exactly the
-    // last 20 s. From the frames (20 Hz), find when progress came within 1 m of its final
-    // value, interpolated between frames.
+    // The no-progress rule fires 20 s after progress last grew by 1 m. Find that time from
+    // the 20 Hz frames, interpolated.
     let t_ret = f(&retire[0]["t_s"]);
     let final_progress = o.frames.iter().map(|fr| fr.2).fold(0.0, f64::max);
     let last_metre = o
@@ -329,8 +309,7 @@ fn going_around_a_gate_earns_no_progress_and_the_car_retires() {
         progress_s <= missed_s + 0.01,
         "progress {progress_s} m into lap 2 is past the missed gate at {missed_s} m"
     );
-    // The excursion beyond the limits never ended at a gate, so it is charged at retirement,
-    // to lap 2 (not completed): the run carries it, no completed lap does.
+    // The open excursion is charged at retirement to the uncompleted lap 2.
     assert!((f(&t["penalty_s"]) - PENALTY_S).abs() < 1e-9);
     assert_eq!(lap_penalty(t, 1), 0.0);
     assert!((f(&t["total_time_s"]) - (laps[0] + PENALTY_S)).abs() < 0.002);
@@ -343,7 +322,6 @@ fn a_corner_cut_inside_the_gates_is_penalised_and_never_pays() {
     let model = TrackModel::new(&track).expect("track");
     let (half_car, half_road) = halves(&model);
     let length = model.length_m();
-    // The four right-hand corners, by their arcs' ends.
     let corner_spans: Vec<(f64, f64)> = [
         ((310.0, 0.0), (350.0, 40.0)),
         ((350.0, 210.0), (310.0, 250.0)),
@@ -362,10 +340,8 @@ fn a_corner_cut_inside_the_gates_is_penalised_and_never_pays() {
             })
             .fold(0.0, f64::max)
     };
-    // Cut: the centre 0.4 m beyond the limit on the inside (gates reach 2 m past the inside
-    // edge here, 1.125 m beyond the limit for this car, so every gate is still passed).
-    // Legal: the inner wheels 0.2 m inside the edge. A short lookahead keeps the follower
-    // within about 0.3 m of the path through these 33 m bends.
+    // Cut: centre 0.4 m beyond the limit, still inside the gates' 1.125 m reach for this car.
+    // Legal: inner wheels 0.2 m inside the edge.
     let cut_depth = half_road + half_car + 0.4;
     let legal_depth = half_road - half_car - 0.2;
     let short = (2.0, 0.15);
@@ -403,11 +379,9 @@ fn a_corner_cut_inside_the_gates_is_penalised_and_never_pays() {
     assert_eq!(tc["laps_completed"], 3, "every gate was passed");
     assert_eq!(tl["laps_completed"], 3);
     assert!(incidents(tl, "track_limits").is_empty());
-    // One excursion per corner, all charged to lap 2.
     assert_eq!(incidents(tc, "track_limits").len(), 4);
     assert!((pen2 - 4.0 * PENALTY_S).abs() < 1e-9);
     assert!((f(&tc["penalty_s"]) - 4.0 * PENALTY_S).abs() < 1e-9);
-    // The cut is shorter on track, but with the penalty it never pays.
     assert!(lc[1] < ll[1], "the cut lap should be quicker on track");
     assert!(lc[1] + pen2 > ll[1], "the cut paid off");
     assert!(

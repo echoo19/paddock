@@ -1,21 +1,7 @@
-//! BUILD "Phase 10", item 1: "retraining from the committed seed reproduces the committed weights
-//! byte for byte".
-//!
-//! Runs the repository's training command in its checking mode (docs/briefs/phase10-driver.md,
-//! `crates/sim-core/examples/train_instinct.rs`):
-//!
-//! ```text
-//! cargo run --release -p sim-core --example train_instinct -- --check
-//! ```
-//!
-//! which retrains from the committed seed and exits non-zero if the result differs from the
-//! committed weights by a single byte. This test also holds the file itself to what is committed
-//! (the working copy is the blob at HEAD) and checks the run left it as it was, so a `--check`
-//! that rewrote the file could not pass. About ten minutes: `tests/sim-gates` runs only in the full
-//! `./check.sh` pass ("rust gate tests"), never in `./check.sh quick`.
-//!
-//! The nested cargo builds into its own target directory under `.tmp/`, so that it never waits on
-//! the lock of the `cargo test` that runs it.
+//! Retraining from the committed seed reproduces the committed weights byte for byte, via
+//! `cargo run --release -p sim-core --example train_instinct -- --check`. The weights file must
+//! match HEAD before and after, so a `--check` that rewrote it cannot pass. About ten minutes.
+//! The nested cargo builds under `.tmp/` so it never waits on this test's cargo lock.
 
 use std::fs;
 use std::process::Command;
@@ -30,7 +16,6 @@ fn retraining_from_the_committed_seed_reproduces_the_committed_weights_byte_for_
     let before =
         fs::read(&path).unwrap_or_else(|err| panic!("no committed weights at {WEIGHTS}: {err}"));
 
-    // The file is the committed one.
     let committed = Command::new("git")
         .current_dir(repo_root())
         .args(["show", &format!("HEAD:{WEIGHTS}")])
@@ -41,7 +26,7 @@ fn retraining_from_the_committed_seed_reproduces_the_committed_weights_byte_for_
         "{WEIGHTS} is not committed: {}",
         String::from_utf8_lossy(&committed.stderr)
     );
-    // git may check text out with CRLF on Windows: compare line by line.
+    // git may check out CRLF on Windows.
     let lines = |b: &[u8]| -> Vec<String> {
         String::from_utf8_lossy(b)
             .lines()

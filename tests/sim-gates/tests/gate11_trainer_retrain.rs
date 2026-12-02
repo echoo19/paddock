@@ -1,18 +1,7 @@
-//! BUILD "Phase 11", item 1: "A configuration at the committed instinct's settings reproduces the
-//! committed weights byte for byte through `gt3-train`".
-//!
-//! The configuration is the committed one (`schemas/examples/lab-train-config.committed.json`, the
-//! file docs/API.md names as the committed instinct's settings). `gt3-train` is built from the
-//! repository into a target directory of this test's own under `.tmp/` (so the nested cargo never
-//! waits on the lock of the `cargo test` that runs it) and run as the server runs it (`--config`,
-//! `--out`, `--repo`). It writes `gt3-instinct-2`; the committed file is `gt3-instinct-1`, and
-//! SIM_API.md says the two hold "the parameters in the same order and decimal form" and that the
-//! committed instinct is "the same network written with every input group and widths 64 and 32".
-//! So the header must say exactly that, and the parameter lines must be the committed file's,
-//! byte for byte and in order. The committed file must be the blob at HEAD, and the run must leave
-//! it as it was.
-//!
-//! About ten minutes on eight threads: `tests/sim-gates` runs only in the full `./check.sh`.
+//! `gt3-train` on `schemas/examples/lab-train-config.committed.json` reproduces the committed
+//! weights: a `gt3-instinct-2` header with every input group and widths 64 and 32, then the
+//! committed file's parameter lines byte for byte. Built under `.tmp/` so the nested cargo never
+//! waits on this test's lock. About ten minutes on eight threads.
 
 use std::fs;
 use std::process::Command;
@@ -116,7 +105,7 @@ fn the_committed_configuration_reproduces_the_committed_weights_through_gt3_trai
         );
     }
 
-    // The done line: the laps it used are the job's cost, 14 x 48 x 3.
+    // The laps used are the job's cost, 14 x 48 x 3.
     let progress = fs::read_to_string(out.join("progress.jsonl")).expect("progress.jsonl");
     let done: Value = serde_json::from_str(progress.lines().last().expect("a last line")).unwrap();
     assert_eq!(done["kind"], "done");

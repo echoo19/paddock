@@ -1,10 +1,6 @@
-//! Deterministic math helpers.
-//!
-//! Every transcendental function in the simulator goes through this module, which calls the
-//! pure-Rust `libm` crate. The `f64` methods in `std` (`sin`, `atan2`, `hypot`, ...) call the
-//! platform's C library on native targets and may differ in the last bit from the WASM build,
-//! so they are banned in this crate by `clippy.toml`. Basic arithmetic, `sqrt`, `abs`,
-//! `floor`, `round`, `min`, and `max` are exact IEEE operations and are fine to use directly.
+//! Transcendentals through pure-Rust `libm`. The `std` methods use the platform libm on native
+//! builds and can differ from WASM in the last bit, so `clippy.toml` bans them. `sqrt`, `abs`,
+//! `floor`, `round`, `min`, `max`, and arithmetic are exact IEEE and fine to use directly.
 
 use std::f64::consts::PI;
 
@@ -38,13 +34,12 @@ pub fn asin(x: f64) -> f64 {
     libm::asin(x)
 }
 
-/// `sqrt(x*x + y*y)` without the platform `hypot`.
 #[inline]
 pub fn hypot(x: f64, y: f64) -> f64 {
     (x * x + y * y).sqrt()
 }
 
-/// `x` clamped to `[lo, hi]`. NaN maps to `lo`, so a NaN can never leak through a clamp.
+/// NaN maps to `lo`, so a NaN never leaks through a clamp.
 #[inline]
 pub fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
     if x.is_nan() || x < lo {
@@ -56,14 +51,13 @@ pub fn clamp(x: f64, lo: f64, hi: f64) -> f64 {
     }
 }
 
-/// Wraps an angle to `(-pi, pi]`.
+/// To `(-pi, pi]`.
 pub fn wrap_angle(a: f64) -> f64 {
     if !a.is_finite() {
         return 0.0;
     }
     let two_pi = 2.0 * PI;
     let mut w = a - two_pi * ((a + PI) / two_pi).floor();
-    // Now in [-pi, pi). Move -pi to pi so the interval is (-pi, pi].
     if w <= -PI {
         w += two_pi;
     }
@@ -73,7 +67,7 @@ pub fn wrap_angle(a: f64) -> f64 {
     w
 }
 
-/// Rounds to `decimals` decimal places (half away from zero). Used for published JSON values.
+/// Half away from zero. For published JSON values.
 pub fn round_to(x: f64, decimals: i32) -> f64 {
     let scale = pow10(decimals);
     let r = (x * scale).round() / scale;
@@ -89,7 +83,7 @@ fn pow10(decimals: i32) -> f64 {
     scale
 }
 
-/// Rounds to the nearest `i32`, saturating at the `i32` range. NaN maps to 0.
+/// Saturating. NaN maps to 0.
 pub fn round_i32(x: f64) -> i32 {
     if x.is_nan() {
         return 0;
@@ -100,7 +94,6 @@ pub fn round_i32(x: f64) -> i32 {
     } else if r <= f64::from(i32::MIN) {
         i32::MIN
     } else {
-        // In range and integral, so the cast is exact.
         r as i32
     }
 }

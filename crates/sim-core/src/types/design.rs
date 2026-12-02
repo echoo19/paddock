@@ -2,13 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A car design, as submitted by an agent.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct Design {
-    /// Ruleset id this design targets. The schema pins it to `gt3-v1`; a mismatch is
-    /// reported by `validate_design` as `wrong_ruleset`, so it is a plain string here.
+    /// A plain string so a mismatch reaches `validate_design` as `wrong_ruleset`.
     pub ruleset: String,
     pub chassis: Chassis,
     pub powertrain: Powertrain,
@@ -41,7 +39,7 @@ pub struct Powertrain {
     #[serde(deserialize_with = "super::integral")]
     pub engine_tier: u8,
     pub drivetrain: Drivetrain,
-    /// First gear first, 1 to 6 gears, strictly descending.
+    /// First gear first, strictly descending.
     pub gear_ratios: Vec<f64>,
     pub final_drive: f64,
 }
@@ -101,7 +99,7 @@ pub struct Brakes {
     pub bias_front_pct: f64,
 }
 
-/// Free choices with no effect on performance.
+/// No effect on performance.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]

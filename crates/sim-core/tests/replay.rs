@@ -92,7 +92,6 @@ fn replay_matches_schema_and_documented_hash() {
     }
     assert_eq!(documented_hash(&req, &out), out.replay_hash);
 
-    // Frame 0 is the start pose, on lap 0 at s = 0, in first gear.
     let f = &replay.frames[0];
     let start = &replay.track.start;
     assert_eq!(f[0], (start.x * 100.0).round() as i32);
@@ -128,13 +127,11 @@ fn inputs_switch_exactly_at_their_time() {
     let out = run(&request(json!({})));
     let frames = &out.replay.unwrap().frames[0];
     let frame = |k: usize| &frames[k * 12..k * 12 + 12];
-    // t = 4.95 s: full throttle. t = 5.0 s: 80% brake.
     assert_eq!((frame(99)[5], frame(99)[6]), (100, 0));
     assert_eq!((frame(100)[5], frame(100)[6]), (0, 80));
-    // t = 7.5 s: 60% throttle and steer 0.3 of 0.4 rad lock.
     assert_eq!((frame(150)[5], frame(150)[4]), (60, 120));
 
-    // Before the first input everything is zero; a tie at the same time takes the later one.
+    // A tie at the same time takes the later input.
     let req = request(json!({ "duration_s": 2.0, "inputs": [
         { "t_s": 1, "throttle": 1, "brake": 0, "steer": 0 },
         { "t_s": 1, "throttle": 0.5, "brake": 0, "steer": 0 }
@@ -158,7 +155,6 @@ fn durations_that_are_not_whole_steps_end_on_time() {
 
 #[test]
 fn flags_are_sticky_and_marks_follow_the_wheels() {
-    // Brake hard from speed with a reference car: the fronts lock at low speed.
     let out = run(&request(json!({
         "duration_s": 6.0, "initial_speed_ms": 50.0,
         "inputs": [{ "t_s": 0, "throttle": 0, "brake": 1, "steer": 0 }]
@@ -174,7 +170,6 @@ fn flags_are_sticky_and_marks_follow_the_wheels() {
     assert!(marked & replay_flags::TIRE_MARK_FL != 0 && marked & replay_flags::TIRE_MARK_FR != 0);
     assert_eq!(flags[0], 0, "nothing has happened at t = 0");
 
-    // Full throttle from a standstill in a RWD car: rear wheelspin marks.
     let out = run(&request(json!({
         "duration_s": 2.0, "inputs": [{ "t_s": 0, "throttle": 1, "brake": 0, "steer": 0 }]
     })));
@@ -190,7 +185,6 @@ fn flags_are_sticky_and_marks_follow_the_wheels() {
 
 #[test]
 fn driving_off_the_track_is_flagged_and_reported() {
-    // Flat out straight ahead: the example ring's first straight ends and the car leaves.
     let out = run(&request(json!({
         "duration_s": 15.0, "inputs": [{ "t_s": 0, "throttle": 1, "brake": 0, "steer": 0 }]
     })));
@@ -208,8 +202,6 @@ fn driving_off_the_track_is_flagged_and_reported() {
     );
     assert!(out.distance_m > 150.0);
 
-    // The off-track surface costs speed: the same 15 s on the open plane (all wheels on the
-    // track surface) ends faster.
     let request = request(json!({}));
     let spec = sim_core::CarSpec::new(&request.design, &request.ruleset).unwrap();
     let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, 0.0);
@@ -235,8 +227,7 @@ fn driving_off_the_track_is_flagged_and_reported() {
 
 #[test]
 fn line_crossings_are_interpolated_inside_the_step() {
-    // Move a car along the centerline at a constant 37 m/s, step by step, and check the
-    // sector and lap times are exact rather than snapped to the 1/240 s step.
+    // Times must be interpolated, not snapped to the 1/240 s step.
     let track: Track =
         serde_json::from_value(read_repo_json("schemas/examples/track.example.json")).unwrap();
     let model = TrackModel::new(&track).unwrap();

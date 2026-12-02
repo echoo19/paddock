@@ -1,16 +1,12 @@
-//! A slow car on pole and a faster one behind it, with the production driver: how much contact
-//! costs the faster car against running as ghosts over the same seeds (native; WASM is
-//! canonical).
+//! A slow car on pole and a faster one behind: what contact costs the faster car compared with
+//! running as ghosts on the same seeds.
 //!
 //! ```text
 //! cargo run --release -p sim-core --example race_blocking -- [track.json] [laps] [seeds] [first_seed]
 //! ```
 //!
-//! Defaults: Long Reach, 1 lap, seeds 0..10. Two pole cars are tried in turn: the minimal
-//! design (the review's case) and a wide slow car (the minimal design at the widest track and
-//! tires the ruleset allows). The reference design starts second each time. Per seed it prints
-//! the reference car's classified time and position with contact and as ghosts, and the contact
-//! incidents; then the mean loss.
+//! Defaults: Long Reach, 1 lap, seeds 0..10. Pole is the minimal design, then the minimal design
+//! at the widest track and tires; the reference design starts second.
 
 use serde_json::{Value, json};
 use sim_core::race::run_race;
@@ -33,7 +29,6 @@ fn entry(id: &str, design: &Value) -> RaceCar {
     }
 }
 
-/// The reference car's classified time, position, and status, and the race's contact count.
 fn reference_result(r: &RaceResult) -> (f64, u32, RunStatus, usize) {
     let c = r
         .classification

@@ -1,35 +1,9 @@
-//! A guard against a sandbagged theoretical lap (a finding for the Phase 2 report, with a
-//! loose sanity bound): QA's own quasi-steady-state lap-time estimate for a car on a track,
-//! built only from the track geometry, the ruleset and the design (PHYSICS.md sections 2 to
-//! 8), compared with the simulator's `theoretical_lap` (the driver's own speed profile).
-//!
-//! The estimate, and its simplifications:
-//!
-//! - Line: the minimum-curvature line (sum of squared second differences of
-//!   `p_i = c_i + e_i n_i`) on the centerline resampled every ~4 m, solved exactly as a
-//!   box-bounded QP (dense Cholesky inside a primal-dual active-set loop). Bounds keep every
-//!   wheel on the pavement with the car square to the track: `|e| <= W/2 - T/2`. No tracking
-//!   allowance, no extra reach from the car's yaw angle.
-//! - Cornering: the steady-state axle limit with load transfer, load sensitivity, aero
-//!   load, the steer-angle tilt of the front force and the drive force that holds speed
-//!   (`Model::corner_limit_refined`, PHYSICS.md 8.3). Quasi-steady: no load-transfer lag, no
-//!   yaw-acceleration demand, no reserve for corrections.
-//! - Braking: the deceleration at the largest brake input that locks no wheel, with the
-//!   design's brake bias and longitudinal load transfer (PHYSICS.md 8.2).
-//! - Traction: the documented shift policy (0.12 s with no drive at each upshift), the
-//!   driven axle's grip with the load the drive force moves onto it, both wheels of an axle
-//!   assumed equally loaded.
-//! - Combined grip: a friction ellipse between the cornering limit and the braking or
-//!   traction limit at that speed. Point mass otherwise; flying lap; fresh tires.
-//!
-//! The same estimate is the yardstick for gate 3's last item (BUILD.md Phase 3: no valid design
-//! beats the physical lower bound on lap time). The simulator's theoretical lap is the
-//! driver's own plan, so a car beating it says little; this estimate shares no code with the
-//! simulator. `no_car_laps_far_under_the_independent_estimate` runs the balance run's winners,
-//! the reference cars, the baseline entries and a seeded set of random valid designs on every
-//! public track and compares each car's fastest clean lap with the estimate for that car.
-//! The estimate is quasi-steady and its line is not time-optimal, so it is a yardstick, not a
-//! proof: the test reports how close any car gets and fails if one laps more than 3% under it.
+//! An independent quasi-steady lap-time estimate built from track geometry, ruleset and
+//! design (PHYSICS.md 2 to 8), sharing no code with the simulator: a minimum-curvature line
+//! (box-bounded QP, every wheel on the pavement), the steady axle limit (PHYSICS.md 8.3),
+//! no-lock braking (8.2), the shift policy, and a friction ellipse. Point mass, flying lap,
+//! fresh tires. Its line is not time-optimal, so it is a yardstick: no car may lap more than
+//! 3% under it.
 
 mod common;
 
@@ -40,10 +14,6 @@ use sim_gates::{example, read_json, ruleset, tracks};
 
 /// Target spacing of the resampled line, m.
 const LINE_SPACING_M: f64 = 4.0;
-
-// ---------------------------------------------------------------------------------------------
-// Minimum-curvature line
-// ---------------------------------------------------------------------------------------------
 
 struct Line {
     pts: Vec<(f64, f64)>,
@@ -95,6 +65,7 @@ fn min_curvature_line(model: &TrackModel, bound: f64) -> Line {
         })
         .collect();
     // J = sum_i |a_i + n_{i-1} e_{i-1} - 2 n_i e_i + n_{i+1} e_{i+1}|^2; H = 2 B^T B, g = 2 B^T a.
+    // Solved exactly by dense Cholesky inside a primal-dual active-set loop.
     let mut h = vec![0.0; n * n];
     let mut g = vec![0.0; n];
     for i in 0..n {
@@ -174,7 +145,6 @@ fn min_curvature_line(model: &TrackModel, bound: f64) -> Line {
     Line { pts }
 }
 
-/// Signed curvature at each point from the circle through it and its neighbours.
 fn curvature(pts: &[(f64, f64)]) -> Vec<f64> {
     let n = pts.len();
     (0..n)
@@ -190,10 +160,6 @@ fn curvature(pts: &[(f64, f64)]) -> Vec<f64> {
         })
         .collect()
 }
-
-// ---------------------------------------------------------------------------------------------
-// Speed profile
-// ---------------------------------------------------------------------------------------------
 
 struct Limits {
     lateral: Vec<f64>,
@@ -252,8 +218,8 @@ fn max_unlocked_decel(model: &Model, v: f64) -> f64 {
     model.brake_decel(v, lo)
 }
 
-/// The largest drive force the driven wheels can put down at speed `v` in a straight line,
-/// with the load the drive moves rearward (equal load on both wheels of an axle).
+/// Largest straight-line drive force, with the load it moves rearward (equal load on both
+/// wheels of an axle).
 fn traction_force(model: &Model, v: f64) -> f64 {
     let mut f = 0.0;
     for _ in 0..60 {
@@ -287,7 +253,6 @@ fn estimate_lap(model: &Model, line: &Line) -> f64 {
     let lim = Limits::new(model, v_top + 5.0);
     let lat = |v: f64| Limits::at(&lim.lateral, lim.dv, v);
     let usage = |v: f64, k: f64| (v * v * k.abs() / lat(v)).min(1.0);
-    // Cornering limit per point.
     let v_corner: Vec<f64> = kappa
         .iter()
         .map(|&k| {
@@ -311,7 +276,7 @@ fn estimate_lap(model: &Model, line: &Line) -> f64 {
         .expect("points");
     let upshifts = model.upshift_speeds();
     let mut v = v_corner.clone();
-    // Forward pass (twice round, so the wrap settles), with sub-steps and the shift pause.
+    // Forward pass twice round so the wrap settles.
     let sub = 8;
     for _round in 0..2 {
         let mut speed = v[start];
@@ -322,8 +287,7 @@ fn estimate_lap(model: &Model, line: &Line) -> f64 {
             let j = (i + 1) % n;
             let h = ds[i] / f64::from(sub);
             for _ in 0..sub {
-                // PHYSICS.md section 6: shift up at the policy speed; shift down only below
-                // 97% of the upshift speed into the current gear (hysteresis).
+                // PHYSICS.md section 6: downshift below 97% of the upshift speed.
                 let want = model.policy_gear(&upshifts, speed);
                 let down = want < gear && speed < 0.97 * upshifts[gear - 1];
                 if shift_left <= 0.0 && (want > gear || down) {
@@ -347,7 +311,6 @@ fn estimate_lap(model: &Model, line: &Line) -> f64 {
             v[j] = speed;
         }
     }
-    // Backward pass.
     for _round in 0..2 {
         let mut speed = v[start];
         for step in 0..n {
@@ -384,15 +347,13 @@ fn theoretical_lap_is_close_to_an_independent_quasi_steady_estimate() {
     let rules = rules_json();
     let mut designs: Vec<(String, Value)> =
         vec![("reference".to_owned(), example("design.reference.json"))];
-    // Two more designs with very different character, to see the comparison is not tuned
-    // to one car: a high-downforce AWD car and a low-drag FWD car.
+    // A high-downforce AWD car and a low-drag FWD car, so the comparison is not tuned to one.
     let mut grip = example("design.reference.json");
     grip["powertrain"]["drivetrain"] = "AWD".into();
     grip["aero"]["splitter_pct"] = 100.into();
     grip["aero"]["rear_wing_pct"] = 100.into();
     grip["tires"]["compound"] = "soft".into();
-    // Under the frozen prices the grip car on the reference tier 3 engine is 103 points; it
-    // is a grip car, so the engine steps down to keep it legal.
+    // On the tier 3 engine the grip car is over budget, so the engine steps down.
     grip["powertrain"]["engine_tier"] = 2.into();
     designs.push(("AWD, full aero, soft, T2".to_owned(), grip));
     let mut slim = example("design.reference.json");
@@ -442,9 +403,8 @@ fn theoretical_lap_is_close_to_an_independent_quasi_steady_estimate() {
         100.0 * (worst_fast - 1.0),
         100.0 * (worst_slow - 1.0)
     );
-    // Loose sanity bounds, not a gate item: the driver's own profile includes effects this
-    // estimate leaves out (tracking allowance, yaw transients, load-transfer lag), so it
-    // should be somewhat slower, but not much slower, and never much faster.
+    // Loose bounds: the driver's profile includes tracking allowance, yaw transients and
+    // load-transfer lag, so it should be somewhat slower, never much faster.
     assert!(
         worst_fast > 0.97,
         "the theoretical lap is more than 3% faster than a simple physical estimate"
@@ -455,11 +415,7 @@ fn theoretical_lap_is_close_to_an_independent_quasi_steady_estimate() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Gate 3: real laps against the independent estimate
-// ---------------------------------------------------------------------------------------------
-
-/// xorshift64*: a seeded generator for the random designs below.
+/// xorshift64*.
 struct Xorshift(u64);
 
 impl Xorshift {
@@ -482,8 +438,7 @@ fn round_to(x: f64, places: i32) -> f64 {
     (x * k).round() / k
 }
 
-/// One draw over the whole design space (valid or not): every number uniform in its range,
-/// every choice uniform, and a gearbox whose top gear reaches 150 to 320 km/h at the redline.
+/// Uniform draw over the design space, valid or not; top gear reaches 150 to 320 km/h.
 fn draw_design(rng: &mut Xorshift, rules: &Value) -> Value {
     let lim = |key: &str, i: usize| common::num(rules, &format!("/limits/{key}/{i}"));
     let uniform = |rng: &mut Xorshift, key: &str, places: i32| {
@@ -562,7 +517,6 @@ fn fastest_clean_lap(design: &Design, track: &sim_core::Track) -> Option<f64> {
         .min_by(f64::total_cmp)
 }
 
-/// How many random valid designs join the named cars.
 const RANDOM_DESIGNS: usize = 60;
 /// A car lapping more than this far under the independent estimate is a finding.
 const FLOOR_RATIO: f64 = 0.97;
@@ -602,8 +556,7 @@ fn no_car_laps_far_under_the_independent_estimate() {
     let mut no_clean_lap = 0;
     for track in tracks() {
         let track_model = TrackModel::new(&track).expect("track");
-        // One line per 0.1 m of car track width, rounded down: a car never gets less room
-        // than it has, so the estimate errs on the quick side.
+        // One line per 0.1 m of track width, rounded down, so the estimate errs quick.
         let mut lines: Vec<(i64, Line)> = Vec::new();
         for (label, design_json) in &designs {
             assert_eq!(common::validate(design_json)["valid"], true, "{label}");

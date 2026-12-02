@@ -4,8 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Point, TrackKind};
 
-/// Geometry derived from a [`super::Track`]. Sampled arrays are spaced `ds_m` apart along the
-/// centerline, starting at the start/finish line; the last sample connects to the first.
+/// Sampled arrays are `ds_m` apart along the centerline from the start/finish line and wrap.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -19,9 +18,8 @@ pub struct TrackGeometry {
     pub centerline: Vec<Point>,
     pub left_edge: Vec<Point>,
     pub right_edge: Vec<Point>,
-    /// Signed curvature (1/m) per sample. Positive turns right on screen (clockwise).
+    /// 1/m. Positive turns right on screen (clockwise).
     pub curvature: Vec<f64>,
-    /// Distance from the start line where each of the three sectors begins.
     pub sector_starts_m: [f64; 3],
     pub corners: Vec<Corner>,
     pub start: Pose,
@@ -32,14 +30,12 @@ pub struct TrackGeometry {
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct Corner {
-    /// 1-based, in driving order.
     pub id: u32,
     pub direction: TurnDirection,
     pub start_m: f64,
     pub apex_m: f64,
     pub end_m: f64,
     pub min_radius_m: f64,
-    /// Total heading change through the corner.
     pub angle_deg: f64,
 }
 
@@ -51,7 +47,6 @@ pub enum TurnDirection {
     Right,
 }
 
-/// Pose on the centerline at the start/finish line.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]

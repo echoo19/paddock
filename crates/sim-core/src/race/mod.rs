@@ -1,15 +1,8 @@
-//! `run_race`: 2 to 12 cars from a standing grid start, the standard driver in every car (or the
-//! instinct in one, with its radio: `run_race_args`), contact, slipstream, the finish rule,
-//! classification, the replay, both hashes, and the race status with `stop_at_s`.
-//! PHYSICS.md section 15 describes every rule and number.
+//! The race runner. PHYSICS.md section 15 has every rule and number.
 //!
-//! **Car order.** Everything that loops over cars does so in grid order (the request's `cars`
-//! order, pole first), and every pair loop visits `(i, j)` with `i < j` in that order. Each step
-//! runs in fixed phases: every driver sees the same start-of-step snapshot of the field; then
-//! every car is stepped; then the step's motion is resolved in time order (contact, and each
-//! car's line crossing that takes the flag); then timing along each car's actual path. Contact
-//! does not depend on the order of the cars (contact.rs). Events within a step are put in time
-//! order at the end with a stable sort, so equal times keep car order.
+//! Every car loop runs in grid order and every pair loop visits `(i, j)` with `i < j`. Each
+//! step runs in fixed phases from one start-of-step snapshot, and events are stable-sorted by
+//! time at the end, so equal times keep car order.
 
 pub mod contact;
 pub mod grid;
@@ -50,45 +43,36 @@ use slipstream::WakeCar;
 
 const STEPS_PER_FRAME: u64 = (STEP_HZ as u64) / (FRAME_HZ as u64);
 
-/// Other cars within this far ahead along the track are given to a driver, m.
+/// Window of other cars along the track given to a driver, m.
 pub const NEARBY_AHEAD_M: f64 = 150.0;
-/// Other cars within this far behind along the track are given to a driver, m.
 pub const NEARBY_BEHIND_M: f64 = 60.0;
 /// A change of running order counts as an overtake once it has held this long, s.
 pub const OVERTAKE_HOLD_S: f64 = 2.0;
-/// Contact intensity reaches 1 at this change of relative velocity, m/s.
+/// Relative velocity change at which contact intensity reaches 1, m/s.
 pub const CONTACT_FULL_INTENSITY_MS: f64 = 10.0;
-/// Deceleration a finished car brakes at while it slows down, m/s^2.
+/// Braking of a finished car, m/s^2.
 pub const COOL_DOWN_DECEL_MS2: f64 = 4.0;
-/// A finished car moves to its parking offset over this long, s.
 const PARK_RAMP_S: f64 = 3.0;
-/// A finished car slower than this is parked: held where it is for the rest of the run, m/s.
+/// Below this a finished car is held still for the rest of the run, m/s.
 const PARKED_MS: f64 = 0.3;
-/// Room a parked car keeps from the track edge, m.
 const PARK_EDGE_ROOM_M: f64 = 0.5;
 
-/// A driver as a race uses it: the per-step controller, plus where its racing line runs (so a
-/// finished car can park off it).
 pub trait RaceDriver {
-    /// The controls for the next step ([`Driver::control`]).
     fn control(&mut self, input: &DriverInput<'_>) -> Controls;
-    /// The racing line's lateral offset at `s_m` along the centerline, m, positive right.
+    /// Racing line offset at `s_m`, m, positive right. A finished car parks off it.
     fn line_offset_m(&self, track: &TrackModel, s_m: f64) -> f64;
-    /// The flying lap the driver plans in this car, s (0 when it has none), shown to the
-    /// other drivers as [`NearbyCar::pace_s`].
+    /// Planned flying lap, s, or 0. Shown to other drivers as [`NearbyCar::pace_s`].
     fn planned_lap_s(&self) -> f64 {
         0.0
     }
-    /// The radio: `command` is in force from this step on. Only the instinct car's driver is
-    /// called, at the step a change takes effect (and once with `balanced` before the race).
+    /// Called only for the instinct car, at the step a change takes effect, and once with
+    /// `balanced` before the race.
     fn set_command(&mut self, _command: Command) {}
-    /// Units in the last hidden layer of the driver's network, 0 for a driver without one.
-    /// The instinct car's driver must have one (1..=256).
+    /// Units in the network's last hidden layer, 0 without one. The instinct car needs 1..=256.
     fn trace_layer_size(&self) -> usize {
         0
     }
-    /// The network's last sample: [`RaceDriver::trace_layer_size`] hidden units, then steer,
-    /// throttle, brake, each scaled to -127..=127 (SIM_API.md "Trace").
+    /// Hidden units, then steer, throttle, brake, each in -127..=127 (SIM_API.md "Trace").
     fn trace_sample(&self) -> &[i8] {
         &[]
     }
@@ -109,14 +93,11 @@ impl RaceDriver for Driver {
     }
 }
 
-/// Builds the driver of car `index`: its spec, the track, its driver seed, and a racing line
-/// built for its geometry (shared between cars of equal geometry).
 pub type MakeDriver<'c> =
     dyn FnMut(usize, &CarSpec, &TrackModel, u32, &RacingLine) -> Box<dyn RaceDriver + 'c> + 'c;
 
-/// Runs a race with the standard driver in every car. Cars with identical specs share one plan
-/// (it is a pure function of the spec, the track, and the line), and cars with equal
-/// geometry share one racing line.
+/// Standard driver in every car. The plan is a pure function of spec, track, and line, so cars
+/// with identical specs share one.
 pub fn run_race(request: &RaceRequest) -> Result<RaceResponse, SimError> {
     let mut built: Vec<(CarSpec, Driver)> = Vec::new();
     run_race_with(request, &mut |_, spec, track, seed, line| {
@@ -132,9 +113,8 @@ pub fn run_race(request: &RaceRequest) -> Result<RaceResponse, SimError> {
     })
 }
 
-/// Runs a race from the whole SIM_API.md argument: the standard driver in every car except the
-/// one with an instinct `driver` block (if any), which the instinct drives with its radio log.
-/// With `stop_at_s` the result is a [`RaceStatus`]. This is what the WASM export calls.
+/// The WASM entry point. The car with a `driver` block gets the instinct; with `stop_at_s` the
+/// result is a [`RaceStatus`].
 pub fn run_race_args(args: &RaceArgs) -> Result<RaceOutput, SimError> {
     let instinct_car = args.instinct_car();
     let mut built: Vec<(CarSpec, Driver)> = Vec::new();
@@ -154,9 +134,7 @@ pub fn run_race_args(args: &RaceArgs) -> Result<RaceOutput, SimError> {
     })
 }
 
-/// [`run_race_args`] with any drivers: `make` builds each car's driver, and the car with a
-/// `driver` block gets the radio through [`RaceDriver::set_command`] and has its trace
-/// recorded from [`RaceDriver::trace_sample`]. For tests and driver development.
+/// [`run_race_args`] with any drivers, for tests and driver development.
 pub fn run_race_args_with(
     args: &RaceArgs,
     make: &mut MakeDriver<'_>,
@@ -165,8 +143,7 @@ pub fn run_race_args_with(
     run_core(&args.request, &args.drivers, args.stop_at_s, make, &[]).map(|(out, _)| out)
 }
 
-/// The request as it enters both hashes: defaults filled in, `record_replay` removed, struct
-/// field order.
+/// The request as hashed: defaults filled in, `record_replay` removed, struct field order.
 #[derive(Serialize)]
 struct NormalizedRace<'a> {
     cars: Vec<HashedCar<'a>>,
@@ -177,10 +154,8 @@ struct NormalizedRace<'a> {
     contact: bool,
 }
 
-/// A car as it enters both hashes: [`RaceCar`]'s fields in its order, a steward penalty of 0
-/// left out (the same race as none), then the `driver` block with its radio resolved to the
-/// changes of command it makes ([`instinct::radio_schedule`]), each at the start time of the
-/// step it takes effect. Without a driver block the bytes are exactly the [`RaceCar`]'s.
+/// [`RaceCar`]'s fields in order, a zero steward penalty left out, and the radio resolved to
+/// the command changes it makes. Without a driver block the bytes equal the [`RaceCar`]'s.
 #[derive(Serialize)]
 struct HashedCar<'a> {
     car_id: &'a str,
@@ -217,7 +192,6 @@ impl HashedDriver {
     }
 }
 
-/// The instinct car during a race: its radio schedule and what the replay records of it.
 struct InstinctRun {
     car: usize,
     layer: usize,
@@ -235,7 +209,6 @@ enum Status {
     Retired,
 }
 
-/// A car's pose and velocity at the start of a step.
 #[derive(Debug, Clone, Copy, Default)]
 struct StartPose {
     x: f64,
@@ -247,7 +220,6 @@ struct StartPose {
     vy: f64,
 }
 
-/// One car in the race.
 struct Racer<'c> {
     spec: CarSpec,
     driver: Box<dyn RaceDriver + 'c>,
@@ -261,14 +233,12 @@ struct Racer<'c> {
     status: Status,
     /// Finish or retirement time.
     stop_t: f64,
-    /// Laps completed, timing progress, and penalties when the car finished or retired.
+    /// Fixed when the car stops.
     laps_done: u32,
     final_progress: f64,
     penalty_s: f64,
-    /// The steward penalty from the request, s; 0 without one. Part of `penalty_s` from the
-    /// start.
+    /// Included in `penalty_s` from the start.
     steward_s: f64,
-    /// Time of the last lap-completing crossing, s.
     last_crossing_t: f64,
     history: Vec<f64>,
     incidents: CarIncidents,
@@ -280,14 +250,12 @@ struct Racer<'c> {
     air: AirScale,
     wake: f64,
     overtakes: u32,
-    /// Where the current step started.
     start: StartPose,
-    /// (time, timing progress) at the start, every frame while running, and when the car
-    /// finished or retired: for the gaps in a race status.
+    /// (time, timing progress) at the start, every frame while running, and at the stop. For
+    /// status gaps.
     trail: Vec<(f64, f64)>,
 }
 
-/// What every driver may see of a car at the start of a step.
 #[derive(Debug, Clone, Copy)]
 struct View {
     running: bool,
@@ -296,40 +264,34 @@ struct View {
     wake: WakeCar,
 }
 
-/// A lap-completing crossing of the start line inside a step.
 #[derive(Debug, Clone, Copy)]
 struct Crossing {
     t: f64,
     car: usize,
-    /// Laps completed after it.
     laps: u32,
     /// Lap time and whether the lap was beyond track limits.
     lap_time: (f64, bool),
 }
 
-/// A contact episode between two cars.
 #[derive(Debug, Clone, Copy, Default)]
 struct Episode {
     last_t: f64,
     event: Option<usize>,
 }
 
-/// The running order of a pair of cars, for overtakes.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Order {
     /// The lower-indexed car is ahead.
     pub(crate) first_ahead: bool,
-    /// When the other order started, while it has not yet held for [`OVERTAKE_HOLD_S`].
     pending_since: Option<f64>,
-    /// One of the pair finished or retired: settled for good.
+    /// One of the pair stopped.
     frozen: bool,
 }
 
 impl Order {
-    /// Both cars running at `t` with timing progress `pa` (the lower-indexed car) and `pb`.
-    /// Returns a pass that has now held for [`OVERTAKE_HOLD_S`]: when the order first changed,
-    /// and whether the lower-indexed car is the one that passed. Equal progress interrupts a
-    /// pending change (neither car is ahead).
+    /// `pa` is the lower-indexed car's progress. Returns (when the order changed, whether the
+    /// lower-indexed car passed) once the change has held for [`OVERTAKE_HOLD_S`]. Equal
+    /// progress interrupts a pending change.
     pub(crate) fn observe(&mut self, pa: f64, pb: f64, t: f64) -> Option<(f64, bool)> {
         if self.frozen {
             return None;
@@ -352,8 +314,7 @@ impl Order {
         None
     }
 
-    /// One of the pair stopped (finished or retired) at `stop`: a pending change that had held
-    /// until then counts, and the pair is settled for good.
+    /// One of the pair stopped at `stop`. A pending change that had held until then counts.
     pub(crate) fn settle(&mut self, stop: f64) -> Option<(f64, bool)> {
         if self.frozen {
             return None;
@@ -364,17 +325,16 @@ impl Order {
     }
 }
 
-/// The flag, in time order with contact: each running car's next start-line crossing along
-/// its path through the step, and whether it takes the flag there.
+/// The flag as contact exits: a car that takes the flag leaves contact at its crossing.
 struct Flag<'r, 'c> {
     racers: &'r [Racer<'c>],
     track: &'r TrackModel,
     laps: u32,
     t0: f64,
     winner_t: Option<f64>,
-    /// Per car: its next crossing in this step (time, laps completed after it).
+    /// Per car: next crossing this step (time, laps completed after it).
     pass: &'r mut Vec<Option<(f64, u32)>>,
-    /// Per car: the time it takes the flag in this step.
+    /// Per car: when it takes the flag this step.
     flagged: &'r mut Vec<Option<f64>>,
     points: Vec<(f64, [f64; 2])>,
 }
@@ -407,8 +367,8 @@ impl Exits for Flag<'_, '_> {
         let Some((t, laps)) = self.pass.get(i).copied().flatten() else {
             return false;
         };
-        // The first crossing that completes the distance shows the flag; from then on every
-        // running car takes it at its next crossing.
+        // After the first car completes the distance, every car takes the flag at its next
+        // crossing.
         let flag = match self.winner_t {
             None => laps >= self.laps,
             Some(w) => t >= w,
@@ -423,9 +383,7 @@ impl Exits for Flag<'_, '_> {
     }
 }
 
-/// Runs a race with any drivers: `make` builds each car's driver. Everything else (grid,
-/// contact, slipstream, timing, finish, classification, replay, hashes) is `run_race`'s. For
-/// tests and driver development.
+/// [`run_race`] with any drivers, for tests and driver development.
 pub fn run_race_with(
     request: &RaceRequest,
     make: &mut MakeDriver<'_>,
@@ -436,10 +394,9 @@ pub fn run_race_with(
         .ok_or_else(|| SimError::internal("a race without stop_at_s returned a status"))
 }
 
-/// The race. `blocks` are the cars' driver blocks (at most one, checked by the caller),
-/// `stop_at_s` stops the run and returns a status, and `probes` are steps at which a status is
-/// also taken without stopping (for tests: the status at a step must not depend on whether
-/// the race runs on).
+/// `blocks` holds at most one driver block (checked by the caller). `probes` are steps at which
+/// a status is taken without stopping, so tests can check it does not depend on the race
+/// running on.
 fn run_core(
     request: &RaceRequest,
     blocks: &[Option<CarDriver>],
@@ -466,14 +423,13 @@ fn run_core(
     let laps = request.laps;
     let n = specs.len();
 
-    // The seed: each car's start reaction, then each car's driver seed, in grid order.
+    // Draw order is part of the result: every reaction, then every driver seed.
     let mut rng = Rng::new(request.seed);
     let reactions: Vec<f64> = (0..n)
         .map(|_| racing.start_reaction_min_s + racing.start_reaction_spread_s * rng.next_f64())
         .collect();
     let driver_seeds: Vec<u32> = (0..n).map(|_| (rng.next_u64() >> 32) as u32).collect();
 
-    // Racing lines shared by geometry, then drivers.
     let mut lines: Vec<RacingLine> = Vec::new();
     let mut drivers: Vec<Box<dyn RaceDriver + '_>> = Vec::with_capacity(n);
     for (i, spec) in specs.iter().enumerate() {
@@ -489,7 +445,6 @@ fn run_core(
         drivers.push(make(i, spec, &track, seed, &line));
     }
 
-    // The grid, around the pole car's racing line.
     let spec_refs: Vec<&CarSpec> = specs.iter().collect();
     let slots = {
         let pole = drivers.first();
@@ -497,7 +452,6 @@ fn run_core(
         grid::slots(&track, &request.ruleset, &spec_refs, &line)?
     };
 
-    // Replay cars carry their contact bodies.
     let replay_cars: Vec<ReplayCar> = request
         .cars
         .iter()
@@ -572,8 +526,7 @@ fn run_core(
         intensity: None,
         source: None,
     }];
-    // Steward penalties: one event each at the start, charged to lap 1, marked as the stewards',
-    // in grid order. Track-limits penalty events carry no source.
+    // Steward penalties are charged to lap 1 at the start. Track-limits penalties have no source.
     for (i, r) in racers.iter().enumerate() {
         if r.steward_s > 0.0 {
             let penalty = r.steward_s;
@@ -589,8 +542,7 @@ fn run_core(
             .record_frame(&track, &r.car, Controls::default(), 0.0, 1);
     }
 
-    // The instinct car: balanced from the start, its radio resolved to steps, and a zero
-    // trace sample for the first frame (the network has not run yet).
+    // The network has not run for the first frame, so its trace sample is zeros.
     let mut instinct: Option<InstinctRun> = None;
     if let Some((car, driver)) = blocks
         .iter()
@@ -641,7 +593,6 @@ fn run_core(
     }
     let mut winner_t: Option<f64> = None;
     let mut race_best: Option<f64> = None;
-    // Buffers reused every step.
     let mut views: Vec<View> = Vec::with_capacity(n);
     let mut nearby: Vec<(f64, usize, NearbyCar)> = Vec::with_capacity(n);
     let mut nearby_cars: Vec<NearbyCar> = Vec::with_capacity(n);
@@ -658,8 +609,7 @@ fn run_core(
         let t0 = k as f64 / STEP_HZ;
         let t1 = (k + 1) as f64 / STEP_HZ;
 
-        // 0. The radio: a change of command takes effect at the first step at or after its
-        // time. Then a status, if one is asked for at this step.
+        // A command takes effect at the first step at or after its time.
         if let Some(inst) = instinct.as_mut() {
             while let Some(&(step, command)) = inst.schedule.get(inst.next)
                 && step <= k
@@ -685,7 +635,6 @@ fn run_core(
             break;
         }
 
-        // 1. The start-of-step snapshot.
         views.clear();
         for (i, r) in racers.iter().enumerate() {
             let (uy, ux) = r.car.heading_sin_cos();
@@ -706,7 +655,6 @@ fn run_core(
             });
         }
 
-        // 2. Drivers.
         for (i, r) in racers.iter_mut().enumerate() {
             match r.status {
                 Status::Retired => {}
@@ -747,8 +695,7 @@ fn run_core(
                         };
                         continue;
                     }
-                    // Slow down and drift to the parking offset: the driver steers for an offset
-                    // shifted so that its racing line lands on the parking line.
+                    // Shift the seen offset so the racing line lands on the parking line.
                     let ramp = ((t0 - r.stop_t) / PARK_RAMP_S).clamp(0.0, 1.0);
                     let line = r.driver.line_offset_m(&track, r.proj.s_m);
                     let shift = (r.park_offset - line) * ramp;
@@ -767,8 +714,7 @@ fn run_core(
             }
         }
 
-        // 3. Slipstream, from the same snapshot: the strongest wake of any running car ahead
-        // along the track.
+        // Slipstream: the strongest wake of any running car, from the same snapshot.
         for (i, r) in racers.iter_mut().enumerate() {
             r.wake = 0.0;
             r.air = AirScale::CLEAN;
@@ -790,7 +736,6 @@ fn run_core(
             }
         }
 
-        // 4. Physics.
         for (r, v) in racers.iter_mut().zip(&views) {
             if r.status == Status::Retired || r.parked {
                 continue;
@@ -812,8 +757,7 @@ fn run_core(
             }
         }
 
-        // 5. The motion inside the step, in time order: contact between running cars, and the
-        // crossings that take the flag (a car that takes it leaves contact there).
+        // Contact and flag crossings, in time order within the step.
         for (b, r) in bodies.iter_mut().zip(&racers) {
             *b = (r.status == Status::Running).then(|| path_body(r));
         }
@@ -865,7 +809,7 @@ fn run_core(
             );
         }
 
-        // 6. Timing, along each car's path through the step.
+        // Timing follows each car's actual path through the step.
         crossings.clear();
         for (i, r) in racers.iter_mut().enumerate() {
             if r.status == Status::Retired || r.parked {
@@ -892,7 +836,6 @@ fn run_core(
             }
             r.on_track = wheels_on_track_at(&track, &r.spec, &r.car, &r.proj);
             if r.status == Status::Finished {
-                // Rolling on after the flag: the replay keeps up, the result is fixed.
                 r.rec.add_flags(replay_flags::FINISHED);
                 if r.car.speed_ms() < PARKED_MS {
                     r.parked = true;
@@ -902,7 +845,7 @@ fn run_core(
                 }
                 continue;
             }
-            // A car taking the flag is scored up to its crossing and no further.
+            // Scored up to the flag crossing and no further.
             let flag_t = stop.map(|t| stopped.unwrap_or(t));
             let cutoff = flag_t.unwrap_or(f64::INFINITY);
             let speed = match flag_t {
@@ -937,7 +880,7 @@ fn run_core(
                         });
                         events.push(e.clone());
                     }
-                    // The race's fastest lap is decided across cars below.
+                    // Decided across cars below.
                     ReplayEventType::FastestLap => {}
                     ReplayEventType::Spin => {
                         spun = true;
@@ -967,8 +910,6 @@ fn run_core(
                 .after_step(&r.last, t1, p1, speed, cg_off, missed, spun);
         }
 
-        // 7. Lap-completing crossings in time order (ties by grid order): the race's fastest
-        // lap.
         crossings.sort_by(|a, b| a.t.total_cmp(&b.t).then(a.car.cmp(&b.car)));
         for c in &crossings {
             let (time, beyond_limits) = c.lap_time;
@@ -981,7 +922,6 @@ fn run_core(
             }
         }
 
-        // 8. Retirements: no progress, and the time limit.
         for (i, r) in racers.iter_mut().enumerate() {
             if r.status != Status::Running {
                 continue;
@@ -998,7 +938,6 @@ fn run_core(
             }
         }
 
-        // 9. Overtakes, every step; frames.
         update_order(&mut racers, &mut order, t1, &mut events);
         k += 1;
         if k.is_multiple_of(STEPS_PER_FRAME) {
@@ -1020,8 +959,7 @@ fn run_core(
                     r.trail.push((t1, r.rec.progress_m()));
                 }
             }
-            // The network's last sample since the previous frame; zeros if it did not run (a
-            // parked or retired car).
+            // Zeros when the network did not run since the last frame (parked or retired).
             if let Some(inst) = instinct.as_mut() {
                 let width = inst.layer + 3;
                 if net_ran {
@@ -1053,7 +991,6 @@ fn run_core(
         }
     }
 
-    // Stopped early: the status where the run stopped (or ended, if the race was over first).
     if stop_at_s.is_some() {
         let status = race_status(
             &racers,
@@ -1065,10 +1002,9 @@ fn run_core(
         return Ok((RaceOutput::Status(RaceStatusResponse { status }), statuses));
     }
 
-    // Events in time order (stable: equal times keep the order they were produced in).
+    // Stable: equal times keep production order.
     events.sort_by(|a, b| a.t_s.total_cmp(&b.t_s));
 
-    // A steward penalty of 0 is the same race as none, so it is left out of both hashes.
     let hashed_cars: Vec<HashedCar<'_>> = request
         .cars
         .iter()
@@ -1158,9 +1094,8 @@ fn run_core(
     ))
 }
 
-/// The body of a running car for the step just taken: at its pose at the start of the step,
-/// moving at the step's average velocity and yaw rate (so it reaches the integrator's end pose
-/// at the end of the step).
+/// The car at its start-of-step pose, moving at the step's average velocity so it reaches the
+/// integrator's end pose.
 fn path_body(r: &Racer<'_>) -> Body {
     let s = r.start;
     Body {
@@ -1180,7 +1115,7 @@ fn path_body(r: &Racer<'_>) -> Body {
     }
 }
 
-/// What other drivers see of car `r` (grid index `i`); `ds_m` is filled per viewer.
+/// `ds_m` is filled in per viewer.
 fn nearby_view(r: &Racer<'_>, i: usize) -> NearbyCar {
     NearbyCar {
         x: r.car.x,
@@ -1207,8 +1142,6 @@ fn progress_of(racers: &[Racer<'_>], i: usize) -> f64 {
     racers.get(i).map_or(0.0, |r| r.rec.progress_m())
 }
 
-/// `d`, a difference of two distances in `[0, length)`, wrapped into
-/// `(-length / 2, length / 2]`.
 fn wrapped(d: f64, length: f64) -> f64 {
     if d > length / 2.0 {
         d - length
@@ -1242,7 +1175,6 @@ fn event(
     e
 }
 
-/// Calls the car's driver with the car seen at lateral offset `offset_m`.
 fn drive(
     r: &mut Racer<'_>,
     track: &TrackModel,
@@ -1271,8 +1203,7 @@ fn drive(
     r.driver.control(&input)
 }
 
-/// A stopped car's penalties: track-limits time plus any steward penalty. Without a steward
-/// penalty it is the track-limits time exactly.
+/// Without a steward penalty this is the track-limits time exactly, bit for bit.
 fn penalties(r: &Racer<'_>) -> f64 {
     let limits = r.rec.penalty_s();
     if r.steward_s > 0.0 {
@@ -1282,7 +1213,6 @@ fn penalties(r: &Racer<'_>) -> f64 {
     }
 }
 
-/// The flag: car `i` finishes at its crossing at `t`. Its result is fixed here.
 fn finish(r: &mut Racer<'_>, i: usize, t: f64, track: &TrackModel, events: &mut Vec<ReplayEvent>) {
     r.status = Status::Finished;
     r.stop_t = t;
@@ -1299,14 +1229,12 @@ fn finish(r: &mut Racer<'_>, i: usize, t: f64, track: &TrackModel, events: &mut 
             e.time_s = Some(total);
         }));
     }
-    // Park on the side away from the racing line here.
     let line = r.driver.line_offset_m(track, r.proj.s_m);
     let side = if line > 0.0 { -1.0 } else { 1.0 };
     r.park_offset = side * r.park_offset.abs();
     r.rec.add_flags(replay_flags::FINISHED);
 }
 
-/// Car `i` retires at `t` and stops where it is.
 fn retire(r: &mut Racer<'_>, i: usize, t: f64, events: &mut Vec<ReplayEvent>) {
     r.status = Status::Retired;
     r.stop_t = t;
@@ -1324,7 +1252,6 @@ fn retire(r: &mut Racer<'_>, i: usize, t: f64, events: &mut Vec<ReplayEvent>) {
     r.rec.add_flags(replay_flags::RETIRED);
 }
 
-/// Records the step's contacts: flags, episodes, events, incidents, and each car's last contact.
 fn record_contacts(
     racers: &mut [Racer<'_>],
     solver: &Solver,
@@ -1366,7 +1293,7 @@ fn record_contacts(
             }
             continue;
         }
-        // Who drove into whom: the car whose contact point moved faster toward the other.
+        // The striker is the car whose contact point moved faster toward the other.
         let (striker, struck) = if approach[0] >= approach[1] {
             (i, j)
         } else {
@@ -1382,7 +1309,6 @@ fn record_contacts(
         let (Some(rs), Some(rt)) = (racers.get(striker), racers.get(struck)) else {
             continue;
         };
-        // Each body where it was at the contact.
         let at = |k: usize, r: &Racer<'_>| {
             solver
                 .motion(k)
@@ -1412,10 +1338,7 @@ fn record_contacts(
     }
 }
 
-/// Updates the running order of every pair of running cars and records overtakes: a change of
-/// order by timing progress that holds for [`OVERTAKE_HOLD_S`]. Checked every step; equal
-/// progress interrupts a pending change. When one of the pair finishes or retires, a pending
-/// change that had held until then counts, and the pair is settled.
+/// Records overtakes: an order change by timing progress that holds for [`OVERTAKE_HOLD_S`].
 fn update_order(
     racers: &mut [Racer<'_>],
     order: &mut [Order],
@@ -1461,9 +1384,8 @@ fn update_order(
     }
 }
 
-/// The classification (SIM_API.md "Classification order") and the race's fastest lap.
-/// `flag` is whether any car completed the race distance; without it there is no winner and
-/// no gap.
+/// SIM_API.md "Classification order". Without `flag` (no car completed the distance) there is
+/// no winner and no gap.
 fn classify(
     racers: &[Racer<'_>],
     ids: &[&str],
@@ -1547,8 +1469,7 @@ fn classify(
             overtakes: Some(r.overtakes),
         });
     }
-    // Fastest lap: the quickest lap within track limits of the whole race; ties to the earlier
-    // car in grid order.
+    // Within track limits; ties go to the earlier grid slot.
     let mut fastest: Option<(f64, usize, u32)> = None;
     for (grid, r) in racers.iter().enumerate() {
         for &(lap, time, flagged) in &r.laps {
@@ -1565,9 +1486,8 @@ fn classify(
     (out, fastest_lap)
 }
 
-/// The time at which a car's timing progress first reached `p`, interpolated linearly between
-/// its trail points (`points` in time order, progress never decreasing). `None` if it never
-/// did, including a car that started further up the road than `p`.
+/// When the trail first reached progress `p`, interpolated linearly. `None` if it never did,
+/// including a car that started beyond `p`.
 fn time_at_progress(points: impl Iterator<Item = (f64, f64)>, p: f64) -> Option<f64> {
     let mut prev: Option<(f64, f64)> = None;
     for (t, q) in points {
@@ -1583,9 +1503,8 @@ fn time_at_progress(points: impl Iterator<Item = (f64, f64)>, p: f64) -> Option<
     None
 }
 
-/// The race at the start of the step at time `t` (SIM_API.md `RaceStatus`): every car in grid
-/// order. A pure function of the state so far, so it is the same whether or not the race runs
-/// on. `instinct` is the instinct car and the command in force for the step at `t`.
+/// Status at the start of the step at `t`. A pure function of the state so far, so it does not
+/// depend on whether the race runs on.
 fn race_status(
     racers: &[Racer<'_>],
     ids: &[&str],
@@ -1593,7 +1512,6 @@ fn race_status(
     instinct: Option<(usize, Command)>,
     t: f64,
 ) -> RaceStatus {
-    // Progress: timing progress while running, frozen at the flag or at retirement.
     let progress = |r: &Racer<'_>| {
         if r.status == Status::Running {
             r.rec.progress_m()
@@ -1601,7 +1519,6 @@ fn race_status(
             r.final_progress
         }
     };
-    // When the car was at that progress: now, or for a finished car its crossing.
     let here_t = |r: &Racer<'_>| {
         if r.status == Status::Finished {
             r.stop_t
@@ -1616,8 +1533,7 @@ fn race_status(
             f64::INFINITY
         }
     };
-    // Running order by progress; equal progress by who got there first among finished cars,
-    // then grid order.
+    // Ties: earlier finish, then grid order.
     let mut order: Vec<usize> = (0..racers.len()).collect();
     order.sort_by(|&a, &b| match (racers.get(a), racers.get(b)) {
         (Some(ra), Some(rb)) => progress(rb)
@@ -1632,8 +1548,7 @@ fn race_status(
             *p = pos;
         }
     }
-    // The gap from the car behind to the car ahead: the time since the car ahead was where the
-    // car behind is now.
+    // Time since the car ahead was where the car behind is now.
     let gap = |ahead: usize, behind: usize| -> Option<f64> {
         let (ra, rb) = (racers.get(ahead)?, racers.get(behind)?);
         let now = (ra.status == Status::Running).then(|| (t, ra.rec.progress_m()));
@@ -1706,7 +1621,7 @@ fn race_status(
     RaceStatus { t_s: t, cars }
 }
 
-/// `result_hash` from SIM_API.md.
+/// SIM_API.md `result_hash`.
 fn result_hash<R: Serialize>(
     sim_version: &str,
     normalized: &R,
