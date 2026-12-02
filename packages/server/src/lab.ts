@@ -1,22 +1,16 @@
 /**
- * The driver lab (SPEC "The driver lab", docs/briefs/phase11-server.md): one agent, alone, guides the
- * training of a driver network within a budget of training laps, tries its networks in practice, and
- * submits one, which the server scores on a scoring set it holds back.
+ * The driver lab: one agent trains a driver network within a budget of training laps and submits
+ * one, which the server scores on a scoring set it holds back.
  *
- * - **Isolation.** A lab lives in its own tables (labs, lab_calls, lab_transcripts, lab_cache) and folder
- *   (`<data>/labs`). Its code is stored hashed and has the shape of a seat code, so every redaction of seat
- *   codes (call logs, transcripts) removes it too. Nothing of a lab reaches a team's tools, and the lab's
- *   tools read nothing of a team or of another lab.
- * - **No peeking.** The scoring set (lab-score.ts) is drawn from the installation's secret and is touched
- *   only after a submission, in the background, and by the bundle; no tool result, error, progress line or
- *   live event carries any of it, nor any score, nor any other lab.
- * - **Jobs.** `train` checks the configuration (the schema and the parameter cap) before anything is
- *   charged, refuses while a job runs, charges iterations x runs x laps, and starts gt3-train as a child
- *   process in a job folder. Its progress.jsonl is read as it is written, and only its documented lines,
- *   field by field, reach the record and the agent. A job that fails, or that the deadline stops, is
- *   refunded.
- * - **The clock.** `clock` is the wall clock in ms; tests replace it. The deadline is checked on every call
- *   and by a timer.
+ * Isolation: a lab has its own tables and folder. Its code has the shape of a seat code, so seat
+ * code redaction removes it too. Lab tools read nothing of a team or another lab.
+ *
+ * No peeking: the scoring set is touched only after a submission, in the background, and by the
+ * bundle. No tool result, error, progress line or live event carries it, any score, or another lab.
+ *
+ * Jobs: `train` validates and checks the parameter cap before charging iterations x runs x laps.
+ * Only documented progress.jsonl fields reach the record. Failed or deadline-stopped jobs are
+ * refunded.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -68,29 +62,22 @@ import {
   STORED_RESULT_MAX,
 } from './util.js';
 
-/** How the server starts the trainer: `command ...args --config <file> --out <dir> --repo <root> --threads N`. */
+/** Run as `command ...args --config <file> --out <dir> --repo <root> --threads N`. */
 export interface TrainerCommand {
   command: string;
   args: string[];
-  /** Extra environment for the child (tests and stand-ins). */
   env?: Record<string, string>;
 }
 
 export interface LabOptions {
-  /** The trainer. Default: GT3_TRAIN if set, else the release build of gt3-train in the repository. */
+  /** Default: GT3_TRAIN if set, else the release build of gt3-train in the repository. */
   trainer?: TrainerCommand;
-  /** Trainer threads. Default: half the cores, at most 8. */
   threads?: number;
-  /** How often a running job's progress file is read, in ms. Default 500. */
   pollMs?: number;
-  /**
-   * The size of the scoring set: SPEC's ten designs and three generated tracks unless a test asks for a
-   * smaller one to run faster. Never set by the CLI.
-   */
+  /** Ten designs and three tracks unless a test asks for fewer. Never set by the CLI. */
   scoringSize?: { designs: number; tracks: number };
 }
 
-/** The trainer's binary as `cargo build --release -p sim-core --bin gt3-train` writes it. */
 export function defaultTrainerPath(): string {
   return join(
     repoRoot(),
@@ -100,10 +87,7 @@ export function defaultTrainerPath(): string {
   );
 }
 
-/**
- * The trainer command for a path: a native binary runs as it is; a `.mjs`/`.js` script under node; a
- * `.ts` script under tsx (a development checkout only), so a stand-in can take the binary's place.
- */
+/** `.mjs`/`.js` run under node and `.ts` under tsx, so a stand-in can take the binary's place. */
 export function trainerCommand(path: string): TrainerCommand {
   if (/\.(mjs|cjs|js)$/i.test(path)) return { command: process.execPath, args: [path] };
   if (/\.ts$/i.test(path)) {
@@ -118,12 +102,11 @@ export function defaultTrainer(): TrainerCommand {
   return trainerCommand(env && env.length > 0 ? env : defaultTrainerPath());
 }
 
-/** Half the cores, at least 1 and at most 8. */
 export function defaultTrainerThreads(): number {
   return Math.max(1, Math.min(LAB_DEFAULTS.threads_max, Math.floor(availableParallelism() / 2)));
 }
 
-/** A lab code: the shape of a seat code (team.ts newCode), so redaction treats it as one. */
+/** The shape of a seat code (team.ts newCode), so redaction treats it as one. */
 function newLabCode(): string {
   const alphabet = 'abcdefghijkmnpqrstuvwxyz23456789';
   const bytes = randomBytes(26);
@@ -134,14 +117,12 @@ function newLabCode(): string {
 
 const codeHash = (code: string): string => sha256Hex(`paddock-lab:${code}`);
 
-/** What a lab keeps between calls (labs.state_json): the record but its calls and transcripts. */
 export type LabStore = Omit<LabSession, 'calls' | 'transcripts' | 'format' | 'lab_id'>;
 
 export interface CreateLabArgs {
   model: string;
   harness: string;
   seed: number;
-  /** Minutes from the join to the deadline. */
   deadline_minutes?: number;
   budget_laps?: number;
 }
@@ -151,7 +132,6 @@ export interface CreateLabResult {
   file: { name: 'lab.txt'; text: string };
 }
 
-/** One line of progress.jsonl, as the trainer writes it (docs/briefs/phase11-trainer.md, item 4). */
 type ProgressLine =
   | { kind: 'iteration'; progress: LabProgress }
   | {
@@ -166,7 +146,7 @@ type ProgressLine =
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** A short text from the trainer as the record keeps it: one line, printable, at most 500 characters. */
+/** One printable line, at most 500 characters. */
 function cleanText(v: unknown): string {
   const s = typeof v === 'string' ? v : '';
   // eslint-disable-next-line no-control-regex
@@ -174,11 +154,7 @@ function cleanText(v: unknown): string {
   return one.length > 500 ? `${one.slice(0, 499)}…` : one;
 }
 
-/**
- * One progress line, field by field: an iteration, the done line, or an error. Anything else (a line of
- * another shape, or a field out of range) is dropped, so nothing the trainer prints beyond its format
- * reaches the record or the agent.
- */
+/** Anything outside the documented format is dropped, so it never reaches the record or the agent. */
 export function parseProgressLine(text: string): ProgressLine | undefined {
   let v: unknown;
   try {
@@ -245,10 +221,7 @@ export function parseProgressLine(text: string): ProgressLine | undefined {
   return undefined;
 }
 
-/**
- * Stops a trainer and every process it started (a script trainer runs under a launcher): on Windows with
- * taskkill /T, elsewhere by its process group.
- */
+/** Kills the whole tree (a script trainer runs under a launcher): taskkill /T or the group. */
 function killTree(child: ChildProcess): void {
   const pid = child.pid;
   try {
@@ -269,7 +242,6 @@ function killTree(child: ChildProcess): void {
   }
 }
 
-/** A job still running in this process. */
 interface RunningJob {
   child: ChildProcess;
   timer: NodeJS.Timeout;
@@ -282,20 +254,18 @@ interface RunningJob {
 const round3 = (x: number): number => Math.round(x * 1000) / 1000;
 
 export class LabEngine {
-  /** The wall clock in ms. Tests replace it. */
   clock: () => number = () => Date.now();
   trainer: TrainerCommand;
   threads: number;
   pollMs: number;
   readonly scoringSize: { designs: number; tracks: number };
-  /** Called (outside the lab's queue) when a lab is submitted: scoring starts. Set by Gt3. */
   onSubmitted: ((id: string) => void) | undefined;
   private readonly running = new Map<string, RunningJob>();
-  /** Jobs waiting for the trainer, in the order they were accepted (one job trains at a time per server). */
+  /** One job trains at a time per server. */
   private readonly queue: { id: string; jobId: string }[] = [];
   /**
-   * The job taken off the queue and not yet started: it starts inside its own lab's queue of calls,
-   * which may be busy (a practice), and until then it holds the trainer as a running job does.
+   * Taken off the queue but not yet started: it waits for its lab's call queue and holds the trainer
+   * meanwhile.
    */
   private starting: { id: string; jobId: string } | null = null;
   private readonly timers = new Map<string, NodeJS.Timeout>();
@@ -318,7 +288,6 @@ export class LabEngine {
     return `lab:${id}`;
   }
 
-  /** `<data>/labs/<id>`. */
   dir(id: string): string {
     return join(this.p.dataDir, 'labs', id);
   }
@@ -327,13 +296,9 @@ export class LabEngine {
     return join(this.dir(id), 'jobs', jobId);
   }
 
-  /** The weights a finished job wrote. */
   weights(id: string, jobId: string): string {
     return readFileSync(join(this.jobDir(id, jobId), 'weights.txt'), 'utf8');
   }
-
-  // -------------------------------------------------------------------------
-  // Creation and lookup
 
   create(raw: CreateLabArgs): CreateLabResult {
     const label = (v: unknown, what: string): string => {
@@ -401,7 +366,6 @@ export class LabEngine {
     };
   }
 
-  /** Removes a lab that was just created (gt3 lab create could not write its prompt file). */
   discard(id: string): void {
     this.load(id);
     this.stopJob(id, 'The lab was removed.');
@@ -412,7 +376,6 @@ export class LabEngine {
     rmSync(this.dir(id), { recursive: true, force: true });
   }
 
-  /** The lab a code belongs to, or undefined. */
   labOf(code: string): string | undefined {
     if (code.length === 0 || code.length > 200) return undefined;
     const row = this.p.db.prepare('SELECT id FROM labs WHERE code_hash = ?').get(codeHash(code)) as
@@ -441,10 +404,7 @@ export class LabEngine {
     this.p.db.prepare('UPDATE labs SET state_json = ? WHERE id = ?').run(JSON.stringify(store), id);
   }
 
-  // -------------------------------------------------------------------------
-  // Resume and stop
-
-  /** After a restart: jobs left running are failed and refunded; deadlines that passed close labs. */
+  /** After a restart: jobs left running are failed and refunded; passed deadlines close labs. */
   resume(): void {
     for (const id of this.ids()) {
       const s = this.load(id);
@@ -456,7 +416,6 @@ export class LabEngine {
       }
       if (changed) this.save(id, s);
       if (s.state === 'open') this.armDeadline(id, s);
-      // A submission whose scoring did not finish is scored again.
       if (s.scoring === 'pending') this.onSubmitted?.(id);
     }
   }
@@ -494,7 +453,6 @@ export class LabEngine {
     this.timers.set(id, t);
   }
 
-  /** Closes the lab if its deadline has passed: a running job is stopped and refunded. */
   applyDeadline(id: string): void {
     const s = this.load(id);
     const at = this.deadlineMs(s);
@@ -502,7 +460,6 @@ export class LabEngine {
     this.close(id, s, 'deadline');
   }
 
-  /** Closes a lab: by its submission, its deadline, or the operator. */
   private close(id: string, s: LabStore, by: 'submission' | 'deadline' | 'operator'): void {
     const job = s.jobs.find((j) => j.state === 'running' || j.state === 'queued');
     if (job) {
@@ -528,7 +485,6 @@ export class LabEngine {
     this.clearTimer(id);
   }
 
-  /** `gt3 lab close`: the operator closes a lab now. */
   async closeByOperator(id: string): Promise<LabStore> {
     return this.p.serial(this.key(id), () => {
       const s = this.load(id);
@@ -537,10 +493,7 @@ export class LabEngine {
     });
   }
 
-  // -------------------------------------------------------------------------
-  // Calls
-
-  /** Whether a call is the lab agent's: it sends a lab code, or names a tool only the lab has. */
+  /** True when the call sends a lab code or names a tool only the lab has. */
   isLabCall(name: string, args: Record<string, unknown>): boolean {
     if (typeof args.lab_code === 'string') return true;
     return (
@@ -683,9 +636,8 @@ export class LabEngine {
   }
 
   /**
-   * train, practice and submit need an open lab: joined, not submitted, before the deadline. join_lab and
-   * job_status do not call this: job_status needs only the join, and keeps answering once the lab has
-   * closed (it reads the agent's own jobs and changes nothing).
+   * join_lab and job_status do not call this: job_status keeps answering once the lab has closed
+   * (it reads the agent's own jobs and changes nothing).
    */
   private requireOpen(s: LabStore): void {
     if (s.state === 'waiting')
@@ -701,14 +653,13 @@ export class LabEngine {
       );
   }
 
-  // The reference design and the baseline entries: what a lab may train with and practise in.
   private baselines(): Entry[] {
     return [...this.p.trustedBaselines().values()].sort((a, b) =>
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
     );
   }
 
-  /** The cars a lab's races are run behind, pole first (LAB_FIELD_ROLES). */
+  /** Pole first (LAB_FIELD_ROLES). */
   field(): { car_id: string; name: string; baseline: string; design: Design }[] {
     const by = this.p.trustedBaselines();
     const out: { car_id: string; name: string; baseline: string; design: Design }[] = [];
@@ -816,13 +767,7 @@ export class LabEngine {
     };
   }
 
-  // -------------------------------------------------------------------------
-  // Jobs
-
-  /**
-   * A job's or the submission's note as stored: with seat-shaped codes (the lab code among them)
-   * redacted as the call log redacts them, so neither the record nor a bundle holds one.
-   */
+  /** Seat-shaped codes, the lab code among them, are redacted so no record or bundle holds one. */
   private note(raw: unknown): string | null {
     if (raw === undefined || raw === null) return null;
     if (typeof raw !== 'string' || raw.length > LAB_DEFAULTS.note_max)
@@ -867,7 +812,6 @@ export class LabEngine {
       n: s.jobs.length + 1,
       config: check.config,
       note,
-      // The server trains one job at a time, whatever its lab: a job waits while another trains.
       state: this.trainerBusy() ? 'queued' : 'running',
       started_at: new Date(this.clock()).toISOString(),
       ended_at: null,
@@ -892,16 +836,11 @@ export class LabEngine {
     };
   }
 
-  /** Whether a job of any lab is training, or waiting to. */
   private trainerBusy(): boolean {
     return this.running.size > 0 || this.starting !== null || this.queue.length > 0;
   }
 
-  /**
-   * Starts the next queued job, of whichever lab, once the trainer is free. The trainer is taken the
-   * moment the job leaves the queue (`starting`), not when it finally starts in its lab's queue of
-   * calls, so no other job starts in between.
-   */
+  /** The trainer is taken when the job leaves the queue, so no other job starts in between. */
   private startNext(): void {
     if (this.stopped || this.running.size > 0 || this.starting !== null) return;
     const next = this.queue.shift();
@@ -925,7 +864,6 @@ export class LabEngine {
     });
   }
 
-  /** Starts gt3-train for a job that was just charged. */
   private start(id: string, jobId: string): void {
     const dir = this.jobDir(id, jobId);
     const t = this.trainer;
@@ -948,7 +886,7 @@ export class LabEngine {
           cwd: dir,
           stdio: ['ignore', 'pipe', 'pipe'],
           windowsHide: true,
-          // Its own process group, so that stopping a job stops whatever the trainer started too.
+          // Its own process group, so stopping a job stops whatever the trainer started too.
           detached: process.platform !== 'win32',
           env: { ...process.env, ...(t.env ?? {}) },
         },
@@ -998,14 +936,12 @@ export class LabEngine {
     };
     child.on('error', (err) => {
       spawnError = errorMessage(err);
-      // A trainer that never started has no close to wait for.
       if (child.pid === undefined) settle(null);
     });
     child.on('close', (code) => settle(code));
     void this.p.trackBackground(exited);
   }
 
-  /** Kills a lab's running job, if any; its record is updated by the caller. */
   private stopJob(id: string, reason: string | undefined): void {
     const run = this.running.get(id);
     if (!run) return;
@@ -1015,7 +951,6 @@ export class LabEngine {
     killTree(run.child);
   }
 
-  /** The lines of a job's progress file, as far as it has been written. */
   private progressLines(id: string, jobId: string): ProgressLine[] {
     const path = join(this.jobDir(id, jobId), 'progress.jsonl');
     if (!existsSync(path)) return [];
@@ -1025,7 +960,7 @@ export class LabEngine {
     } catch {
       return [];
     }
-    // Only complete lines: the last one may still be being written.
+    // The last line may still be being written.
     const complete = text.endsWith('\n') ? text : text.slice(0, text.lastIndexOf('\n') + 1);
     return complete
       .split('\n')
@@ -1069,7 +1004,6 @@ export class LabEngine {
     }
   }
 
-  /** What a job's end makes of it: done with its network, or failed and refunded. */
   private finish(
     id: string,
     jobId: string,
@@ -1145,7 +1079,6 @@ export class LabEngine {
     });
   }
 
-  /** A job as job_status shows it. */
   private jobView(j: LabJob): unknown {
     return {
       job_id: j.job_id,
@@ -1166,7 +1099,6 @@ export class LabEngine {
   }
 
   private jobStatus(id: string, rawJob: unknown): unknown {
-    // Progress is read now, so a status never lags the file.
     const before = this.load(id);
     for (const j of before.jobs) if (j.state === 'running') this.readProgress(id, j.job_id);
     const s = this.load(id);
@@ -1202,10 +1134,7 @@ export class LabEngine {
     return job;
   }
 
-  // -------------------------------------------------------------------------
-  // Practice
-
-  /** The seed of a practice run: of its track, design and kind only, so the standard driver's is shared. */
+  /** Depends on track, design and kind only, so the standard driver's run is shared. */
   static practiceSeed(trackId: string, design: string, kind: string): number {
     return hashU32(`gt3-lab-practice:${trackId}:${design}:${kind}`);
   }
@@ -1293,9 +1222,6 @@ export class LabEngine {
     };
   }
 
-  // -------------------------------------------------------------------------
-  // Submission
-
   private submit(id: string, rawJob: unknown, rawNote: unknown): unknown {
     const s = this.load(id);
     this.requireOpen(s);
@@ -1304,7 +1230,7 @@ export class LabEngine {
     s.submission = { job_id: job.job_id, at: new Date(this.clock()).toISOString(), note };
     s.scoring = 'pending';
     this.close(id, s, 'submission');
-    // Scoring runs outside this call and outside the lab's queue; nothing of it comes back to the agent.
+    // Scoring runs outside this call and the lab's queue; nothing of it comes back to the agent.
     this.onSubmitted?.(id);
     return {
       submitted: true,
@@ -1314,9 +1240,6 @@ export class LabEngine {
     };
   }
 
-  // -------------------------------------------------------------------------
-  // The record
-
   calls(id: string): LabCall[] {
     return (
       this.p.db
@@ -1325,7 +1248,6 @@ export class LabEngine {
     ).map((r) => JSON.parse(r.data_json) as LabCall);
   }
 
-  /** The lab's record (lab-session.schema.json). */
   record(id: string, opts: { calls?: boolean; transcripts?: boolean } = {}): LabSession {
     const s = this.load(id);
     const transcripts =
@@ -1387,7 +1309,6 @@ export class LabEngine {
     };
   }
 
-  /** Waits until no job of the lab is running in this process (tests and the mock). */
   async jobsIdle(id: string): Promise<void> {
     for (;;) {
       const run = this.running.get(id);
@@ -1400,33 +1321,28 @@ export class LabEngine {
     }
   }
 
-  /** Whether the lab state is one of these. */
   stateOf(id: string): LabState {
     return this.load(id).state;
   }
 }
 
-/** A network's run and the standard driver's on the same design, track, kind and seed. */
 export interface PairArgs {
   kind: 'solo' | 'race';
   design: Design;
   name: string;
   track: Pick<LoadedTrack, 'track'>;
   seed: number;
-  /** The weights to drive with; null for the committed instinct (the reference row). */
+  /** null for the committed instinct (the reference row). */
   network: string | null;
-  /** The cars ahead on the grid, for a race. */
   field: { car_id: string; name: string; design: Design }[];
-  /** Where the race replays go (`network.json.gz`, `standard.json.gz`). */
   replayDir: string;
   priority: 'interactive' | 'background';
-  /** Skip the standard driver's run and use this one (the cache). */
+  /** Skip the standard driver's run and use this cached one. */
   standard?: LabRun;
 }
 
 export const LAB_CAR_ID = 'lab-car';
 
-/** The instinct block of a request: the committed instinct with no network, or this one. */
 export function instinctDriver(network: string | null): {
   kind: 'instinct';
   radio: [];
@@ -1437,7 +1353,6 @@ export function instinctDriver(network: string | null): {
     : { kind: 'instinct', radio: [], network };
 }
 
-/** One run of the car: the network (or the committed instinct) or the standard driver. */
 export async function runOne(p: Gt3, a: PairArgs, who: 'network' | 'standard'): Promise<LabRun> {
   const driver = who === 'network' ? { driver: instinctDriver(a.network) } : {};
   const priority = a.priority;
@@ -1488,5 +1403,4 @@ export async function runPair(p: Gt3, a: PairArgs): Promise<{ network: LabRun; s
   return { network, standard };
 }
 
-/** canonicalJson, re-exported for the scoring module's keys. */
 export { canonicalJson };

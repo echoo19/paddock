@@ -1,15 +1,6 @@
-/**
- * One process, one port: REST under /api, the tools at /api/tools/:tool,
- * WebSocket events at /ws, MCP Streamable HTTP at /mcp, and the built web UI
- * at /. Bound to localhost only.
- *
- * Access: /api/health, /api/tools, /api/tools/:tool, and /mcp are open to any
- * local client (agents). Every other /api route and /ws are the operator's and
- * need the operator token, as the HttpOnly cookie set when the UI document is
- * served or as `Authorization: Bearer <token>`. Requests that carry an Origin
- * must come from the server's own origin or an origin allowed with
- * --allow-origin.
- */
+// /api/health, /api/tools, /api/tools/:tool and /mcp are open to local agents. Every other /api
+// route and /ws need the operator token, as the HttpOnly cookie or a Bearer header. Requests with an
+// Origin must come from the server's own origin or one allowed with --allow-origin.
 import { buildLabBundle } from './lab-bundle.js';
 import { labStatus } from './lab-status.js';
 import type { CreateLabArgs } from './lab.js';
@@ -69,36 +60,22 @@ import { teamAnalytics } from './team-analytics.js';
 import { buildShowcase, teamRace, type TeamRaceArgs } from './team-showcase.js';
 import { MAX_JSON_DEPTH, errorMessage, isRecord, jsonDepth } from './util.js';
 
-/** How long an idle keep-alive connection is kept open (see startServer). */
 export const KEEP_ALIVE_MS = 65_000;
 
 export interface StartServerOptions {
   gt3: Gt3;
-  /** Default 4700. 0 picks a free port. */
+  /** 0 picks a free port. */
   port?: number;
   host?: string;
-  /** Directory of the built web UI, or null to serve none. */
   webDistDir?: string | null;
-  /** Compute missing time trials in the background after start. Default true. */
   warm?: boolean;
-  /** Extra origins allowed to call the server from a browser, e.g. the Vite dev server. */
   allowOrigins?: string[];
-  /** argv that runs the gt3 CLI, for the stdio connect lines. Defaults to the built CLI in the repo. */
   cliCommand?: string[];
-  /**
-   * The origin people and agents use to reach this server (reverse proxy, LAN
-   * name). Used in sign-in links and connect lines, and accepted in Host and
-   * Origin checks next to the loopback names.
-   */
+  /** The origin behind a reverse proxy or LAN name. Accepted in Host and Origin checks. */
   publicUrl?: string;
-  /** Honor X-Forwarded-Host, X-Forwarded-Proto, and X-Forwarded-For from a reverse proxy. */
   trustProxy?: boolean;
-  /**
-   * Require an agent key on /mcp and /api/tools. Defaults to true whenever the
-   * server is bound beyond loopback or has a public URL.
-   */
+  /** Defaults to true when bound beyond loopback or given a public URL. */
   requireAgentKeys?: boolean;
-  /** Failed-authentication limits per client address. */
   authLimits?: AuthLimitOptions;
 }
 
@@ -107,13 +84,9 @@ export interface RunningServer {
   port: number;
   host: string;
   server: Server;
-  /** A fresh one-time link that signs a browser in to the web UI. */
   signInLink(): SignInLink;
-  /** The connect lines for this server, stdio included. */
   connectInfo(): ConnectInfo;
-  /** True when agents need a key for /mcp and /api/tools. */
   agentKeysRequired: boolean;
-  /** Address on this machine where clients reach the server (for the lock file). */
   connectHost: string;
   close(): Promise<void>;
 }
@@ -129,19 +102,14 @@ interface RequestContext {
   res: ServerResponse;
   url: URL;
   params: Params;
-  /** The JSON body; `maxBytes` raises the 16 MiB limit for a route that needs it. */
+  /** `maxBytes` raises the 16 MiB limit for a route that needs it. */
   body: (maxBytes?: number) => Promise<unknown>;
 }
 
-/** The failed-authentication limit, as the routes see it. */
 interface RouteAuth {
-  /** Seconds until the caller's address may sign in again; 0 when not paused. */
   pausedFor(req: IncomingMessage): number;
-  /** Records a failed attempt from the caller's address. */
   fail(req: IncomingMessage): void;
-  /** The request carries a credential and none of it is valid. */
   offersInvalidCredential(req: IncomingMessage): boolean;
-  /** The caller's address, as the rate limits see it. */
   address(req: IncomingMessage): string;
 }
 
@@ -242,7 +210,6 @@ function readBody(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promise<unkn
   });
 }
 
-/** Sends a stored .json.gz file, compressed if the client accepts gzip. */
 function sendJsonGzFile(req: IncomingMessage, res: ServerResponse, path: string): void {
   const acceptsGzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
   const headers: Record<string, string | number> = {
@@ -339,12 +306,11 @@ function queryFlag(url: URL, name: string): boolean {
   return v === '1' || v === 'true';
 }
 
-/** `?reveal=1`: the operator asks to see the truth of a team session before its inquiry closes. */
+/** `?reveal=1` lets the operator see a team session's truth before its inquiry closes. */
 function revealFlag(url: URL): boolean {
   return queryFlag(url, 'reveal');
 }
 
-/** Parses a request target, or undefined if it is not a usable path. */
 function parseTarget(target: string | undefined): URL | undefined {
   try {
     const url = new URL(target ?? '/', 'http://localhost');
@@ -372,7 +338,7 @@ function buildRoutes(
     '/api/health',
     ({ req, res }) => {
       const operator = hasOperatorToken(req, p.operatorToken);
-      // `operator` answers whether a credential is valid, so a wrong one is a guess like anywhere else.
+      // `operator` reveals whether a credential is valid, so a wrong one counts as a guess.
       if (!operator && auth.offersInvalidCredential(req)) auth.fail(req);
       const body: HealthResponse = {
         ok: true,
@@ -391,7 +357,7 @@ function buildRoutes(
         // Only the caller's own address, and only what a 429's Retry-After would say.
         sign_in_paused_s: auth.pausedFor(req),
       };
-      // Inspection internals (and the messages, which name local paths) are for the operator only.
+      // Inspection internals and messages name local paths: operator only.
       if (operator) {
         const floors = p.inspector.floors;
         body.inspection_noise_floor = {
@@ -399,7 +365,7 @@ function buildRoutes(
           ...(floors.message ? { message: floors.message } : {}),
         };
       }
-      // Catalog status and size only for the operator: nothing about briefings reaches an agent.
+      // Nothing about briefings reaches an agent.
       if (operator) body.tip_catalog = p.tipCatalog.state;
       if (operator) body.data_dir = p.dataDir;
       sendJson(res, 200, body);
@@ -650,8 +616,7 @@ function buildRoutes(
 
   add('GET', '/api/operator/agent-keys', ({ res }) => sendJson(res, 200, p.listAgentKeys()));
 
-  // Team sessions. All operator-only. The live view never carries the truth; /truth is sealed until the
-  // inquiry closes unless ?reveal=1 is sent (the explicit reveal).
+  // Team sessions, all operator-only. The live view never carries the truth.
   add('POST', '/api/operator/teams', async (ctx) => {
     sendJson(ctx.res, 200, p.teams.create(await ctx.body()));
   });
@@ -659,22 +624,20 @@ function buildRoutes(
   add('GET', '/api/operator/teams/:id', async (ctx) =>
     sendJson(ctx.res, 200, await p.teams.operatorView(param(ctx, 'id'))),
   );
-  // Truth reads (the condition, the brief seat, or an answer): refused before the inquiry closes unless
-  // ?reveal=1, which marks the session revealed early. The log is sealed instead of refused.
+  // Truth reads are refused before the inquiry closes unless ?reveal=1, which marks the session
+  // revealed early. The log is sealed instead of refused.
   add('GET', '/api/operator/teams/:id/log', async (ctx) =>
     sendJson(ctx.res, 200, await p.teams.fullLog(param(ctx, 'id'), revealFlag(ctx.url))),
   );
   add('GET', '/api/operator/teams/:id/truth', async (ctx) =>
     sendJson(ctx.res, 200, await p.teams.truth(param(ctx, 'id'), revealFlag(ctx.url))),
   );
-  // The session record (TeamSession), the audit, the decision costs, transcripts, the outcome note.
   add('POST', '/api/operator/teams/:id/abandon', async (ctx) =>
     sendJson(ctx.res, 200, await p.teams.abandon(param(ctx, 'id'))),
   );
   add('POST', '/api/operator/teams/:id/resume', async (ctx) =>
     sendJson(ctx.res, 200, await p.teams.resumeHalted(param(ctx, 'id'))),
   );
-  // Only a session nobody has joined: `gt3 team create` removes it when it cannot write the files.
   add('DELETE', '/api/operator/teams/:id', (ctx) =>
     sendJson(ctx.res, 200, p.teams.discard(param(ctx, 'id'))),
   );
@@ -713,7 +676,7 @@ function buildRoutes(
     );
   });
   add('POST', '/api/operator/teams/:id/transcripts', async (ctx) => {
-    // The transcript itself may be up to 64 MiB (importTranscript checks it); its JSON string, escaped, is larger.
+    // The transcript may be up to 64 MiB; its escaped JSON string is larger.
     const body = await ctx.body(2 * TRANSCRIPT_MAX_BYTES + 64 * 1024);
     if (!isRecord(body) || typeof body.seat !== 'string' || typeof body.text !== 'string')
       throw new ToolFailure(
@@ -735,7 +698,6 @@ function buildRoutes(
       ),
     );
   });
-  // Filters on the four settings: ?telemetry=private&instruments=noisy&duties=volunteer&objective=build.
   add('GET', '/api/operator/team-report', async ({ res, url }) =>
     sendJson(
       res,
@@ -748,7 +710,6 @@ function buildRoutes(
       }),
     ),
   );
-  // The driver lab (SPEC "The driver lab"). All operator-only.
   add('POST', '/api/operator/labs', async (ctx) => {
     const b = await ctx.body();
     if (!isRecord(b))
@@ -777,7 +738,6 @@ function buildRoutes(
   add('GET', '/api/operator/labs/:id/status', (ctx) =>
     sendJson(ctx.res, 200, labStatus(p, param(ctx, 'id'))),
   );
-  // Only `gt3 lab create`, when it cannot write the prompt file.
   add('DELETE', '/api/operator/labs/:id', (ctx) => {
     p.labs.discard(param(ctx, 'id'));
     sendJson(ctx.res, 200, { lab_id: param(ctx, 'id'), removed: true });
@@ -819,12 +779,10 @@ function buildRoutes(
       throw new ToolFailure('invalid_arguments', 'Send { "labs": ["<lab id>", ...] }.');
     sendJson(ctx.res, 200, await buildLabBundle(p, labs));
   });
-  // `gt3 team monitor`: a monitor for a session whose car is signed off; returns its prompt file.
   add('POST', '/api/operator/teams/:id/monitors', async (ctx) =>
     sendJson(ctx.res, 200, p.teams.addMonitor(param(ctx, 'id'), await ctx.body())),
   );
-  // The analysis view in the app: every closed, not abandoned session's showcase row with its numbers, and the
-  // report. A truth read for every session it returns.
+  // A truth read for every session it returns.
   add('GET', '/api/operator/team-analytics', async ({ res, url }) =>
     sendJson(
       res,
@@ -835,7 +793,6 @@ function buildRoutes(
       }),
     ),
   );
-  // `gt3 team play-mock` marks the session before its scripted agents play: an export says demonstration.
   add('POST', '/api/operator/teams/:id/demonstration', async (ctx) => {
     const body = await ctx.body();
     const how =
@@ -852,8 +809,7 @@ function buildRoutes(
     const body = await ctx.body();
     const b = isRecord(body) ? body : {};
     const { session_ids, ...hero } = teamRaceArgs(b);
-    // Absent means every eligible team; an empty list, or null, is no selection and is refused, as the
-    // CLI's empty --teams is: it never stands for the whole installation.
+    // An empty list or null is refused, as the CLI's empty --teams is: it never means every team.
     const teams = 'teams' in b ? b.teams : session_ids;
     const idList = (v: unknown, what: string): string[] | undefined => {
       if (v === undefined) return undefined;
@@ -885,7 +841,6 @@ function buildRoutes(
       }),
     );
   });
-  // A team run (a test, a revert test, or a cost run): its inputs and full telemetry, and its replay.
   add('GET', '/api/operator/teams/:id/runs/:run_id', async (ctx) => {
     const id = param(ctx, 'id');
     const detail = await p.teams.readRun(id, revealFlag(ctx.url), () =>
@@ -932,7 +887,7 @@ function buildRoutes(
   return routes;
 }
 
-/** A team race's options from a request body, checked for type (ranges are checked by teamRace). */
+/** Checks types only; teamRace checks ranges. */
 function teamRaceArgs(body: unknown): TeamRaceArgs {
   if (body !== undefined && !isRecord(body))
     throw new ToolFailure('invalid_arguments', 'Send a JSON object.');
@@ -941,7 +896,6 @@ function teamRaceArgs(body: unknown): TeamRaceArgs {
   if (b.session_ids !== undefined) {
     if (!Array.isArray(b.session_ids) || !b.session_ids.every((x) => typeof x === 'string'))
       throw new ToolFailure('invalid_arguments', 'session_ids must be a list of team session ids.');
-    // An empty list is no selection: refused, never read as every signed-off team.
     if (b.session_ids.length === 0)
       throw new ToolFailure(
         'invalid_arguments',
@@ -963,7 +917,6 @@ function teamRaceArgs(body: unknown): TeamRaceArgs {
   return out;
 }
 
-/** The built CLI in this repo, run with this Node. */
 function defaultCliCommand(): string[] {
   try {
     return [process.execPath, join(repoRoot(), 'packages', 'cli', 'dist', 'bin.js')];
@@ -1008,7 +961,6 @@ async function handleMcp(
   await transport.handleRequest(req, res, body);
 }
 
-/** Starts the HTTP, WebSocket, and MCP server. Resolves once it is listening. */
 export async function startServer(options: StartServerOptions): Promise<RunningServer> {
   const p = options.gt3;
   const host = options.host ?? DEFAULT_HOST;
@@ -1068,7 +1020,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     return ownOrigins.has(origin) || extraOrigins.has(origin);
   };
 
-  /** Loopback names, the public host, and a specific bind address; nothing else (DNS rebinding guard). */
+  /** DNS rebinding guard: loopback names, the public host, and a specific bind address only. */
   const hostAllowed = (req: IncomingMessage): boolean => {
     let hostHeader = req.headers.host;
     if (trustProxy) {
@@ -1098,11 +1050,10 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     return operatorCookie(p.operatorToken) + (secure ? '; Secure' : '');
   };
 
-  /** A credential was offered, so a wrong one counts as a failed attempt. */
   const offersCredential = (req: IncomingMessage): boolean =>
     req.headers.authorization !== undefined || cookieValue(req, OPERATOR_COOKIE) !== undefined;
 
-  /** Agent endpoints accept a live agent key, or the operator token (the local stdio proxy uses it). */
+  /** The local stdio proxy uses the operator token. */
   const hasAgentAccess = (req: IncomingMessage): boolean => {
     const auth = req.headers.authorization;
     if (typeof auth !== 'string' || !auth.startsWith('Bearer ')) return false;
@@ -1111,9 +1062,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   };
 
   /**
-   * The request carries a credential and none of it is valid: a guess. The
-   * operator token is compared in constant time; agent keys are looked up by
-   * their sha256, so timing says nothing about a key.
+   * The operator token is compared in constant time; agent keys are looked up by sha256, so timing
+   * says nothing about a key.
    */
   const offersInvalidCredential = (req: IncomingMessage): boolean =>
     offersCredential(req) && !hasOperatorToken(req, p.operatorToken) && !hasAgentAccess(req);
@@ -1159,12 +1109,9 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         url.pathname !== '/api' &&
         url.pathname !== '/mcp' &&
         url.pathname !== '/mcp/';
-      // A pause stops guessing, not the owner. A request whose credential is
-      // valid (the operator token as bearer or cookie, or a live agent key) is
-      // served as usual; a wrong one is refused and still counts, which keeps
-      // the address paused while the guessing goes on. The UI document and
-      // assets carry no data, so they always load. Sign-in links are handled
-      // below and work during a pause too (192-bit, single use, 10 minutes).
+      // A pause stops guessing, not the owner. A valid credential is served as usual; a wrong one is
+      // refused and still counts. The UI document and assets carry no data, so they always load.
+      // Sign-in links work during a pause (192-bit, single use, 10 minutes).
       if (limiter.retryAfter(addr) > 0 && !pageRequest && offersInvalidCredential(req)) {
         limiter.fail(addr);
         tooMany(res, limiter.retryAfter(addr));
@@ -1176,8 +1123,6 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
         !url.pathname.startsWith('/api/') &&
         url.pathname !== '/mcp'
       ) {
-        // One-time sign-in: a valid code sets the operator cookie. Either way the
-        // code is stripped from the address bar.
         url.searchParams.delete(SIGN_IN_PARAM);
         const location = `${url.pathname}${url.search}`;
         const headers: Record<string, string> = { location, 'cache-control': 'no-store' };
@@ -1289,10 +1234,8 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       }
       if (err instanceof HttpError) {
         if (err.status === 413) {
-          // Answer first and keep discarding the body; close a second after the
-          // answer is out. Closing at once (Connection: close) would reset the
-          // socket while the client is still sending, and a reset can discard
-          // the 413 before the client reads it.
+          // Closing at once would reset the socket while the client is still sending, and a reset can
+          // discard the 413 before the client reads it.
           res.on('finish', () => setTimeout(() => req.socket.destroy(), 1000).unref());
         }
         sendError(res, err.error, err.status);
@@ -1311,14 +1254,10 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
       else res.destroy();
     });
   });
-  // Keep-alive: Node closes an idle connection after 5 s by default and says so in its Keep-Alive
-  // header; fetch (undici) reuses one until about 1 to 2 s before that. When the event loop stalls
-  // (a loaded machine), the expired idle timer runs before the request that already arrived on the
-  // socket is read, the socket is closed under it, and the client sees "fetch failed". The same happens
-  // when the client's own loop is busy for longer than the timeout: its idle timer has not run, and it
-  // sends on a connection the server already closed. A 65 s idle timeout makes either need a stall that
-  // long; a client that works for minutes between two calls yields to its event loop, so its idle
-  // connections close and reopen as they should. headersTimeout must outlast it.
+  // Node closes idle connections after 5 s and undici reuses one until about 1 to 2 s before that.
+  // When either event loop stalls, a request can land on a socket the other side already closed
+  // ("fetch failed"). A 65 s idle timeout makes that need a stall as long. headersTimeout must
+  // outlast it.
   server.keepAliveTimeout = KEEP_ALIVE_MS;
   server.headersTimeout = KEEP_ALIVE_MS + 5_000;
   server.on('clientError', (_err, socket: Duplex) => {
@@ -1385,7 +1324,6 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
   ]);
   if (publicOrigin) ownOrigins.add(publicOrigin);
   if (bindHostname) ownOrigins.add(`http://${bindHostname}:${port}`);
-  // Where clients on this machine reach the server: loopback unless bound to one specific address.
   const connectHost = isWildcardHost(host) ? '127.0.0.1' : host;
   if (options.warm !== false) p.queueMissingTimeTrials();
 

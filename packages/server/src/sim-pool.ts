@@ -1,18 +1,9 @@
-/**
- * Runs expensive simulator work (time trials, races, replay compression) off
- * the HTTP event loop, in a small pool of worker threads. Each worker loads its
- * own SimEngine from the same spec. The simulator is a pure function, so
- * results do not depend on the pool size or which worker ran a task.
- *
- * Two priorities keep a long gauntlet from holding up an agent's test run:
- * interactive tasks (test runs, races someone is waiting on) always start
- * before queued background tasks (gauntlet races, standings time trials,
- * verification), and background tasks never occupy every worker of a pool
- * that has more than one, so an interactive task never waits for a gauntlet
- * race to finish. Within a priority, tasks start in arrival order. A running
- * task is never interrupted: the simulator always ends a run on its own, at
- * the latest at its simulated time limit.
- */
+// Simulator work runs off the HTTP event loop in a small worker pool. The simulator is a pure
+// function, so results do not depend on pool size or which worker ran a task.
+//
+// Interactive tasks always start before queued background tasks, and background tasks never hold
+// every worker of a pool larger than one. Within a priority, tasks start in arrival order. A
+// running task is never interrupted; the simulator ends every run by its simulated time limit.
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
 import {
@@ -33,11 +24,10 @@ import {
   type TimeTrialOutput,
 } from './sim-tasks.js';
 
-/** `interactive` (the default) for work someone is waiting on; `background` for batch work. */
 export type SimPriority = 'interactive' | 'background';
 
 export interface SimRunOptions {
-  /** Write the replay, gzip-compressed, to this path. */
+  /** Gzip-compressed. */
   replayPath?: string;
   priority?: SimPriority;
 }
@@ -45,33 +35,25 @@ export interface SimRunOptions {
 export interface SimPool {
   runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions): Promise<TimeTrialOutput>;
   runRace(req: RaceRequest, opts?: SimRunOptions): Promise<RaceOutput>;
-  /** A race stopped at `stop_at_s`: its RaceStatus. */
   raceStatus(
     req: RaceRequest & { stop_at_s: number },
     opts?: Pick<SimRunOptions, 'priority'>,
   ): Promise<RaceStatusOutput>;
-  /**
-   * Moves a queued background task (by the promise its run returned) to the
-   * interactive queue. Does nothing once it has started or for any other promise.
-   */
+  /** Moves a queued background task to the interactive queue. No-op once it has started. */
   promote(task: Promise<unknown>): void;
-  /** Tasks queued or running. */
   readonly busy: number;
   close(): Promise<void>;
 }
 
-/** How many tasks of each priority are waiting to start. */
 export interface SimQueueDepth {
   interactive: number;
   background: number;
 }
 
-/** Workers background tasks may hold at once: all but one, when there is more than one. */
 export function backgroundSlots(size: number): number {
   return size > 1 ? size - 1 : 1;
 }
 
-/** Two FIFO queues, interactive first, with promotion by task promise. */
 class TaskQueue<J extends { priority: SimPriority }> {
   readonly interactive: J[] = [];
   readonly background: J[] = [];
@@ -92,7 +74,6 @@ class TaskQueue<J extends { priority: SimPriority }> {
     this.interactive.push(job);
   }
 
-  /** The next job to start, given how many background jobs are running and the cap. */
   next(backgroundRunning: number, backgroundCap: number): J | undefined {
     if (this.interactive.length > 0) return this.interactive.shift();
     if (this.background.length > 0 && backgroundRunning < backgroundCap) {
@@ -110,7 +91,7 @@ class TaskQueue<J extends { priority: SimPriority }> {
   }
 }
 
-/** Pool size from the CPU count: one less than the cores, at least 1, at most 4. */
+/** One less than the cores, at least 1, at most 4. */
 export function defaultPoolSize(): number {
   return Math.max(1, Math.min(4, availableParallelism() - 1));
 }
@@ -122,11 +103,7 @@ interface InlineJob {
   reject: (err: Error) => void;
 }
 
-/**
- * Runs tasks on the given engine in this thread, one per event-loop turn, in
- * priority order. For simulator doubles in tests and for tools that never
- * serve HTTP.
- */
+/** Runs tasks on the given engine in this thread. For tests and tools that never serve HTTP. */
 export class InlineSimPool implements SimPool {
   private readonly queue = new TaskQueue<InlineJob>();
   private pending = 0;
@@ -226,7 +203,7 @@ interface WorkerReply {
   error?: { kind: 'sim' | 'other'; code?: string; message: string };
 }
 
-/** How the worker entry is started: the compiled .js, or the .ts source through tsx in development and tests. */
+/** The compiled .js, or the .ts source through tsx in development and tests. */
 function workerLaunch(spec: SimSpec): {
   url: URL | string;
   eval: boolean;

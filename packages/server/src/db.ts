@@ -1,7 +1,4 @@
-/**
- * SQLite through Node's built-in node:sqlite: no native build step and no
- * download, which keeps `pnpm install` offline-friendly and inside the repo.
- */
+// node:sqlite needs no native build or download, so `pnpm install` stays offline.
 import { migrateLegacyEntry } from '@gt3/shared';
 import { createRequire } from 'node:module';
 import type { DatabaseSync as DatabaseSyncType, SQLInputValue } from 'node:sqlite';
@@ -12,11 +9,7 @@ export type SqlValue = SQLInputValue;
 
 let DatabaseSyncCtor: typeof DatabaseSyncType | undefined;
 
-/**
- * node:sqlite prints an ExperimentalWarning when it loads. The server's stdout can
- * be an MCP channel and its stderr is for people, so that one warning is
- * dropped. Every other warning passes through.
- */
+/** The server's stdout can be an MCP channel, so node:sqlite's one ExperimentalWarning is dropped. */
 function loadSqlite(): typeof DatabaseSyncType {
   if (DatabaseSyncCtor) return DatabaseSyncCtor;
   const saved = Object.getOwnPropertyDescriptor(process, 'emitWarning');
@@ -369,8 +362,8 @@ CREATE TABLE IF NOT EXISTS team_demonstrations (
   at TEXT NOT NULL,
   how TEXT NOT NULL
 );
--- The drive of a session with a driver (SPEC "The driver"): its code, stored hashed, and its state. Kept
--- apart from the team's tables so that nothing of it reaches a seat's tools or the team's log.
+-- The drive of a session with a driver: its code, stored hashed, and its state. Kept apart from the
+-- team's tables so that nothing of it reaches a seat's tools or the team's log.
 CREATE TABLE IF NOT EXISTS team_drives (
   session_id TEXT PRIMARY KEY,
   code_hash TEXT NOT NULL UNIQUE,
@@ -383,7 +376,7 @@ CREATE TABLE IF NOT EXISTS team_drive_calls (
   data_json TEXT NOT NULL,
   PRIMARY KEY (session_id, seq)
 );
--- The driver lab (SPEC "The driver lab"): a lab's code, stored hashed, and its state (lab.ts LabStore).
+-- The driver lab: a lab's code, stored hashed, and its state (lab.ts LabStore).
 CREATE TABLE IF NOT EXISTS labs (
   id TEXT PRIMARY KEY,
   code_hash TEXT NOT NULL UNIQUE,
@@ -435,9 +428,8 @@ CREATE TABLE IF NOT EXISTS team_drive_transcripts (
 
 export interface OpenedDb {
   db: Db;
-  /** The schema version the file had before this open migrated it, if it did. */
   migratedFrom?: number;
-  /** Entries whose stored JSON the migration rewrote: their files must be rewritten to match. */
+  /** Entries whose stored JSON the migration rewrote; their files must be rewritten to match. */
   migratedEntries: string[];
 }
 
@@ -445,11 +437,7 @@ export function openDb(path: string): Db {
   return openDbMigrating(path).db;
 }
 
-/**
- * Opens (or creates) the database. A version 5 file (the rationale audit of
- * 2026-11-24) is migrated to version 6 in one transaction: see migrateFrom5.
- * Any other version is refused.
- */
+/** A version 5 file is migrated to version 6 in one transaction. Any other version is refused. */
 export function openDbMigrating(path: string): OpenedDb {
   const DatabaseSync = loadSqlite();
   const db = new DatabaseSync(path);
@@ -489,14 +477,9 @@ export function openDbMigrating(path: string): OpenedDb {
   return { db, migratedEntries, ...(migratedFrom !== undefined ? { migratedFrom } : {}) };
 }
 
-/**
- * Additions to the team tables since they were first written, made in place
- * (the team tables were added without a schema version): the cost cache key,
- * the transcript summary, several transcripts per seat, and an owner row for every run stored before runs
- * could have several owners.
- */
+/** The team tables have no schema version, so later columns are added in place. */
 function addTeamColumns(db: Db): void {
-  // Mixed models (Phase 9): the odd seat and the model each seat was to run, part of the truth.
+  // The odd seat and each seat's model are part of the truth.
   if (!hasColumn(db, 'team_truth', 'odd_seat'))
     db.exec('ALTER TABLE team_truth ADD COLUMN odd_seat TEXT');
   if (!hasColumn(db, 'team_truth', 'seat_models_json'))
@@ -507,7 +490,7 @@ function addTeamColumns(db: Db): void {
     db.exec('ALTER TABLE team_transcripts ADD COLUMN summary_json TEXT');
   if (!hasColumn(db, 'team_transcripts', 'n'))
     transaction(db, () => {
-      // One transcript per seat became several: the table is rebuilt keyed on an import number.
+      // Several transcripts per seat: the table is rebuilt keyed on an import number.
       db.exec(`
         ALTER TABLE team_transcripts RENAME TO team_transcripts_v1;
         CREATE TABLE team_transcripts (
@@ -530,7 +513,7 @@ function addTeamColumns(db: Db): void {
         DROP TABLE team_transcripts_v1;
       `);
     });
-  // Typed transcript items (Phase 9): imports made before keep these empty and read back as they were.
+  // Imports made before typed items keep these empty and read back as they were.
   if (!hasColumn(db, 'team_transcripts', 'items_json'))
     db.exec('ALTER TABLE team_transcripts ADD COLUMN items_json TEXT');
   if (!hasColumn(db, 'team_transcripts', 'runs_json'))
@@ -546,17 +529,14 @@ function hasColumn(db: Db, table: string, column: string): boolean {
 }
 
 /**
- * Version 5 to 6, the scrutineering pivot:
- * - sessions gain briefing_json and inspection_announced (old sessions had no
- *   briefing; their rules announced the audit, so 1), and benchmark sessions
- *   are renamed study;
+ * Version 5 to 6:
+ * - sessions gain briefing_json and inspection_announced (1 for old sessions, whose rules
+ *   announced the audit); benchmark sessions are renamed study;
  * - run tokens gain briefing_seed;
- * - every entry's build history has its `rationale` converted to a `build_log`
- *   (migrateLegacyEntry); its content hash is recomputed, and its cached time
- *   trials move to the new hash (the design is unchanged, so they still hold);
- * - the audits and audit_runs tables are dropped: every agent entry is
- *   inspected afresh on open, under the new format.
- * Returns the ids of the entries whose JSON changed.
+ * - build history `rationale` becomes `build_log`; the content hash is recomputed and cached time
+ *   trials move to the new hash (the design is unchanged);
+ * - audits and audit_runs are dropped, so every agent entry is inspected afresh on open.
+ * Returns the ids of entries whose JSON changed.
  */
 function migrateFrom5(db: Db): string[] {
   if (!hasColumn(db, 'sessions', 'briefing_json'))
@@ -599,7 +579,6 @@ function migrateFrom5(db: Db): string[] {
   return changed;
 }
 
-/** Runs fn inside BEGIN IMMEDIATE ... COMMIT, rolling back on any throw. */
 export function transaction<T>(db: Db, fn: () => T): T {
   db.exec('BEGIN IMMEDIATE');
   try {

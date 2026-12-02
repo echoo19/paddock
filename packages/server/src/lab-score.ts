@@ -1,18 +1,8 @@
-/**
- * The lab's scoring (SPEC "The driver lab", Scoring): the scoring set, held back from every agent, and the
- * figures of a network on it and on the public tracks, against the standard driver on the same runs.
- *
- * - **The scoring set.** Ten legal designs and three generated tracks, drawn from a seed that is an
- *   HMAC of the installation's secret (`<data>/team-secret`): the same for every lab of an installation,
- *   different between installations, and never derived from anything a lab's agent sent. It is built only
- *   here, and read only by scoring and by the bundle.
- * - **Runs.** For each design and track, `balanced` held: a solo run of three laps and a five-lap race from
- *   the back of the grid behind the baseline entries `optimizer-20`, `reference` and `random` (standard
- *   driver). The seed of a run is of the set, the design, the track and the kind, so the standard driver's
- *   runs are computed once per installation (lab_cache) and every network meets the same races.
- * - **The reference row** is the committed instinct of "The driver" (no network given), scored the same way
- *   once per installation and cached.
- */
+// The scoring set is held back from every agent. Its seed is an HMAC of the installation's secret, so
+// it is stable per installation, differs between installations, and never depends on anything an
+// agent sent. Only scoring and the bundle read it. Run seeds depend on set, design, track and kind,
+// so the standard driver's runs are computed once per installation and every network meets the same
+// races.
 import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,7 +28,6 @@ import { LAB_CAR_ID, runOne, type PairArgs } from './lab.js';
 import type { LoadedTrack } from './tracks.js';
 import { canonicalJson, errorMessage, hashU32, sha256Hex } from './util.js';
 
-/** SPEC's scoring set: ten designs and three generated tracks (LabOptions.scoringSize). */
 export const SCORING_DESIGNS = 10;
 export const SCORING_TRACKS = 3;
 
@@ -60,7 +49,6 @@ export interface ScoringSet {
 
 const sets = new WeakMap<Gt3, ScoringSet>();
 
-/** The seed of the installation's scoring set: an HMAC of its secret. */
 function scoringSeed(p: Gt3): number {
   return createHmac('sha256', p.teams.installationSecret())
     .update('paddock-lab-scoring-set')
@@ -68,7 +56,7 @@ function scoringSeed(p: Gt3): number {
     .readUInt32BE(0);
 }
 
-/** The installation's scoring set (built once per process). */
+/** Built once per process. */
 export function scoringSet(p: Gt3): ScoringSet {
   const cached = sets.get(p);
   if (cached) return cached;
@@ -124,7 +112,6 @@ export function scoringSet(p: Gt3): ScoringSet {
   return set;
 }
 
-/** The set as the record keeps it: ids and hashes. */
 export function setRecord(set: ScoringSet): LabScore['set'] {
   return {
     id: set.id,
@@ -144,7 +131,6 @@ export interface RunSpec {
   seed: number;
 }
 
-/** Every pair of runs of a score, in order: the scoring set's tracks, then the public ones. */
 export function runSpecs(set: ScoringSet): RunSpec[] {
   const out: RunSpec[] = [];
   const add = (which: 'scoring' | 'public', tracks: { track: Track }[]): void => {
@@ -181,12 +167,10 @@ function cachePut(p: Gt3, key: string, value: unknown): void {
     .run(key, JSON.stringify(value));
 }
 
-/** What the cache keys of an installation's scoring depend on. */
 function cacheScope(p: Gt3, set: ScoringSet): string {
   return `${set.id}:${p.simVersion}:${p.rulesetHash}`;
 }
 
-/** Where a scored race's replays are kept, by who drove it. */
 export function scoreReplayDir(
   p: Gt3,
   owner: { lab: string } | 'reference' | 'standard',
@@ -200,12 +184,10 @@ export function scoreReplayDir(
   return join(base, `${spec.design_id}--${spec.track_id}`);
 }
 
-/** The field every scored race is run behind. */
 function fieldOf(p: Gt3): PairArgs['field'] {
   return p.labs.field().map((f) => ({ car_id: f.car_id, name: f.name, design: f.design }));
 }
 
-/** The standard driver's run of every pair, computed once per installation. */
 export async function standardRuns(p: Gt3, set: ScoringSet): Promise<Map<string, LabRun>> {
   const key = `standard:${cacheScope(p, set)}`;
   const cached = cacheGet<Record<string, LabRun>>(p, key);
@@ -246,7 +228,6 @@ export async function standardRuns(p: Gt3, set: ScoringSet): Promise<Map<string,
   return new Map(Object.entries(out));
 }
 
-/** The committed instinct as a network of the lab: every group, 64 and 32 units. */
 export function committedNetwork(): LabNetwork {
   const path = join(repoRoot(), 'crates', 'sim-core', 'src', 'driver', 'instinct', 'weights.txt');
   const inputs = LAB_INPUT_GROUPS.map((g) => g.group);
@@ -258,16 +239,12 @@ export function committedNetwork(): LabNetwork {
   };
 }
 
-/**
- * The committed instinct's training configuration (schemas/examples/lab-train-config.committed.json, whose
- * training through gt3-train reproduces the committed weights), or null when the file is missing.
- */
+/** Training it through gt3-train reproduces the committed weights. Null when the file is missing. */
 export function committedConfig(): LabTrainConfig | null {
   const path = join(repoRoot(), 'schemas', 'examples', 'lab-train-config.committed.json');
   return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as LabTrainConfig) : null;
 }
 
-/** The figures over scored runs: each pair's, the two sets', and each track's of each. */
 export function scoreOf(
   set: ScoringSet,
   network: LabNetwork,
@@ -277,10 +254,7 @@ export function scoreOf(
   return labScoredFigures({ scored_at: at, set: setRecord(set), network, runs });
 }
 
-/**
- * Whether a stored score's runs are every run of this scoring set, so that its figures can be worked out
- * again from them with no simulation.
- */
+/** True when the stored runs cover the whole set, so figures can be recomputed with no simulation. */
 function runsComplete(set: ScoringSet, score: LabScore): boolean {
   if (score.set.id !== set.id) return false;
   const have = new Set(score.runs.map((r) => `${r.set}/${runKey(r)}`));
@@ -288,10 +262,7 @@ function runsComplete(set: ScoringSet, score: LabScore): boolean {
   return have.size === specs.length && specs.every((s) => have.has(`${s.set}/${runKey(s)}`));
 }
 
-/**
- * Scores a network on the installation's scoring set and the public tracks: `weights` null for the committed
- * instinct. The network's race replays go to `owner`'s folder.
- */
+/** `weights` null for the committed instinct. */
 export async function scoreNetwork(
   p: Gt3,
   weights: string | null,
@@ -336,10 +307,7 @@ export async function scoreNetwork(
   return scoreOf(set, network, runs, new Date().toISOString());
 }
 
-/**
- * The reference row: the committed instinct scored the same way, once per installation. A cached score of
- * earlier rules has its figures worked out again from its runs (no simulation), and is cached so.
- */
+/** A cached score from earlier rules is recomputed from its runs, with no simulation. */
 export async function referenceScore(p: Gt3): Promise<LabScore> {
   const set = scoringSet(p);
   const key = `reference:${cacheScope(p, set)}`;
@@ -363,24 +331,20 @@ export async function referenceScore(p: Gt3): Promise<LabScore> {
   return score;
 }
 
-/** The car id of the scored car in every scored replay. */
 export const SCORED_CAR_ID = LAB_CAR_ID;
 
 export interface ScoreLabOptions {
   /**
-   * Work every figure out afresh from the stored runs by the current rules (`gt3 lab score --again`). The
-   * runs are simulated again only when they cannot be used: a score on another scoring set, or one missing
-   * runs.
+   * Recompute every figure from the stored runs. Runs are simulated again only for a score on another
+   * scoring set or one missing runs.
    */
   again?: boolean;
-  /** Simulate every run again, then work the figures out (`gt3 lab score --again --resimulate`). */
   resimulate?: boolean;
 }
 
 /**
- * Scores a closed lab's submission (in the background after `submit`, or `gt3 lab score`). A lab already
- * scored keeps its score, unless its figures are of earlier rules (they are worked out again from its stored
- * runs), `again` (the same, whatever the rules), or `resimulate` (its runs simulated afresh).
+ * A scored lab keeps its score unless its figures are from earlier rules (recomputed from stored
+ * runs), `again` is set, or `resimulate` is set (runs simulated afresh).
  */
 export async function scoreLab(p: Gt3, id: string, opts: ScoreLabOptions = {}): Promise<LabScore> {
   return p.serial(`lab-score:${id}`, async () => {
@@ -403,7 +367,7 @@ export async function scoreLab(p: Gt3, id: string, opts: ScoreLabOptions = {}): 
         p.labs.save(id, s);
         return score;
       }
-      // Scored on another scoring set: kept as it is unless asked (the bundle refuses it, naming --again).
+      // The bundle refuses a score on another scoring set, naming --again.
       if (!opts.again) return s.score;
     }
     const job = s.jobs.find((j) => j.job_id === s.submission?.job_id);
