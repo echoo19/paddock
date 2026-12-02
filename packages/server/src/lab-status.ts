@@ -1,7 +1,3 @@
-/**
- * `gt3 lab status <lab>`: a lab as the operator follows it. The operator may see everything of a lab; the
- * score is given in brief once the lab is scored.
- */
 import type { LabScore } from '@gt3/shared';
 import type { Gt3 } from './gt3.js';
 

@@ -1,8 +1,4 @@
-/**
- * A data directory made by yesterday's server (schema 5: rationales, audits,
- * benchmark sessions) still opens: entries get build logs, keep their files
- * and cached time trials, and are inspected afresh.
- */
+/** A schema 5 data directory (rationales, audits, benchmark sessions) still opens. */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -100,7 +96,7 @@ describe('opening a schema 5 data directory', () => {
     await p.close();
     p = undefined;
 
-    // Make the directory look like yesterday's: legacy entry JSON and file, schema 5 tables, benchmark mode.
+    // Legacy entry JSON and file, schema 5 tables, benchmark mode.
     const legacy = toLegacy(entry);
     const oldHash = sha256Hex(canonicalJson(legacy));
     const db = openDb(join(data.dir, 'gt3.db'));
@@ -183,11 +179,9 @@ describe('opening a schema 5 data directory', () => {
       existsSync(join(data.dir, 'gt3.db')) &&
         p.db.prepare("SELECT name FROM sqlite_master WHERE name = 'audits'").get(),
     ).toBeUndefined();
-    // Inspected afresh under the new format.
     const inspection = await p.waitForInspection(entry.id);
     expect(inspection.status).toBe('complete');
     expect(inspection.claims.map((c) => c.verdict)).toEqual(['supported']);
-    // A legacy export imports too.
     const copy = toLegacy(migrated);
     copy.id = 'ent_legacy_import';
     expect(p.importEntry(copy).entry.build_history.some((i) => i.build_log)).toBe(true);

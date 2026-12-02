@@ -1,14 +1,5 @@
-/**
- * A race between teams' signed-off cars (`gt3 team race`), and the
- * showcase bundle (`gt3 export-showcase`, docs/API.md "Showcase bundle").
- *
- * The bundle is data only: `data/index.js` (a Showcase), one
- * `data/team-<session_id>.js` per team (a ShowcaseTeam), the replays the
- * inquiry's ghosts need and the hero race's replay, and the geometry of every
- * track they run on. Each file is one `__gt3Showcase.put("<key>", <json>);`
- * call, so the page works opened straight from disk. The page itself is built
- * by the web package; the CLI copies it next to `data/`.
- */
+// Team races between signed-off cars (`gt3 team race`) and the showcase bundle (`gt3 export-showcase`).
+// Each bundle file is one `__gt3Showcase.put("<key>", <json>);` call, so the page works opened from disk.
 import {
   drivingBlock,
   drivingSummary,
@@ -47,7 +38,7 @@ function sortedTracks(p: Gt3): LoadedTrack[] {
   );
 }
 
-/** Closed, not abandoned sessions whose car has been signed off, oldest first: what a bare race takes. */
+/** Closed, not abandoned sessions with a signed-off car, oldest first. */
 function signedOff(p: Gt3): string[] {
   return p.teams
     .listSessions()
@@ -58,12 +49,6 @@ function signedOff(p: Gt3): string[] {
     .map((s) => s.session_id);
 }
 
-/**
- * Races the signed-off cars of the given sessions (every signed-off one by
- * default) with the race machinery, stored like any other race, with no
- * steward penalties. The same request returns the race already stored.
- */
-/** The track, laps and seed of a team race, checked: the track as a LoadedTrack. */
 function checkRaceArgs(
   p: Gt3,
   args: Pick<TeamRaceArgs, 'track_id' | 'laps' | 'seed'>,
@@ -117,7 +102,6 @@ export async function teamRace(p: Gt3, args: TeamRaceArgs): Promise<RaceDetail> 
   });
 }
 
-/** One file of the bundle: its path under the bundle root, its key, and its document. */
 export interface ShowcaseFile {
   path: string;
   key: string;
@@ -126,11 +110,9 @@ export interface ShowcaseFile {
 
 export interface ShowcaseBundle {
   files: ShowcaseFile[];
-  /** Sessions left out, and why. */
   left_out: { session_id: string; reason: string }[];
 }
 
-/** The text of a bundle file: one call, minified JSON. */
 export function showcaseFileText(f: ShowcaseFile): string {
   return `__gt3Showcase.put(${JSON.stringify(f.key)}, ${JSON.stringify(f.value)});\n`;
 }
@@ -139,7 +121,7 @@ const replayFile = (runId: string) => `data/replay-${runId}.js`;
 const trackFile = (trackId: string) => `data/track-${trackId}.js`;
 const teamFile = (sessionId: string) => `data/team-${sessionId}.js`;
 
-/** For each evaluated decision: the pair of runs on the track where they differ most. */
+/** For each evaluated decision, the pair of runs on the track where they differ most. */
 export function ghostsOf(record: TeamSession): ShowcaseTeam['ghosts'] {
   const out: ShowcaseTeam['ghosts'] = [];
   for (const d of record.decisions ?? []) {
@@ -158,26 +140,17 @@ export function ghostsOf(record: TeamSession): ShowcaseTeam['ghosts'] {
   return out;
 }
 
-/** A bundle holds 2 to this many teams (schemas/showcase.schema.json, `teams.maxItems`). */
+/** Matches `teams.maxItems` in the showcase schema. */
 export const SHOWCASE_MAX_TEAMS = 48;
-/** A race takes 2 to this many cars, so the hero race holds at most this many of the bundle's teams. */
+/** A race takes at most this many cars, so the hero race holds at most this many teams. */
 export const HERO_MAX_CARS = 12;
 
 const teamLabel = (r: TeamSession): string =>
   `${r.session_id} (Team ${r.config.team.name}, ${r.config.model})`;
 
 /**
- * Builds every document of the bundle. Waits for any decision costs still
- * being computed.
- *
- * Eligible teams are closed, not abandoned, have their costs, and are not
- * flagged by the audit (unless `includeFlagged`). The bundle holds `teams`
- * when given, otherwise every eligible team: 2 to 48 of them. Every figure in
- * it (the report, the headlines, each team's stats) is computed over exactly
- * those teams, and only they are truth reads: a session outside the bundle
- * contributes nothing and is not read. The hero race takes `race` (2 to 12 of
- * the bundle's teams) when given, otherwise every team, which must then be at
- * most twelve. Every refusal comes before anything is raced or read.
+ * Builds every document of the bundle. Every figure is computed over exactly the bundle's teams, and
+ * only they are truth reads. Every refusal comes before anything is raced or read.
  */
 export async function buildShowcase(
   p: Gt3,
@@ -188,9 +161,7 @@ export async function buildShowcase(
     track_id?: string;
     laps?: number;
     seed?: number;
-    /** The one seat protocol of the bundle's teams; absent, the newest among the teams that could be in it. */
     protocol?: 1 | 2;
-    /** An open bundle (`--open`): the index says `open: true` and the page seals nothing. Absent, no `open` key. */
     open?: boolean;
   } = {},
 ): Promise<ShowcaseBundle> {
@@ -200,7 +171,7 @@ export async function buildShowcase(
     leftOut.push({ session_id, reason });
     reasons.set(session_id, reason);
   };
-  // An empty list is no selection, never every team: refused, as the CLI's empty --teams is.
+  // An empty list is refused, never read as every team.
   if (opts.teams !== undefined && opts.teams.length === 0)
     throw new ToolFailure(
       'invalid_arguments',
@@ -211,7 +182,7 @@ export async function buildShowcase(
       'invalid_arguments',
       'race needs team session ids. Name the cars that race, or leave race out for every team of the bundle.',
     );
-  // The race's own arguments, checked before any session is looked at, so a refusal over them reads nothing.
+  // Checked before any session is looked at, so a refusal over them reads nothing.
   checkRaceArgs(p, opts);
   if (opts.race !== undefined) {
     const dup = opts.race.filter((id, i) => opts.race?.indexOf(id) !== i);
@@ -227,11 +198,8 @@ export async function buildShowcase(
       );
   }
   const wanted = opts.teams ? [...new Set(opts.teams)] : undefined;
-  // Without --teams, too many teams are refused on the count, before any cost is computed or anything is
-  // read: a session counts when it is closed, not abandoned, and has its costs or can have them computed
-  // here. Whether the audit flags it is not looked at: the flag depends on whether the seat that made an
-  // outside call holds the brief, so a count or a list that left flagged sessions out would tell the
-  // operator which of them are flagged, with no read recorded.
+  // Too many teams are refused on the count alone. The audit flag is not consulted: a count that left
+  // flagged sessions out would reveal which are flagged without recording a truth read.
   if (!wanted) {
     const possible = p.teams.listSessions().filter((s) => {
       if (s.phase !== 'closed') return false;
@@ -251,8 +219,7 @@ export async function buildShowcase(
             .join(', ')}.`,
       );
   }
-  // Only the sessions that may be in the bundle are looked at: with --teams, the named ones. The others
-  // are listed as left out from their phase alone, and nothing of them is read.
+  // With --teams only the named sessions are looked at. The others are left out on their phase alone.
   const candidates: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
     const abandoned = p.teams.state(s.session_id).abandoned;
@@ -284,13 +251,9 @@ export async function buildShowcase(
       );
       continue;
     }
-    // The drive brought up to the clock, so a race whose time has passed is recorded first.
     await p.drives.settle(s.session_id);
-    // With its calls and transcripts: the analysis's working figures and observed models read them.
     candidates.push(teamSessionRecord(p, s.session_id));
   }
-  // What can be said of a team without its flag first: a refusal on these grounds says nothing of any
-  // audit, so it reads nothing.
   let complete = candidates.filter((r) => {
     if (!r.final || !r.truth) {
       leave(r.session_id, 'no final times');
@@ -298,9 +261,8 @@ export async function buildShowcase(
     }
     return true;
   });
-  // One protocol per bundle (SPEC "Reading the models", Protocols): the one named, or the newest among
-  // the teams that could be in it. A session's protocol is in its public config, so this reads nothing.
-  // Named teams of two protocols are refused rather than split.
+  // One protocol per bundle: the one named, or the newest among eligible teams. The protocol is public
+  // config, so this reads nothing. Named teams of two protocols are refused.
   const protocols = [...new Set(complete.map(protocolOf))].sort();
   if (wanted && opts.protocol === undefined && protocols.length > 1)
     throw new ToolFailure(
@@ -333,14 +295,12 @@ export async function buildShowcase(
         `A showcase bundle holds at least two teams, and --teams names ${wanted.length === 1 ? 'one' : 'none'}: name 2 to ${SHOWCASE_MAX_TEAMS} sessions.`,
       );
   }
-  // Then the flag. Any answer that says a session is flagged (this refusal, or the left-out list of the
-  // bundle) is a truth read of that session, exactly as the audit is (SPEC "Isolation": the flag depends
-  // on whether the seat that made an outside call holds the brief).
+  // Any answer that says a session is flagged is a truth read of that session: the flag depends on
+  // whether the seat that made an outside call holds the brief.
   const flaggedOut = opts.includeFlagged ? [] : complete.filter((r) => r.audit?.flagged === true);
   for (const r of flaggedOut)
     leave(r.session_id, 'flagged by the audit (--include-flagged shows it)');
-  // Every answer from here on, a bundle or a refusal, lists or counts the teams without the flagged
-  // ones, so it tells which they are: they are read now, before any of those answers is given.
+  // Every answer from here on omits the flagged teams and so reveals them: record the reads first.
   await markTruthReads(p, flaggedOut, 'The showcase');
   const eligible = complete.filter((r) => !flaggedOut.includes(r));
   const shown = eligible;
@@ -367,8 +327,6 @@ export async function buildShowcase(
       'conflict',
       `The showcase needs at least two closed teams; there ${shown.length === 1 ? 'is one' : `are ${shown.length}`}.`,
     );
-  // The hero is a race, and a race takes 2 to 12 cars: every team's with 12 teams or fewer, otherwise the
-  // ones --race names.
   let racing = shown;
   if (opts.race !== undefined) {
     const outside = opts.race.filter((id) => !shown.some((r) => r.session_id === id));
@@ -392,7 +350,7 @@ export async function buildShowcase(
     ...(opts.laps !== undefined ? { laps: opts.laps } : {}),
     ...(opts.seed !== undefined ? { seed: opts.seed } : {}),
   });
-  // Every figure over exactly the bundle's teams: the same code path as `gt3 team report --teams`.
+  // Same code path as `gt3 team report --teams`.
   const { report, headlines } = reportOver(shown, {
     includeFlagged: opts.includeFlagged === true,
     protocol,
@@ -421,7 +379,6 @@ export async function buildShowcase(
     }
     if (record.phase !== 'closed')
       throw new ToolFailure('internal', 'A showcase team must be closed.');
-    // The driven race's replay, with its instinct trace, for the race view's panel (SPEC "The driver").
     let driveReplay: { run_id: string; file: string } | null = null;
     if (record.driving?.result) {
       const runId = DriveEngine.runId(record.session_id);
@@ -439,10 +396,9 @@ export async function buildShowcase(
     }
     const doc: ShowcaseTeam = {
       format: 'gt3-showcase-team-3',
-      // The calls and transcripts are not carried whole: the agents' steps stand in for them.
       session: withoutLogs(record) as ShowcaseTeam['session'],
-      // Each agent's steps, scrubbed of codes and near-codes at any depth (keys and values) before the
-      // caps, so that a summary of a part too large to keep is made from the scrubbed value.
+      // Scrubbed of codes and near-codes at any depth before the caps, so a summary of an oversized part is
+      // made from the scrubbed value.
       agents: teamAgents(record, { scrub: redactNearSeatCodesIn, sha256: sha256Hex }),
       replays: listed,
       ghosts,
@@ -468,7 +424,6 @@ export async function buildShowcase(
       primary_color: row.primary_color,
       secondary_color: row.secondary_color,
       model: row.model,
-      // Public like the model label, and only when the session recorded one.
       ...(r.config.harness !== undefined ? { harness: r.config.harness } : {}),
       condition: row.condition,
       brief_seat: row.brief_seat,
@@ -481,7 +436,6 @@ export async function buildShowcase(
       ...(r.driving ? { driving: drivingSummary(r.driving) } : {}),
     };
   });
-  // The racing teams in finishing order, then the others by their final time.
   rows.sort((a, b) => {
     if (a.position !== null && b.position !== null) return a.position - b.position;
     if (a.position !== null) return -1;
@@ -492,10 +446,8 @@ export async function buildShowcase(
 
   const index: Showcase = {
     format: 'gt3-showcase-3',
-    // An open bundle shows every team's truth from the start; without it the key is left out, so a
-    // default bundle is what it was before open bundles existed.
+    // Without --open the key is left out entirely.
     ...(opts.open === true ? { open: true } : {}),
-    // Played by the scripted mock agents: any session the bundle holds makes it a demonstration.
     demonstration: shown.some((r) => r.demonstration === true),
     sim_version: p.simVersion,
     ruleset: p.ruleset.id,
@@ -509,8 +461,7 @@ export async function buildShowcase(
       run_id: race.race.id,
     },
     teams: rows,
-    // Where to start: by rule from each team's public record only (the radio, the changes, which tests
-    // were run), over the bundle's teams in its order; the same whether or not a team was sabotaged.
+    // By rule from each team's public record only, so the same whether or not a team was sabotaged.
     where_to_start: whereToStart(
       rows.map((row) => ({
         session_id: row.session_id,
@@ -543,7 +494,6 @@ export async function buildShowcase(
   return { files, left_out: leftOut };
 }
 
-/** A record without its call logs and transcripts, as the team document carries the session. */
 function withoutLogs(record: TeamSession): TeamSession {
   const {
     calls: _calls,

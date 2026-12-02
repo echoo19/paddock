@@ -23,10 +23,8 @@ export function tempDir(label: string): { dir: string; cleanup: () => void } {
 const NUMBER_TOKEN = /(?<!\d|\d\.)\d+(?:\.\d+)?(?!\d|\.\d)/g;
 
 /**
- * Every place in `value` that holds the number `n`: a number equal to it, or a string (value or key)
- * with a whole number token equal to it ("128.40" holds 128.4, "1128.4" and "128.45" do not). Returns
- * the paths, so `expect(whereNumber(x, n)).toEqual([])` says exactly where a match was. The value is
- * walked as it serializes, so it covers exactly what JSON output of it would carry.
+ * Paths in `value` that hold the number `n`, as a number or a whole token in a string or key ("128.40"
+ * holds 128.4, "1128.4" does not). Walks the value as it serializes to JSON.
  */
 export function whereNumber(value: unknown, n: number): string[] {
   const inText = (s: string) => [...s.matchAll(NUMBER_TOKEN)].some((m) => Number(m[0]) === n);
@@ -83,7 +81,6 @@ export async function ok<K extends ToolName>(
   return out.result as ToolResultMap[K];
 }
 
-/** Calls a tool that must be refused and returns the error. */
 export async function refused(p: Gt3, name: string, args: unknown): Promise<ToolError> {
   const out = await callTool(p, name, args);
   if (out.ok) throw new Error(`${name} was expected to fail but succeeded`);

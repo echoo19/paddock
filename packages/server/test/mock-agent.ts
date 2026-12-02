@@ -1,7 +1,4 @@
-/**
- * A scripted MCP agent for tests: it plays a whole session through any MCP
- * client transport, the same way a real harness would.
- */
+/** A scripted MCP agent that plays a whole session through any MCP client transport. */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
@@ -70,10 +67,6 @@ export interface LoopResult {
   standingsRows: number;
 }
 
-/**
- * The full loop: begin, rules, tracks, validate, tests, telemetry, submit,
- * garage, race (free play), standings.
- */
 export async function runFullLoop(
   agent: MockAgent,
   design: Design,

@@ -1,18 +1,7 @@
 /**
- * STAND-IN for gt3-train (docs/briefs/phase11-trainer.md, item 4), until the real trainer is merged. Not
- * shipped: it lives under test/ and is started only when a test (or GT3_TRAIN) names it.
- *
- *   gt3-train --config <file> --out <dir> --repo <repo root> [--threads N]
- *
- * It checks the configuration with the schema and the parameter cap (exit 2 and one `refused` line on
- * stdout), then writes progress.jsonl in the trainer's format, one `iteration` line per DAgger iteration on
- * a timer and a `done` line, each flushed as it goes, and copies the committed weights as the result. Its
- * figures are made up from the configuration (deterministic), not trained.
- *
- * Test controls, by environment: GT3_STAND_IN_STEP_MS (ms between iterations, default 200),
- * GT3_STAND_IN_FAIL_AT (an iteration after which it writes an `error` line and exits 1),
- * GT3_STAND_IN_CRASH_AT (an iteration after which it exits 3 with nothing more), GT3_STAND_IN_NOISE (prints
- * lines of other shapes to stdout and into progress.jsonl, which the server must drop).
+ * A fast stand-in with gt3-train's interface. Its figures are deterministic but made up, not trained.
+ * Controls: GT3_STAND_IN_STEP_MS (ms per iteration, default 200), GT3_STAND_IN_FAIL_AT (error line,
+ * exit 1), GT3_STAND_IN_CRASH_AT (exit 3), GT3_STAND_IN_NOISE (stray lines the server must drop).
  */
 import {
   appendFileSync,

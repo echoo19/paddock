@@ -58,7 +58,6 @@ describe('sessions and budget', () => {
       harness_version: '1.2',
       mode: 'benchmark',
     });
-    // "benchmark" is accepted as the old name of study mode; the answer uses the new name.
     expect(bench).toMatchObject({
       mode: 'study',
       verification: 'self_declared',
@@ -340,7 +339,6 @@ describe('sessions and budget', () => {
     expect(compact.telemetry.trace?.speed_kph.length).toBeLessThan(
       full.telemetry.trace?.speed_kph.length ?? 0,
     );
-    // Deterministic: the same request gives the same bytes.
     expect(await ok(p, 'get_telemetry', { session_id: sid, test_run_id: run.test_run_id })).toEqual(
       compact,
     );
@@ -583,8 +581,6 @@ describe('submission and the build history', () => {
     expect(err.message).toMatch(/"seed"/);
   });
 
-  // Finding 7: a submit racing a charged run of the same session must not freeze
-  // a history that omits that run.
   it('serializes calls of one session so a submit never freezes a partial history', async () => {
     const sid = await begin();
     const calls = [
@@ -626,7 +622,6 @@ describe('submission and the build history', () => {
   });
 });
 
-// Finding 2: the id that authorizes a session is a secret, separate from the public id.
 describe('session secret and public id', () => {
   it('keeps the secret out of every public surface', async () => {
     const events: WsEvent[] = [];
@@ -649,7 +644,6 @@ describe('session secret and public id', () => {
       notes: 'n',
     });
 
-    // The public id does not authorize anything.
     expect((await refused(p, 'get_rules', { session_id: publicId })).code).toBe('unknown_session');
 
     expect(listSessions(p).map((s) => s.id)).toContain(publicId);
@@ -669,7 +663,7 @@ describe('session secret and public id', () => {
   });
 });
 
-// Finding 3: a client cannot grant itself free play while a benchmark is locked.
+// A client cannot grant itself free play while a benchmark is locked.
 describe('benchmark lock and run tokens', () => {
   it('requires an unused operator run token and forces benchmark mode', async () => {
     const earlier = await begin('free_play');
@@ -684,7 +678,6 @@ describe('benchmark lock and run tokens', () => {
     expect(
       (await refused(p, 'begin_session', { model: 'm', harness: 'h', mode: 'benchmark' })).code,
     ).toBe('forbidden');
-    // A session opened before the lock is shut out.
     expect(
       (
         await refused(p, 'run_test', {
@@ -744,7 +737,6 @@ describe('benchmark lock and run tokens', () => {
     expect(entry.agent).toMatchObject({ model: 'fixed-model', harness: 'fixed-harness' });
     expect(p.getEntry(entry.id).verification).toBe('operator_locked');
     expect(p.summarize(entry).verification).toBe('operator_locked');
-    // The deprecated flag is no longer sent anywhere but begin_session.
     expect(p.getEntry(entry.id)).not.toHaveProperty('benchmark_run');
     expect(p.summarize(entry)).not.toHaveProperty('benchmark_run');
     expect(getSessionDetail(p, begun.public_session_id).session).toMatchObject({
@@ -773,7 +765,7 @@ describe('benchmark lock and run tokens', () => {
   });
 });
 
-// Finding 12: a session never spans two simulator, ruleset, or protocol versions.
+// A session never spans two simulator, ruleset, or protocol versions.
 describe('session version pins', () => {
   it('expires a session when the server simulator changes', async () => {
     const begun = await ok(p, 'begin_session', { model: 'm', harness: 'h', mode: 'benchmark' });
@@ -806,13 +798,11 @@ describe('session version pins', () => {
   });
 });
 
-// Finding 6: one process owns a data directory.
 describe('data directory ownership', () => {
   it('refuses a second owner and clears a stale lock', async () => {
     await expect(openGt3(p.dataDir)).rejects.toBeInstanceOf(DataDirLocked);
     const dir = p.dataDir;
     await p.close();
-    // A lock left by a process that no longer exists.
     const { writeFileSync } = await import('node:fs');
     writeFileSync(
       join(dir, 'gt3.lock'),
@@ -823,7 +813,6 @@ describe('data directory ownership', () => {
   });
 });
 
-// Exploit findings 5, 6, and 8: argument checks at the tool boundary.
 describe('tool boundary checks', () => {
   it('rejects control and direction characters in labels, names, and notes, naming the field', async () => {
     for (const [field, value] of [
@@ -862,7 +851,6 @@ describe('tool boundary checks', () => {
       notes: 'ok\u001b[2J',
     });
     expect(badNotes.message).toContain('notes');
-    // Newlines and tabs are fine in notes.
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
       build_log: { entries: [] },

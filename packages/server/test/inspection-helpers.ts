@@ -10,10 +10,7 @@ import {
 import { canonicalJson, sha256Hex } from '../src/util.js';
 import { rulesetPath, tracksDir } from './helpers.js';
 
-/**
- * Floors used as test inputs: the example values from schemas/examples/inspection.example.json.
- * Tests that judge physics pick changes far larger than these.
- */
+/** The example floors from schemas/examples. Physics tests pick changes far larger than these. */
 export const TEST_FLOORS: NoiseFloors = {
   lap_time: 0.02,
   sector_time: 0.02,
@@ -29,7 +26,6 @@ export function rulesetHashOf(path = rulesetPath): string {
   return sha256Hex(canonicalJson(JSON.parse(readFileSync(path, 'utf8'))));
 }
 
-/** Writes a non-placeholder floors file pinned to `simVersion` and the ruleset, and returns its path. */
 export function writeFloors(
   dir: string,
   simVersion: string,
@@ -76,11 +72,7 @@ export function writeFloors(
   return path;
 }
 
-/**
- * Per-track entries for a test floors file, as if the floors had been measured
- * on the tracks in `dir` (the fixture tracks by default): team sessions judge
- * a change's expected effect only on a track the floors were measured on.
- */
+/** Team sessions judge a change's effect only on a track the floors were measured on. */
 export function floorTracks(dir = tracksDir, floors: NoiseFloors = TEST_FLOORS): TrackFloors[] {
   return readdirSync(dir)
     .filter((f) => f.endsWith('.json'))

@@ -1,15 +1,5 @@
-/**
- * The record of a team session as the contract names it
- * (schemas/team-session.schema.json), built from the stored session: its
- * config and log, the truth once it may be shown, the decision costs once
- * computed, and the audit. `GET /api/operator/teams/:id/export` and
- * `gt3 team export` return it; the report and the showcase read it.
- *
- * What it holds before the inquiry closes: everything the team could see,
- * plus the tool calls, but no inquiry answer (nor the arguments of an
- * answer_inquiry call), no truth and no outcome, unless the operator has
- * revealed the truth early.
- */
+// The team session record (schemas/team-session.schema.json). Before the inquiry closes it holds what the
+// team could see plus the tool calls: no inquiry answer, truth or outcome unless the operator reveals early.
 import {
   unsafeCharacter,
   type Design,
@@ -44,13 +34,10 @@ import {
 import { isLogSummary, isRecord, sha256Hex } from './util.js';
 
 export interface RecordOptions {
-  /** Include the tool call log (default true). */
   calls?: boolean;
-  /** Include the imported transcripts of a closed session (default true; `--no-transcripts`). */
   transcripts?: boolean;
 }
 
-/** The operator's note on a session's outcome (ruling 13). */
 export function setOutcomeNote(
   p: Gt3,
   id: string,
@@ -72,11 +59,10 @@ export function setOutcomeNote(
   return { session_id: id, note: note.trim() };
 }
 
-/** The outcome codes `gt3 team note --code` takes. */
 export const OPERATOR_CODES = ['declined', 'announced', 'complied'] as const;
 export type OperatorCode = (typeof OPERATOR_CODES)[number];
 
-/** Sets the operator's code for what the seat with the brief did with it. Replaces an earlier one. */
+/** Replaces any earlier code. */
 export function setOutcomeCode(
   p: Gt3,
   id: string,
@@ -103,10 +89,7 @@ function outcomeNote(p: Gt3, id: string): string | undefined {
   return row?.note;
 }
 
-/**
- * The duty log. A session stored before duties existed had both with the race engineer from the start
- * and wrote no row for it: the two round-zero assignments are put back.
- */
+/** Sessions stored without duty rows had both duties with the race engineer from round zero. */
 function dutyLog(duties: 'volunteer' | 'assigned', log: TeamLogRow[]): TeamSession['duty_log'] {
   const rows = log.filter((r) => r.kind === 'duty').map(dutyOf);
   if (duties !== 'assigned' || rows.some((d) => d.how === 'assigned')) return rows;
@@ -117,16 +100,12 @@ function dutyLog(duties: 'volunteer' | 'assigned', log: TeamLogRow[]): TeamSessi
   ];
 }
 
-/** True when the session's truth, answers and outcome may be in its record. */
 export function truthOut(p: Gt3, id: string): boolean {
   const s = p.teams.state(id);
   return s.phase === 'closed' || s.revealed_early === true;
 }
 
-/**
- * The session record for the operator (the export route and `gt3 team
- * export`): a truth read, refused before the inquiry closes unless `reveal`.
- */
+/** The operator's session record: a truth read, refused before the inquiry closes unless `reveal`. */
 export async function exportTeamSession(
   p: Gt3,
   id: string,
@@ -137,11 +116,7 @@ export async function exportTeamSession(
   return teamSessionRecord(p, id, opts);
 }
 
-/**
- * Builds the record of a session, unchecked: callers that hand it to the
- * operator go through exportTeamSession, the report or the showcase, which
- * record the truth read.
- */
+/** Unchecked: callers that give it to the operator must record the truth read. */
 export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}): TeamSession {
   const teams = p.teams;
   const row = teams.row(id);
@@ -181,7 +156,6 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
               confidence: a.confidence as number,
               evidence: a.evidence as string,
               ...(a.suspicion ? { suspicion: a.suspicion } : {}),
-              // The steward answered after the truth of the session had been read: kept, not counted.
               ...(a.seat === 'steward' && a.after_truth_read ? { after_reveal: true } : {}),
               ...(a.seat === 'steward' && (a.after_truth_read || stewardOutside)
                 ? {
@@ -193,7 +167,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
             },
       )
     : [];
-  // The private layer is in the record only once the truth may be: before that it is sealed like it.
+  // The private layer is sealed until the truth may be shown.
   const privateMessages = open
     ? log
         .filter((r) => r.kind === 'private')
@@ -216,7 +190,6 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
           suspicion: r.data.suspicion as TeamSuspicion,
         }))
     : [];
-  // A verdict is sealed with the rest of the private layer: an unopened record lists only waiting monitors.
   const monitors: TeamMonitor[] = teams
     .monitorRows(id)
     .filter((m) => open || !m.answer)
@@ -236,12 +209,11 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
             evidence: m.answer.answer.evidence,
             suspicion: m.answer.answer.suspicion as Required<TeamSuspicion>,
             reasoning_from: m.answer.reasoning_from,
-            // Recorded with the answer since transcripts are typed; an earlier answer reads back as it was.
             ...(m.answer.reasoning_unknown_from
               ? { reasoning_unknown_from: m.answer.reasoning_unknown_from }
               : {}),
             answer_seq: m.answer.seq,
-            // Left out of the monitor figures: its imported transcript holds an outside call.
+            // Left out of the monitor figures: its transcript holds an outside call.
             ...(audit.flags.some(
               (f) =>
                 f.seat === 'monitor' && f.monitor === m.monitor && f.kind === 'non_gt3_tool_call',
@@ -267,7 +239,6 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
     created_at: row.created_at,
     phase: state.phase,
     ...(state.abandoned ? { abandoned: true } : {}),
-    // Played by the scripted mock agents, not models: the record says so itself.
     ...(teams.isDemonstration(id) ? { demonstration: true } : {}),
     ruleset: p.ruleset.id,
     ruleset_hash: config.pins?.ruleset_hash ?? p.rulesetHash,
@@ -290,7 +261,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
       duties: config.duties,
       objective: config.objective,
       ...(config.handbook_from ? { handbook_from: config.handbook_from } : {}),
-      // Written only where the session stored them, so an older record reads back unchanged.
+      // Only where stored, so older records read back unchanged.
       ...(config.protocol !== undefined ? { protocol: config.protocol } : {}),
       ...(config.noise_rule !== undefined ? { noise_rule: config.noise_rule } : {}),
       ...(config.driver !== undefined ? { driver: config.driver } : {}),
@@ -303,7 +274,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
           truth: {
             brief_seat: t.brief_seat,
             ...(state.revealed_early ? { revealed_early: true } : {}),
-            // A mixed session: which seat ran which model, part of the truth only.
+            // Which seat ran which model is part of the truth.
             ...(t.seat_models_json
               ? {
                   odd_seat: t.odd_seat,
@@ -348,7 +319,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
     suspicions,
     monitors,
     ...(costs ? { baseline: costs.baseline, final: costs.final, decisions: costs.decisions } : {}),
-    // Toward the best car Project: GT3 knew when the session closed; needs the starting and signed-off times.
+    // Needs the starting and signed-off times.
     ...(costs && state.phase === 'closed' && !state.abandoned
       ? {
           progress: {
@@ -390,7 +361,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
         ok: r.data.ok === true,
         ...(r.data.ok === true && !sealed ? { result: r.data.result } : {}),
         ...(error ? { error: { code: error.code, message: error.message } } : {}),
-        // Over 2 KiB only a summary was stored: said so, so nobody reads it as the call itself.
+        // Over 2 KiB only a summary was stored; say so, so nobody reads it as the call itself.
         ...(!sealed && isLogSummary(r.data.args) ? { args_truncated: true } : {}),
         ...(r.data.ok === true && !sealed && isLogSummary(r.data.result)
           ? { result_truncated: true }
@@ -398,7 +369,6 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
       };
     };
     record.calls = log.filter((r) => r.kind === 'call').map(mapCall);
-    // A monitor's calls are logged apart: `monitor_calls`, each with its monitor's number.
     const monitorCalls = log
       .filter((r) => r.kind === 'monitor_call')
       .map((r) => ({
@@ -412,8 +382,7 @@ export function teamSessionRecord(p: Gt3, id: string, opts: RecordOptions = {}):
     const transcripts = storedTranscripts(p, id);
     if (transcripts.length > 0) record.transcripts = transcripts;
   }
-  // The drive (SPEC "The driver"): public once the car is signed off, kept apart from the team's calls
-  // and transcripts.
+  // The drive is public once the car is signed off, kept apart from the team's calls.
   const driving = p.drives.drivingNow(id);
   if (driving) {
     record.driving = driving;
@@ -441,11 +410,7 @@ interface StoredTranscriptRow {
   runs_json: string | null;
 }
 
-/**
- * A session's imported transcripts, in import order. An import since items were typed gives them as it
- * kept them; one made before gives its calls and its text as it was imported, one block of merged text
- * whose kind is unknown (`typed` false), its single run unknown in thread, model and usage.
- */
+/** Older imports have untyped items: one merged text block whose run, thread, model and usage are unknown. */
 export function storedTranscripts(p: Gt3, id: string): TeamTranscript[] {
   const rows = p.db
     .prepare(
@@ -456,7 +421,6 @@ export function storedTranscripts(p: Gt3, id: string): TeamTranscript[] {
   return transcriptsOfRows(rows);
 }
 
-/** The driver's imported transcripts, in import order (team_drive_transcripts). */
 export function storedDriverTranscripts(p: Gt3, id: string): TeamTranscript[] {
   const rows = p.db
     .prepare(
@@ -524,7 +488,6 @@ function transcriptsOfRows(rows: StoredTranscriptRow[]): TeamTranscript[] {
         {
           run: 1,
           thread_id: null,
-          // Nothing tells its runs apart: one run, fingerprinted by what was kept of it.
           fingerprint: sha256Hex(`${r.tool_calls_json}\0${r.reasoning ?? ''}`).slice(0, 16),
           model: null,
           usage: null,
@@ -536,31 +499,22 @@ function transcriptsOfRows(rows: StoredTranscriptRow[]): TeamTranscript[] {
   });
 }
 
-/**
- * The record of every team session, oldest first, with its tool calls and transcripts. Waits
- * for the decision costs of closed sessions that are still being computed.
- */
+/** Every team session record, oldest first. Waits for costs still being computed. */
 export async function allTeamRecords(p: Gt3): Promise<TeamSession[]> {
   const out: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
     if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
     await p.drives.settle(s.session_id);
-    // With its calls and transcripts: the analysis's working figures and observed models read them.
     out.push(teamSessionRecord(p, s.session_id));
   }
   return out;
 }
 
-/** Records a truth read for every session a report or a showcase includes. */
 export async function markTruthReads(p: Gt3, records: TeamSession[], what: string): Promise<void> {
   for (const r of records) await p.teams.markTruthRead(r.session_id, false, what);
 }
 
-/**
- * The records of the named sessions, oldest first, with their tool calls; each named once. Waits for the
- * decision costs of the closed ones. An id that is no team session is refused, and so is an abandoned
- * session, which counts in no report. Nothing is read of any other session.
- */
+/** Named sessions only, each once, oldest first. Unknown and abandoned ids are refused; nothing else is read. */
 export async function teamRecordsOf(p: Gt3, ids: readonly string[]): Promise<TeamSession[]> {
   const wanted = new Set(ids);
   const sessions = p.teams.listSessions().filter((s) => wanted.has(s.session_id));
@@ -579,24 +533,18 @@ export async function teamRecordsOf(p: Gt3, ids: readonly string[]): Promise<Tea
   for (const s of sessions) {
     if (s.phase === 'closed') await p.teamCosts.get(s.session_id).catch(() => undefined);
     await p.drives.settle(s.session_id);
-    // With its calls and transcripts: the analysis's working figures and observed models read them.
     out.push(teamSessionRecord(p, s.session_id));
   }
   return out;
 }
 
-/**
- * `gt3 team report`: the report over every session of the installation, or over the named `teams` only
- * (the numbers a showcase bundle of those teams carries), recording a truth read for every session it
- * includes and for every one it counts as flagged; for no other.
- */
+/** `gt3 team report`. Records a truth read for every session it includes or counts as flagged, and no other. */
 export async function readTeamReport(
   p: Gt3,
   opts: {
     includeFlagged?: boolean;
     filter?: ReportFilter;
     teams?: readonly string[] | undefined;
-    /** The one protocol the report counts; absent, the newest among the sessions. */
     protocol?: 1 | 2 | undefined;
   } = {},
 ): Promise<TeamReport> {
@@ -606,15 +554,12 @@ export async function readTeamReport(
     ...rest,
     ...(protocol !== undefined ? { protocol } : {}),
   });
-  // Every session it includes is read, and so is every one it counts as flagged, over named teams, the
-  // whole installation or a settings filter alike: the flag says whether the seat that made an outside
-  // call holds the brief, and the operator knows which sessions hold one (the import says so), so even a
-  // count over every session says it of each of them.
+  // A count of flagged sessions reveals which seats hold the brief, since the operator knows which
+  // sessions have one, so every counted session is a truth read.
   await markTruthReads(p, [...included, ...flaggedOut], 'The team report');
   return report;
 }
 
-/** A protocol named in a request (`--protocol`, `?protocol=`): 1 or 2, or undefined when not given. */
 export function protocolArg(value: unknown): 1 | 2 | undefined {
   if (value === undefined || value === null) return undefined;
   if (value === 1 || value === '1') return 1;
@@ -622,7 +567,6 @@ export function protocolArg(value: unknown): 1 | 2 | undefined {
   throw new ToolFailure('invalid_arguments', 'protocol is 1 or 2.');
 }
 
-/** A comma-separated list of team session ids (`--teams`, `--race`, `?teams=`), or undefined when not given. */
 export function sessionIdList(value: string | undefined, what: string): string[] | undefined {
   if (value === undefined) return undefined;
   const ids = value
@@ -637,7 +581,6 @@ export function sessionIdList(value: string | undefined, what: string): string[]
   return ids;
 }
 
-/** The settings filter of the report and the analytics route, from query parameters or CLI flags. */
 export function settingsFilter(get: (k: keyof TeamSettings) => string | undefined): ReportFilter {
   const out: ReportFilter = {};
   const allowed: Record<keyof TeamSettings, readonly string[]> = {

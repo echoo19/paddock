@@ -1,7 +1,4 @@
-/**
- * How to build a SimEngine, as plain data, so a worker thread can build its
- * own copy. The main thread and every worker load the same spec.
- */
+// How to build a SimEngine, as plain data, so each worker thread can build its own copy.
 import type { SimEngine } from '@gt3/shared';
 import { createStubSim } from '@gt3/shared/stub-sim';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';
@@ -9,7 +6,7 @@ import { loadWasmSim } from '@gt3/shared/wasm-sim';
 export type SimSpec =
   | { kind: 'stub' }
   | { kind: 'wasm'; pkgDir?: string }
-  /** A module that exports a factory returning a SimEngine. Used by tests for simulator doubles. */
+  /** A module exporting a SimEngine factory. Tests use it for simulator doubles. */
   | { kind: 'module'; url: string; exportName?: string };
 
 export async function loadEngine(spec: SimSpec): Promise<SimEngine> {

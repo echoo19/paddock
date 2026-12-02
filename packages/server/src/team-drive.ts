@@ -1,21 +1,9 @@
 /**
- * The drive (SPEC "The driver", docs/briefs/phase10-server.md): a fifth agent of the team's model, not
- * part of the team, drives the signed-off car in a race through the instinct network and a radio.
+ * The drive: a fifth agent, outside the team, drives the signed-off car through the instinct network and
+ * a radio. It has its own tables, codes and call ids, and never writes to the team's tables, so the team's
+ * log, results, costs and showcase race are identical with and without a driver.
  *
- * Isolation. Everything of the drive lives in its own tables (team_drives, team_drive_calls,
- * team_drive_transcripts), its code is stored hashed apart from the seats' codes, and its calls are logged
- * in their own places with their own ids. Nothing here writes to the team's tables, and the team's tools
- * read nothing of it: the team's log, call ids, results, costs and showcase race are the same with and
- * without a driver. The driver reads only the car as signed off, the track, the regulations and its own
- * runs, all public once the car is signed off.
- *
- * The clock. `clock` (ms) is the wall clock, which tests replace. From `start_race` the race's simulated
- * time runs at its speed: a call received `w` seconds after it is given to the simulator at `w`, where it
- * takes effect at the first step at or after `w`. `race_status` re-runs the race from the start with
- * `stop_at_s` = now and the radio heard so far. The race is over for the drive once simulated time passes
- * the moment the team's car took the flag or retired in the race with the radio so far: no later call
- * could change it. Then (on the next call, on a timer, or when the record is read) the server runs it once
- * more with the replay, and the same race with no radio (the network alone) and with the standard driver.
+ * A call received `w` seconds after start_race takes effect at the first simulator step at or after `w`.
  */
 import { createHmac } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -60,26 +48,22 @@ import {
   unsafeCharacter,
 } from './util.js';
 
-/** The baseline roles that make up the field, in grid order by entry id. */
 export const DRIVE_FIELD_ROLES = ['reference', 'optimizer_20', 'optimizer_unlimited'] as const;
 
-/** What a drive keeps between calls (team_drives.state_json). */
+/** Stored in team_drives.state_json. */
 export interface DriveState {
   joined_at: string | null;
   practice: TeamDrivePractice[];
   race: TeamDriving['race'];
-  /** The clock (ms) at start_race. */
   started_ms: number | null;
   radio: TeamDriveRadioCall[];
   status_reads: number;
-  /** The last race_status answered: when it was returned and what it said of the team's car. */
   last_status: {
     returned_s: number;
     t_s: number;
     gap_ahead_s: number | null;
     gap_behind_s: number | null;
   } | null;
-  /** The simulated time the team's car finishes or retires in the race with the radio so far. */
   end_s: number | null;
   result: TeamDriving['result'];
   not_driven: boolean;
@@ -112,9 +96,8 @@ const wearOf = (w: { fl: number; fr: number; rl: number; rr: number }) => ({
 });
 
 export class DriveEngine {
-  /** The wall clock in ms. Tests replace it to run a race faster than real time. */
+  /** Wall clock in ms. Tests replace it to run a race faster than real time. */
   clock: () => number = () => Date.now();
-  /** Arm timers that finish a race once its time has passed, with nobody calling. Tests may turn it off. */
   autoSettle = true;
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private stopped = false;
@@ -125,10 +108,6 @@ export class DriveEngine {
     return `drive:${id}`;
   }
 
-  // -------------------------------------------------------------------------
-  // Creation and lookup
-
-  /** Makes the drive of a new session and returns the driver's prompt (team create). */
   create(id: string, code: string): string {
     this.p.db
       .prepare('INSERT INTO team_drives (session_id, code_hash, state_json) VALUES (?, ?, ?)')
@@ -136,7 +115,6 @@ export class DriveEngine {
     return driverPrompt(code);
   }
 
-  /** The session a driver code belongs to, or undefined. */
   sessionOf(code: string): string | undefined {
     if (code.length === 0 || code.length > 200) return undefined;
     const row = this.p.db
@@ -170,10 +148,6 @@ export class DriveEngine {
     this.p.db.prepare('DELETE FROM team_drive_transcripts WHERE session_id = ?').run(id);
   }
 
-  // -------------------------------------------------------------------------
-  // The session as the drive sees it
-
-  /** The sign-off, as ms, or null before it. */
   private signedOffAt(id: string): number | null {
     const at = this.p.teams.state(id).signed_off?.at;
     return at ? Date.parse(at) : null;
@@ -186,7 +160,6 @@ export class DriveEngine {
     return at + s * 1000;
   }
 
-  /** The signed-off car. */
   private car(id: string): { design: Design; entry_id: string; name: string } {
     const entryId = this.p.teams.state(id).entry_id;
     if (!entryId) throw new ToolFailure('conflict', 'The car has not been signed off yet.');
@@ -194,7 +167,7 @@ export class DriveEngine {
     return { design: entry.design, entry_id: entryId, name: this.p.teams.config(id).team.name };
   }
 
-  /** The race track: the first public track by id, as the team race and the showcase take. */
+  /** The first public track by id, as the team race and the showcase take. */
   private track(): LoadedTrack {
     const lt = [...this.p.tracks.publicTracks()].sort((a, b) =>
       a.track.id < b.track.id ? -1 : a.track.id > b.track.id ? 1 : 0,
@@ -203,7 +176,6 @@ export class DriveEngine {
     return lt;
   }
 
-  /** The baseline entries of the field, by entry id. */
   private baselines(): { car_id: string; name: string; baseline: string; design: Design }[] {
     const out: { car_id: string; name: string; baseline: string; design: Design }[] = [];
     for (const role of DRIVE_FIELD_ROLES) {
@@ -223,7 +195,7 @@ export class DriveEngine {
     return out.sort((a, b) => (a.car_id < b.car_id ? -1 : a.car_id > b.car_id ? 1 : 0));
   }
 
-  /** The race of a session: its seed from the session's own test seed, never from the driver. */
+  /** The race seed comes from the session's test seed, never from the driver. */
   private raceSetup(id: string): NonNullable<TeamDriving['race']> & { designs: Design[] } {
     const lt = this.track();
     const car = this.car(id);
@@ -252,7 +224,6 @@ export class DriveEngine {
     };
   }
 
-  /** The race request: the field as set up, the team's car last with the instinct and `radio`, or none. */
   private request(
     id: string,
     state: DriveState,
@@ -296,10 +267,6 @@ export class DriveEngine {
     return state.radio.map((c) => ({ t_s: c.arrived_s, command: c.command }));
   }
 
-  // -------------------------------------------------------------------------
-  // Calls
-
-  /** Whether a call is the driver's: a driver tool named with a driver code. */
   isDriverCall(name: string, args: unknown): boolean {
     return (
       (DRIVER_TOOL_NAMES as readonly string[]).includes(name) &&
@@ -325,7 +292,6 @@ export class DriveEngine {
     );
   }
 
-  /** A call by the driver to something that is not a driver tool: refused and logged against it. */
   async refuseNonDriverCall(id: string, name: string, args: unknown): Promise<unknown> {
     const at = new Date(this.clock()).toISOString();
     const logged = boundedForLog(isRecord(args) ? { ...args, driver_code: '(redacted)' } : args);
@@ -365,7 +331,6 @@ export class DriveEngine {
         ...(callId ? { call_id: callId } : {}),
         ...(p2 ? { received, returned: this.p.teams.contextOf(id) } : {}),
         ...row,
-        // The result as the driver received it holds its call id; a summary of a large one stays a summary.
         ...(row.result !== undefined && callId && isRecord(row.result) && !isLogSummary(row.result)
           ? { result: { ...row.result, call_id: callId } }
           : {}),
@@ -439,7 +404,6 @@ export class DriveEngine {
     }
   }
 
-  /** Before the race may start: signed off, and the deadline not passed. */
   private requireOpen(id: string, state: DriveState): void {
     if (this.signedOffAt(id) === null)
       throw new ToolFailure(
@@ -539,8 +503,8 @@ export class DriveEngine {
     const setup = this.raceSetup(id);
     const lt = this.p.tracks.get(setup.track_id, { heldOut: false }) as LoadedTrack;
     const car = this.car(id);
-    // One command per lap: each lap's call goes in at the moment the lap before it ended, found by
-    // running the laps so far. What a call changes comes only after it, so each run extends the last.
+    // One command per lap: each lap's call goes in when the previous lap ended, found by running the laps
+    // so far. A call only changes what comes after it, so each run extends the last.
     const radio: RadioCall[] = [{ t_s: 0, command: commands[0] as Command }];
     let telemetry: Telemetry | undefined;
     for (let k = 0; k < commands.length; k++) {
@@ -617,22 +581,17 @@ export class DriveEngine {
     };
   }
 
-  /** Seconds since start_race, to the millisecond. */
   private nowS(state: DriveState): number {
     return round3(Math.max(0, (this.clock() - (state.started_ms as number)) / 1000));
   }
 
-  /**
-   * The simulated time the team's car finishes or retires in the race with the radio so far. A later
-   * call can only change what comes after it, so this holds until the next call.
-   */
+  /** A later call can only change what comes after it, so this holds until the next call. */
   private async endOf(id: string, state: DriveState): Promise<number> {
     const race = state.race as NonNullable<DriveState['race']>;
     const req = this.request(id, state, { radio: this.radioLog(state) });
     const out = await this.p.pool.runRace({ ...req, record_replay: false });
     const row = out.result.classification.find((r) => r.car_id === race.car_id);
     if (row?.status === 'finished') return timeOnTrack(out.result, race.car_id);
-    // Retired: the replay's retire event says when.
     const path = this.scratchPath(id, 'end');
     await this.p.pool.runRace(req, { replayPath: path });
     const replay = readJsonGz<Replay>(path);
@@ -647,12 +606,10 @@ export class DriveEngine {
     return path;
   }
 
-  /** Where a finished drive's replay of one run is kept. */
   replayPath(id: string, run: 'driven' | 'network' | 'standard'): string {
     return this.scratchPath(id, run);
   }
 
-  /** The id the bundle gives the driven race's replay. */
   static runId(id: string): string {
     return `drive_${id}`;
   }
@@ -788,13 +745,6 @@ export class DriveEngine {
     };
   }
 
-  // -------------------------------------------------------------------------
-  // Settling: the deadline, the end of the race
-
-  /**
-   * Brings a drive up to the clock: a drive never started by its deadline is not driven; a race whose
-   * time has passed its end is finished and recorded.
-   */
   private async refresh(id: string, state: DriveState): Promise<DriveState> {
     if (!state.race && !state.not_driven) {
       const deadline = this.deadlineMs(id);
@@ -808,11 +758,7 @@ export class DriveEngine {
     return state;
   }
 
-  /**
-   * The deadline applied at once, with no simulation: a drive never started by its deadline is not
-   * driven. Synchronous, for the callers that cannot wait (the driver's transcript import); `settle` also
-   * finishes a race whose time has passed.
-   */
+  /** The deadline alone, synchronous and with no simulation, for callers that cannot wait. */
   applyDeadline(id: string): void {
     if (!this.has(id)) return;
     const state = this.load(id);
@@ -824,7 +770,6 @@ export class DriveEngine {
     }
   }
 
-  /** What the operator's view of a session shows of its drive: public once the car is signed off. */
   summary(id: string): Record<string, unknown> | undefined {
     const d = this.drivingNow(id);
     if (!d) return undefined;
@@ -837,7 +782,6 @@ export class DriveEngine {
     };
   }
 
-  /** Settles a drive now (the timer, and the record before it is read). */
   async settle(id: string): Promise<void> {
     if (!this.has(id) || this.p.isClosed) return;
     await this.p.serial(this.key(id), async () => {
@@ -876,10 +820,8 @@ export class DriveEngine {
     const driven = await figures('driven');
     const network = await figures('network');
     const standard = await figures('standard');
-    // Each call's step: the first at or after its arrival. The simulator's step is read from the status of
-    // a race stopped at once (its `t_s` is the start time of the first step after 0), so the same rule
-    // holds whatever the step. The replay's `instinct.commands` lists only the calls that changed the
-    // command; a call that repeated the command in force took effect at its step and changed nothing.
+    // Each call's step is the first at or after its arrival. The step length is read from a race stopped
+    // at once, so this holds whatever the step. `instinct.commands` lists only calls that changed the command.
     const first = (
       await this.p.pool.raceStatus({ ...runs.driven, stop_at_s: 1e-9 }, { priority: 'background' })
     ).status.t_s;
@@ -903,7 +845,6 @@ export class DriveEngine {
     this.timers.delete(id);
   }
 
-  /** Arms the timer that finishes the race once its end has passed by the clock. */
   private arm(id: string, state: DriveState): void {
     this.clearTimer(id);
     if (!this.autoSettle || this.stopped || state.started_ms === null || state.end_s === null)
@@ -926,7 +867,6 @@ export class DriveEngine {
     this.timers.set(id, timer);
   }
 
-  /** Arms the timers of races left running when the server stopped. */
   resume(): void {
     const rows = this.p.db.prepare('SELECT session_id, state_json FROM team_drives').all() as {
       session_id: string;
@@ -944,17 +884,12 @@ export class DriveEngine {
     this.timers.clear();
   }
 
-  // -------------------------------------------------------------------------
-  // The record
-
-  /** The session record's `driving`, brought up to the clock first. */
   async driving(id: string): Promise<TeamDriving | undefined> {
     if (!this.has(id)) return undefined;
     await this.settle(id);
     return this.drivingNow(id);
   }
 
-  /** The record's `driving` as stored, without settling. */
   drivingNow(id: string): TeamDriving | undefined {
     if (!this.has(id)) return undefined;
     const state = this.load(id);
@@ -973,7 +908,6 @@ export class DriveEngine {
     };
   }
 
-  /** The driver's logged calls, in order. */
   calls(id: string): TeamCall[] {
     return (
       this.p.db
@@ -983,10 +917,7 @@ export class DriveEngine {
   }
 }
 
-/**
- * The start time of the first simulation step at or after `t`, for a simulator stepping `hz` times a
- * second: step k starts at k / hz, the first k with k / hz >= t, computed as the simulator does in f64.
- */
+/** Step k starts at k / hz. Computed in f64 as the simulator does. */
 export function stepStart(t: number, hz: number): number {
   let k = Math.max(0, Math.ceil(t * hz));
   while (k > 0 && (k - 1) / hz >= t) k--;
@@ -994,7 +925,6 @@ export function stepStart(t: number, hz: number): number {
   return k / hz;
 }
 
-/** Whether `value` is a sensible number of seconds for a driver's deadline (team create). */
 export function checkDriverDeadline(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 60 || value > 604800)
     throw new ToolFailure(

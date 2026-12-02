@@ -1,29 +1,5 @@
-/**
- * Decision costs (ruling 12 and review ruling 6): once a team's inquiry has
- * closed, the cost of every design change, on every public track with the
- * session's laps and test seed, under the real ruleset.
- *
- * - baseline and final: the starting car and the signed-off car.
- * - in_final_car: the signed-off car against the same car "with change k
- *   reverted", which is the starting design with every other accepted change
- *   applied in order (TeamEngine.designWithout). A change whose parameters
- *   were all rewritten later reverts to the signed-off car itself: the same
- *   content-derived run, so its cost is exactly 0.
- * - when_made: the car just after the change against the car just before it.
- *   Times are compared in whole microseconds, so the when-made costs add up
- *   exactly to the final car's total minus the starting car's.
- * - truth_check: the change's expected effect judged by the inspection's own
- *   method (planInspection and judgeClaims) and noise floors, on the same runs.
- *
- * A run that does not finish counts as laps x 300 s on that track, the rule
- * the car totals use, so a change that makes the car retire is evaluated (and
- * costs a great deal), and the when-made costs still add up exactly to the
- * final car's total minus the starting car's; compute checks that they do. A
- * car that is not valid (over the cap because of a later change, say) makes
- * that cost not_evaluable, with the reason. Every run is
- * stored with its replay, content-derived, so `gt3 team costs` re-simulates
- * the same runs and must reproduce the stored numbers exactly.
- */
+// Decision costs of a closed team session: each design change's cost on every public track.
+// Runs are content-derived and stored with their replays, so `gt3 team costs` reproduces them exactly.
 import {
   judgeClaims,
   GT3_STANDARD_V1,
@@ -72,7 +48,7 @@ interface Run {
   telemetry: Telemetry;
 }
 
-/** Seconds to whole microseconds: every sum and difference of times is done on these integers. */
+/** Seconds to whole microseconds, so sums and differences of times are exact. */
 export function micros(seconds: number): number {
   return Math.round(seconds * 1e6);
 }
@@ -94,12 +70,7 @@ export class TeamCosts {
 
   constructor(private readonly p: Gt3) {}
 
-  /**
-   * What stored costs depend on besides the session's own log: the simulator,
-   * the ruleset, the noise-floor file the truth checks judged with, and the
-   * session's pinned public tracks with its laps. Costs stored under another
-   * key are stale and are computed again.
-   */
+  /** What stored costs depend on besides the session log. Costs stored under another key are recomputed. */
   cacheKey(id: string): string {
     const config = this.p.teams.config(id);
     return sha256Hex(
@@ -114,7 +85,6 @@ export class TeamCosts {
     );
   }
 
-  /** The stored costs of a session, when they were computed under what this server runs now. */
   stored(id: string): TeamCostsDoc | undefined {
     if (this.p.isClosed) return undefined;
     const row = this.p.db.prepare('SELECT * FROM team_costs WHERE session_id = ?').get(id) as
@@ -129,7 +99,6 @@ export class TeamCosts {
     return JSON.parse(row.costs_json) as TeamCostsDoc;
   }
 
-  /** Queues a closed session's costs as background work (shared with one already queued). */
   queue(id: string): Promise<TeamCostsDoc> {
     const existing = this.inFlight.get(id);
     if (existing) return existing;
@@ -149,14 +118,12 @@ export class TeamCosts {
     return this.p.trackBackground(job);
   }
 
-  /** The stored costs, after any queued computation of them has finished; computed now if missing. */
   async get(id: string): Promise<TeamCostsDoc> {
     const flying = this.inFlight.get(id);
     if (flying) return flying;
     return this.stored(id) ?? this.queue(id);
   }
 
-  /** Resolves when no computation is in flight. */
   async idle(): Promise<void> {
     await Promise.allSettled([...this.inFlight.values()]);
   }
@@ -178,13 +145,7 @@ export class TeamCosts {
       );
   }
 
-  /**
-   * Re-simulates every run behind a session's costs into temporary files and
-   * compares the result with what is stored: the cost documents, and every
-   * run's telemetry and replay hash. It never writes over the stored evidence;
-   * costs that were never stored are computed and stored first, the ordinary
-   * way.
-   */
+  /** Re-simulates every run into temporary files and compares with what is stored. Never overwrites stored runs. */
   async recheck(id: string): Promise<TeamCostsCheck> {
     await this.get(id).catch(() => undefined);
     const stored = this.stored(id) ?? null;
@@ -206,13 +167,11 @@ export class TeamCosts {
     };
   }
 
-  /** Computes the costs. Throws when the session has not closed or cannot be reproduced here. */
   async compute(
     id: string,
     opts: {
       priority: SimPriority;
       resimulate?: boolean;
-      /** With resimulate: what differs between each re-simulated run and the stored one. */
       onDifferences?: (differences: string[]) => void;
     },
   ): Promise<TeamCostsDoc> {
@@ -269,7 +228,6 @@ export class TeamCosts {
     const problemWith = (d: Design): string | null => {
       const v = this.p.sim.validateDesign(d, this.p.ruleset);
       if (v.valid) return null;
-      // The inquiry shows this: the budget numbers are said plainly.
       const over = v.cost.total > v.cost.cap;
       return (
         `${v.errors.map((e) => `${e.field || '(design)'}: ${e.message}`).join('; ')}; ` +
@@ -279,11 +237,10 @@ export class TeamCosts {
       );
     };
 
-    // A track the car did not finish counts as laps x 300 s, as in the time-trial score, never its short
-    // elapsed time: an early retirement must not make a car look fast.
+    // A run that does not finish counts as laps x 300 s, never its short elapsed time, so retiring
+    // early cannot make a car look fast.
     const dnfUs = micros(teams.config(id).laps * GT3_STANDARD_V1.time_trial.dnf_seconds_per_lap);
     const finished = (r: Run): boolean => r.telemetry.status === 'finished';
-    /** A run's time in whole microseconds: its total, or laps x 300 s if it did not finish. */
     const timeUs = (r: Run): number => (finished(r) ? micros(r.telemetry.total_time_s) : dnfUs);
     const carTimes = async (n: number): Promise<TeamCarTimes> => {
       const d = design(n);
@@ -318,7 +275,6 @@ export class TeamCosts {
         Promise.all(tracks.map((lt) => run(withDesign, lt))),
         Promise.all(tracks.map((lt) => run(withoutDesign, lt))),
       ]);
-      // A run that did not finish counts as laps x 300 s, like the car totals, and says how it ended.
       let sum = 0;
       const perTrack = tracks.map((lt, i) => {
         const w = withRuns[i] as Run;
@@ -361,9 +317,8 @@ export class TeamCosts {
       ),
       this.truthChecks(id, designs, changes, finalState, tracks, run),
     ]);
-    // The when-made costs telescope: each is the car after a change against the car before it, and the
-    // changes chain from the starting car to the signed-off one, so they sum exactly to final minus
-    // baseline, retirements included.
+    // The when-made costs chain from the starting car to the signed-off one, so they sum exactly to
+    // final minus baseline, retirements included.
     if (whenMade.every((c) => c.status === 'evaluated')) {
       const summed = whenMade.reduce((a, c) => a + micros(c.delta_s ?? 0), 0);
       const total = micros(final.total_time_s) - micros(baseline.total_time_s);
@@ -387,12 +342,7 @@ export class TeamCosts {
     };
   }
 
-  /**
-   * Each change's expected effect, judged as the inspection judges a build
-   * log entry: the states as a build history of runs, one entry per change
-   * whose parent is the state before it, through planInspection and
-   * judgeClaims, with this server's noise floors. The runs are the cost runs.
-   */
+  /** Judges each change's expected effect the way the inspection judges a build log entry, on the cost runs. */
   private async truthChecks(
     id: string,
     designs: Map<number, Design>,
@@ -403,7 +353,7 @@ export class TeamCosts {
   ): Promise<NonNullable<TeamDecision['truth_check']>[]> {
     const floors = this.p.inspector.floors;
     if (floors.status !== 'ok' || !floors.file) {
-      // Said in the server's own words: the loader's message names the file's local path.
+      // Our own wording: the loader's message names a local path.
       const reason = `the noise floors are not usable: ${FLOOR_PROBLEMS[floors.status] ?? floors.status}`;
       return changes.map(() => ({ verdict: 'untestable', untestable_reason: reason }));
     }
@@ -516,7 +466,6 @@ export class TeamCosts {
   }
 }
 
-/** Every number or field that differs between two cost documents, as readable lines. */
 export function diffDocs(a: unknown, b: unknown, path = ''): string[] {
   if (canonicalJson(a) === canonicalJson(b)) return [];
   if (a && b && typeof a === 'object' && typeof b === 'object') {

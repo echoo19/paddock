@@ -1,8 +1,5 @@
-/**
- * One protocol per report and per bundle (SPEC "Reading the models", Protocols): the one named, or the
- * newest among the sessions; the others counted as excluded in a report and listed as left out of a bundle.
- * Named teams of two protocols are refused.
- */
+// One protocol per report and per bundle: the one named, or the newest. The others are counted as
+// excluded in a report and left out of a bundle. Named teams of two protocols are refused.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Showcase, ShowcaseTeam } from '@gt3/shared';
 import { createStubSim } from '@gt3/shared/stub-sim';
@@ -87,7 +84,6 @@ describe('one protocol per report and per bundle', () => {
     await expect(
       buildShowcase(pd, { ...hero, teams: [p1[0] as string, p2[0] as string] }),
     ).rejects.toThrow(/protocols 1 and 2.*--protocol/);
-    // A named team of the other protocol cannot be shown, as any named team that cannot be is refused.
     await expect(
       buildShowcase(pd, {
         ...hero,

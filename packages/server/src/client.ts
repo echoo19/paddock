@@ -1,7 +1,3 @@
-/**
- * Finding and talking to the owner of a data directory. The lock file names
- * the owner's pid and port; the operator token file authorizes operator calls.
- */
 import type { HealthResponse } from '@gt3/shared';
 import { request as httpRequest } from 'node:http';
 import { resolve } from 'node:path';
@@ -12,11 +8,9 @@ export interface OwnerRef {
   url: string;
   pid: number;
   port: number;
-  /** The operator token, read from the data directory. */
   token: string;
 }
 
-/** A live process owns the directory but cannot be reached as a server. */
 export class OwnerUnavailable extends Error {
   constructor(message: string) {
     super(message);
@@ -24,14 +18,10 @@ export class OwnerUnavailable extends Error {
   }
 }
 
-/**
- * The server answered, but refused this address with 429 because of too many
- * failed authentication attempts from it. Waiting is the fix, not a restart.
- */
+/** 429 after too many failed sign-ins from this address. Waiting is the fix, not a restart. */
 export class SignInPaused extends Error {
   constructor(
     readonly url: string,
-    /** Seconds until the server accepts this address again. */
     readonly retryAfterS: number,
   ) {
     super(
@@ -42,7 +32,6 @@ export class SignInPaused extends Error {
   }
 }
 
-/** `45 s`, `4 min 12 s`, `5 min`. */
 export function formatWait(seconds: number): string {
   const s = Math.max(1, Math.ceil(seconds));
   if (s < 60) return `${s} s`;
@@ -51,7 +40,7 @@ export function formatWait(seconds: number): string {
   return rest === 0 ? `${m} min` : `${m} min ${rest} s`;
 }
 
-/** Seconds from a Retry-After header (delta-seconds or an HTTP date); 60 when it is missing or unreadable. */
+/** Retry-After as delta-seconds or an HTTP date; 60 when missing or unreadable. */
 export function retryAfterSeconds(header: string | null, now = Date.now()): number {
   if (header !== null) {
     const trimmed = header.trim();
@@ -64,12 +53,7 @@ export function retryAfterSeconds(header: string | null, now = Date.now()): numb
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/**
- * The live owner of `dataDir`, or undefined when nobody owns it (no lock, or a
- * stale one). Waits up to `waitMs` for an owner that is still starting. Throws
- * OwnerUnavailable when a live owner never answers; it never falls back to
- * opening the directory alongside it.
- */
+// Throws OwnerUnavailable when a live owner never answers. Never opens the directory alongside it.
 export async function findOwner(dataDir: string, waitMs = 15000): Promise<OwnerRef | undefined> {
   const dir = resolve(dataDir);
   const deadline = Date.now() + waitMs;
@@ -100,8 +84,7 @@ export async function findOwner(dataDir: string, waitMs = 15000): Promise<OwnerR
         if (health.app === 'gt3' && health.data_dir && resolve(health.data_dir) === dir) {
           return { url, pid: info.pid, port: info.port, token };
         }
-        // A server that answered will not change its mind by asking again, and
-        // asking again with a wrong token would count as failed attempts.
+        // Asking again with a wrong token would count as failed attempts.
         if (health.app === 'gt3' && !health.data_dir) {
           throw new OwnerUnavailable(
             `The Project: GT3 server at ${url} answered but did not accept the operator token in ${dir} ` +
@@ -131,18 +114,11 @@ export async function findOwner(dataDir: string, waitMs = 15000): Promise<OwnerR
 export interface LongResponse {
   status: number;
   header(name: string): string | null;
-  /** The body parsed as JSON, or undefined if it is not JSON. */
   json: unknown;
 }
 
-/**
- * An HTTP call to a Project: GT3 server that may take as long as the work does.
- * `fetch` gives up after 300 s without response headers, but a race or a
- * verification queued behind a gauntlet on a loaded machine can take longer,
- * and the server stores the result whether or not anyone is still waiting.
- * Over plain http (every local owner URL) this uses node:http with no
- * timeout; any other URL falls back to fetch.
- */
+// `fetch` gives up after 300 s without response headers, and a race queued behind a gauntlet can take
+// longer. Plain http (every local owner) goes through node:http with no timeout.
 export async function longRequest(
   url: string,
   init: { method: string; headers?: Record<string, string>; body?: string },

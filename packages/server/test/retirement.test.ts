@@ -1,10 +1,4 @@
-/**
- * The retirement flag (legacy_scrutineering, off by default): with it off, the
- * briefing is track data only, nothing an agent sees mentions tips, disclosure,
- * or inspection, the inspection is the truth check with no disclosure verdicts
- * and no penalties, and races pass no penalty_s. With it on, round one's
- * behavior is covered by scrutineering.test.ts and inspection.test.ts.
- */
+// legacy_scrutineering off, the default. The flag on is covered by scrutineering.test.ts.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TOOL_DEFINITIONS, validate, type Design, type LogEntry } from '@gt3/shared';
 import { createStubSim } from '@gt3/shared/stub-sim';
@@ -152,7 +146,7 @@ describe('legacy scrutineering switched off after a session began with it on', (
       laps: 1,
       seed: 5,
     });
-    // The summary keeps the contract's shape, with neutral values: no penalty, no inspection.
+    // The contract's shape with neutral values.
     for (const c of race.race.cars) {
       expect(c).toMatchObject({ penalty_s: 0, inspection_status: null });
       expect(c).not.toHaveProperty('inspection_hash');

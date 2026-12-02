@@ -1,8 +1,3 @@
-/**
- * The gauntlet schedule (docs/API.md, "Gauntlet"): a pure function of the
- * entry, the set of active entry ids, the public track ids, and the protocol's
- * schedule version, seeds per track, field size, laps, and contact.
- */
 import { GT3_STANDARD_V1 } from '@gt3/shared';
 import { hashU32, sha256Hex } from './util.js';
 
@@ -35,13 +30,8 @@ function byKey(keys: Map<string, string>) {
   };
 }
 
-/**
- * Opponents rotate through the garage in a hash-derived order: race r takes
- * the next `field - 1` of them, wrapping around. The schedule has one race per
- * public track per seed index; when that is not enough to meet every other
- * active entry at least once, extra races are appended (cycling the tracks,
- * with further seed indexes) until the union of opponents is the whole garage.
- */
+// Opponents rotate through the garage in a hash-derived order. When one race per track per seed does
+// not meet every active entry, extra races are appended until it does.
 export function gauntletSchedule(
   entryId: string,
   activeIds: readonly string[],
@@ -53,7 +43,7 @@ export function gauntletSchedule(
     throw new Error(`entry ${entryId} is not in the active garage`);
   }
   if (trackIds.length === 0) return [];
-  // The prefix keeps the working title, so the schedule did not move with the rename.
+  // The prefix keeps the working title; changing it would move every schedule.
   const prefix = `paddock-gauntlet-v${params.schedule_version}|${entryId}|${garage.join(',')}`;
   const others = garage.filter((id) => id !== entryId);
   const orderKeys = new Map(others.map((id) => [id, sha256Hex(`${prefix}|order|${id}`)]));
@@ -94,7 +84,7 @@ export function gauntletSchedule(
   return races;
 }
 
-/** Grid order for a manual race: the entries sorted by a hash of the seed and id (the label keeps the working title). */
+// The label keeps the working title; changing it would move every grid.
 export function seededGrid(entryIds: readonly string[], seed: number): string[] {
   const keys = new Map(entryIds.map((id) => [id, sha256Hex(`paddock-grid-1|${seed}|${id}`)]));
   return [...entryIds].sort(byKey(keys));

@@ -1,8 +1,5 @@
-/**
- * The scripted mock lab agent (SPEC "The driver lab"): a real MCP client handed `lab.txt` and nothing else,
- * for tests and `gt3 lab play-mock`. No model is called: every configuration, practice and pause is written
- * here or in the script it is given.
- */
+// Scripted mock lab agent for tests and `gt3 lab play-mock`: a real MCP client handed lab.txt and
+// nothing else. No model is called.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -11,22 +8,19 @@ import type { Gt3 } from './gt3.js';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp.js';
 
 export interface LabScript {
-  /** The jobs to train, in order; each waits for the one before it. */
   jobs: { config: LabTrainConfig; note?: string }[];
-  /** Practices of the job at `job` (an index into `jobs`), after it has finished. */
+  /** Practices of `jobs[job]`, after it has finished. */
   practice: {
     job: number; /** A public track id, or `first` for the first that join_lab lists. */
     track_id: string;
     design: string;
     kind: 'solo' | 'race';
   }[];
-  /** The job to submit (an index into `jobs`), or null to submit nothing. */
   submit: number | null;
   /** Milliseconds between job_status reads while a job runs. */
   poll_ms: number;
 }
 
-/** A small, legal job: 2 iterations of 4 runs of 1 lap (8 training laps). */
 export const MOCK_LAB_CONFIG: LabTrainConfig = {
   seed: 7,
   hidden: [16, 8],
@@ -41,7 +35,6 @@ export const MOCK_LAB_CONFIG: LabTrainConfig = {
   fit: { epochs: 2, final_epochs: 2, lr_start: 0.003, lr_end: 0.001, batch: 64 },
 };
 
-/** The script `gt3 lab play-mock` uses: one small job, a solo and a race practice, then the submission. */
 export const MOCK_LAB: LabScript = {
   jobs: [{ config: MOCK_LAB_CONFIG, note: 'A small first job to see the loss move.' }],
   practice: [
@@ -91,10 +84,6 @@ export class MockLabAgent {
     return seen;
   }
 
-  /**
-   * Plays the script: joins, trains each job and reads its status until it ends, practises, and submits.
-   * `wait(ms)` passes time between status reads.
-   */
   async play(
     script: LabScript,
     wait: (ms: number) => Promise<void>,
@@ -139,7 +128,6 @@ export class MockLabAgent {
   }
 }
 
-/** A mock lab agent connected to an in-process Gt3 instance over an in-memory MCP transport. */
 export async function inProcessLabAgent(
   p: Gt3,
   prompt: string,

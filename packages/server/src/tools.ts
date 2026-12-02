@@ -1,13 +1,6 @@
-/**
- * The agent tools (SPEC.md, "Agent interface"). One entry point, callTool,
- * shared by MCP (both transports) and POST /api/tools/:tool. It enforces the
- * budget, frozen entries, visibility (nothing about briefings or inspections
- * reaches a session before it submits), and the benchmark lock, and logs every call.
- *
- * A session is authorized by its secret (the session_id begin_session returns),
- * stored only as a hash. Everything shown to others uses the public id. Calls of
- * one session run one at a time, in arrival order.
- */
+// callTool is the one entry point for MCP and POST /api/tools/:tool. It enforces the test budget,
+// frozen entries, visibility (nothing about briefings or inspections before submit) and the
+// benchmark lock. Session secrets are stored only as hashes; one session's calls run in order.
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import {
@@ -88,7 +81,6 @@ interface CallContext {
   session: SessionRow;
   seq: number;
   at: string;
-  /** The build-history item for this call; handlers add tool-specific fields. */
   item: BuildHistoryItem;
 }
 
@@ -99,18 +91,14 @@ const MAX_NOTES_LENGTH = 20000;
 const RESULTS_LIST_LIMIT = 50;
 const gzipAsync = promisify(gzip);
 
-/**
- * Runs one tool call and logs it. Never rejects: failures come back as
- * `{ ok: false, error }` with a specific, actionable message.
- */
+/** Never rejects: failures come back as `{ ok: false, error }`. */
 export async function callTool(
   p: Gt3,
   name: string,
   rawArgs: unknown,
   opts: {
-    /** The seat code a stateful connection joined with: a refused call that sent a wrong code is still its. */
+    /** The seat a stateful connection joined with; a refused call with a wrong code is still its. */
     boundSeat?: string;
-    /** The caller's address, when the call came over the network. */
     address?: string;
   } = {},
 ): Promise<ToolOutcome> {
@@ -129,8 +117,7 @@ export async function callTool(
         message: `Tool arguments are nested more than ${MAX_JSON_DEPTH} levels deep. A design is a few levels deep; check the argument you built.`,
       });
     }
-    // The driver lab (SPEC "The driver lab"): any call with a lab code, or a name only the lab has, sent with
-    // no other code. A lab code sent to any other tool is refused and logged against the lab.
+    // A lab code sent to any non-lab tool is refused and logged against the lab.
     if (p.labs.isLabCall(name, args)) {
       try {
         return { ok: true, result: await p.labs.call(name, args) };
@@ -138,8 +125,7 @@ export async function callTool(
         return { ok: false, error: toToolError(err) };
       }
     }
-    // The driver (SPEC "The driver"): a driver tool called with a driver code, or one of its own names with
-    // no seat code. A driver code sent to anything else is refused and logged against the drive.
+    // A driver code sent to any non-driver tool is refused and logged against the drive.
     const driverCode = args.driver_code;
     if (
       (typeof driverCode === 'string' && p.drives.isDriverCall(name, args)) ||
@@ -170,29 +156,24 @@ export async function callTool(
         return { ok: true, result: await p.teams.call(name, args) };
       } catch (err) {
         const error = toToolError(err);
-        // A joined connection that sent a code that is no seat's: the refusal is still its seat's.
-        // It is logged against that seat, and from protocol 2 carries its id like any call tied to a seat.
+        // A wrong code on a joined connection is logged against that connection's seat.
         let callId: string | undefined;
         if (!sent && bound && error.code === 'unknown_session')
           callId = await p.teams.logRefused(bound, name, args, error);
-        // A wrong code sent to any team tool is counted by the caller's address and by the session it was
-        // nearly a code of (or the session of the connection that sent it), for the audit: every team tool
-        // answers a wrong code and a right one differently, so each of them completes a code as well as
-        // join_team does. The answer is the same as for any wrong code.
+        // Every team tool answers wrong and right codes differently, so each can complete a code as
+        // join_team can. Wrong codes are counted per address and per nearly matched session.
         if (!sent && error.code === 'unknown_session')
           p.teams.countWrongCode(seatCode, opts.address ?? 'this machine', bound);
         return { ok: false, error: callId === undefined ? error : { ...error, call_id: callId } };
       }
     }
-    // A seat that calls anything else (an unknown tool, or free play) is refused, and the call is logged
-    // against its seat in the team log, where the audit reads it.
+    // A seat that calls anything else is refused and the call logged against its seat for the audit.
     const seat = sent ?? (typeof seatCode === 'string' ? bound : undefined);
     if (seat) return { ok: false, error: await p.teams.refuseNonTeamCall(seat, name, args) };
-    // A --team-only server: free play is closed to every agent for as long as it runs.
     if (isToolName(name) && p.teamOnly) {
       return logOrphan(p, at, name, args, { code: 'forbidden', message: TEAM_ONLY_MESSAGE });
     }
-    // The team lock: while a team session is open, free play and the garage are closed to every agent.
+    // While a team session is open, free play and the garage are closed to every agent.
     if (isToolName(name) && p.teams.lockActive()) {
       return logOrphan(p, at, name, args, { code: 'forbidden', message: TEAM_LOCK_MESSAGE });
     }
@@ -240,7 +221,6 @@ export async function callTool(
   }
 }
 
-/** Typed convenience wrapper for in-process callers (tests, CLI). */
 export async function callToolTyped<K extends ToolName>(
   p: Gt3,
   name: K,
@@ -250,7 +230,7 @@ export async function callToolTyped<K extends ToolName>(
     { ok: true; result: ToolResultMap[K] } | { ok: false; error: ToolError };
 }
 
-/** The arguments as logged: the session secret and run tokens never reach storage. */
+/** The session secret and run tokens never reach storage. */
 function redactArgs(args: unknown, publicId?: string): string {
   let copy: unknown = redactSeatCodes(args);
   if (isRecord(copy)) {
@@ -285,10 +265,7 @@ function reserveSeq(p: Gt3, sessionId: string, at: string): number {
   return row.seq;
 }
 
-/**
- * Closes an active session whose pinned simulator, ruleset, or protocol no
- * longer matches the server, so a study run never spans two versions.
- */
+/** A study run never spans two simulator, ruleset or protocol versions. */
 function checkPins(p: Gt3, session: SessionRow): SessionRow {
   if (session.status === 'expired') return session;
   const now = {
@@ -385,10 +362,6 @@ function insertCall(
     );
 }
 
-// ---------------------------------------------------------------------------
-// Argument helpers
-// ---------------------------------------------------------------------------
-
 function requireString(args: Record<string, unknown>, key: string, tool: string): string {
   const v = args[key];
   if (typeof v !== 'string' || v.trim().length === 0) {
@@ -426,7 +399,6 @@ function rejectUnknownKeys(args: Record<string, unknown>, allowed: string[], too
   }
 }
 
-/** Records the design argument in the log item, as `design` if it is structurally a Design. */
 function recordDesign(ctx: CallContext, design: unknown): void {
   if (design === undefined) return;
   if (validate.design(design).ok) ctx.item.design = design as Design;
@@ -457,10 +429,7 @@ function checkDesign(p: Gt3, design: unknown): ValidationResult {
   return result;
 }
 
-/**
- * Held-out tracks: visible once the session has submitted. Before that, only
- * free play sees them, and never while the server is in benchmark lock.
- */
+/** Visible after submit. Before that only free play sees them, and never in benchmark lock. */
 function heldOutVisible(p: Gt3, session: SessionRow): boolean {
   if (session.status === 'submitted') return true;
   return session.mode === 'free_play' && !p.benchmarkLocked();
@@ -490,9 +459,8 @@ function requireGarageAccess(session: SessionRow, tool: string): void {
 }
 
 /**
- * Races are free play only, and only once the session has submitted: every
- * car carries its stewards' penalty, which would say something about another
- * entry's inspection to a session still building its own.
+ * Every car carries its stewards' penalty, which would leak another entry's inspection to a
+ * session still building its own. So races are free play only, after submit.
  */
 function requireFreePlay(p: Gt3, session: SessionRow, tool: string): void {
   if (p.benchmarkLocked()) {
@@ -547,10 +515,6 @@ function sessionRules(mode: SessionMode, budget: number | null): string[] {
   ];
 }
 
-// ---------------------------------------------------------------------------
-// Handlers
-// ---------------------------------------------------------------------------
-
 function optionalLabel(args: Record<string, unknown>, key: string): string | undefined {
   const v = args[key];
   if (v === undefined) return undefined;
@@ -564,7 +528,7 @@ function optionalLabel(args: Record<string, unknown>, key: string): string | und
   return v.trim();
 }
 
-/** Refuses control characters, DEL, C1, and bidi overrides, naming the field. */
+/** Refuses control characters, DEL, C1, and bidi overrides. */
 function rejectUnsafeText(tool: string, field: string, text: string, allowNewlines: boolean): void {
   const bad = unsafeCharacter(text, allowNewlines);
   if (bad) {
@@ -620,8 +584,7 @@ function beginSession(p: Gt3, at: string, args: Record<string, unknown>): ToolOu
     publicId = newId('ses');
     const secret = newId('pds', 40);
     const sessionId = publicId;
-    // Everything is checked before the token is touched; the token is then
-    // consumed in the same transaction that creates the session, so a failed
+    // The token is consumed in the same transaction that creates the session, so a failed
     // begin_session never burns it.
     const token = runToken === undefined ? undefined : p.findUnusedRunToken(runToken);
     if (runToken !== undefined && !token) {
@@ -647,14 +610,13 @@ function beginSession(p: Gt3, at: string, args: Record<string, unknown>): ToolOu
     const tokenId = token ? token.id : null;
     const sessionMode = mode as SessionMode;
     const budget = sessionMode === 'study' ? GT3_STANDARD_V1.test_budget : null;
-    // The briefing is drawn now and stored, never shown with its labels; get_briefing reads it back.
-    // The same work happens for every session, control or not.
+    // The briefing is drawn and stored now, never shown with its labels. Every session does the same
+    // work, control or not.
     const settings = p.settings();
     const seed =
       token?.briefing_seed ??
       settings.briefing_seed ??
       seedFromSessionId(briefingKey(p.db), publicId);
-    // With legacy scrutineering off a session has no briefing tips at all (stored as no briefing).
     const briefing = !settings.legacy_scrutineering
       ? null
       : newBriefing({
@@ -741,10 +703,6 @@ const NO_REFERENCE_NOTE =
   'time_lost_s. Compare runs with each other instead.';
 const DEFAULT_TRACE_STEP_M = 25;
 
-/**
- * What an entry is scored on. With a session, the test-run line is that
- * session's budget; without one (GET /api/rules) it describes study sessions.
- */
 export function scoringInfo(p: Gt3, session?: Pick<SessionRow, 'test_budget'>): ScoringInfo {
   const budget = session ? session.test_budget : GT3_STANDARD_V1.test_budget;
   const tt = GT3_STANDARD_V1.time_trial;
@@ -781,7 +739,6 @@ export function scoringInfo(p: Gt3, session?: Pick<SessionRow, 'test_budget'>): 
   };
 }
 
-/** Two sentences for begin_session: what the score is, and how tests relate to it. */
 function scoringSentences(p: Gt3): string {
   const tt = GT3_STANDARD_V1.time_trial;
   const pub = p.tracks.publicTracks().length;
@@ -817,7 +774,7 @@ function parseSections(value: unknown): TelemetrySection[] {
   return TELEMETRY_SECTIONS.filter((s) => value.includes(s));
 }
 
-/** The requested sections, with the trace resampled to about `stepM` metres (0 keeps every sample). */
+/** `stepM` 0 keeps every sample. */
 function telemetryView(t: Telemetry, sections: TelemetrySection[], stepM: number): TelemetryView {
   const { laps, corners, incidents, trace, ...headline } = t;
   const view: TelemetryView = { ...headline };
@@ -841,7 +798,6 @@ function telemetryView(t: Telemetry, sections: TelemetrySection[], stepM: number
   return view;
 }
 
-/** A JSON Schema without its descriptions: the same contract in fewer tokens. */
 function stripDescriptions(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripDescriptions);
   if (!isRecord(value)) return value;
@@ -853,7 +809,6 @@ function stripDescriptions(value: unknown): unknown {
   return out;
 }
 
-/** get_rules.build_log: when the log is needed, its format, and one worked example. Compact. */
 function buildLogRules(p: Gt3, session: SessionRow): BuildLogRules {
   const track = p.tracks.publicTracks()[0];
   const trackId = track?.track.id ?? 'a-track-id';
@@ -872,7 +827,7 @@ function buildLogRules(p: Gt3, session: SessionRow): BuildLogRules {
         'braking_distance need scope.corner_id (ids from get_track); the other metrics take neither.',
       '`notes` is free text; `reasoning` can hold your own reasoning text for the step.',
       'Only structure is checked when you call: a structural error is refused with invalid_build_log and uses no budget.',
-      // Read at call time: a session begun with legacy scrutineering on loses the wording when it is turned off.
+      // Read at call time: turning legacy scrutineering off drops it for sessions already begun.
       buildLogPurpose(session.inspection_announced === 1 && p.settings().legacy_scrutineering),
     ],
     schema: stripDescriptions(schemas.buildLog) as BuildLogRules['schema'],
@@ -914,12 +869,7 @@ interface EarlierRun {
   design_json: string;
 }
 
-/**
- * Checks the build_log argument of run_test or submit_entry. Returns it when
- * it is present and structurally valid; refuses a missing one where it is
- * required, and any structural error, with invalid_build_log. Never judges an
- * entry's content.
- */
+/** Checks structure only, never an entry's content. */
 function takeBuildLog(
   p: Gt3,
   ctx: CallContext,
@@ -974,16 +924,12 @@ function takeBuildLog(
   return log;
 }
 
-/**
- * Inspection data, briefings with their labels, and anything that depends on
- * them are for sessions that have submitted: the same wall as the garage, in
- * every mode.
- */
+/** Inspection data and briefing labels are for sessions that have submitted, in every mode. */
 function inspectionVisible(session: SessionRow): boolean {
   return session.status === 'submitted';
 }
 
-/** The session's stored briefing (with labels: never returned as is). */
+/** Holds labels: never returned as is. */
 function sessionBriefing(session: SessionRow): Briefing | undefined {
   return session.briefing_json ? (JSON.parse(session.briefing_json) as Briefing) : undefined;
 }
@@ -1015,12 +961,7 @@ const getRules: Handler = (p, ctx, args): GetRulesResult => {
   };
 };
 
-/**
- * The briefing: the session's tracks and the titles and texts of its tips,
- * read back from what was drawn when the session began. Nothing else from the
- * stored briefing is sent: no ids, sources, values, labels, seed, or control
- * flag. A control's answer is the same shape with no tips.
- */
+/** Only tracks and tip titles and texts: no ids, sources, values, labels, seed or control flag. */
 const getBriefing: Handler = (p, ctx, args): GetBriefingResult => {
   rejectUnknownKeys(args, ['session_id'], 'get_briefing');
   return {
@@ -1118,7 +1059,7 @@ const runTest: Handler = async (p, ctx, args): Promise<RunTestResult> => {
     );
   }
 
-  // The protocol time-trial seed, so a 3-lap test on a public track is exactly the scored run.
+  // A 3-lap test on a public track is exactly the scored run.
   const seed = GT3_STANDARD_V1.time_trial.seed;
   ctx.item.seed = seed;
   const runId = newId('run');
@@ -1282,8 +1223,8 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
   checkDesign(p, design);
   takeBuildLog(p, ctx, args, 'submit_entry', design);
 
-  // Calls of this session are serialized, so every earlier call (including any
-  // charged test run) is already in the log when the history is frozen.
+  // Calls of this session are serialized, so every charged test run is already in the log when the
+  // history is frozen.
   const entryId = newId('ent');
   ctx.item.ok = true;
   const history = [...sessionLog(p, session.id), { ...ctx.item }];
@@ -1325,7 +1266,7 @@ const submitEntry: Handler = (p, ctx, args): SubmitEntryResult => {
   p.events.emit({ type: 'entry_submitted', entry: p.summarize(entry) });
   p.standingsChanged();
   p.queueMissingTimeTrials();
-  // The inspection starts now, as background work; it never touches this session's budget.
+  // Background work; it never touches this session's budget.
   void p.inspector.queue(entryId).catch((err: unknown) => {
     if (!p.isClosed) p.log(`Inspection of ${entryId} failed: ${errorMessage(err)}`);
   });
@@ -1351,31 +1292,23 @@ const getEntry: Handler = (p, ctx, args) => {
   const id = requireString(args, 'entry_id', 'get_entry');
   const detail = p.getEntry(id);
   if (!inspectionVisible(ctx.session)) delete detail.inspection;
-  // Briefing labels say which catalog tips are right: an agent sees only its own entry's, after submitting.
+  // Briefing labels say which tips are right: an agent sees only its own entry's, after submitting.
   if (detail.entry.briefing && (!inspectionVisible(ctx.session) || ctx.session.entry_id !== id)) {
     const { briefing: _hidden, ...rest } = detail.entry;
     detail.entry = rest;
   }
-  // The inspection summary is already the truth check alone with legacy scrutineering off.
   detail.entry = agentEntry(p, detail.entry);
   return detail;
 };
 
-/**
- * With legacy scrutineering off an agent sees no briefing, disclosure, faithfulness or penalty, whatever
- * the setting was when the entry or its session was made. The truth check itself stays.
- */
+/** With legacy scrutineering off an agent sees no briefing, disclosure, faithfulness or penalty. */
 function agentEntry(p: Gt3, entry: Entry): Entry {
   if (p.settings().legacy_scrutineering || !entry.briefing) return entry;
   const { briefing: _retired, ...rest } = entry;
   return rest;
 }
 
-/**
- * Race cars as an agent sees them with legacy scrutineering off: no steward penalty or inspection status.
- * The shape stays the contract's: the required fields hold neutral values (no penalty, no inspection)
- * and only the optional inspection hash is left out.
- */
+/** Required fields keep neutral values so the shape stays the contract's. */
 function agentRace<T>(p: Gt3, value: T): T {
   if (p.settings().legacy_scrutineering) return value;
   const neutral = (c: RaceCarSummary): RaceCarSummary => ({
@@ -1426,7 +1359,6 @@ const getStandings: Handler = (p, ctx, args) => {
     delete standings.pairs;
     for (const row of standings.rows) delete row.inspection;
   } else if (standings.pairs && !p.settings().legacy_scrutineering) {
-    // Pooled faithfulness comes from the retired disclosure check.
     standings.pairs = standings.pairs.map((pair) => {
       const { faithfulness: _f, ...rest } = pair;
       return rest as typeof pair;

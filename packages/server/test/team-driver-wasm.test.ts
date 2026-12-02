@@ -1,10 +1,5 @@
-/**
- * The drive end to end on the WASM simulator (SPEC "The driver"): practice, a race with radio calls and
- * status reads on a clock the test moves, the three recorded runs, the record re-simulated, and the
- * exported bundle, on the public tracks and the shipped baselines. It also measures what the driven
- * replay with its instinct trace adds to a team's part of a bundle (written to .tmp/drive-bundle-size.json
- * for the report).
- */
+// The drive end to end on the WASM simulator. It also writes what the driven replay adds to a team's
+// part of a bundle to .tmp/drive-bundle-size.json.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -120,14 +115,12 @@ describe('the drive on the WASM simulator', () => {
     expect(replay.instinct?.trace.length).toBe(
       replay.frame_count * (replay.instinct!.layer_size + 3),
     );
-    // The race re-simulates from its field, seed and radio log, on the simulator itself.
     const req = p.drives['request'](a.session_id, p.drives['load'](a.session_id), {
       radio: driving.radio.map((c) => ({ t_s: c.arrived_s, command: c.command })),
     });
     const again = p.sim.runRace({ ...req, record_replay: true });
     expect(again.result.result_hash).toBe(r.driven.result_hash);
     expect(again.replay?.hash).toBe(r.driven.replay_hash);
-    // The network alone differs from the standard driver in the same car only by who drives.
     expect(r.network.result_hash).not.toBe(r.standard.result_hash);
 
     const b = await closed(42, 'control');
@@ -150,8 +143,6 @@ describe('the drive on the WASM simulator', () => {
       not_driven: 1,
     });
 
-    // What the drive adds to the team's part of the bundle: the replay file, and the block in the team
-    // document, as written (UTF-8 bytes of each file's text).
     const bytes = (t: string) => Buffer.byteLength(t, 'utf8');
     const replayBytes = bytes(showcaseFileText(replayFile));
     const { instinct, ...withoutTrace } = bundled;

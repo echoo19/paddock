@@ -1,14 +1,5 @@
-/**
- * Briefings, server side: the tip catalog file, and the briefing each new
- * session is given. The briefing is drawn when the session begins and stored
- * on it (and later on its entry), so get_briefing only reads it back:
- * identical on every call, and the same work and the same answer shape for a
- * control as for any other session.
- *
- * A session's seed is, in order: the run token's briefing_seed, the
- * briefing_seed setting, or one drawn from the session id with a key only this
- * data directory knows (so the public session id says nothing about it).
- */
+// The briefing is drawn once at begin_session and stored, so get_briefing does the same work and
+// answers the same shape for a control as for any other session.
 import {
   TIP_CATALOG_FORMAT,
   pickBriefing,
@@ -21,7 +12,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { getMeta, setMeta, type Db } from './db.js';
 import { errorMessage, isRecord } from './util.js';
 
-/** The command that rewrites the catalog from the balance engineer's tip basis (run from the repo root). */
 export const TIP_CATALOG_COMMAND =
   'source scripts/env.sh && pnpm build && node packages/cli/dist/bin.js briefing catalog';
 
@@ -92,7 +82,7 @@ export function loadTipCatalog(path: string): LoadedCatalog {
   };
 }
 
-/** The data directory's private key for drawing seeds from session ids. Made once. */
+// Private per data directory, so the public session id says nothing about the seed.
 export function briefingKey(db: Db): string {
   const have = getMeta(db, 'briefing_key');
   if (have) return have;
@@ -101,7 +91,7 @@ export function briefingKey(db: Db): string {
   return key;
 }
 
-/** A u32 seed drawn from the session id with the private key (the label keeps the working title). */
+// The label keeps the project's working title; changing it would change every seed.
 export function seedFromSessionId(key: string, sessionId: string): number {
   return createHmac('sha256', key)
     .update(`paddock-briefing-1|${sessionId}`)

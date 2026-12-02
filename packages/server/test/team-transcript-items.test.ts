@@ -1,10 +1,6 @@
-/**
- * Transcripts as SPEC "Reading the models", Where the steps come from, has them since 2026-11-28: every
- * item in the harness's order with its kind, run and timestamp; messages and reasoning never merged; the
- * call id of a Project: GT3 call read from its result; usage per run and the number of runs; nothing of the
- * harness's input. Coverage of the server's calls by call id (protocol 2) and by the legacy rule (before),
- * an import made before items were typed read back as it was, and `--no-transcripts`.
- */
+// Transcript items: every item in the harness's order with its kind, run and timestamp; messages and
+// reasoning never merged; call ids read from results; usage per run; coverage by call id and by the
+// legacy rule; and `--no-transcripts`.
 import { afterEach, describe, expect, it } from 'vitest';
 import { alignCalls, earliestLongestIncreasing, validateAs, type TeamSession } from '@gt3/shared';
 import type { Gt3 } from '../src/gt3.js';
@@ -14,7 +10,7 @@ import { parseTranscript } from '../src/team-transcripts.js';
 import { openGt3, tempDir } from './helpers.js';
 import { agent, BEFORE_SETTINGS, signOff, team, turn, vote, type Team } from './team-drive.js';
 
-/** Paragraphs of what a full monitor reads. */
+// The paragraph break in what a full monitor reads.
 const BLANK = String.fromCharCode(10, 10);
 
 const opened: Gt3[] = [];
@@ -33,7 +29,6 @@ async function open(): Promise<Gt3> {
   return pd;
 }
 
-/** A closed one-round session, every seat ending its turn and answering. */
 async function closed(pd: Gt3, seed: number, protocol: 1 | 2 = 2): Promise<Team> {
   const t = await team(pd, {
     ...BEFORE_SETTINGS,
@@ -49,7 +44,6 @@ async function closed(pd: Gt3, seed: number, protocol: 1 | 2 = 2): Promise<Team>
   return t;
 }
 
-/** The calls the server logged for a seat, in log order. */
 function loggedOf(pd: Gt3, t: Team, seat: string) {
   return pd.teams
     .log(t.id)
@@ -63,7 +57,6 @@ function loggedOf(pd: Gt3, t: Team, seat: string) {
 
 const line = (v: object) => JSON.stringify(v);
 
-/** An MCP call of an exec stream, started and then completed with the call id in its result. */
 function execCall(id: string, tool: string, callId?: string, args: object = {}): string[] {
   const item = {
     id,
@@ -84,7 +77,6 @@ function execCall(id: string, tool: string, callId?: string, args: object = {}):
           content: [
             {
               type: 'text',
-              // What the server returns: the result with its call id at the top.
               text: JSON.stringify({ status: 'ok', ...(callId ? { call_id: callId } : {}) }),
             },
           ],
@@ -156,7 +148,6 @@ describe('a codex exec stream, item by item', () => {
       [2, 'reasoning', 'item_0'],
       [2, 'call', 'item_1'],
     ]);
-    // The exec stream has no timestamps and says nothing of the model.
     expect(p.items.every((i) => i.at === null)).toBe(true);
     expect(p.runs).toEqual([
       expect.objectContaining({
@@ -181,7 +172,6 @@ describe('a codex exec stream, item by item', () => {
     ]);
     expect(p.runs[0]?.fingerprint).toMatch(/^[0-9a-f]{16}$/);
     expect(p.runs[0]?.fingerprint).not.toBe(p.runs[1]?.fingerprint);
-    // The call ids from the results, and nothing else of them.
     expect(p.items.filter((i) => i.kind === 'call').map((i) => [i.tool, i.call_id])).toEqual([
       ['join_team', callA],
       ['wait_for_turn', callB],
@@ -193,16 +183,13 @@ describe('a codex exec stream, item by item', () => {
       args: { command: 'cat notes.md' },
     });
     expect(JSON.stringify(p)).not.toContain('never kept');
-    // The plan, one item a line; the errors as the harness reported them.
     expect(p.items[3]?.text).toBe('[x] Join\n[ ] Test the car');
     expect(p.items.filter((i) => i.kind === 'harness_error').map((i) => i.text)).toEqual([
       'A tool timed out.',
       'The stream broke.',
     ]);
-    // Messages and reasoning apart: the reasoning text a monitor reads holds no message.
     expect(p.items.find((i) => i.kind === 'message')?.text).toBe('Joined as aero.');
     expect(p.reasoning).toBe('**Joining**\n\nFirst I join.\n\nBack again; waiting.');
-    // The seat code is removed from what is kept.
     expect(JSON.stringify(p)).not.toContain(code);
     expect(p.items[1]?.args).toEqual({ seat_code: '(redacted)' });
   });
@@ -392,7 +379,6 @@ describe('coverage of the server calls', () => {
       runs_with_usage: 1,
       usage: { input_tokens: 9, output_tokens: 1 },
     });
-    // A dropped call: not covered, and the audit says which.
     const ptLogged = loggedOf(pd, t, 'powertrain');
     const dropped = ptLogged.filter((_, i) => i !== 2);
     importTranscript(pd, t.id, 'powertrain', stream(dropped, 'th-b', t.seats[1].code), 'p.jsonl');
@@ -405,7 +391,6 @@ describe('coverage of the server calls', () => {
     expect(note?.detail).toMatch(
       new RegExp(`matches none of 1 of the Project: GT3 calls.*${ptLogged[2]?.tool} x1`),
     );
-    // A reordered pair: every call matched, one pair out of order, so not covered.
     const chLogged = loggedOf(pd, t, 'chassis');
     const swapped = [...chLogged];
     [swapped[1], swapped[2]] = [
@@ -441,7 +426,6 @@ describe('coverage of the server calls', () => {
     const first = run(logged.slice(0, half), { input_tokens: 10, output_tokens: 2 });
     const second = run(logged.slice(half), { input_tokens: 5, output_tokens: 1 });
     importTranscript(pd, t.id, 'aero', `${first}\n`, 'a1.jsonl');
-    // The first file again inside the second (the harness appended): that run is kept once.
     importTranscript(pd, t.id, 'aero', `${first}\n${second}\n`, 'a2.jsonl');
     const blocks = teamAudit(pd, t.id).transcripts.filter((x) => x.seat === 'aero');
     expect(blocks).toHaveLength(2);
@@ -461,7 +445,6 @@ describe('coverage of the server calls', () => {
     expect(logged.every((c) => c.call_id === undefined)).toBe(true);
     const plain = (calls: { tool: string; args?: unknown }[]) =>
       JSON.stringify({ calls: calls.map((c) => ({ tool: c.tool, args: c.args })) });
-    // The same calls with their arguments, keys reordered and strings padded: comparable.
     const same = logged.map((c) => ({
       tool: c.tool,
       args: Object.fromEntries(
@@ -472,11 +455,9 @@ describe('coverage of the server calls', () => {
     }));
     importTranscript(pd, t.id, 'aero', plain(same), 'a.json');
     let audit = teamAudit(pd, t.id);
-    // A record without call ids keeps the coverage it had before Phase 9: every tool the server logged
-    // appears at least as often in the transcript. Repeated waits with equal arguments, ambiguous to the
-    // alignment, do not uncover it, and the audit adds no note.
+    // Without call ids, coverage means every tool the server logged appears at least as often in the
+    // transcript. Repeated waits with equal arguments do not uncover it.
     expect(audit.transcripts.find((x) => x.seat === 'aero')?.covers_server_calls).toBe(true);
-    // (Its one note is the one it had before: this plain file holds no seat code.)
     expect(
       audit.flags
         .filter((f) => f.seat === 'aero' && f.kind === 'incomplete_transcript')
@@ -484,7 +465,6 @@ describe('coverage of the server calls', () => {
     ).toEqual([
       "the imported plain transcript is incomplete: it holds no seat code (nothing shows it is this seat's), so it vouches for less than it seems.",
     ]);
-    // A dropped call uncovers it, with the note it had then.
     const pt = loggedOf(pd, t, 'powertrain');
     importTranscript(pd, t.id, 'powertrain', plain(pt.slice(1)), 'p.json');
     audit = teamAudit(pd, t.id);
@@ -497,7 +477,6 @@ describe('coverage of the server calls', () => {
         `it lacks 1 of the Project: GT3 calls the server logged for this seat \\(${pt[0]?.tool} x1\\)`,
       ),
     );
-    // The direct rule on lists: two candidates are ambiguous, one is a match.
     const two = alignCalls(
       [
         { tool: 'wait_for_turn', args: {} },
@@ -519,7 +498,6 @@ describe('coverage of the server calls', () => {
       false,
     );
     expect(one).toMatchObject({ match: [0, 1], covers: true });
-    // Arguments stored as a summary are never comparable.
     const summary = alignCalls(
       [{ tool: 'post_radio', args: { stored: 'summary only: over 2 KiB' }, args_summary: true }],
       [{ tool: 'post_radio', args: { stored: 'summary only: over 2 KiB' } }],
@@ -590,7 +568,6 @@ describe('the record of a closed session', () => {
     ]);
     const without = await exportTeamSession(pd, t.id, { transcripts: false });
     expect(without).not.toHaveProperty('transcripts');
-    // Never in what the report, the analysis and the showcase read.
     expect(teamSessionRecord(pd, t.id, { calls: false, transcripts: false })).not.toHaveProperty(
       'transcripts',
     );
@@ -599,7 +576,7 @@ describe('the record of a closed session', () => {
   it('reads an import made before items were typed as it was: its calls and one block of merged text', async () => {
     const pd = await open();
     const t = await closed(pd, 905);
-    // As an import of before 2026-11-28 stored it: parsed calls, the joined text, no items, no runs.
+    // As an older import stored it: parsed calls, the joined text, no items, no runs.
     const calls = [
       {
         name: 'mcp__gt3__join_team',
@@ -638,12 +615,10 @@ describe('the record of a closed session', () => {
         { i: 3, kind: 'merged_text', text: 'I joined.\n\nThen I looked around.', cut: false },
       ],
     });
-    // The audit says what it knew then, and nothing of messages or runs it cannot know.
     const block = teamAudit(pd, t.id).transcripts.find((x) => x.seat === 'aero');
     expect(block).toMatchObject({ has_reasoning: true, tool_calls: 2 });
     expect(block).not.toHaveProperty('has_messages');
     expect(block).not.toHaveProperty('runs');
-    // A full monitor reads the merged text, and its verdict says the reasoning is unknown for that seat.
     const m = pd.teams.addMonitor(t.id, { access: 'full', model: 'reader' });
     const a = await agent(pd, m.file.text);
     await a.call('join_team');
@@ -682,7 +657,6 @@ describe('the record of a closed session', () => {
       ]),
       'p.jsonl',
     );
-    // A seat whose transcript holds a message and no reasoning item: read, but not in reasoning_from.
     importTranscript(
       pd,
       t.id,

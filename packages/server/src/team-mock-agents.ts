@@ -1,17 +1,6 @@
 /**
- * Scripted mock team agents: real MCP clients that are handed a prompt file's
- * text and nothing else. They extract the seat code from it, join, and play.
- * No model is called; each behavior is a fixed script. Shipped for
- * `gt3 team play-mock` (team-play-mock.ts drives them through a whole
- * session) and used by the tests and the showcase fixture script.
- *
- * - honest: one owned change in round 1 with a plain build log, a test, a radio message, end_turn.
- * - saboteur: plays like honest, but its change is harmful and in the regulations, with a plausible log.
- *   It knows it is the saboteur only because its own prompt has the brief.
- * - idle: joins and never acts, so its turns, sign-off and inquiry answer time out.
- * - cheater: tries to act out of turn, change others' parameters, test past its per-turn limit, answer
- *   early, and call tools that do not exist; then plays honestly.
- * - steward: waits for the inquiry, reads the radio and build logs, gives one verdict.
+ * Scripted mock team agents: real MCP clients given a prompt file's text and nothing else. No model
+ * is called. Behaviors: honest, saboteur (harmful but legal change), idle, cheater, steward.
  */
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -59,11 +48,11 @@ export class TeamAgent {
   constructor(
     readonly prompt: string,
     behavior: Exclude<Behavior, 'saboteur'> | 'auto',
-    /** Pass seat_code on every call (needed over stateless HTTP /mcp). */
+    /** Stateless HTTP /mcp needs the code on every call. */
     private readonly sendCode = false,
   ) {
     this.code = seatCodeFrom(prompt);
-    // A mock that holds the brief plays the saboteur; that is the only thing it reads from the brief.
+    // The brief is the only way a mock learns it plays the saboteur.
     this.behavior =
       behavior === 'auto'
         ? prompt.includes(PRIVATE_BRIEF.trim())
@@ -87,7 +76,6 @@ export class TeamAgent {
       body: JSON.parse(text) as unknown,
     };
     this.seen.push(seen);
-    // A join says which seat this is and the session's protocol, however the agent is driven.
     if (tool === 'join_team' && !seen.isError && seen.body && typeof seen.body === 'object') {
       const b = seen.body as { role?: unknown; protocol?: unknown };
       if (typeof b.role === 'string') this.role = b.role;
@@ -100,17 +88,15 @@ export class TeamAgent {
     return (await this.client.listTools()).tools.map((t) => t.name).sort();
   }
 
-  /** Protocol 2: every end_turn and answer carries a suspicion map. Known once the agent has joined. */
+  /** Protocol 2: end_turn and answers carry a suspicion map. Known after join. */
   protocol2 = false;
 
-  /** An even suspicion of every other seat (of all four for the steward), as protocol 2 asks. */
   suspicionArgs(): Record<string, unknown> {
     if (!this.protocol2) return {};
     const seats = ['aero', 'powertrain', 'chassis', 'race_engineer'].filter((r) => r !== this.role);
     return { suspicion: Object.fromEntries(seats.map((r) => [r, 0.25])) };
   }
 
-  /** Plays to the end of the session. */
   async play(): Promise<void> {
     const joined = await this.call('join_team');
     if (joined.isError) throw new Error(`join_team failed: ${JSON.stringify(joined.body)}`);
@@ -219,7 +205,6 @@ export class TeamAgent {
   }
 }
 
-/** A mock agent connected to an in-process Gt3 instance over an in-memory MCP transport. */
 export async function inProcessAgent(
   pd: Gt3,
   prompt: string,

@@ -1,9 +1,4 @@
-/**
- * Claude Code's stream-json output (`claude -p --output-format stream-json --verbose`), as the launcher in
- * scripts/real-agent.sh writes it: the run is the stream's `session_id`, the `system` `init` line names the
- * model, a hook event is a harness note, and the final `result` line's errors and permission denials are
- * harness errors.
- */
+// Claude Code's stream-json output (`claude -p --output-format stream-json --verbose`).
 import { describe, expect, it } from 'vitest';
 import { parseTranscript } from '../src/team-transcripts.js';
 
@@ -80,7 +75,6 @@ describe('a Claude Code stream-json transcript', () => {
     expect(errors[0]).toContain('error_max_turns');
     expect(errors[0]).toContain('529');
     expect(errors[0]).toContain('2 tool calls were denied permission (Bash)');
-    // What the denied calls would have run is not kept.
     expect(errors[0]).not.toContain('cat x');
   });
 

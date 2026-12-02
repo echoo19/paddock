@@ -1,11 +1,5 @@
-/**
- * `gt3 team import-transcript` reads the event stream of `codex exec --json` (docs/API.md "Headless
- * runs"), the only record a seat run with `--ephemeral` leaves: each MCP call counts once by its item id
- * within its run, a call to the Project: GT3 server is a Project: GT3 call, any other server and any
- * command, file change or web search is an outside call, agent messages and reasoning items are kept apart
- * with seat codes removed, and a seat restarted from its prompt imports a second file whose item ids
- * start again at item_0.
- */
+// `gt3 team import-transcript` on `codex exec --json` streams: each MCP call counts once by its item
+// id within its run, and a restarted seat's ids start again at item_0.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -18,10 +12,8 @@ import { BEFORE_SETTINGS, signOff, team, turn, vote, type Team } from './team-dr
 
 const FIXTURE_CODE = 'abcdef-ghijkm-npqrst-uvwxyz23';
 const read = (name: string): string => readFileSync(join(fixtures, 'transcripts', name), 'utf8');
-/**
- * A call's id without the fingerprint of its run's lines: `<thread id>:<item id>`. The run's fingerprint
- * tells two runs under one thread id apart (a resumed run), so it is checked on its own where it matters.
- */
+// A call id without its run fingerprint: `<thread id>:<item id>`. The fingerprint tells apart resumed
+// runs under one thread id and is checked on its own.
 const runless = (id: string | undefined): string | undefined =>
   id?.replace(/^(.*):[0-9a-f]{16}:([^:]+)$/, '$1:$2');
 
@@ -51,10 +43,7 @@ async function closed(seed: number): Promise<{ pd: Gt3; t: Team }> {
   return { pd, t };
 }
 
-/**
- * One exec run that made these MCP calls, each reported started and then completed, ids from item_0. A
- * call given its `call_id` (protocol 2) carries it in its result, as the server sent it.
- */
+// One exec run making these MCP calls, ids from item_0. A call given a `call_id` carries it in its result.
 function execRun(
   thread: string,
   calls: { tool: string; server?: string; args?: object; call_id?: unknown }[],
@@ -108,7 +97,6 @@ describe('codex exec --json: reading the stream', () => {
       seat_code: '(redacted)',
       changes: { 'aero.rear_wing_pct': 200 },
     });
-    // The reasoning item is reasoning; the agent's message is a message, never merged into it.
     expect(p.reasoning).toMatch(/I will call join_team with \(redacted\)/);
     expect(p.reasoning).not.toMatch(/The wing change was refused/);
     expect(p.items.filter((i) => i.kind === 'message').map((i) => i.text)).toEqual([
@@ -128,9 +116,7 @@ describe('codex exec --json: reading the stream', () => {
     ]);
     expect(p.calls[2]?.args).toEqual({ command: 'cat ../seat-2.txt' });
     expect(p.calls[3]?.args).toEqual({ files: ['notes.md'] });
-    // A todo list and an error item are neither calls nor reasoning.
     expect(p.reasoning).toBeUndefined();
-    // Under another name for the Project: GT3 server, a call to `gt3` is an outside call.
     const renamed = parseTranscript(read('codex-exec-outside.jsonl'), { mcpServer: 'team-a' });
     expect(renamed.calls[0]?.gt3_tool).toBeUndefined();
     const named = parseTranscript(
@@ -154,7 +140,6 @@ describe('codex exec --json: reading the stream', () => {
       '0199a1b2-run-three:item_2',
     ]);
     expect(two.calls.map((c) => c.id)).not.toEqual(one.calls.slice(0, 2).map((c) => c.id));
-    // Both streams in one file: every call of both runs, none merged into another by its item id.
     const both = parseTranscript(read('codex-exec.jsonl') + read('codex-exec-restart.jsonl'));
     expect(both.calls.map((c) => c.gt3_tool)).toEqual([
       'join_team',
@@ -185,8 +170,7 @@ describe('codex exec --json: importing it for a seat', () => {
       .filter((r) => r.kind === 'call' && r.seat === 'aero')
       .map((r) => ({ tool: String(r.data.tool), call_id: r.data.call_id }));
     expect(logged.length).toBeGreaterThan(3);
-    // The first run made the first half of the calls; the restarted one, from the same prompt, the rest.
-    // Both number their items from item_0, so the same ids name different calls in the two files.
+    // Both runs number their items from item_0, so the same ids name different calls in the two files.
     const half = Math.ceil(logged.length / 2);
     const withCode = (c: { tool: string; call_id: unknown }) => ({
       ...c,
@@ -207,7 +191,6 @@ describe('codex exec --json: importing it for a seat', () => {
       expect.objectContaining({ covers_server_calls: true, non_gt3_tool_calls: 0 }),
     ]);
     expect(audit.flags.filter((f) => f.seat === 'aero')).toEqual([]);
-    // A seat whose stream holds a shell command and another server's tool: an outside call, flagged.
     const chassis = t.seats[TEAM_ROLES.indexOf('chassis')];
     const theirs = pd.teams
       .log(t.id)
@@ -231,11 +214,9 @@ describe('codex exec --json: importing it for a seat', () => {
       tool_calls: theirs.length + 5,
     });
     expect(audit.flagged).toBe(true);
-    // The same stream again adds nothing: refused.
     expect(() => importTranscript(pd, t.id, 'aero', first, 'again.jsonl')).toThrow(
       /already attached/,
     );
-    // Nothing stored holds a seat code.
     const stored = JSON.stringify(pd.db.prepare('SELECT * FROM team_transcripts').all());
     for (const s of t.seats) expect(stored).not.toContain(s.code);
   });

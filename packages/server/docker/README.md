@@ -1,6 +1,6 @@
-# Project: GT3 in a container (proposed)
+# Project: GT3 in a container
 
-Status: **untested.** The Docker daemon was not running on the machine where this was written, so the image has not been built or run. The steps below are what it is designed to do; check them before relying on it. The repo-root `Dockerfile` belongs to the orchestrator; this one is a proposal for it.
+Status: **untested.** The image has not been built or run. The steps below are what it is designed to do; check them before relying on it.
 
 ## Build
 

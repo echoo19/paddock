@@ -1,8 +1,3 @@
-/**
- * The lab's scoring (SPEC "The driver lab", Scoring): the scoring set held back from every agent and fixed
- * by the installation, scoring that repeats, the mock lab's figures against values worked out here from the
- * same runs, and the reference row. On the stub simulator with the stand-in trainer.
- */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   canonicalJsonText,
@@ -50,7 +45,6 @@ beforeAll(async () => {
   });
   await a.play(fast, wait);
   await p.settle();
-  // After scoring: everything it can still call.
   await a.call('join_lab');
   await a.call('job_status');
   await a.call('submit', { job_id: 'job_00000000' });
@@ -100,7 +94,6 @@ describe('the scoring set', () => {
       expect(theirs.seed).not.toBe(mine.seed);
       expect(theirs.designs.map((d) => d.sha256)).not.toEqual(mine.designs.map((d) => d.sha256));
       expect(theirs.tracks.map((t) => t.hash)).not.toEqual(mine.tracks.map((t) => t.hash));
-      // The public tracks are the same everywhere.
       expect(theirs.public.map((t) => t.hash)).toEqual(mine.public.map((t) => t.hash));
     } finally {
       await elsewhere.cleanup();
@@ -141,7 +134,6 @@ describe('no peeking', () => {
     expect(text).not.toContain(otherCode);
     for (const k of ['median_race_gap_pct', 'races_finished', 'scoring_set', '"score"', 'score-01'])
       expect(text).not.toContain(k);
-    // Only the lab's own events, and only of its jobs.
     expect(events.every((e) => e.type === 'lab_job' && e.lab_id === r.lab_id)).toBe(true);
     expect(code).not.toBe(otherCode);
   });
@@ -325,7 +317,6 @@ describe('scoring', () => {
     expect(ref.runs.map((r) => [r.design_id, r.track_id, r.kind, r.seed])).toEqual(
       score.runs.map((r) => [r.design_id, r.track_id, r.kind, r.seed]),
     );
-    // The standard driver's runs are the same runs for both.
     expect(ref.runs.map((r) => r.standard)).toEqual(score.runs.map((r) => r.standard));
     expect(ref.network.hidden).toEqual([64, 32]);
     expect(ref.network.parameters).toBe(7235);
@@ -334,8 +325,7 @@ describe('scoring', () => {
   });
 
   it('works every figure out again from the stored runs, with a lapped race left out of the median', async () => {
-    // B's record as an earlier scoring would have left it, with one race the network finished a lap down
-    // (classified at its next crossing after the leader finished) and a gap taken over the shorter race.
+    // B's record as scored under the earlier rule: one race finished a lap down, its gap over the shorter race.
     const stored = p.labs.load(B.id);
     const score = stored.score as LabScore;
     const races = score.runs.filter(
@@ -368,7 +358,6 @@ describe('scoring', () => {
     p.labs.save(B.id, stored);
 
     const again = await scoreLab(p, B.id, { again: true });
-    // No simulation: the runs are the stored ones, the time they were scored is kept.
     expect(again.scored_at).toBe(score.scored_at);
     expect(again.runs.map((r) => [r.network, r.standard])).toEqual(
       old.runs.map((r) => [r.network, r.standard]),
@@ -397,11 +386,9 @@ describe('scoring', () => {
           ? (v[mid] as number)
           : Math.round((((v[mid - 1] as number) + (v[mid] as number)) / 2) * 1000) / 1000;
     expect(again.scoring.median_race_gap_pct).toBe(want);
-    // The track of the lapped race counts it apart too; the record holds the figures.
     const t = again.tracks.find((x) => x.set === 'scoring' && x.track_id === target.track_id);
     expect(t?.summary.races_unequal_distance).toBe(1);
     expect(p.labs.record(B.id).score).toEqual(again);
-    // A score of earlier rules is worked out again by the plain command too, and again gives the same.
     const plain = p.labs.load(B.id);
     delete (plain.score as { figures_version?: number }).figures_version;
     p.labs.save(B.id, plain);

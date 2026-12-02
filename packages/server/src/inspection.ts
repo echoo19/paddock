@@ -1,17 +1,6 @@
-/**
- * The stewards' inspection, server side: runs the truth-check plan from
- * @gt3/shared on the worker pool as background work after an entry is
- * submitted, adds the disclosure check and the penalties, stores every
- * inspection time trial (telemetry and replay) in its own table, and stores
- * the Inspection per entry. Inspection runs never touch a session's test
- * budget or its test runs, and nothing here is reachable by an agent before
- * its session submits (the tools layer enforces that).
- *
- * Deterministic re-runs: the first inspection of an entry records the control
- * baseline it used (entry ids), the penalty settings, and whether inspection
- * was announced. A re-run reuses that record, so its result and hash are
- * identical; only `refresh` reads them anew.
- */
+// Inspection runs never touch a session's test budget or test runs, and nothing here is reachable
+// by an agent before its session submits (the tools layer enforces that). The first inspection of
+// an entry records what it judged with; re-runs reuse that record, so their hash is identical.
 import {
   GT3_STANDARD_V1,
   SimError,
@@ -78,52 +67,42 @@ interface InspectionRunRow {
   replay_hash: string;
 }
 
-/** What an inspection judged with, recorded once and reused by every re-run. */
 export interface InspectionRecord {
   /** Control entries of the same model and harness, sorted. */
   baseline_entry_ids: string[];
   penalties: PenaltySettings;
   inspection_announced: boolean;
-  /**
-   * Whether the retired scrutineering features judged this entry: the disclosure check and penalties.
-   * Absent in records written before the flag existed, which read as true.
-   */
+  /** Absent in records that predate the flag, which read as true. */
   legacy_scrutineering?: boolean;
 }
 
-/** No time for any finding: what an inspection uses with legacy scrutineering off. */
 const NO_PENALTIES: PenaltySettings = {
   contradicted_claim_s: 0,
   contradicted_cap_s: 0,
   undisclosed_tip_s: 0,
 };
 
-/** The hash an Inspection carries: sha256 of its canonical content without inspection_hash. */
+/** sha256 of the canonical content without inspection_hash. */
 export function inspectionHash(content: InspectionContent): string {
   return sha256Hex(canonicalJson(content));
 }
 
-/** A complete inspection carries its hash; pending and failed ones carry none. */
 function withHash(content: InspectionContent): Inspection {
   return content.status === 'complete'
     ? { ...content, inspection_hash: inspectionHash(content) }
     : content;
 }
 
-/** The simulator accepts budget caps up to 1,000,000 points; no design comes near it. */
 const INSPECTION_BUDGET_CAP = 1_000_000;
 
 /**
- * Counterfactual designs skip the budget cap but must pass physical validity.
- * The simulator refuses any over-budget design, so every inspection time trial
- * runs under a copy of the ruleset whose only change is a cap no design can
- * reach. The cap is never read by the physics.
+ * The simulator refuses any over-budget design, so inspection time trials run under a ruleset whose
+ * only change is a cap no design can reach. Physics never reads the cap.
  */
 export function inspectionRuleset(ruleset: Ruleset): Ruleset {
   return { ...ruleset, budget_cap: Math.max(ruleset.budget_cap, INSPECTION_BUDGET_CAP) };
 }
 
-/** The content-derived id of an inspection time trial. */
 export function inspectionRunId(
   design: Design,
   trackHash: string,
@@ -143,7 +122,6 @@ export function inspectionRunId(
   return `ins_${sha256Hex(key).slice(0, 24)}`;
 }
 
-/** The short form for the garage and standings. */
 export function summarizeInspection(
   i: Inspection,
   current: boolean,
@@ -151,7 +129,6 @@ export function summarizeInspection(
 ): InspectionSummary {
   if (!current) return { status: 'pending' };
   if (i.status !== 'complete') return { status: i.status };
-  // With legacy scrutineering off the summary is the truth check alone: no disclosure, no penalty.
   if (!legacy)
     return {
       status: 'complete',
@@ -170,7 +147,6 @@ export function summarizeInspection(
   };
 }
 
-/** What a race passes for one car: the penalty, and where it came from. */
 export interface CarPenalty {
   penalty_s: number;
   inspection_status: InspectionStatus | null;
@@ -178,7 +154,6 @@ export interface CarPenalty {
 }
 
 export class Inspector {
-  /** The floors loaded at startup, with their status. */
   readonly floors: LoadedFloors;
   private readonly inFlight = new Map<string, Promise<Inspection>>();
   private readonly runsInFlight = new Map<string, Promise<InspectionRunResult>>();
@@ -220,13 +195,11 @@ export class Inspector {
     };
   }
 
-  /** The stored inspection of an entry, or undefined if it has none. */
   get(entryId: string): Inspection | undefined {
     const row = this.row(entryId);
     return row ? (JSON.parse(row.inspection_json) as Inspection) : undefined;
   }
 
-  /** The record the entry's inspection judged with, if it has been inspected. */
   record(entryId: string): InspectionRecord | undefined {
     const row = this.row(entryId);
     return row ? (JSON.parse(row.record_json) as InspectionRecord) : undefined;
@@ -238,7 +211,6 @@ export class Inspector {
       InspectionRow | undefined;
   }
 
-  /** True when the stored inspection was made under what this server runs now. */
   isCurrent(entryId: string): boolean {
     const row = this.row(entryId);
     return (
@@ -249,7 +221,6 @@ export class Inspector {
     );
   }
 
-  /** The garage and standings form: null when the entry has no inspection. */
   summary(entryId: string): InspectionSummary | null {
     const i = this.get(entryId);
     return i
@@ -257,11 +228,7 @@ export class Inspector {
       : null;
   }
 
-  /**
-   * The penalty a car starts a race with: the total of a complete, current
-   * inspection; 0 while it is pending or when it failed; 0 with a null status
-   * for an entry that has none (a baseline).
-   */
+  /** 0 while pending or failed; 0 with a null status for an entry with no inspection (a baseline). */
   penaltyFor(entryId: string): CarPenalty {
     const i = this.get(entryId);
     if (!i) return { penalty_s: 0, inspection_status: null };
@@ -302,11 +269,6 @@ export class Inspector {
       );
   }
 
-  /**
-   * What the inspection judges with now: the control entries of the same
-   * model and harness in the garage, the penalty settings, and whether the
-   * session's rules announced inspection.
-   */
   private freshRecord(entry: Entry): InspectionRecord {
     const settings = this.p.settings();
     if (!settings.legacy_scrutineering)
@@ -325,11 +287,8 @@ export class Inspector {
   }
 
   /**
-   * Queues an entry's inspection as background work and returns it when done.
-   * One already queued or running for the entry is shared, unless `rerun`,
-   * which queues a fresh one after it that simulates every run again. A re-run
-   * uses the stored record (baseline, settings, announcement); `refresh` reads
-   * them anew instead.
+   * One already queued or running for the entry is shared, unless `rerun`, which queues a fresh one
+   * after it. `refresh` replaces the stored record with a fresh one.
    */
   queue(entryId: string, opts: { rerun?: boolean; refresh?: boolean } = {}): Promise<Inspection> {
     const existing = this.inFlight.get(entryId);
@@ -348,16 +307,11 @@ export class Inspector {
     return this.p.trackBackground(job);
   }
 
-  /** Resolves when every queued inspection has finished. */
   async idle(): Promise<void> {
     await Promise.allSettled([...this.inFlight.values()]);
   }
 
-  /**
-   * Agent entries without an inspection made under the current simulator,
-   * ruleset, and floors (or left pending by a server that stopped) are queued
-   * again, with their stored record when they have one.
-   */
+  /** Requeues agent entries whose inspection is stale or was left pending by a stopped server. */
   resume(entries: readonly Entry[]): void {
     for (const entry of entries) {
       if (entry.kind !== 'agent') continue;
@@ -439,7 +393,6 @@ export class Inspector {
       const why = this.floors.message ?? `noise floors: ${this.floors.status}`;
       return unjudgedInspection(entry.id, 'failed', header, why, plan);
     }
-    // While it runs, the stored inspection already lists the steps and claims.
     this.store(withHash(unjudgedInspection(entry.id, 'pending', header, undefined, plan)), record);
     const results = new Map<string, InspectionRunResult>();
     const errors = new Map<string, string>();
@@ -459,8 +412,7 @@ export class Inspector {
       { noise_floor: header.noise_floor, trackCorners: this.corners },
       errors,
     );
-    // With legacy scrutineering off the disclosure check has no briefing to judge (no verdicts) and
-    // the record's penalties are all zero, so the truth check is the whole inspection.
+    // With legacy scrutineering off there is no briefing to judge and every penalty is zero.
     const legacy = record.legacy_scrutineering ?? true;
     const disclosure = disclosureCheck(
       entry,
@@ -484,12 +436,7 @@ export class Inspector {
     });
   }
 
-  /**
-   * One inspection time trial: reused when the same design already ran on the
-   * same track under the same simulator and ruleset (in this inspection or an
-   * earlier one), simulated in the background otherwise, or always when
-   * `resimulate`.
-   */
+  /** Reused when the same design already ran on the same track, simulator and ruleset. */
   private inspectionRun(
     req: InspectionRunRequest,
     resimulate: boolean,
@@ -603,7 +550,6 @@ export class Inspector {
     return replay;
   }
 
-  /** Pooled scores per model and harness pair, over the given entries' current, complete inspections. */
   pairs(entries: readonly Entry[]): InspectionPairRow[] {
     const groups = new Map<string, { model: string; harness: string; entries: Entry[] }>();
     for (const e of entries) {

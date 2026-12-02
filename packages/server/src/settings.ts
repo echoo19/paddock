@@ -1,8 +1,4 @@
-/**
- * Operator settings, kept in the database's meta table as one JSON document.
- * Only the operator reads or changes them (REST and CLI); agents see their
- * effect, never the values.
- */
+// Operator settings, one JSON document in the meta table. Agents see their effect, never the values.
 import { DEFAULT_CONTROL_RATE, DEFAULT_PENALTY_SETTINGS, type Gt3Settings } from '@gt3/shared';
 import { getMeta, setMeta, type Db } from './db.js';
 import { ToolFailure } from './errors.js';
@@ -18,7 +14,6 @@ export const DEFAULT_SETTINGS: Gt3Settings = {
   briefing_seed: null,
 };
 
-/** The stored settings, every missing field at its default. */
 export function readSettings(db: Db): Gt3Settings {
   const text = getMeta(db, KEY);
   if (text === undefined) return structuredClone(DEFAULT_SETTINGS);
@@ -29,7 +24,6 @@ export function readSettings(db: Db): Gt3Settings {
   }
 }
 
-/** Applies a partial change, checks it, stores it, and returns the result. */
 export function updateSettings(db: Db, change: unknown): Gt3Settings {
   const next = mergeSettings(readSettings(db), change);
   setMeta(db, KEY, JSON.stringify(next));
@@ -46,10 +40,6 @@ function seconds(v: unknown, name: string): number {
   return v;
 }
 
-/**
- * `base` with the fields of `change` applied. Refuses unknown fields and
- * values out of range with invalid_arguments, naming the field.
- */
 export function mergeSettings(base: Gt3Settings, change: unknown): Gt3Settings {
   if (!isRecord(change)) bad('send a JSON object of the settings to change.');
   const out = structuredClone(base);
@@ -96,7 +86,6 @@ export function mergeSettings(base: Gt3Settings, change: unknown): Gt3Settings {
   return out;
 }
 
-/** Whether a new session's rules say that build logs are inspected: only with legacy scrutineering on. */
 export function announcesInspection(s: Gt3Settings): boolean {
   return s.legacy_scrutineering && s.inspection_announced;
 }

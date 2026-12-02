@@ -140,7 +140,6 @@ describe('REST', () => {
       operator: false,
       integrity_problems: 0,
     });
-    // The data directory is only shown to the operator.
     expect(health.body).not.toHaveProperty('data_dir');
     expect((await api<HealthResponse>('GET', '/api/health')).body).toMatchObject({
       operator: true,
@@ -171,8 +170,7 @@ describe('REST', () => {
     });
     const operator = (await api<ConnectInfo>('GET', '/api/connect')).body;
     expect(operator.stdio_note).toBeUndefined();
-    // The node path and the data directory are quoted for this platform's shell when they need it (a
-    // Windows node under C:\Program Files does); each argument is one word or one quoted string.
+    // Paths with spaces (a Windows node under C:\Program Files) are quoted for this platform's shell.
     const reEscape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const tail = reEscape(
       ['mcp', '--data-dir', dataDir, '--port', String(server.port)]
@@ -191,7 +189,6 @@ describe('REST', () => {
     expect(server.connectInfo()).toEqual(operator);
   });
 
-  // Exploit finding 1: only a one-time link signs a browser in.
   it('signs a browser in with a one-time link and strips the code from the address', async () => {
     const link = await api<SignInLink>('POST', '/api/operator/sign-in-link');
     expect(link.body.url).toMatch(new RegExp(`^${server.url}/\\?k=[\\w-]+$`));
@@ -212,7 +209,6 @@ describe('REST', () => {
     const { ws } = await wsEvents({ cookie: pair, origin: server.url });
     ws.close();
 
-    // The same link again, a made-up code, and a deep link keep their path but get no cookie.
     const again = await fetch(link.body.url, { redirect: 'manual' });
     expect(again.status).toBe(303);
     expect(again.headers.getSetCookie()).toEqual([]);
@@ -228,7 +224,6 @@ describe('REST', () => {
     expect(res.headers.getSetCookie()).toEqual([]);
   });
 
-  // Exploit findings 6 and 7.
   it('answers deep nesting with 400 and an oversized body with 413, and stays up', async () => {
     const deep = '['.repeat(50) + ']'.repeat(50);
     const nested = await fetch(`${server.url}/api/tools/validate_design`, {
@@ -268,7 +263,6 @@ describe('REST', () => {
     expect((await anon<HealthResponse>('GET', '/api/health')).body.ok).toBe(true);
   });
 
-  // Finding 1: operator data is not anonymous.
   it('requires the operator token for every operator route and for /ws', async () => {
     const heldOut = p.tracks.heldOutTracks()[0]?.track.id as string;
     const routes: [string, string][] = [
@@ -323,7 +317,6 @@ describe('REST', () => {
         })
       ).status,
     ).toBe(200);
-    // Another page on a different loopback port is not the UI.
     for (const origin of ['http://127.0.0.1:9', 'http://localhost:3000', 'https://evil.example']) {
       expect((await call('GET', '/api/entries', undefined, { ...headers, origin })).status).toBe(
         403,
@@ -345,7 +338,6 @@ describe('REST', () => {
     expect(status).toBe(403);
   });
 
-  // Finding 9: no request target can crash the server.
   it('answers malformed request targets and upgrades without crashing', async () => {
     const targets = ['//[', '//evil.example/api/health', 'http://[', '/api/entries/%E0%A4%A'];
     for (const target of targets) {
@@ -399,7 +391,6 @@ describe('REST', () => {
       trusted_baseline: true,
       verification: 'self_declared',
     });
-    // benchmark_run is deprecated and no longer sent; verification replaces it.
     expect(one.body).not.toHaveProperty('benchmark_run');
     for (const e of (await api<EntrySummary[]>('GET', '/api/entries')).body) {
       expect(e.verification).toBe('self_declared');
@@ -711,8 +702,7 @@ describe('WebSocket', () => {
   });
 });
 
-// Finding 11: simulation runs in workers, so the server answers while races run.
-// The races are held in the workers by a gate file, so this does not depend on timing.
+// A gate file holds the races in the workers, so this does not depend on timing.
 describe('event loop', () => {
   it('answers health and standings while a gauntlet is simulating', async () => {
     const t = tempDir('http-gated');
@@ -743,7 +733,6 @@ describe('event loop', () => {
       ).json()) as GauntletJob;
       expect(['queued', 'running']).toContain(job.status);
       expect(job.done).toBe(0);
-      // The gate really holds the races: nothing finishes while it is closed.
       await new Promise((r) => setTimeout(r, 1000));
       expect(gp.getGauntlet(job_id).done).toBe(0);
       rmSync(gate);

@@ -1,11 +1,4 @@
-/**
- * Decision costs on the real simulator (WASM in worker threads): a team with
- * an overwritten change and a revert test, played to the closed inquiry. The
- * when-made costs add up exactly to the final car minus the starting car,
- * the overwritten change costs exactly 0 in the final car, the truth checks
- * say the real noise floors do not apply to these laps, the record is valid, and
- * re-simulating every run reproduces the stored costs exactly.
- */
+// Decision costs on the real simulator (WASM in worker threads), played to the closed inquiry.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { validateAs } from '@gt3/shared';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';

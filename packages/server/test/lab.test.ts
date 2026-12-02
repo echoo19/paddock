@@ -1,8 +1,3 @@
-/**
- * The driver lab (SPEC "The driver lab"): creation and the prompt, the tools, the limits, the budget, one
- * job at a time, practice, one submission, the deadline, and the record. On the stub simulator with the
- * stand-in trainer.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LAB_DEFAULTS, labCost, validate, type LabSession } from '@gt3/shared';
 import type { Gt3 } from '../src/gt3.js';
@@ -97,7 +92,6 @@ describe('the tools', () => {
     expect(j.practice).toMatchObject({ budget: 20, used: 0 });
     expect(typeof j.deadline_at).toBe('string');
     expect(p.labs.record(id).joined_at).not.toBeNull();
-    // Calling it again is harmless.
     const again = await ok('join_lab', { lab_code: code });
     expect(again.deadline_at).toBe(j.deadline_at);
   });
@@ -165,7 +159,6 @@ describe('the tools', () => {
     const rec = p.labs.record(id);
     expect(rec.budget.used).toBe(0);
     expect(rec.jobs).toEqual([]);
-    // Every refused call is in the record, with its id.
     expect(rec.calls.filter((c) => c.tool === 'train' && !c.ok).length).toBe(cases.length + 8);
   });
 
@@ -209,7 +202,6 @@ describe('the tools', () => {
     const done = await waitJob(code, t.job_id as string);
     expect(done.state).toBe('done');
     expect((done.progress as unknown[]).length).toBe(3);
-    // A failing job is refunded and its error kept.
     p.labs.trainer = standInTrainer({ GT3_STAND_IN_FAIL_AT: '1' });
     const f = await ok('train', { lab_code: code, config: c });
     expect((f.budget as { used: number }).used).toBe(48);
@@ -217,7 +209,6 @@ describe('the tools', () => {
     expect(failed.state).toBe('failed');
     expect(failed.refunded).toBe(true);
     expect(failed.error).toMatch(/stand-in failure/);
-    // A crash too.
     p.labs.trainer = standInTrainer({ GT3_STAND_IN_CRASH_AT: '1' });
     const x = await ok('train', { lab_code: code, config: c });
     const crashed = await waitJob(code, x.job_id as string);
@@ -225,7 +216,6 @@ describe('the tools', () => {
     expect(crashed.error).toMatch(/exit status 3/);
     const rec = p.labs.record(id);
     expect(rec.budget).toEqual({ laps: 100, used: 24, left: 76 });
-    // A job over the budget left is refused and costs nothing.
     const big = await call('train', {
       lab_code: code,
       config: smallConfig({ iterations: 10, runs: 4, laps: 2 }),
@@ -383,7 +373,6 @@ describe('the tools', () => {
     const rec = p.labs.record(three.id);
     expect(rec.jobs[0]).toMatchObject({ state: 'stopped', refunded: true });
     expect(rec.budget.used).toBe(0);
-    // Closed by the operator: job_status still answers, the rest are refused.
     const status = await ok('job_status', { lab_code: three.code, job_id: d.job_id });
     expect(status).toMatchObject({
       lab_state: 'closed',

@@ -1,8 +1,5 @@
-/**
- * The owner of a data directory: the one process that holds its lock, opens
- * it, and runs the full server (HTTP, WebSocket, MCP, UI) on a port that it
- * records in the lock so clients can find it.
- */
+// The one process that holds a data directory's lock and serves it. It records its port in the lock
+// so clients can find it.
 import type { LabOptions } from './lab.js';
 import { DEFAULT_PORT } from './config.js';
 import type { PathsConfig } from './config.js';
@@ -16,27 +13,22 @@ import type { Logger } from './tracks.js';
 export interface OwnerOptions {
   paths: PathsConfig;
   sim: SimSpec;
-  /** Label for /api/health. */
   simBackend: string;
   port?: number;
   host?: string;
   /** If the port is taken, listen on a free one instead (gt3 mcp). */
   portFallback?: boolean;
   allowOrigins?: string[];
-  /** argv that runs the gt3 CLI, for the stdio connect lines. */
   cliCommand?: string[];
   /** The origin people and agents use (reverse proxy or LAN name). */
   publicUrl?: string;
-  /** Honor X-Forwarded-* headers from a reverse proxy. */
   trustProxy?: boolean;
-  /** Turn the benchmark lock on at start. */
   benchmarkLock?: boolean;
   /** `--team-only`: free play closed to agents for as long as the server runs. */
   teamOnly?: boolean;
   poolSize?: number;
   log?: Logger;
   gauntlet?: Partial<GauntletParams>;
-  /** The driver lab's trainer and threads (tests give the stand-in trainer). */
   lab?: LabOptions;
 }
 
@@ -47,11 +39,6 @@ export interface Owner {
   close(): Promise<void>;
 }
 
-/**
- * Takes the data directory and serves it. Throws DataDirLocked if another live
- * process owns it, and the listen error (e.g. EADDRINUSE) if the port is taken
- * and portFallback is off.
- */
 export async function startOwner(options: OwnerOptions): Promise<Owner> {
   const engine = await loadEngine(options.sim);
   const pool = new WorkerSimPool(options.sim, options.poolSize ?? defaultPoolSize());

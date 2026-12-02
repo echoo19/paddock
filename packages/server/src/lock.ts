@@ -1,9 +1,5 @@
-/**
- * One owner process per data directory. The owner holds `<data>/gt3.lock`
- * (created exclusively) with its pid and HTTP port; every other invocation reads
- * the lock to find the owner and talks to it. A lock whose pid is dead is stale
- * and is cleared.
- */
+// One owner process per data directory. It holds `<data>/gt3.lock` (created exclusively) with its pid
+// and port; other invocations read the lock and talk to it. A lock whose pid is dead is stale.
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   closeSync,
@@ -25,13 +21,11 @@ export interface LockInfo {
   pid: number;
   /** null while the owner has no HTTP server (starting up, or a one-shot CLI command). */
   port: number | null;
-  /** Address on this machine where the owner's server answers (default 127.0.0.1). */
   host?: string;
   started_at: string;
   nonce: string;
 }
 
-/** Thrown when another live process owns the data directory. */
 export class DataDirLocked extends Error {
   constructor(
     readonly dataDir: string,
@@ -75,7 +69,6 @@ function parseLock(text: string): LockInfo | undefined {
   }
 }
 
-/** The lock as written, or undefined if there is none or it cannot be read. */
 export function readLock(dataDir: string): LockInfo | undefined {
   const path = join(dataDir, LOCK_FILE);
   // A lock that is being created may briefly be empty; give the writer a moment.
@@ -94,18 +87,13 @@ export function readLock(dataDir: string): LockInfo | undefined {
   return undefined;
 }
 
-/** The live owner of the directory, or undefined if there is none (a stale lock counts as none). */
 export function liveOwner(dataDir: string): LockInfo | undefined {
   const info = readLock(dataDir);
   return info && pidAlive(info.pid) ? info : undefined;
 }
 
-/**
- * Locks this process holds. If the process exits without closing (process.exit,
- * an uncaught error), the 'exit' hook still removes their files. A kill by a
- * signal with no listener skips the hook; that lock is stale and the next owner
- * clears it.
- */
+// The 'exit' hook removes these on process.exit or an uncaught error. A kill by a signal skips it;
+// that lock is stale and the next owner clears it.
 const held = new Set<DataDirLock>();
 let exitHookInstalled = false;
 
@@ -127,7 +115,6 @@ export class DataDirLock {
     }
   }
 
-  /** Takes the lock or throws DataDirLocked. Clears a stale lock left by a dead process. */
   static acquire(dataDir: string): DataDirLock {
     ensureDir(dataDir);
     const path = join(dataDir, LOCK_FILE);
@@ -145,7 +132,6 @@ export class DataDirLock {
         if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
         const current = readLock(dataDir);
         if (current && pidAlive(current.pid)) throw new DataDirLocked(dataDir, current);
-        // Stale or unreadable: remove it and try again.
         rmSync(path, { force: true });
         continue;
       }
@@ -163,7 +149,6 @@ export class DataDirLock {
     return this.info.port;
   }
 
-  /** Records the HTTP port (and the address it answers on) so clients can find this owner. */
   setPort(port: number | null, host?: string): void {
     if (this.released) return;
     const { host: _old, ...rest } = this.info;
@@ -174,7 +159,7 @@ export class DataDirLock {
     renameSync(tmp, path);
   }
 
-  /** Removes the lock file (only if it is still ours). Synchronous: done when this returns. */
+  // Synchronous, so it can run in the 'exit' hook.
   release(): void {
     if (this.released) return;
     this.released = true;
@@ -186,7 +171,6 @@ export class DataDirLock {
   }
 }
 
-/** Reads `<data>/operator-token`, creating it (mode 0600) if missing. */
 export function ensureOperatorToken(dataDir: string): string {
   const path = join(dataDir, OPERATOR_TOKEN_FILE);
   const existing = readOperatorToken(dataDir);
@@ -203,7 +187,6 @@ export function readOperatorToken(dataDir: string): string | undefined {
   return token.length > 0 ? token : undefined;
 }
 
-/** Constant-time comparison of two token strings. */
 export function tokensEqual(a: string, b: string): boolean {
   const ba = Buffer.from(a);
   const bb = Buffer.from(b);

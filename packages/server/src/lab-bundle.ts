@@ -1,17 +1,6 @@
-/**
- * The lab bundle (SPEC "The driver lab", The lab bundle): `gt3 lab export --labs <id,...> --out <dir>`. The
- * same shape as the showcase: an index (`data/lab-index.js`, showcase-lab.schema.json), one document per
- * row (`data/lab-<id>.js`, showcase-lab-entry.schema.json), the replays and the track geometry, each a
- * `__gt3Showcase.put(key, value)` file (showcaseFileText).
- *
- * Every lab in a bundle is closed and either scored or closed with no submission, so the scoring set is
- * written into it: this is the one place outside scoring that reads it.
- *
- * Size. A five-lap race replay of four cars is the bulk of a bundle, so each row keeps only its races of the
- * first scoring design (`score-01`) on each of the scoring set's tracks, with the standard driver's race of
- * the same design and track for the ghost (shared by every row). Solo runs and the public tracks are given
- * as figures only.
- */
+// `gt3 lab export`: the lab bundle, in the showcase's shape. This is the one place outside scoring
+// that reads the scoring set; every lab in a bundle is closed, so it is safe to write it out.
+// Replays are the bulk, so each row keeps only its races of `score-01` plus the shared ghost.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -51,7 +40,6 @@ import { readJsonGz, redactNearSeatCodesIn, sha256Hex } from './util.js';
 
 export interface LabBundle {
   files: ShowcaseFile[];
-  /** Bytes of replay JSON in the bundle, and what was left out to keep it small. */
   replay_bytes: number;
   thinned: string;
 }
@@ -61,25 +49,17 @@ const replayFile = (runId: string) => `data/replay-${runId}.js`;
 const trackFile = (trackId: string) => `data/track-${trackId}.js`;
 const safe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '_');
 
-/** The design whose races a bundle keeps. */
 const KEPT_DESIGN = 'score-01';
 
-/**
- * The most replay JSON a bundle keeps: a five-lap race of four cars with the instinct trace is about 1.5 MB,
- * so four entries and the reference row fit one scoring track's races (with the ghost) in about 9 MB.
- */
+/** A five-lap race of four cars with the instinct trace is about 1.5 MB. */
 export const REPLAY_BUDGET_BYTES = 13 * 1024 * 1024;
 
-/**
- * How many runs each median gap of a score is taken over: those with a gap (both finished; solo, both with a
- * clean lap; race, both over the same laps). The summaries' own counts.
- */
+/** Runs each median gap is taken over: only runs where both sides have a comparable result. */
 export function gapCounts(score: LabScore): NonNullable<ShowcaseLabRow['gap_counts']> {
   const n = (s: LabSummary) => ({ solo: s.solo_gap_count, race: s.race_gap_count });
   return { scoring: n(score.scoring), public: n(score.public) };
 }
 
-/** The one value every lab has, or null when they differ. */
 function shared<T>(values: readonly T[]): T | null {
   const first = values[0];
   return first !== undefined && values.every((v) => v === first) ? first : null;
@@ -114,11 +94,9 @@ function trackRows(set: ScoringSet, score: LabScore, ref: LabScore | null): Show
   });
 }
 
-/** The lab agent's steps, through the team agent's rules (team-steps.ts) over a record of its own calls. */
 export function labAgent(rec: LabSession): ShowcaseAgent {
-  // The steps are built as a driver's are: the lab's calls and transcripts in the places the driver's go.
-  // Lab call contexts are not a team's, so they are left out and the steps say their context is not known.
-  // Everything a team has and a lab does not is empty, so the team's figures of the agent are nothing.
+  // Lab call contexts are not a team's, so they are left out and the steps say their context is not
+  // known. Everything a team has and a lab does not is empty.
   const shim = {
     format: 'gt3-team-session-1',
     session_id: rec.lab_id,
@@ -152,7 +130,6 @@ export function labAgent(rec: LabSession): ShowcaseAgent {
   return { ...a, agent: 'lab', model: rec.model, harness: a.harness ?? rec.harness };
 }
 
-/** Waits for a lab's scoring, or scores it now; refuses a lab that is open. */
 async function scoredRecord(p: Gt3, id: string): Promise<LabSession> {
   if (!p.labs.has(id)) throw new ToolFailure('not_found', `No lab ${id}.`);
   p.labs.applyDeadline(id);
@@ -168,14 +145,10 @@ async function scoredRecord(p: Gt3, id: string): Promise<LabSession> {
 }
 
 export interface LabBundleOptions {
-  /**
-   * Say the bundle is a demonstration: its labs were played by the scripted mock lab agent (the web
-   * package's lab fixture). The lab record does not say so itself yet.
-   */
+  /** Labs played by the scripted mock lab agent; the lab record does not say so itself. */
   demonstration?: boolean;
 }
 
-/** Builds the lab bundle of these labs: the leaderboard with the reference row, documents and replays. */
 export async function buildLabBundle(
   p: Gt3,
   labIds: readonly string[],
@@ -222,8 +195,8 @@ export async function buildLabBundle(
       'standard.json.gz',
     );
 
-  // How many scoring tracks' races fit: one at least, then each further track while every row's race on it
-  // and its ghost keep the replays under the budget.
+  // At least one scoring track's races, then each further track while every row's race and ghost
+  // stay under the budget.
   const owners: ({ lab: string } | 'reference')[] = [
     ...records.filter((r) => r.score !== null).map((r) => ({ lab: r.lab_id })),
     'reference',
@@ -243,7 +216,6 @@ export async function buildLabBundle(
     keptTracks.push(t.track.id);
   }
 
-  /** The kept races of a row: the network's on each scoring track, the standard driver's as the ghost. */
   const rowReplays = (owner: { lab: string } | 'reference', score: LabScore, key: string) => {
     const out: ShowcaseLabReplay[] = [];
     for (const t of set.tracks.filter((x) => keptTracks.includes(x.track.id))) {
@@ -280,7 +252,6 @@ export async function buildLabBundle(
     return out;
   };
 
-  // Rows: the scored entries and the reference row ranked together, then the labs with no submission.
   const scored = records.filter((r) => r.score !== null);
   const unscored = records.filter((r) => r.score === null);
   const ranked = [
@@ -335,7 +306,6 @@ export async function buildLabBundle(
         gap_counts: gapCounts(ref),
         jobs: 0,
         budget_laps: null,
-        // The committed instinct's own training, as a lab would have been charged for it.
         budget_used: refConfig ? labCost(refConfig) : null,
         document: docFile('reference'),
       });
@@ -359,7 +329,6 @@ export async function buildLabBundle(
       document: docFile(r.lab_id),
     });
 
-  // Documents.
   for (const r of records) {
     const network = r.score?.network ?? null;
     const doc: ShowcaseLabEntry = {
@@ -406,7 +375,6 @@ export async function buildLabBundle(
     tracks.push({ track_id: id, name: g.name, geometry: trackFile(id) });
   }
 
-  // The opening copy may say the labs shared a budget only when they did.
   const budget = shared(records.map((r) => r.budget.laps));
   const index: ShowcaseLab = {
     format: 'gt3-showcase-lab-1',

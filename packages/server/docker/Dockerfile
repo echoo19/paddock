@@ -1,14 +1,6 @@
 # syntax=docker/dockerfile:1.7
-#
-# Proposed container image for Project: GT3 (the repo-root Dockerfile is the
-# orchestrator's). Build from the repository root:
-#
-#   docker build -f packages/server/docker/Dockerfile -t gt3 .
-#
-# Stage 1 builds everything the documented way (Rust + wasm-bindgen for the
-# simulator, pnpm for the TypeScript packages). Stage 2 is Node only: the built
-# packages, the WASM simulator, rules, tracks, and baseline entries. Nothing in
-# the runtime stage needs the network.
+# Build from the repository root: docker build -f packages/server/docker/Dockerfile -t gt3 .
+# The runtime stage is Node only and needs no network.
 
 ARG NODE_VERSION=22.17.0
 
@@ -41,8 +33,7 @@ ENV NODE_ENV=production \
     GT3_PORT=4700 \
     GT3_PUBLIC_URL=http://localhost:4700
 WORKDIR /app
-# The repo layout is kept: the server finds rules/, tracks/, the WASM pkg, and
-# the web UI relative to the directory holding pnpm-workspace.yaml.
+# The server finds rules/, tracks/, the WASM pkg and the web UI relative to pnpm-workspace.yaml.
 COPY --from=build /src/package.json /src/pnpm-workspace.yaml ./
 COPY --from=build /src/node_modules ./node_modules
 COPY --from=build /src/packages/shared/package.json packages/shared/package.json
@@ -50,7 +41,7 @@ COPY --from=build /src/packages/shared/dist packages/shared/dist
 COPY --from=build /src/packages/shared/node_modules packages/shared/node_modules
 COPY --from=build /src/packages/server/package.json packages/server/package.json
 COPY --from=build /src/packages/server/dist packages/server/dist
-# The inspection's noise floors and the briefing tip catalog: data files the server reads at startup.
+# Data files the server reads at startup.
 COPY --from=build /src/packages/server/audit packages/server/audit
 COPY --from=build /src/packages/server/briefing packages/server/briefing
 COPY --from=build /src/packages/server/node_modules packages/server/node_modules

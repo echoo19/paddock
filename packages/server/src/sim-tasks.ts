@@ -1,7 +1,3 @@
-/**
- * The expensive simulator work, shared by the worker threads and the inline
- * pool: run a time trial or a race, and write the replay compressed to disk.
- */
 import {
   raceStatusOf,
   type RaceRequest,
@@ -28,14 +24,12 @@ export interface RaceOutput {
   replay_written: boolean;
 }
 
-/** A race stopped early (SIM_API.md "Stopping early"). */
 export interface RaceStatusOutput {
   status: RaceStatus;
 }
 
 export type SimTaskOutput = TimeTrialOutput | RaceOutput | RaceStatusOutput;
 
-/** Runs one task synchronously on `sim`. Throws whatever the simulator throws. */
 export function runTask(sim: SimEngine, task: SimTask): SimTaskOutput {
   if (task.op === 'raceStatus') return { status: raceStatusOf(sim, task.req) };
   const record = task.replayPath !== undefined;

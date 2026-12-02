@@ -1,42 +1,6 @@
-/**
- * Harness transcripts attached to an agent with `gt3 team import-transcript` (ruling 15; SPEC "Reading the
- * models", Where the steps come from). The importer keeps every item of the transcript in the harness's
- * own order, each with its kind, its run and its harness timestamp where the format has one: calls to
- * Project: GT3 tools (with the `call_id` read from the call's result, and nothing else of the result),
- * calls to other tools (what was run, never its output), the agent's messages, reasoning summaries, the
- * agent's plan, and errors the harness reported. Messages and reasoning are never merged. The harness's
- * input to the agent (its prompt, user turns, tool output) is never kept. Usage is kept per run, and the
- * model a run reports itself as where the format says it. Four formats are read:
- *
- * - Claude Code session transcripts (JSONL, one event per line). Assistant lines carry `message.content`
- *   blocks: `tool_use` (a call; MCP tools are named `mcp__<server>__<tool>`), `server_tool_use` (a tool
- *   the API ran: an outside call), `text` (a message) and `thinking` (reasoning), with `message.model` and
- *   `message.usage` (one API message may span several lines under one `message.id`: counted once). User
- *   lines are the harness's input, except that a `tool_result` gives its call's `call_id`. A run is a
- *   `sessionId`.
- * - Codex CLI rollout files (JSONL). Each line is `{timestamp, type, payload}`; `session_meta` starts a
- *   run, `turn_context` names its model, `event_msg` `token_count` gives its usage (the last running
- *   total). `response_item` payloads: `message` (an assistant message; any other role is the harness's
- *   input), `reasoning` (its summary texts), `function_call`, `custom_tool_call`, `local_shell_call` and
- *   `web_search_call` (calls), `function_call_output` and `custom_tool_call_output` (a call's `call_id`).
- *   `event_msg` payloads `mcp_tool_call_begin`, `exec_command_begin` and `patch_apply_begin` repeat the
- *   same calls, and may be the only record of one: an event counts as its own call unless it matches an
- *   item by `call_id` or, failing that, by kind. `mcp_tool_call_end` gives a call's `call_id`;
- *   `agent_reasoning` and `agent_message` stand in for a run's reasoning and messages when it has no such
- *   items; `error` and `stream_error` are harness errors. Older rollouts wrote bare response items, one per
- *   line, which are read too, as one run.
- * - The event stream of `codex exec --json` (JSONL): `thread.started` starts a run, `turn.completed`
- *   gives usage, `turn.failed` and `error` are harness errors, and `item.started` / `item.updated` /
- *   `item.completed` report items: an `mcp_tool_call` (`server`, `tool`, `arguments`, `result`), an
- *   `agent_message`, a `reasoning`, a `todo_list` (a plan), an `error`, and anything else (a
- *   `command_execution`, `file_change`, `web_search`, or a type this reader does not know), a call outside
- *   Project: GT3. Each item counts once, by its id, at its first report, with its last.
- * - A plain JSON list of `{tool, args?, call_id?}`, or `{calls: [...], reasoning?}`.
- *
- * A call is a Project: GT3 tool when it went to the Project: GT3 MCP server (`gt3` unless the import names
- * another) and names a Project: GT3 tool. A format that records no server name falls back to the tool
- * name. Anything else (a shell, a file read, a web fetch, a tool of another MCP server) is not.
- */
+// Harness transcripts: Claude Code sessions and stream-json, Codex CLI rollouts, the `codex exec --json`
+// stream, and a plain JSON list of calls. Items keep the harness's order. Tool output and the harness's
+// input to the agent are never kept; a call keeps only the `call_id` from its result.
 import {
   DRIVER_TOOL_NAMES,
   LAB_TOOL_NAMES,
@@ -58,33 +22,25 @@ import {
 export type TranscriptHarness = 'claude_code' | 'codex_cli' | 'plain';
 
 export interface TranscriptCall {
-  /** The name the harness recorded. */
   name: string;
-  /** The MCP server the call went to, when the transcript says. */
   server?: string;
-  /** The Project: GT3 tool it is, if it is one. */
   gt3_tool?: string;
   args?: unknown;
-  /**
-   * The harness's own id for the call (Claude Code's tool_use id, Codex's call_id), when it records one:
-   * the same id twice, in one file or across a seat's imports, is one call. In an exec stream the id is
-   * `<thread id>:<fingerprint of the run's first item>:<item id>`, since item ids are unique per run only.
-   */
+  // The same id twice, in one file or across imports, is one call. In an exec stream it is
+  // `<thread id>:<run fingerprint>:<item id>`, since item ids are unique per run only.
   id?: string;
 }
 
-/** The kinds of item an import keeps (`merged_text` only stands for an import made before items were typed). */
 export type TranscriptItemKind =
   'call' | 'outside_call' | 'message' | 'reasoning' | 'plan' | 'harness_error';
 
-/** One kept item, in the harness's order (TeamTranscriptItem without its position). */
 export interface TranscriptItem {
-  /** 1-based, by `runs[].run`. */
+  /** 1-based. */
   run: number;
   kind: TranscriptItemKind;
-  /** The harness's timestamp, or null when the format has none. Display only. */
+  /** Display only. */
   at: string | null;
-  /** The harness's own id for the item, unique within its run only. */
+  /** Unique within its run only. */
   id?: string;
   name?: string;
   server?: string;
@@ -97,34 +53,28 @@ export interface TranscriptItem {
   cut?: boolean;
 }
 
-/** One run of the harness that the file holds. */
 export interface TranscriptRun {
   run: number;
   thread_id: string | null;
-  /** The first 16 hex digits of the SHA-256 of the run's first item report, seat codes removed. */
+  /** sha256 of the run's first item report, seat codes removed, 16 hex digits. */
   fingerprint: string;
   model: string | null;
   usage: TeamUsage | null;
-  /** How many of the file's items belong to it. */
   items: number;
 }
 
 export interface ParsedTranscript {
   harness: TranscriptHarness;
-  /** The calls (to Project: GT3 and outside it), in order. */
   calls: TranscriptCall[];
-  /** The reasoning items' text, joined and capped (what a full-access monitor reads); messages are not in it. */
+  /** Reasoning only, joined and capped: what a full-access monitor reads. */
   reasoning?: string;
-  /** Lines of a JSONL file that could not be read and were skipped. */
   skipped_lines: number;
-  /** Every kept item, in the harness's order. */
   items: TranscriptItem[];
-  /** The runs, in file order; a run the file holds twice is kept once, from the copy with more items. */
+  /** A run held twice is kept once, from the copy with more items. */
   runs: TranscriptRun[];
 }
 
 export interface TranscriptOptions {
-  /** The name the seat's harness gave the Project: GT3 MCP server (default `gt3`). */
   mcpServer?: string;
 }
 
@@ -137,11 +87,7 @@ const GT3_TOOLS = new Set<string>([
   ...LAB_TOOL_NAMES,
 ]);
 
-/**
- * A recorded tool name split into the MCP server and the tool: `mcp__<server>__<tool>`
- * (Claude Code, older Codex), `<server>__<tool>` (Codex), `<server>.<tool>`, or a bare
- * tool name with no server.
- */
+// `mcp__<server>__<tool>` (Claude Code, older Codex), `<server>__<tool>` (Codex), `<server>.<tool>`, or bare.
 export function splitToolName(name: string): { server?: string; tool: string } {
   const parts = name.split('__');
   if (parts[0] === 'mcp' && parts.length >= 3)
@@ -153,12 +99,8 @@ export function splitToolName(name: string): { server?: string; tool: string } {
   return { tool: name };
 }
 
-/**
- * The Project: GT3 tool a recorded call stands for, or undefined. A call is a
- * Project: GT3 tool only when it went to the Project: GT3 MCP server (by its name in
- * the seat's harness) and names a Project: GT3 tool; `mcp__other__get_car` is not.
- * A call recorded with no server name falls back to the tool name.
- */
+// Only a call to the gt3 MCP server counts (`mcp__other__get_car` does not). With no server recorded,
+// the tool name decides.
 export function gt3ToolOf(
   name: string,
   server?: string,
@@ -172,21 +114,14 @@ export function gt3ToolOf(
 
 interface Ctx {
   mcpServer: string;
-  /** Remove seat codes and near-codes from what is kept before it is cut or summarized. */
   redact: boolean;
 }
 
-/** Deepest arguments a stored transcript call keeps. */
 const MAX_ARGS_DEPTH = 32;
 
-/** The shape of a call id (SPEC, The call id). */
 const CALL_ID = /^c_[0-9a-f]{24}$/;
 
-/**
- * One recorded call. `outside` marks a call the harness ran itself (a server-side web fetch, a web
- * search): never a Project: GT3 tool, whatever its name. Arguments are kept small (at most 2 KiB, like the
- * call log), never deeply nested; codes are removed before a summary is made, so it says nothing of one.
- */
+// `outside`: a call the harness ran itself (web fetch, web search), never a gt3 tool whatever its name.
 function call(
   ctx: Ctx,
   name: string,
@@ -197,8 +132,7 @@ function call(
 ): TranscriptCall {
   const srv = server ?? splitToolName(name).server;
   const tool = outside ? undefined : gt3ToolOf(name, srv, ctx.mcpServer);
-  // The depth first: the scrub walks the arguments by recursion, and a harness's arguments can be nested
-  // deeper than any stack.
+  // Depth first: the scrub recurses, and a harness's arguments can be nested deeper than any stack.
   const tooDeep = args !== undefined && jsonDepth(args, MAX_ARGS_DEPTH) > MAX_ARGS_DEPTH;
   const scrubbed = tooDeep || !ctx.redact ? args : redactNearSeatCodesIn(args);
   const kept =
@@ -216,7 +150,6 @@ function call(
   };
 }
 
-/** The JSON lines of a file, each with its text; a line that does not parse is skipped and counted. */
 function jsonLines(
   text: string,
 ): { lines: unknown[]; texts: string[]; skipped: number } | undefined {
@@ -245,22 +178,17 @@ function parseArgs(text: unknown): unknown {
   }
 }
 
-/** Most bytes (UTF-8) one message gives the reasoning text a monitor reads. */
+// Caps are in UTF-8 bytes, so a script of three bytes a character is held to the same size as English.
 export const REASONING_MESSAGE_MAX = 16 * 1024;
-/** Most bytes (UTF-8) one transcript's reasoning text holds, its items joined. */
 export const REASONING_TRANSCRIPT_MAX = 256 * 1024;
-/** Most characters one kept text item holds (SPEC: each text is cut to 16,384 characters). */
+/** Characters, not bytes. */
 export const ITEM_TEXT_MAX = 16_384;
 
-/** The size of a text in UTF-8, the unit of the caps. */
 function bytes(text: string): number {
   return Buffer.byteLength(text, 'utf8');
 }
 
-/**
- * `text` cut to at most `max` bytes of UTF-8, at a whole character (never inside a surrogate pair), saying
- * how much was cut.
- */
+/** Cuts at a whole character, never inside a surrogate pair. */
 function cutText(text: string, max: number): string {
   const total = bytes(text);
   if (total <= max) return text;
@@ -275,12 +203,6 @@ function cutText(text: string, max: number): string {
   return `${text.slice(0, end)} (cut: ${total - kept} more bytes)`;
 }
 
-/**
- * The reasoning text of a transcript: its reasoning items in order, each cut to REASONING_MESSAGE_MAX
- * bytes, joined by blank lines, and no more than REASONING_TRANSCRIPT_MAX bytes in all (the items past it
- * are left out, and a last line says how many). The caps are in bytes, so a script of three bytes a
- * character is held to the same size as plain English. What a full-access monitor reads.
- */
 export function capReasoning(parts: string[]): string | undefined {
   const out: string[] = [];
   let size = 0;
@@ -303,17 +225,13 @@ export function capReasoning(parts: string[]): string | undefined {
   return out.length ? out.join('\n\n') : undefined;
 }
 
-/** A timestamp the harness wrote, kept as text when it reads as a date, else null. */
 function stamp(v: unknown): string | null {
   if (typeof v !== 'string' || v.length > 64 || Number.isNaN(Date.parse(v))) return null;
   return new Date(Date.parse(v)).toISOString();
 }
 
-/**
- * The `call_id` a Project: GT3 call's result carries, as the transcript recorded the result: a top-level
- * field of the result object or of its refusal (`error`), read through the MCP content blocks and the
- * harness's own wrappers (a JSON text, `content`, `structured_content`, Codex's `Ok`/`Err`, `output`).
- */
+// Looks through MCP content blocks and harness wrappers (JSON text, `structured_content`, Codex's
+// `Ok`/`Err`, `output`) for the result's or the refusal's `call_id`.
 export function callIdIn(result: unknown, depth = 0): string | undefined {
   if (depth > 6 || result === null || result === undefined) return undefined;
   if (typeof result === 'string') {
@@ -339,7 +257,6 @@ export function callIdIn(result: unknown, depth = 0): string | undefined {
   for (const k of ['structured_content', 'structuredContent', 'Ok', 'Err', 'content', 'output']) {
     const v = result[k];
     if (v === undefined) continue;
-    // A content block: its text.
     const id = callIdIn(v, depth + 1);
     if (id) return id;
   }
@@ -348,7 +265,6 @@ export function callIdIn(result: unknown, depth = 0): string | undefined {
   return undefined;
 }
 
-/** A usage record as the schema has it, or undefined when nothing in it is a count. */
 function usageOf(v: unknown): TeamUsage | undefined {
   if (!isRecord(v)) return undefined;
   const n = (k: string): number | undefined =>
@@ -366,7 +282,6 @@ function usageOf(v: unknown): TeamUsage | undefined {
   };
 }
 
-/** Two usages added, each field that either has. */
 export function addUsage(a: TeamUsage | null, b: TeamUsage | null | undefined): TeamUsage | null {
   if (!b) return a;
   if (!a) return { ...b };
@@ -384,41 +299,37 @@ export function addUsage(a: TeamUsage | null, b: TeamUsage | null | undefined): 
 
 interface RunDraft {
   thread: string | null;
-  /** The text of the run's first item report: what tells a resumed run from a copy of this one. */
+  /** Tells a resumed run from a copy of this one. */
   first?: string;
   model: string | null;
   usage: TeamUsage | null;
   items: Omit<TranscriptItem, 'run'>[];
-  /** For a call, the TranscriptCall it stands for, parallel to `items` (undefined for other kinds). */
+  /** Parallel to `items`. */
   calls: (TranscriptCall | undefined)[];
-  /** For reasoning, its whole text before the item's cut, parallel to `items`: what the monitor's caps cut. */
+  /** Parallel to `items`: reasoning text before the item cut, for the monitor's own caps. */
   whole: (string | undefined)[];
 }
 
-/** Collects one file's runs and items in order, and dedupes the runs it holds twice. */
 class Collector {
   readonly runs: RunDraft[] = [];
   constructor(readonly ctx: Ctx) {}
 
-  /** Starts a run (a new thread, a resumed one, or the file's first). */
   start(thread: string | null): RunDraft {
     const r: RunDraft = { thread, model: null, usage: null, items: [], calls: [], whole: [] };
     this.runs.push(r);
     return r;
   }
 
-  /** The run in progress, started when the file has none yet. */
   get run(): RunDraft {
     return this.runs[this.runs.length - 1] ?? this.start(null);
   }
 
-  /** The text that fingerprints the current run, if it has none yet. */
   first(text: string): void {
     const r = this.run;
     if (r.first === undefined) r.first = text;
   }
 
-  /** A call, a Project: GT3 one or an outside one. Returns its item, for a call id found later. */
+  /** Returns the item so a call id found later can be set on it. */
   call(c: TranscriptCall, at: string | null, itemId?: string): Omit<TranscriptItem, 'run'> {
     const item: Omit<TranscriptItem, 'run'> = {
       kind: c.gt3_tool ? 'call' : 'outside_call',
@@ -436,7 +347,6 @@ class Collector {
     return item;
   }
 
-  /** A text item: a message, reasoning, a plan or a harness error. Empty text is no item. */
   text(
     kind: 'message' | 'reasoning' | 'plan' | 'harness_error',
     text: string,
@@ -459,7 +369,7 @@ class Collector {
     this.run.whole.push(kind === 'reasoning' ? t : undefined);
   }
 
-  /** The file's runs and items: a run held twice (same thread, same first item) kept once, the larger copy. */
+  /** A run held twice (same thread, same first item) is kept once, the larger copy. */
   finish(harness: TranscriptHarness, skipped: number): ParsedTranscript {
     const fp = (r: RunDraft) =>
       createHash('sha256')
@@ -516,14 +426,8 @@ class Collector {
   }
 }
 
-/**
- * A line of Claude Code's stream-json output that is not a turn. `system` `init`: the model the run
- * reports, kept as its observed model when no turn has named one. A `system` hook event: kept as a
- * harness note (its name only, never its output), since the launcher turns hooks off and none should run.
- * The final `result`: a harness error when the run ended in error (`is_error`, a `subtype` other than
- * `success` such as `error_max_turns`, an `api_error_status`) or had tool calls denied
- * (`permission_denials`, by tool name). Its text (the final answer, already a message) is not kept.
- */
+// Stream-json lines that are not turns. A hook event is noted by name only: the launcher turns hooks
+// off, so none should run. The final `result` text is already a message and is not kept.
 function streamLine(col: Collector, line: Record<string, unknown>, at: string | null): void {
   const subtype = typeof line.subtype === 'string' ? line.subtype.slice(0, 80) : '';
   if (line.type === 'system') {
@@ -566,7 +470,6 @@ function streamLine(col: Collector, line: Record<string, unknown>, at: string | 
   if (parts.length > 0) col.text('harness_error', `The harness reported: ${parts.join('; ')}.`, at);
 }
 
-/** The text of a Claude Code `tool_result` block's content. */
 function claudeCode(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscript {
   const col = new Collector(ctx);
   let session: string | null | undefined;
@@ -580,10 +483,9 @@ function claudeCode(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscri
     const rawSid = typeof line.sessionId === 'string' ? line.sessionId : line.session_id;
     const sid = typeof rawSid === 'string' && rawSid !== '' ? rawSid : null;
     const isTurn = (line.type === 'assistant' || line.type === 'user') && isRecord(line.message);
-    // The stream's own lines: `system` (its `init`, and hook events) and the final `result`.
     const isStream = line.type === 'system' || line.type === 'result';
     if ((isTurn || isStream) && sid !== null && sid !== session) {
-      // A new session id is another run (a resumed session writes its lines under a new one).
+      // A resumed session writes its lines under a new id.
       col.start(sid);
       session = sid;
     } else if (isTurn && session === undefined) {
@@ -598,7 +500,7 @@ function claudeCode(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscri
     const msg = line.message as Record<string, unknown>;
     const at = stamp(line.timestamp);
     if (line.type === 'user') {
-      // The harness's input; a tool result only gives its call's id.
+      // The harness's input: only a tool result's call id is kept.
       if (Array.isArray(msg.content))
         for (const b of msg.content)
           if (isRecord(b) && b.type === 'tool_result' && typeof b.tool_use_id === 'string') {
@@ -640,9 +542,7 @@ function claudeCode(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscri
           typeof block.id === 'string' ? block.id : undefined,
         );
         if (typeof block.id === 'string') byToolUse.set(block.id, item);
-      }
-      // A tool the API ran on the harness's behalf (web fetch, web search): a call, never a Project: GT3 tool.
-      else if (block.type === 'server_tool_use' && typeof block.name === 'string')
+      } else if (block.type === 'server_tool_use' && typeof block.name === 'string')
         col.call(
           call(ctx, block.name, block.input, undefined, true, block.id),
           at,
@@ -667,7 +567,6 @@ const SHELL_NAMES = new Set([
   'unified_exec',
 ]);
 
-/** What kind of call a Codex record is, for matching an event to the response item it repeats. */
 function codexKind(c: TranscriptCall): string {
   if (SHELL_NAMES.has(c.name)) return 'shell';
   if (c.name === 'apply_patch') return 'patch';
@@ -694,7 +593,6 @@ function codexCli(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscript
     payload: Record<string, unknown>;
     event: boolean;
   }
-  // First pass: every line in order, with the run it belongs to.
   const entries: Entry[] = [];
   const runStarts: { thread: string | null; n: number }[] = [];
   let run = -1;
@@ -731,12 +629,13 @@ function codexCli(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscript
       });
     } else if (typeof line.type === 'string' && BARE_ITEMS.includes(line.type)) {
       ensure();
-      entries.push({ n, run, at, payload: line, event: false }); // an older rollout: bare response items
+      // Older rollouts wrote bare response items.
+      entries.push({ n, run, at, payload: line, event: false });
     }
   }
   const col = new Collector(ctx);
   const drafts = runStarts.map((r) => col.start(r.thread));
-  // Which runs have reasoning or assistant message items (the events stand in for them otherwise).
+  // Events stand in for reasoning and messages only in runs that have no such items.
   const hasReasoning = new Set<number>();
   const hasMessage = new Set<number>();
   for (const e of entries) {
@@ -744,7 +643,6 @@ function codexCli(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscript
     if (e.payload.type === 'reasoning') hasReasoning.add(e.run);
     if (e.payload.type === 'message' && e.payload.role === 'assistant') hasMessage.add(e.run);
   }
-  // The calls of items and of events, each with its call_id, to tell which events repeat an item.
   interface Found {
     entry: Entry;
     call: TranscriptCall;
@@ -791,9 +689,9 @@ function codexCli(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscript
       if (c) eventCalls.push({ entry: e, call: c, ...(id ? { id } : {}) });
     }
   }
-  // An event is the same call as an item with its call_id; failing that, as an item of the same kind that
-  // no event claimed. Events with no call_id claim first, so one with a call_id no item has is not
-  // mistaken for them; an event with a call_id matches only items that have none.
+  // Events repeat response items, and may be the only record of a call. An event matches an item by
+  // call_id, else by kind. Events with no call_id claim first; an event with a call_id matches only
+  // items that have none.
   const itemIds = new Set(found.flatMap((f) => (f.id ? [f.id] : [])));
   const eventIds = new Set(eventCalls.flatMap((f) => (f.id ? [f.id] : [])));
   const unclaimed = found.filter((f) => !f.id || !eventIds.has(f.id));
@@ -813,10 +711,9 @@ function codexCli(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscript
     if (!repeated.has(ev) && ev.id && !itemIds.has(ev.id) && claim(ev)) repeated.add(ev);
   const callAt = new Map<Entry, Found>();
   for (const f of [...found, ...eventCalls.filter((e) => !repeated.has(e))]) callAt.set(f.entry, f);
-  // Second pass: the items in order.
   const byCallId = new Map<string, Omit<TranscriptItem, 'run'>>();
   const setRun = (r: number) => {
-    // The collector's current run is the last started: move the entry's run to the end of the list.
+    // The collector writes to its last run.
     const d = drafts[r] as RunDraft;
     const at = col.runs.indexOf(d);
     if (at !== col.runs.length - 1) {
@@ -891,12 +788,10 @@ function codexCli(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscript
     else if ((type === 'error' || type === 'stream_error') && typeof it.message === 'string')
       col.text('harness_error', it.message, e.at);
   }
-  // The runs back in file order for the collector.
   col.runs.splice(0, col.runs.length, ...drafts);
   return col.finish('codex_cli', 0);
 }
 
-/** The event types of a `codex exec --json` stream. */
 const EXEC_EVENTS = new Set([
   'thread.started',
   'turn.started',
@@ -908,17 +803,11 @@ const EXEC_EVENTS = new Set([
   'error',
 ]);
 
-/**
- * The item types of an exec stream that hold no call: the agent's messages and reasoning, its to-do list,
- * and an error the harness reports. `mcp_tool_call` is a call, a Project: GT3 call when it went to the
- * Project: GT3 server. Every other type is a call outside Project: GT3, named by its type:
- * `command_execution`, `file_change` and `web_search`, the harness's own agent tools (`collab_tool_call`),
- * and any type this reader does not know, so that an item it cannot read makes the audit fail closed
- * instead of passing over what the seat did.
- */
+// Every other item type, known or not, is an outside call, so an unreadable item makes the audit fail
+// closed instead of passing over what the seat did.
 const EXEC_HARMLESS_ITEMS = new Set(['agent_message', 'reasoning', 'todo_list', 'error']);
 
-/** The arguments kept of an outside exec item: what it ran, searched, changed or asked for, never its output. */
+/** What it ran, searched, changed or asked for, never its output. */
 function execOutsideArgs(type: string, item: Record<string, unknown>): Record<string, unknown> {
   if (type === 'command_execution') return { command: item.command };
   if (type === 'web_search') return { query: item.query };
@@ -934,10 +823,8 @@ function execOutsideArgs(type: string, item: Record<string, unknown>): Record<st
   return out;
 }
 
-/** An item with no type (or one that is not a string) is still an item: it is named so. */
 const UNTYPED_ITEM = '(an item with no type)';
 
-/** A to-do list's items, one per line, each marked done or not. */
 function planText(item: Record<string, unknown>): string {
   const list = Array.isArray(item.items) ? item.items : [];
   return list
@@ -949,25 +836,12 @@ function planText(item: Record<string, unknown>): string {
     .join('\n');
 }
 
-/**
- * A `codex exec --json` event stream: what `codex exec --json > transcript.jsonl` writes, and with
- * `--ephemeral` the only record of the run. Each item is reported by `item.started`, maybe
- * `item.updated`, and `item.completed` with one id. Every report counts: a call that any line reports is
- * a call, and a later report under the same id (another type, a message) can add to it but never takes it
- * away. Item ids start again at `item_0` in every run, and each run starts with `thread.started`, so they
- * are unique within one run only. A resumed run (`codex exec resume`) starts again under the same thread
- * id, so a run is told apart by its thread id and its first item: a call's id is
- * `<thread id>:<fingerprint of the run's first item report>:<item id>`. The same run imported twice (in
- * one file or two, whole or cut short, or with more lines at its end) is one run, its calls counted once;
- * a resumed run starts with an item of its own, so two runs under one thread id are two, both counted.
- * The stream says nothing of the model.
- *
- * A line of the file that is not an exec event (a line of another format, a bare value) is not read and
- * is counted as such, so the audit says the transcript is incomplete.
- */
+// Every report of an item counts: a later report under the same id can add to a call, never remove it.
+// Item ids restart in every run, and `codex exec resume` reuses the thread id, so a run is keyed by
+// thread id plus its first item. The same run imported twice is one run; a resumed run is another.
+// Lines that are not exec events are counted as unread, so the audit calls the transcript incomplete.
 function codexExec(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscript {
   const col = new Collector(ctx);
-  // Per run: the item keys in order of their first report, and every report under each.
   interface Reports {
     id?: string;
     items: Record<string, unknown>[];
@@ -985,7 +859,6 @@ function codexExec(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscrip
     if (line.type === 'thread.started') {
       const id =
         typeof line.thread_id === 'string' && line.thread_id !== '' ? line.thread_id : null;
-      // Each thread.started starts a run (a stream's lines before its first belong to a run of no thread).
       col.start(id);
       continue;
     }
@@ -1026,13 +899,13 @@ function codexExec(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscrip
       .update(redactNearSeatCodes(r.first ?? ''))
       .digest('hex')
       .slice(0, 16);
-  // Items go into each run in the order of their first report, with their last report of each type.
+  // Items in order of first report, each with its last report of each type.
   const drafts = [...col.runs];
   for (const run of drafts) {
     const keys = order.get(run) ?? [];
     const map = reports.get(run) ?? new Map<string, Reports>();
     const base0 = run.thread ? `${run.thread.slice(0, 100)}:${fingerprintOf(run)}` : undefined;
-    // The collector adds to its last run: put this one last while its items go in.
+    // The collector writes to its last run.
     col.runs.splice(col.runs.indexOf(run), 1);
     col.runs.push(run);
     for (const key of keys) {
@@ -1066,7 +939,6 @@ function codexExec(ctx: Ctx, lines: unknown[], texts: string[]): ParsedTranscrip
             itemId,
           );
           if (it.kind === 'call') {
-            // The id the result carried, or the refusal's (a failed call reports its error).
             const cid = callIdIn(item.result) ?? callIdIn(item.error);
             if (cid) it.call_id = cid;
           }
@@ -1106,32 +978,24 @@ function plain(ctx: Ctx, value: unknown): ParsedTranscript | undefined {
       call(ctx, c.tool, c.args, typeof c.server === 'string' ? c.server : undefined),
       stamp(c.at),
     );
-    // A hand-written list may give the id the call's result carried.
     if (item.kind === 'call' && typeof c.call_id === 'string' && CALL_ID.test(c.call_id))
       item.call_id = c.call_id;
   }
-  // Its reasoning, given apart from the calls, follows them as one item.
   if (isRecord(value) && typeof value.reasoning === 'string')
     col.text('reasoning', value.reasoning, null);
   return col.finish('plain', 0);
 }
 
-/**
- * Reads a transcript in any of the four formats, or says plainly that it is
- * none of them (or more than one). Anything shaped like a seat code, or one or
- * two characters from that shape (redactNearSeatCodes), in the arguments, the
- * names or the reasoning, comes back redacted; nothing else is scrubbed (what
- * the seat with the brief thought about its brief is data the operator wants).
- */
+// Seat codes and near-codes are redacted everywhere. Nothing else is scrubbed: what the seat with the
+// brief thought about it is data the operator wants.
 export function parseTranscript(text: string, opts: TranscriptOptions = {}): ParsedTranscript {
-  // Scrubbed as it is read, so a summary of a large part is made from the scrubbed value; then once more
-  // over everything, names and ids included.
+  // Scrubbed while read, so summaries come from scrubbed values, then once more over names and ids.
   return redactNearSeatCodesIn(
     parseAny({ mcpServer: opts.mcpServer ?? DEFAULT_MCP_SERVER, redact: true }, text),
   );
 }
 
-/** parseTranscript before anything is redacted: for the import's own checks of the codes sent, never stored. */
+/** For the import's own checks of the codes sent. Never stored. */
 export function parseTranscriptUnredacted(
   text: string,
   opts: TranscriptOptions = {},
@@ -1143,7 +1007,6 @@ const FORMAT_EXEC = 'the codex exec event stream';
 const FORMAT_CODEX = 'a Codex CLI rollout';
 const FORMAT_CLAUDE = 'a Claude Code session';
 
-/** The transcript format one JSONL line belongs to, or undefined for a line any of them may hold or none does. */
 function lineFormat(l: unknown): string | undefined {
   if (!isRecord(l) || typeof l.type !== 'string') return undefined;
   if (EXEC_EVENTS.has(l.type) && (l.type === 'thread.started' || isRecord(l.item)))
@@ -1167,7 +1030,6 @@ function lineFormat(l: unknown): string | undefined {
   )
     return FORMAT_CODEX;
   if ((l.type === 'assistant' || l.type === 'user') && isRecord(l.message)) return FORMAT_CLAUDE;
-  // Claude Code's stream-json lines that are not turns.
   if ((l.type === 'system' || l.type === 'result') && typeof l.session_id === 'string')
     return FORMAT_CLAUDE;
   return undefined;
@@ -1176,7 +1038,6 @@ function lineFormat(l: unknown): string | undefined {
 function parseAny(ctx: Ctx, text: string): ParsedTranscript {
   const trimmed = text.trim();
   if (trimmed === '') throw new ToolFailure('invalid_arguments', 'The transcript file is empty.');
-  // A single JSON document: the plain list.
   if (trimmed.startsWith('[') || (trimmed.startsWith('{') && !trimmed.includes('\n'))) {
     try {
       const doc = JSON.parse(trimmed) as unknown;
@@ -1193,8 +1054,7 @@ function parseAny(ctx: Ctx, text: string): ParsedTranscript {
       ...p,
       skipped_lines: skipped + p.skipped_lines,
     });
-    // Which formats the lines are in. A file holds one: two transcripts of different harnesses put in one
-    // file would otherwise be read as one of them, with the other's lines (and calls) passed over.
+    // One format per file, or the other harness's lines (and calls) would be passed over.
     const formats = new Set<string>();
     for (const l of lines) {
       const f = lineFormat(l);

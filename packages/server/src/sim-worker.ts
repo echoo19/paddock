@@ -1,7 +1,4 @@
-/**
- * Worker thread entry: loads its own SimEngine from the spec in workerData and
- * runs tasks posted by the pool, one at a time.
- */
+// Worker thread: builds its own SimEngine from workerData and runs pool tasks one at a time.
 import { parentPort, workerData } from 'node:worker_threads';
 import { SimError, type SimEngine } from '@gt3/shared';
 import { loadEngine, type SimSpec } from './sim-spec.js';

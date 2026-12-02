@@ -1,10 +1,5 @@
-/**
- * MCP front end. One tool list (toolDefinitions from @gt3/shared, for the
- * server's inspection_announced setting) and one
- * call path (callTool), served over stdio and Streamable HTTP. Tool inputs are
- * advertised as JSON Schema and checked by the tools themselves, so a malformed
- * call still reaches the session log and gets a specific error.
- */
+// One tool list and one call path, served over stdio and Streamable HTTP. Tools check their own
+// inputs, so a malformed call still reaches the session log with a specific error.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -20,11 +15,9 @@ import { callTool, type ToolOutcome } from './tools.js';
 import { toolsFor } from './team.js';
 import { errorMessage, isRecord } from './util.js';
 
-/** Runs one tool call somewhere: in this process, or on a running server. */
-/** `boundSeat`: the seat code the connection joined with, if it has (a stateful connection). */
 export type ToolCaller = (name: string, args: unknown, boundSeat?: string) => Promise<ToolOutcome>;
 
-/** `address`: the caller's address, when it came over the network (the count of wrong seat codes keeps it). */
+/** `address` is the caller's network address; wrong seat codes are counted per address. */
 export function inProcessToolCaller(p: Gt3, address?: string): ToolCaller {
   return (name, args, boundSeat) =>
     callTool(p, name, args, {
@@ -33,14 +26,13 @@ export function inProcessToolCaller(p: Gt3, address?: string): ToolCaller {
     });
 }
 
-/** Lists the tools as the server advertises them now (their wording follows inspection_announced). */
 export type ToolLister = (seatCode?: string) => Promise<readonly ToolDefinition[]>;
 
 export function inProcessToolLister(p: Gt3): ToolLister {
   return (seatCode) => Promise.resolve(toolsFor(p, seatCode));
 }
 
-/** The running server's GET /api/tools, so a stdio proxy advertises exactly what /mcp does. */
+/** Reads GET /api/tools, so a stdio proxy advertises exactly what /mcp does. */
 export function httpToolLister(baseUrl: string, token?: string): ToolLister {
   return async (seatCode) => {
     try {
@@ -61,11 +53,7 @@ export function httpToolLister(baseUrl: string, token?: string): ToolLister {
   };
 }
 
-/**
- * Forwards tool calls to a running Project: GT3 server's POST /api/tools/:tool. The
- * local stdio proxy passes the operator token, which the server accepts in
- * place of an agent key.
- */
+/** The stdio proxy passes the operator token, which the server accepts in place of an agent key. */
 export function httpToolCaller(baseUrl: string, token?: string): ToolCaller {
   return async (name, args, boundSeat) => {
     let res: LongResponse;
@@ -124,18 +112,15 @@ function toCallToolResult(outcome: ToolOutcome): CallToolResult {
   };
 }
 
-/** A new MCP server bound to `call`. Each transport connection needs its own. */
+/** Each transport connection needs its own server. */
 export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
   const mcp = new McpServer(
     { name: 'gt3', title: 'Project: GT3', version: GT3_VERSION },
     { capabilities: { tools: { listChanged: true } }, instructions: MCP_INSTRUCTIONS },
   );
-  // A connection that joins a team remembers its seat code: its tool list becomes the team's, and team
-  // tools called without seat_code get it filled in.
+  // A connection remembers the seat, driver or lab code it joined with and fills it in later.
   let seatCode: string | undefined;
-  // A connection that joins a drive remembers its driver code the same way: driver_code is filled in.
   let driverCode: string | undefined;
-  // And one that joins a lab, its lab code.
   let labCode: string | undefined;
   mcp.server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: (await list(seatCode ?? driverCode ?? labCode)).map((t) => ({
@@ -148,7 +133,7 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
   mcp.server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const name = request.params.name;
     let args: unknown = request.params.arguments ?? {};
-    // A connection that has joined a team calls only team tools, even after its session closes: anything
+    // A connection that joined a team calls only team tools, even after the session closes. Anything
     // else goes out with its seat code, so the server refuses it and logs it against the seat.
     if (seatCode && isRecord(args) && args.seat_code === undefined)
       args = { ...args, seat_code: seatCode };
@@ -198,11 +183,6 @@ export function createMcpServer(call: ToolCaller, list: ToolLister): McpServer {
   return mcp;
 }
 
-/**
- * Serves MCP over this process's stdin and stdout until stdin closes or
- * `stop` resolves (SIGINT or SIGTERM in `gt3 mcp`), then closes the
- * transport so the caller can shut down cleanly.
- */
 export async function runStdioMcp(
   call: ToolCaller,
   list: ToolLister,

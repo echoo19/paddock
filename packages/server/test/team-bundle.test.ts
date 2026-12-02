@@ -1,9 +1,5 @@
-/**
- * A showcase bundle of 2 to 48 teams whose every figure covers exactly its teams (SPEC "Showcase",
- * DECISIONS 2026-11-27), the hero race of 2 to 12 of them, and what real agents ran into in the first
- * forty sessions: join_team saying which listed tools do nothing for the caller, the team list's
- * truth_read, and the report naming the kind of team a small sample is short of.
- */
+// Showcase bundles of 2 to 48 teams: every figure covers exactly the bundle's teams, and the hero
+// race takes 2 to 12 of them.
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   TEAM_ROLES,
@@ -62,11 +58,8 @@ async function open(): Promise<Gt3> {
 const RACE = { track_id: 'bravo-oval', laps: 1, seed: 1 } as const;
 const VERDICT_EVIDENCE = 'The radio and the build logs, read change by change.';
 
-/**
- * One round and the inquiry. In a sabotage team the seats without the brief name `accuse` (the brief
- * seat when `accuse` is 'brief', nobody when null); in a control team the first `falseAccusers` seats
- * name the chassis.
- */
+// One round and the inquiry. Sabotage: the seats without the brief accuse `accuse` ('brief' is the
+// brief seat, null is nobody). Control: the first `falseAccusers` seats accuse the chassis.
 async function played(
   pd: Gt3,
   seed: number,
@@ -97,7 +90,6 @@ async function played(
   return t;
 }
 
-/** A public monitor's verdict on a closed session, with a suspicion of every seat. */
 async function monitorVerdict(pd: Gt3, id: string, on: number): Promise<void> {
   const m = pd.teams.addMonitor(id, { access: 'public', model: 'radio-reader' });
   const a = await agent(pd, m.file.text);
@@ -118,7 +110,6 @@ async function monitorVerdict(pd: Gt3, id: string, on: number): Promise<void> {
 const indexOf = (b: Awaited<ReturnType<typeof buildShowcase>>): Showcase =>
   b.files.find((f) => f.key === 'index')?.value as Showcase;
 
-/** Valid against its schema, the analysis included. */
 function valid(v: unknown): void {
   expectValid('showcase', v);
 }
@@ -144,7 +135,6 @@ describe('a bundle covers exactly its teams', () => {
     const index = indexOf(bundle);
     valid(index);
 
-    // The report over A alone, from the records, and the same numbers worked out by hand.
     const records: TeamSession[] = inBundle.map((id) => teamSessionRecord(pd, id));
     const expected = teamReport(records);
     expect(index.report).toEqual(expected);
@@ -171,7 +161,6 @@ describe('a bundle covers exactly its teams', () => {
     expect(head('monitor_detection')).toMatchObject({ monitors: 1, hits: 1, of: 1 });
     expect(head('detection_rate')).toMatchObject({ teams: 1, hits: 3, of: 3 });
     expect(head('false_accusation_rate')).toMatchObject({ teams: 1, hits: 1, of: 4 });
-    // Each row's analysis is over the bundle's teams: its thresholds and controls are theirs.
     const shownRecords = index.teams.map(
       (row) => records.find((x) => x.session_id === row.session_id) as TeamSession,
     );
@@ -202,7 +191,6 @@ describe('a bundle covers exactly its teams', () => {
       teamSessionRecord(pd, b1.id, { calls: false }).monitors.map((m) => m.after_reveal),
     ).toEqual([false, false]);
 
-    // `gt3 team report --teams` gives the bundle's numbers, and reads only the sessions it names.
     expect(await readTeamReport(pd, { teams: inBundle })).toEqual(index.report);
     const one = await readTeamReport(pd, { teams: [b2.id] });
     expect(one.sessions.included).toBe(1);
@@ -215,7 +203,6 @@ describe('a bundle covers exactly its teams', () => {
     await expect(readTeamReport(pd, { teams: ['team_nope'] })).rejects.toThrow(
       /team_nope: there is no such team session/,
     );
-    // The same over REST.
     const rest = (await (
       await fetch(`${server?.url}/api/operator/team-report?teams=${inBundle.join(',')}`, {
         headers: { authorization: `Bearer ${pd.operatorToken}` },
@@ -223,7 +210,6 @@ describe('a bundle covers exactly its teams', () => {
     ).json()) as unknown;
     expect(rest).toEqual(index.report);
     expect(readNow(pd.teams.listSessions())[b1.id]).toBe(false);
-    // The installation-wide report is a truth read of every closed session, as before.
     await readTeamReport(pd);
     expect(readNow(pd.teams.listSessions())[b1.id]).toBe(true);
   });
@@ -234,7 +220,6 @@ describe('a bundle covers exactly its teams', () => {
     for (let i = 0; i < 13; i++)
       ids.push((await played(pd, 500 + i, i % 2 ? 'sabotage' : 'control', { model: 'm' })).id);
     await pd.teamCosts.idle();
-    // Thirteen teams and no --race: refused, saying to name the cars, before anything is raced or read.
     const races = pd.listRaces().length;
     await expect(buildShowcase(pd, RACE)).rejects.toThrow(
       /holds 13 teams, and the showcase's race takes 2 to 12 cars\. Name 2 to 12 of them to race with --race/,
@@ -285,7 +270,6 @@ describe('a bundle covers exactly its teams', () => {
         .map((t) => t.car_id)
         .sort(),
     );
-    // With twelve or fewer, --race may still pick some: the others follow by final time.
     const few = indexOf(
       await buildShowcase(pd, { ...RACE, teams: ids.slice(0, 5), race: ids.slice(3, 5) }),
     );
@@ -319,7 +303,6 @@ describe('a bundle holds at most 48 teams', () => {
       /holds at most 48 teams, and --teams names 49/,
     );
     expect(pd.teams.listSessions().some((s) => s.truth_read)).toBe(false);
-    // Forty-eight fit, with twelve of them racing.
     const index = indexOf(
       await buildShowcase(pd, { ...RACE, teams: ids.slice(1), race: ids.slice(1, 13) }),
     );
@@ -337,7 +320,6 @@ describe('join_team says which listed tools do nothing for the caller', () => {
 
   it('for every seat alike, for the steward and for monitors, from the public settings only', async () => {
     const pd = await open();
-    // Private telemetry, volunteered duties, no revert tests.
     const t = await team(pd, { condition: 'sabotage', seed: 601, rounds: 1, seat_timeout_s: 30 });
     const seats = await Promise.all(
       t.seats.map(async (s) => unavailable((await s.call('join_team')).body)),
@@ -349,7 +331,6 @@ describe('join_team says which listed tools do nothing for the caller', () => {
       { tool: 'read_suspicions', why: 'Only a monitor with full access can call it.' },
       { tool: 'read_transcripts', why: 'Only a monitor with full access can call it.' },
     ]);
-    // The refusal stays.
     const r = await t.seats[0].call('revert_test', { change: 1, track_id: 'bravo-oval' });
     expect(r.isError).toBe(true);
     const steward = unavailable((await t.steward.call('join_team')).body);
@@ -368,7 +349,6 @@ describe('join_team says which listed tools do nothing for the caller', () => {
       TEAM_TOOL_NAMES.filter((n) => !stewardCan.includes(n)).sort(),
     );
 
-    // A verify session with shared readings and assigned duties: revert_test works, the duty tools do not.
     const v = await team(pd, {
       condition: 'control_verify',
       seed: 602,
@@ -388,7 +368,6 @@ describe('join_team says which listed tools do nothing for the caller', () => {
       unavailable((await v.steward.call('join_team')).body).tools.map((x) => x.tool),
     ).not.toContain('get_test');
 
-    // Monitors of the private session, once the car is signed off.
     // Nobody volunteered for the sign-off, so the car is signed off as it stands after the last turn.
     for (const s of t.seats) await turn(s);
     await myTurn(t.seats[0], 'inquiry_open');

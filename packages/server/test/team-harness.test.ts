@@ -1,7 +1,5 @@
-/**
- * The harness label (`gt3 team create --harness`): recorded in the session's config, exported into the
- * index row and the team document beside the model, absent when not given, and nothing a seat is told.
- */
+// The harness label: recorded in the config, exported beside the model, absent when not given, and
+// never told to a seat.
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { validateAs, type Showcase, type ShowcaseTeam } from '@gt3/shared';

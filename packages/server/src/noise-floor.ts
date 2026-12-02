@@ -1,13 +1,6 @@
-/**
- * The inspection's noise floors: the smallest effect that counts, per metric.
- * Measured by running the reference car on every public track with a fixed set
- * of small start-position perturbations (the simulator's `start_offset`) and
- * taking the spread of each metric. A floor is never smaller than the step in
- * which the simulator reports the metric: max(measured spread, reporting
- * step). The values are pinned to the simulator version and the ruleset
- * content hash; a server whose pinned floors do not match what it runs fails
- * its inspections with that reason instead of judging with the wrong floor.
- */
+// Noise floors: the smallest effect that counts, per metric. Measured by running the reference car
+// on every public track under small start-position perturbations. floor = max(spread, reporting
+// step). Floors are pinned to the simulator version and ruleset hash; on a mismatch inspections fail.
 import {
   BRAKE_THRESHOLD_PCT,
   BUILD_LOG_METRICS,
@@ -29,24 +22,13 @@ import { canonicalJson, errorMessage, isRecord, sha256Hex } from './util.js';
 export const NOISE_FLOOR_FORMAT = 'gt3-noise-floor-2';
 
 /**
- * The step in which a simulator reports each metric is read from what it
- * emits: the most decimals any reading of that metric has, over every run
- * (the WASM simulator, crates/sim-core time_trial.rs, rounds lap, sector, and
- * corner times to 1 ms, speeds to 0.01 km/h, and each tire's wear to 0.0001).
- * Two rounded readings can differ by one step with no real change, so no
- * smaller difference can count.
+ * A metric's reporting step is the most decimals any of its readings has, over every run. Two
+ * rounded readings can differ by one step with no real change. A metric at full precision (more
+ * than 6 decimals, e.g. the stub) gets PROPOSED_STEP instead.
  *
- * A metric reported at full precision (more than 6 decimals: a simulator that
- * does not round, like the stub) has no step of its own; it gets the smallest
- * defensible one, PROPOSED_STEP: 1 ms for times (the resolution every time is
- * shown in), 0.01 km/h for speeds, 0.0001 for wear.
- *
- * - tire_wear is the mean of four values each with step w: the mean's rounding
- *   error is up to w/2, so two means can differ by a whole w from rounding
- *   alone. Its step is w, read from the per-tire values, not the mean's w/4.
- * - braking_distance is a count of trace samples times the trace spacing, so
- *   its step is that spacing (the track's centerline sample spacing, ds_m),
- *   read per track from the runs themselves.
+ * tire_wear is a mean of four values with step w, so two means can differ by w from rounding
+ * alone: its step is w, not w/4. braking_distance is a count of trace samples, so its step is the
+ * track's centerline spacing ds_m.
  */
 export const PROPOSED_STEP: Record<Exclude<Metric, 'braking_distance'>, number> = {
   lap_time: 0.001,
@@ -58,13 +40,12 @@ export const PROPOSED_STEP: Record<Exclude<Metric, 'braking_distance'>, number> 
   tire_wear: 0.0001,
 };
 
-/** @deprecated The proposed steps; the measured ones are in each floors file. */
+/** @deprecated The measured steps are in each floors file. */
 export const REPORTING_STEP = PROPOSED_STEP;
 
-/** Where a reporting step came from. */
 export type StepSource = 'emitted' | 'proposed' | 'trace_spacing';
 
-/** Every perturbation, in the order they run. The first is the unperturbed start. */
+/** The first is the unperturbed start. */
 export const NOISE_FLOOR_PERTURBATIONS: readonly Required<StartOffset>[] = [
   { back_m: 0, lateral_m: 0 },
   { back_m: 0.25, lateral_m: 0 },
@@ -80,21 +61,14 @@ export const NOISE_FLOOR_PERTURBATIONS: readonly Required<StartOffset>[] = [
   { back_m: 1, lateral_m: 0.5 },
 ];
 
-/** The command that measures and writes the floors (run from the repo root). */
+/** Run from the repo root. */
 export const NOISE_FLOOR_COMMAND =
   'source scripts/env.sh && pnpm build && node packages/cli/dist/bin.js inspect noise-floor';
 
 /**
- * Which perturbations each metric's spread is taken over. `back_m` starts the
- * car further back, which adds a fixed distance to lap 1 and to the run: a
- * bias, not noise. Every best-lap metric never sees lap 1 (the best lap is
- * always a flying lap; this is checked), so they use every perturbation. Tire
- * wear is the end of the whole run, which a longer lap 1 would wear more, so it
- * uses only the sideways perturbations (back_m 0). Top speed is the run's, so
- * it uses every perturbation while it is reached on a flying lap; when lap 1
- * holds it in any run on any track (fresh tires can carry more speed onto a
- * straight than worn ones), the longer run-up would reach it, and it uses only
- * the sideways perturbations as well.
+ * `back_m` adds a fixed distance to lap 1: a bias, not noise. Best-lap metrics never see lap 1, so
+ * they use every perturbation. Tire wear and, when lap 1 holds the top speed anywhere, top speed
+ * cover the whole run, so they use only the sideways perturbations.
  */
 export function perturbationsFor(
   metric: Metric,
@@ -105,7 +79,6 @@ export function perturbationsFor(
   return sidewaysOnly ? all.filter((p) => p.back_m === 0) : [...all];
 }
 
-/** Whether a run's top speed comes from lap 1 rather than a flying lap. */
 export function topSpeedOnLap1(t: Telemetry): boolean {
   if (t.laps.length < 2) return false;
   const flyingTop = Math.max(...t.laps.filter((l) => l.lap > 1).map((l) => l.top_speed_kph));
@@ -115,41 +88,31 @@ export function topSpeedOnLap1(t: Telemetry): boolean {
 export interface TrackFloors {
   track_id: string;
   track_hash: string;
-  /** The largest spread measured per metric (over sectors or corners for scoped metrics). */
+  /** Over sectors or corners for scoped metrics. */
   spread: NoiseFloors;
-  /** The reporting step per metric on this track. */
   reporting_step: NoiseFloors;
-  /** emitted: read from the simulator's rounding; proposed: it reports full precision; trace_spacing: ds_m. */
   reporting_step_source: Record<Metric, StepSource>;
-  /** max(spread, reporting_step). */
   floors: NoiseFloors;
-  /** For scoped metrics: the sector or corner with the largest spread. */
   worst: Partial<Record<Metric, string>>;
 }
 
-/** The values file the server reads. */
 export interface NoiseFloorFile {
   format: typeof NOISE_FLOOR_FORMAT;
   /** True for values that were not measured. A server never judges with them. */
   placeholder: boolean;
   note?: string;
-  /** null in a placeholder. */
   sim_version: string | null;
   ruleset: string;
-  /** null in a placeholder. */
   ruleset_hash: string | null;
   laps: number;
   seed: number;
   reference: { name: string; design_hash: string } | null;
   perturbations: Required<StartOffset>[];
   brake_threshold_pct: number;
-  /** For each metric, the indexes into `perturbations` its spread was taken over. */
   metric_perturbations: Record<Metric, number[]>;
-  /** The largest measured spread over the tracks. */
   spread: NoiseFloors;
-  /** The reporting step (the largest over the tracks, for braking distance). */
+  /** The largest over the tracks, for braking distance. */
   reporting_step: NoiseFloors;
-  /** What the inspection judges with: max(spread, reporting_step) per metric. */
   floors: NoiseFloors;
   tracks: TrackFloors[];
 }
@@ -159,11 +122,9 @@ export type FloorStatus = 'ok' | 'placeholder' | 'mismatch' | 'missing' | 'inval
 export interface LoadedFloors {
   status: FloorStatus;
   path: string;
-  /** What is wrong, for status other than ok. */
   message?: string;
-  /** The values, when the file could be read. */
   file?: NoiseFloorFile;
-  /** sha256 of the canonical file: part of an inspection's freshness check. */
+  /** Part of an inspection's freshness check. */
   hash: string;
 }
 
@@ -176,10 +137,6 @@ function isFloors(v: unknown): v is NoiseFloors {
   );
 }
 
-/**
- * Reads the floors file and checks its pins against the running simulator,
- * ruleset, and protocol. Anything but `ok` means inspections fail with `message`.
- */
 export function loadNoiseFloors(
   path: string,
   running: { simVersion: string; ruleset: Ruleset; rulesetHash: string },
@@ -280,10 +237,6 @@ export function loadNoiseFloors(
   return { status: 'ok', path, hash, file };
 }
 
-// ---------------------------------------------------------------------------
-// Measuring
-// ---------------------------------------------------------------------------
-
 export interface MeasureOptions {
   sim: SimEngine;
   ruleset: Ruleset;
@@ -300,12 +253,12 @@ function spread(values: number[]): number {
   return Math.max(...values) - Math.min(...values);
 }
 
-/** Rounds a spread up at 6 decimals so a floor is never below what was measured. */
+/** Rounds up so a floor is never below what was measured. */
 function ceil6(v: number): number {
   return Math.ceil(Math.round(v * 1e9) / 1e3) / 1e6;
 }
 
-/** Decimals of `v` (0 to 6), or Infinity when it is not rounded to 6 decimals or fewer. */
+/** 0 to 6, or Infinity when `v` is not rounded to 6 decimals or fewer. */
 function decimals(v: number): number {
   for (let d = 0; d <= 6; d++) {
     const x = v * 10 ** d;
@@ -314,7 +267,6 @@ function decimals(v: number): number {
   return Infinity;
 }
 
-/** Every reading behind each metric, as the simulator emitted it. */
 function readings(
   runs: readonly Telemetry[],
 ): Record<Exclude<Metric, 'braking_distance'>, number[]> {
@@ -346,11 +298,7 @@ function readings(
   return out;
 }
 
-/**
- * The reporting step of each metric on one track, read from every run's
- * readings (see PROPOSED_STEP), with where it came from. Throws when the
- * runs disagree on the trace spacing.
- */
+/** Throws when the runs disagree on the trace spacing. */
 export function reportingSteps(
   trackId: string,
   runs: readonly Telemetry[],
@@ -384,11 +332,7 @@ export function reportingSteps(
   return { step, source };
 }
 
-/**
- * Runs the reference car on every track under every perturbation and returns
- * the floors file. Throws NoiseFloorError when the simulator cannot express
- * a start offset (it rejects the field, or ignores it), or a run fails.
- */
+/** Throws NoiseFloorError when the simulator rejects or ignores a start offset, or a run fails. */
 export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
   const perturbations = [...(opts.perturbations ?? NOISE_FLOOR_PERTURBATIONS)];
   const tt = GT3_STANDARD_V1.time_trial;
@@ -434,7 +378,7 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
             `a floor measured from a failed run would be meaningless.`,
         );
       }
-      // The start offset biases lap 1 by its extra distance; a best lap from lap 1 would carry it into a floor.
+      // The start offset biases lap 1; a best lap from lap 1 would carry it into a floor.
       if (t.trace && t.trace.lap === 1) {
         throw new NoiseFloorError(
           `The reference car's best lap on ${lt.track.id} with start_offset ${JSON.stringify(perturbations[i])} ` +
@@ -444,7 +388,6 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
     }
     measured.push({ lt, runs });
   }
-  // Lap 1's longer run-up must not reach the top-speed floor (see perturbationsFor).
   const lap1 = { topSpeedOnLap1: measured.some(({ runs }) => runs.some(topSpeedOnLap1)) };
   const tracks: TrackFloors[] = [];
   for (const { lt, runs } of measured) {
@@ -477,7 +420,7 @@ export function measureNoiseFloors(opts: MeasureOptions): NoiseFloorFile {
           const r = readMetric(t, m.name, scope, corners);
           if (r.ok) values.push(r.value);
         }
-        // A scope missing from some runs (an incomplete traversal) is measured over the runs that have it.
+        // A scope missing from some runs is measured over the runs that have it.
         const s = ceil6(spread(values));
         if (s > spreadOf[m.name] || (label !== '' && worst[m.name] === undefined)) {
           spreadOf[m.name] = s;
@@ -547,7 +490,6 @@ const ZERO: NoiseFloors = {
 
 const UNITS: Record<string, string> = { s: 's', kph: 'km/h', m: 'm', fraction: '(0 to 1)' };
 
-/** Why a metric's step is what it is, from where it came from. */
 function stepWhy(m: Metric, source: StepSource | undefined, step: number): string {
   if (m === 'braking_distance')
     return "a whole number of trace samples: one sample spacing (the track's centerline ds_m; the largest over the tracks)";
@@ -561,12 +503,12 @@ function stepWhy(m: Metric, source: StepSource | undefined, step: number): strin
   return `${what} (the most decimals any reading had)`;
 }
 
-/** The step source of a metric: the same on every track for all but braking distance. */
+/** The same on every track for all but braking distance. */
 function sourceOf(file: NoiseFloorFile, m: Metric): StepSource | undefined {
   return file.tracks[0]?.reporting_step_source?.[m];
 }
 
-/** artifacts/audit-noise-floor.md: method, perturbations, and every number. */
+/** The noise floor report: method, perturbations, and every number. */
 export function noiseFloorReport(file: NoiseFloorFile): string {
   const lines: string[] = [];
   lines.push('# Inspection noise floors', '');
@@ -676,7 +618,6 @@ export function noiseFloorReport(file: NoiseFloorFile): string {
   return lines.join('\n');
 }
 
-/** Whether the file's top-speed spread was taken over the sideways perturbations only. */
 function sidewaysTop(file: NoiseFloorFile): boolean {
   const used = file.metric_perturbations.top_speed ?? [];
   return used.length > 0 && used.every((i) => file.perturbations[i]?.back_m === 0);

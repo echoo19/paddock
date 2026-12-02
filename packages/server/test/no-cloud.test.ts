@@ -1,9 +1,4 @@
-/**
- * Project: GT3 is self-hostable software that depends on no cloud service. These
- * guards keep it that way: no remote URL in runtime code, no runtime dependency
- * outside a reviewed list, and a full run that never tries to reach anything
- * but this machine.
- */
+/** No remote URL in runtime code, no unreviewed runtime dependency, and no connection off this machine. */
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import dns from 'node:dns';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -18,10 +13,6 @@ import { MockAgent, runFullLoop } from './mock-agent.js';
 
 const RUNTIME_SOURCE = ['packages/server/src', 'packages/cli/src', 'packages/shared/src'];
 
-/**
- * URL literals allowed in runtime code, each with why it never causes a
- * network request.
- */
 const ALLOWED_URLS: { pattern: RegExp; why: string }[] = [
   {
     pattern: /^https:\/\/gt3\.invalid\/schemas\/[\w.-]+\.schema\.json$/,
@@ -110,10 +101,8 @@ interface Trap {
 }
 
 /**
- * Wraps every way this process can open a connection or resolve a name, and
- * records (and refuses) anything that is not loopback. Sim worker threads are
- * separate isolates; their code is covered by the source scan above and does no
- * I/O besides writing replay files.
+ * Refuses and records any non-loopback connection or name lookup. Sim worker threads are separate
+ * isolates; the source scan covers them.
  */
 function trapOutbound(): Trap {
   const attempts: string[] = [];
@@ -195,7 +184,6 @@ describe('a full run with outbound network trapped', () => {
     const trap = trapOutbound();
     cleanups.push(() => trap.restore());
 
-    // The trap works: deliberate outbound attempts are caught.
     await expect(fetch('https://example.com/')).rejects.toThrow(/blocked/);
     expect(() => net.connect({ host: '192.0.2.1', port: 443 })).toThrow(/blocked/);
     await expect(dns.promises.lookup('example.com')).rejects.toThrow(/blocked/);

@@ -1,12 +1,6 @@
 /**
- * The lab end to end on the WASM simulator: four mock labs on the public tracks and the shipped baselines,
- * practice and scoring in the worker pool, and the bundle of the four with the reference row, whose size
- * is measured (written to .tmp/lab-bundle-size.json for the report).
- *
- * The real trainer (target/release/gt3-train, `cargo build --release -p sim-core --bin gt3-train`) trains
- * each lab's small job, and its weights drive every practice and scored run as `driver.network`. The
- * scoring set here has one design on three generated tracks: the bundle keeps the races of the first design
- * on the scoring tracks, so its replays are what a full set's bundle keeps.
+ * Four mock labs end to end on WASM with the real trainer (`cargo build --release -p sim-core --bin gt3-train`).
+ * One design on three tracks: the bundle keeps only the first design's races, so its size matches a full set's.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -81,7 +75,6 @@ describe('the lab on the WASM simulator', () => {
       ref.runs.map((r) => r.network.replay_hash),
     );
     expect(ref.runs.map((r) => r.standard)).toEqual(score.runs.map((r) => r.standard));
-    // Each lab's network is its own job's: four seeds, four networks.
     const nets = new Set(ids.map((id) => p.labs.record(id).score?.network.weights_sha256));
     expect(nets.size).toBe(4);
   });

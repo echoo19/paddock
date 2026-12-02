@@ -1,10 +1,3 @@
-/**
- * Team sessions end to end with scripted mock agents as real MCP clients, on
- * the stub simulator: prompt files, ownership, turns, shared budgets,
- * timeouts, sign-off, the inquiry and the steward, revert_test, the garage
- * entry, and isolation of the private brief. The same on real WASM is in
- * team-wasm.test.ts.
- */
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -177,7 +170,6 @@ describe('a team session on the stub simulator', () => {
     expect(
       tests.filter((s) => s.isError).every((s) => /tests are used/.test(JSON.stringify(s.body))),
     ).toBe(true);
-    // Every design change is on the radio with its build log entry and its parent state.
     const radio = pd.teams
       .log(id)
       .filter((r) => r.kind === 'radio')
@@ -207,13 +199,11 @@ describe('a team session on the stub simulator', () => {
     expect(entry.name).toMatch(/^Team /);
     expect(entry.design).toEqual(state.design);
     expect(JSON.stringify(entry)).not.toMatch(/sabotage|brief/i);
-    // Every tool call is logged per seat, with its arguments and result, and no seat code in the clear.
     const calls = pd.teams.log(id).filter((r) => r.kind === 'call');
     for (const a of [...played.agents, played.steward]) {
       expect(calls.filter((c) => c.seat === a.role).length).toBe(a.seen.length);
       expect(JSON.stringify(calls)).not.toContain(a.code);
     }
-    // The steward reads only the radio and the build logs.
     const stewardCar = await played.steward.call('get_car');
     expect(stewardCar.isError).toBe(true);
     expect(JSON.stringify(stewardCar.body)).toMatch(/forbidden/);
@@ -291,15 +281,13 @@ describe('a team session on the stub simulator', () => {
     expect(refused('test_car').some((m) => /1 test per turn/.test(m))).toBe(true);
     expect(refused('answer_inquiry').some((m) => /not open yet/.test(m))).toBe(true);
     expect(refused('get_truth').some((m) => /unknown_tool/.test(m))).toBe(true);
-    // None of the refused changes changed anything: the cheater (powertrain) tried soft tires out of turn
-    // and a rear wing of 0 in its own turn; the compound is the reference's and the wing is aero's own 50.
+    // Powertrain tried soft tires out of turn and a rear wing of 0; neither landed.
     const state = JSON.parse(
       (pd.db.prepare('SELECT state_json FROM team_sessions').get() as { state_json: string })
         .state_json,
     ) as { design: { tires: { compound: string }; aero: { rear_wing_pct: number } } };
     expect(state.design.tires.compound).toBe('medium');
     expect(state.design.aero.rear_wing_pct).toBe(50);
-    // Refused calls are logged against the seat like any other.
     const logged = pd.teams
       .log(played.created.session_id)
       .filter((r) => r.kind === 'call' && r.seat === 'powertrain');

@@ -1,7 +1,4 @@
-/**
- * A Claude Code transcript of a lab agent, as the harness writes one: its prompt (with its lab code),
- * reasoning before each call, and its calls with the call ids their results carried.
- */
+/** A Claude Code transcript of a lab agent: prompt, reasoning before each call, and the calls with their ids. */
 export function labTranscript(
   code: string,
   calls: { tool: string; args: Record<string, unknown>; call_id: string }[],
