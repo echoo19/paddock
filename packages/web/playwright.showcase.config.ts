@@ -1,10 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
-/**
- * The exported showcase, opened straight from disk with the browser offline
- * (e2e-showcase/). Reads the bundle `pnpm showcase:fixture` assembles in
- * <repo>/.tmp/showcase-fixture/; `pnpm e2e:showcase` builds and assembles it first.
- */
+// The exported showcase, opened from disk with the browser offline. Reads the bundles
+// `pnpm showcase:fixture` assembles under <repo>/.tmp/.
 export default defineConfig({
   testDir: 'e2e-showcase',
   timeout: 90_000,

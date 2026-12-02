@@ -3,36 +3,20 @@ import { join } from 'node:path';
 import type { ProxyOptions, ServerOptions } from 'vite';
 
 /**
- * Developing against a running Project: GT3 server instead of fixtures:
+ * With GT3_URL set, the dev server proxies /api and /ws to a running server and adds no
+ * credential. The sign-in cookie is set for 127.0.0.1 and reaches every port of that host, so
+ * open the dev page on 127.0.0.1, not localhost.
  *
- *   gt3 start --allow-origin http://127.0.0.1:5173
- *   GT3_URL=http://127.0.0.1:4700 pnpm --filter @gt3/web dev
- *   gt3 open        # prints a one-time sign-in link; open it in the browser
- *
- * then open http://127.0.0.1:5173. The proxy forwards /api and /ws to Project: GT3
- * and adds nothing: the browser signs in the way the built app does. The
- * sign-in link sets the operator cookie for the host 127.0.0.1, and a cookie
- * is sent to every port of its host, so the dev page on 127.0.0.1:5173
- * carries it through the proxy. Open the dev page on 127.0.0.1, not
- * localhost, which is a different cookie jar.
- *
- * The proxy never adds the operator token on its own: anything that can reach
- * the dev server would get operator access with no credential, and operator
- * routes hold which seat of a team session has the private brief. A workflow
- * that truly needs it (a headless script against the dev server) can opt in
- * with GT3_DEV_INJECT_OPERATOR_TOKEN=1, which binds the dev server to
- * 127.0.0.1 only and prints a warning. The token is then read from
- * GT3_OPERATOR_TOKEN, or `<GT3_DATA_DIR>/operator-token`.
+ * Adding the operator token would give anything that can reach the dev server operator access,
+ * which includes the private brief of a team session. It needs an explicit opt-in.
  */
 export interface DevProxy {
   proxy?: Record<string, ProxyOptions>;
   define?: Record<string, string>;
   server?: Pick<ServerOptions, 'host' | 'strictPort'>;
-  /** Printed when the dev server starts with the token injected. */
   warning?: string;
 }
 
-/** The opt-in variable, and the only way the dev proxy ever adds the operator token. */
 export const INJECT_ENV = 'GT3_DEV_INJECT_OPERATOR_TOKEN';
 
 export function devProxy(env: Record<string, string | undefined>): DevProxy {

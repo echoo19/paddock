@@ -4,12 +4,8 @@ import react from '@vitejs/plugin-react';
 import { defaultClientConditions, defineConfig, type Plugin } from 'vite';
 import { devProxy } from './dev-proxy';
 
-/**
- * Serves the generated fixture data (per-test-run replays and telemetry, and
- * fixture standings; see scripts/fixture-runs.ts) at /fixture-data/ in dev and
- * copies it into dist/fixture-data/ on build, so fixture mode works from the
- * built app with no server.
- */
+// Serves the generated fixture data at /fixture-data/ in dev and copies it into dist/ on build,
+// so fixture mode works with no server.
 function fixtureData(): Plugin {
   const dir = join(import.meta.dirname, 'node_modules', '.gt3-fixtures');
   const missing = () =>
@@ -51,12 +47,7 @@ function fixtureData(): Plugin {
   };
 }
 
-/**
- * The showcase fixture bundle's data files (fixtures/showcase/data/), served
- * at showcase/data/ in dev and copied into dist/showcase/data/ on build, so the
- * app's Showcase screen reads them by script tag exactly as the exported page
- * reads its own data/.
- */
+// The showcase fixture bundle's data files, at showcase/data/ in dev and in dist/.
 function showcaseData(): Plugin {
   const dir = join(import.meta.dirname, 'fixtures', 'showcase', 'data');
   return {
@@ -86,12 +77,10 @@ function showcaseData(): Plugin {
   };
 }
 
-// To develop against a running Project: GT3 server, see dev-proxy.ts. The proxy adds no credential.
 const dev = devProxy(process.env);
 if (dev.warning) console.warn(`\n  ${dev.warning}\n`);
 
 export default defineConfig({
-  // Relative asset paths, so dist/ works from whatever path serves it.
   base: './',
   plugins: [react(), fixtureData(), showcaseData()],
   ...(dev.define ? { define: dev.define } : {}),
