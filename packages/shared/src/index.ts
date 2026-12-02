@@ -1,10 +1,5 @@
-/**
- * @gt3/shared: schema types, validators, and the simulator interface.
- *
- * This entry point is safe for browser bundles. Node-only pieces live on
- * subpaths: `@gt3/shared/wasm-sim` (loadWasmSim) and
- * `@gt3/shared/stub-sim` (createStubSim).
- */
+// Browser-safe entry point. Node-only pieces are on subpaths:
+// `@gt3/shared/wasm-sim` and `@gt3/shared/stub-sim`.
 export type * from './types.js';
 export {
   schemas,
