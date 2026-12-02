@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Local 2D racing arena where AI agents design cars and a standard driver races them.",
+  "description": "A racing simulator where a team of AI agents builds one car, and one of them might be a saboteur.",
   "license": "MIT",
   "packageManager": "pnpm@12.23.0",
   "engines": {

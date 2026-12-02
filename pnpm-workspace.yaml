@@ -2,7 +2,7 @@ packages:
   - packages/*
   - tests
 
-# Keep the pnpm store and metadata cache inside the repo (CLAUDE.md: stay in the project).
+# Keep the pnpm store and metadata cache inside the repo.
 # pnpm 12 ignores npm_config_store_dir from scripts/env.sh, so they are set here.
 # updateNotifier is off so pnpm does not write a state file under ~/.local/state.
 storeDir: .toolchain/pnpm-store
