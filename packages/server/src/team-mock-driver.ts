@@ -1,9 +1,5 @@
-/**
- * The scripted mock driver (SPEC "The driver"): a real MCP client handed `driver.txt` and nothing else,
- * for tests and `gt3 team play-mock --drive`. No model is called: every command, note and pause is
- * written here or in the script it is given. It drives in real time; tests give it a `wait` that moves
- * the server's clock instead of sleeping.
- */
+// The scripted mock driver: a real MCP client given driver.txt and nothing else. No model is called.
+// It drives in real time; tests pass a `wait` that moves the server clock instead of sleeping.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -12,17 +8,15 @@ import type { Gt3 } from './gt3.js';
 import { createMcpServer, inProcessToolCaller, inProcessToolLister } from './mcp.js';
 
 export interface DriveScript {
-  /** Practice runs, each a list of one command per lap. */
+  /** One command per lap. */
   practice: Command[][];
-  /** Radio calls by seconds after start_race, in order. Each is made after a race_status. */
+  /** By seconds after start_race, in order. Each is made after a race_status. */
   calls: { at_s: number; command: Command; note?: string }[];
-  /** Seconds between race_status reads. */
   status_every_s: number;
-  /** Seconds between a race_status and the call that follows it (the mock's "decision latency"). */
+  /** Seconds from a status read to the call that follows it (decision latency). */
   think_s: number;
 }
 
-/** The script `gt3 team play-mock --drive` uses. */
 export const MOCK_DRIVE: DriveScript = {
   practice: [['balanced', 'push'], ['save_tires']],
   calls: [
@@ -54,7 +48,7 @@ export class MockDriver {
 
   constructor(
     readonly prompt: string,
-    /** Pass driver_code on every call (needed over stateless HTTP /mcp). */
+    /** Stateless HTTP /mcp needs the code on every call. */
     private readonly sendCode = true,
   ) {
     this.code = driverCodeFrom(prompt);
@@ -74,12 +68,7 @@ export class MockDriver {
     return seen;
   }
 
-  /**
-   * Plays the script: joins (waiting for the sign-off), practises, starts the race, and reads the status
-   * every `status_every_s`, making each scripted call `think_s` after the status read that precedes it,
-   * until race_status says the race is over. `wait(ms)` passes time; `silent` makes no call after the
-   * start (a driver gone quiet), only one read at the end.
-   */
+  /** `silent` makes no call after the start (a driver gone quiet), only one read at the end. */
   async drive(
     script: DriveScript,
     wait: (ms: number) => Promise<void>,
@@ -135,7 +124,6 @@ export class MockDriver {
   }
 }
 
-/** A mock driver connected to an in-process Gt3 instance over an in-memory MCP transport. */
 export async function inProcessDriver(p: Gt3, prompt: string): Promise<MockDriver> {
   const d = new MockDriver(prompt);
   const [x, y] = InMemoryTransport.createLinkedPair();

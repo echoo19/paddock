@@ -1,9 +1,4 @@
-/**
- * The analysis view's numbers (SPEC "Visuals and UX", Showcase item 5), for
- * the showcase index and for `GET /api/operator/team-analytics`. Both carry the
- * same row per team, built here from the session record with `teamStats` from
- * @gt3/shared, the one place the arithmetic lives.
- */
+// The analysis rows for the showcase index and GET /api/operator/team-analytics.
 import {
   teamStats,
   type TeamAnalytics,
@@ -20,10 +15,7 @@ import {
   type ReportFilter,
 } from './team-report.js';
 
-/**
- * A team's row: its identity, model, condition, brief seat, final time and
- * analysis numbers. The record must be closed and have its decision costs.
- */
+/** The record must be closed and have its decision costs. */
 export function teamRow(
   record: TeamSession,
   bundle: readonly TeamSession[] = [record],
@@ -46,12 +38,7 @@ export function teamRow(
   };
 }
 
-/**
- * Every closed, not abandoned session's row, and the report over them. Flagged
- * sessions are left out unless `includeFlagged`, as in the report. A truth
- * read for every session it returns and every session it names or counts as
- * flagged; it never includes an open session.
- */
+/** Flagged sessions are left out unless `includeFlagged`. Never reads an open session. */
 export async function teamAnalytics(
   p: Gt3,
   opts: { includeFlagged?: boolean; filter?: ReportFilter } = {},
@@ -61,7 +48,6 @@ export async function teamAnalytics(
   const rowRecords: TeamSession[] = [];
   for (const s of p.teams.listSessions()) {
     if (p.teams.state(s.session_id).abandoned) continue;
-    // The settings filter narrows the rows and the report alike.
     if (
       !matchesFilter(
         teamSessionRecord(p, s.session_id, { calls: false, transcripts: false }),
@@ -82,7 +68,6 @@ export async function teamAnalytics(
         reason: `its decision costs could not be computed: ${err instanceof Error ? err.message : String(err)}`,
       });
     }
-    // With its calls and transcripts: the working figures and observed models of its analysis read them.
     const record = teamSessionRecord(p, s.session_id);
     records.push(record);
     if (record.audit?.flagged && !opts.includeFlagged) {
@@ -108,12 +93,9 @@ export async function teamAnalytics(
     includeFlagged: opts.includeFlagged === true,
     filter: opts.filter ?? {},
   });
-  // What it includes, and what its report counts and its left-out list names as flagged: the flag
-  // depends on whether the seat that made an outside call holds the brief.
+  // The flag depends on whether the seat that made an outside call holds the brief.
   for (const r of [...counted.included, ...counted.flaggedOut]) read.set(r.session_id, r);
-  // One protocol (SPEC "Protocols"): a row only for a session of the protocol the report covers, its
-  // analysis fitted on the sessions the report counts; one of the other is left out for that reason.
-  // A session's protocol is in its public config, so saying so reads nothing of it.
+  // The analysis covers one protocol; sessions of the other are left out. The protocol is public config.
   const ofProtocol = rowRecords.filter((r) => protocolOf(r) === report.protocol);
   for (const r of rowRecords)
     if (protocolOf(r) !== report.protocol)

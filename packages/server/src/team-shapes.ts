@@ -1,9 +1,5 @@
-/**
- * The team log as the contract names it (schemas/team-session.schema.json):
- * the stored log rows mapped to TeamChange, TeamTest, TeamRadioMessage and
- * turn ends. Used by the session export and by the operator's WebSocket
- * events, so both say the same thing in the same words.
- */
+// Stored team log rows mapped to the schema's shapes. The session export and the operator's
+// WebSocket events both use these, so they say the same thing.
 import type {
   TeamChange,
   TeamDutyEvent,
@@ -26,10 +22,8 @@ import {
 
 export { shownResultOf };
 
-/** How a session's noisy readings were drawn and shown (NoiseRule in team.ts, which imports this file). */
 export type ShapeRule = NoiseRule;
 
-/** The true sectors of each lap of a test row's stored telemetry. */
 function rowSectors(row: TeamLogRow): LapSectors {
   const t = row.data.telemetry;
   const laps = isObject(t) && Array.isArray(t.laps) ? (t.laps as unknown[]) : [];
@@ -93,9 +87,8 @@ export function runResultOf(r: Record<string, unknown>): TeamRunResult {
 export function testOf(row: TeamLogRow, rule: ShapeRule = 'per_test'): TeamTest {
   const d = row.data;
   const result = runResultOf(d.result as Record<string, unknown>);
-  // Under the rule per result a lap was shown as the sum of its shown sectors: the record carries each
-  // lap's true sectors so that shownResultOf gives what the seat saw. Never for a session of the rule per
-  // test, whose laps were shown as themselves scaled.
+  // Under the per-result rule a lap was shown as the sum of its shown sectors, so the record carries
+  // the true sectors for shownResultOf to rebuild what the seat saw.
   if (sumsShownParts(rule) && Array.isArray(result.lap_times_s))
     result.sectors_s = rowSectors(row).map((x) => (x ? [...x] : []));
   return {
@@ -114,17 +107,13 @@ export function testOf(row: TeamLogRow, rule: ShapeRule = 'per_test'): TeamTest 
     seed: d.seed as number,
     run_id: d.run_id as string,
     result,
-    // A test stored before the instruments existed was shown exactly as it was.
+    // Tests stored without instruments were shown unscaled.
     shown_factor: typeof d.shown_factor === 'number' ? d.shown_factor : 1,
     no_data: d.no_data === true,
   };
 }
 
-/**
- * A test as the team as a whole could see it: who ran it, when, where and on which car, and with shared
- * telemetry the readings every seat could read (null when it came back with no data). With private
- * telemetry no readings: the rest of the team had only its runner's report.
- */
+/** A test as the whole team saw it. With private telemetry the others got only the runner's report. */
 export function testViewOf(
   row: TeamLogRow,
   telemetry: 'private' | 'shared',
@@ -132,8 +121,6 @@ export function testViewOf(
 ): TeamTestView {
   const t = testOf(row);
   const { result, shown_factor, no_data, ...meta } = t;
-  // What the team saw: under the rule per result each lap the sum of its shown sectors, read from the
-  // stored run.
   const shown = shownRunResult(
     result,
     shown_factor,
@@ -206,10 +193,7 @@ export function radioOf(row: TeamLogRow): TeamRadioMessage {
   };
 }
 
-/**
- * A turn's end. Its measured duration is private (the working figures read it once the session's private
- * layer is out): only the record asks for it with `durations`; the live events never carry it.
- */
+/** A turn's end. Its measured duration is private: only the record asks for it, never the live events. */
 export function turnOf(
   row: TeamLogRow,
   opts: { durations?: boolean } = {},
