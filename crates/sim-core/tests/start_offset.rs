@@ -1,6 +1,5 @@
-//! `start_offset` on the time-trial request (SIM_API.md "Start offset", PHYSICS.md section 14):
-//! absent or zero gives the bytes of the normal start, the ranges are enforced, and a nonzero
-//! offset changes the run while the reference car still launches promptly and finishes clean.
+//! `start_offset` (PHYSICS.md section 14): absent or zero gives the normal start's bytes, the
+//! ranges are enforced, and a nonzero offset still launches promptly and finishes clean.
 
 mod common;
 
@@ -130,7 +129,6 @@ fn out_of_range_offsets_are_invalid_requests() {
             err.message
         );
     }
-    // The ends of the ranges are allowed.
     for (back_m, lateral_m) in [(5.0, 1.0), (0.0, -1.0)] {
         let args = TimeTrialArgs {
             request: bare.clone(),
@@ -157,7 +155,7 @@ fn the_offset_parses_strictly() {
             "{bad} parsed"
         );
     }
-    // Round trip: the field is written only when present, after the request's own fields.
+    // Written only when present, after the request's own fields.
     let args = args_with(
         base.clone(),
         Some(json!({ "back_m": 2, "lateral_m": -0.5 })),
@@ -176,8 +174,6 @@ fn the_offset_parses_strictly() {
     );
 }
 
-/// Runs the standard driver and logs the car's speed at the start of every step of the first
-/// `log_s` seconds.
 fn logged_run(args: &TimeTrialArgs, log_s: f64) -> (TimeTrialResponse, Vec<(f64, f64)>) {
     let log: Rc<RefCell<Vec<(f64, f64)>>> = Rc::default();
     let sink = Rc::clone(&log);
@@ -225,9 +221,8 @@ fn assert_clean(response: &TimeTrialResponse, what: &str) {
     assert!(bad.is_empty(), "{what}: {bad:?}");
 }
 
-/// On each public track, at the extremes of both ranges: the run differs from the normal
-/// start, the reference car launches within a step or two of its normal launch (it does not
-/// wait for the driver's stuck rule), and it finishes 3 clean laps.
+/// At the extremes of both ranges the car launches within a step or two of normal (not via the
+/// stuck rule) and finishes 3 clean laps.
 #[test]
 fn the_reference_car_launches_promptly_and_finishes_clean_from_offset_starts() {
     for track_file in PUBLIC_TRACKS {
@@ -258,8 +253,7 @@ fn the_reference_car_launches_promptly_and_finishes_clean_from_offset_starts() {
             let (t, n) = (&out.telemetry, &normal.telemetry);
             assert_ne!(t.replay_hash, n.replay_hash, "{what}");
             assert_ne!(t.total_time_s, n.total_time_s, "{what}");
-            // Lap 1 still runs from the start signal; starting behind the line makes it longer
-            // by about the time the extra distance takes at launch speed.
+            // Lap 1 runs from the start signal, so starting behind the line lengthens it.
             let lap1 = t.laps[0].time_s - n.laps[0].time_s;
             if back_m > 0.0 {
                 assert!(
@@ -284,9 +278,8 @@ fn an_offset_start_is_deterministic_and_the_controller_run_is_the_official_one()
     assert!(bytes(&logged) == bytes(&first));
 }
 
-/// Behind the line: the replay and telemetry are valid, the first crossing completes no lap,
-/// lap 1 and sector 1 are timed from the start signal, and the trace's first sample is the car
-/// crossing the line, not the car at rest.
+/// Behind the line, the first crossing completes no lap, lap 1 is timed from the start
+/// signal, and the trace starts at the crossing, not at rest.
 #[test]
 fn a_start_behind_the_line_times_lap_one_from_the_signal() {
     let base = request_json(read_repo_json("tracks/copper-quay.json"), 1, 2);

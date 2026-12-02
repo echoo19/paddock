@@ -1,4 +1,4 @@
-//! Regression tests for the review of sim 0.4.0 (`.tmp/codex/sim-040-review.md`).
+//! Regression tests: track limits, gate crossings, retirement, lap ranking, corner timing.
 
 #![allow(clippy::disallowed_methods)] // Test-side geometry need not match WASM bit for bit.
 
@@ -65,11 +65,6 @@ fn run(request: &TimeTrialRequest, make: impl Fn() -> Controller<'static>) -> Ti
     run_with_controller(request, &mut |_: &CarSpec, _: &TrackModel, _: u32| make()).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 1: the replay never shows a lap before the start gate is crossed, and incidents
-// never name a lap that does not exist.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_1_replay_lap_waits_for_the_crossing() {
     let out = api::run_time_trial(&trial(ring(5.6, 16, 8.0), 1, 1)).unwrap();
@@ -98,10 +93,6 @@ fn finding_1_replay_lap_waits_for_the_crossing() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 2a: passing a gate from the run-off exceeds track limits; that lap cannot be best.
-// ---------------------------------------------------------------------------------------------
-
 /// A circuit that opens with a chicane the run-off lets a straight line cut.
 fn chicane_track() -> Value {
     json!({ "id": "chicane", "name": "Chicane", "kind": "mixed", "width_m": 8,
@@ -112,9 +103,7 @@ fn chicane_track() -> Value {
 
 #[test]
 fn finding_2_track_limits_flag_the_lap() {
-    // Laps 1 and 3 at 9 m/s on the pavement. Lap 2 at 14 m/s, and out onto the run-off beside
-    // the straight after the chicane (7.5 m from the centerline, 3.5 m beyond the edge) past a
-    // few gates. Lap 2 is the fastest but breaks track limits, so lap 3 is the best lap.
+    // Lap 2 is fastest but runs 7.5 m off the centerline past a few gates, so lap 3 is best.
     let track = chicane_track();
     let length = model(&track).length_m();
     let out = run(&trial(track, 3, 1), move || {
@@ -122,7 +111,6 @@ fn finding_2_track_limits_flag_the_lap() {
         Box::new(move |input: &DriverInput<'_>| {
             let s = input.position.s_m;
             let lap = (input.position.timing_progress_m / length).floor() as u32 + 1;
-            // Out to 7.5 m over 15 m, hold 15 m, back over 25 m.
             let ramp = ((s - 75.0) / 15.0)
                 .min(1.0)
                 .min((130.0 - s) / 25.0)
@@ -135,7 +123,6 @@ fn finding_2_track_limits_flag_the_lap() {
 
     let t = &out.telemetry;
     assert_eq!(t.laps_completed, 3, "{:?}", t.incidents);
-    // One excursion: one track_limits incident, one 5 s penalty charged to lap 2.
     let limits: Vec<_> = t
         .incidents
         .iter()
@@ -154,8 +141,6 @@ fn finding_2_track_limits_flag_the_lap() {
     assert_eq!(t.penalty_s, Some(5.0));
     let lap_penalties: Vec<Option<f64>> = t.laps.iter().map(|l| l.penalty_s).collect();
     assert_eq!(lap_penalties, [None, Some(5.0), None]);
-    // Lap 2 is the quickest on track and counts, but it cannot be the best lap, and the trace
-    // and corners come from lap 3. The total is time on track plus the penalty.
     let fastest = t
         .laps
         .iter()
@@ -182,8 +167,6 @@ fn finding_2_track_limits_flag_the_lap() {
 
 #[test]
 fn an_excursion_still_open_at_the_line_is_charged_at_the_finish() {
-    // One lap; out onto the run-off on the outside of the last bend (7.5 m right of the
-    // centerline) and across the line from there.
     let track = chicane_track();
     let length = model(&track).length_m();
     let out = run(&trial(track, 1, 1), move || {
@@ -210,21 +193,17 @@ fn an_excursion_still_open_at_the_line_is_charged_at_the_finish() {
     assert_eq!(t.laps[0].penalty_s, Some(5.0));
     assert!((t.total_time_s - (t.laps[0].time_s + 5.0)).abs() < 2e-3);
     assert!((finish.time_s.unwrap() - t.total_time_s).abs() < 1e-3);
-    // The only lap broke track limits: there is no best lap.
     assert_eq!(t.best_lap_s, None);
     assert!(t.trace.is_none());
 }
 
-/// Track limits are all four wheels off (center more than half the car's track width beyond
-/// the edge), judged after every step, so a cut that leaves and rejoins between two gates is
-/// still an excursion; it ends at the next gate passed within the limit.
+/// Four wheels off is judged every step, so a cut between two gates still counts. It is
+/// charged at the next gate passed within the limit.
 #[test]
 fn track_limits_are_four_wheels_off_judged_between_gates_too() {
     let m = model(&ring(160.0, 32, 12.0));
     let half_track = 0.875;
     let limit = 6.0 + half_track;
-    // Along the ring 1 m at a time from just after gate 1 to just before gate 2, stepping out
-    // to `offset` (positive outward) for the middle 2 m.
     let path = |offset: f64| {
         let (g1, g2) = (m.gates()[1].s_m, m.gates()[2].s_m);
         let mut pts = vec![];
@@ -233,7 +212,7 @@ fn track_limits_are_four_wheels_off_judged_between_gates_too() {
             let mid = (g1 + g2) / 2.0;
             let off = if (s - mid).abs() <= 1.0 { offset } else { 0.0 };
             let c = m.point_at(s);
-            // Positive offset is to the right of travel, the outside of this left-hand ring.
+            // Positive offset is outward on this left-hand ring.
             pts.push((c.x - c.heading.sin() * -off, c.y + c.heading.cos() * -off));
             s += 0.5;
         }
@@ -262,15 +241,9 @@ fn track_limits_are_four_wheels_off_judged_between_gates_too() {
             of(&events, ReplayEventType::Penalty).len(),
         )
     };
-    // Two wheels on the grass: no breach. All four wheels off for 2 m between two gates: one
-    // excursion, charged at the next gate, which the car passes on the road.
     assert_eq!(run(limit - 0.05), (0, 0));
     assert_eq!(run(limit + 0.05), (1, 1));
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 3: the ruleset cannot ask for unbounded preparation work.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_3_rulesets_that_cause_unbounded_work_are_rejected() {
@@ -299,8 +272,7 @@ fn finding_3_rulesets_that_cause_unbounded_work_are_rejected() {
 
 #[test]
 fn finding_3_upshift_speeds_are_exact_crossovers() {
-    // Each upshift speed is where the next gear's force first matches this gear's, or, for a
-    // gear that runs out of revs first, 0.1% below its redline speed.
+    // Upshift where the next gear's force first matches, else 0.1% below redline speed.
     let spec = CarSpec::new(&design(|_| {}), &rules()).unwrap();
     for (g, &u) in spec.upshift_speeds_ms.iter().enumerate() {
         let gap = |v: f64| spec.full_throttle_force_n(g + 1, v) - spec.full_throttle_force_n(g, v);
@@ -316,10 +288,6 @@ fn finding_3_upshift_speeds_are_exact_crossovers() {
         }
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 4: touching a gate from its exit side and retreating is not a crossing.
-// ---------------------------------------------------------------------------------------------
 
 fn drive_points(m: &TrackModel, points: &[(f64, f64)]) -> CarRecorder {
     let spec = CarSpec::new(&design(|_| {}), &rules()).unwrap();
@@ -354,8 +322,6 @@ fn finding_4_touch_from_the_exit_side_does_not_count() {
             c[1] + along * t[1] + across * n[1],
         )
     };
-    // Far round the outer end of gate 1 onto its exit side, then onto the gate's line inside
-    // the segment, and back to the exit side.
     let mut points = vec![at(-5.0, 0.0), at(-5.0, -40.0), at(5.0, -40.0), at(5.0, 0.0)];
     points.extend([at(0.0, 0.0), at(5.0, 0.0), at(0.0, 1.0), at(3.0, 1.0)]);
     let recorder = drive_points(&m, &points);
@@ -364,7 +330,6 @@ fn finding_4_touch_from_the_exit_side_does_not_count() {
         1,
         "a touch from the exit side counted"
     );
-    // A genuine pass from the entry side through the gate's end does count.
     let left_end_along = 0.0;
     let left = [gate.left[0] - c[0], gate.left[1] - c[1]];
     let across = left[0] * -t[1] + left[1] * t[0];
@@ -381,21 +346,15 @@ fn finding_4_touch_from_the_exit_side_does_not_count() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 5: surface drag can only slow the car, whatever the downforce.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_5_surface_drag_never_adds_energy() {
-    // Lift areas up to 10 each are the most an accepted ruleset allows; 100 (the review's
-    // reproduction) and an unlimited drag cap show the bound holds for any coefficients.
+    // 10 is the largest lift area a valid ruleset allows; 100 and an unlimited cap go beyond.
     for lift in [10.0, 100.0] {
         let mut spec = CarSpec::new(&design(|_| {}), &rules()).unwrap();
         spec.lift_area_front_m2 = lift;
         spec.lift_area_rear_m2 = lift;
         spec.off_track_drag_n_per_ms = 1000.0;
         spec.off_track_drag_max_g = 1e9;
-        // All four wheels off, no yaw: a straight-line coast that must slow, never reverse.
         let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, 150.0);
         for _ in 0..240 {
             let v0 = car.body_velocity().0;
@@ -417,8 +376,7 @@ fn finding_5_surface_drag_never_adds_energy() {
                 };
                 let mut before = energy(&car);
                 for _ in 0..240 {
-                    // Drag on one side may spin the car (that is physical), but it can never
-                    // add energy.
+                    // One-sided drag may spin the car but never adds energy.
                     car.step_on(&spec, Controls::default(), surface);
                     let after = energy(&car);
                     assert!(
@@ -431,10 +389,6 @@ fn finding_5_surface_drag_never_adds_energy() {
         }
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 6: wear power is continuous across spin onset with the brake applied too.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_6_spin_onset_is_continuous_with_both_pedals() {
@@ -469,10 +423,6 @@ fn finding_6_spin_onset_is_continuous_with_both_pedals() {
         assert!(crossed, "brake {brake}: the sweep must cross the onset");
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 7: rotating or moving a track does not change its gates or a run on it.
-// ---------------------------------------------------------------------------------------------
 
 fn stadium(rotate: f64, shift: (f64, f64)) -> Value {
     let mut points = vec![];
@@ -518,7 +468,6 @@ fn finding_7_gates_and_runs_ignore_rotation() {
             ga.s_m
         );
     }
-    // The same scripted drive credits the same progress on both.
     let progress = |track: Value| {
         let request: ScriptedRequest = serde_json::from_value(json!({
             "design": reference(), "ruleset": rules_value(), "track": track, "seed": 1,
@@ -537,15 +486,10 @@ fn finding_7_gates_and_runs_ignore_rotation() {
     assert!((pa - pb).abs() < 0.05, "{pa} vs {pb}");
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 8: no progress over the last 20 s retires the car, whenever the last metre was.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_8_no_progress_is_judged_over_the_last_twenty_seconds() {
-    // Creep to 0.9 m by about 1 s and hold; at 17 s edge on to just past 1 m, then hold for
-    // good. The last metre was completed at about 17 s, but the car made under 1 m in the 20 s
-    // before about 21 s, so it must retire then, not 20 s after the metre.
+    // Creep to 0.9 m, then past 1 m at 17 s and hold. Under 1 m in the 20 s before about 21 s,
+    // so it retires then, not 20 s after the last metre.
     let out = run(
         &trial(read_repo_json("schemas/examples/track.example.json"), 1, 1),
         || {
@@ -585,10 +529,6 @@ fn finding_8_no_progress_is_judged_over_the_last_twenty_seconds() {
     assert!(retire > 19.0 && retire < 24.0, "retired at {retire} s");
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 9: the finish frame shows where the car really is.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_9_final_frame_progress_matches_the_car() {
     let track = ring(40.0, 32, 12.0);
@@ -607,15 +547,9 @@ fn finding_9_final_frame_progress_matches_the_car() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 10: the best lap is chosen before rounding.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_10_best_lap_is_ranked_unrounded() {
-    // A controller of its own, so the test does not depend on the standard driver: laps 2 and 3
-    // at 10 m/s, lap 3 a hundred-thousandth faster, lap 4 slower. Laps 2 and 3 round to the
-    // same published time (24.960 s); lap 3 is faster by about 0.25 ms unrounded.
+    // Laps 2 and 3 both round to 24.960 s; lap 3 is about 0.25 ms faster unrounded.
     let track = ring(40.0, 32, 10.0);
     let length = model(&track).length_m();
     let out = run(&trial(track, 4, 1), move || {
@@ -665,14 +599,8 @@ fn finding_10_best_lap_is_ranked_unrounded() {
     assert_eq!(out.telemetry.best_lap_s, Some(rounded(truly_fastest)));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 11: corner telemetry times one complete traversal, never an abandoned entry joined to
-// a later exit.
-// ---------------------------------------------------------------------------------------------
-
-/// Follows the track at `speed`, aiming `ahead` metres along it (negative: behind) and
-/// `offset` metres to the left of the centerline (along (-sin h, cos h)). A target more than
-/// a radian off the nose gets full lock, so the car turns round as tightly as it can.
+/// Aims `ahead` m along the track (negative: behind) and `offset` m left of the centerline.
+/// A target more than a radian off the nose gets full lock.
 fn aim(
     input: &DriverInput<'_>,
     (ahead, offset): (f64, f64),
@@ -713,8 +641,7 @@ fn finding_11_an_abandoned_corner_entry_is_not_timed() {
     let start = corner.start_m;
     let lap = |turn_back: bool| {
         run(&trial(track.clone(), 1, 1), move || {
-            // 0: into the corner from its left edge; 1: turned round to the right and back out
-            // through its start; 2: turned round again, then through the corner.
+            // 0: into the corner; 1: turn round and back out its start; 2: turn round, through.
             let mut phase = 0;
             let mut integral = 0.0;
             Box::new(move |input: &DriverInput<'_>| {
@@ -752,7 +679,6 @@ fn finding_11_an_abandoned_corner_entry_is_not_timed() {
     };
     let extra = reversed.telemetry.total_time_s - clean.telemetry.total_time_s;
     assert!(extra > 5.0, "the reversal only cost {extra} s");
-    // The reported traversal is the second, complete one: about as long as the clean one.
     assert!(
         (time(&reversed) - time(&clean)).abs() < 1.5,
         "corner time {} s with the reversal, {} s without",
@@ -760,10 +686,6 @@ fn finding_11_an_abandoned_corner_entry_is_not_timed() {
         time(&clean)
     );
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 12: no wheelspin chatter on the rev limiter, even with a tiny wheel and the brake on.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_12_limiter_with_small_wheels_and_brake_does_not_chatter() {

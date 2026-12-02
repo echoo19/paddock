@@ -1,6 +1,5 @@
-//! Regression tests for the second outside review (sim 0.3.0,
-//! `.tmp/codex/20261123-222816-92670.md`). Timing cases drive the recorder with exact
-//! positions so the expected crossing times are known independently.
+//! Regression tests for lap and sector timing, re-entry, wheel lift, wear power and drag.
+//! Timing cases feed the recorder exact positions so crossing times are known independently.
 
 #![allow(clippy::disallowed_methods)] // Test-side geometry need not match WASM bit for bit.
 
@@ -73,7 +72,6 @@ impl Path {
         self
     }
 
-    /// Straight to `to` at `speed`.
     fn to(&mut self, to: (f64, f64), speed: f64) -> &mut Self {
         let from = *self.points.last().unwrap_or(&(0.0, 0.0));
         let len = (to.0 - from.0).hypot(to.1 - from.1);
@@ -121,12 +119,7 @@ fn of(events: &[ReplayEvent], kind: ReplayEventType) -> Vec<&ReplayEvent> {
     events.iter().filter(|e| e.kind == kind).collect()
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 1: no fastest lap from a cut; reversing or weaving pays nothing.
-// ---------------------------------------------------------------------------------------------
-
-/// Runs a scripted request natively step by step exactly as `run_scripted` does and returns
-/// the CG position after every step (index 0 is the start).
+/// Steps a scripted request as `run_scripted` does; returns the CG at start and after each step.
 fn positions(request: &ScriptedRequest) -> Vec<(f64, f64)> {
     let spec = CarSpec::new(&request.design, &request.ruleset).unwrap();
     let m = TrackModel::new(&request.track).unwrap();
@@ -158,9 +151,8 @@ fn positions(request: &ScriptedRequest) -> Vec<(f64, f64)> {
     out
 }
 
-/// Checks every lap event of a scripted run on a clockwise ring of `radius` and `width`
-/// against an independent measurement: the moment the CG's path crossed the start line
-/// `y = 0` downward, within the line's finite extent.
+/// Checks every lap event against the moment the CG crossed the start line `y = 0` downward,
+/// within the line's extent.
 fn laps_match_line_crossings(
     radius: f64,
     n: usize,
@@ -179,8 +171,7 @@ fn laps_match_line_crossings(
     let out = api::run_scripted(&request).unwrap();
     let replay = out.replay.unwrap();
     let pos = positions(&request);
-    // Independent line crossings: the start line is y = 0 at the start x = radius, reaching
-    // at most 2.01 m inside the inner edge and 10.01 m outside the outer edge.
+    // The line reaches 2.01 m inside the inner edge and 10.01 m outside the outer edge.
     let mut crossings = Vec::new();
     for (k, pair) in pos.windows(2).enumerate() {
         let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
@@ -218,11 +209,9 @@ fn finding_1_reversing_after_a_cut_pays_nothing() {
     let l = m.length_m();
     let mut p = Path::new();
     p.along(&m, 0.0, 900.0, 30.0, 0.0);
-    // Out beyond the run-off, round the outside past the line, back in 20 m past it.
     p.to(Path::offset_point(&m, 900.0, -40.0), 30.0);
     p.along(&m, 900.0, l + 20.0, 30.0, -40.0);
     p.to(Path::offset_point(&m, l + 20.0, 0.0), 30.0);
-    // Reverse 10 m, still past the line.
     p.along(&m, l + 20.0, l + 10.0, 5.0, 0.0);
     let (events, rec) = p.drive(&m);
     assert!(
@@ -230,7 +219,6 @@ fn finding_1_reversing_after_a_cut_pays_nothing() {
         "lap without driving the track"
     );
     assert_eq!(rec.laps_completed(), 0);
-    // Weaving sideways in place earns nothing either.
     let before = rec.progress_m();
     let mut w = Path {
         points: p.points.clone(),
@@ -247,8 +235,6 @@ fn finding_1_reversing_after_a_cut_pays_nothing() {
         rec.progress_m()
     );
     assert!(rec.progress_m() < 915.0);
-    // Going back behind the missed stretch and driving it forwards completes the lap, timed
-    // exactly when the CG crosses the line.
     w.along(&m, l + 10.0, 880.0, 30.0, 0.0);
     let t_back = w.t();
     w.along(&m, 880.0, l + 50.0, 30.0, 0.0);
@@ -265,18 +251,12 @@ fn finding_1_reversing_after_a_cut_pays_nothing() {
     assert_eq!(rec.laps_completed(), 1);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 2: sector times are the moment the car crosses the sector line; clean laps are not
-// timed late.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_2_sector_time_is_the_actual_crossing() {
     let m = model(ring(160.0, 32, 12.0));
     let s1 = m.sector_starts_m()[1];
     let mut p = Path::new();
     p.along(&m, 0.0, s1 - 30.0, 20.0, 0.0);
-    // Around the sector line outside the run-off, back in 30 m past it.
     p.to(Path::offset_point(&m, s1 - 30.0, -40.0), 20.0);
     p.along(&m, s1 - 30.0, s1 + 30.0, 20.0, -40.0);
     p.to(Path::offset_point(&m, s1 + 30.0, 0.0), 20.0);
@@ -286,7 +266,6 @@ fn finding_2_sector_time_is_the_actual_crossing() {
         of(&events, ReplayEventType::Sector).is_empty(),
         "sector credited without crossing it"
     );
-    // Back behind the missed stretch, then forwards across the sector line.
     p.along(&m, s1 + 60.0, s1 - 40.0, 20.0, 0.0);
     let t0 = p.t();
     p.along(&m, s1 - 40.0, s1 + 20.0, 20.0, 0.0);
@@ -305,9 +284,7 @@ fn finding_2_sector_time_is_the_actual_crossing() {
 
 #[test]
 fn finding_2_clean_lap_is_timed_at_the_line() {
-    // The review's case: 28-point, 12 m ring, 20 m wide, 14 m/s, steer 0.88.
     laps_match_line_crossings(12.0, 28, 20.0, 14.0, 0.1, 0.88, 15.0);
-    // A plain clean lap along the centerline is timed at the line within a microsecond.
     let m = model(ring(160.0, 32, 12.0));
     let l = m.length_m();
     let mut p = Path::new();
@@ -323,10 +300,6 @@ fn finding_2_clean_lap_is_timed_at_the_line() {
         laps[0].t_s
     );
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 3: re-entry after more than half a lap, both directions.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_3_long_way_round_outside_earns_nothing() {
@@ -357,10 +330,6 @@ fn finding_3_backwards_half_lap_earns_nothing() {
     assert!(rec.progress_m() < 25.0, "{}", rec.progress_m());
 }
 
-// ---------------------------------------------------------------------------------------------
-// More timing cases from the ruling.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn hairpin_cut_earns_no_lap() {
     let t = json!({ "id": "hairpin", "name": "Hairpin", "kind": "tight", "width_m": 10,
@@ -383,14 +352,13 @@ fn hairpin_cut_earns_no_lap() {
 fn running_wide_inside_the_run_off_counts_and_beyond_it_does_not() {
     let m = model(ring(160.0, 32, 12.0));
     let l = m.length_m();
-    // 12 m outside the centerline: 6 m beyond the edge, inside the 10 m run-off.
+    // 6 m beyond the edge, inside the 10 m run-off.
     let mut p = Path::new();
     p.along(&m, 0.0, 100.0, 30.0, 0.0);
     p.along(&m, 100.0, 200.0, 30.0, -12.0);
     p.along(&m, 200.0, l + 10.0, 30.0, 0.0);
     let (events, _) = p.drive(&m);
     assert_eq!(of(&events, ReplayEventType::Lap).len(), 1);
-    // 25 m outside: the gates are missed, so the lap does not count.
     let mut p = Path::new();
     p.along(&m, 0.0, 100.0, 30.0, 0.0);
     p.along(&m, 100.0, 200.0, 30.0, -25.0);
@@ -405,10 +373,8 @@ fn spinning_on_a_gate_and_starting_backwards_count_once() {
     let m = model(ring(160.0, 32, 12.0));
     let l = m.length_m();
     let mut p = Path::new();
-    // Backwards over the start line first, then forwards.
     p.along(&m, 0.0, -20.0, 10.0, 0.0);
     p.along(&m, -20.0, 100.0, 30.0, 0.0);
-    // Rock back and forth across s = 100 to 110 several times.
     for _ in 0..4 {
         p.along(&m, 100.0, 110.0, 5.0, 0.0);
         p.along(&m, 110.0, 100.0, 5.0, 0.0);
@@ -427,10 +393,6 @@ fn spinning_on_a_gate_and_starting_backwards_count_once() {
         laps[0].t_s
     );
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 4: when a wheel lifts, the roll moment goes to the other axle.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_4_roll_moment_is_conserved_through_wheel_lift() {
@@ -476,10 +438,6 @@ fn finding_4_roll_moment_is_conserved_through_wheel_lift() {
     assert!(lifted > 0, "the scenario should lift a wheel");
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 5: wear power is continuous across the wheelspin onset.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_5_sliding_power_is_continuous_at_spin_onset() {
     let s = CarSpec::new(&design(|_| {}), &rules()).unwrap();
@@ -514,7 +472,6 @@ fn finding_5_sliding_power_is_continuous_at_spin_onset() {
             now.0
         );
         if now.1 {
-            // Never more than the drive power the wheel gets, beyond the force it delivers.
             assert!(
                 now.0 <= now.2 * 15.0 + 1e-6,
                 "{} W > {} W",
@@ -526,10 +483,6 @@ fn finding_5_sliding_power_is_continuous_at_spin_onset() {
     }
     assert!(crossed, "the sweep must cross the onset");
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 6: off-track drag scales with load and stays bounded.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_6_lifted_wheel_has_no_surface_drag() {
@@ -608,10 +561,6 @@ fn finding_6_and_9_tuning_bounds() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 9: no wheelspin flicker on the rev limiter.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_9_rev_limiter_does_not_flicker() {
     let d = design(|d| {
@@ -644,10 +593,6 @@ fn finding_9_rev_limiter_does_not_flicker() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 10: a rolling brake always opposes the wheel's motion.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_10_brake_opposes_backward_rolling() {
     let s = CarSpec::new(&design(|_| {}), &rules()).unwrap();
@@ -671,10 +616,6 @@ fn finding_10_brake_opposes_backward_rolling() {
         }
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Earlier finding 7: the minimum radius holds everywhere on the cubics.
-// ---------------------------------------------------------------------------------------------
 
 /// Independent centripetal Catmull-Rom curvature, brute-forced at 20,000 points per segment.
 fn brute_force_min_radius(points: &[[f64; 2]]) -> f64 {

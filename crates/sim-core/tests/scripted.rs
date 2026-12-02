@@ -1,4 +1,4 @@
-//! `run_scripted` request and response types from SIM_API.md.
+//! `run_scripted` request and response types.
 
 mod common;
 

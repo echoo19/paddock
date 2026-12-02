@@ -1,8 +1,6 @@
 #![allow(clippy::disallowed_methods)] // Test-side analytics need not match WASM bit for bit.
-//! Physics checks against closed-form predictions written from PHYSICS.md.
-//!
-//! The analytic side here is computed from the ruleset and design directly, not from `CarSpec`
-//! methods, so a bug in the car model cannot cancel out in the comparison.
+//! Physics checks against closed-form predictions from PHYSICS.md. The analytic side reads the
+//! ruleset and design directly, not `CarSpec`, so a model bug cannot cancel out.
 
 mod common;
 
@@ -132,7 +130,6 @@ impl Analytic {
         self.curve[self.curve.len() - 1][1]
     }
 
-    /// Best full-throttle force over all gears, with the rev limiter.
     fn max_force(&self, v: f64) -> f64 {
         self.ratios
             .iter()
@@ -166,11 +163,8 @@ impl Analytic {
         self.mu0 * (1.0 - self.ls * (fz - self.nominal)).max(self.floor)
     }
 
-    /// PHYSICS.md 8.2: deceleration at speed v with brake input beta, by fixed point.
-    /// Returns (decel, any wheel locked).
-    /// Tire force of a braking wheel with brake demand `b` at load `fz` (PHYSICS.md 5 and 8.2):
-    /// the demand up to grip, then a linear slide from grip to sliding friction across the
-    /// onset band.
+    /// PHYSICS.md 5 and 8.2: demand up to grip, then a linear slide to sliding friction across
+    /// the onset band.
     fn brake_wheel(&self, b: f64, fz: f64) -> (f64, bool) {
         let cap = self.mu(fz) * fz;
         if b <= cap {
@@ -181,9 +175,8 @@ impl Analytic {
         }
     }
 
-    /// PHYSICS.md 8.2: steady deceleration at speed v with brake input beta. Load transfer
-    /// comes from the tire forces only (drag acts at the CG). Solved by bisection on the
-    /// residual, with the root checked. Returns (decel, any wheel locked).
+    /// PHYSICS.md 8.2. Load transfer comes from tire forces only (drag acts at the CG).
+    /// Bisection on the residual. Returns (decel, any wheel locked).
     fn braking_decel(&self, v: f64, beta: f64) -> (f64, bool) {
         let bf = beta * self.brake_max * self.bias / 2.0;
         let br = beta * self.brake_max * (1.0 - self.bias) / 2.0;
@@ -218,7 +211,6 @@ impl Analytic {
         (a, tires(a).1)
     }
 
-    /// Stopping distance from v0 by integrating v / A(v) dv.
     fn braking_distance(&self, v0: f64, beta: f64) -> (f64, bool) {
         let n = 20_000;
         let dv = v0 / n as f64;
@@ -233,11 +225,8 @@ impl Analytic {
         (d, any_lock)
     }
 
-    /// Axle loads at lateral acceleration `ay` and speed `v`, (FL, FR, RL, RR).
-    /// Wheel loads at lateral force `m * ay` and net body-frame longitudinal contact force
-    /// `fx_net` (PHYSICS.md 4: axle shift bounded by the axle loads, lateral transfer split by
-    /// roll stiffness, each axle bounded by half its load with the excess moved to the other
-    /// axle). Load is conserved; nothing is clamped into existence.
+    /// Wheel loads (FL, FR, RL, RR), PHYSICS.md 4. Load is conserved; nothing is clamped into
+    /// existence.
     fn cornering_loads(&self, v: f64, ay: f64, fx_net: f64) -> [f64; 4] {
         let front0 = self.m * self.g * self.wd + self.q(v) * self.cla_f;
         let rear0 = self.m * self.g * (1.0 - self.wd) + self.q(v) * self.cla_r;
@@ -275,8 +264,7 @@ impl Analytic {
         let ok = |ay: f64| {
             let delta = self.l * ay / (v * v) + self.alpha_peak;
             let need_f = self.m * ay * b_dist / self.l;
-            // Gross drive demand: drag plus the front tires' scrub. The net body-frame contact
-            // force, which sets pitch transfer, is just the drag in a steady state.
+            // Drive demand is drag plus front scrub; the net contact force is just the drag.
             let f_need = self.q(v) * self.cda + need_f * delta.tan();
             let z = self.cornering_loads(v, ay, if refined { self.q(v) * self.cda } else { 0.0 });
             let cap: Vec<f64> = z.iter().map(|fz| self.mu(*fz) * fz).collect();
@@ -309,8 +297,7 @@ impl Analytic {
     }
 }
 
-/// A track whose start sits mid-way along a 1 km straight (its neighbours are collinear), so a
-/// car driving straight from the line stays on the track surface.
+/// A track whose start sits mid-way along a 1 km straight.
 fn straight_track() -> Value {
     json!({ "id": "drag-strip", "name": "Drag strip", "kind": "fast", "width_m": 12,
         "control_points": [[0, 0], [500, 0], [1000, 0], [1100, 150], [1000, 300], [0, 300],
@@ -332,7 +319,7 @@ fn scripted(
     api::run_scripted(&request).unwrap()
 }
 
-/// The base design of QA's gate-1 tests (`tests/sim-gates/tests/common`), edited.
+/// The base design of `tests/sim-gates/tests/common`, edited.
 fn qa_base(edit: impl FnOnce(&mut Design)) -> Design {
     let mut d = reference();
     d.chassis.roll_stiffness_front_pct = 50.0;
@@ -378,8 +365,7 @@ fn top_speed_matches_drag_limit() {
     ];
     for (name, design) in cases {
         let analytic = Analytic::new(&design, &ruleset()).top_speed();
-        // Native stepping on the open plane: a scripted run would leave the example track's
-        // 200 m straight and slow on the off-track surface.
+        // Open plane: a scripted run would leave the example track's 200 m straight.
         let spec = CarSpec::new(&design, &ruleset()).unwrap();
         let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, 0.0);
         let mut top: f64 = 0.0;
@@ -405,7 +391,6 @@ fn top_speed_matches_drag_limit() {
             100.0 * err
         );
         assert!(err.abs() < 0.02, "{name}: {err}");
-        // The car model's own number agrees with the independent one.
         let spec = CarSpec::new(&design, &ruleset()).unwrap();
         assert!(
             (spec.top_speed_ms() - analytic).abs() < 1e-3 * analytic,
@@ -424,10 +409,7 @@ fn braking_distance_from_200_kph() {
             false,
         ),
         ("reference, tier 2 (front lockup)", reference(), true),
-        // QA case B1 kept its 60% front bias and 47% front weight until the Phase 3 ruleset
-        // (tier 1 at 6.8 kN against hard tires at mu 1.46), where those wheels no longer lock.
-        // The weakest brake on the least grip still locks a lightly loaded axle: an even split
-        // with the weight forward puts the rear wheels past grip.
+        // The weakest brake on the least grip still locks a lightly loaded axle.
         (
             "QA case B1: hard narrow, tier 1, 50% bias, 60% front weight (rear locks)",
             qa_base(|d| {
@@ -461,7 +443,6 @@ fn braking_distance_from_200_kph() {
             json!([{ "t_s": 0, "throttle": 0, "brake": 1, "steer": 0 }]),
         );
         assert!(out.final_state.speed_ms < 0.05, "{name}: still moving");
-        // The native API on the open plane gives the same stop.
         let spec = CarSpec::new(&design, &ruleset()).unwrap();
         let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, v0);
         let mut sim_locked = false;
@@ -476,8 +457,7 @@ fn braking_distance_from_200_kph() {
             );
             sim_locked |= o.lockup;
         }
-        // The simulator's own wheels agree with the prediction, and a locked axle on a
-        // symmetric car still stops straight.
+        // A locked axle on a symmetric car still stops straight.
         assert_eq!(sim_locked, expect_lock, "{name}: simulator lockup");
         assert!(car.y.abs() < 1e-9 && car.heading.abs() < 1e-9, "{name}");
         assert!(
@@ -504,8 +484,8 @@ fn braking_distance_from_200_kph() {
     }
 }
 
-/// Holds `v` with a PI throttle controller while slowly winding on steer, and returns the
-/// highest lateral acceleration held steady (1 s windows within 2% of the target speed).
+/// Holds `v` while winding on steer; returns the highest lateral acceleration held over a 1 s
+/// window within 2% of `v`.
 fn skidpad(design: &Design, rules: &Ruleset, v: f64) -> f64 {
     let spec = CarSpec::new(design, rules).unwrap();
     let mut car = CarState::new(&spec, 0.0, 0.0, 0.0, v);
@@ -647,7 +627,6 @@ fn every_wheel_force_respects_its_friction_circle() {
 
 #[test]
 fn levers_move_the_car() {
-    // A few sanity directions every Phase 3 lever relies on.
     let r = ruleset();
     let top = |d: &Design| CarSpec::new(d, &r).unwrap().top_speed_ms();
     assert!(top(&with(|d| d.aero.rear_wing_pct = 100.0)) < top(&reference()));

@@ -1,5 +1,4 @@
-//! Regression tests for the outside review of sim 0.2.0 (`.tmp/codex/20261123-172738-31531.md`).
-//! Each test is named after the finding it reproduces.
+//! Regression tests: wheel loads, lap timing against cuts, brake lock, track and speed limits.
 
 #![allow(clippy::disallowed_methods)] // Test-side geometry need not match WASM bit for bit.
 
@@ -66,10 +65,6 @@ fn scripted(
     api::run_scripted(&request).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 1: a lifted wheel must not create grip. Loads always sum to weight plus downforce.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_1_wheel_lift_conserves_load() {
     let d = design(|d| {
@@ -107,10 +102,6 @@ fn finding_1_wheel_lift_conserves_load() {
     }
     assert!(lifted, "the scenario should lift a wheel");
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 2: timing never credits track the car did not drive.
-// ---------------------------------------------------------------------------------------------
 
 /// Moves a car through `path` (world positions, one per 1/240 s step) and returns the events.
 fn drive_path(model: &TrackModel, path: &[(f64, f64)]) -> (Vec<ReplayEvent>, CarRecorder) {
@@ -166,7 +157,7 @@ fn times(events: &[ReplayEvent], kind: ReplayEventType) -> Vec<f64> {
 
 #[test]
 fn finding_2_review_ring_shortcut_earns_nothing() {
-    // The review's scenario: 8 m ring of radius 45 m, reference car at 18 m/s turning inside.
+    // 8 m wide ring of radius 45 m, reference car at 18 m/s turning inside.
     let t = ring(45.0, 16, 8.0);
     let model = TrackModel::new(&track(t.clone())).unwrap();
     let length = model.length_m();
@@ -197,7 +188,6 @@ fn finding_2_review_ring_shortcut_earns_nothing() {
 
 #[test]
 fn finding_2_cutting_across_the_infield_is_never_faster_than_the_track() {
-    // Drive a third of the lap, cut straight across the ring to the far side, finish the lap.
     let model = TrackModel::new(&track(ring(150.0, 24, 12.0))).unwrap();
     let length = model.length_m();
     let speed = 40.0;
@@ -229,7 +219,6 @@ fn finding_2_cutting_a_hairpin_is_never_faster_than_the_track() {
     let model = TrackModel::new(&track(t)).unwrap();
     let length = model.length_m();
     let speed = 30.0;
-    // Find the hairpin's entry (x = 400 on the top straight) and exit (x = 400, bottom).
     let entry = model.project(400.0, 0.0).s_m;
     let exit = model.project(400.0, 120.0).s_m;
     let mut path = along(&model, 0.0, entry, speed, 0.0);
@@ -255,8 +244,6 @@ fn finding_2_cutting_a_hairpin_is_never_faster_than_the_track() {
 
 #[test]
 fn finding_2_running_wide_costs_time_but_does_not_strand() {
-    // Run 15 m wide of a ring for a stretch, rejoin a little further on, then drive normally:
-    // later laps time exactly as if nothing had happened.
     let model = TrackModel::new(&track(ring(150.0, 24, 12.0))).unwrap();
     let length = model.length_m();
     let speed = 40.0;
@@ -277,7 +264,6 @@ fn finding_2_running_wide_costs_time_but_does_not_strand() {
 fn finding_2_reverse_crossings_never_count() {
     let model = TrackModel::new(&track(ring(150.0, 24, 12.0))).unwrap();
     let length = model.length_m();
-    // Forward 20 m, back 60 m over the line, forward again round a full lap.
     let mut path = along(&model, 0.0, 20.0, 20.0, 0.0);
     path.extend(along(&model, 20.0, -40.0, 20.0, 0.0));
     path.extend(along(&model, -40.0, length + 5.0, 30.0, 0.0));
@@ -285,7 +271,6 @@ fn finding_2_reverse_crossings_never_count() {
     let laps = times(&events, ReplayEventType::Lap);
     assert_eq!(laps.len(), 1, "only the real lap counts: {laps:?}");
     assert_eq!(recorder.laps_completed(), 1);
-    // Driving back over the line and forward again must not complete a lap early.
     let first_lap_end = events
         .iter()
         .find(|e| e.kind == ReplayEventType::Lap)
@@ -297,10 +282,6 @@ fn finding_2_reverse_crossings_never_count() {
         "lap ended at {first_lap_end}"
     );
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 3: constant brake input must not make a two-step lock/release cycle.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_3_constant_braking_does_not_oscillate() {
@@ -340,10 +321,6 @@ fn finding_3_constant_braking_does_not_oscillate() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 4: oversized tracks are rejected before allocation.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_4_track_size_limits() {
     let many: Vec<[f64; 2]> = (0..501)
@@ -365,7 +342,6 @@ fn finding_4_track_size_limits() {
         let err = api::track_geometry(&track(value)).unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidTrack, "{id}: {}", err.message);
     }
-    // 500 points within 20 km is fine.
     let ok: Vec<[f64; 2]> = (0..500)
         .map(|i| {
             let a = 2.0 * std::f64::consts::PI * i as f64 / 500.0;
@@ -377,10 +353,6 @@ fn finding_4_track_size_limits() {
     ))
     .unwrap();
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 5: huge initial speeds are refused, drag never reverses or adds speed.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_5_initial_speed_limit_and_non_reversing_drag() {
@@ -402,7 +374,6 @@ fn finding_5_initial_speed_limit_and_non_reversing_drag() {
     let out = scripted(&design(|_| {}), t, 1.0 / 240.0, 150.0, json!([]));
     assert!(out.final_state.speed_ms < 150.0 && out.final_state.speed_ms > 140.0);
 
-    // Drag alone on a light, draggy car at an absurd speed still only slows it.
     let s = spec(&design(|d| {
         d["aero"]["splitter_pct"] = json!(100);
         d["aero"]["rear_wing_pct"] = json!(100);
@@ -418,14 +389,10 @@ fn finding_5_initial_speed_limit_and_non_reversing_drag() {
     assert!(car.body_velocity().0 > 0.0, "drag reversed the car");
 }
 
-// ---------------------------------------------------------------------------------------------
-// Findings 6 and 7: retraced and folded tracks are rejected.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_6_retraced_track_is_rejected() {
-    // The same four points twice: the spline traces one circuit twice. Far from the origin
-    // (as in the review) the two traversals touch without a proper crossing.
+    // The same four points twice. Far from the origin the two traversals touch without a
+    // proper crossing.
     let r = 50.1;
     for (cx, cy) in [
         (0.0, 0.0),
@@ -454,10 +421,6 @@ fn finding_7_fold_between_samples_is_rejected() {
     assert_eq!(err.code, ErrorCode::InvalidTrack, "{}", err.message);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 8: a spinning wheel dissipates no more than the drive power it does not use.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_8_wheelspin_energy_within_the_drive_budget() {
     let s = spec(&design(|_| {}));
@@ -474,12 +437,10 @@ fn finding_8_wheelspin_energy_within_the_drive_budget() {
             },
         );
         let u = 15.0;
-        // Rear-drive car going straight: the rear wheels share the drive equally.
         let per_wheel_drive = out.drive_force_n / 2.0;
         for w in &out.wheels[2..] {
             if w.spinning {
                 found_spin = true;
-                // It never dissipates more than the drive power the engine delivers to it.
                 let budget = per_wheel_drive * u + 1e-6;
                 assert!(
                     w.sliding_power_w <= budget,
@@ -491,10 +452,6 @@ fn finding_8_wheelspin_energy_within_the_drive_budget() {
     }
     assert!(found_spin);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 9: drag acts at the CG and moves no load.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_9_coasting_keeps_the_static_plus_downforce_split() {
@@ -510,10 +467,6 @@ fn finding_9_coasting_keeps_the_static_plus_downforce_split() {
         );
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 10: full brake holds a car at full throttle.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_10_brakes_hold_a_powered_car() {
@@ -533,10 +486,6 @@ fn finding_10_brakes_hold_a_powered_car() {
     assert!(moved < 0.01, "moved {moved:.3} m with both pedals down");
 }
 
-// ---------------------------------------------------------------------------------------------
-// Finding 14: integral numbers spelled with a decimal point are integers.
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn finding_14_integral_floats_are_integers() {
     let mut d = reference_value();
@@ -546,7 +495,6 @@ fn finding_14_integral_floats_are_integers() {
     let result = api::validate_design(&d, &rules()).unwrap();
     assert!(result.valid, "{:?}", result.errors);
 
-    // Run requests accept the same spelling, and integral seeds too.
     let request: ScriptedRequest = serde_json::from_value(json!({
         "design": d, "ruleset": rules_value(), "track": read_repo_json("schemas/examples/track.example.json"),
         "seed": 7.0, "duration_s": 1, "inputs": [],
@@ -556,7 +504,6 @@ fn finding_14_integral_floats_are_integers() {
     assert_eq!(request.design.powertrain.engine_tier, 3);
     api::run_scripted(&request).unwrap();
 
-    // Fractions stay invalid, naming the field.
     d["powertrain"]["engine_tier"] = json!(2.5);
     let result = api::validate_design(&d, &rules()).unwrap();
     assert!(
@@ -569,10 +516,6 @@ fn finding_14_integral_floats_are_integers() {
     bad["powertrain"]["engine_tier"] = json!(2.5);
     assert!(serde_json::from_value::<Design>(bad).is_err());
 }
-
-// ---------------------------------------------------------------------------------------------
-// Finding 15: the budget is checked on the unrounded sum.
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn finding_15_tiny_overspend_is_over_budget() {

@@ -1,7 +1,5 @@
-//! Cutting the track never pays: over a stretch where lines across the run-off are shorter
-//! than any line on the pavement, every line that breaks track limits takes at least as long,
-//! once its track-limits penalty is added, as the best line that stays within limits, for
-//! ordinary and extreme cars alike.
+//! Cutting the track never pays: where run-off lines are shorter than any pavement line, every
+//! line that breaks track limits, with its penalty, is no faster than the best legal line.
 
 #![allow(clippy::disallowed_methods)] // Test-side geometry need not match WASM bit for bit.
 
@@ -23,8 +21,8 @@ fn design(edit: impl FnOnce(&mut Value)) -> Design {
     serde_json::from_value(d).unwrap()
 }
 
-/// A closed circuit whose first stretch, along +x from x = 0 to x = 120, follows `feature`
-/// (centerline y at the given x), then returns the long way round.
+/// A circuit whose stretch from x = 0 to 120 follows `feature` (centerline y at x), then
+/// returns the long way round.
 fn circuit(width: f64, feature: &[[f64; 2]]) -> TrackModel {
     let mut points: Vec<[f64; 2]> = vec![[-20.0, 0.0], [0.0, 0.0]];
     points.extend_from_slice(feature);
@@ -46,7 +44,6 @@ fn circuit(width: f64, feature: &[[f64; 2]]) -> TrackModel {
         [-100.0, 0.0],
         [-60.0, 0.0],
     ]);
-    // Start at (0, 0), whose neighbours are in line with it.
     let start = points.iter().position(|p| *p == [0.0, 0.0]).unwrap();
     points.rotate_left(start);
     let t: Track = serde_json::from_value(json!({
@@ -56,7 +53,6 @@ fn circuit(width: f64, feature: &[[f64; 2]]) -> TrackModel {
     TrackModel::new(&t).unwrap_or_else(|e| panic!("{}", e.message))
 }
 
-/// A path to follow: points about 0.5 m apart, each with a target speed.
 struct Path {
     /// The braking the profile assumes, m/s^2.
     brake: f64,
@@ -64,15 +60,13 @@ struct Path {
     speed: Vec<f64>,
 }
 
-/// A smooth line from x = -[`RUN_UP_M`] to well past the stretch: an elastic band pulled straight and
-/// kept within `room` of the centerline, with a grip-limited speed profile (section
-/// [`with_profile`]).
+/// An elastic band pulled straight within `room` of the centerline, from x = -[`RUN_UP_M`] to
+/// past the stretch, with a [`with_profile`] speed profile.
 fn band_path(m: &TrackModel, room: f64, grip: &Grip) -> Path {
     band_path_within(m, &|_, _| room, grip)
 }
 
-/// As [`band_path`], with the room on each side given by `room(s, offset)` (offset positive to
-/// the right).
+/// As [`band_path`], with the room given by `room(s, offset)` (offset positive to the right).
 fn band_path_within(m: &TrackModel, room: &dyn Fn(f64, f64) -> f64, grip: &Grip) -> Path {
     let length = m.length_m();
     let ds = 0.5;
@@ -105,8 +99,6 @@ fn band_path_within(m: &TrackModel, room: &dyn Fn(f64, f64) -> f64, grip: &Grip)
     with_profile(m, points, grip)
 }
 
-/// The planning limits of a line: lateral acceleration and braking on the pavement, scaled
-/// by the off-track grip where a wheel would be off.
 struct Grip {
     a_lat: f64,
     a_brake: f64,
@@ -115,9 +107,8 @@ struct Grip {
     off_scale: f64,
 }
 
-/// `points` (0.5 m apart) with a grip-limited speed profile: lateral acceleration at most
-/// `a_lat`, braking at most `a_brake` ahead of tighter parts, both scaled by the off-track
-/// grip where the line has a wheel off.
+/// Grip-limited speed profile over `points` (0.5 m apart), scaled by off-track grip where a
+/// wheel is off.
 fn with_profile(m: &TrackModel, points: Vec<[f64; 2]>, grip: &Grip) -> Path {
     let count = points.len();
     let scale: Vec<f64> = points
@@ -130,7 +121,7 @@ fn with_profile(m: &TrackModel, points: Vec<[f64; 2]>, grip: &Grip) -> Path {
             }
         })
         .collect();
-    // Curvature from the circle through points 4 apart (2 m), the largest within 3 m.
+    // Curvature from the circle through points 2 m apart, the largest within 3 m.
     let kappa = |i: usize| {
         let (a, b, c) = (
             points[i.saturating_sub(4)],
@@ -170,8 +161,7 @@ fn with_profile(m: &TrackModel, points: Vec<[f64; 2]>, grip: &Grip) -> Path {
     }
 }
 
-/// The straight line y = 0 from x = -[`RUN_UP_M`], flat out: across the run-off wherever the
-/// stretch bends away from it.
+/// The straight line y = 0, flat out, across the run-off wherever the stretch bends away.
 fn straight_path() -> Path {
     let points: Vec<[f64; 2]> = (0..((RUN_UP_M + 160.0) / 0.5) as u32)
         .map(|i| [-RUN_UP_M + f64::from(i) * 0.5, 0.0])
@@ -186,36 +176,30 @@ fn straight_path() -> Path {
 
 const V_CAP: f64 = 200.0;
 
-/// Straight run-up before the stretch, m (the circuit is straight from x = -140 m). Entry
-/// speeds are capped by what the pavement plan can shed before the first bend, so the run-up
-/// sets how fast the cars with tier 1 brakes are tested: 41 to 45 m/s at 100 m, the reference
-/// car 50 m/s.
+/// Straight run-up before the stretch, m. It sets the entry speed for tier 1 brakes: 41 to
+/// 45 m/s at 100 m, 50 m/s for the reference car.
 const RUN_UP_M: f64 = 100.0;
 
 /// Planned braking as a fraction of the tires' friction times g.
 const BRAKE_FRACTION: f64 = 0.6;
 
-/// The largest brake input the pursuit controller uses.
 const MAX_BRAKE_INPUT: f64 = 0.7;
 
-/// Planned braking as a fraction of the deceleration that input gives (brake force alone,
-/// without drag), so the proportional controller has room to catch up with the plan.
+/// Planned braking as a fraction of what that input gives without drag, leaving the
+/// controller room to catch up.
 const BRAKE_INPUT_FRACTION: f64 = 0.85;
 
-/// What one drive measured.
 struct Drive {
     time_s: f64,
     /// Track-limits penalties incurred, including an excursion still open at the end.
     penalty_s: f64,
-    /// The car went around a timing gate (beyond its end) and was not credited with the
-    /// stretch: it would have to come back.
+    /// Went around the end of a timing gate, so the stretch was not credited.
     missed_gate: bool,
     most_wheels_off: usize,
     largest_offset_m: f64,
 }
 
-/// Pure pursuit along `path` from its first point at `v0` (full throttle below the path's
-/// target speed, proportional braking above it) until x = `x_end`.
+/// Pure pursuit along `path` from `v0` until x = `x_end`.
 fn drive(spec: &CarSpec, m: &TrackModel, path: &Path, v0: f64, x_end: f64) -> Drive {
     let p = &path.points;
     let heading = (p[1][1] - p[0][1]).atan2(p[1][0] - p[0][0]);
@@ -233,7 +217,6 @@ fn drive(spec: &CarSpec, m: &TrackModel, path: &Path, v0: f64, x_end: f64) -> Dr
     let mut grip_cap = 1.0_f64;
     let mut last = sim_core::StepOutput::default();
     for k in 0..(240 * 60) {
-        // Nearest path point, searching forward.
         while near + 1 < p.len()
             && (p[near + 1][0] - car.x).hypot(p[near + 1][1] - car.y)
                 <= (p[near][0] - car.x).hypot(p[near][1] - car.y)
@@ -256,7 +239,7 @@ fn drive(spec: &CarSpec, m: &TrackModel, path: &Path, v0: f64, x_end: f64) -> Dr
             })
             .fold(V_CAP, f64::min);
         let err = horizon - car.speed_ms();
-        // Simple traction control, the same for both lines: back off while a tire slides.
+        // Same traction control for every line: back off while a tire slides.
         if last.wheels.iter().any(|w| w.spinning || w.sliding) {
             grip_cap = (grip_cap - 0.05).max(0.1);
         } else {
@@ -304,7 +287,6 @@ fn drive(spec: &CarSpec, m: &TrackModel, path: &Path, v0: f64, x_end: f64) -> Dr
             return out;
         }
     }
-    // Never got there (stuck or spun out): infinitely slow.
     out.time_s = f64::INFINITY;
     out
 }
@@ -319,12 +301,9 @@ fn a_cut_never_beats_staying_within_limits() {
     );
 }
 
-/// Drives every geometry and car on lines within track limits (the pavement line, one with the
-/// center on the edge, two wheels on the grass, and one using the whole allowance, center up
-/// to half the car's track width beyond the edge) and on cutting lines (elastic bands allowed
-/// 0.5 m past the allowance and up to the ends of the timing gates, the pavement line pulled half and three quarters of the way to the straight, and
-/// the straight itself, flat out). Returns the cases where a line that incurred a penalty,
-/// with the penalty added, beat the best line that incurred none.
+/// Drives every geometry and car on legal lines (up to the full four-wheels-off allowance) and
+/// on cutting lines (bands past the allowance, blends toward the straight, the straight).
+/// Returns the cases where a penalized line beat the best clean one.
 fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
     let geometries: Vec<(&str, f64, Vec<[f64; 2]>)> = vec![
         (
@@ -415,12 +394,8 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
         for (car_name, d) in &cars {
             let spec = CarSpec::new(d, rules).unwrap();
             let half = width / 2.0;
-            // Cautious planning limits, the same for every line: the lines must be driven as
-            // planned. Braking is planned within the tires' grip and within what the
-            // controller's brake input can deliver, without counting on drag: tier 1 brakes
-            // (6.8 kN in gt3-v1) at the controller's 0.7 cannot give 0.6 of the tires'
-            // grip on a 730 kg car, and a plan that assumes they can arrives too fast and runs
-            // wide.
+            // Plan braking within both tire grip and what the brake input delivers: tier 1
+            // brakes at 0.7 input cannot give 0.6 of the grip on a 730 kg car.
             let grip = Grip {
                 a_lat: 0.75 * spec.tire_mu * spec.gravity_ms2,
                 a_brake: (BRAKE_FRACTION * spec.tire_mu * spec.gravity_ms2).min(
@@ -430,9 +405,7 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
                 off_scale: spec.off_track_grip_scale,
             };
             let pave = band_path(&m, half - spec.track_width_m / 2.0 - 0.4, &grip);
-            // The most a credited line can use: up to 0.3 m short of the ends of the nearest
-            // gates (2 m or less past the inside edge of a bend, 10 m into the run-off on the
-            // outside and on straights).
+            // Up to 0.3 m short of the nearest gate ends, the most a credited line can use.
             let gates = m.gates();
             let to_gate_ends = |s: f64, offset: f64| {
                 let i = gates.partition_point(|g| g.s_m < s);
@@ -473,7 +446,6 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
                 ("pulled 0.75", toward_straight(0.75)),
                 ("straight", straight_path()),
             ];
-            // All start at the same speed, one the pavement car can carry into the stretch.
             for v0 in [20.0, 35.0, 50.0].map(|v: f64| v.min(pave.speed[0])) {
                 let drives: Vec<(&str, Drive)> = lines
                     .iter()
@@ -494,7 +466,6 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
                     straight.largest_offset_m > half + 2.0,
                     "{name} {car_name} {v0}: the straight line never broke track limits"
                 );
-                // The best time of any line that incurred no penalty.
                 let legal = drives
                     .iter()
                     .filter(|(_, d)| d.penalty_s == 0.0 && !d.missed_gate)
@@ -516,8 +487,6 @@ fn compare(rules: &Ruleset, print: bool) -> Vec<String> {
                             d.largest_offset_m
                         );
                     }
-                    // A line that went around a gate earns nothing for the stretch, so only the
-                    // credited ones can pay.
                     if !d.missed_gate && d.penalty_s > 0.0 && total < legal {
                         failures.push(format!(
                             "{name}, {car_name}, {v0:.1} m/s, {line}: {:.3} s + {:.1} s penalty \

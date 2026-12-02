@@ -96,14 +96,12 @@ fn the_standard_driver_finishes_with_complete_valid_telemetry() {
     assert_eq!(t.laps.len(), 2);
     assert_eq!(t.sim_version, sim_core::SIM_VERSION);
     assert_eq!(t.track_id, "example-ring");
-    // The driver's own grip-limited lap: positive, and a little below the lap it drives.
     let theoretical = t.theoretical_lap_s.expect("a theoretical lap");
     let best = t.best_lap_s.expect("a best lap");
     assert!(
         theoretical > 0.0 && theoretical < best && best < theoretical * 1.03,
         "theoretical {theoretical} s, best {best} s"
     );
-    // Lap times add up, sectors add up to laps, best is the fastest.
     let sum: f64 = t.laps.iter().map(|l| l.time_s).sum();
     assert!(
         (sum - t.total_time_s).abs() < 2e-3,
@@ -126,7 +124,6 @@ fn the_standard_driver_finishes_with_complete_valid_telemetry() {
         .fold(f64::INFINITY, f64::min);
     assert_eq!(t.best_lap_s, Some(fastest));
     assert_eq!(t.laps[0].min_speed_kph, 0.0, "lap 1 is a standing start");
-    // Trace: the best lap, one value per centerline sample.
     let geometry = api::track_geometry(&req.track).unwrap();
     let trace = t.trace.as_ref().expect("trace");
     let best_lap = t
@@ -139,8 +136,6 @@ fn the_standard_driver_finishes_with_complete_valid_telemetry() {
     assert_eq!(trace.ds_m, geometry.ds_m);
     assert_eq!(trace.speed_kph.len(), geometry.centerline.len());
     assert_eq!(trace.gear.len(), geometry.centerline.len());
-    // The driver races: well over 100 km/h, never above the car's drag-limited top speed, and
-    // using real grip in the bends; peaks are sane.
     let spec = CarSpec::new(&req.design, &req.ruleset).unwrap();
     let v_max = spec.top_speed_ms() * 3.6;
     assert!(
@@ -158,7 +153,6 @@ fn the_standard_driver_finishes_with_complete_valid_telemetry() {
         "{:?}",
         t.peak
     );
-    // The replay ends just after the finish, flagged finished, with a finish event.
     let replay = out.replay.as_ref().unwrap();
     assert_eq!(replay.hash, t.replay_hash);
     let finish = replay
@@ -199,7 +193,6 @@ fn same_request_same_bytes() {
         q.telemetry, full.telemetry,
         "telemetry does not depend on record_replay"
     );
-    // The resolved name enters the hash.
     let mut named = req.clone();
     named.name = Some("Other".to_owned());
     assert_ne!(
@@ -211,7 +204,6 @@ fn same_request_same_bytes() {
 #[test]
 fn a_car_that_stops_retires_after_twenty_seconds() {
     let req = request(example_track(), 3);
-    // Drives 50 m, then brakes to a halt and stays there.
     let out = run(&req, || {
         let mut go = pursuit(12.0, |_| 8.0);
         Box::new(move |input: &DriverInput<'_>| {
@@ -248,7 +240,6 @@ fn a_car_that_stops_retires_after_twenty_seconds() {
 #[test]
 fn the_time_limit_is_three_hundred_seconds_per_lap() {
     let req = request(example_track(), 1);
-    // Crawls at 0.2 m/s: progress keeps growing, but the lap takes far too long.
     let out = run(&req, || pursuit(0.2, |_| 8.0));
     let t = &out.telemetry;
     assert_eq!(t.status, RunStatus::Dnf);
@@ -285,14 +276,12 @@ fn corners_belong_to_the_lap_of_their_apex() {
         .filter(|id| !spanning.contains(id))
         .collect();
 
-    // One lap: the corner spanning the line began before the start, so it is incomplete.
     let one = run(&request(track.clone(), 1), || pursuit(12.0, |_| 8.0));
     check_schemas(&one);
     let ids: Vec<u32> = one.telemetry.corners.iter().map(|c| c.corner_id).collect();
     assert_eq!(ids, others);
 
-    // Two laps at a steady pace: the best lap is the flying lap 2, whose spanning corner was
-    // entered on lap 1, so it is complete and listed.
+    // On flying lap 2 the spanning corner was entered on lap 1, so it is complete.
     let two = run(&request(track, 2), || pursuit(12.0, |_| 8.0));
     check_schemas(&two);
     let t = &two.telemetry;
@@ -329,8 +318,7 @@ fn corners_belong_to_the_lap_of_their_apex() {
 #[test]
 fn long_lockups_are_one_incident() {
     let req = request(example_track(), 1);
-    // Up to speed, then pulse the brakes: 0.1 s on, 0.1 s off for 2 s (one incident), then
-    // after a second's pause one more pulse (a second incident).
+    // Pulse the brakes for 2 s (one incident), pause a second, pulse once more (a second).
     let out = run(&req, || {
         let mut go = pursuit(25.0, |_| 10.0);
         Box::new(move |input: &DriverInput<'_>| {
@@ -368,9 +356,8 @@ fn hairpin_track() -> Value {
                            [-35, 4]] })
 }
 
-/// Follows the track at 8 m/s, except that on lap `cut_lap` (1-based), at x = 330 on the top
-/// straight, it drives straight across the infield to (330, 50) on the bottom straight,
-/// skipping the hairpin.
+/// Follows the track at 8 m/s, but on lap `cut_lap` (1-based) cuts across the hairpin's
+/// infield from (330, 0) to (330, 50).
 fn hairpin_cutter(cut_lap: u32) -> Controller<'static> {
     let mut follow = pursuit(8.0, |_| 8.0);
     let mut cutting = false;
@@ -403,7 +390,6 @@ fn hairpin_cutter(cut_lap: u32) -> Controller<'static> {
 
 #[test]
 fn a_cut_misses_a_gate_and_timing_stops_there() {
-    // Lap 1 is clean; on lap 2 the car cuts across the hairpin's infield and carries on.
     let req = request(hairpin_track(), 3);
     let out = run(&req, || hairpin_cutter(2));
     check_schemas(&out);
@@ -442,8 +428,7 @@ fn a_cut_first_lap_leaves_no_lap_at_all() {
     assert_eq!(t.status, RunStatus::Dnf);
     assert_eq!(t.laps_completed, 0);
     assert!(t.best_lap_s.is_none() && t.trace.is_none() && t.corners.is_empty());
-    // No time on track, but the cut (all four wheels off across the infield) is a track-limits
-    // excursion, charged when the car retires.
+    // The cut is a track-limits excursion, charged when the car retires.
     assert_eq!(t.penalty_s, Some(5.0), "{:?}", t.incidents);
     assert_eq!(t.total_time_s, 5.0);
 }

@@ -1,11 +1,6 @@
-//! Every example, ruleset, and track file must deserialize into its Rust type, serialize back to
-//! the same JSON (numbers compared by value), and validate against its schema both before and
-//! after the round trip. Schemas in [`TS_ONLY_KINDS`] have no Rust type; their examples are
-//! validated against their schemas only.
-//!
-//! `lab-train-config` has no serde type: the trainer parses it by hand
-//! (`driver::instinct::config`). Its examples go through that parser and back
-//! (`Config::from_json`, then `Config::to_json`) and are compared like every other kind.
+//! Every example, ruleset, and track file round-trips through its Rust type to the same JSON and
+//! validates against its schema before and after. [`TS_ONLY_KINDS`] are only validated;
+//! `lab-train-config` goes through the trainer's hand-written parser instead of serde.
 
 mod common;
 
@@ -93,14 +88,12 @@ fn round_trip<T: DeserializeOwned + Serialize>(value: &Value) -> Result<Value, S
     serde_json::from_str(&text).map_err(|err| format!("re-parse: {err}"))
 }
 
-/// A training job's configuration through the trainer's own parser and back.
 fn round_trip_train_config(value: &Value) -> Result<Value, String> {
     TrainConfig::from_json(value)
         .map(|config| config.to_json())
         .map_err(|refusal| format!("parse: {:?} {}", refusal.setting, refusal.message))
 }
 
-/// Deserializes `value` into the Rust type for schema `kind` and serializes it back.
 fn round_trip_as(kind: &str, value: &Value) -> Result<Value, String> {
     match kind {
         "design" => round_trip::<Design>(value),
@@ -117,8 +110,8 @@ fn round_trip_as(kind: &str, value: &Value) -> Result<Value, String> {
     }
 }
 
-/// Schema kind of an example file from its name: `track-geometry.example.json` is
-/// `track-geometry`. Unknown prefixes are an error so new examples cannot be skipped.
+/// `track-geometry.example.json` is `track-geometry`. Unknown prefixes are an error so new
+/// examples cannot be skipped.
 fn kind_of_example(name: &str) -> Result<&str, String> {
     let (prefix, _) = name
         .split_once('.')
@@ -133,8 +126,6 @@ fn kind_of_example(name: &str) -> Result<&str, String> {
     }
 }
 
-/// Round-trips one file and validates it (a TypeScript-only kind is validated only). Returns a
-/// description of every problem.
 fn check_file(schemas: &SchemaSet, kind: &str, path: &Path) -> Result<(), String> {
     let name = file_name(path);
     let original = read_json(path);
@@ -213,7 +204,6 @@ fn every_ruleset_round_trips_and_validates() {
 
 #[test]
 fn every_track_round_trips_and_validates() {
-    // tracks/ may be empty early on; every file added later is covered automatically.
     let files: Vec<_> = json_files("tracks")
         .into_iter()
         .map(|path| ("track".to_owned(), path))
@@ -268,7 +258,6 @@ fn unknown_example_prefix_is_rejected() {
     assert!(kind_of_example("designs.example.json").is_err());
     assert!(kind_of_example("nodots").is_err());
     assert!(round_trip_as("car", &Value::Null).is_err());
-    // TypeScript-only schemas are known example prefixes but still have no Rust type.
     for kind in [
         "build-log",
         "inspection",
@@ -280,10 +269,8 @@ fn unknown_example_prefix_is_rejected() {
         assert_eq!(kind_of_example(&format!("{kind}.example.json")), Ok(kind));
         assert!(round_trip_as(kind, &Value::Null).is_err());
     }
-    // The schemas the contracts removed are no longer known.
     assert!(kind_of_example("audit.example.json").is_err());
     assert!(kind_of_example("rationale.example.json").is_err());
-    // The training configuration goes through the trainer's parser.
     assert_eq!(
         kind_of_example("lab-train-config.committed.json"),
         Ok("lab-train-config")
@@ -291,8 +278,8 @@ fn unknown_example_prefix_is_rejected() {
     assert!(round_trip_as("lab-train-config", &Value::Null).is_err());
 }
 
-/// The trainer's parser is as strict as the schema at the root: an unknown top-level setting or
-/// a missing required one is refused, and the round trip is a fixed point.
+/// The trainer's parser refuses unknown and missing top-level settings, and the round trip is
+/// a fixed point.
 #[test]
 fn lab_train_config_examples_parse_strictly() {
     let schemas = SchemaSet::load();
@@ -383,7 +370,6 @@ fn json_diff_compares_numbers_by_value() {
     assert!(json_diff(&json!("1"), &json!(1)).is_some());
 }
 
-/// The exempt schemas are really checked: their examples pass and an empty object fails.
 #[test]
 fn typescript_only_examples_are_validated() {
     let schemas = SchemaSet::load();
@@ -404,8 +390,8 @@ fn typescript_only_examples_are_validated() {
     check_all(&schemas, &files);
 }
 
-/// `briefing` and a build step's `build_log` survive the round trip exactly and are left out
-/// when absent; `null` is rejected; the removed `experiment` and `rationale` fields are unknown.
+/// `briefing` and `build_log` round-trip exactly and are omitted when absent; `null` and the
+/// unknown `experiment` and `rationale` fields are rejected.
 #[test]
 fn entry_briefing_and_build_log_round_trip() {
     use common::read_repo_json;
@@ -426,7 +412,6 @@ fn entry_briefing_and_build_log_round_trip() {
     let back = serde_json::to_value(&entry).unwrap();
     assert_eq!(json_diff(&inspected, &back), None);
 
-    // A briefing with tips and the example build log, carried unchanged.
     let mut rich = inspected.clone();
     rich["briefing"] = read_repo_json("schemas/examples/briefing.example.json");
     let last = rich["build_history"].as_array().unwrap().len() - 1;
@@ -450,7 +435,6 @@ fn entry_briefing_and_build_log_round_trip() {
     bad["build_history"][last]["build_log"] = Value::Null;
     assert!(serde_json::from_value::<Entry>(bad).is_err());
 
-    // The fields the new contracts replaced are rejected, as the schema rejects them.
     let mut old = inspected.clone();
     old.as_object_mut().unwrap().remove("briefing");
     old["experiment"] = json!({ "id": "exp-1", "arm": "hint" });

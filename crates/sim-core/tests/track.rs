@@ -53,14 +53,12 @@ fn geometry_follows_the_schema_and_its_invariants() {
         assert!((geometry.sector_starts_m[1] - geometry.length_m / 3.0).abs() < 1e-3);
         assert!((geometry.sector_starts_m[2] - 2.0 * geometry.length_m / 3.0).abs() < 1e-3);
 
-        // The first sample is the first control point and the start pose.
         let first = value["control_points"][0].as_array().unwrap();
         assert!((geometry.centerline[0][0] - first[0].as_f64().unwrap()).abs() < 1e-3);
         assert!((geometry.centerline[0][1] - first[1].as_f64().unwrap()).abs() < 1e-3);
         assert_eq!(geometry.start.x, geometry.centerline[0][0]);
         assert_eq!(geometry.start.y, geometry.centerline[0][1]);
 
-        // Samples are about ds apart, edges are half a width out, bounds hold every edge point.
         let half = geometry.width_m / 2.0;
         for i in 0..n {
             let [x0, y0] = geometry.centerline[i];
@@ -79,7 +77,6 @@ fn geometry_follows_the_schema_and_its_invariants() {
             }
         }
 
-        // Corners: 1-based ids in apex order, consistent direction and radius.
         assert!(!geometry.corners.is_empty());
         for (i, c) in geometry.corners.iter().enumerate() {
             assert_eq!(c.id as usize, i + 1);
@@ -90,7 +87,6 @@ fn geometry_follows_the_schema_and_its_invariants() {
             assert_eq!(k > 0.0, c.direction == TurnDirection::Right);
             assert!((1.0 / k.abs() - c.min_radius_m).abs() < 0.05 * c.min_radius_m);
         }
-        // Deterministic.
         assert_eq!(api::track_geometry(&track(value)).unwrap(), geometry);
     }
 }
@@ -115,7 +111,6 @@ fn a_circle_has_its_length_and_curvature() {
             "curvature {k} (clockwise is positive)"
         );
     }
-    // Driving clockwise on screen, the right edge is on the inside.
     let [rx, ry] = geometry.right_edge[0];
     assert!((rx * rx + ry * ry).sqrt() < 100.0);
 }
@@ -191,8 +186,7 @@ fn projection_recovers_distance_and_offset() {
                 "near search must agree with the global one at {s}"
             );
             let ds = (global.s_m - s + length / 2.0).rem_euclid(length) - length / 2.0;
-            // Projection is onto the sampled polyline (chords 2 m long), so a point off a
-            // curve lands a few centimeters along from where the smooth normal would put it.
+            // Projection is onto 2 m chords, so a point off a curve lands a few cm along.
             let tolerance = if offset == 0.0 { 0.02 } else { 0.15 };
             assert!(
                 ds.abs() < tolerance,
@@ -208,7 +202,6 @@ fn projection_recovers_distance_and_offset() {
         hint = s;
         s += 7.3;
     }
-    // Far from the hint, the fallback still finds the right place.
     let p = model.point_at(length / 2.0);
     let far = model.project_near(p.x, p.y, 0.0);
     assert!((far.s_m - length / 2.0).abs() < 0.05);

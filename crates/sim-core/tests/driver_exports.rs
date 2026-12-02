@@ -20,7 +20,6 @@ fn generated_tracks_are_valid_repeatable_and_differ_by_seed() {
             .unwrap_or_else(|err| panic!("seed {seed}: {err}"));
         assert_eq!(track.kind, TrackKind::Generated, "seed {seed}");
         assert_eq!(track.generator.as_ref().map(|g| g.seed), Some(seed));
-        // Track validation accepts it.
         let model =
             TrackModel::new(&track).unwrap_or_else(|e| panic!("seed {seed}: {}", e.message));
         // The same seed gives the same track, byte for byte.
