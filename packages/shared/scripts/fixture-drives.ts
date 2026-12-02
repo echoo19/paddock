@@ -138,7 +138,6 @@ async function drive(
   }
 }
 
-/** A `codex exec --json` stream of what the mock driver did, its notes around its calls. */
 function driverStream(s: ScriptedDriver, thread: string): string {
   const lines: object[] = [{ type: 'thread.started', thread_id: thread }, { type: 'turn.started' }];
   let item = 0;

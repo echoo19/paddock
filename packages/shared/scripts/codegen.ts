@@ -104,7 +104,6 @@ function convert(node: Json, file: string): Json {
     if (k === '$defs' || k === '$schema' || k === '$id' || k === 'prefixItems') continue;
     out[k] = convert(v, file);
   }
-  // A schema that constrains nothing (only annotations) accepts any JSON value.
   const annotations = new Set(['description', 'title', '$comment', 'examples', 'default']);
   if (Object.keys(node).every((k) => annotations.has(k))) out.tsType = 'unknown';
   if (Array.isArray(node.prefixItems)) {

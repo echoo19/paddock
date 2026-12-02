@@ -109,11 +109,8 @@ export interface RunCar {
   design: Design;
   model?: string;
   harness?: string;
-  /** A steward penalty the car starts a race with (SIM_API.md, "Steward penalties"). */
   penalty_s?: number;
-  /** Driven by the stub instinct with this radio log. */
   radio?: RadioCall[];
-  /** The network given as data, kept for the normalized request. */
   network?: string;
   /** Instinct pace for that network (stubNetworkPace); 1 when absent. */
   networkPace?: number;
@@ -135,7 +132,6 @@ export interface RunInput {
   normalizedRequest: unknown;
   /** Time trial start_offset. Only lateral_m moves the toy car; back_m changes the hashes. */
   startOffset?: { back_m: number; lateral_m: number };
-  /** Stop at the first step at or after this time and return a RaceStatus. */
   stopAtS?: number;
 }
 
@@ -212,9 +208,7 @@ export interface ClassificationKey {
   lapsCompleted: number;
   /** Time of the last counted crossing; 0 if the car never completed a lap. */
   totalTimeS: number;
-  /** Furthest unwrapped progress reached, in metres. */
   progressM: number;
-  /** 1-based. */
   gridPosition: number;
 }
 
@@ -306,14 +300,11 @@ interface CarState {
   incidents: number;
   /** Seeded track-limits excursion for the current lap (races only), as distances along the run. */
   excursion: { from: number; to: number } | undefined;
-  /** Lap an open excursion is charged to. */
   excursionLap: number | undefined;
-  /** Laps (1-based) with a track-limits excursion. */
   flaggedLaps: Set<number>;
   penaltyS: number;
   /** Sticky flag bits gathered since the previous frame. */
   flags: number;
-  /** Next position and speed, computed before crossings are processed. */
   sNew: number;
   vNew: number;
 }
@@ -349,11 +340,8 @@ function drivenMarks(car: CarModel): number {
 const DEFAULT_FRONT_OVERHANG_M = 0.9;
 const DEFAULT_REAR_OVERHANG_M = 0.6;
 
-/**
- * The contact rectangle a race replay carries (SIM_API.md "Body"), measured
- * from the center of gravity: the wheelbase split by the weight distribution,
- * plus the ruleset's overhangs, and as wide as the track width plus a tire.
- */
+// The contact rectangle a race replay carries, from the center of gravity: the
+// wheelbase split by weight distribution plus overhangs, track width plus a tire.
 function bodyOf(design: Design, ruleset: Ruleset): NonNullable<Replay['cars'][number]['body']> {
   const racing = ruleset.components.racing;
   const wb = design.chassis.wheelbase_m;
@@ -416,7 +404,6 @@ export function simulate(input: RunInput): RunOutput {
   /** Sector boundaries passed since the car first crossed the line (negative on the grid). */
   const sectorCount = (s: number): number => Math.floor((3 * s) / L);
   const lapOf = (s: number): number => (s < 0 ? -1 : Math.floor(sectorCount(s) / 3));
-  /** Position of the k-th sector boundary, the same expression the crossing test uses. */
   const boundaryS = (k: number): number => (k * L) / 3;
 
   const pickLockup = (c: CarState): number | undefined =>
@@ -448,7 +435,6 @@ export function simulate(input: RunInput): RunOutput {
     c.excursionLap = undefined;
   };
 
-  /** Opens and closes the seeded excursion as the car passes it. */
   const trackLimits = (c: CarState, t: number): void => {
     const ex = c.excursion;
     if (!running(c) || !ex) return;
@@ -571,7 +557,6 @@ export function simulate(input: RunInput): RunOutput {
   const frames: number[][] = cars.map(() => []);
   const trace: number[] = [];
   const commands: { t_s: number; command: Command }[] = [{ t_s: 0, command: 'balanced' }];
-  /** RaceStatus at simulated time `t`. */
   const raceStatus = (t: number): RaceStatus => {
     const order = [...states].sort((a, b) => b.s - a.s || a.index - b.index);
     const place = new Map(order.map((c, i) => [c.index, i]));
@@ -687,7 +672,6 @@ export function simulate(input: RunInput): RunOutput {
     c.lonG = a / g;
   };
 
-  /** Cosmetic flags for this step. */
   const effects = (c: CarState, t: number): void => {
     if (!running(c)) return;
     const car = c.spec.car;
@@ -721,7 +705,6 @@ export function simulate(input: RunInput): RunOutput {
     }
   };
 
-  /** Seeded cosmetic contacts between running cars that are close, checked at frame rate. */
   const contacts = (t: number): void => {
     if (!race || !input.contact) return;
     for (let i = 0; i < states.length; i++) {
@@ -809,9 +792,8 @@ export function simulate(input: RunInput): RunOutput {
       }
     }
     frameCount++;
-    // Overtakes between cars still racing, checked at frame rate: a change of order by
-    // progress that has held for OVERTAKE_HOLD_S, stamped when it first changed.
-    // `car` passed `other_car`.
+    // Overtakes between racing cars, checked at frame rate: an order change that has
+    // held OVERTAKE_HOLD_S, stamped when it first changed.
     for (let i = 0; i < nCars; i++) {
       for (let j = i + 1; j < nCars; j++) {
         const a = states[i] as CarState;
@@ -1150,11 +1132,8 @@ export function simulate(input: RunInput): RunOutput {
   };
 }
 
-/**
- * Corner ownership (SIM_API.md): a traversal belongs to the lap that contains its
- * apex, and only complete traversals are reported. A corner spanning the start
- * line needs the neighbouring lap for its entry or exit.
- */
+// A corner traversal belongs to the lap that contains its apex; only complete
+// traversals are reported.
 function cornerStats(geo: Geometry, laps: LapRecord[], best: LapRecord): TelemetryCorner[] {
   const complete = (lap: LapRecord | undefined): lap is LapRecord =>
     lap !== undefined && lap.trace.t.length >= geo.n;
@@ -1166,7 +1145,6 @@ function cornerStats(geo: Geometry, laps: LapRecord[], best: LapRecord): Telemet
     const i0 = Math.round(corner.start_m / geo.ds) % geo.n;
     const i1 = Math.round(corner.end_m / geo.ds) % geo.n;
     const ia = Math.round(corner.apex_m / geo.ds) % geo.n;
-    // Samples of the traversal in driving order: [trace, index].
     let samples: [Trace, number][];
     if (i0 <= i1) {
       samples = [];

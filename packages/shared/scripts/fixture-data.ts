@@ -52,7 +52,6 @@ function design(
   };
 }
 
-/** Eight visibly different cars, in grid order. */
 export function fixtureCars(): FixtureCar[] {
   const reference = readJson<Design>('schemas', 'examples', 'design.reference.json');
   return [

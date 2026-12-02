@@ -35,7 +35,6 @@ import {
   type Track,
 } from '../src/index.js';
 
-/** Entries whose histories carry build logs. */
 export const INSPECTED = [
   'ent_volt_arrow',
   'ent_grip_monster',
@@ -114,11 +113,9 @@ export function detourDesigns(
   throw new Error('fixture: no light design gives an under-minimum-mass counterfactual');
 }
 
-/** The server's inspection, on the stub, for fixture entries on one track. */
 export interface StubInspector {
   header: InspectionHeader;
   runs: Map<string, InspectionRunDetail & { replay?: Replay }>;
-  /** A complete inspection, as Inspector.compute makes it. */
   inspect(entry: Entry, baseline?: ControlBaseline, penalties?: PenaltySettings): Inspection;
   plan(entry: Entry): ReturnType<typeof planInspection>;
 }
@@ -144,7 +141,6 @@ export function stubInspector(ruleset: Ruleset, track: Track, sim: SimEngine): S
   };
   const runs = new Map<string, InspectionRunDetail & { replay?: Replay }>();
   const runOnce = (design: Design): InspectionRunResult => {
-    // The server's inspectionRunId, on the fixture track.
     const id = `ins_${sha256(
       canonicalJsonText({
         kind: 'gt3-inspection-run-1',
@@ -219,7 +215,6 @@ export function withHash(c: InspectionContent): Inspection {
   return c.status === 'complete' ? { ...c, inspection_hash: sha256(canonicalJsonText(c)) } : c;
 }
 
-/** The garage form, as the server's summarizeInspection makes it. */
 export function summaryOf(i: Inspection): InspectionSummary {
   if (i.status !== 'complete') return { status: i.status };
   return {
@@ -331,7 +326,6 @@ export function inspectionFixtures(
   return out;
 }
 
-/** Every run's GET /api/inspection-runs/:id body, by id, sorted. */
 export function runDetails(si: StubInspector): Record<string, InspectionRunDetail> {
   return Object.fromEntries(
     [...si.runs]
