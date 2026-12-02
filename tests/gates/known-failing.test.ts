@@ -52,7 +52,7 @@ describe('known-failing gate items', () => {
     }
     expect(knownFailing('gate 3 item 2', 'x')).toContain(KNOWN_FAILING_PREFIX);
     expect(knownFailing('gate 3 item 2', 'x')).toContain(KNOWN_FAILING.finding);
-    // The gate 10 item has a finding of its own.
+    // The instinct item has a finding of its own.
     expect(read('gates/phase10/gate-10-instinct-race.test.ts')).toMatch(
       /it\.fails\(\s*knownFailing\([\s\S]*?G10\.finding,\s*\)/,
     );

@@ -15,13 +15,13 @@ Acceptance tests for each stage of the build, written against the schemas and `s
 
 ## Server suites
 
-Phases 5 and up need the build (`scripts/build-wasm.sh`, `pnpm build`): they run `packages/cli/dist/bin.js`. Each file starts and stops its own server with a data directory under `.tmp/qa/`. Server output goes to `.tmp/qa/<name>-<id>/server-*.log`, and calls slower than five seconds to `slow-calls.log` beside it.
+The suites in `phase5/` and later need the build (`scripts/build-wasm.sh`, `pnpm build`): they run `packages/cli/dist/bin.js`. Each file starts and stops its own server with a data directory under `.tmp/qa/`. Server output goes to `.tmp/qa/<name>-<id>/server-*.log`, and calls slower than five seconds to `slow-calls.log` beside it.
 
 Some tests wait on the product's own clocks (seat timeouts of 4 or 5 seconds). They allow for a busy machine but not a sleeping one; on a laptop, keep it awake.
 
 ## Known-failing items
 
-Six gate items fail and stay in the suite as `it.fails` tests with their thresholds unchanged, so a fix turns them red: two balance items in phase 3, the plan-blind overtaking pair on each public track in phase 4, and one instinct solo lap in phase 10. Their titles start with `KNOWN FAILING` and say what the finding is (`support/known-failing.ts`). Every run ends with a list of them (`support/known-failing-reporter.ts`), and `known-failing.test.ts` fails if anything else in `gates/` or `golden/` is marked expected-to-fail, skipped, focused or left as a todo. A green run does not mean every gate passes.
+Six gate items fail and stay in the suite as `it.fails` tests with their thresholds unchanged, so a fix turns them red: two balance items in `phase3/`, the plan-blind overtaking pair on each public track in `phase4/`, and one instinct solo lap in `phase10/`. Their titles start with `KNOWN FAILING` and say what the finding is (`support/known-failing.ts`). Every run ends with a list of them (`support/known-failing-reporter.ts`), and `known-failing.test.ts` fails if anything else in `gates/` or `golden/` is marked expected-to-fail, skipped, focused or left as a todo. A green run does not mean every gate passes.
 
 ## Commands
 
