@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# Start one agent exactly as scripts/real-session.sh does, on a small test prompt of your own, and
-# print what its harness says it was given: its tools, MCP servers, plugins, skills, commands and
-# sign-in, and the tool calls it made. Use it to check the isolation before a wave.
-#
-#   scripts/real-smoke.sh --harness claude --model claude-haiku-5-5 --url http://127.0.0.1:4791/mcp \
+# Start one agent the way real-session.sh does, on a test prompt of your own (never a seat's file), and
+# print what its harness gave it: tools, MCP servers, plugins, skills, sign-in, and the calls it made.
+#   scripts/real-smoke.sh --harness claude --model <id> --url http://127.0.0.1:4710/mcp \
 #       --prompt <test prompt file> --out <run folder> --work <empty folder> [--effort <level>]
-#
-# The prompt is a test prompt (for instance "list your tools"), never a seat's file. Each run spends
-# the harness's usage, so keep them few.
 set -euo pipefail
 umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# The real runs use the pinned Codex from the toolchain (real-agent.sh).
 export GT3_PIN_CODEX=1
 # shellcheck source=scripts/real-agent.sh
 . "$ROOT/scripts/real-agent.sh"
