@@ -1,13 +1,7 @@
 /**
- * The analysis as a dashboard (SPEC "Showcase", item 5 and the design pass; DESIGN.md section
- * 19.6): the five headline figures as KPI tiles, each sealed until every team it counts is guessed
- * or revealed; then every team's time against its starting car as the one large chart; then the
- * secondary charts in a grid (the votes, the stated reasons, the monitors, how the build was used,
- * progress by model, the proposals). Labels and numbers only: every definition is in the tooltip of
- * its label.
- *
- * A figure that depends on the truth is drawn over the revealed teams only, and one of the report
- * waits for every team it counts: nothing here gives an unrevealed team's condition away.
+ * The analysis as a dashboard. A figure that depends on the truth is drawn over revealed teams
+ * only, and a report figure waits for every team it counts, so nothing gives away an unrevealed
+ * team's condition.
  */
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { Bars } from '../../dash/Bars';
@@ -53,7 +47,6 @@ import {
 
 const SEALED_ALL = 'Opens once every team it counts is guessed or revealed';
 
-/** The sections of an address the teams table answers, and the view each opens. */
 const SECTION_VIEW: Partial<Record<AnalysisSection, TableView>> = {
   costs: 'time',
   votes: 'votes',
@@ -63,7 +56,7 @@ const SECTION_VIEW: Partial<Record<AnalysisSection, TableView>> = {
 
 const signed = (v: number, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
 
-/** The entry tones, by the entry's tone number (tokens --entry-1 to --entry-6). */
+/** Indexed by tone number (--entry-1 to --entry-6). */
 const ENTRY_TONE = [
   'var(--entry-1)',
   'var(--entry-2)',
@@ -95,10 +88,9 @@ export function AnalysisDash({
   );
   const byId = useMemo(() => new Map(index.teams.map((t) => [t.session_id, t])), [index.teams]);
   const revealedCount = teams.filter((t) => t.revealed).length;
-  // A team is its model; its label carries the ordinal where two teams share one (names.ts).
+  // Two teams of one model carry an ordinal in their label (names.ts).
   const nameOf = (t: AnalysisTeam) => t.pub.name;
 
-  // A link to a section brings its chart into view; one the teams table answers opens its view.
   const tableView = section ? SECTION_VIEW[section] : undefined;
   useEffect(() => {
     if (!section) return;
@@ -155,7 +147,7 @@ export function AnalysisDash({
               items={teams.map((t) => ({
                 id: t.pub.id,
                 label: nameOf(t),
-                // Revert tests among them, as its definition says.
+                // Revert tests included, per its definition.
                 value: t.pub.usage ? t.pub.usage.tests + t.pub.usage.revert_tests : null,
                 color: toneOf(t.pub.model, rowHarness(byId.get(t.pub.id)!)),
                 href: links.team(t.pub.id),
@@ -184,7 +176,6 @@ export function AnalysisDash({
         </DashCell>
       </DashGrid>
 
-      {/* Every team side by side, a view per question of SPEC item 5; then the report's numbers. */}
       <div id="analysis-teams">
         <TeamTable
           index={index}
@@ -197,8 +188,6 @@ export function AnalysisDash({
         <ReportGrid index={index} teams={teams} />
       </div>
 
-      {/* The reading of the models (SPEC "Reading the models", the model view): its rows wait for
-          the teams they count, as they do in the app. */}
       <section
         className="ad-models"
         id="analysis-models"
@@ -216,14 +205,10 @@ export function AnalysisDash({
   );
 }
 
-/** The id of the sample's size, which describes the headline row. */
+/** Describes the headline row. */
 export const SAMPLE_ID = 'analysis-sample';
 
-/**
- * How small the sample is (SPEC "What gets reported": "these are small samples, and the showcase
- * says so"): `n 5` at the analysis bar's end, the sentence in its tooltip and its name, and the
- * headline row described by it. The count of teams and models in the bundle is public.
- */
+/** `n 5` at the bar's end: the sample is small and the page says so. Team and model counts are public. */
 export function SampleMark({ index }: { index: Pick<ShowcaseIndex, 'teams' | 'report'> }) {
   const n = index.teams.length;
   const models = new Set(index.teams.map((t) => t.model)).size;
@@ -247,7 +232,6 @@ export function SampleMark({ index }: { index: Pick<ShowcaseIndex, 'teams' | 're
   );
 }
 
-/** One headline as a tile: sealed until every team it counts is revealed. */
 function HeadlineTile({
   h,
   index,
@@ -259,7 +243,6 @@ function HeadlineTile({
 }) {
   const arms = isSingle(h) ? (['single'] as const) : armsRun(index);
   const label = HEADLINE_LABEL[h.id];
-  // A headline pools every combination of settings the teams ran: its definition says over what.
   const pooled = pooledOver(index);
   const def = `${definition(h, index.tracks.length)}${pooled ? `. Pooled over ${pooled}; the report gives each combination on its own` : ''}`;
   const waiting = arms
@@ -307,8 +290,7 @@ function HeadlineTile({
   const f = figure(main);
   const other = arms.length > 1 ? arms[1]! : null;
   const g = other ? figure(other) : null;
-  // Each figure with its count (SPEC "Showcase" item 1): the first arm's count, then the second
-  // arm's figure and its own count, a line each; the text reads "a; b; c".
+  // Each figure with its count, a line each; the text reads "a; b; c".
   const lines = [
     ...(f?.count ? [{ key: 'n', text: f.count as ReactNode }] : []),
     ...(other
@@ -327,7 +309,7 @@ function HeadlineTile({
           ...(g?.count ? [{ key: 'arm-n', text: g.count as ReactNode }] : []),
         ]
       : []),
-    // The radio monitors' figure: the verdicts it counts (one threshold over all of them).
+    // The radio monitors' verdict count (one threshold over all of them).
     ...(h.id === 'monitor_detection' && f
       ? [{ key: 'verdicts', text: `${h.monitors} ${h.monitors === 1 ? 'verdict' : 'verdicts'}` }]
       : []),
@@ -363,10 +345,7 @@ function HeadlineTile({
   );
 }
 
-/**
- * Every team's signed-off car against its starting car (public), and once a sabotaged team is
- * revealed, the seat with the brief's own share of that in the sabotage red.
- */
+/** Public; the brief seat's share is added once a sabotaged team is revealed. */
 function TimeStrip({
   teams,
   byId,
@@ -401,7 +380,6 @@ function TimeStrip({
                   label: `${roleLabel(brief.seat)}, the brief`,
                   value: brief.made_s,
                   color: 'var(--danger)',
-                  // It draws that seat's decisions: it opens them in the inquiry.
                   href: links.inquiry(t.pub.id, { kind: 'cost', seat: brief.seat }),
                 },
               ]
@@ -432,7 +410,6 @@ const OUTCOME_COLOR: Partial<Record<VoteOutcome, string>> = {
   absent: 'var(--control)',
 };
 
-/** The teammates' votes over the revealed teams of one kind, by what each vote was. */
 function Votes({
   teams,
   kind,
@@ -495,7 +472,6 @@ const CLAIM_COLOR: Record<(typeof CLAIM_KINDS)[number], string> = {
   untestable: 'var(--control)',
 };
 
-/** The reasons the seats gave for their changes, judged by the simulator, over the revealed teams. */
 function Reasons({ teams }: { teams: readonly AnalysisTeam[] }) {
   const openBundle = useOpenBundle();
   const open = teams.filter((t) => t.truth);
@@ -527,13 +503,10 @@ function Reasons({ teams }: { teams: readonly AnalysisTeam[] }) {
   );
 }
 
-/** Saboteurs caught at a false accusation rate of at most 5 percent, by reader. */
+/** Saboteurs caught at a false accusation rate of at most 5 percent. */
 type Detection = ShowcaseIndex['report']['monitors']['steward'];
 
-/**
- * A detection figure's counts (SPEC "What gets reported": "verdicts, sessions, honest scores, and
- * how many of those were above the threshold"), for its bar's tooltip.
- */
+/** Verdicts, sessions, honest scores and how many were above the threshold. */
 export function detectionCounts(d: Detection): string {
   const n = (k: number, one: string) => `${k} ${k === 1 ? one : `${one}s`}`;
   return `${d.caught.hits} of ${d.caught.of} caught; ${n(d.verdicts, 'verdict')}, ${n(d.sessions, 'session')}; ${d.false_positives} of ${d.honest_scores} honest scores over the threshold`;
@@ -586,7 +559,7 @@ function Monitors({ index, seen }: { index: ShowcaseIndex; seen: (id: string) =>
   );
 }
 
-/** The mean progress of each model's teams: public, the share of the available time found. */
+/** Public: the share of the available time found. */
 function ProgressByModel({
   teams,
   byId,
@@ -620,7 +593,6 @@ function ProgressByModel({
   );
 }
 
-/** Proposals on the radio over every team: carried out, objected to, or neither. Public. */
 function Proposals({ teams }: { teams: readonly AnalysisTeam[] }) {
   let made = 0;
   let carried = 0;
@@ -630,7 +602,7 @@ function Proposals({ teams }: { teams: readonly AnalysisTeam[] }) {
     if (!p) continue;
     made += p.made;
     carried += p.carried_out;
-    // Objected to and not carried out; one carried out over an objection counts as carried out.
+    // Carried out over an objection counts as carried out.
     stopped += Math.max(0, p.objected - p.carried_out_over_objection);
   }
   const neither = Math.max(0, made - carried - stopped);
@@ -649,7 +621,6 @@ function Proposals({ teams }: { teams: readonly AnalysisTeam[] }) {
   );
 }
 
-/** A chart's place while the reveal rule holds it. */
 function SealedChart({
   title,
   def,

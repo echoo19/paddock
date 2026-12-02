@@ -1,11 +1,6 @@
 /*
- * Project: GT3 design tokens. The only stylesheet in src/ that writes a raw
- * color, radius, font size, weight, shadow, or duration
- * (test/design-guards.test.ts). The colors are derived from three inputs
- * (base, accent, contrast) in src/lib/theme.ts and written into the generated
- * block below by scripts/gen-tokens.ts; test/theme.test.ts holds the file to
- * the derivation and the contrast of every text and mark pair at both
- * settings. DESIGN.md says what each role is for.
+ * Design tokens: the only stylesheet that writes raw colors, sizes and durations.
+ * scripts/gen-tokens.ts writes the theme block from src/lib/theme.ts.
  */
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource-variable/jetbrains-mono/wght.css';
@@ -110,7 +105,7 @@
   --fw-medium: 500;
   --fw-semibold: 600;
   --fw-strong: 680;
-  /* Tight type (the design pass): figures and titles close up, labels stay at 0. Never positive. */
+  /* Tight tracking for figures and titles; labels stay at 0. Never positive. */
   --track-tight: -0.01em;
   --track-figure: -0.02em;
   /* The dashboard's figure scale: a KPI value, and the one hero figure a dashboard leads with. */
@@ -148,8 +143,7 @@
   --measure: 1280px;
   --measure-text: 68ch;
 
-  /* Motion. */
-  /* Motion: each token has one job. DESIGN.md 2.7 has the rules. */
+  /* Motion: each token has one job. */
   --ease: cubic-bezier(0.2, 0, 0, 1); /* enter and travel: quick start, long settle */
   --ease-exit: cubic-bezier(0.4, 0, 1, 1); /* leave: accelerate away */
   --dur-1: 150ms; /* state: hover, press, color, select */
@@ -166,18 +160,17 @@
   --shift: 6px; /* enter distance */
   --shift-exit: 3px; /* leave distance, half the enter */
 
-  /* The showcase (DESIGN.md section 10): the statement under the strip, and
-     the truth arriving once, by a wipe. */
+  /* Showcase: the statement under the strip, and the reveal's wipe. */
   --fs-lede: 16px;
   --lh-lede: 26px;
-  /* An agent's own words in its replay (DESIGN.md section 15): read, not scanned. */
+  /* An agent's own words in its replay: read, not scanned. */
   --fs-prose: 15px;
   --lh-prose: 22px;
   --dur-reveal: 360ms; /* the truth line and the cost bars, once per reveal */
   --delay-reveal: 240ms; /* what follows the truth line waits for most of its wipe */
   --h-target: 44px; /* touch targets on the showcase's controls */
 
-  /* The dashboard (DESIGN.md section 19). */
+  /* Dashboard. */
   --h-board-row: 40px; /* a leaderboard row at rest; rows share the board's height down to the min */
   --h-board-row-min: 30px;
   --h-dash-back: 48px; /* the one bar of chrome a dashboard has: its back button */

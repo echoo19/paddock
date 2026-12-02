@@ -1,18 +1,7 @@
 /**
- * The broadcast camera on the pixel grid. The stage is drawn into a buffer
- * of art pixels, each `px` CSS pixels on screen (a whole number of device
- * pixels), so the camera's job here is to say which art pixel lands where:
- *
- * - Zoom is pixels per meter on a ladder of quarter-octave steps, so a zoom
- *   change redraws the venue at a new scale instead of stretching it. The
- *   chase cameras hold one zoom; the pack camera takes the widest zoom its
- *   pack needs over the 2.5 s either side of now (read from the replay, so it
- *   stays a pure function of time) and steps when that changes; the track
- *   camera fits the lap exactly.
- * - Panning is smooth: the buffer is drawn at whole art pixels and shifted on
- *   screen by the remainder, in whole device pixels.
- * - A followed car's true position lands on the pixel grid, so the car on
- *   camera holds still on screen while the world scrolls under it.
+ * The camera on the pixel grid. Zoom snaps to a ladder of quarter-octave steps so a change
+ * redraws the venue instead of stretching it. The buffer is drawn at whole art pixels and shifted
+ * by the remainder in whole device pixels, and a followed car is held still on the grid.
  */
 import {
   cameraAt,
@@ -28,17 +17,16 @@ import {
 export { chasePpm, ladderFloor };
 import { poseAt, type ReplayIndex } from '../race/replay-index';
 
-/** Device pixels per art pixel for a device pixel ratio: 2 CSS pixels, rounded to whole device pixels. */
 /**
- * The race canvas's backing store per CSS pixel: the device's ratio, capped at 2. A phone at 3 (or
- * an Android at 2.6) would triple the pixels every frame paints for no art pixel gained; the canvas
- * is then shown at its CSS size with nearest-neighbour scaling (broadcast.css).
+ * Backing store per CSS pixel, capped at 2: a higher ratio paints more pixels for no art pixel
+ * gained. The canvas is scaled up with nearest-neighbour.
  */
 export function stageDpr(): number {
   const d = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   return Math.min(2, d);
 }
 
+/** One art pixel is 2 CSS pixels, rounded to whole device pixels. */
 export function devicePerArt(dpr: number): number {
   return Math.max(1, Math.round(2 * (dpr || 1)));
 }
@@ -49,12 +37,11 @@ export interface PixelView {
   /** World pixel at the buffer's top-left. */
   ox: number;
   oy: number;
-  /** The buffer's on-screen shift left and up, in device pixels. */
+  /** Shift left and up, device pixels. */
   shiftX: number;
   shiftY: number;
-  /** The camera as the overlays need it: world center and CSS pixels per meter. */
+  /** For the overlays, in CSS pixels per meter. */
   view: View;
-  /** The car the camera holds on the pixel grid, if any. */
   held: number | null;
 }
 
@@ -63,7 +50,7 @@ const PACK_STEP_S = 0.25;
 
 const packCache = new WeakMap<ReplayIndex, Map<string, number>>();
 
-/** The pack's ladder zoom at grid step k: the widest it needs over the window around it. */
+/** The widest ladder zoom the pack needs over the window around step k. */
 function packLevel(index: ReplayIndex, k: number, vp: Viewport, artPx: number): number {
   let cache = packCache.get(index);
   if (!cache) packCache.set(index, (cache = new Map<string, number>()));
@@ -82,7 +69,7 @@ function packLevel(index: ReplayIndex, k: number, vp: Viewport, artPx: number): 
   return level;
 }
 
-/** The pack zoom holds for blocks of this many replay seconds, so it steps at most this often. */
+/** The pack zoom steps at most this often, replay seconds. */
 const PACK_BLOCK_S = 1.25;
 
 function blockLevel(index: ReplayIndex, b: number, vp: Viewport, artPx: number): number {
@@ -94,11 +81,8 @@ function blockLevel(index: ReplayIndex, b: number, vp: Viewport, artPx: number):
 }
 
 /**
- * The pack camera's zoom: the widest its own block needs (each step's need is
- * already the widest over the second round it), changing only between
- * blocks. A block that would step in and straight back out holds its
- * neighbours' zoom instead, so the zoom does not pump; a step out is always
- * taken, since the pack needs it to fit.
+ * A block that would step in and straight back out holds its neighbours' zoom, so the zoom does
+ * not pump. A step out is always taken, since the pack needs it to fit.
  */
 function packPpm(index: ReplayIndex, t: number, vp: Viewport, artPx: number): number {
   const b = Math.floor(t / PACK_BLOCK_S + 1e-9);
@@ -108,7 +92,7 @@ function packPpm(index: ReplayIndex, t: number, vp: Viewport, artPx: number): nu
   return here > before && here > after ? Math.max(before, after) : here;
 }
 
-/** The zoom (art pixels per meter) the mode frames at time t. */
+/** Art pixels per meter. */
 export function modePpm(
   index: ReplayIndex,
   mode: CameraMode,
@@ -120,21 +104,14 @@ export function modePpm(
   if (mode.kind === 'track') return cameraAt(index, mode, t, vp).zoom / artPx;
   const chase = chasePpm(short);
   if (mode.kind === 'pack') return Math.min(chase, packPpm(index, t, vp, artPx));
-  // The leader camera opens on the grid at its own ladder zoom and eases into
-  // the chase; the chase zoom is the ladder's, so this is the chase after that.
   if (mode.kind === 'leader')
     return Math.min(chase, ladderFloor(cameraAt(index, mode, t, vp).zoom / artPx));
-  // A ghost pair zooms out, a ladder step at a time, to keep both cars.
   if (mode.kind === 'pair')
     return Math.min(chase, ladderFloor(cameraAt(index, mode, t, vp).zoom / artPx));
   return chase;
 }
 
-/**
- * Place the buffer for a camera view (`raw`, in CSS pixels per meter) at
- * `ppm`. `vp` is the stage in CSS pixels, `artPx` the CSS size of one art
- * pixel and `devPx` its size in device pixels.
- */
+/** `raw` and `vp` are in CSS pixels; `artPx` and `devPx` are one art pixel in CSS and device pixels. */
 export function placeView(
   index: ReplayIndex,
   raw: View,
@@ -147,17 +124,15 @@ export function placeView(
 ): PixelView {
   const halfW = vp.width / artPx / 2;
   const halfH = vp.height / artPx / 2;
-  // The world point at the anchor lands on the anchor at this zoom.
   const ax = (raw.ax ?? vp.width / 2) / artPx;
   const ay = (raw.ay ?? vp.height / 2) / artPx;
-  // The camera, on whole device pixels: what the overlays position against.
+  // Whole device pixels: the overlays position against this.
   const viewLeft = Math.round((raw.cx * ppm - ax) * devPx) / devPx;
   const viewTop = Math.round((raw.cy * ppm - ay) * devPx) / devPx;
   let left = viewLeft;
   let top = viewTop;
   if (hold !== null) {
-    // Draw the held car's origin on a pixel center where it truly is: move the
-    // buffer (not the camera) by the car's rounding, at most half a pixel.
+    // Move the buffer, not the camera, by the held car's rounding (at most half a pixel).
     const p = poseAt(index, hold, t);
     const bx = p.x * ppm;
     const by = p.y * ppm;
@@ -177,11 +152,7 @@ export function placeView(
   };
 }
 
-/**
- * The camera the stage draws at time t: the mode's view at its ladder zoom,
- * on whole device pixels. A pure function of t, so the car labels decide
- * their slots against exactly the picture they are drawn over.
- */
+/** Pure in t, so the car labels lay out against exactly the picture they are drawn over. */
 export function renderedView(
   index: ReplayIndex,
   mode: CameraMode,
@@ -202,7 +173,6 @@ export function renderedView(
   );
 }
 
-/** The car a chase camera follows at t, if the mode follows one. */
 export function heldCar(index: ReplayIndex, mode: CameraMode, t: number): number | null {
   if (mode.kind === 'car') return mode.car;
   if (mode.kind === 'leader') return leaderCameraCarAt(index, t);

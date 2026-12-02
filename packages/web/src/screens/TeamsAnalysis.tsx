@@ -1,10 +1,5 @@
-/**
- * The Teams screen's Analysis tab: the showcase's analysis over the stored
- * sessions (`GET /api/operator/team-analytics`, or the fixture bundle's rows
- * in fixture mode). That read returns the truth of every closed session, so
- * it is made only when the operator asks, after saying what it reads, as the
- * inquiry is. Once read, each team still stays hidden until it is revealed.
- */
+// The analysis read returns the truth of every closed session, so it is made only when the
+// operator asks. Each team stays hidden until it is revealed.
 import { markRead } from '../team/reads';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowClockwise, ChartBar } from '@phosphor-icons/react';
@@ -16,7 +11,7 @@ import { formatDateTime } from '../lib/format';
 import { Analysis, type AnalysisLinks } from '../showcase/analysis/Analysis';
 import type { AnalysisSection } from '../showcase/analysis/model';
 
-/** The last read, kept while the app is open so moving to a team and back does not ask again. */
+/** Kept while the app is open so moving to a team and back does not ask again. */
 let lastRead: { ds: DataSource; data: AppAnalytics; at: string } | null = null;
 
 const links: AnalysisLinks = {
@@ -48,7 +43,6 @@ export function TeamsAnalysis({ section }: { section?: AnalysisSection | undefin
     );
   };
 
-  // A link to a section brings it to the top once the rows are there.
   useEffect(() => {
     if (!section || !read) return;
     document.getElementById(`analysis-${section}`)?.scrollIntoView?.({ block: 'start' });

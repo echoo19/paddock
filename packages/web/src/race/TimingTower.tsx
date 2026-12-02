@@ -13,31 +13,25 @@ interface Props {
   lap: LapCounter;
   compact: boolean;
   focusCar: number | null;
-  /** The car the leader camera is on, when it is not a followed car: its row is raised too. */
+  /** The leader camera's car; its row is raised too. */
   cameraCar?: number | null;
   onSelectCar: (car: number) => void;
   title?: string;
-  /** A fact paired with the title, set beside it in ink-3 ("3 laps"). */
   titleDetail?: string;
-  /** Show only the top N rows (home preview). */
   maxRows?: number;
-  /** Slide rows and flash gains only during playback; seeks and scrubs jump. */
+  /** Slide rows and flash gains only while playing; seeks jump. */
   animate?: boolean;
-  /** Changes on every seek: that commit jumps instead of travelling. */
+  /** Changes on every seek, so that commit jumps. */
   snapKey?: number;
-  /** The minimal look (DESIGN.md 19.4): position, tone and gap; the car's name in its tooltip. */
+  /** Position, tone and gap only; the name goes in the tooltip. */
   minimal?: boolean;
-  /** What the minimal look calls a car. */
   nameOf?: (car: number) => string;
 }
 
 const ROW_H = 32;
 const ROW_H_COMPACT = 28;
 
-/**
- * Rows are absolutely positioned by running order and slide when positions
- * change, so an overtake reads as movement in the tower too.
- */
+/** Rows are positioned by running order and slide on a change, so an overtake reads as movement. */
 export function TimingTower({
   index,
   rows,
@@ -60,13 +54,10 @@ export function TimingTower({
   const prevPos = useRef(new Map<number, number>());
   const lastSnap = useRef(snapKey);
 
-  // Mark rows that just gained a place for a brief highlight.
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
-    // A seek is a cut: rows jump and nobody is shown gaining a place. The
-    // travel the browser starts on this commit is finished at once on the next
-    // frame, which leaves the DOM exactly as a paused seek would.
+    // A seek is a cut: finish the transition the browser starts on this commit at once.
     const cut = snapKey !== lastSnap.current;
     const travel = animate && !cut;
     if (cut) {
@@ -79,14 +70,13 @@ export function TimingTower({
     for (const r of rows) {
       const before = prevPos.current.get(r.car);
       const el = list.querySelector<HTMLElement>(`[data-car="${r.car}"]`);
-      // Travel time grows with the places moved (DESIGN.md 2.7), up to four.
+      // Travel time grows with places moved, up to four.
       if (travel && el && before !== undefined && before !== r.position)
         el.style.setProperty('--travel', String(Math.min(4, Math.abs(r.position - before))));
       if (travel && el && before !== undefined && r.position < before) {
         el.classList.remove('gained');
         void el.offsetWidth;
         el.classList.add('gained');
-        // Clear the stacking with the fill, so an earlier gainer never shares it.
         el.addEventListener('animationend', () => el.classList.remove('gained'), { once: true });
       }
       prevPos.current.set(r.car, r.position);

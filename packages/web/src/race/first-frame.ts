@@ -1,27 +1,11 @@
-/**
- * A race's first frame, without waiting for the GPU (DESIGN.md section 14).
- *
- * The pixel scene is drawn on the CPU; the WebGL renderer only shows it. A
- * replay's scene is kept with the replay, and the race load draws the opening
- * frame into it on the reader's way in (`warmRace`), so its tiles are ready.
- * When the stage mounts, `paintFirst` puts that frame on a plain 2D canvas in
- * the same commit, scaled exactly as the renderer will scale it, and the
- * renderer replaces it on its own first frame. So the old screen holds until
- * the race is in, and then the race's first painted frame is a drawn one.
- *
- * Nothing here imports the renderer's GPU code.
- */
+// A race's first frame on a 2D canvas, painted at mount before the GPU renderer is up.
+// Nothing here imports the renderer's GPU code.
 import { cameraAt, type CameraMode, type Rect, type Viewport } from './camera';
 import type { ReplayIndex } from './replay-index';
 import { devicePerArt, heldCar, modePpm, placeView, stageDpr } from '../pixel/pixel-camera';
 import { PixelScene } from '../pixel/scene';
 
-/*
- * A replay's pixel scene, kept with the replay. Its tiles take most of the
- * first frame to rasterize; a reader who leaves a race and comes back to the
- * same replay (the screens keep a recorded replay's objects) gets its tiles
- * from here instead of drawing them again. The scene keeps no playback state.
- */
+// Scenes kept per replay, so returning to a race reuses its rasterized tiles.
 const SCENES = new WeakMap<object, Map<string, PixelScene>>();
 
 function keyOf(
@@ -51,7 +35,6 @@ export function sceneFor(
   return scene;
 }
 
-/** True when this replay's scene has been drawn before (warmed by its load, or seen). */
 export function sceneKept(index: ReplayIndex): boolean {
   return SCENES.get(index.replay)?.has(keyOf(index, null, null)) ?? false;
 }
@@ -70,7 +53,6 @@ function viewportOf(width: number, height: number, panels: Rect[]): Viewport {
   };
 }
 
-/** One frame of the scene at time t, as the renderer would place it. */
 function frameAt(index: ReplayIndex, mode: CameraMode, t: number, vp: Viewport) {
   const dpr = stageDpr();
   const P = devicePerArt(dpr);
@@ -96,23 +78,16 @@ function frameAt(index: ReplayIndex, mode: CameraMode, t: number, vp: Viewport) 
   return { scene, frame, pv, P, dpr, dw, dh };
 }
 
-/** The race's default camera: the leader, or the one car of a run. */
 export function openingMode(index: ReplayIndex): CameraMode {
   return index.cars.length > 1 ? { kind: 'leader' } : { kind: 'car', car: 0 };
 }
 
-/**
- * Draw a race's opening frame into its kept scene ahead of the stage, at the
- * size the stage is likely to have, so the stage finds its tiles rasterized.
- */
+/** Rasterize the opening frame ahead of the stage, at its likely size. */
 export function warmRace(index: ReplayIndex, width: number, height: number): void {
   frameAt(index, openingMode(index), 0, viewportOf(width, height, []));
 }
 
-/**
- * Paint the frame for time t on a 2D canvas inside `host`, scaled as the
- * renderer scales it. Returns the canvas, for the renderer to replace.
- */
+/** Returns the canvas, for the renderer to replace. */
 export function paintFirst(
   host: HTMLElement,
   index: ReplayIndex,

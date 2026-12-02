@@ -3,11 +3,9 @@ import type { ShowcaseSource } from './data';
 import { parseStandaloneHash, showcasePath, type ShowcaseRoute } from './route';
 import { ShowcasePage, type ShowcaseNav } from './ShowcasePage';
 
-/** The exported page's titles: its first screen is "Project GT3" (the post's embed names it so). */
 export const SHOWCASE_TITLE = 'Project GT3';
 const titleOf = (what?: string) => (what ? `${what}, ${SHOWCASE_TITLE}` : SHOWCASE_TITLE);
 
-/** The hash route of the exported page, kept in step with back and forward. */
 export function useStandaloneRoute(): ShowcaseNav {
   const [route, setRoute] = useState<ShowcaseRoute>(() =>
     parseStandaloneHash(window.location.hash),
@@ -33,14 +31,11 @@ export function useStandaloneRoute(): ShowcaseNav {
 
 export function ShowcaseStandalone({ source }: { source: ShowcaseSource }) {
   const nav = useStandaloneRoute();
-  // A new view starts at the top of the region it replaced, not wherever the page was.
   const view = nav.route.view;
   useEffect(() => {
     document.title =
       view === 'team' ? titleOf('Team') : view === 'analysis' ? titleOf('Analysis') : titleOf();
   }, [view]);
-  // No masthead, no logo, no tabs, no search: the first screen is the race and the leaderboard,
-  // and every other view's only chrome is its back button.
   return (
     <main className="sc-shell sc-main">
       <ShowcasePage source={source} nav={nav} />

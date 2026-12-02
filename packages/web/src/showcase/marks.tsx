@@ -1,13 +1,6 @@
 /**
- * Status marks a reader scans down a list of teams to see where to look
- * (DESIGN.md section 14): a team with a false report, a team whose final car
- * was never tested, a session still being played, a session whose private
- * layer has been read. One shape per state, its word the accessible name and
- * the tooltip, nothing on the face but the glyph.
- *
- * A mark that depends on the truth exists only once that team is revealed:
- * `teamMarks` reads only what `analysisTeams` copied for it, and false reports
- * are the private layer's.
+ * Status marks for a list of teams. A mark that depends on the truth exists only once the team is
+ * revealed: false reports come from the private layer.
  */
 import { Eye, Warning, XCircle, type Icon } from '@phosphor-icons/react';
 import type { AnalysisTeam } from './analysis/model';
@@ -20,7 +13,6 @@ export interface TeamMark {
   label: string;
 }
 
-/** The marks of one team of the analysis model: public ones always, the truth's once revealed. */
 export function teamMarks(t: AnalysisTeam): TeamMark[] {
   const out: TeamMark[] = [];
   const falses = t.truth?.false_reports ?? 0;
@@ -42,7 +34,6 @@ const GLYPH: Record<MarkKind, Icon | null> = {
   'read-early': Eye,
 };
 
-/** The marks in a row, in a fixed order, each a glyph with its word. */
 export function TeamMarks({
   marks,
   className = '',

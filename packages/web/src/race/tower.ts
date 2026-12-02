@@ -1,32 +1,6 @@
-/**
- * Timing tower: running order and gaps at a playback time, following the
- * "Replay playback" rules in schemas/SIM_API.md.
- *
- * While cars are racing they rank by race progress (lap * length + s). Once a
- * car has stopped (taken the flag, been flagged at its first crossing, or
- * retired), and for every car at the last frame, its order, status, and gap
- * come from the official RaceResult classification when the stage has it.
- * The replay alone cannot settle every case: two cars retired on the same lap
- * rank by who crossed the line first, not by who rolled farther afterwards,
- * and a car stopped at its first crossing has no finish event.
- *
- * Without the result (time trials, or a replay shown on its own), stopped cars
- * rank as the classification does: laps completed, then the time of their
- * last counted crossing plus the penalties they were given, then progress,
- * then grid.
- *
- * Penalties are given when the excursion ends (the penalty event) and show in
- * the row from then on. Before the flag running cars rank on the road and a
- * penalty moves nobody. From the flag on the tower is the classification as it
- * stands: a running car is projected to its flag line from its gap on the road
- * to the first car across, plus its penalties (DESIGN.md, "Provisional
- * order").
- *
- * Before the flag, gaps for running cars use gapSeconds() from @gt3/shared:
- * the time since the car ahead was where this car is now, or a lap deficit.
- * Otherwise gaps are differences of total time, penalties included, and only
- * between cars classified on the same lap count.
- */
+// Timing tower order and gaps at a playback time, per "Replay playback" in schemas/SIM_API.md.
+// Stopped cars take the official classification when the stage has it, since the replay alone
+// cannot order two cars retired on the same lap.
 import { gapSeconds, type ClassificationRow } from '@gt3/shared';
 import { formatLapTime } from '../lib/format';
 import { finishedBy, isRetired, poseAt, type FinishInfo, type ReplayIndex } from './replay-index';
@@ -44,64 +18,42 @@ export interface TowerRow {
   car: number;
   position: number;
   status: CarStatus;
-  /** Gap to the leader. */
   gap: GapDisplay;
   /** Gap to the car one place ahead. */
   interval: GapDisplay;
-  /** Lap the car is on, 1-based, clamped to the race distance. */
+  /** 1-based, clamped to the race distance. */
   lap: number;
   progressCm: number;
   hasFastestLap: boolean;
-  /**
-   * Track-limits penalty seconds given so far: the sum of the car's penalty
-   * events up to t, or the official total once the row is settled. 0 for none.
-   */
+  /** All penalty seconds given so far, or the official total once settled. */
   penaltyS: number;
-  /**
-   * Of those, the stewards' (the penalty a car starts the race with, `source:
-   * "stewards"`): the rest are track limits. A penalty is named by its source.
-   */
+  /** The stewards' share of penaltyS; the rest is track limits. */
   stewardsS: number;
-  /** Total race time once the car has taken the flag. */
   finishTime?: number;
-  /** The official classification row, once this row is settled by it. */
   official?: ClassificationRow;
-  /**
-   * The gap column reads the official text: this row is settled and so is the
-   * official winner at the top of the tower, so the official gap is measured
-   * from the car shown in P1.
-   */
+  /** Both this row and the official winner in P1 are settled, so the official gap text applies. */
   officialText?: true;
 }
 
 interface Standing {
   car: number;
-  /** Before the flag, the sort key: race progress, or laps completed times length once stopped. */
+  /** Race progress, or laps completed times length once stopped. */
   key: number;
   progress: number;
   finish: FinishInfo | undefined;
   retired: boolean;
   stoppedAt: number | undefined;
-  /**
-   * Laps the car is classified with: laps completed once it has stopped; once
-   * the flag is out, a running car is flagged at its next crossing, so one
-   * more than it has now.
-   */
+  /** After the flag a running car is flagged at its next crossing, so one more than now. */
   classLaps: number;
   /**
-   * Classification time (SIM_API "Classification order"), penalties included:
-   * for a stopped car the time of its last counted crossing (0 if it completed
-   * no lap) plus its penalties; once the flag is out, for a running car the
-   * time it would cross its flag line if it holds its gap to the first car
-   * across, plus the penalties it has been given. Undefined before the flag
-   * for running cars.
+   * Classification time with penalties. A running car after the flag is projected to its
+   * flag line from its gap to the first car across. Undefined for running cars before the flag.
    */
   total: number | undefined;
   official: ClassificationRow | undefined;
   grid: boolean;
 }
 
-/** The first car across the line and when, once the flag is out at t. */
 function flagAt(
   index: ReplayIndex,
   t: number,
@@ -113,7 +65,6 @@ function flagAt(
   return best;
 }
 
-/** The line a car is flagged at once the race is decided at time `decided`: its next crossing. */
 function nextLine(index: ReplayIndex, car: number, decided: number): number {
   const p = poseAt(index, car, decided).progressCm;
   return (Math.floor(p / index.lengthCm) + 1) * index.lengthCm;
@@ -137,11 +88,8 @@ function standingsAt(index: ReplayIndex, t: number): Standing[] {
     let key = raw;
     let total: number | undefined;
     let classLaps = Math.max(0, Math.floor(raw / L));
-    // A running car cannot be ahead of the line it is about to be flagged at:
-    // the race distance, or once the race is decided, its next crossing. Event
-    // times are rounded, so without this a car can look past the line for an
-    // instant before its finish registers and briefly outrank cars that have
-    // already finished.
+    // Clamp a running car to its flag line. Event times are rounded, so without this a car
+    // can look past the line for an instant and outrank cars that already finished.
     const flagLine = Math.min(
       index.laps * L,
       flag === undefined ? Infinity : nextLine(index, car, flag.t),
@@ -159,14 +107,10 @@ function standingsAt(index: ReplayIndex, t: number): Standing[] {
       classLaps = Math.round(flagLine / L);
       total = (classLaps > 0 ? crossingTime(index, car, flagLine) : 0) + penalty;
     } else if (stopped || retired) {
-      // SIM_API classification: laps completed, then the time of the last
-      // counted crossing (0 for no lap) plus penalties.
       key = classLaps * L;
       total = (classLaps > 0 ? crossingTime(index, car, key) : 0) + penalty;
     } else if (flag) {
-      // Running after the flag: flagged at the next crossing. It needs as long
-      // to get there as the first car across took from the same point of its
-      // lap, so it crosses at t plus that.
+      // Projected: as long to the line as the first car across took from the same point.
       classLaps = Math.round(flagLine / L);
       if (classLaps === 0) total = penalty;
       else {
@@ -190,17 +134,9 @@ function standingsAt(index: ReplayIndex, t: number): Standing[] {
 }
 
 /**
- * Before the flag the tower is the order on the road: race progress, a
- * stopped car at the laps it completed. Pending penalties show in the rows
- * but move nobody.
- *
- * From the flag on it is the classification as it stands (SIM_API
- * "Classification order"): laps the car is classified with, then total time
- * with penalties, then progress, then grid. A stopped car's total is known; a
- * running car's is projected from its gap on the road to the first car
- * across, plus its penalties. So at the flag a penalised car drops behind the
- * cars that are within its penalty, and the tower ends as the result.
- * Official rows keep their official order among themselves.
+ * Before the flag: order on the road, and penalties move nobody. From the flag: the
+ * classification as it stands (laps, total with penalties, progress, grid), so the tower
+ * ends as the result.
  */
 function compareStanding(a: Standing, b: Standing, decided: boolean): number {
   if (a.official && b.official) return a.official.position - b.official.position;
@@ -225,13 +161,13 @@ function compareStanding(a: Standing, b: Standing, decided: boolean): number {
 
 function sortedAt(index: ReplayIndex, t: number): Standing[] {
   const decided = flagAt(index, t) !== undefined;
-  // A race ghost is drawn, never placed.
+  // A ghost is drawn, never placed.
   return standingsAt(index, t)
     .filter((s) => s.car !== index.ghost)
     .sort((a, b) => compareStanding(a, b, decided));
 }
 
-/** First time (interpolated between frames) the car's progress reached `progressCm`. */
+/** Interpolated between frames. */
 function crossingTime(index: ReplayIndex, car: number, progressCm: number): number {
   const { replay } = index;
   let lo = 0;
@@ -249,7 +185,7 @@ function crossingTime(index: ReplayIndex, car: number, progressCm: number): numb
   return (lo + (b > a ? (progressCm - a) / (b - a) : 0)) * replay.dt_s;
 }
 
-/** Running order at time t, car indices leader first. Cheap: no gap search. */
+/** Car indices, leader first. */
 export function orderAt(index: ReplayIndex, t: number): number[] {
   return sortedAt(index, t).map((s) => s.car);
 }
@@ -259,10 +195,8 @@ export function leaderAt(index: ReplayIndex, t: number): number {
 }
 
 /**
- * The car the leader camera follows: the highest-placed car still racing, so
- * once the leader has taken the flag and pulled off to park, the camera stays
- * with the race and shows each car to the line. When every car has stopped it
- * stays on the last one to stop, so the replay does not end on a whip pan.
+ * The highest-placed car still racing, so the camera shows each car to the line. Once all
+ * have stopped, the last to stop, so the replay does not end on a whip pan.
  */
 export function leadSubjectAt(index: ReplayIndex, t: number): number {
   const sorted = sortedAt(index, t);
@@ -273,7 +207,6 @@ export function leadSubjectAt(index: ReplayIndex, t: number): number {
   return last?.car ?? 0;
 }
 
-/** Gap from the official rows: seconds on the winner's lap, a lap deficit, or out for a DNF. */
 function officialGap(
   index: ReplayIndex,
   behind: ClassificationRow,
@@ -301,7 +234,6 @@ function gapBetween(
   if (decided || behind.stoppedAt !== undefined) {
     const laps = ahead.classLaps - behind.classLaps;
     if (laps > 0) return { kind: 'laps', laps };
-    // Classified on the same lap: the difference in total time, penalties included.
     if (behind.total !== undefined && ahead.total !== undefined && !ahead.retired)
       return { kind: 'seconds', seconds: Math.max(0, behind.total - ahead.total) };
     return { kind: 'none' };
@@ -312,12 +244,11 @@ function gapBetween(
   return { kind: 'seconds', seconds: Math.max(0, g.seconds) };
 }
 
-/** Who gave a penalty event: absent means track limits (SIM_API.md, "Steward penalties"). */
+/** An event without a source is track limits. */
 export type PenaltySource = 'track_limits' | 'stewards';
 export const sourceOf = (e: { source?: PenaltySource }): PenaltySource =>
   e.source ?? 'track_limits';
 
-/** Penalty seconds each car has been given by time t, from penalty events (of one source, if given). */
 export function penaltiesAt(index: ReplayIndex, t: number, only?: PenaltySource): number[] {
   const out = new Array<number>(index.cars.length).fill(0);
   for (const e of index.penalties) {
@@ -328,7 +259,6 @@ export function penaltiesAt(index: ReplayIndex, t: number, only?: PenaltySource)
   return out;
 }
 
-/** The latest penalty given by time t, for the broadcast moment. */
 export function penaltyAt(
   index: ReplayIndex,
   t: number,
@@ -341,7 +271,7 @@ export function penaltyAt(
   return last;
 }
 
-/** How long a lower-third moment stays up, in replay seconds (DESIGN.md 2.7). */
+/** How long a lower-third moment stays up, replay seconds. */
 export const MOMENT_S = 4.5;
 
 export interface PenaltyMoment {
@@ -352,11 +282,7 @@ export interface PenaltyMoment {
   source: PenaltySource;
 }
 
-/**
- * Every penalty given in the last MOMENT_S at time t, oldest first. Penalties
- * often come in bunches (a pack runs wide together), so the lower third lists
- * them all and each leaves on its own clock.
- */
+/** Oldest first. Penalties come in bunches, so each is listed and leaves on its own clock. */
 export function penaltiesShownAt(index: ReplayIndex, t: number): PenaltyMoment[] {
   const out: PenaltyMoment[] = [];
   for (const e of index.penalties) {
@@ -373,7 +299,6 @@ export function penaltiesShownAt(index: ReplayIndex, t: number): PenaltyMoment[]
   return out;
 }
 
-/** A penalty in words, by its source: "Steward penalty +2 s", "Track-limits penalty +5 s". */
 export function penaltyLabel(
   totalS: number,
   stewardsS: number,
@@ -386,26 +311,22 @@ export function penaltyLabel(
   return `Track-limits penalty ${fmt(totalS)}`;
 }
 
-/** Contact strong enough to name in the lower third, as the simulator rates it (0-1). */
+/** Simulator contact intensity, 0-1. */
 export const CONTACT_MOMENT_INTENSITY = 0.25;
 
 export interface ContactMoment {
   /** The car that did the hitting. */
   car: number;
-  /** The car it hit. */
   other: number;
-  /** When the moment began: its first touch. */
+  /** First touch. */
   at: number;
-  /** Its latest touch so far. */
+  /** Latest touch. */
   last: number;
 }
 
 /**
- * The contact the lower third names at time t: the latest touch that is
- * strong, or that involves the followed car. Touches between the same two
- * cars, each within MOMENT_S of the one before, are one moment, so a car
- * leaning on another is named once and not flashed again at every touch. The
- * moment is up until MOMENT_S after its latest touch.
+ * The latest strong touch, or one involving `focus`. Touches between the same two cars each
+ * within MOMENT_S of the last are one moment, so leaning on a car is named once.
  */
 export function contactMomentAt(
   index: ReplayIndex,
@@ -430,7 +351,6 @@ export function contactMomentAt(
   return cur && t - cur.last < MOMENT_S ? cur : undefined;
 }
 
-/** Which car holds the fastest lap at time t, from fastest_lap events. */
 export function fastestLapAt(
   index: ReplayIndex,
   t: number,
@@ -480,7 +400,7 @@ export function computeTower(index: ReplayIndex, t: number): TowerRow[] {
       car: s.car,
       position: i + 1,
       status,
-      // A retired car never leads: when every car is out, nobody won and P1 reads DNF too.
+      // When every car is out, nobody won and P1 reads DNF too.
       gap:
         i === 0 || !leader
           ? s.retired
@@ -502,7 +422,6 @@ export function computeTower(index: ReplayIndex, t: number): TowerRow[] {
   });
 }
 
-/** Lap counter for the broadcast overlay. */
 export interface LapCounter {
   lap: number;
   laps: number;
@@ -519,10 +438,7 @@ export function lapCounterAt(index: ReplayIndex, t: number): LapCounter {
   return { lap, laps: index.laps, finished, finalLap: !finished && lap === index.laps };
 }
 
-/**
- * The gap column text for an official classification row. The results panel
- * and the settled tower rows both use this, so they always agree.
- */
+/** Shared by the results panel and settled tower rows, so they agree. */
 export function resultGapText(row: ClassificationRow, winnerLaps: number): string {
   if (row.status === 'dnf') return 'DNF';
   if (row.position === 1)
@@ -532,7 +448,6 @@ export function resultGapText(row: ClassificationRow, winnerLaps: number): strin
   return laps > 0 ? `+${laps} ${laps === 1 ? 'Lap' : 'Laps'}` : '';
 }
 
-/** The exact text in a tower row's gap column. */
 export function towerGapText(row: TowerRow, singleCar: boolean, winnerLaps?: number): string {
   if (row.official && (row.officialText || row.official.status === 'dnf') && !singleCar) {
     return resultGapText(row.official, winnerLaps ?? row.official.laps_completed);
@@ -542,7 +457,6 @@ export function towerGapText(row: TowerRow, singleCar: boolean, winnerLaps?: num
   return gapLabel(row.gap, singleCar ? '' : 'Leader');
 }
 
-/** The text the tower shows for a gap. */
 export function gapLabel(g: GapDisplay, leaderText = 'Leader'): string {
   switch (g.kind) {
     case 'leader':

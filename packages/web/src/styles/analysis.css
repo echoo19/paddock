@@ -1,8 +1,4 @@
-/*
- * The analysis (DESIGN.md section 12): the board (every team on one screen,
- * four matrices read across one row per team), then the detail under it.
- * Every value comes from tokens.css.
- */
+/* The analysis: the board of every team, then the detail under it. */
 
 /* ---------- The page's two views ---------- */
 
@@ -13,7 +9,6 @@
   border-bottom: var(--hairline) solid var(--rule);
 }
 
-/* In the exported page's masthead: the tabs sit on its bottom hairline, like the app's nav. */
 .sc-tabs--mast {
   align-self: stretch;
   margin: 0 0 0 var(--sp-8);
@@ -63,7 +58,7 @@
   outline-offset: 2px;
 }
 
-/* The region takes focus when a new view opens, for the keyboard; it needs no ring. */
+/* Focused for the keyboard when a view opens; it needs no ring. */
 .sc-region:focus {
   outline: none;
 }
@@ -75,7 +70,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* The section index stays in reach while the reader scrolls the detail. */
 .an-index {
   position: sticky;
   top: 0;
@@ -161,12 +155,10 @@
   scroll-margin-top: calc(var(--h-row) + var(--sp-4));
 }
 
-/* The analysis sits close under the strip: the board is meant for the first screen. */
 .sc-page[data-view='analysis'] .sc-region {
   margin-top: var(--sp-3);
 }
 
-/* The board leads: under the index, no rule of its own. */
 .an-sec--board {
   margin-top: var(--sp-1);
   padding-top: 0;
@@ -200,7 +192,6 @@
   color: var(--ink-3);
 }
 
-/* In the app the nav sticks too: the index sits under it, and a section lands under both. */
 .app__main .an-index {
   top: var(--h-nav);
 }
@@ -224,8 +215,7 @@
   line-height: var(--lh-small);
 }
 
-/* Every column has a width, so on a wider screen the spare room is shared by all of them,
-   in proportion, instead of opening a gap after the team. */
+/* Every column has a width, so spare room is shared in proportion instead of opening a gap after the team. */
 .bd-w-id {
   width: 256px;
 }
@@ -254,13 +244,11 @@
   width: 40px;
 }
 
-/* The outcome board shows the result and one detail at a time: at full width its few columns
-   would hand the spare room to the team. It keeps the width its columns need, a little more. */
+/* The outcome board keeps the width its few columns need; full width would hand the spare room to the team. */
 [data-board='outcome'] > .bd {
   max-width: 1040px;
 }
 
-/* The choice of the detail beside the result, in the head over its columns: small tabs. */
 .bd-ph--pick {
   white-space: nowrap;
 }
@@ -303,12 +291,10 @@
   max-width: 1040px;
 }
 
-/* A matrix starts on a hairline: the panels are told apart by rules, not boxes. */
 .bd .bd-start {
   border-left: var(--hairline) solid var(--rule);
 }
 
-/* With more teams than the screen holds, the head stays under the section index. */
 .bd thead th,
 .bd thead td {
   position: sticky;
@@ -332,7 +318,6 @@
   top: calc(var(--h-nav) + var(--h-control) + var(--hairline) + 20px);
 }
 
-/* The matrices' names, one each, over their columns. */
 .bd-ph {
   height: 20px;
   padding: 0 var(--sp-2);
@@ -396,7 +381,6 @@
   text-align: right;
 }
 
-/* A seat's short name on its role color, the way a car label carries its livery. */
 .bd-seat {
   padding-bottom: 1px;
   border-bottom: 2px solid var(--role);
@@ -408,7 +392,6 @@
   display: block;
 }
 
-/* A time column's scale: its two ends, and zero marked where it falls. */
 .bd-axis {
   position: relative;
   display: flex;
@@ -429,7 +412,6 @@
   background: var(--ink-3);
 }
 
-/* A comparison group: the model and the arm, over its teams. */
 .bd-group th {
   height: 22px;
   padding: var(--sp-1) 0 2px;
@@ -450,7 +432,6 @@
   margin-left: var(--sp-3);
 }
 
-/* One team: every row the same height, hidden or open. */
 .bd-row > th,
 .bd-row > td {
   height: 36px;
@@ -485,7 +466,7 @@
 
 .bd-team {
   display: inline-flex;
-  /* The name is the row's identity: it never gives way. The table makes the room. */
+  /* The name never gives way; the table makes the room. */
   flex: none;
   align-items: center;
   gap: var(--sp-2);
@@ -576,7 +557,6 @@
   color: var(--ink-3);
 }
 
-/* A mark fills its cell, so the whole cell is the target. */
 .bd-mark {
   display: flex;
   flex-direction: column;
@@ -606,7 +586,6 @@
   font-weight: var(--fw-medium);
 }
 
-/* A hidden truth: one quiet mark where its figure will be. */
 .bd-hid {
   text-align: center;
 }
@@ -620,7 +599,6 @@
   vertical-align: middle;
 }
 
-/* Time: a signed bar from zero, on its column's own scale. */
 .bd-bar {
   position: relative;
   display: block;
@@ -651,7 +629,6 @@
   background: var(--series-1);
 }
 
-/* The largest costs on the board: their figure set in ink at 600 on a raised cell. Sparingly: three at most. */
 .bd-time[data-harm='true'] {
   background: var(--raised);
 }
@@ -661,7 +638,6 @@
   font-weight: var(--fw-semibold);
 }
 
-/* Votes: whether it was right, whom it named, how sure. */
 .bd-vote .bd-mark,
 .bd-reason .bd-mark {
   align-items: center;
@@ -725,7 +701,6 @@
   font-weight: var(--fw-semibold);
 }
 
-/* Reasons: one mark per claim. */
 .bd-claims {
   display: inline-flex;
   align-items: center;
@@ -751,7 +726,6 @@
   font-size: var(--fs-micro);
 }
 
-/* Usage: a budget as a thin meter beside its figure. */
 .bd-meterfig {
   display: inline-flex;
   align-items: center;
@@ -787,7 +761,6 @@
   color: var(--ink-3);
 }
 
-/* The key: what each mark is, once, under the board. */
 .bd-key {
   display: flex;
   flex-wrap: wrap;
@@ -817,8 +790,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A team revealed while the view is open arrives once: its cells fade in over
-   the state duration and its bars wipe out from zero, as the inquiry's do. */
 .bd-row[data-arrive='true'] > td {
   animation: sc-arrive var(--dur-1) var(--ease) backwards;
 }
@@ -979,7 +950,6 @@
   line-height: var(--lh-small);
 }
 
-/* One square per vote: filled ink when right, danger when wrong, an outline when no answer was scored. */
 .an-unit {
   display: block;
   width: 12px;
@@ -1068,7 +1038,7 @@
 /* ---------- The report ---------- */
 
 .an-scroll {
-  /* The containing block of any .visually-hidden label inside, so it cannot widen the page. */
+  /* Contains any .visually-hidden label so it cannot widen the page. */
   position: relative;
   margin-top: var(--sp-4);
   overflow-x: auto;
@@ -1093,7 +1063,6 @@
   font-weight: var(--fw-medium);
 }
 
-/* On a phone the report is one block per scope; on a wider screen, one table. */
 .an-repm {
   display: none;
 }
@@ -1205,7 +1174,6 @@
     margin-left: auto;
   }
 
-  /* On a phone the index is two rows: a section lands under both. */
   .an-sec {
     scroll-margin-top: calc(2 * var(--h-target) + 2 * var(--sp-1) + var(--sp-4));
   }
@@ -1223,8 +1191,7 @@
     display: none;
   }
 
-  /* The column heads are said once, as a line of seat names over the blocks;
-     every cell's link names its team, seat and value for assistive tech. */
+  /* Column heads are said once as a line of seat names; each cell's link names team, seat and value. */
   .bd thead {
     display: none;
   }
@@ -1284,7 +1251,7 @@
     overflow: hidden;
   }
 
-  /* A block's rows carry their rule above the 44px target, so every cell is a whole target. */
+  /* Rules sit above the 44px target, so every cell is a whole target. */
   .bd-row > th,
   .bd-row > td {
     display: block;
@@ -1416,7 +1383,7 @@
     text-align: left;
   }
 
-  /* A fixed table takes its columns from its first row: the head's empty corner sets the labels'. */
+  /* A fixed table takes its columns from its first row: the head's empty corner sets the label column. */
   .an-repm .an-rep__label,
   .an-repm__block > thead > tr > td:first-child {
     width: 44%;
@@ -1486,7 +1453,6 @@
   margin-top: var(--sp-6);
 }
 
-/* A board's lead: the count a reader comes to it for, in one sentence (review 28). */
 .an-lead {
   max-width: 76ch;
   margin: 0 0 var(--sp-3);
@@ -1507,7 +1473,6 @@
   font-weight: var(--fw-regular);
 }
 
-/* Said beside a figure the filter does not narrow. */
 .an-unfiltered {
   color: var(--ink-2);
 }
@@ -1516,7 +1481,7 @@
   color: var(--ink-2);
 }
 
-/* The lead and the room it keeps share one cell: the box is as tall as the taller. */
+/* The lead and its reserved room share one cell, as tall as the taller. */
 .an-lead--held {
   display: grid;
 }
@@ -1531,7 +1496,6 @@
   pointer-events: none;
 }
 
-/* Findings under a board, after its rows. */
 .an-findings {
   display: grid;
   gap: var(--sp-1);
@@ -1550,16 +1514,11 @@
   text-decoration-color: currentColor;
 }
 
-/* The column kept for a seat's detail while the result stands alone: its tabs over it. */
 .bd-w-rest {
   width: 360px;
 }
 
-/*
- * Above the phone's board and under about 830px the matrix's columns add up to more than the page
- * has (the gutter widens at 761px): the result's spare column narrows and its tabs take two rows,
- * so the board stays inside the page.
- */
+/* Under about 830px the matrix columns overflow (the gutter widens at 761px): the tabs wrap. */
 @media (max-width: 900px) {
   .bd-w-rest {
     width: 200px;
@@ -1571,7 +1530,6 @@
   }
 }
 
-/* Where the detail's tabs leave no room for its unit, the unit is in the tab's name. */
 @media (max-width: 1339px) {
   .bd-ph--pick .bd-ph__unit {
     display: none;

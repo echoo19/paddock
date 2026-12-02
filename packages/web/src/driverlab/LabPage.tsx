@@ -1,10 +1,6 @@
 /**
- * The lab page (SPEC "The driver lab", The lab bundle, and "Embedding"): the showcase's smaller
- * sibling, with its type, tones, marks, components and keyboard model. It owns the whole hash; the
- * leaderboard is the first view and every view has a hash that opens it. The shell is the viewport
- * (100vw by 100vh) with no masthead, no logo and no search: the first view is the race and the
- * leaderboard, and every other view's only chrome is its back button. A view taller than the frame
- * scrolls inside its own region, so the page itself never scrolls and a race's stage is always whole.
+ * The lab page. It owns the whole hash. A view taller than the frame scrolls inside its own region,
+ * so the page never scrolls and a race's stage is always whole.
  */
 import { focusIfEngaged } from '../interact/engaged';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -44,7 +40,6 @@ export function useLabRoute(): {
   return useMemo(() => ({ route, go }), [route, go]);
 }
 
-/** The lab's titles: "Project GT3 driver lab", and each view after it. */
 export const LAB_TITLE = 'Project GT3 driver lab';
 const TITLE: Record<LabRoute['view'], string> = {
   board: LAB_TITLE,
@@ -61,12 +56,12 @@ export function LabPage({ source }: { source: LabSource }) {
     () => source.peek(INDEX_KEY) as ShowcaseLab | undefined,
   );
   const region = useRef<HTMLElement>(null);
-  // The steps open over the dashboard: the same view underneath, so its place is kept.
+  // The steps open over the dashboard, so they share its key and its place is kept.
   const key =
     route.view === 'board'
       ? '/'
       : `${route.view === 'steps' ? 'entry' : route.view}/${route.lab}${route.view === 'race' ? `/${route.run}` : ''}`;
-  // Where the steps were opened from: their own dashboard (close goes back there in the history).
+  // Opened from their own dashboard, closing the steps goes back in the history.
   const fromDash = useRef(false);
   const last = useRef<LabRoute | null>(null);
   useLayoutEffect(() => {
@@ -78,14 +73,12 @@ export function LabPage({ source }: { source: LabSource }) {
   useEffect(() => {
     document.title = TITLE[route.view];
   }, [route.view]);
-  // A new view opens at the top of its region, and focus moves there for a keyboard reader, in
-  // the same commit that took the old view (and the link that opened this one) off the page: the
-  // view's keys work at once, and the focus guard never parks it on the view's first control.
+  // Layout effect: focus moves in the same commit that removed the old view, so the focus guard
+  // never parks it on the new view's first control.
   useLayoutEffect(() => {
     const el = region.current;
     if (!el) return;
     el.scrollTop = 0;
-    // Never on load: the lab is embedded, and only the reader's own press or key brings the focus in.
     focusIfEngaged(el);
   }, [key]);
   const closeSteps = useCallback(
@@ -103,8 +96,7 @@ export function LabPage({ source }: { source: LabSource }) {
       data-state={index.status === 'ok' ? 'ready' : index.status}
     >
       {index.status === 'ok' && index.data.demonstration ? (
-        // On every view, so a direct link to a dashboard, the steps or a race poster keeps it; the
-        // board and the dashboards show it as a compact mark, every view to a screen reader.
+        // On every view, so a direct link keeps it.
         <p className="visually-hidden" data-testid="lab-mast-demonstration">
           Scripted demonstration
         </p>

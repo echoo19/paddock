@@ -1,11 +1,9 @@
 /**
- * Synchronous SHA-256 and canonical JSON, the way the server hashes a ruleset
- * (packages/server/src/util.ts): JSON with object keys sorted, UTF-8, hex.
- * Fixture mode uses it to give its ruleset the same `ruleset_hash` a server
- * would report for the same rules file.
+ * Synchronous SHA-256 and canonical JSON, matching how the server hashes a ruleset
+ * (packages/server/src/util.ts), so fixture mode reports the same `ruleset_hash`.
  */
 
-/** JSON with object keys sorted and undefined members dropped. */
+/** Object keys sorted, undefined members dropped. */
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(sortKeys(value));
 }
@@ -34,7 +32,7 @@ const K = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-/** SHA-256 of the UTF-8 encoding of `text`, as lowercase hex. */
+/** Of the UTF-8 encoding, as lowercase hex. */
 export function sha256Hex(text: string): string {
   const data = new TextEncoder().encode(text);
   const bitLen = data.length * 8;

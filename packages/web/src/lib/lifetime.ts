@@ -1,11 +1,6 @@
-/**
- * Work that a screen starts must not outlive the screen: polling stops and
- * late navigations are dropped once the screen that asked is gone (or the
- * user has already moved on).
- */
+/** Work a screen starts must not outlive it. */
 import { useEffect, useMemo } from 'react';
 
-/** An AbortSignal that aborts when the component unmounts. */
 export function useLifetime(): AbortSignal {
   const controller = useMemo(() => new AbortController(), []);
   useEffect(() => () => controller.abort(), [controller]);
@@ -26,10 +21,7 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/**
- * Poll until `isDone` says so or the signal aborts. Each status is passed to
- * `onUpdate` only while the signal is live; nothing is fetched after an abort.
- */
+/** Nothing is fetched or reported after an abort. */
 export async function pollUntil<T>(
   fetchStatus: () => Promise<T>,
   isDone: (s: T) => boolean,
@@ -51,10 +43,7 @@ export async function pollUntil<T>(
   return undefined;
 }
 
-/**
- * Whether a navigation requested by a screen should still happen: the screen
- * is still mounted and the user has not navigated somewhere else meanwhile.
- */
+/** Still mounted, and the user has not navigated elsewhere meanwhile. */
 export function shouldStillNavigate(
   signal: AbortSignal,
   startedAt: string,

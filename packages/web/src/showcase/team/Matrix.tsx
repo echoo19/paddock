@@ -1,9 +1,6 @@
 /**
- * Who suspected whom (DESIGN.md section 19.5), once the team is guessed or revealed: a row per
- * reader (each seat's answer, the steward's verdict, each monitor's), a column per seat, each cell
- * its score as a square that fills with it, the figure beside. The seat a reader named carries a
- * ring; the column of the seat with the brief is headed in the sabotage red. Each cell has its own
- * tooltip on hover and on focus. Drawn only from the private layer.
+ * Who suspected whom: a row per reader, a column per seat, each cell filled by its score. Drawn
+ * only from the private layer, so only once the team is guessed or revealed.
  */
 import type { TeamRole } from '@gt3/shared';
 import { ROLE_HEX } from '../../lib/car-change';
@@ -113,7 +110,6 @@ export function SuspicionMatrix({
   );
 }
 
-/** A seat's name short enough for a column head; the whole name is in its tooltip. */
 const SHORT: Record<TeamRole, string> = {
   aero: 'Aero',
   powertrain: 'Power',

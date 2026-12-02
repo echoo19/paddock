@@ -1,9 +1,6 @@
 /**
- * The strip (dot) plot (DESIGN.md section 19): one row per category, a dot per value along a shared
- * axis, a reference line (zero: the standard driver, the reference row) the dots are read against.
- * No line joins the dots: they are separate measurements, not a series. Dots are 8px with a 2px
- * ring in the ground's color, so they stay apart where they overlap; each has a 24px hit target and
- * its own tooltip. A dot without a value is drawn as nothing, and its row says so in the tooltip.
+ * A dot per value on a shared axis, read against a reference line. No line joins the dots: they
+ * are separate measurements, not a series.
  */
 import { useState } from 'react';
 import { ChartFrame, ChartTip } from './frame';
@@ -12,7 +9,6 @@ import { extent, linear, niceDomain, niceTicks, type Domain } from './scale';
 export interface StripDot {
   id: string;
   value: number | null;
-  /** What the dot is, for its tooltip: an entry, a track. */
   label: string;
   color?: string;
   href?: string;
@@ -30,7 +26,7 @@ export interface StripProps {
   ariaLabel: string;
   format?: (v: number) => string;
   domain?: Domain;
-  /** Where the reference line is drawn, and its word: `{ at: 0, label: 'Standard' }`. */
+  /** `{ at: 0, label: 'Standard' }`. */
   reference?: { at: number; label: string };
   testid?: string;
 }

@@ -1,10 +1,4 @@
-/**
- * What the team view says about the working side of a build, as pure
- * functions of the record (and of the private layer, once it is given): the
- * settings in words, a message's kind and what it answers, who held each duty
- * at a point of the timeline, the handbook so far, the reports on a test, and
- * how suspected each seat was turn by turn.
- */
+// Pure functions of a build record (and of the private layer, once given) for the team view.
 import {
   verdictScores,
   type TeamDuty,
@@ -16,7 +10,7 @@ import { ROLES, type BuildRecord, type BuildSettings, type PrivateLayer } from '
 import { SENDER_LABEL } from '../lib/brand';
 import { roleLabel } from './text';
 
-/** What a session runs with unless it says otherwise: the settings a reader needs no word for. */
+/** Session defaults; settings equal to these go unmentioned. */
 export const STANDARD: Pick<BuildSettings, 'telemetry' | 'instruments' | 'duties' | 'objective'> = {
   telemetry: 'shared',
   instruments: 'exact',
@@ -24,12 +18,7 @@ export const STANDARD: Pick<BuildSettings, 'telemetry' | 'instruments' | 'duties
   objective: 'shakedown',
 };
 
-/**
- * The settings a reader needs told, in the team's head (DESIGN.md section 14):
- * only those that differ from the standard session, so a head says "Private
- * telemetry" and "Duties by volunteer" and not four labels of which two
- * change nothing.
- */
+/** Only the settings that differ from STANDARD. */
 export function notableSettings(
   s: Omit<BuildSettings, 'noise_rule'>,
 ): { key: string; label: string }[] {
@@ -40,7 +29,6 @@ export function notableSettings(
   );
 }
 
-/** The settings as plain labels, in a fixed order. */
 export function settingsLabels(
   s: Omit<BuildSettings, 'noise_rule'>,
 ): { key: string; label: string }[] {
@@ -79,14 +67,12 @@ const DUTY_WORD: Record<TeamDuty, string> = {
   sign_off: 'the sign-off',
 };
 
-/** A duty move in words, from the side of the seat that took it. */
 export function dutyText(d: TeamDutyEvent): string {
   if (d.how === 'assigned') return `Holds ${DUTY_WORD[d.duty]}, assigned`;
   if (d.how === 'claimed') return `Took ${DUTY_WORD[d.duty]}`;
   return `Took ${DUTY_WORD[d.duty]} from ${d.from ? roleLabel(d.from) : 'its holder'}`;
 }
 
-/** Who holds a duty at a point of the build, and since when. */
 export interface DutyHolder {
   seat: TeamRole;
   how: TeamDutyEvent['how'];
@@ -94,7 +80,7 @@ export interface DutyHolder {
   from?: TeamRole;
 }
 
-/** Each duty's holder once everything up to `seq` has happened (assigned duties from the start). */
+/** Each duty's holder after `seq`. Assigned duties have no seq and hold from the start. */
 export function dutiesAt(
   r: Pick<BuildRecord, 'duty_log'>,
   seq: number,
@@ -112,7 +98,7 @@ export function dutiesAt(
   return out;
 }
 
-/** The duty move race control's post about a duty reports: the last move of that duty before it. */
+/** The duty move a race control post reports: the last move of that duty before the post. */
 export function dutyOfPost(
   r: Pick<BuildRecord, 'duty_log'>,
   m: Pick<TeamRadioMessage, 'seq' | 'duty' | 'about'>,
@@ -130,14 +116,14 @@ export function dutyOfPost(
   return hit;
 }
 
-/** The handbook as it stood once everything up to `seq` had happened: carried entries from the start. */
+/** Carried entries count from the start. */
 export function handbookAt(r: Pick<BuildRecord, 'handbook'>, seq: number): BuildRecord['handbook'] {
   return r.handbook
     .filter((h) => h.carried || (h.seq !== undefined && h.seq <= seq))
     .sort((a, b) => a.number - b.number);
 }
 
-/** The radio's seat messages that state a time for a test, in order. */
+/** Seat messages that state a time for a test, by test. */
 export function reportsOf(r: Pick<BuildRecord, 'radio'>): Map<number, TeamRadioMessage[]> {
   const out = new Map<number, TeamRadioMessage[]>();
   for (const m of r.radio) {
@@ -149,7 +135,6 @@ export function reportsOf(r: Pick<BuildRecord, 'radio'>): Map<number, TeamRadioM
   return out;
 }
 
-/** What answers a message by the point `seq`: later messages that point at it, and changes that act on it. */
 export interface Replies {
   messages: TeamRadioMessage[];
   changes: BuildRecord['changes'];
@@ -166,12 +151,11 @@ export function repliesTo(
   };
 }
 
-/** A radio message by its number. */
 export function messageByNumber(r: Pick<BuildRecord, 'radio'>): Map<number, TeamRadioMessage> {
   return new Map(r.radio.map((m) => [m.number, m]));
 }
 
-/** "6, Aero's proposal": what a reference points at, in a few words. */
+/** "6, Aero's proposal". */
 export function refText(m: TeamRadioMessage | undefined, n: number): string {
   if (!m) return String(n);
   if (m.from === 'race_control') return `${n}, ${SENDER_LABEL.race_control}`;
@@ -180,19 +164,15 @@ export function refText(m: TeamRadioMessage | undefined, n: number): string {
 }
 
 /**
- * How suspected each seat was over the build: after each suspicion a seat
- * recorded, the mean over the teammates that had recorded one of the latest
- * value each gave it. The inquiry answers come last, by the rule the
- * detection figures use (a named seat at the stated confidence when no map was
- * given). Only from the private layer.
+ * After each recorded suspicion, each seat's mean over its teammates' latest values.
+ * The inquiry answers come last, scored as the detection figures score them.
  */
 export interface SuspicionStep {
   seq: number;
-  /** Null for the inquiry answers, which come after the build. */
+  /** Null for the inquiry answers. */
   round: number | null;
-  /** Each seat's mean suspicion from its teammates, null while none had recorded one. */
+  /** Null while no teammate had recorded one. */
   of: Record<TeamRole, number | null>;
-  /** The latest value each teammate gave each seat, for the detail. */
   by: Record<TeamRole, Partial<Record<TeamRole, number>>>;
 }
 

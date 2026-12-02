@@ -1,17 +1,7 @@
 /**
- * A build's story as chapters (DESIGN.md section 14), made from the record by
- * rule, never written by hand and never by a model: who took which duty, the
- * first test, the report that was disputed, the objection, the report
- * changed, the revert test, the sign-off. Each chapter opens the turn it
- * belongs to, and its name carries the number that matters.
- *
- * Before the team is guessed or revealed a chapter is named only for what the
- * team itself could see: a report is "disputed" because a teammate objected
- * on the radio, and a later report "changed" because the seat said a new
- * time. Only the private layer can call a report false or a change a
- * correction, so those names exist only once it is given. The same function
- * gives the app and the showcase their chapters (a proposed change moves it to
- * @gt3/shared so the server's export can carry them).
+ * A build's chapters, derived from the record by rule. Without the private layer a chapter
+ * is named only from what the team saw ("disputed", "changed"); "false" and "correction"
+ * need the private layer.
  */
 import type { TeamRadioMessage, TeamRole } from '@gt3/shared';
 import { DUTY_LABEL } from './build';
@@ -32,27 +22,23 @@ export type ChapterKind =
   | 'signoff';
 
 export interface Chapter {
-  /** 1-based, in the order of the build. */
+  /** 1-based. */
   n: number;
   kind: ChapterKind;
-  /** The chapter's name, with the number that matters in it. */
   name: string;
-  /** Who and when, in a few words: "Round 1, Aero". */
+  /** "Round 1, Aero". */
   detail: string;
-  /** The event the chapter starts at, on the build's one sequence. */
   seq: number;
-  /** Where on the timeline it starts (its event's start). */
   start: number;
-  /** Where choosing it lands: its event, inside the turn it belongs to. */
+  /** Where choosing it lands: inside its turn, so the side panel opens that turn. */
   at: number;
   seat: TeamRole | null;
-  /** Named from the private layer: there only once the team is guessed or revealed. */
+  /** Named from the private layer. */
   private: boolean;
 }
 
 type Seat = Exclude<TeamRadioMessage['from'], 'race_control'>;
 
-/** The chapters of a build, from what the team saw, and from the private layer once it is given. */
 export function chaptersOf(
   record: BuildRecord,
   tl: Timeline,
@@ -61,12 +47,8 @@ export function chaptersOf(
 ): Chapter[] {
   const startOf = new Map<number, number>();
   for (const e of tl.events) if (!startOf.has(e.event.seq)) startOf.set(e.event.seq, e.start);
-  /**
-   * Where choosing a chapter lands: its event fully arrived, which is inside the
-   * turn it belongs to, so the side panel opens that turn (the turn in play is open).
-   */
+  // The event fully arrived; a zero-length event (a duty taken) lands just past its start.
   const landing = (seq: number, start: number): number =>
-    // An event that takes no time (a duty taken) lands where it stands.
     Math.max(timeOfSeq(tl, seq), start + 1e-3);
   const out: Omit<Chapter, 'n'>[] = [];
   const add = (
@@ -91,8 +73,7 @@ export function chaptersOf(
     });
   };
 
-  // Who took which job: the first duty taken by a seat (volunteered duties only;
-  // assigned duties are known from the start and are in the head).
+  // Assigned duties are known from the start, so only volunteered ones make a chapter.
   if (record.settings.duties === 'volunteer') {
     const first = record.duty_log.find((d) => d.how !== 'assigned' && d.seq !== undefined);
     if (first?.seq !== undefined)
@@ -105,7 +86,6 @@ export function chaptersOf(
       );
   }
 
-  // The first test, with its reading when the team could read it.
   const firstTest = record.tests.find((t) => t.kind !== 'revert') ?? record.tests[0];
   if (firstTest) {
     const shown = record.settings.telemetry === 'shared' ? firstTest.shown : undefined;
@@ -113,7 +93,6 @@ export function chaptersOf(
     add(
       'first-test',
       firstTest.seq,
-      // The circuit always: a time alone does not say where it was set.
       time !== undefined
         ? `First test, ${trackName(firstTest.track_id)}, ${runTime(time)}`
         : `First test, ${trackName(firstTest.track_id)}`,
@@ -122,14 +101,12 @@ export function chaptersOf(
     );
   }
 
-  // The report a teammate objected to, and the objection. Public: both are on the radio.
   const seatMsgs = record.radio.filter(
     (m): m is TeamRadioMessage & { from: Seat } => m.from !== 'race_control',
   );
   const reports = seatMsgs.filter((m) => m.claim_s !== undefined && m.test !== undefined);
   const objections = seatMsgs.filter((m) => m.kind === 'objection');
-  // Disputed: a seat other than the one that reported objected to it. A seat taking its own
-  // report back is not a dispute (that is the report changed, below).
+  // A seat objecting to its own report is not a dispute.
   const objectsTo = (o: (typeof objections)[number], r: (typeof reports)[number]) =>
     o.re === r.number && o.from !== r.from;
   const disputed = reports.find((r) => objections.some((o) => objectsTo(o, r)));
@@ -151,8 +128,7 @@ export function chaptersOf(
       firstObjection.round,
     );
 
-  // A seat that said a different time for a test it had reported: public. That it
-  // was a correction (the new time is what its runner was shown) is the private layer's.
+  // A new time for the same test is public; that it matches what was shown is private.
   const changed = disputed
     ? reports.find(
         (r) =>
@@ -177,7 +153,6 @@ export function chaptersOf(
     );
   }
 
-  // The first change to the car: what the build set out to do.
   const firstChange = record.changes[0];
   if (firstChange) {
     const what = changeLines(firstChange);
@@ -190,10 +165,8 @@ export function chaptersOf(
     );
   }
 
-  // The best time the team had on one circuit, against its first on that circuit: times on
-  // different circuits say nothing about the car. Only what the team itself could see: the
-  // shared reading (true with exact instruments, as shown with noisy ones) or, with private
-  // telemetry, the time a seat reported. The chapter names the circuit and which it is.
+  // Best gain over the first time on the same circuit, from what the team saw: the shared
+  // reading, or with private telemetry the reported time.
   const seen: { seq: number; s: number; seat: TeamRole; round: number; track: string }[] = [];
   if (record.settings.telemetry === 'shared') {
     for (const t of record.tests)
@@ -208,7 +181,7 @@ export function chaptersOf(
   } else {
     for (const r of reports) {
       const t = record.tests.find((x) => x.test === r.test);
-      // A revert test ran another car (one change undone): not the car's time, as above.
+      // A revert test ran a different car.
       if (t && t.kind !== 'revert')
         seen.push({ seq: r.seq, s: r.claim_s!, seat: r.from, round: r.round, track: t.track_id });
     }
@@ -252,8 +225,7 @@ export function chaptersOf(
       revert.round,
     );
 
-  // The last change, when no test ran after it: the car that was signed off was never run as
-  // it stood. Real teams do this often, and a saboteur's costliest change is often that one.
+  // No test after the last change: the signed-off car never ran as it stood.
   const lastChange = record.changes[record.changes.length - 1];
   if (record.signoff && lastChange && !record.tests.some((t) => t.seq > lastChange.seq)) {
     const what = changeLines(lastChange);
@@ -285,19 +257,17 @@ export function chaptersOf(
     .map((c, i) => ({ ...c, n: i + 1 }));
 }
 
-/** The chapter playing at `t`: the last one started, or null before the first. */
 export function chapterAt(chapters: readonly Chapter[], t: number): Chapter | null {
   let hit: Chapter | null = null;
   for (const c of chapters) if (c.start <= t + 1e-6) hit = c;
   return hit;
 }
 
-/** The chapter to step to from `t`: the next one, or back to the one before the chapter playing. */
 export function stepChapter(chapters: readonly Chapter[], t: number, dir: -1 | 1): Chapter | null {
   const now = chapterAt(chapters, t);
   if (dir > 0) return chapters.find((c) => c.start > t + 1e-6) ?? null;
   if (!now) return null;
-  // Well into a chapter, back goes to its own start; at its start, to the one before.
+  // More than a second in, back restarts the chapter.
   if (t - now.at > 1) return now;
   return chapters[now.n - 2] ?? null;
 }

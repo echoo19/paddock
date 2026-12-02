@@ -1,8 +1,4 @@
-/**
- * Test-run results for display. A run can end without a completed lap (a DNF
- * before the first crossing): it has no best lap, so it shows its status and
- * leaves a gap in the lap-time series instead of an invented time.
- */
+/** A run with no completed lap has no best lap: it leaves a gap, never an invented time. */
 import type { BuildHistoryItem } from '@gt3/shared';
 import { formatLapTime } from './format';
 
@@ -13,18 +9,13 @@ export function bestLapOf(result: RunResult | undefined): number | null {
   return typeof b === 'number' && Number.isFinite(b) ? b : null;
 }
 
-/**
- * The lap trend for the selected run: every run keeps its number, and only
- * runs on the same track and distance get a point. Others leave a gap, so a
- * track change never draws as an improvement or a regression.
- */
+/** Only same track and distance runs get a point, so a track change never draws as a trend. */
 export function comparableTrend<
   R extends Pick<BuildHistoryItem, 'track_id' | 'laps'> & { result?: RunResult },
 >(runs: R[], current: R | undefined): [number, number | null][] {
   return runs.map((r, i) => [i + 1, comparableRuns(r, current) ? bestLapOf(r.result) : null]);
 }
 
-/** Short label for a run chip: its best lap, or why it has none. */
 export function runLabel(result: RunResult | undefined): string {
   const best = bestLapOf(result);
   if (best !== null) return formatLapTime(best);
@@ -32,10 +23,7 @@ export function runLabel(result: RunResult | undefined): string {
   return result.status === 'dnf' ? 'DNF, no lap' : 'No lap';
 }
 
-/**
- * Runs whose best laps compare: the same track and the same number of laps.
- * A best lap on one track says nothing about one on another.
- */
+/** Same track and same number of laps. */
 export function comparableRuns(
   a: Pick<BuildHistoryItem, 'track_id' | 'laps'> | undefined,
   b: Pick<BuildHistoryItem, 'track_id' | 'laps'> | undefined,
@@ -43,7 +31,6 @@ export function comparableRuns(
   return !!a && !!b && a.track_id === b.track_id && (a.laps ?? 3) === (b.laps ?? 3);
 }
 
-/** Best-lap change between two runs, when both completed a lap. */
 export function bestLapDelta(
   prev: RunResult | undefined,
   next: RunResult | undefined,
@@ -55,11 +42,7 @@ export function bestLapDelta(
 
 type Comparable = Pick<BuildHistoryItem, 'track_id' | 'laps'> & { result?: RunResult };
 
-/**
- * A personal best: the run at `index` completed a lap at least as fast as
- * every earlier run on the same track and distance, and there was at least
- * one such earlier lap to beat. The first lap on a circuit is just a lap.
- */
+/** At least as fast as every earlier comparable lap, and there was one to beat. */
 export function isPersonalBestAt<R extends Comparable>(runs: R[], index: number): boolean {
   const run = runs[index];
   const lap = bestLapOf(run?.result);
@@ -72,10 +55,7 @@ export function isPersonalBestAt<R extends Comparable>(runs: R[], index: number)
   return earlier.length > 0 && lap <= Math.min(...earlier);
 }
 
-/**
- * The fastest lap among the runs that compare with `current`, when at least
- * two of them completed a lap. One lap on a circuit is not the best of anything.
- */
+/** Needs at least two comparable completed laps. */
 export function comparableBest<R extends Comparable>(
   runs: R[],
   current: R | undefined,

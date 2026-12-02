@@ -46,13 +46,11 @@ export function App({ source }: { source?: DataSource }) {
   );
 }
 
-/** One icon set at one weight (DESIGN.md 2.6). */
 const ICONS = { weight: 'regular', size: 16 } as const;
 
 /**
- * Against a server, decide between the app and the signed-out screen: health
- * (public) says whether this browser is the operator, and any operator call
- * answering 401 means the sign-in ended. Fixture mode is always signed in.
+ * Health (public) says whether this browser is the operator; any operator call answering 401
+ * means the sign-in ended. Fixture mode is always signed in.
  */
 function Gate() {
   const ds = useData();
@@ -115,7 +113,7 @@ const NAV: { to: Route; label: string; match: Route['name'][]; testId: string }[
   { to: { name: 'teams' }, label: 'Teams', match: ['teams', 'team'], testId: 'nav-teams' },
 ];
 
-/** The showcase reads the fixture bundle, so it is in the navigation in fixture mode only. */
+/** The app's showcase is the fixture bundle, so it is listed in fixture mode only. */
 const SHOWCASE_NAV = {
   to: { name: 'showcase', sub: { view: 'hero' } } as Route,
   label: 'Showcase',
@@ -237,7 +235,6 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
                 aria-current={active ? 'page' : undefined}
               >
                 {item.label}
-                {/* On the workshop itself the session header carries the live state. */}
                 {item.to.name === 'workshop' && liveCount > 0 && !active ? (
                   <span
                     className="nav__live"
@@ -275,7 +272,7 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
         <IntegrityBanner count={health.data.integrity_problems} />
       ) : null}
       <main id="main" className="app__main">
-        {/* The Teams analysis keeps what the operator revealed while they move between teams. */}
+        {/* Keeps what the operator revealed while they move between teams. */}
         <RevealProvider>
           {route.name === 'home' ? <HomeScreen live={liveCount} /> : null}
           {route.name === 'race' ? <RaceScreen id={route.id} key={route.id} /> : null}
@@ -291,10 +288,8 @@ function Shell({ health }: { health: Resource<HealthResponse> }) {
           ) : null}
           {route.name === 'standings' ? <StandingsScreen /> : null}
           {route.name === 'workshop' ? <WorkshopScreen session={route.session} /> : null}
-          {/* A test page drawn from generated data: in fixture mode and the dev server only. */}
           {route.name === 'lab-car-change' && labOpen ? <CarChangeLab /> : null}
-          {/* The app's showcase is the fixture bundle: only in fixture mode. A live app never
-              shows fixture data, and the stored sessions' showcase is `gt3 export-showcase`. */}
+          {/* A live app never shows fixture data. */}
           {route.name === 'showcase' && ds.kind === 'fixtures' ? (
             <ShowcaseScreen sub={route.sub} />
           ) : null}

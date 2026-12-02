@@ -1,14 +1,6 @@
 /**
- * A team's dashboard (SPEC "Showcase", design pass; DESIGN.md section 19.5): a back button and the
- * compact controls (Replay, the guess, the drive) as the only chrome; then the entry, a row of KPI
- * tiles, the gap to the starting car change by change as the one large chart, the secondary charts
- * in a grid (who suspected whom, who ran the tests and made the changes, what was checked, what
- * each change cost), and the radio as a compact list. Replay opens the build as a video over the
- * dashboard, with the radio and one agent's steps beside it.
- *
- * Before the team is guessed or revealed it draws only from the build record and the public
- * figures; the private layer and the costs reach it only after (`priv`), and every chart that
- * needs them keeps its place sealed until then.
+ * A team's dashboard. Before the guess or reveal it draws only from the build record and public
+ * figures; charts that need the private layer or the costs stay sealed until then.
  */
 import { RevealControl } from '../FirstScreen';
 import { useOpenBundle } from '../reveal';
@@ -55,46 +47,36 @@ export interface TeamDashProps {
   record: BuildRecord;
   session: ClosedSession;
   priv: PrivateLayer | null;
-  /** The public figures of the team from the bundle index (and its truth once revealed). */
   team: AnalysisTeam | null;
   entry: Entry;
-  /** The car's colour in the replay: its entry's tone, as on the leaderboard; null for its livery. */
+  /** Null for the car's own livery. */
   carColor?: string | null;
   backHref: string;
   trackName: (id: string) => string;
   tracks: number;
   agents: readonly ReplayAgent[];
   docAgents: readonly ShowcaseAgent[] | null;
-  /** Where the replay opens from the address: a moment, an agent, or the question. */
   at?: number | undefined;
   agent?: AgentKey | undefined;
   asking: boolean;
-  /** The analysis pointed at one seat's decisions or one vote. */
   focus?: string | undefined;
   driveHref?: string | undefined;
-  /** The analysis, every team side by side: an icon, for a reader who came from a small embed. */
   analysisHref?: string | undefined;
-  /** The stewards' inquiry (the truth, the votes, the readers, the costs), opened over the dashboard. */
   inquiry: ReactNode;
-  /** The address of a moment of the build and the agent followed, for the replay's copy control. */
   momentHref?: (seq: number | null, agent: AgentKey | null) => string;
-  /** Write where the viewer is into the address (replaces the entry). */
   onMark: (r: { at?: number; agent?: AgentKey; open: boolean }) => void;
 }
 
 export function TeamDash(p: TeamDashProps) {
   const { row, record, session, priv, team, entry, trackName } = p;
   const revealed = priv !== null;
-  // An open bundle (SPEC "Open bundles"): no guess, no settings tags, and the inquiry is a panel of
-  // the dashboard rather than a sheet over it. The replay stays the one popup.
+  // An open bundle has no guess and no settings tags, and the inquiry is a panel, not a sheet.
   const openBundle = useOpenBundle();
   const tl = useMemo(() => buildTimeline(record, priv), [record, priv]);
   const [open, setOpen] = useState(p.at !== undefined || p.agent !== undefined);
   const [agent, setAgent] = useState<AgentKey | null>(p.agent ?? null);
   const [openAt, setOpenAt] = useState<number | undefined>(p.at);
-  // The inquiry: opened by the guess, or by a link to it once the team is revealed.
   const [inquiry, setInquiry] = useState(p.asking && p.at === undefined && revealed && !openBundle);
-  // Back or forward to an address with a moment or an agent opens the replay there.
   const linkKey = `${p.at ?? ''}|${p.agent ?? ''}`;
   const [prevLink, setPrevLink] = useState(linkKey);
   if (linkKey !== prevLink) {
@@ -146,7 +128,7 @@ export function TeamDash(p: TeamDashProps) {
   const seatRadio = record.radio.filter((m) => (ROLES as readonly string[]).includes(m.from));
   const truthTotal = useMemo(() => {
     if (!priv) return null;
-    // The car's true total gap after each change: the per-track lines summed where all are known.
+    // The true total gap: per-track lines summed where all are known.
     const xs = [...new Set(panels.flatMap((q) => (q.truth ?? []).map((x) => x[0])))].sort(
       (a, b) => a - b,
     );
@@ -231,8 +213,6 @@ export function TeamDash(p: TeamDashProps) {
   const checked = team?.truth?.checked.reports ?? work?.reports.checked ?? null;
   const settings = notableSettings(record.settings);
 
-  // A link to the inquiry on an open bundle lands on its panel: on the seat's decisions or the vote
-  // it names, or on the panel's head.
   useEffect(() => {
     if (!openBundle || !p.asking || p.at !== undefined) return;
     const panel = document.querySelector<HTMLElement>('[data-testid="team-inquiry"]');
@@ -240,7 +220,6 @@ export function TeamDash(p: TeamDashProps) {
     el?.scrollIntoView?.({ block: el === panel ? 'start' : 'center' });
   }, [openBundle, p.asking, p.at, p.focus]);
 
-  // A link from the analysis to one seat's decisions or one vote lands on its chart once revealed.
   useEffect(() => {
     if (!p.focus || !revealed || openBundle) return;
     const el = document.querySelector<HTMLElement>(
@@ -324,7 +303,6 @@ export function TeamDash(p: TeamDashProps) {
               </span>
             ) : null}
           </span>
-          {/* An open bundle leaves the session's settings out (Jake, 2026-11-30). */}
           {settings.length && !openBundle ? (
             <ul className="td-settings" aria-label="Session settings" data-testid="team-settings">
               {settings.map((l) => (
@@ -465,7 +443,6 @@ export function TeamDash(p: TeamDashProps) {
         stage={() => <div className="ti-sheet">{p.inquiry}</div>}
       />
       <BuildReplay
-        // A new opening is a new player, at its own moment.
         key={open ? `open-${openAt ?? 'start'}` : 'closed'}
         open={open}
         onClose={close}
@@ -498,7 +475,6 @@ export function TeamDash(p: TeamDashProps) {
   );
 }
 
-/** The seq of a radio item, for opening the replay at it. */
 function seqOfItem(record: BuildRecord, priv: PrivateLayer | null, id: string): number | undefined {
   const n = Number(id.slice(1));
   if (id.startsWith('r')) return record.radio.find((m) => m.number === n)?.seq;
@@ -506,7 +482,6 @@ function seqOfItem(record: BuildRecord, priv: PrivateLayer | null, id: string): 
   return priv?.private_messages.find((m) => m.number === n)?.seq;
 }
 
-/** A chart's place, kept while the reveal rule holds it: its title and a lock. */
 function Sealed({ title, def, testid }: { title: string; def: string; testid: string }) {
   return (
     <figure className="dc-frame td-sealed" data-testid={testid} data-sealed="true">
@@ -528,7 +503,6 @@ function Sealed({ title, def, testid }: { title: string; def: string; testid: st
   );
 }
 
-/** Stated times: how many, how many another seat checked, and once revealed how many were false. */
 function Checks({
   stated,
   checked,

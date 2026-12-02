@@ -1,8 +1,4 @@
-/**
- * The exported showcase page (vite.showcase.config.ts, showcase/index.html).
- * It owns the whole hash, reads the bundle beside it, and draws the same
- * ShowcasePage the app shows in fixture mode.
- */
+// Entry for the exported showcase page. It owns the whole hash and reads the bundle beside it.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { IconContext } from '@phosphor-icons/react';
@@ -31,7 +27,7 @@ import './styles/dash.css';
 import './styles/team-dash.css';
 
 ensureTestApi();
-// The reader's first press or key in the page: until then nothing here takes the focus.
+// Nothing takes focus until the reader first presses or types in the page.
 installEngagement();
 ensureRegistry();
 

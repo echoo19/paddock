@@ -1,10 +1,4 @@
-/**
- * The KPI tile and its sparkline (DESIGN.md section 19). A tile is a label (a word or two, its
- * definition in its tooltip), one figure, its unit and its count in the grey, and a sparkline of how
- * the figure came to be (lap time change by change, the loss iteration by iteration). A figure the
- * reveal rule still holds is sealed: the tile keeps its place and says so with a lock and one word,
- * so the row never reflows when it opens. A tile with an `href` opens what it counts.
- */
+// A sealed tile keeps its place, so the row never reflows on reveal.
 import { LockSimple } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { Label } from './Term';
@@ -20,9 +14,8 @@ export function Sparkline({
   testid,
 }: {
   values: readonly (number | null)[];
-  /** The line's color; the last point is drawn in it, full strength. */
   color?: string;
-  /** Indices drawn as a tick under the line in the sabotage red (by the reveal rule). */
+  /** Indices ticked under the line in the danger red. */
   marks?: readonly number[];
   width?: number;
   height?: number;
@@ -80,19 +73,18 @@ export function Sparkline({
 
 export interface KpiProps {
   label: string;
-  /** What the figure is, for the label's tooltip. */
+  /** The label's tooltip. */
   def?: string;
-  /** The figure, formatted: `1:23.456`, `38%`, `+2.1`. */
+  /** Formatted: `1:23.456`, `38%`, `+2.1`. */
   value: string;
   unit?: string;
-  /** Its count or base, in the grey: `of 8 teams`, `n 26`; or lines of them (`.dk-sub__line`). */
+  /** `of 8 teams`, `n 26`, or lines of them (`.dk-sub__line`). */
   sub?: ReactNode;
   spark?: readonly (number | null)[];
   sparkColor?: string;
   sparkMarks?: readonly number[];
-  /** The reveal rule still holds it: `{ reason: 'Opens once every team it counts is revealed' }`. */
+  /** Withheld until the teams it counts are revealed. */
   sealed?: { reason: string };
-  /** The figure's own meaning colour, sparingly: a sabotage cost in red. */
   tone?: 'danger' | 'personal' | 'fastest';
   href?: string;
   testid?: string;
@@ -170,7 +162,7 @@ export function Kpi({
   );
 }
 
-/** A row of tiles: as many columns as fit at 180px or more, so it wraps and never overflows. */
+/** Columns of 180px or more, wrapping, never overflowing. */
 export function KpiRow({
   children,
   testid,
@@ -179,9 +171,9 @@ export function KpiRow({
 }: {
   children: ReactNode;
   testid?: string;
-  /** The row's name, for a screen reader: `Headline figures`. */
+  /** Accessible name. */
   label?: string;
-  /** The id of what qualifies every figure of the row (the sample's size). */
+  /** The id of what qualifies every figure (the sample's size). */
   describedBy?: string;
 }) {
   return (

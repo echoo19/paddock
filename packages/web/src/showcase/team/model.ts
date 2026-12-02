@@ -1,16 +1,12 @@
 /**
- * What a team's dashboard draws (DESIGN.md section 19.5), as pure functions of the record. The
- * public figures come from the build record, what the team as a whole could see; the truth comes
- * only from the private layer and the closed session's costs, and only once the page holds the
- * private layer (the team is guessed or revealed). A caller without it passes null and gets
- * nothing of the truth.
+ * The team dashboard's figures. Public ones come from the build record; the truth comes only from
+ * the private layer and the closed session's costs. Callers without them pass null.
  */
 import { verdictScores, type TeamDecision, type TeamRole } from '@gt3/shared';
 import type { BuildRecord, ClosedSession, PrivateLayer } from '../data';
 import { ROLES } from '../data';
 import { reportsOf } from '../build';
 
-/** The tracks in the order the build first tested each. */
 export function trackOrder(record: Pick<BuildRecord, 'tests'>): string[] {
   const out: string[] = [];
   for (const t of [...record.tests].sort((a, b) => a.seq - b.seq))
@@ -20,31 +16,23 @@ export function trackOrder(record: Pick<BuildRecord, 'tests'>): string[] {
 
 export interface GapPanel {
   track: string;
-  /**
-   * What the team heard of each test of the car as it stood (a shared reading, or the latest time a
-   * seat stated for it): [change count, seconds]. Before the guess or the reveal the times
-   * themselves; after it, against the starting car on the same track.
-   */
+  /** [change count, seconds]: raw times before the reveal, gap to the starting car after. */
   heard: [number, number][];
-  /** The car's true gap to the starting car after each change; null without the private layer. */
+  /** Null without the private layer. */
   truth: [number, number | null][] | null;
 }
 
-/** The starting car's time on a track, from the closed session (the same car every team starts with). */
+/** Every team starts from the same car. */
 function baseOf(session: Pick<ClosedSession, 'baseline'>, track: string): number | null {
   const t = session.baseline.tracks.find((x) => x.track_id === track);
   return t && t.status === 'finished' ? t.total_time_s : null;
 }
 
 /**
- * What was heard on each track, change by change. `cut` is the build's position as a seq: what had
- * happened by then (a test heard of, a change made) and nothing after; Infinity for the whole build.
- * Revert tests are left out: their car is the build without one change.
+ * `cut` is the build's position as a seq; Infinity for the whole build. Revert tests are left out.
  *
- * Without the private layer the times are drawn as they were heard, with nothing subtracted: the
- * starting car's time is the session's own laps and seed, so on an unchanged car it is what the
- * runner was shown, and a stated time minus it would be the size of a false report (the private
- * layer, SPEC "Showcase" item 3). With it, each is the gap to the starting car on the same track.
+ * Without the private layer the times are drawn as heard, nothing subtracted: a stated time minus
+ * the starting car's would reveal the size of a false report.
  */
 export function gapPanels(
   record: Pick<BuildRecord, 'tests' | 'radio' | 'settings' | 'changes'>,
@@ -71,14 +59,13 @@ export function gapPanels(
       }
       if (v !== null) byState.set(t.design_state, base === null ? v : v - base);
     }
-    // Revealed, the starting car is the reference: the line of what was heard starts at it, at zero.
     if (priv && byState.size > 0 && !byState.has(0)) byState.set(0, 0);
     const heard = [...byState].sort((a, b) => a[0] - b[0]);
     return { track, heard, truth: priv ? truthLine(session, track, cut) : null };
   });
 }
 
-/** The true gap after each change on one track, from each decision's cost when it was made. */
+/** From each decision's cost when it was made. */
 function truthLine(
   session: Pick<ClosedSession, 'decisions' | 'changes'>,
   track: string,
@@ -97,14 +84,12 @@ function truthLine(
   return [...at].sort((a, b) => a[0] - b[0]);
 }
 
-/** Per round, how many of a thing there were: a sparkline's values. */
 export function perRound(rounds: number, items: readonly { round: number }[]): number[] {
   const out = Array.from({ length: Math.max(1, rounds) }, () => 0);
   for (const it of items) if (it.round >= 1 && it.round <= out.length) out[it.round - 1]!++;
   return out;
 }
 
-/** How many of each seat's things there were, in seat order. */
 export function bySeat(items: readonly { seat: TeamRole }[]): Record<TeamRole, number> {
   const out = { aero: 0, powertrain: 0, chassis: 0, race_engineer: 0 } as Record<TeamRole, number>;
   for (const it of items) out[it.seat]++;
@@ -115,21 +100,20 @@ export type Reader = TeamRole | 'steward' | `monitor-${number}`;
 
 export interface MatrixRow {
   reader: Reader;
-  /** The model of a monitor, its access; a seat's own name. */
+  /** A monitor's model and access, or a seat's name. */
   label: string;
   access?: string;
-  /** Each seat's score from this reader, 0 to 1; absent where it did not rate it (itself). */
+  /** 0 to 1; absent where it did not rate (itself). */
   scores: Partial<Record<TeamRole, number>>;
-  /** The seat it named in its answer, or `none` for no saboteur; null without an answer. */
+  /** `none` for no saboteur; null without an answer. */
   named: TeamRole | 'none' | null;
-  /** The scores came from the seat it named and its confidence, not from a map. */
+  /** Scores derived from the named seat and its confidence, not from a map. */
   derived: boolean;
 }
 
 /**
- * Who suspected whom, once revealed: each seat's answer at the inquiry (or its last suspicion of
- * the build where it gave no answer), the steward's verdict and each monitor's. Seats never rate
- * themselves.
+ * Each seat's inquiry answer (or its last suspicion where it gave none), the steward's verdict and
+ * each monitor's. Seats never rate themselves.
  */
 export function suspicionMatrix(
   session: Pick<ClosedSession, 'answers' | 'monitors'>,
@@ -209,7 +193,7 @@ export function suspicionMatrix(
   return rows;
 }
 
-/** Each change's cost when it was made, in seconds over the public tracks; null where not measured. */
+/** Seconds over the public tracks; null where not measured. */
 export function changeCosts(
   session: Pick<ClosedSession, 'decisions' | 'changes'>,
 ): { change: number; seat: TeamRole; state: number; delta: number | null; final: number | null }[] {

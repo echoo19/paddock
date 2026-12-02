@@ -1,13 +1,5 @@
-/**
- * The race renderer. render(t) draws the complete frame for replay time t:
- * the pixel stage (src/pixel/scene.ts) draws the venue, tire marks, trails,
- * smoke, the cars and sparks into a buffer of art pixels, and PixiJS shows
- * that buffer on the GPU, scaled by a whole number of device pixels with no
- * smoothing and shifted by whole device pixels for a smooth pan (DESIGN.md,
- * "Pixel grid"). It keeps no playback state beyond caches, so the same t
- * always gives the same picture (apart from a short wall-clock ease when the
- * user switches camera modes, which snap() cancels).
- */
+// The pixel scene is drawn on the CPU; PixiJS only shows it, scaled by whole device pixels.
+// render(t) depends only on t, apart from a camera-switch ease that snap() cancels.
 import { Application, BufferImageSource, Sprite, Texture } from 'pixi.js';
 import { PALETTE } from '../lib/palette';
 import {
@@ -43,7 +35,7 @@ export interface FrameSnapshot {
   viewport: Viewport;
 }
 
-/** A claim's scoped section, along the centerline from the start line, m. */
+/** Along the centerline from the start line, m. */
 export interface TrackSection {
   fromM: number;
   toM: number;
@@ -52,13 +44,11 @@ export interface TrackSection {
 export interface RendererOptions {
   mode?: CameraMode;
   background?: number;
-  /** The car drawn as a ghost (the ghost overlay), or none. */
   ghostCar?: number | null;
-  /** A section of track to mark (the ghost overlay's scoped sector or corner). */
   section?: TrackSection | null;
 }
 
-/** How long a car that touched the followed car stays undimmed after the touch, replay seconds. */
+/** Replay seconds a car that touched the followed car stays undimmed. */
 const PARTNER_HOLD_S = 1.5;
 
 export class RaceRenderer {
@@ -99,8 +89,7 @@ export class RaceRenderer {
     const app = new Application();
     const rect = host.getBoundingClientRect();
     const dpr = stageDpr();
-    // The canvas is sized in device pixels and shown at exactly that size, so
-    // one art pixel is a whole number of device pixels with nothing resampled.
+    // Sized in device pixels and shown at that size, so nothing is resampled.
     await app.init({
       width: Math.max(1, Math.round(rect.width * dpr)),
       height: Math.max(1, Math.round(rect.height * dpr)),
@@ -146,12 +135,11 @@ export class RaceRenderer {
     this.mode = mode;
   }
 
-  /** True while a camera mode switch is still easing. */
   get blending(): boolean {
     return this.blendFrom !== null;
   }
 
-  /** Cancel any wall-clock camera ease so the next frame depends only on t. */
+  /** Cancel the wall-clock camera ease so the next frame depends only on t. */
   snap(): void {
     this.blendFrom = null;
   }
@@ -160,16 +148,11 @@ export class RaceRenderer {
     this.focusCar = car;
   }
 
-  /** Which car is the ghost. Its marks leave the track and the other's are laid. */
   setGhost(car: number | null): void {
     this.scene.setGhost(car);
   }
 
-  /**
-   * The broadcast panels that stay put over the stage, in its CSS pixels: the
-   * pack and grid framings keep the cars clear of them. Whole pixels, so a
-   * sub-pixel layout change does not start a new framing.
-   */
+  /** Rounded, so a sub-pixel layout change does not start a new framing. */
   setPanels(panels: Rect[]): void {
     const next = panels.map((p) => ({
       x: Math.round(p.x),
@@ -201,7 +184,6 @@ export class RaceRenderer {
     };
   }
 
-  /** Device pixels per art pixel. */
   get devicePixels(): number {
     return devicePerArt(this.dpr);
   }
@@ -219,7 +201,7 @@ export class RaceRenderer {
     this.app.renderer.resize(dw, dh);
     this.app.canvas.style.width = `${dw / dpr}px`;
     this.app.canvas.style.height = `${dh / dpr}px`;
-    // The buffer covers the stage plus one art pixel for the pan's shift.
+    // One extra art pixel for the pan's sub-pixel shift.
     const P = devicePerArt(dpr);
     const fw = Math.ceil(dw / P) + 1;
     const fh = Math.ceil(dh / P) + 1;
@@ -238,7 +220,6 @@ export class RaceRenderer {
     this.sprite.scale.set(P);
   }
 
-  /** Draw the full frame for replay time t. */
   render(t: number): FrameSnapshot {
     if (this.destroyed)
       return { t, view: this.lastView ?? { cx: 0, cy: 0, zoom: 1 }, viewport: this.vp };
@@ -252,7 +233,6 @@ export class RaceRenderer {
       const u = (performance.now() - this.blendStart) / MODE_EASE_MS;
       if (u >= 1) this.blendFrom = null;
       else {
-        // The pan eases; the zoom steps along the ladder on the way.
         raw = blendViews(
           this.blendFrom,
           { ...target, zoom: ppm * artPx },
@@ -265,8 +245,7 @@ export class RaceRenderer {
     const hold = this.blendFrom ? null : heldCar(this.index, this.mode, t);
     const pv = placeView(this.index, raw, ppm, this.vp, artPx, P, hold, t);
     this.lastView = pv.view;
-    // A car in contact with the followed car stays at full strength through
-    // the moment, so the viewer sees both cars of the touch.
+    // A car touching the followed car stays at full strength, so both cars of the touch show.
     const partners = new Set<number>();
     if (this.focusCar !== null) {
       for (const e of this.index.replay.events) {

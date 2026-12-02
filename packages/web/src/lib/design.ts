@@ -1,8 +1,4 @@
-/**
- * Reading designs for people: grouped fields, the budget breakdown (a lookup
- * against the ruleset's published cost table, the same table validate_design
- * uses), and what changed between two designs.
- */
+/** Designs for people. Costs come from the ruleset's cost table, as validate_design uses it. */
 import type { Design, Ruleset } from '@gt3/shared';
 import { titleCase } from './format';
 
@@ -161,7 +157,7 @@ export interface DesignChange {
   to: string;
 }
 
-/** Field-level differences between two designs, in design order. Cosmetics are ignored. */
+/** In design order; cosmetics are ignored. */
 export function designDiff(prev: Design | undefined, next: Design): DesignChange[] {
   if (!prev) return [];
   const a = designGroups(prev).flatMap((g) => g.rows.map((r) => ({ ...r, area: g.area })));
@@ -181,7 +177,6 @@ export function designDiff(prev: Design | undefined, next: Design): DesignChange
   return out;
 }
 
-/** The headline traits that make a car what it is, for cards. */
 export function designHeadline(d: Design): string[] {
   return [
     `Tier ${d.powertrain.engine_tier} ${d.powertrain.drivetrain}`,

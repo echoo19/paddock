@@ -14,7 +14,6 @@ import { liveryBar } from '../lib/livery';
 import { NEUTRAL_LIVERY } from '../lib/palette';
 import { prefersReducedMotion, RaceStage } from '../race/RaceStage';
 
-/** `live`: the number of live agent sessions, which the shell already tracks. */
 export function HomeScreen({ live = 0 }: { live?: number }) {
   const sample = useResource<{ race: RaceSummary; replay: Replay }>(async (d) => {
     const { race_id } = await d.sampleRace();

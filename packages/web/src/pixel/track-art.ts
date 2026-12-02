@@ -1,17 +1,7 @@
 /**
- * The circuit as pixel art. Every world pixel is worked out from where it
- * lies relative to the track: its distance along the lap (s) and across it
- * (d, positive to the right of the driving direction). From those come the
- * asphalt and its line paint, the kerbs, the run-off (grass, and gravel on
- * the outside of corners), the barriers (armco, tire walls), the trackside
- * dressing (braking boards, marshal posts, a grandstand on the main straight),
- * the start line and the grid boxes, and the floodlit falloff into the stage
- * ground. Then one pass lights it: raised things get a lit top-left edge, a
- * shaded bottom-right edge, and a cast shadow down and to the right.
- *
- * Patterns are sized in meters but never under a pixel or two at the zoom
- * being drawn, so kerb blocks, stacks and slats do not alias into noise when
- * the camera pulls back (DESIGN.md, "Pixel grid").
+ * The circuit as pixel art. Each world pixel is classified by its distance along the lap (s) and
+ * across it (d, right of the driving direction positive). Patterns are sized in meters but never
+ * under a pixel or two at the drawn zoom, so they do not alias when the camera pulls back.
  */
 import type { TrackGeometry } from '@gt3/shared';
 import { bayer, hash2 } from './dither';
@@ -102,10 +92,7 @@ export class TrackField {
     return ex * ex + ey * ey;
   }
 
-  /**
-   * Where (x, y) lies: sample index, distance along the lap, and signed
-   * distance across (right positive). Returns false beyond the reach.
-   */
+  /** False beyond the reach. */
   locate(x: number, y: number, out: { i: number; s: number; d: number }): boolean {
     const gx = Math.floor((x - this.ox) / this.cell);
     const gy = Math.floor((y - this.oy) / this.cell);
@@ -139,48 +126,40 @@ export class TrackField {
     return Math.abs(out.d) <= this.reach + this.track.width_m / 2;
   }
 
-  /** The centerline point and right normal at sample i. */
   frame(i: number): { x: number; y: number; rx: number; ry: number } {
     const k = ((i % this.n) + this.n) % this.n;
     return { x: this.cx[k]!, y: this.cy[k]!, rx: -this.ty[k]!, ry: this.tx[k]! };
   }
 }
 
-/** Trackside objects, in track coordinates. */
+/** In track coordinates: s along the lap, a outside the track edge. */
 interface SideObject {
   kind: 'board' | 'marshal' | 'stand';
   s0: number;
   s1: number;
   a0: number;
   a1: number;
-  /** Braking boards: how many bars. */
   bars: number;
 }
 
-/** A grid box: the line across in front of a car's grid slot, in track coordinates. */
 interface GridBox {
   s: number;
   d: number;
 }
 
 export interface TrackArtOptions {
-  /** The cars' starting positions, for the grid boxes. */
   grid?: { x: number; y: number }[];
-  /** A section of track to mark, m along the lap (the ghost overlay's scope). */
+  /** m along the lap. */
   section?: { fromM: number; toM: number } | null;
 }
 
-/** Where the venue fades into the stage ground, m outside the track edge. */
+/** m outside the track edge. */
 export const FADE_FROM_M = 24;
 export const FADE_TO_M = 36;
 const ARMCO_M = 7;
 const GRAVEL_FROM_M = 2.6;
 const KERB_M = 1.1;
 
-/**
- * The venue around one track: what is on each side at each sample, worked
- * out once, and the per-pixel art from it.
- */
 export class TrackArt {
   readonly field: TrackField;
   private kerb: Uint8Array[];
@@ -240,9 +219,6 @@ export class TrackArt {
         }
       }
     }
-    // Dressing: braking boards before each corner and a marshal post at each
-    // apex on the outside; a grandstand along the main straight on the side
-    // away from the infield.
     this.objects = [[], []];
     for (const c of track.corners) {
       const outside = sideOf(c.direction, false);
@@ -299,9 +275,8 @@ export class TrackArt {
   }
 
   /**
-   * Base palette index and height of world pixel (px, py) at ppm pixels per
-   * meter, before lighting. Heights: 0 sunken (gravel), 1 ground, 2 kerb,
-   * 3 boards, 4 barriers, 6 buildings.
+   * Palette index and height of a world pixel before lighting. Heights: 0 gravel, 1 ground,
+   * 2 kerb, 3 boards, 4 barriers, 6 buildings.
    */
   pixel(px: number, py: number, ppm: number, out: { c: number; h: number }): void {
     const at = this.at;
@@ -320,12 +295,11 @@ export class TrackArt {
     const L = track.length_m;
     const minM = 1 / ppm;
     out.h = 1;
-    // Run-off and barrier distances blend between samples, so their edges are smooth curves.
+    // Blend between samples so run-off and barrier edges are smooth curves.
     const i1 = (loc.i + 1) % this.field.n;
     const fr = Math.min(1, Math.max(0, loc.s / track.ds_m - loc.i));
 
     if (a < 0) {
-      // Start line: two rows of checks across the track.
       const cell = Math.max(0.7, 2 * minM);
       const sl = loc.s < L / 2 ? loc.s : loc.s - L;
       if (sl >= -cell && sl < cell) {
@@ -333,7 +307,6 @@ export class TrackArt {
         out.c = (ci + (sl < 0 ? 1 : 0)) % 2 === 0 ? at.paint + 2 : at.ink + 1;
         return;
       }
-      // Grid boxes: a line across in front of each slot, and two short legs.
       for (const g of this.grid) {
         let ds = loc.s - g.s;
         if (ds > L / 2) ds -= L;
@@ -349,7 +322,6 @@ export class TrackArt {
           return;
         }
       }
-      // The scoped section's gates, dashed across the track.
       const sec = this.section;
       if (sec) {
         const gw = Math.max(0.45, minM);
@@ -366,19 +338,16 @@ export class TrackArt {
           }
         }
       }
-      // Edge paint.
       if (a > -Math.max(0.26, minM)) {
         out.c = at.paint + 1;
         return;
       }
-      // Asphalt with a little aggregate; lifted inside the scoped section.
       let c = hash2(px, py, 11) < 0.06 ? at.asphalt + 4 : at.asphalt + 3;
       if (sec && inRange(loc.s, sec.fromM, sec.toM)) c = this.pal.lighter[c]!;
       out.c = c;
       return;
     }
 
-    // Kerbs: red and white blocks outside the line, a lit lip on the track side.
     if (this.kerb[side]![loc.i]! && a < KERB_M) {
       const block = Math.max(1.5, 3 * minM);
       const red = Math.floor(loc.s / block) % 2 === 0;
@@ -387,7 +356,6 @@ export class TrackArt {
       return;
     }
 
-    // Trackside objects.
     const ok = this.objectAt[side]![loc.i]!;
     if (ok >= 0) {
       const o = this.objects[side]![ok]!;
@@ -398,7 +366,6 @@ export class TrackArt {
       }
     }
 
-    // Barriers.
     const w = this.wall[side]![loc.i]! * (1 - fr) + this.wall[side]![i1]! * fr;
     if (this.wallTires[side]![loc.i]!) {
       if (a >= w && a < w + 1.5) {
@@ -418,7 +385,6 @@ export class TrackArt {
       }
     }
 
-    // Gravel on the outside of corners.
     const g = this.gravel[side]![loc.i]! * (1 - fr) + this.gravel[side]![i1]! * fr;
     if (g > 0.4 && a >= GRAVEL_FROM_M && a < GRAVEL_FROM_M + g) {
       const r = hash2(px, py, 7);
@@ -429,8 +395,6 @@ export class TrackArt {
       return;
     }
 
-    // Grass: mowing stripes near the track, darker further out, then the
-    // floodlights fall off into the stage ground in an ordered dither.
     if (a >= FADE_TO_M) {
       out.c = at.ground;
       return;
@@ -490,7 +454,6 @@ export class TrackArt {
     if (o.kind === 'board') {
       out.h = 3;
       out.c = at.paint + 2;
-      // The bars, when there is room to draw them.
       if (minM < 0.12) {
         const u = (s - o.s0) / (o.s1 - o.s0);
         const slot = Math.floor(u * 7);
@@ -499,9 +462,7 @@ export class TrackArt {
       return true;
     }
     if (o.kind === 'marshal') {
-      // A marshal's post from above: a booth under a pale flat roof, its
-      // orange signal board along the side facing the track. The orange is
-      // kept to the board, so the post reads as a post, not an orange block.
+      // Orange only on the board facing the track, so the post does not read as an orange block.
       const edge = Math.max(0.3, minM);
       const ds = Math.min(s - o.s0, o.s1 - s);
       const board = Math.max(0.5, minM * 1.5);
@@ -513,7 +474,6 @@ export class TrackArt {
       out.c = ds < edge || a > o.a1 - edge ? at.steel + 1 : at.steel + 2;
       return true;
     }
-    // Grandstand: a rail, terraced seats with a crowd, a ribbed roof behind.
     const depth = a - o.a0;
     if (depth < Math.max(0.3, minM)) {
       out.c = at.steel + 2;
@@ -527,12 +487,10 @@ export class TrackArt {
         out.c = at.crowd;
         return true;
       }
-      // Seated people, one per seat-sized cell, about half the seats taken, in a
-      // narrow band of dark tones: a crowd in the floodlight spill, not confetti.
+      // About half the seats taken, in a narrow band of dark tones so the crowd is not confetti.
       const seat = Math.max(0.6, 2 * minM);
       const si = Math.floor(s / seat);
       const ri = Math.floor(depth / rowLine);
-      // Stairs every twelve seats break the stand into sections.
       if (((si % 12) + 12) % 12 === 0) {
         out.c = at.steel;
         return true;
@@ -542,7 +500,6 @@ export class TrackArt {
     }
     out.h = 6;
     const rib = Math.max(4, 3 * minM);
-    // The roof is backdrop: dark panels, darker ribs, nothing to pull the eye.
     out.c = ((s % rib) + rib) % rib < Math.max(0.3, minM) ? at.rubber + 2 : at.steel;
     return true;
   }
@@ -552,14 +509,13 @@ function inRange(s: number, from: number, to: number): boolean {
   return from <= to ? s >= from && s <= to : s >= from || s <= to;
 }
 
-/** Tile edge, in pixels. */
 export const TILE = 64;
 /** Extra pixels rasterized around a tile for the lighting pass. */
 const MARGIN = 4;
 
 /**
- * Rasterize one tile of the static venue at ppm: base indices with the
- * lighting applied. Pure: the same (ppm, tx, ty) always gives the same tile.
+ * One lit tile of the static venue. Pure in (ppm, tx, ty). Raised things get a lit top-left
+ * edge, a shaded bottom-right edge and a cast shadow down and to the right.
  */
 export function rasterTile(
   art: TrackArt,
@@ -582,8 +538,7 @@ export function rasterTile(
     }
   }
   const out = new Uint8Array(TILE * TILE);
-  // Cast shadows reach further from taller things, a pixel or two at most
-  // at broadcast zoom, so the venue reads as built rather than printed.
+  // Taller things cast longer shadows, a pixel or two at broadcast zoom.
   const reach = (hq: number) => Math.max(1, Math.min(MARGIN, Math.round(hq * 0.09 * ppm)));
   for (let j = 0; j < TILE; j++) {
     for (let i = 0; i < TILE; i++) {

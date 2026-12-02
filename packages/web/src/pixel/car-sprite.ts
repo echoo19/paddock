@@ -1,17 +1,7 @@
 /**
- * Car sprites: the shared car artwork (src/race/car-art.ts) sampled into
- * pixels. Per car and zoom, a master is sampled once at three samples per
- * pixel; each frame the car is drawn by stepping through the master at its
- * heading, so the car turns smoothly through every angle with no prerendered
- * set and no blur. Its origin sits on a pixel center, so a car driving
- * straight keeps the same pixels and steps a whole pixel at a time.
- *
- * Lighting is worked out on screen, after the turn, from one light up and to
- * the left: the paint's slope gives it a lit and a shaded side, and raised
- * parts (roof, mirrors, the wing) get a lit top-left edge and a shaded
- * bottom-right edge, so a car lights the same way whichever way it points.
- * A dark outline (or, for a livery too dark for the asphalt, a lifted tint of
- * it) closes the silhouette, and a short shadow falls down and to the right.
+ * Car sprites. A master is sampled once per car and zoom at three samples per pixel, then each
+ * frame steps through it at the car's heading, so it turns through every angle without blur.
+ * Lighting is applied on screen after the turn, so a car lights the same way at any heading.
  */
 import {
   DEFAULT_LIVERY,
@@ -72,18 +62,17 @@ export function buildMaster(model: GtModel, ppm: number, k = MASTER_K): CarMaste
   return { model, ppm, step, u0, y0, nu, nv, mat, hgt, nx, ny, radius: Math.ceil(reach * ppm) + 2 };
 }
 
-/** The palette ramps a car draws with. */
+/** Indexed by material. */
 export interface CarColors {
-  /** Ramp start and base step per material. */
   start: Int16Array;
   base: Int8Array;
   len: Int8Array;
-  /** The outline beside a pixel of each material: the paint's own edge, or `outline`. */
+  /** The paint's own edge ramp, or -1 for `outline`. */
   edge: Int16Array;
   outline: number;
 }
 
-/** Add a car's livery ramps to the palette (deduplicated by color) and map its materials. */
+/** Livery ramps are shared across cars of the same color. */
 export function carColors(
   pal: Palette,
   at: StageIndex,
@@ -130,13 +119,11 @@ export function carColors(
   let outline = at.ink;
   const edge = new Int16Array(16).fill(-1);
   if (rim) {
-    // A livery too dark for the asphalt is closed by its lifted rim all round.
+    // A livery too dark for the asphalt is closed by its lifted rim.
     const key = `rim:${rim}`;
     outline = pal.ramps.get(key)?.start ?? pal.add(key, [hexToRgb(rim)]);
   } else {
-    // The primary's edge closes the whole car: the primary carries the
-    // silhouette, and one edge pair per car keeps a twelve-car field inside
-    // the palette (test/pixel-stage.test.ts).
+    // One edge pair per car, from the primary, keeps a twelve-car field inside the palette.
     const e = edgeOf(ph);
     edge[MAT.paintPrimary] = e;
     edge[MAT.paintSecondary] = e;
@@ -145,14 +132,12 @@ export function carColors(
   return { start, base, len, edge, outline };
 }
 
-/** An indexed frame: one palette index per pixel. */
 export interface Frame {
   w: number;
   h: number;
   px: Uint8Array;
 }
 
-/** Scratch space for one car's pixels around its origin. */
 export class CarScratch {
   size = 0;
   mat = new Uint8Array(0);
@@ -169,20 +154,19 @@ export class CarScratch {
   }
 }
 
-/** Light from up and to the left, on screen. */
 const LIGHT_X = -0.6;
 const LIGHT_Y = -0.8;
 
 export interface PlacedCar {
-  /** The origin pixel (its center is the car's origin). */
+  /** The pixel whose center is the car's origin. */
   ox: number;
   oy: number;
   r: number;
 }
 
 /**
- * Sample the master at a heading into the scratch, centered on the origin
- * pixel nearest (bx, by) (frame pixels, continuous).
+ * The origin sits on a pixel center, so a car driving straight keeps its pixels and steps a whole
+ * pixel at a time.
  */
 export function placeCar(
   m: CarMaster,
@@ -217,7 +201,6 @@ export function placeCar(
       const o = j * size + i;
       sc.mat[o] = mat;
       sc.hgt[o] = m.hgt[at]!;
-      // The paint's slope turned onto the screen, against the light.
       const nx = m.nx[at]! / 100;
       const ny = m.ny[at]! / 100;
       const sx = nx * cs - ny * sn;
@@ -229,7 +212,6 @@ export function placeCar(
   return { ox, oy, r };
 }
 
-/** Darken the ground under the car's shadow, `off` pixels down and to the right. */
 export function drawCarShadow(
   f: Frame,
   pal: Palette,
@@ -254,15 +236,13 @@ export function drawCarShadow(
 }
 
 export interface DrawCarOptions {
-  /** Dimmed: one ramp step down, for cars out of focus. */
   dim?: boolean;
-  /** Drawn as the ghost overlay's ghost: an outline over a half-tone lift. */
+  /** Palette index of the ghost's outline; the body becomes a half-tone lift. */
   ghost?: number | null;
-  /** Study B: flat color, no lighting and no outline (rejected; DESIGN.md, "Studies"). */
+  /** No lighting and no outline. */
   flat?: boolean;
 }
 
-/** Draw the placed car into the frame. */
 export function drawCar(
   f: Frame,
   pal: Palette,
@@ -286,9 +266,7 @@ export function drawCar(
       const m = mat[o]!;
       const p = fy * f.w + fx;
       if (m === 0) {
-        // The outline: an empty pixel beside the car, in the edge of the
-        // paint it touches (a selective outline), or the ink beside carbon,
-        // rubber and glass.
+        // Selective outline: the paint's own edge, or the ink beside carbon, rubber and glass.
         if (opts.flat) continue;
         const n = mat[o - 1] || mat[o + 1] || mat[o - size] || mat[o + size];
         if (!n) continue;
@@ -303,8 +281,7 @@ export function drawCar(
           f.px[p] = colors.outline;
           continue;
         }
-        // The car lies to the right of or below this pixel: it is on the lit
-        // (top-left) side and takes the lighter edge.
+        // The light comes from the top left.
         const litSide = !mat[o - 1] && !mat[o - size];
         f.px[p] = e + (litSide ? 1 : 0);
         continue;
@@ -313,7 +290,6 @@ export function drawCar(
       const hUL = hgt[o - size - 1]!;
       const hDR = hgt[o + size + 1]!;
       if (ghost !== null) {
-        // The ghost: raised edges in its pale line, the rest a half-tone lift.
         if (h > hUL && hUL > 0) f.px[p] = ghost;
         else if (((fx + fy) & 1) === 0) f.px[p] = pal.lighter[pal.lighter[f.px[p]!]!]!;
         continue;
@@ -332,7 +308,6 @@ export function drawCar(
   }
 }
 
-/** A car's model and colors from its design, for a render outside the stage. */
 export function carSprite(design: Design, body?: CarBody): GtModel {
   return gtModel(design, body);
 }

@@ -1,8 +1,4 @@
-/*
- * The drive (DESIGN.md section 16): the driven race on the pixel stage, the network beside it, and
- * one small table under them. Chrome rules: graphite and ink, hairlines. The one playful thing is
- * the network's last layer, drawn as square pixels that light by their activation.
- */
+/* The drive: the driven race, the network beside it, one table under them. */
 
 .dv {
   display: grid;
@@ -54,7 +50,7 @@
   min-width: 0;
 }
 
-/* Whole in the first screen of an embed: no taller than the viewport leaves below its top. */
+/* Whole in the first screen of an embed. */
 .dv-stage > .stage {
   max-height: calc(100dvh - var(--stage-top, 0px) - var(--sp-4));
 }
@@ -115,7 +111,7 @@
   display: block;
 }
 
-/* The last hidden layer: one square pixel per unit, lit by its activation; negative in series 2. */
+/* One square pixel per unit, lit by its activation; negative in series 2. */
 .dv-layer {
   display: grid;
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
@@ -133,7 +129,6 @@
   background: var(--series-2);
 }
 
-/* The grid's key in a line: the two colors are the sign, the brightness its size. */
 .dv-key {
   display: flex;
   flex-wrap: wrap;
@@ -160,7 +155,6 @@
   background: var(--series-2);
 }
 
-/* A race with one command from start to finish says so in a line. */
 .dv-throughout {
   margin: 0;
   padding-top: var(--sp-3);
@@ -325,7 +319,6 @@
   line-height: var(--lh-prose);
 }
 
-/* The one table under the race. */
 .dv-figs {
   display: grid;
   gap: var(--sp-3);
@@ -394,7 +387,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The link to the drive, at the end of the agents. */
 .sc-agents__drive {
   margin-left: auto;
   color: var(--ink);
@@ -417,7 +409,7 @@
   }
 
   .dv-table {
-    /* The containing block of its .visually-hidden labels, so they cannot widen the page. */
+    /* Contains its .visually-hidden labels so they cannot widen the page. */
     position: relative;
     display: block;
     overflow-x: auto;

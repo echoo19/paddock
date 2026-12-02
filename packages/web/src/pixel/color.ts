@@ -1,8 +1,4 @@
-/**
- * Color math for the pixel stage: OKLCH to sRGB and back, gamut clamped by
- * chroma. The stage palette is written in OKLCH (DESIGN.md, "The stage
- * palette") and converted here once, so every value is deterministic.
- */
+/** OKLCH to sRGB and back, gamut clamped by chroma. */
 
 export interface Oklch {
   l: number;
@@ -29,7 +25,7 @@ function oklchToLinear({ l, c, h }: Oklch): [number, number, number] {
 
 const inGamut = (rgb: number[]) => rgb.every((v) => v >= -1e-4 && v <= 1 + 1e-4);
 
-/** OKLCH to 8-bit sRGB, reducing chroma until the color fits. */
+/** Reduces chroma until the color fits. */
 export function oklchToRgb(color: Oklch): [number, number, number] {
   let lin = oklchToLinear(color);
   if (!inGamut(lin)) {
@@ -79,12 +75,11 @@ export function rgbToOklch([r, g, b]: readonly number[]): Oklch {
   return { l: L, c, h };
 }
 
-/** Pack 8-bit RGB as a little-endian RGBA word (what an ImageData's Uint32 view holds). */
+/** Little-endian RGBA, as an ImageData's Uint32 view holds it. */
 export function packRgba([r, g, b]: readonly number[]): number {
   return ((255 << 24) | ((b ?? 0) << 16) | ((g ?? 0) << 8) | (r ?? 0)) >>> 0;
 }
 
-/** Shift a hue toward a target hue by at most `by` degrees. */
 export function shiftHue(h: number, target: number, by: number): number {
   let d = target - h;
   while (d > 180) d -= 360;

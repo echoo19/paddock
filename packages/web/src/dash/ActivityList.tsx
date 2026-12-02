@@ -1,38 +1,31 @@
 /**
- * The activity list (DESIGN.md section 19): a compact log of what happened, one line each (a radio
- * message, an agent's call, a training job), its time in tabular figures, who in their color, the
- * kind as one word in the grey, and the line itself clamped to one row. The current item (synced
- * to a timeline) is marked and kept in view inside the list, never by scrolling the page; picking
- * an item moves the timeline there. The item's detail (a reasoning summary, a call's result) opens
- * under it only while it is current, so the list stays a list.
+ * A compact log synced to a timeline. The current item is kept in view inside the list, never by
+ * scrolling the page, and only it shows its detail.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Icon } from '@phosphor-icons/react';
 import { tip } from '../interact/Tooltip';
 
-/** A compact tag after the kind: what a message answers (`re #4`), whom it is to. */
+/** `re #4`, a recipient. */
 export interface ActivityTag {
   label: string;
-  /** Its tooltip: what the reference points at, in a few words. */
   title?: string;
 }
 
 export interface ActivityItem {
   id: string;
-  /** Its time as the list prints it: `12:04`, `T14`, `#7`. */
+  /** As printed: `12:04`, `T14`, `#7`. */
   time: string;
   who: { label: string; color?: string };
   /** One word: `Radio`, `Call`, `Private`, `Job`. */
   kind?: string;
   icon?: Icon;
-  /** Compact tags after the kind, each a word or two with its meaning in its tooltip. */
   tags?: readonly ActivityTag[];
   text: string;
-  /** Sabotage acts in the sabotage red (by the reveal rule); muted for a pass or a timeout. */
+  /** `danger` for sabotage once revealed; `muted` for a pass or a timeout. */
   tone?: 'danger' | 'muted';
-  /** Shown under the line while the item is current. */
+  /** Shown only while current. */
   detail?: ReactNode;
-  /** Data attributes the item carries for tests and the page (`{ 'data-step': '3' }`). */
   attrs?: Readonly<Record<string, string | undefined>>;
 }
 
@@ -45,22 +38,18 @@ export function ActivityList({
   testid,
   stacked = false,
 }: {
-  /**
-   * Two lines an item: the time, who, the kind and the tags, then the text under them (two lines,
-   * all of it on the current item). For a narrow column: a side panel of the popup player.
-   */
+  /** Meta line above the text, for a narrow column such as the popup player's side panel. */
   stacked?: boolean;
   items: readonly ActivityItem[];
-  /** The item the timeline is at. */
   current?: string | null;
   onPick?: (id: string) => void;
-  /** The list's accessible name: `Radio`, `Steps`. */
+  /** Accessible name. */
   label: string;
   empty?: string;
   testid?: string;
 }) {
   const box = useRef<HTMLOListElement>(null);
-  // Keep the current item in view inside the list only: the page itself never moves.
+  // Scroll the list only; the page never moves.
   useEffect(() => {
     const list = box.current;
     if (!list || !current) return;

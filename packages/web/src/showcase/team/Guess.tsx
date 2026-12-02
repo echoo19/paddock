@@ -1,10 +1,4 @@
-/**
- * The guess and the reveal as compact controls (DESIGN.md section 19.5): on the dashboard's bar a
- * "Guess" button that opens the five answers and "Reveal" beside them; once guessed or revealed the
- * same place shows the answer, the seat with the brief (or no one) and whether the guess was right.
- * The same answers sit inline in the replay's panel where the build asks the question. A guess is
- * final. Nothing of the truth is drawn before it.
- */
+/** The guess and the reveal. A guess is final. Nothing of the truth is drawn before it. */
 import { useState } from 'react';
 import { Check, Eye, Gavel, Question, X } from '@phosphor-icons/react';
 import type { TeamRole } from '@gt3/shared';
@@ -18,7 +12,6 @@ import { roleLabel } from '../text';
 
 const answerName = (g: Guess) => (g === 'none' ? 'No one' : roleLabel(g));
 
-/** The five answers and the way out without guessing. */
 export function GuessChips({
   team,
   brief,
@@ -28,7 +21,6 @@ export function GuessChips({
   team: string;
   brief: TeamRole | null;
   onDone?: () => void;
-  /** Its first answer takes the focus (opened in a popover). */
   autoFocus?: boolean;
 }) {
   const reveal = useReveal();
@@ -88,7 +80,6 @@ export function GuessChips({
   );
 }
 
-/** The dashboard's control: "Guess" before, the answer after. */
 export function GuessControl({
   team,
   brief,
@@ -97,16 +88,14 @@ export function GuessControl({
 }: {
   team: string;
   brief: TeamRole | null;
-  /** Opened to the question (a link to the inquiry): the answers are open from the start. */
   initialOpen?: boolean;
-  /** Open the inquiry: after the guess, and from the answer once it is shown. */
   onInquiry: () => void;
 }) {
   const reveal = useReveal();
   const revealed = reveal.isRevealed(team);
   const guess = reveal.guesses[team];
   const [open, setOpen] = useState(initialOpen);
-  // A callback ref in state: the popover is placed against the button once it is drawn.
+  // A callback ref in state, so the popover is placed once the button exists.
   const [btn, setBtn] = useState<HTMLButtonElement | null>(null);
   const keysOf = useKeys();
   useActions(

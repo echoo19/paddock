@@ -1,11 +1,6 @@
 /**
- * The instinct beside a scored race (SPEC "The driver", What people see), as a picture: the
- * network's last hidden layer as a grid of cells lit by their activation, its three outputs as
- * bars (steer from the centre, throttle and brake from the left), and the distance to the standard
- * driver's ghost. Words only as labels; what the grid's colours mean is in its label's tooltip.
- *
- * It follows the stage's clock without a React render per frame: the stage calls `update(t)` with
- * the time it drew, and the cells, bars and figures are set in place.
+ * The network's last hidden layer and outputs beside a scored race. The stage calls `update(t)` each
+ * frame and the DOM is set in place, with no React render per frame.
  */
 import { forwardRef, useImperativeHandle, useMemo, useRef } from 'react';
 import type { Replay } from '@gt3/shared';
@@ -18,7 +13,6 @@ export interface InstinctHandle {
   update: (t: number) => void;
 }
 
-/** The pedals' trace: the last eight seconds, in eighty steps. */
 const TRACE_S = 8;
 const TRACE_N = 80;
 
@@ -28,10 +22,9 @@ export const Instinct = forwardRef<
   InstinctHandle,
   {
     replay: Replay;
-    /** The network's car and the ghost's, for the distance between them. */
     car: number;
     ghost: number;
-    /** The phone stage: the grid and the bars only. */
+    /** Grid and bars only. */
     dense?: boolean;
   }
 >(function Instinct({ replay, car, ghost, dense = false }, ref) {
@@ -60,7 +53,7 @@ export const Instinct = forwardRef<
           [s.steer, s.throttle, s.brake].forEach((v, i) => {
             const bar = bars.current[i];
             if (bar) {
-              // Steer from the centre either way; throttle and brake from the left. Set, not animated.
+              // Steer grows from the centre, throttle and brake from the left.
               const w = i === 0 ? Math.abs(v) * 50 : v * 100;
               bar.style.left = `${i === 0 ? (v < 0 ? 50 - w : 50) : 0}%`;
               bar.style.width = `${w}%`;
@@ -68,7 +61,6 @@ export const Instinct = forwardRef<
             const out = vals.current[i];
             if (out) out.textContent = i === 0 ? signed(v) : `${Math.round(v * 100)}%`;
           });
-          // The pedals over the last few seconds, oldest at the left, the moment at the right.
           const d = ['', ''];
           for (let k = 0; k <= TRACE_N; k++) {
             const at = t - TRACE_S + (k / TRACE_N) * TRACE_S;
@@ -99,7 +91,7 @@ export const Instinct = forwardRef<
   const def =
     'The network’s last hidden layer, every frame: white above zero, blue below, brighter is stronger.' +
     (held ? ` ${COMMAND_LABEL[held]} is held all race.` : '');
-  // Four rows at most (a layer is 4 to 64 units), eight columns at least.
+  // A layer is 4 to 64 units: at most four rows, at least eight columns.
   const cols = trace ? Math.min(trace.size, Math.max(8, Math.ceil(trace.size / 4))) : 8;
   return (
     <section

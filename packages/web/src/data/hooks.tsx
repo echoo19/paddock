@@ -25,7 +25,7 @@ export function useData(): DataSource {
 
 interface ResourceActions<T> {
   reload: () => void;
-  /** Change the loaded data in place (from a push event); does nothing until it has loaded. */
+  /** For push events; a no-op until loaded. */
   mutate: (fn: (data: T) => T) => void;
 }
 
@@ -34,11 +34,7 @@ export type Resource<T> =
   | ({ status: 'ok'; data: T; error?: undefined } & ResourceActions<T>)
   | ({ status: 'error'; data?: undefined; error: Error } & ResourceActions<T>);
 
-/**
- * What each data source has already answered, by key (DESIGN.md section 14):
- * a screen opened again, or opened after its data was loaded ahead, draws from
- * here in its first frame and refreshes behind it.
- */
+/** Answers by key, per source: a screen draws from here in its first frame and refreshes behind. */
 const caches = new WeakMap<DataSource, Map<string, unknown>>();
 const inflight = new WeakMap<DataSource, Map<string, Promise<unknown>>>();
 
@@ -48,7 +44,7 @@ export function cacheOf(ds: DataSource): Map<string, unknown> {
   return c;
 }
 
-/** Load ahead: the answer goes into the cache the screen will read. One request per key at a time. */
+/** One request per key at a time. */
 export function prefetch<T>(
   ds: DataSource,
   key: string,
@@ -75,20 +71,14 @@ export function prefetch<T>(
   return p;
 }
 
-/**
- * Load something from the data source; reloads when deps change or reload() is
- * called. What the source answered before for the same key (by default the
- * loader and its inputs) is drawn at once and refreshed behind it, so a screen
- * the reader has seen, or one loaded ahead, never shows a loading state.
- */
+/** A cached answer for the same key is drawn at once and refreshed behind it. */
 export function useResource<T>(
   load: (ds: DataSource) => Promise<T>,
   deps: DependencyList,
   key?: string,
   /**
-   * `immutable`: what the key names never changes (a recorded race, a replay). Once it is in
-   * memory it is drawn from there and not fetched again, so the objects a screen holds (a
-   * replay's clock, the reader's place in it) are the ones it started with.
+   * `immutable`: never refetched once cached, so the objects a screen holds (a replay's
+   * clock, the reader's place) stay the ones it started with.
    */
   opts?: { immutable?: boolean },
 ): Resource<T> {
@@ -124,7 +114,7 @@ export function useResource<T>(
 
   useEffect(() => {
     let alive = true;
-    // A reload keeps showing the current data; new inputs show what is cached for them, or loading.
+    // A reload keeps the current data; new inputs show their cache, or loading.
     const sameInputs = lastKey.current === cacheKey;
     lastKey.current = cacheKey;
     const cache = cacheOf(ds);
@@ -155,7 +145,7 @@ export function useResource<T>(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opts is read once per key
   }, [ds, tick, cacheKey, loadRef]);
 
-  // Inputs changed this render: the new key's cached answer, or loading, never the old key's data.
+  // Inputs changed this render: never show the old key's data.
   if (state.key !== cacheKey) {
     const cache = cacheOf(ds);
     return cache.has(cacheKey)
@@ -168,14 +158,12 @@ export function useResource<T>(
   return { status: 'loading', reload, mutate };
 }
 
-/** Subscribe to server push events while mounted. */
 export function useLiveEvents(handler: (e: LiveEvent) => void): void {
   const ds = useData();
   const ref = useLatest(handler);
   useEffect(() => ds.subscribe((e) => ref.current(e)), [ds, ref]);
 }
 
-/** A ref that always holds the latest value, for callbacks used from effects. */
 export function useLatest<T>(value: T): { readonly current: T } {
   const ref = useRef(value);
   useLayoutEffect(() => {

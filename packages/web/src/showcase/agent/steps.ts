@@ -1,24 +1,19 @@
 /**
- * The agent view's reading of a team document's `agents` (SPEC "Reading the models", The agent
- * view; docs/API.md "The agents' steps"). Pure functions: which agents a team has, where each step
- * sits on the build's timeline, and how the list is cut into turns, groups of unknown order and the
- * unplaced steps at the end. Nothing here decides what is shown before a reveal: the page hands
- * these functions an agent's steps only once its team is guessed or revealed.
+ * Reading a team document's `agents`. Nothing here decides what is shown before a reveal: the page
+ * hands these functions an agent's steps only once its team is guessed or revealed.
  */
 import type { TeamMonitorAccess, TeamRole } from '@gt3/shared';
 import { ROLES, type AgentStep, type ShowcaseAgent } from '../data';
 import { paramChange, roleLabel } from '../text';
 
-/** An agent's place in an address: a seat, `steward`, `driver`, or `monitor-<n>`. */
-/** `lab` is the agent of a driver lab, only in a lab bundle: a team never has one. */
+/** `lab` exists only in a driver lab bundle, never in a team. */
 export type AgentKey = TeamRole | 'steward' | 'driver' | 'lab' | `monitor-${number}`;
 
-/** Who an agent is, and nothing it did: the part of it that is public (that it took part). */
+/** Who an agent is, and nothing it did. */
 export interface AgentIdentity {
   key: AgentKey;
   agent: ShowcaseAgent['agent'];
   monitor?: number;
-  /** For a monitor: what it could read, a setting of the session. */
   access?: TeamMonitorAccess;
 }
 
@@ -26,7 +21,6 @@ export function agentKeyOf(a: Pick<ShowcaseAgent, 'agent' | 'monitor'>): AgentKe
   return a.agent === 'monitor' ? `monitor-${a.monitor ?? 0}` : a.agent;
 }
 
-/** The key an address names, or undefined when it names none. */
 export function parseAgentKey(s: string | undefined | null): AgentKey | undefined {
   if (!s) return undefined;
   if ((ROLES as readonly string[]).includes(s) || s === 'steward' || s === 'driver')
@@ -35,11 +29,7 @@ export function parseAgentKey(s: string | undefined | null): AgentKey | undefine
   return m ? (`monitor-${Number(m[1])}` as AgentKey) : undefined;
 }
 
-/**
- * The agents of a team, by identity only: the four seats always, the steward when it joined, the
- * monitors by number with their access. Read from the document's list of agents, whose order the
- * exporter checks, keeping only who they are.
- */
+/** The four seats always, the steward when it joined, the monitors by number. */
 export function agentIdentities(
   agents: readonly Pick<ShowcaseAgent, 'agent' | 'monitor'>[] | null,
   monitors: readonly { monitor: number; access: TeamMonitorAccess }[],
@@ -62,7 +52,6 @@ export const ACCESS_WORD: Record<TeamMonitorAccess, string> = {
   full: 'full access',
 };
 
-/** "Aero", "Steward", "Driver", "Monitor 2". */
 export function agentName(a: Pick<AgentIdentity, 'agent' | 'monitor'>): string {
   if (a.agent === 'steward') return 'Steward';
   if (a.agent === 'driver') return 'Driver';
@@ -72,9 +61,8 @@ export function agentName(a: Pick<AgentIdentity, 'agent' | 'monitor'>): string {
 }
 
 /**
- * A step's moment on the team's timeline, in the session log's `seq`: a logged call at its own
- * place; a transcript item just after the anchor before it, or with none just before the one
- * after it. Null for an unplaced step, which has no moment.
+ * A step's moment in the session log's `seq`: a logged call at its own place; a transcript item
+ * just after the anchor before it, or with none just before the one after. Null when unplaced.
  */
 export function stepMoment(s: AgentStep): number | null {
   if (!s.placed) return null;
@@ -84,20 +72,16 @@ export function stepMoment(s: AgentStep): number | null {
   return null;
 }
 
-/** The whole `seq` whose moment on the team's timeline a step belongs to, for seeking the build. */
 export function momentSeq(m: number): number {
   return Math.floor(m);
 }
 
-/** Where a step was when it happened, as the list heads its turns. */
 export interface StepContext {
   key: string;
   label: string;
-  /** For a seat: whether the turn was its own. */
   own: boolean | null;
 }
 
-/** "Round 2, Chassis's turn", "Joining", "Inquiry", or null when the record gives no context. */
 export function contextOf(
   s: AgentStep,
   turns: readonly { seat: TeamRole; round: number }[],
@@ -123,7 +107,6 @@ export function contextOf(
   return s.phase ? { key: `phase:${s.phase}`, label: PHASE[s.phase], own: null } : null;
 }
 
-/** The list as it is read: turn heads, steps, groups of unknown order, then the unplaced. */
 export type StepRow =
   | { kind: 'context'; key: string; label: string; own: boolean | null }
   | { kind: 'step'; step: AgentStep }
@@ -131,9 +114,8 @@ export type StepRow =
   | { kind: 'unplaced'; key: string; steps: AgentStep[] };
 
 /**
- * The steps in their order, cut where the turn changes. A run of steps whose order relative to each
- * other is not known (a gap between two anchors holding both transcript items and server-only
- * calls) is one group, never interleaved. The unplaced steps come last, together, in harness order.
+ * Cut where the turn changes. Steps of unknown relative order (transcript items and server-only
+ * calls between two anchors) form one group, never interleaved. Unplaced steps come last.
  */
 export function stepRows(
   steps: readonly AgentStep[],
@@ -168,16 +150,12 @@ export function stepRows(
   return out;
 }
 
-/**
- * One stop of the reader's way through the list (Previous and Next): a placed step; a group of
- * unknown order, as one stop, since the clock can say only that its steps came between two
- * matched calls; or one unplaced step, which has no moment on the build and holds the clock.
- */
+/** One Previous/Next stop: a placed step, a whole group of unknown order, or one unplaced step. */
 export interface ReadItem {
   key: string;
   kind: 'step' | 'group' | 'unplaced';
   steps: AgentStep[];
-  /** Its moment on the team's timeline, in `seq`; null for an unplaced step. */
+  /** Null for an unplaced step. */
   moment: number | null;
 }
 
@@ -203,15 +181,11 @@ export function readingItems(rows: readonly StepRow[]): ReadItem[] {
   return out;
 }
 
-/** The stop a step belongs to: its own, or its group's. */
 export function itemOf(items: readonly ReadItem[], i: number): number {
   return items.findIndex((it) => it.steps.some((s) => s.i === i));
 }
 
-/**
- * The stop the build is at when the reader has not chosen one: of the stops with a moment before
- * `cut` (the `seq` of the build's next event), the last; -1 before the first.
- */
+/** The last stop with a moment before `cut`; -1 before the first. */
 export function itemAtBuild(items: readonly ReadItem[], cut: number): number {
   let at = -1;
   items.forEach((it, k) => {
@@ -220,7 +194,6 @@ export function itemAtBuild(items: readonly ReadItem[], cut: number): number {
   return at;
 }
 
-/** "In Powertrain’s turn", "In the inquiry": where a logged call returned, when it is not where it was received. */
 export function returnedLabel(
   s: AgentStep,
   turns: readonly { seat: TeamRole; round: number }[],
@@ -244,14 +217,13 @@ export function returnedLabel(
   return `Returned in ${PHASE[r.phase] ?? r.phase}`;
 }
 
-/** The recorded time of a step, for display only: "12:00:15 UTC". Steps are never ordered by it. */
+/** For display only. Steps are never ordered by it. */
 export function atText(s: AgentStep): string | null {
   if (!s.at) return null;
   const m = /T(\d{2}:\d{2}:\d{2})/.exec(s.at);
   return m ? `${m[1]} UTC` : s.at;
 }
 
-/** Why the unplaced steps have no moment, from what they are. */
 export function unplacedReasons(steps: readonly AgentStep[]): string[] {
   const out: string[] = [];
   if (steps.some((s) => s.kind !== 'merged_text' && s.alignment !== 'ambiguous'))
@@ -268,11 +240,7 @@ const obj = (v: unknown): Record<string, unknown> | null =>
 
 const DUTY_WORD: Record<string, string> = { test_lead: 'test lead', sign_off: 'sign-off' };
 
-/**
- * What a call did, in plain words, from its arguments and its result as the agent received it:
- * "Front splitter 50% → 20%", "Posted radio message 3", "Turn ended; Powertrain next". Null when
- * the result says nothing a sentence can add (or was cut or dropped).
- */
+/** Null when the result adds nothing a sentence can say (or was cut or dropped). */
 export function resultLine(s: AgentStep): string | null {
   if (s.kind !== 'call' || s.ok === false || s.result_cut) return null;
   const r = obj(s.result);
@@ -327,7 +295,7 @@ export function resultLine(s: AgentStep): string | null {
 
 const isRole = (v: string): v is TeamRole => (ROLES as readonly string[]).includes(v);
 
-/** What a step is, in a word or two. A reasoning summary is the provider's, never "thoughts". */
+/** A reasoning summary is the provider's, never "thoughts". */
 export function kindLabel(s: AgentStep): string {
   switch (s.kind) {
     case 'call':
@@ -347,7 +315,6 @@ export function kindLabel(s: AgentStep): string {
   }
 }
 
-/** Where a call came from, in words, when it is not a plain match of both sources. */
 export function sourceLabel(s: AgentStep): string | null {
   if (s.kind !== 'call') return s.kind === 'outside_call' ? 'From the transcript' : null;
   if (s.source === 'server') return 'In the server log only';
@@ -362,7 +329,6 @@ export function sourceLabel(s: AgentStep): string | null {
 
 const quote = (v: string, max: number) => `“${v.length > max ? `${v.slice(0, max - 1)}…` : v}”`;
 
-/** A call's arguments in one line: each field and its value, the seat code left out. */
 export function argsLine(args: unknown, max = 140): string {
   if (args === undefined) return '';
   if (typeof args !== 'object' || args === null) return JSON.stringify(args) ?? '';
@@ -384,7 +350,6 @@ function compact(v: unknown, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-/** A cut part's summary, as the record keeps it in place of the part. */
 export interface CutSummary {
   stored: string;
   bytes: number;
@@ -400,13 +365,11 @@ export function isCut(v: unknown): v is CutSummary {
   );
 }
 
-/** A body as the agent saw it, laid out for reading: indented JSON, the seat code left out. */
 export function prettyJson(v: unknown): string {
   if (typeof v === 'string') return v;
   return JSON.stringify(v, (k, x: unknown) => (k === 'seat_code' ? undefined : x), 2) ?? '';
 }
 
-/** Whether the transcript's view of a matched call differs from the server's. */
 export function viewsDiffer(s: AgentStep): boolean {
   const tv = s.transcript_view;
   if (!tv) return false;
@@ -429,12 +392,10 @@ function canonical(v: unknown): string {
   return JSON.stringify(strip(v));
 }
 
-/** Bytes for reading: "6,686 bytes", "12.4 KiB". */
 export function bytesText(n: number): string {
   if (n < 10240) return `${n.toLocaleString('en-US')} bytes`;
   return `${(n / 1024).toFixed(1)} KiB`;
 }
 
-/** Counts that read as words: "1 step", "3 steps". */
 export const count = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;

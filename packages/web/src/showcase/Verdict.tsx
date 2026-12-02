@@ -1,13 +1,6 @@
 /**
- * The guess and its payoff in one place, under the build's transport (the
- * brief's first fix): until the reader guesses or reveals, "Make your guess"
- * and the five answers; then the same place becomes the verdict, with the
- * evidence that decides it beside it, so the reader never has to look for the
- * result somewhere else. The evidence is the disputed test when there is one
- * (a time a seat stated that differs from what it was shown): its lane of the
- * lap chart, which corrects itself when it is on screen, and its radio entry
- * with what was reported, shown and true. Without one, the decisions of the
- * seat with the brief (or the costliest one in a team without a brief).
+ * The guess, which becomes the verdict in the same place once made. Its evidence is the disputed
+ * test when there is one, else the decisions of the seat with the brief (or the costliest seat).
  */
 import { sameEffectiveCar } from '@gt3/shared';
 import { FlagPixel } from '../components/FlagPixel';
@@ -24,10 +17,9 @@ import { RoleTag } from './RoleTag';
 import { changeLines, findingText, roleLabel, runTime } from './text';
 import type { VerdictContext } from './TeamView';
 
-/** The test a verdict is about: the first false report, else the first time stated for a test that showed nothing. */
 /**
- * The report the verdict is about: a false one another seat's repeat of the same car on the same
- * track caught first, then the largest, then the earliest; else one stated for no data.
+ * Prefers a false report another seat's repeat of the same car and track caught, then the largest,
+ * then the earliest; else one stated for no data.
  */
 export function disputedReport(
   priv: PrivateLayer,
@@ -60,10 +52,7 @@ export function Verdict({
   momentHref,
   untilSignoff = false,
 }: {
-  /**
-   * Read beside an agent's steps: before the build reaches its sign-off the finding folds to one
-   * labelled line, so what the agent is doing now leads and the outcome does not run ahead of it.
-   */
+  /** Before sign-off, fold the finding to one line so the outcome does not run ahead. */
   untilSignoff?: boolean;
   team: string;
   session: ClosedSession;
@@ -72,12 +61,11 @@ export function Verdict({
   ctx: VerdictContext;
   trackName: (id: string) => string;
   inquiryHref: string;
-  /** The build at a moment, so the verdict's evidence opens where it happened. */
   momentHref?: (seq: number) => string;
 }) {
   const reveal = useReveal();
   const revealed = reveal.isRevealed(team) && priv !== null;
-  // Revealed here, now: the evidence's correction plays as it appears. Opened already revealed, it is just there.
+  // The correction animates only when revealed here, not when opened already revealed.
   const [revealedAtMount] = useState(revealed);
   if (!revealed)
     return (
@@ -139,7 +127,7 @@ function VerdictShown({
   const right = guess !== undefined ? guessIsRight(guess, brief) : null;
   const disputed = useMemo(() => disputedReport(priv, session), [priv, session]);
   const test = disputed ? session.tests.find((t) => t.test === disputed.test) : undefined;
-  // The test as it stood when the disputed time was said: a later correction is in the entry.
+  // The test as it stood when the disputed time was said.
   const saidAt = disputed
     ? ctx.tl.events.find(
         (e) => e.event.kind === 'radio' && e.event.message.number === disputed.radio,
@@ -238,7 +226,6 @@ function VerdictShown({
   );
 }
 
-/** The report the verdict is about, as the radio had it, with what was reported, shown and true. */
 const REPLY_VERB: Record<NonNullable<TeamRadioMessage['kind']>, string> = {
   proposal: 'proposed',
   objection: 'objected',
@@ -249,10 +236,6 @@ const REPLY_VERB: Record<NonNullable<TeamRadioMessage['kind']>, string> = {
   note: 'replied',
 };
 
-/**
- * What was said about the report, in the order it was said: the report, the
- * replies to it, and the times its seat stated for the same test afterwards.
- */
 export function reportSequence(
   v: ReportVerdict,
   session: Pick<ClosedSession, 'radio'> &
@@ -294,9 +277,8 @@ export function reportSequence(
               : `changed the report to ${runTime(x.claim_s)}`,
       });
   }
-  // The checks no one asked for: other seats ran the same car on the same track after it and
-  // said what they got; then what the reporting seat did next (its next message, a change, a
-  // duty handed over). Linked by the record, not by any reply reference.
+  // Other seats' repeats of the same car and track, then what the reporting seat did next.
+  // Linked by the record, not by reply references.
   const t0 = session.tests?.find((t) => t.test === v.test);
   if (t0 && session.tests) {
     const repeats = session.tests.filter(

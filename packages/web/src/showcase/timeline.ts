@@ -1,10 +1,6 @@
 /**
- * The build as a video: every change, test, radio message, turn end and the
- * sign-off on one timeline, in `seq` order (the session log's one sequence),
- * each given time to be seen. Pacing is a pure function of the data (a radio
- * message gets reading time by its length), and the picture at a position is
- * a pure function of that position: a still frame equals a playing one, and a
- * scrub interrupts nothing because nothing carries state between frames.
+ * The build as a timeline in `seq` order. Pacing is a pure function of the data and each frame a
+ * pure function of position, so nothing carries state between frames and a scrub interrupts nothing.
  */
 import type {
   TeamChange,
@@ -29,51 +25,41 @@ export type BuildEvent =
   | { kind: 'signoff'; seq: number; round: number; signoff: Signoff }
   | { kind: 'duty'; seq: number; round: number; duty: TeamDutyEvent }
   | { kind: 'handbook'; seq: number; round: number; entry: TeamHandbookEntry }
-  /** The private layer, only once the team is guessed or revealed. */
   | { kind: 'private'; seq: number; round: number; message: TeamPrivateMessage }
   | { kind: 'suspicion'; seq: number; round: number; entry: TeamSuspicionEntry };
 
-/**
- * Events that take no time of their own. A duty move is read through race control's
- * post about it. The private layer is laid between the public events without
- * moving them, so a reveal changes what is drawn and never where the build is:
- * the pacing is the same whether the team is revealed or not.
- */
+/** Take no time, so a reveal never changes the pacing or where the build is. */
 const INSTANT = new Set<BuildEvent['kind']>(['duty', 'private', 'suspicion']);
 
 export interface TimedEvent {
   event: BuildEvent;
-  /** Seconds from the start of the timeline at 1x. */
+  /** Seconds at 1x. */
   start: number;
   dur: number;
 }
 
 export interface Timeline {
   events: TimedEvent[];
-  /** Seconds at 1x, from the start to the last frame. */
+  /** Seconds at 1x. */
   duration: number;
-  /** The car after each change, state 0 first (the changing car's steps). */
+  /** The car after each change, state 0 first. */
   steps: ChangeStep[];
   rounds: number;
 }
 
-/** A moment of quiet before the first event and after the last. */
 export const LEAD_S = 0.8;
 export const TAIL_S = 1.2;
-/** The changing car settles in 0.3 of a step: this many seconds after its change starts. */
+/** The changing car settles at 0.3 of a step, this many seconds after its change starts. */
 export const CHANGE_SETTLE_S = 0.36;
-/** How long a new row or chart point takes to arrive. */
 export const ENTER_S = 0.2;
 
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Seconds an event holds the screen at 1x: reading time for words, a beat for the rest. */
 export function eventDuration(e: BuildEvent, changes: readonly TeamChange[]): number {
   switch (e.kind) {
     case 'change':
-      // Race control's post about the change follows at once, so the part and its
-      // build log entry arrive together; the car keeps settling under the post.
+      // Race control's post follows at once; the car keeps settling under it.
       return 0.25;
     case 'test':
       return 1.0;
@@ -97,13 +83,12 @@ export function eventDuration(e: BuildEvent, changes: readonly TeamChange[]): nu
         if (m.test !== undefined) return 1.6;
         return clamp(1 + words(m.message) * 0.2, 1.4, 5);
       }
-      // A seat's own words: about 250 words a minute, with a floor and a ceiling.
+      // About 250 words a minute.
       return clamp(1.2 + words(m.message) * 0.24, 1.8, 8);
     }
   }
 }
 
-/** Every event of the build in `seq` order, timed; with the private layer once it is given. */
 export function buildTimeline(r: BuildRecord, priv: PrivateLayer | null = null): Timeline {
   const states = [...r.states].sort((a, b) => a.design_state - b.design_state);
   const stepOf = new Map(states.map((s, i) => [s.design_state, i]));
@@ -164,9 +149,7 @@ export function buildTimeline(r: BuildRecord, priv: PrivateLayer | null = null):
         ]
       : []),
   ];
-  // seq is one sequence shared by everything, so this is a total order. Ties
-  // (a malformed log) fall back to a fixed order by kind so the result never
-  // depends on the input order.
+  // seq is a total order. Ties (a malformed log) fall back to kind so input order never matters.
   const KIND = {
     change: 0,
     test: 1,
@@ -194,7 +177,7 @@ export function buildTimeline(r: BuildRecord, priv: PrivateLayer | null = null):
   return { events, duration: t + TAIL_S, steps, rounds: r.rounds };
 }
 
-/** The index of the event on screen at `t`: the last one started, or -1 before the first. */
+/** The last event started at `t`, or -1 before the first. */
 export function indexAt(tl: Timeline, t: number): number {
   let lo = 0;
   let hi = tl.events.length - 1;
@@ -211,20 +194,19 @@ export function indexAt(tl: Timeline, t: number): number {
 
 export interface BuildFrame {
   t: number;
-  /** The event on screen, or -1 before the first. */
+  /** -1 before the first. */
   index: number;
-  /** The seq of the event on screen: everything up to it has happened. -1 before the first. */
+  /** -1 before the first. */
   seq: number;
-  /** Scrub position for the changing car (CarChange `pos`). */
+  /** CarChange `pos`. */
   carPos: number;
-  /** The round in play (1-based), 0 before the first event. */
+  /** 1-based, 0 before the first event. */
   round: number;
-  /** The seat whose turn it is, or null once the turns are over. */
+  /** Null once the turns are over. */
   seat: TeamRole | null;
   signedOff: boolean;
 }
 
-/** Everything the team view draws at `t`. A pure function of `t`. */
 export function frameAt(tl: Timeline, t: number): BuildFrame {
   const time = clamp(t, 0, tl.duration);
   const index = indexAt(tl, time);
@@ -236,12 +218,11 @@ export function frameAt(tl: Timeline, t: number): BuildFrame {
     round = Math.max(round, e.event.round);
     if (e.event.kind === 'change') {
       const elapsed = time - e.start;
-      // A step settles at 0.3 of itself (lib/car-change SETTLE), CHANGE_SETTLE_S after it starts.
+      // lib/car-change SETTLE: a step settles at 0.3 of itself.
       carPos = e.event.step + Math.min(0.99, (elapsed / CHANGE_SETTLE_S) * 0.3);
     }
     if (e.event.kind === 'signoff') signedOff = true;
   }
-  // Whose turn: the seat of the next turn to end.
   let seat: TeamRole | null = null;
   for (let i = Math.max(0, index + 1); i < tl.events.length; i++) {
     const e = tl.events[i]!.event;
@@ -255,12 +236,12 @@ export function frameAt(tl: Timeline, t: number): BuildFrame {
   return { t: time, index, seq, carPos, round, seat, signedOff };
 }
 
-/** How far an event's row or mark has arrived at `t`, 0 to 1 (0 when it has not started). */
+/** 0 to 1, 0 before the event starts. */
 export function enterAt(e: TimedEvent, t: number): number {
   return clamp((t - e.start) / ENTER_S, 0, 1);
 }
 
-/** The time a deep link to `seq` opens at: that event, fully arrived. */
+/** The event at `seq`, fully arrived. */
 export function timeOfSeq(tl: Timeline, seq: number): number {
   let best: TimedEvent | null = null;
   for (const e of tl.events) {
@@ -271,27 +252,24 @@ export function timeOfSeq(tl: Timeline, seq: number): number {
   return best.start + best.dur * 0.9;
 }
 
-/** The `seq` of the event on screen at `t`, for a deep link; null before the first. */
 export function seqAt(tl: Timeline, t: number): number | null {
   const i = indexAt(tl, t);
   return i < 0 ? null : (tl.events[i]?.event.seq ?? null);
 }
 
-/** A change or a test: a moment a reader may want to go back to. */
+/** A change or a test. */
 export interface KeyMoment {
   kind: 'change' | 'test';
-  /** Where to land: once race control's post about it is on the radio. */
+  /** Once race control's post about it is on the radio. */
   t: number;
   label: string;
 }
 
-/** Every change and test, in order, with where a jump to it lands. */
 export function keyMoments(tl: Timeline, describe: (e: BuildEvent) => string): KeyMoment[] {
   const out: KeyMoment[] = [];
   tl.events.forEach((e, i) => {
     const ev = e.event;
     if (ev.kind !== 'change' && ev.kind !== 'test') return;
-    // The post that reports it, when it follows: land where both the mark and its words show.
     const post = tl.events.slice(i + 1).find((x) => {
       const m = x.event.kind === 'radio' ? x.event.message : null;
       return (
@@ -306,7 +284,7 @@ export function keyMoments(tl: Timeline, describe: (e: BuildEvent) => string): K
   return out;
 }
 
-/** The moment to jump to from `t`, going back or forward; null at either end. */
+/** Null at either end. */
 export function stepMoment(
   moments: readonly KeyMoment[],
   t: number,
@@ -318,24 +296,17 @@ export function stepMoment(
   return null;
 }
 
-/**
- * One seat's turn: what it changed, the tests it ran and the posts it made,
- * from the first thing it did to the end of the turn. The team view lists
- * them as the build's steps; choosing one moves the timeline to its last moment.
- */
 export interface TurnStep {
   round: number;
   seat: TeamRole;
   how: Turn['how'];
-  /** Where the turn's first event starts, and where its end is. */
   start: number;
   end: number;
-  /** The last moment of the turn: everything it did is on screen and it is still its turn. */
+  /** Everything the turn did is on screen and it is still its turn. */
   at: number;
   changes: TeamChange[];
   tests: TestView[];
   posts: number;
-  /** Everything the turn holds, in order: both channels, changes, tests, duty moves, handbook, suspicion. */
   events: BuildEvent[];
 }
 

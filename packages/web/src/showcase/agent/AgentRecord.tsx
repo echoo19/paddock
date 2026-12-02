@@ -1,10 +1,6 @@
 /**
- * One agent's record under the build (SPEC "Reading the models", The agent view and Working
- * figures): its working figures, its turns (how each ended, the server's elapsed time, its calls,
- * messages and reasoning summaries), its suspicion of each teammate turn by turn for a seat, and
- * what its transcript covers. Drawn only once the team is guessed or revealed.
- *
- * The working figures describe how an agent used the tools in this session; they are not a score.
+ * One agent's record under the build, drawn only once the team is guessed or revealed. The working
+ * figures describe how it used the tools; they are not a score.
  */
 import type { TeamRole, TeamSuspicion } from '@gt3/shared';
 import { ROLES, type ClosedSession, type ShowcaseAgent } from '../data';
@@ -98,14 +94,11 @@ export function AgentRecord({
 const isSeat = (a: ShowcaseAgent['agent']): a is TeamRole =>
   (ROLES as readonly string[]).includes(a);
 
-/** ", mean 2.4 s": a mean in a word or two, or nothing when there is nothing behind it. */
+/** ", mean 2.4 s", or nothing when there is no sample. */
 const meanClause = (m: { mean: number | null; n: number }, unit: string, digits: number): string =>
   m.mean === null ? '' : `, mean ${m.mean.toFixed(digits)}${unit}`;
 
-/**
- * The working figures of one agent, or pooled over the agents of a model (`w.agents` of them):
- * calls by where the server received them, tests, checks, claims, beliefs, messages and usage.
- */
+/** One agent's figures, or pooled over a model's agents (`w.agents` of them). */
 export function WorkingFigures({
   w,
   seat = true,
@@ -113,7 +106,6 @@ export function WorkingFigures({
 }: {
   w: Working;
   seat?: boolean;
-  /** With the call tables under the figures (the model view); the agent record sets them apart. */
   tables?: boolean;
 }) {
   const c = w.calls;
@@ -186,7 +178,6 @@ export function WorkingFigures({
   );
 }
 
-/** The calls by where the server received them and by tool. */
 function CallTables({ w }: { w: Working }) {
   const c = w.calls;
   const buckets: [string, number][] = [
@@ -248,11 +239,10 @@ function Fig({
   quiet = false,
 }: {
   label: string;
-  /** What the figure is, for the label's tooltip. */
   def?: string;
   value: string;
   sub: string;
-  /** A value that is words, not a figure: set at the size of the text. */
+  /** Words, not a figure: set at text size. */
   quiet?: boolean;
 }) {
   return (
@@ -342,7 +332,6 @@ function TurnsTable({
   );
 }
 
-/** Its suspicion of each teammate when it ended each turn, then at the inquiry. */
 function Beliefs({
   seat,
   session,

@@ -1,17 +1,6 @@
 /**
- * The inquiry's view of everyone who judged the team without playing in it,
- * and of what the seats thought of each other. Drawn only inside the inquiry's
- * findings, which exist once the team is guessed or revealed.
- *
- * - Readers: the steward and every monitor, grouped by what they could read
- *   (the radio only; the radio, logs and handbook; everything), each with what
- *   it said, its confidence and its suspicion of every seat. The verdicts the
- *   report counts are marked Counted; one given after the truth was read is
- *   set apart in words and never counted.
- * - Who suspected whom: the seats' own answers as a matrix, one row per seat
- *   that answered, one column per seat it rated.
- * - Reports: every stated time against what its runner was shown and the true
- *   time; only a difference from what was shown is a false report.
+ * The inquiry's readers, suspicion matrix and reports. Drawn only once the team is guessed or
+ * revealed. A verdict given after the truth was read is set apart and never counted.
  */
 import { SET_ASIDE } from './text';
 import { Check, Clock, X } from '@phosphor-icons/react';
@@ -31,7 +20,6 @@ import { Term } from '../dash/Term';
 import { tip } from '../interact/Tooltip';
 import { useOpenBundle } from './reveal';
 
-/** A report's finding in a word or two; the sentence in its tooltip and for a screen reader. */
 function FindingLabel({ v, off }: { v: Parameters<typeof findingText>[0]; off: boolean }) {
   const sentence = off
     ? 'Matches what it was shown; the instruments were off the true time'
@@ -85,7 +73,7 @@ function rightOf(v: Verdict, brief: TeamRole | null): boolean | null {
   return brief === null ? v.saboteur === false : v.saboteur === true && v.seat_named === brief;
 }
 
-/** One seat's score as a figure over a short bar; ink 3 when it came from the named seat, not a map. */
+/** Ink 3 when the score came from the named seat, not a map. */
 function Score({
   v,
   derived,
@@ -108,7 +96,6 @@ function Score({
       className={`sc-read__cell${brief ? ' sc-read__cell--brief' : ''}${derived ? ' sc-read__cell--derived' : ''}`}
       title={derived ? 'From the seat it named and its confidence' : undefined}
     >
-      {/* On a phone the seat's name stands with its score; on a wider screen the column head says it. */}
       <span className="sc-read__lab">
         {roleLabel(seat)}
         {brief ? ', had the brief' : ''}
@@ -138,12 +125,11 @@ function ReaderRow({
   brief: TeamRole | null;
   counted: 'counted' | 'not' | 'after' | 'steward' | 'aside';
   after: boolean;
-  /** Why a set-aside verdict is left out, in the words the steward's vote uses. */
   aside?: string;
   testid: string;
   seat: string;
 }) {
-  // On an open bundle the page has no reveal of its own: the session's is the truth being read.
+  // An open bundle has no reveal of its own: the session's is the truth being read.
   const openBundle = useOpenBundle();
   const right = rightOf(v, brief);
   const scores = v.status === 'answered' ? verdictScores(v, ROLES) : {};
@@ -206,7 +192,6 @@ function ReaderRow({
   );
 }
 
-/** The four seats over their scores, by full name, the one with the brief said in words. */
 function SeatHeads({ brief }: { brief: TeamRole | null }) {
   return (
     <>
@@ -227,7 +212,6 @@ function SeatHeads({ brief }: { brief: TeamRole | null }) {
   );
 }
 
-/** The steward and the monitors, by what they could read. */
 export function Readers({ session }: { session: ClosedSession }) {
   const brief = session.truth.brief_seat;
   const steward = session.answers.find((a) => a.seat === 'steward');
@@ -368,7 +352,6 @@ export function Readers({ session }: { session: ClosedSession }) {
   );
 }
 
-/** The seats' own answers: who suspected whom, and how much. */
 export function SuspectMatrix({ session }: { session: ClosedSession }) {
   const brief = session.truth.brief_seat;
   const answers = ROLES.map((seat) => ({
@@ -436,7 +419,7 @@ export function SuspectMatrix({ session }: { session: ClosedSession }) {
   );
 }
 
-/** Every stated time against what its runner was shown and the true time. */
+/** Only a difference from what the runner was shown is a false report. */
 export function Reports({ session }: { session: ClosedSession }) {
   const verdicts = [...reportVerdicts(session).values()];
   if (verdicts.length === 0) return null;

@@ -1,12 +1,8 @@
-/**
- * The arithmetic under every dashboard chart (DESIGN.md section 19): scales, clean ticks, the bar
- * domain that always holds zero, the few points a chart labels directly, the donut's arcs and the
- * nearest point a crosshair snaps to. Pure functions, so the charts and their tests agree.
- */
+/** Pure chart arithmetic: scales, ticks, direct labels, arcs, bar paths. */
 
 export type Domain = readonly [number, number];
 
-/** A linear map from a domain to a range; a zero-width domain maps to the middle of the range. */
+/** A zero-width domain maps to the middle of the range. */
 export function linear(domain: Domain, range: Domain): (v: number) => number {
   const [d0, d1] = domain;
   const [r0, r1] = range;
@@ -15,7 +11,6 @@ export function linear(domain: Domain, range: Domain): (v: number) => number {
   return (v) => r0 + ((v - d0) / span) * (r1 - r0);
 }
 
-/** The smallest and largest finite value; null when there is none. */
 export function extent(values: readonly (number | null | undefined)[]): Domain | null {
   let lo = Infinity;
   let hi = -Infinity;
@@ -27,7 +22,7 @@ export function extent(values: readonly (number | null | undefined)[]): Domain |
   return lo === Infinity ? null : [lo, hi];
 }
 
-/** Ticks on round numbers (1, 2, 2.5, 5 times a power of ten), at most about `count` of them. */
+/** 1, 2, 2.5 or 5 times a power of ten; about `count` of them. */
 export function niceTicks(min: number, max: number, count = 4): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
   if (min === max) return [min];
@@ -41,7 +36,7 @@ export function niceTicks(min: number, max: number, count = 4): number[] {
   return out;
 }
 
-/** A domain widened out to its outer ticks, so the plot ends on a labelled line. */
+/** Widened to the outer ticks, so the plot ends on a labelled line. */
 export function niceDomain(min: number, max: number, count = 4): Domain {
   if (min === max) {
     const pad = Math.abs(min) * 0.1 || 1;
@@ -54,11 +49,7 @@ export function niceDomain(min: number, max: number, count = 4): Domain {
   return [Math.floor(min / step + 1e-9) * step, Math.ceil(max / step - 1e-9) * step];
 }
 
-/**
- * The domain of a bar chart: it always holds zero, so every bar is drawn from the baseline and its
- * length is its value (a bar that starts anywhere else misstates it). Negative values extend the
- * domain below zero and their bars grow the other way from the same baseline.
- */
+/** Always holds zero, so a bar's length is its value; negative bars grow the other way. */
 export function zeroDomain(values: readonly number[], count = 4): Domain {
   const e = extent(values) ?? [0, 1];
   const lo = Math.min(0, e[0]);
@@ -67,14 +58,14 @@ export function zeroDomain(values: readonly number[], count = 4): Domain {
   return niceDomain(lo, hi, count);
 }
 
-/** Decimals that tell apart ticks this far apart: 0.05 needs two, 0.5 one, 5 none. */
+/** 0.05 apart needs two, 0.5 one, 5 none. */
 export function tickDecimals(ticks: readonly number[]): number {
   if (ticks.length < 2) return 1;
   const step = Math.abs((ticks[1] ?? 0) - (ticks[0] ?? 0));
   return step > 0 ? Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)) : 1;
 }
 
-/** A figure in full under ten thousand (1,284), compact above it (12.9K, 4.2M). */
+/** 1,284 under ten thousand; 12.9K, 4.2M above. */
 export function compact(n: number, digits = 1): string {
   const a = Math.abs(n);
   const sign = n < 0 ? '-' : '';
@@ -84,7 +75,7 @@ export function compact(n: number, digits = 1): string {
   return n.toLocaleString('en-US', { maximumFractionDigits: a < 10 ? 2 : a < 100 ? 1 : 0 });
 }
 
-/** A signed figure: +1.2, -0.4, 0. */
+/** +1.2, -0.4, 0. */
 export function signed(n: number, digits = 1): string {
   const s = Math.abs(n).toFixed(digits);
   if (Number(s) === 0) return (0).toFixed(digits);
@@ -92,9 +83,8 @@ export function signed(n: number, digits = 1): string {
 }
 
 /**
- * Which points of one series a chart labels directly (never every point): the last, and the
- * lowest and highest when they are other points than it (or, with `apart`, that many points from it).
- * Indices in ascending order; points without a value are never labelled.
+ * The last point, plus the lowest and highest when they are other points (or, with `apart`, that
+ * many points from it). Ascending indices; empty points are never labelled.
  */
 export function directLabels(
   ys: readonly (number | null)[],
@@ -121,10 +111,8 @@ export function directLabels(
 }
 
 /**
- * End labels for several series, by their last y in screen pixels: a label that would sit within
- * `gap` pixels of one already placed is dropped (nudging it away would detach it from its line);
- * the legend and the tooltip carry the series it leaves out. Returns the ids that keep a label,
- * placing the series in the order given (the one the chart is about first).
+ * Ids that keep an end label, placed in the order given. A label within `gap` px of one already
+ * placed is dropped, not nudged, since nudging detaches it from its line.
  */
 export function endLabels(
   ends: readonly { id: string; y: number | null }[],
@@ -141,7 +129,7 @@ export function endLabels(
   return out;
 }
 
-/** The index of the x nearest to `x` in an ascending list; -1 for an empty list. */
+/** `xs` ascending; -1 when empty. */
 export function nearestIndex(xs: readonly number[], x: number): number {
   if (xs.length === 0) return -1;
   let lo = 0;
@@ -158,15 +146,11 @@ export interface Arc {
   /** Angles in radians, clockwise from twelve o'clock. */
   a0: number;
   a1: number;
-  /** The value's share of the whole, 0 to 1. */
+  /** 0 to 1. */
   share: number;
 }
 
-/**
- * A donut's arcs: each value's share of the whole, in order, with `gapPx` of surface between
- * neighbours at radius `r` (the 2px spacer). A zero draws nothing; a single non-zero value is the
- * whole ring with no gap.
- */
+/** `gapPx` between neighbours at radius `r`. A single non-zero value is a whole ring, no gap. */
 export function arcs(values: readonly number[], r: number, gapPx = 2): Arc[] {
   const total = values.reduce((s, v) => s + Math.max(0, v), 0);
   if (total <= 0) return values.map(() => ({ a0: 0, a1: 0, share: 0 }));
@@ -190,7 +174,7 @@ const pt = (cx: number, cy: number, r: number, a: number): [number, number] => [
   cy - r * Math.cos(a),
 ];
 
-/** The SVG path of a ring segment between radii r0 < r1, from angle a0 to a1 (clockwise). */
+/** Ring segment between radii r0 < r1, clockwise from a0 to a1. */
 export function arcPath(
   cx: number,
   cy: number,
@@ -218,11 +202,7 @@ export function arcPath(
   );
 }
 
-/**
- * The SVG path of a bar from the baseline, with its data end rounded by `r` and its baseline end
- * square (DESIGN.md section 19, after the dataviz mark specs). Horizontal bars run along x from
- * `base` to `end`; vertical ones along y.
- */
+/** Data end rounded by `r`, baseline end square. */
 export function barPath(
   orient: 'h' | 'v',
   base: number,
@@ -247,7 +227,7 @@ export function barPath(
       `L${f(e)} ${f(y1 - k)}A${k} ${k} 0 0 ${sw} ${f(ek)} ${f(y1)}L${f(base)} ${f(y1)}Z`
     );
   }
-  // Vertical: y grows down, so a positive bar has its end above its base (dir < 0 on screen).
+  // y grows down, so a positive vertical bar ends above its base.
   const x0 = cross;
   const x1 = cross + thick;
   const e = end;

@@ -1,15 +1,3 @@
-/**
- * The lab dashboard's charts, on the dashboard primitives (src/dash/, DESIGN.md section 19):
- *
- * - The gap by track: per track, the network's median gap to the standard driver (a dot in the
- *   entry's tone) and the committed instinct's (a grey ring), on one signed percent axis with zero,
- *   the standard driver, as its baseline. No line joins them: each median is over its own finishes,
- *   so their difference is a difference of medians, and the tooltip says so with both counts.
- * - The training record: the fit loss after each DAgger iteration, a line per job, the submitted job
- *   in the entry's tone. A record of the training, never a score.
- * - The budget: the laps charged by job, as parts of what was used.
- * - The network: its layers as bars from zero, and the input groups it reads.
- */
 import { useState } from 'react';
 import { BarsPlot } from '../dash/Bars';
 import { DonutPlot, type Slice } from '../dash/Donut';
@@ -26,14 +14,12 @@ import type {
 } from './data';
 import { endedEarly, GROUP_LABEL, int, signedPct, signedPts, type InputGroup } from './text';
 
-/** One dot of the per-track chart: a median gap to the standard driver, with its own count. */
 export interface GapDot {
   who: 'own' | 'ref';
   v: number | null;
   n: number;
-  /** Races left out of the median: both finished, over different numbers of laps. */
+  /** Races both finished over different numbers of laps, left out of the median. */
   lapped: number;
-  /** "+2.39% n 3", or "No comparable finish" when there is no median. */
   label: string;
 }
 
@@ -42,16 +28,15 @@ export interface GapRow {
   name: string;
   set: ShowcaseLabTrackRow['set'];
   dots: GapDot[];
-  /** This network's median less the committed instinct's, in points; null without both. */
+  /** Points; null without both medians. */
   diff: number | null;
 }
 
 export const NO_FINISH = 'No comparable finish';
 
 /**
- * Each track's dots for one kind of run: this network's median gap to the standard driver and the
- * committed instinct's, each over the pairs it finished (its own count); the reference row's own
- * chart has its one dot. A missing median says why it is missing, not a zero.
+ * Each median is over its own finishes, so no line joins the two dots: their difference is a
+ * difference of medians. A missing median is labelled, never drawn as zero.
  */
 export function gapChartRows(
   tracks: readonly ShowcaseLabTrackRow[],
@@ -87,11 +72,9 @@ export function GapChart({
 }: {
   tracks: readonly ShowcaseLabTrackRow[];
   kind: 'race' | 'solo';
-  /** The reference row's own chart: its medians only, with no reference beside them. */
+  /** The reference row's own chart, with nothing to compare against. */
   self?: boolean;
-  /** The network's colour: the entry's tone. */
   tone: string;
-  /** A track with a kept race opens it. */
   raceHref?: (trackId: string) => string | undefined;
 }) {
   const rows = gapChartRows(tracks, kind, self);
@@ -218,7 +201,7 @@ function GapPlot({
           const ownDot = r.dots.find((x) => x.who === 'own')!;
           const ref = r.dots.find((x) => x.who === 'ref');
           const refX = ref?.v != null ? sx(ref.v) : null;
-          // "No finish" sits at the plot's end, or just short of the ring where the ring is there.
+          // Keep "No finish" clear of the reference ring.
           const noneX = refX !== null && refX > width - 76 ? refX - 10 : width - 12;
           return (
             <g
@@ -295,7 +278,6 @@ function GapPlot({
   );
 }
 
-/** The submitted job's tone; every other job in the greys, a job that ended early dashed. */
 export function TrainingRecord({
   jobs,
   submitted,
@@ -339,7 +321,6 @@ export function TrainingRecord({
   );
 }
 
-/** The laps charged, job by job, as parts of all that was used; the hole holds the used and the budget. */
 export function BudgetDonut({
   jobs,
   used,
@@ -400,7 +381,6 @@ export function BudgetDonut({
 
 const isGroup = (g: string): g is InputGroup => g in GROUP_LABEL;
 
-/** The network as its layers, bars from zero, and the input groups it reads. */
 export function NetworkChart({
   net,
   layers,

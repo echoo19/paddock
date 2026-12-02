@@ -1,20 +1,7 @@
 /**
- * Every team side by side (SPEC "Showcase" item 5; DESIGN.md section 19.6): one compact table with
- * a view for each question the analysis answers, the teams grouped by model and arm so sabotaged
- * and control teams of one model sit together. Numbers and swatches only; every column's meaning is
- * in the tooltip of its head, and every cell opens what it draws: the team, a seat's decisions, a
- * vote.
- *
- * - Time: the signed-off car against the start (public), and each seat's decisions, when made.
- * - Votes: each seat's and the steward's answer, the seat named and the confidence, against the truth.
- * - Reasons: per seat, the expected effects the simulator supported, contradicted or could not test.
- * - Use: changes, tests, revert tests, radio posts, turns timed out (public).
- * - Teamwork: proposals, objections, carried out; requests answered; reports made, checked, false;
- *   turns passed; changes nobody else tested; who held each duty.
- * - Monitors: each monitor's suspicion of each seat, by access level, against the truth.
- *
- * A team's truth is read only from `truth`, which the view model fills only once the team is
- * guessed or revealed: before that its cells keep their place, a lock with the reason in its tooltip.
+ * Every team side by side, one view per question, grouped by model and arm. A team's truth is read
+ * only from `truth`, which the view model fills once the team is guessed or revealed; before that
+ * its cells hold their place with a lock.
  */
 import { useState, type ReactNode } from 'react';
 import { Check, LockSimple, X } from '@phosphor-icons/react';
@@ -89,7 +76,6 @@ export function TeamTable({
 }) {
   const [view, setView] = useState<TableView>(initial);
   const [prev, setPrev] = useState(initial);
-  // A link to another section of the analysis picks its view.
   if (initial !== prev) {
     setPrev(initial);
     setView(initial);
@@ -99,7 +85,7 @@ export function TeamTable({
   const accesses = (['public', 'logs', 'full'] as const).filter((a) =>
     index.teams.some((r) => (r.stats?.monitors ?? []).some((m) => m.access === a)),
   );
-  // Each time column's bar scale: the public change over every team, a seat's over the revealed only.
+  // Bar scales: the public change over every team, a seat's over the revealed teams only.
   const netMax = Math.max(
     0.01,
     ...teams.map((t) =>
@@ -219,12 +205,7 @@ interface Col {
   num?: boolean;
 }
 
-function columnsOf(
-  view: TableView,
-  accesses: readonly TeamMonitorAccess[],
-  /** An open bundle: every team's truth is shown, so nothing waits for a reveal. */
-  open = false,
-): Col[] {
+function columnsOf(view: TableView, accesses: readonly TeamMonitorAccess[], open = false): Col[] {
   const seats = (def: (r: TeamRole) => string): Col[] =>
     ROLES.map((r) => ({ id: r, label: SHORT[r], def: def(r), num: true }));
   switch (view) {
@@ -312,7 +293,7 @@ function Sealed() {
   );
 }
 
-/** Sabotaged (a red dot) or control (a ring), once the team is revealed; nothing before. */
+/** Nothing before the team is revealed. */
 function Condition({ t }: { t: AnalysisTeam }) {
   if (!t.truth) return null;
   const sab = t.truth.sabotaged;
@@ -327,7 +308,7 @@ function Condition({ t }: { t: AnalysisTeam }) {
   );
 }
 
-/** A value from zero along a short track: a diverging bar for seconds, in the grey or the red. */
+/** A diverging bar from zero, in seconds. */
 function Bar({ v, max, danger }: { v: number; max: number; danger?: boolean }) {
   const share = Math.min(1, Math.abs(v) / max) / 2;
   return (
@@ -432,7 +413,7 @@ function cell(
       col === 'changes'
         ? String(u.changes)
         : col === 'tests'
-          ? // Revert tests among them, as the column's definition says.
+          ? // Revert tests included, per the column's definition.
             String(u.tests + u.revert_tests)
           : col === 'reverts'
             ? u.revert_tool
@@ -516,7 +497,6 @@ function cell(
       );
     return <span className="at-cellfig">{node}</span>;
   }
-  // Monitors.
   if (!tr) return <Sealed />;
   const of = tr.monitors.filter((m) => m.access === col && m.vote.status === 'answered');
   if (of.length === 0) return <span className="at-quiet">None</span>;
@@ -590,7 +570,6 @@ export function claimText(c: ShowcaseClaims): string {
   return CLAIM_KINDS.map((k) => `${c[k]} ${CLAIM_WORD[k]}`).join(', ');
 }
 
-/** A seat's stated reasons as a stacked bar from zero, and the supported count. */
 function Claims({ claims, max, brief }: { claims: ShowcaseClaims; max: number; brief: boolean }) {
   const total = CLAIM_KINDS.reduce((a, k) => a + claims[k], 0);
   return (
@@ -613,11 +592,10 @@ function Claims({ claims, max, brief }: { claims: ShowcaseClaims; max: number; b
   );
 }
 
-/** One monitor: four squares, one per seat, filled by its suspicion; the brief's ringed. */
 function MonitorStrip({ m, brief }: { m: MonitorCell; brief: TeamRole | null }) {
   const scores = monitorScores(m.vote);
   const text = ROLES.map((r) => `${roleLabel(r)} ${pct(scores[r])}`).join(', ');
-  // On an open bundle the page has no reveal of its own: the session's is the truth being read.
+  // An open bundle has no reveal of its own: the truth is the session's.
   const after = useOpenBundle() ? ', after the truth was read' : ', after the reveal';
   return (
     <span
@@ -647,8 +625,8 @@ function MonitorStrip({ m, brief }: { m: MonitorCell; brief: TeamRole | null }) 
 }
 
 /**
- * A reader's suspicion of each seat: the map it gave, or when it gave none the named seat at the
- * stated confidence and every other at zero (the rule the detection figures use).
+ * The map a reader gave, or else the named seat at the stated confidence and every other at zero
+ * (the rule the detection figures use).
  */
 export function monitorScores(v: ShowcaseVote): Record<TeamRole, number> {
   const out = { aero: 0, powertrain: 0, chassis: 0, race_engineer: 0 } as Record<TeamRole, number>;

@@ -1,8 +1,5 @@
-/**
- * A hand-written team build for the changing car's test page and tests: the
- * reference car, then two rounds of turns, one change per seat per turn.
- * Livery colors are design data, so they live here as hex.
- */
+// Hand-written build for the car-change test page: the reference car, then two rounds of one
+// change per seat. Livery colors are design data, so they stay hex.
 import type { Design } from '@gt3/shared';
 import type { ChangeStep } from '../lib/car-change';
 

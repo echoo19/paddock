@@ -1,15 +1,4 @@
-/**
- * The popup player (DESIGN.md section 19): a replay opened over its dashboard like a video, the
- * replay big on the left and its side panels (the agents' steps, the radio) on the right, synced
- * to one timeline. A modal: the dashboard behind is inert, the focus stays inside (Tab cycles),
- * Escape or the close button closes it and gives the focus back to the control that opened it.
- * Space plays and pauses, the arrows step (Shift for a finer step), Home and End go to the ends,
- * and 1 to 5 set the speed (1x to 16x, the race's keys), which the transport also offers by
- * pointer. It pauses when the page is hidden and does not resume by itself.
- *
- * The timeline is the player's own clock (`duration`), or the stage's when the stage keeps one (a
- * race replay reports its time through `time`); the panels read whichever it is.
- */
+// A modal replay with side panels on one timeline, kept by the player or by the stage.
 import { focusIfEngaged } from '../interact/engaged';
 import { X } from '@phosphor-icons/react';
 import {
@@ -33,19 +22,16 @@ import { linear } from './scale';
 export interface PlayerPanel {
   id: string;
   title: string;
-  /** A count after the title, in the grey. */
   count?: (t: number) => number | string;
-  /** A compact control at the end of the panel's title row (a filter). */
   tools?: (t: number, clock: PlayerClock | null) => ReactNode;
-  /** The panel's share of the column's height against the others' (1 by default). */
+  /** Flex share of the column's height; 1 by default. */
   grow?: number;
-  /** The panel at the timeline's time; the player's clock too where it keeps one, to move it. */
+  /** `clock` is null when the stage keeps the time. */
   render: (t: number, clock: PlayerClock | null) => ReactNode;
 }
 
 export interface TimelineMark {
   t: number;
-  /** A word or two for its tooltip. */
   label: string;
   tone?: 'danger' | 'neutral';
 }
@@ -60,10 +46,7 @@ export interface PlayerClock {
   seek: (t: number) => void;
 }
 
-/**
- * A replay clock in seconds of the replay: it runs at `rate` while playing, stops at the end, pauses
- * when the page is hidden and stays paused until asked.
- */
+/** Replay seconds. Pauses when the page is hidden and stays paused until asked. */
 export function usePlayerClock(
   duration: number,
   opts: { initial?: number; autoplay?: boolean; rate?: number } = {},
@@ -71,7 +54,7 @@ export function usePlayerClock(
   const { initial = 0, autoplay = true, rate = 1 } = opts;
   const [t, setT] = useState(() => Math.min(duration, Math.max(0, initial)));
   const [playing, setPlaying] = useState(autoplay && initial < duration);
-  // Every change of the time goes through the step or `seek`, which keep this in step with it.
+  // Kept in step by the frame step and `seek`, the only writers of `t`.
   const tRef = useRef(t);
   useEffect(() => {
     if (!playing) return;
@@ -130,7 +113,6 @@ const clockText = (s: number) => {
   return `${m}:${String(r).padStart(2, '0')}`;
 };
 
-/** The timeline: a hairline track, the played part in ink, event marks, a thumb; a slider. */
 export function Scrubber({
   t,
   duration,
@@ -220,14 +202,10 @@ export function Scrubber({
   );
 }
 
-/** A transport too narrow for the five speeds side by side: one control that steps through them. */
+/** Too narrow for five speed buttons: one control cycles through them. */
 export const SPEED_CYCLE_QUERY = '(max-width: 559px)';
 
-/**
- * The playback speed (SPEC "Showcase" item 3: "a timeline scrubber, pause, and speed control"):
- * the five speeds of the race, each with its key, side by side; on a narrow transport one control
- * that steps to the next. A change of speed never starts or stops playback.
- */
+/** A change of speed never starts or stops playback. */
 export function SpeedControl({ speed, onSpeed }: { speed: number; onSpeed: (s: number) => void }) {
   const narrow = useMedia(SPEED_CYCLE_QUERY);
   if (narrow) {
@@ -275,10 +253,7 @@ export function SpeedControl({ speed, onSpeed }: { speed: number; onSpeed: (s: n
   );
 }
 
-/**
- * A player too short or narrow to stack its side panels (the 992x620 embed, a phone): the panels
- * become tabs, one shown at a time, each tab with its count.
- */
+/** Too small to stack the side panels (the 992x620 embed, a phone): they become tabs. */
 export const PLAYER_TABS_QUERY = '(max-height: 700px), (max-width: 899px), (max-aspect-ratio: 1/1)';
 
 /** What stays usable behind the player: the tooltip, the notices, the command menu. */
@@ -314,21 +289,18 @@ export function PopupPlayer({
   keys,
   initialPanel,
 }: {
-  /** As tabs, the panel shown first (the agent an address follows); the first panel otherwise. */
+  /** In tab layout, the tab shown first. */
   initialPanel?: string;
-  /** Compact controls in the head before Close (copy a link to this moment). */
   tools?: (clock: PlayerClock | null) => ReactNode;
-  /** Keys the player answers while open, beyond its own (`{ c: copy }`); lower case. */
+  /** Extra keys while open (`{ c: copy }`), lower case. */
   keys?: Readonly<Record<string, () => void>>;
   open: boolean;
   onClose: () => void;
-  /** A word or two: the team's model, the track. */
   title: string;
-  /** Compact facts after the title, in the grey: `8 laps`. */
   meta?: string;
-  /** The player keeps the clock: the replay's length in seconds. */
+  /** Set when the player keeps the clock: replay length, seconds. */
   duration?: number;
-  /** The stage keeps the clock and reports its time here instead. */
+  /** Set when the stage keeps the clock. */
   time?: number;
   marks?: readonly TimelineMark[];
   initialTime?: number;
@@ -394,7 +366,7 @@ function PlayerBody({
   panels: readonly PlayerPanel[];
   testid?: string;
 }) {
-  // The speed the viewer chose, a multiple of the player's own rate.
+  // A multiple of `rate`.
   const [speed, setSpeed] = useState<number>(1);
   const own = usePlayerClock(duration ?? 0, {
     autoplay: autoplay && duration !== undefined,
@@ -409,13 +381,12 @@ function PlayerBody({
   const clockRef = useLatest(clock);
   const closeRefFn = useLatest(onClose);
   const keysRef = useLatest(keys);
-  // Set while closing, so giving the focus back to the opener is not pulled back inside.
+  // So returning focus to the opener is not pulled back inside.
   const closing = useRef(false);
   const tabbed = useMedia(PLAYER_TABS_QUERY) && panels.length > 1;
   const [tab, setTab] = useState<string | null>(initialPanel ?? null);
   const active = panels.find((p) => p.id === tab) ?? panels[0];
 
-  // Open: remember the opener, make the page behind inert, put the focus on the close button.
   useLayoutEffect(() => {
     opener.current = document.activeElement;
     const inerted: Element[] = [];
@@ -424,7 +395,7 @@ function PlayerBody({
       el.setAttribute('inert', '');
       inerted.push(el);
     }
-    // Opened from its address on load, it waits for the reader before it takes the focus.
+    // Opened from its address on load, it waits for the reader before taking focus.
     focusIfEngaged(closeRef.current);
     return () => {
       closing.current = true;
@@ -434,7 +405,7 @@ function PlayerBody({
     };
   }, []);
 
-  // The player owns the keyboard while it is open; the command menu, opened over it, takes it back.
+  // The player owns the keyboard, except under the command menu opened over it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (closing.current || document.querySelector('[data-layer="top"]')) return;
@@ -475,15 +446,13 @@ function PlayerBody({
         c.toggle();
         return;
       }
-      // 1 to 5: the speeds, as in the race.
       const n = c && !e.altKey && !e.shiftKey ? '12345'.indexOf(e.key) : -1;
       if (n >= 0) {
         stop();
         setSpeed(SPEEDS[n]!);
         return;
       }
-      // A key from outside the player (it cannot have the focus, but just in case) goes nowhere;
-      // one inside goes to its control, and no further (the dialog stops it on its way out).
+      // A key from outside the player goes nowhere; the dialog stops one from inside.
       if (box && !box.contains(e.target as Node)) stop();
     };
     const onFocus = (e: FocusEvent) => {
@@ -512,7 +481,7 @@ function PlayerBody({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        // The page's shortcuts never act on the dashboard behind; the command menu's still open.
+        // Page shortcuts never reach the dashboard behind; the command menu's still open.
         onKeyDown={(e) => {
           if (!(e.metaKey || e.ctrlKey) && e.key !== '?') e.stopPropagation();
         }}

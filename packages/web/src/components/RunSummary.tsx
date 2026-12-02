@@ -5,12 +5,6 @@ import { runLabel } from '../lib/runs';
 
 type RunResult = BuildHistoryItem['result'];
 
-/**
- * One test run at a glance: its best lap (green when it is a personal best),
- * the change from the run before, the total time as time on track plus any
- * track-limits penalty (from the run's telemetry, when loaded), where it ran,
- * and each lap. Used by the entry's build history and the live workshop.
- */
 export function RunSummary({
   result,
   telemetry,
@@ -26,7 +20,7 @@ export function RunSummary({
   isPersonalBest: boolean;
   /** Best-lap change from the previous run, when both completed a lap. */
   delta?: number | undefined;
-  /** 1-based number of the run the delta compares with. */
+  /** 1-based. */
   prevRun?: number;
   trackId?: string | undefined;
   laps?: number | undefined;

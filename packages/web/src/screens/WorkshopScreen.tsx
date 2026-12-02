@@ -79,7 +79,6 @@ export function WorkshopScreen({ session }: { session?: string | undefined }) {
       ) : null}
       {sessions.status === 'ok' && list.length > 0 ? (
         <div className={`workshop__layout${list.length > 1 ? '' : ' workshop__layout--single'}`}>
-          {/* A rail only when there is a choice; one session takes the width. */}
           {list.length > 1 ? (
             <nav
               className="panel panel--flush sessions"
@@ -96,7 +95,6 @@ export function WorkshopScreen({ session }: { session?: string | undefined }) {
                   data-testid="session-item"
                 >
                   <span className="session-item__name">{sessionTitle(s)}</span>
-                  {/* The open session's state is in its header, once. */}
                   {s.id === selectedId ? <span /> : <SessionStatus session={s} />}
                   <span className="session-item__meta">
                     <span>
@@ -128,8 +126,7 @@ function SessionView({ id, listed }: { id: string; listed: SessionSummary | unde
   const detail = useResource<SessionDetail>((d) => d.getSession(id), [id]);
   const [pinned, setPinned] = useState<string | null>(null);
   const [arrival, setArrival] = useState<string | null>(null);
-  // Calls that arrived over the WebSocket since the session was loaded. The
-  // session_call event carries the call record, so nothing is re-fetched.
+  // session_call events carry the call record, so nothing is re-fetched.
   const [calls, setCalls] = useState<BuildHistoryItem[]>([]);
   useLiveEvents((e) => {
     if (e.type === 'session_call' && e.session_id === id) setCalls((c) => [...c, e.call]);
@@ -144,11 +141,9 @@ function SessionView({ id, listed }: { id: string; listed: SessionSummary | unde
     () => (detail.status === 'ok' ? mergeCalls(detail.data.log, calls) : []),
     [detail.status, detail.data, calls],
   );
-  // A session summary only changes with calls; keep its counters in step.
   const session = useMemo((): SessionSummary | null => {
     if (detail.status !== 'ok') return null;
-    // The session list refreshes when an entry is submitted; its entry_id is
-    // the one fact the open detail cannot work out from the calls.
+    // entry_id is the one field the open detail cannot derive from the calls.
     const base = {
       ...detail.data.session,
       entry_id: detail.data.session.entry_id ?? listed?.entry_id ?? null,
@@ -205,11 +200,9 @@ function SessionBody({
   const prev = runs[currentIndex - 1];
   const latestDesign = [...log].reverse().find((h) => h.design)?.design;
   const changes = current ? designDiff(prev?.design, current.design) : [];
-  // The column is about the selected run; before the first run, the latest design tried.
   const shownDesign = current?.design ?? latestDesign;
   const color = shownDesign?.cosmetic?.primary_color ?? NEUTRAL_LIVERY;
   const trend = comparableTrend(runs, current);
-  // Purple marks the fastest of the runs that compare with the selected one.
   const best = comparableBest(runs, current);
   // Only a run on the same track and distance compares.
   const delta =
@@ -220,7 +213,6 @@ function SessionBody({
   const budget = session.test_budget;
   const feedRef = useRef<HTMLOListElement>(null);
   const currentRunId = current?.test_run_id ?? '';
-  // The run's telemetry: its total time and any track-limits penalty.
   const runDetail = useResource<TestRunDetail>(
     (d) =>
       currentRunId ? d.getTestRun(currentRunId) : Promise.reject(new Error('No test run yet.')),
@@ -533,7 +525,6 @@ function SessionStatus({
   return <StatusMark status="done" label="Submitted" showLabel={showLabel} />;
 }
 
-/** The first 12 hex digits of a content hash, enough to tell two apart at a glance. */
 function shortHash(hash: string): string {
   return hash.slice(0, 12);
 }

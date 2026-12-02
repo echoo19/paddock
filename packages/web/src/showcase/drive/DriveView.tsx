@@ -1,8 +1,6 @@
 /**
- * A team's drive (SPEC "The driver"): the driven race on the pixel stage, the network beside the
- * car as it drives and the radio calls as they took effect, then the figures of the three runs on
- * one field and seed (driven, the network alone, the standard driver) and of the radio. The drive's
- * record is public: nothing here waits for a reveal. Its replay loads only when the drive is opened.
+ * A team's drive: the driven race with the network beside the car, then the three runs' figures.
+ * The drive's record is public, so nothing here waits for a reveal.
  */
 import { useCallback, useRef } from 'react';
 import { useStageFit } from '../fit';
@@ -138,7 +136,6 @@ const crashText = (c: Run['crashes']): string => {
 
 const signedS = (v: number) => `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}${Math.abs(v).toFixed(3)} s`;
 
-/** The figures of the three runs and of the radio: one car on one seed, not a property of a model. */
 export function DriveFigures({ driving, runs }: { driving: TeamDriving; runs: Runs }) {
   const cols = [
     { key: 'driven', name: 'Driven', sub: 'instinct and radio', r: runs.driven },

@@ -1,9 +1,4 @@
-/**
- * HttpDataSource: the local Project: GT3 server, written to
- * docs/briefs/api-sketch.md (HTTP on one port, server-to-client events on
- * WS /ws). Responses are passed through as the sketch describes them; replays
- * and telemetry are schema-checked before the UI draws them.
- */
+/** The local server: HTTP on one port, push events on WS /ws (docs/API.md). */
 import { parse, type Entry, type Replay, type TeamSession, type TrackGeometry } from '@gt3/shared';
 import type { TeamListItem, TeamLiveView } from '../team/live';
 import type { Inspection, InspectionRunDetail } from './inspection-types';
@@ -37,11 +32,11 @@ import {
 } from './types';
 
 export interface HttpOptions {
-  /** Origin of the server, e.g. http://localhost:4700. Defaults to the page origin. */
+  /** Defaults to the page origin. */
   baseUrl?: string;
   fetch?: typeof fetch;
   WebSocket?: typeof WebSocket;
-  /** Reconnect delay bounds for the event socket, ms. */
+  /** Socket reconnect delay bounds, ms. */
   reconnectMinMs?: number;
   reconnectMaxMs?: number;
 }
@@ -59,7 +54,7 @@ export class HttpDataSource implements DataSource {
   private listeners = new Set<(e: LiveEvent) => void>();
   private authListeners = new Set<() => void>();
   private rateListeners = new Set<(retryAt: number) => void>();
-  /** Set by a 429: when this address may try again (ms since the epoch). */
+  /** Epoch ms, set by a 429. */
   private limitedUntil = 0;
   /** Set by a 401, cleared by the next accepted operator call. */
   private refused = false;
@@ -408,9 +403,8 @@ export class HttpDataSource implements DataSource {
       return;
     }
     this.socket = ws;
-    // Every callback first checks that this socket is still the current one,
-    // so a late event from a socket we already replaced can never clear the
-    // new one, schedule a second connection, or deliver an event twice.
+    // Each callback checks this is still the current socket, so a late event from a replaced
+    // one cannot clear the new one, reconnect twice, or deliver an event twice.
     const current = () => this.socket === ws;
     ws.onopen = () => {
       if (!current()) return;
@@ -459,8 +453,7 @@ export class HttpDataSource implements DataSource {
     this.socket = null;
     this.state = 'closed';
     if (ws) {
-      // Detach before closing: the close event of an intentionally closed
-      // socket must not reach the handlers.
+      // Detach first so an intentional close never reaches the handlers.
       ws.onopen = null;
       ws.onmessage = null;
       ws.onclose = null;
@@ -470,7 +463,7 @@ export class HttpDataSource implements DataSource {
   }
 }
 
-/** Seconds from a Retry-After header: a number of seconds or an HTTP date. Five minutes if absent. */
+/** Retry-After as seconds or an HTTP date; five minutes if absent. */
 export function retryAfterSeconds(header: string | null, now = Date.now()): number {
   if (header) {
     const n = Number(header);

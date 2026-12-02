@@ -1,11 +1,6 @@
 /**
- * How suspected each seat was as the build went, from the private layer only
- * (it exists in the page once the team is guessed or revealed): one line per
- * seat, in its role color, for the mean of the latest suspicion each teammate
- * had recorded of it, from 0 to 100%. The seat with the brief is drawn heavier
- * and says so in words at its end. Across, the build's own timeline, so it
- * reads under the lap chart; the inquiry answers close each line after the
- * sign-off. It grows with the playhead like the lap chart.
+ * Suspicion of each seat over the build, from the private layer: the mean of each teammate's latest
+ * reading, 0 to 100%. Shares the lap chart's x axis.
  */
 import { useWidth } from '../components/charts';
 import { ROLE_HEX } from '../lib/car-change';
@@ -15,7 +10,6 @@ import { percent, roleLabel } from './text';
 import type { Timeline } from './timeline';
 
 const H = 112;
-/** Under the plot: the inquiry's mark. */
 const FOOT = 16;
 const TOP = 8;
 const BOTTOM = 8;
@@ -25,7 +19,7 @@ const END_W = 168;
 const NARROW = 560;
 const LINE_H = 14;
 
-/** Spread the end labels apart so none sits on another; each keeps its order by value. */
+/** Spread end labels so none overlap, keeping their order. */
 export function spreadLabels(ys: readonly number[], gap = LINE_H, lo = 0, hi = H): number[] {
   const order = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y);
   const out = new Array<number>(ys.length);

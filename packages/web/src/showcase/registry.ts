@@ -1,18 +1,10 @@
 /**
- * The showcase bundle's data files (docs/API.md, "Showcase bundle"). Every
- * file is a script that makes one `__gt3Showcase.put(key, json)` call, so
- * the page works from disk as well as from any static host: a page opened
- * from `file://` cannot fetch its neighbours, but it can add a script tag.
- *
- * The exported `index.html` defines `window.__gt3Showcase` in an inline
- * script before `data/index.js` runs; inside the app this module defines it
- * the first time it is needed. Nothing here ever calls `fetch`.
+ * Each bundle data file is a script calling `__gt3Showcase.put(key, json)`, because a page opened
+ * from `file://` cannot fetch its neighbours but can add a script tag. Never use `fetch` here.
  */
 
 export interface ShowcaseRegistry {
-  /** Called by every data file. */
   put(key: string, value: unknown): void;
-  /** Values put so far, by key. */
   d: Record<string, unknown>;
 }
 
@@ -22,7 +14,7 @@ declare global {
   }
 }
 
-/** The same definition the exported index.html inlines (see showcase/index.html). */
+/** Keep in step with the inline definition in showcase/index.html. */
 export function ensureRegistry(): ShowcaseRegistry {
   const w = window;
   if (!w.__gt3Showcase) {
@@ -40,7 +32,6 @@ export function ensureRegistry(): ShowcaseRegistry {
   return reg;
 }
 
-/** A data file did not load, or loaded without putting its key. */
 export class BundleFileError extends Error {
   constructor(
     readonly key: string,
@@ -54,11 +45,7 @@ export class BundleFileError extends Error {
 
 const inFlight = new Map<string, Promise<unknown>>();
 
-/**
- * The value a data file puts under `key`, adding `<script src=base+file>` the
- * first time it is asked for. `file` is relative to the bundle's root, as the
- * documents name it; `base` is where that root is relative to the page.
- */
+/** `file` is relative to the bundle root; `base` is that root relative to the page. */
 export function loadKey(key: string, file: string, base = ''): Promise<unknown> {
   const reg = ensureRegistry();
   if (key in reg.d) return Promise.resolve(reg.d[key]);

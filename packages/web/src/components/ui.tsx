@@ -16,11 +16,6 @@ import { useState, type ReactNode } from 'react';
 import type { EntryAgent } from '@gt3/shared';
 import type { BaselineKind, EntrySummary } from '../data/types';
 
-/**
- * Who built an entry, as quiet typography in the identity line: the model,
- * the harness, and the unverified mark (its name is its accessible name and
- * tooltip). DESIGN.md section 3, "Identity line".
- */
 export function AgentBadge({ agent, compact = false }: { agent: EntryAgent; compact?: boolean }) {
   const version = agent.harness_version ? ` ${agent.harness_version}` : '';
   return (
@@ -55,11 +50,7 @@ export function BaselineTag({ kind }: { kind: BaselineKind }) {
   );
 }
 
-/**
- * How an entry's study claim was made: a run under the operator's benchmark
- * lock (run token) versus a mode the agent only declared. Study is the mode
- * earlier drafts called benchmark; stored entries still say "benchmark".
- */
+/** Study under the operator's benchmark lock versus a mode the agent only declared. */
 export function BenchmarkMark({ entry }: { entry: Pick<EntrySummary, 'mode' | 'verification'> }) {
   if (entry.verification === 'operator_locked') {
     return (
@@ -124,7 +115,6 @@ export function Mark({
 
 export type Status = 'live' | 'done' | 'caution' | 'failed';
 
-/** One shape per state: a solid accent dot for live, a check, a triangle, an x. */
 export function StatusMark({
   status,
   label,
@@ -211,7 +201,6 @@ export function ErrorState({
   );
 }
 
-/** A glyph, a title of at most five words, and at most one action. */
 export function EmptyState({
   title,
   icon: Glyph,
@@ -245,7 +234,6 @@ export function Skeleton({
   return <div className={`skeleton ${className}`} style={{ height, width }} aria-hidden="true" />;
 }
 
-/** Static blocks shaped like what is coming; the label is for assistive tech only. */
 export function LoadingBlock({
   label,
   rows = 3,
@@ -257,7 +245,6 @@ export function LoadingBlock({
   rows?: number;
   height?: number;
   columns?: number;
-  /** Draw each block as a garage card: the bay, then the body. */
   shape?: 'cards';
 }) {
   return (

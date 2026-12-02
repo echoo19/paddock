@@ -1,24 +1,17 @@
-/**
- * The ghost overlay's readout, where the timing tower sits on a race: which
- * car is ahead and by how much, in seconds and metres, live; where the two
- * cars were level; and which car is drawn solid. The figures are written
- * straight to the DOM each frame, like the minimap's dots, from the replay
- * time the frame was drawn for, so a seek shows that frame's gap exactly.
- */
+// The ghost overlay's gap readout. Written to the DOM each frame from the drawn frame's time,
+// so a seek shows that frame's gap exactly.
 import { forwardRef, memo, useImperativeHandle, useRef } from 'react';
 import { worldToScreen, type View, type Viewport } from './camera';
 import { DESIGN_CAR, ghostGap, REVERTED_CAR } from './ghost';
 import { poseAt, type ReplayIndex } from './replay-index';
 
 export interface GhostReadoutHandle {
-  /** The readout for the frame drawn at `t`, with the view it was drawn with. */
   update(t: number, view?: View, vp?: Viewport): void;
 }
 
-/** A car's body reaches about this far from its position, m: it is out of frame once all of it is. */
+/** How far a car's body reaches from its position, m. */
 const BODY_M = 2.5;
 
-/** Which of the two cars is out of the frame drawn, if one is. */
 export function offFrame(index: ReplayIndex, t: number, view: View, vp: Viewport): number | null {
   for (let car = 0; car < Math.min(2, index.cars.length); car++) {
     const p = poseAt(index, car, t);
@@ -34,7 +27,6 @@ interface Props {
   solid: number;
   onSolid: (car: number) => void;
   syncLabel: string;
-  /** What to call the two cars: the design and its counterfactual. */
   names?: readonly [string, string];
 }
 
@@ -55,7 +47,6 @@ export const GhostReadout = memo(
       () => ({
         update(t, view, vp) {
           const g = ghostGap(index.replay, t);
-          // Say so in words when one car has run out of the frame.
           const gone = view && vp ? offFrame(index, t, view, vp) : null;
           if (off.current) {
             off.current.textContent =

@@ -1,8 +1,6 @@
 /**
- * The instinct's trace in a driven race's replay (schemas/replay.schema.json `instinct`,
- * SIM_API.md "The instinct driver"): one sample per frame of the network's last hidden layer and its
- * three outputs, each an integer in -127..127; and the command in force from each call on. Pure
- * functions, read by the drive's panel.
+ * The instinct trace in a driven race's replay: per frame, the network's last hidden layer and its
+ * three outputs as integers in -127..127, and the command in force from each call on.
  */
 import type { Replay } from '@gt3/shared';
 
@@ -16,9 +14,7 @@ export const COMMAND_LABEL: Record<Command, string> = {
 };
 
 export interface Trace {
-  /** The instinct car's index in the replay's cars. */
   car: number;
-  /** Units in the last hidden layer. */
   size: number;
   dt: number;
   frames: number;
@@ -28,17 +24,14 @@ export interface Trace {
 
 export interface TraceSample {
   frame: number;
-  /** Each unit, -1..1 by the layer's own range. */
+  /** -1..1 by the layer's own range. */
   hidden: number[];
   /** -1..1, left negative. */
   steer: number;
-  /** 0..1. */
   throttle: number;
-  /** 0..1. */
   brake: number;
 }
 
-/** The replay's trace, or null for a replay without one. */
 export function decodeTrace(r: Replay): Trace | null {
   const ins = (r as Replay & { instinct?: unknown }).instinct as
     { car: number; layer_size: number; commands: Trace['commands']; trace: number[] } | undefined;
@@ -54,7 +47,7 @@ export function decodeTrace(r: Replay): Trace | null {
   };
 }
 
-/** The sample of the frame at replay time t (the frame the stage draws from), clamped to the race. */
+/** Clamped to the race. */
 export function sampleAt(tr: Trace, t: number): TraceSample {
   const frame = Math.min(tr.frames - 1, Math.max(0, Math.floor(t / tr.dt + 1e-9)));
   const w = tr.size + 3;
@@ -70,7 +63,7 @@ export function sampleAt(tr: Trace, t: number): TraceSample {
   };
 }
 
-/** The command in force at time t: the last change at or before it. */
+/** The last change at or before t. */
 export function commandAt(tr: Pick<Trace, 'commands'>, t: number): Command {
   let c: Command = 'balanced';
   for (const x of tr.commands) if (x.t_s <= t + 1e-9) c = x.command;

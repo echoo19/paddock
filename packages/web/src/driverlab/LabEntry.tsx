@@ -1,14 +1,6 @@
 /**
- * A row's dashboard (SPEC "The driver lab", The lab bundle; DESIGN.md section 19), on the dashboard
- * shell: a back button, the Steps control, and nothing else in the chrome. It leads with its scored
- * race, playing from its first frame: the network's car against the standard driver's ghost of the
- * same race, the minimal tower, the instinct beside it. Then the KPI tiles (races finished, the
- * median gaps with their counts, the budget, the network), then the charts: the gap by track
- * against the committed instinct, the training record, the budget by job, the network, and the
- * jobs, each opening its configuration. The steps open over it in the popup player.
- *
- * The reference row's (the committed instinct) has the same lead, its figures by track and its
- * network; a lab that never submitted leads with how it closed, on its session's timeline.
+ * A leaderboard row's dashboard. It leads with a scored race against the standard driver's ghost,
+ * or, for a lab that never submitted, with how it closed.
  */
 import { useState } from 'react';
 import { ArrowsOut, ListBullets } from '@phosphor-icons/react';
@@ -51,7 +43,7 @@ import {
 
 type Lab = NonNullable<ShowcaseLabEntry['lab']>;
 
-/** The colour the entry's marks are drawn in: its tone, or ink for a model with none. */
+/** Ink for a model with no tone. */
 export function toneOf(row: Pick<ShowcaseLabRow, 'kind' | 'model' | 'harness'>): string {
   if (row.kind === 'reference') return 'var(--series-1)';
   const t = entryOf(row.model ?? '', row.harness).tone;
@@ -67,17 +59,14 @@ const TONES = [
   'var(--entry-6)',
 ];
 
-/** The kept race the dashboard plays first: the scoring set's, else any. */
 export function leadRace(doc: ShowcaseLabEntry): ShowcaseLabReplay | null {
   return doc.replays.find((r) => r.set === 'scoring') ?? doc.replays[0] ?? null;
 }
 
-/** The reference row's mark: the ring the charts draw it with. */
 export function RefMark() {
   return <span className="lab-ref-dot" aria-hidden="true" />;
 }
 
-/** Who the dashboard is of, and where it ranks. */
 function Identity({ row, index }: { row: ShowcaseLabRow; index: ShowcaseLab }) {
   const ranked = index.leaderboard.filter((r) => r.rank !== null).length;
   return (
@@ -108,7 +97,6 @@ function Identity({ row, index }: { row: ShowcaseLabRow; index: ShowcaseLab }) {
   );
 }
 
-/** A scoring track's generated name, in the tooltip of its "Track 1". */
 function seedTip(index: ShowcaseLab, id: string) {
   const seed = trackSeed(index, id);
   return seed ? tip(seed, { delay: 'quick' }) : {};
@@ -296,7 +284,6 @@ export function LabEntry({
   );
 }
 
-/** The KPI tiles: the scoring set's figures, the budget and the network; how a closed lab spent its time. */
 function Tiles({ row, doc }: { row: ShowcaseLabRow; doc: ShowcaseLabEntry }) {
   const lab = doc.lab;
   const s = row.scoring;
@@ -408,7 +395,6 @@ function endedText(jobs: readonly ShowcaseLabJob[]): string {
   return ended ? `${ended} ended early` : 'all finished';
 }
 
-/** A lab that never submitted: how it closed, and its session as it happened. */
 function Closed({
   row,
   doc,
@@ -467,7 +453,6 @@ function Closed({
   );
 }
 
-/** The jobs in order, each a line; the one picked opens its configuration in the record's words. */
 function Jobs({ lab, jobs, tone }: { lab: Lab; jobs: readonly ShowcaseLabJob[]; tone: string }) {
   const submitted = lab.submission?.job_id ?? null;
   const clk = sessionClock(lab);

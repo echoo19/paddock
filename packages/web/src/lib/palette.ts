@@ -1,9 +1,4 @@
-/**
- * Colors the canvas uses. The canvas is content (DESIGN.md section 4): its
- * neutrals mirror the asphalt-graphite tokens in styles/tokens.css, and its
- * effects (edge glow, kerbs, rubber, smoke, dust, sparks) are art-directed
- * here, in one place. PixiJS wants numbers.
- */
+/** Canvas colors as numbers for PixiJS. Neutrals mirror styles/tokens.css. */
 export const PALETTE = {
   void: 0x060807,
   ground: 0x0a0c0b,
@@ -21,13 +16,11 @@ export const PALETTE = {
   sparkHot: 0xfff3b0,
   sparkWarm: 0xffa53a,
   startLine: 0xf6f8f7,
-  /** The ghost overlay's scoped section: its lift and its gates. */
   section: 0xf6f8f7,
-  /** The ghost overlay's ghost car: a pale outline. */
   ghost: 0xe6f1ee,
 } as const;
 
-/** The livery shown for an entry whose design names no color. */
+/** For a design that names no color. */
 export const NEUTRAL_LIVERY = '#9aa09d';
 
 export function hexToNumber(hex: string): number {
@@ -47,10 +40,9 @@ export function luminance(hex: string): number {
   return 0.2126 * (ch[0] ?? 0) + 0.7152 * (ch[1] ?? 0) + 0.0722 * (ch[2] ?? 0);
 }
 
-/** Relative luminance at or under which a livery is too dark to stand off the asphalt. */
+/** At or under this luminance a livery is too dark for the asphalt. */
 export const DARK_LIVERY = 0.08;
 
-/** A version of a car color bright enough to glow on the dark track. */
 export function glowColor(hex: string): number {
   const n = hexToNumber(hex);
   if (luminance(hex) > DARK_LIVERY) return n;
@@ -62,10 +54,7 @@ export function glowColor(hex: string): number {
   return (lift(r) << 16) | (lift(g) << 8) | lift(b);
 }
 
-/**
- * The rim a livery too dark for the asphalt gets, in the lifted tint of itself
- * the canvas uses (car-art.ts), as a CSS color; null for any other livery.
- */
+/** The lifted tint car-art.ts uses for a too-dark livery, as CSS; null otherwise. */
 export function liveryRim(hex: string): string | null {
   if (luminance(hex) > DARK_LIVERY) return null;
   return `#${glowColor(hex).toString(16).padStart(6, '0')}`;

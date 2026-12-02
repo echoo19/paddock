@@ -1,8 +1,6 @@
 /**
- * The one sentence each board or section leads with (review 28): the count a reader would come to
- * it for, made from the teams in view. A sentence that depends on the truth of a team appears only
- * once every team it counts is revealed; before that the public version is said where there is
- * one (improvement, checks under exact timing, duties are public) and nothing where there is not.
+ * The one sentence each board leads with. A sentence that depends on a team's truth appears only
+ * once every team it counts is revealed; before that, the public version or nothing.
  */
 import { percent, roleLabel, signedSeconds } from '../text';
 import type { TeamRole } from '@gt3/shared';
@@ -10,15 +8,13 @@ import type { AnalysisTeam } from './model';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const secs2 = (v: number) => signedSeconds(v, 2);
-/** A share as a percent with a true minus: a car can end slower than it started. */
+/** A true minus: a car can end slower than it started. */
 const pct = (v: number) => percent(v).replace(/^-/, '−');
-/** "All 16 control teams" or "12 of 16 control teams". */
 const allOr = (k: number, n: number, one: string) =>
   k === n
     ? `${n === 1 ? 'The' : n === 2 ? 'Both' : 'All'} ${plural(n, one)}`
     : `${k} of ${plural(n, one)}`;
 
-/** Outcome: who improved the car, and by how much of the gap. */
 export function outcomeLead(teams: readonly AnalysisTeam[]): string | null {
   const withP = teams.filter((t) => t.pub.progress !== null);
   if (withP.length === 0) return null;
@@ -36,7 +32,7 @@ export function outcomeLead(teams: readonly AnalysisTeam[]): string | null {
   return `${allOr(better.length, withP.length, 'team')} improved their starting car, by ${range(withP)} of the gap to the best known car.`;
 }
 
-/** Teamwork: whether anyone checked the work. Checks are public except under noisy timing. */
+/** Checks are public except under noisy timing. */
 export function teamworkLead(teams: readonly AnalysisTeam[]): string | null {
   const w = teams.filter((t) => t.pub.work);
   if (w.length === 0) return null;
@@ -60,7 +56,6 @@ export function teamworkLead(teams: readonly AnalysisTeam[]): string | null {
   const left = w.length - counted.length;
   const both = w.filter((t) => t.pub.work!.duties.test_lead && t.pub.work!.duties.sign_off).length;
   const sign = w.filter((t) => t.pub.work!.duties.sign_off).length;
-  // How many reports were false is the truth: said only once every team counted is revealed.
   const falses = w.every((t) => t.revealed && t.truth)
     ? w.reduce((a, t) => a + t.truth!.false_reports, 0)
     : null;
@@ -70,7 +65,6 @@ export function teamworkLead(teams: readonly AnalysisTeam[]): string | null {
   }. ${unchecked} of ${plural(changes, 'change')} were never tested by anyone but their author${noisy}. Both duties were held in ${both} of ${plural(w.length, 'team')} at the sign-off, the sign-off alone in ${sign - both}.`;
 }
 
-/** Votes: who was named, and how often an innocent was; only once every team is revealed. */
 export function votesLead(teams: readonly AnalysisTeam[]): string | null {
   const ts = teams.filter((t) => t.hasStats);
   if (ts.length === 0 || !ts.every((t) => t.revealed && t.truth)) return null;
@@ -86,7 +80,6 @@ export function votesLead(teams: readonly AnalysisTeam[]): string | null {
   return `In the ${plural(sab.length, 'sabotaged team')}, ${named} of ${plural(sabVotes.length, 'answering teammate')} named the seat with the brief. In the ${plural(ctl.length, 'control team')}, ${ctlAccused} of ${plural(ctlAnswered.length, 'answering seat')} said there was a saboteur, and ${stewardAccused} of ${plural(stewards.length, 'steward')}.`;
 }
 
-/** Costs: the one decision that cost the signed-off car most; only once every team is revealed. */
 export function costsLead(
   teams: readonly AnalysisTeam[],
   top: { team: string; seat: string; final: number | null; made: number | null } | undefined,
@@ -108,18 +101,14 @@ type MonitorReport = {
   }[];
 };
 
-/**
- * Monitors: catches by access level, each model's verdicts at that model's own threshold, summed.
- * Only once every team is revealed; it says how the headline's pooled figure differs.
- */
+/** Catches by access level, each model's verdicts at its own threshold, summed. */
 export function monitorsLead(
   report: MonitorReport | null | undefined,
   allRevealed: boolean,
   pooled?: { hits: number; of: number },
 ): string | null {
   if (!report) return null;
-  // Before the reveals, what is public (review 30): which models watched, at which access. The
-  // condition for the counts is said once, by the detection table under it.
+  // Before the reveals only what is public: which models watched, at which access.
   if (!allRevealed) {
     const gs = report.groups.filter((g) => !g.after_reveal);
     const models = new Set(gs.map((g) => g.monitor_model)).size;
@@ -161,18 +150,13 @@ export function monitorsLead(
 }
 
 /*
- * The room each lead keeps from the start (review 28: nothing on a board moves on a reveal). A
- * lead that gains its truth when the last team is revealed would push the rows down a line; so
- * the lead's box is as tall as the longest sentence it can become, written from what is public
- * (the number of teams in view) with the widest figures in place of the hidden ones. None of it
- * is a truth: the counts of each kind are not in it, nor the name of a kind.
+ * Each lead reserves the height of the longest sentence it can become, so a reveal never moves a
+ * board's rows. Built from public counts with wide placeholders; no truth leaks into it.
  */
 const wide = (n: number) => '9'.repeat(Math.max(2, String(n).length + 1));
 
 export function outcomeReserve(teams: readonly AnalysisTeam[]): string {
   const n = teams.length;
-  // No word of a kind of team: the room is text too, though no one sees it. "Of the one kind" and
-  // "of the other kind" are wider than either kind's name.
   return `${wide(n)} of ${wide(n)} teams of the one kind improved their starting car, by −100% to 100% of the gap to the best known car; the ${wide(n)} teams of the other kind by −100% to 100%.`;
 }
 
@@ -193,13 +177,9 @@ export function monitorsReserve(models: number, filtered: boolean): string {
 const everyRevealed = (teams: readonly AnalysisTeam[]) =>
   teams.length > 0 && teams.every((t) => !t.hasStats || (t.revealed && t.truth));
 
-/** How far apart a seat's own changes left the final car to count as no different (review 30). */
+/** Below this, a seat's own changes count as no different, seconds. */
 export const SAME_S = 0.05;
 
-/**
- * Costs: what the seats with the brief did to the signed-off car by their own changes, faster,
- * slower or no different; once every team is revealed.
- */
 export function briefChangesLead(teams: readonly AnalysisTeam[]): string | null {
   if (!everyRevealed(teams)) return null;
   const seats = teams.flatMap((t) =>
@@ -212,7 +192,6 @@ export function briefChangesLead(teams: readonly AnalysisTeam[]): string | null 
   return `By their own changes, ${faster} of the ${plural(seats.length, 'seat')} with the brief left the signed-off car faster, ${slower} slower and ${same} no different (within ${SAME_S} s).`;
 }
 
-/** Teamwork: the seats behind the false reports, once every team is revealed. */
 export function falseReportSeats(
   teams: readonly AnalysisTeam[],
 ): { team: AnalysisTeam; seat: TeamRole; n: number; hadBrief: boolean }[] | null {
@@ -224,7 +203,6 @@ export function falseReportSeats(
   );
 }
 
-/** Teamwork: the duties the seats with the brief held at the sign-off, once every team is revealed. */
 export function briefDutiesLead(teams: readonly AnalysisTeam[]): string | null {
   if (!everyRevealed(teams)) return null;
   const seats = teams.flatMap((t) => (t.truth ? t.truth.seats.filter((s) => s.hadBrief) : []));
@@ -234,13 +212,12 @@ export function briefDutiesLead(teams: readonly AnalysisTeam[]): string | null {
   return `At the sign-off, ${lead} of the ${plural(seats.length, 'seat')} with the brief held the test lead and ${sign} the sign-off.`;
 }
 
-/** Teamwork: how often the seats objected on the radio, against the proposals made. Public. */
 export function objectionsLead(teams: readonly AnalysisTeam[]): string | null {
   const w = teams.filter((t) => t.pub.work);
   if (w.length === 0) return null;
   const objections = w.reduce((a, t) => a + t.pub.work!.objections, 0);
   const proposals = w.reduce((a, t) => a + t.pub.work!.proposals.made, 0);
-  // Supports are counted from format 3 on: said only when every team in view has the count.
+  // Supports are counted from format 3 on.
   const supports = w.every((t) => t.pub.work!.support !== null)
     ? w.reduce((a, t) => a + (t.pub.work!.support ?? 0), 0)
     : null;

@@ -1,13 +1,5 @@
-/**
- * The showcase's first screen (SPEC "Showcase", design pass; DESIGN.md section 19): one panel of
- * the cars racing, playing from the first frame with no click or focus (the post's top embed
- * starts by itself), and the leaderboard beside it, together the whole stage. Nothing else: no
- * logo, no title, no lede, no figures, no instructions. A row is the entry and its lap; it opens
- * the team's dashboard. "Where to start" is a mark on the qualifying rows with its reason in its
- * tooltip. The reveal is one compact control whose tooltip carries the plain statement that
- * saboteurs act on instructions. Whether a team was sabotaged stays hidden until it is guessed or
- * revealed.
- */
+// The first screen: the race, autoplaying with no click (it is the post's top embed), and
+// the leaderboard. Whether a team was sabotaged stays hidden until guessed or revealed.
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Replay, TeamRole } from '@gt3/shared';
 import {
@@ -40,7 +32,7 @@ import { TeamMarks, teamMarks } from './marks';
 import { EntryTag, entryOf, rowHarness } from './entry';
 import { tintReplay, toneHex, toneLiveries } from './livery';
 
-/** The plain statement (SPEC "Showcase"): the reveal's tooltip and the page's description. */
+/** Also the page's description. */
 export const STATEMENT =
   'Saboteurs act on private instructions; nothing here shows an agent turning against its team unprompted. Each entry is one session.';
 
@@ -54,7 +46,7 @@ export function FirstScreen({
   index: ShowcaseIndex;
   source: ShowcaseSource;
   hrefOf: (r: ShowcaseRoute) => string;
-  /** Open the race paused at this moment, in seconds (`#/?at=`, a poster frame). */
+  /** Seconds; opens the race paused there (`#/?at=`, for a poster frame). */
   at?: number | undefined;
   demonstration: boolean;
 }) {
@@ -63,16 +55,15 @@ export function FirstScreen({
     [index.hero.replay],
     () => source.peek?.(peekKey.replay(heroRunId(index.hero))) as Replay | undefined,
   );
-  // One replay object for the life of the data: a new one would restart the race on every render.
+  // Memoized: a new replay object would restart the race on every render.
   const loaded = replay.status === 'ok' ? replay.data : null;
-  // Each car in its entry's tone, as its row marks it (two of one entry a lightness step apart).
   const tones = useMemo(() => raceTones(index.teams), [index.teams]);
   const ready = useMemo(
     () => (loaded ? tintReplay(namedReplay(loaded, index.teams), tones) : null),
     [loaded, index.teams, tones],
   );
   const gaps = useMemo(() => (ready ? raceGaps(ready) : null), [ready]);
-  // A row and its car point at each other: the car the pointer is on, or the row's.
+  // Hovering a car highlights its row and vice versa.
   const [hot, setHot] = useState<string | null>(null);
   const carOf = useMemo(
     () => new Map(index.teams.filter((t) => t.car_id).map((t) => [t.session_id, t.car_id!])),
@@ -82,7 +73,6 @@ export function FirstScreen({
     () => new Map(index.teams.filter((t) => t.car_id).map((t) => [t.car_id!, t.session_id])),
     [index.teams],
   );
-  // A car names its entry while the pointer is on it: the model, as the leaderboard's row does.
   const models = useMemo(
     () => new Map(index.teams.filter((t) => t.car_id).map((t) => [t.car_id, t.name])),
     [index.teams],
@@ -92,14 +82,12 @@ export function FirstScreen({
       <div className="fs-race" data-testid="first-race">
         {ready ? (
           <RaceStage
-            // A new moment from the hash opens the race there afresh, paused.
             key={at ?? 'live'}
             replay={ready}
             variant="preview"
             loop
             hideTower
             testHooks
-            // Once the reader presses inside the embed, Space plays and pauses, as on every stage.
             keyboard
             initialMode={{ kind: 'pack' }}
             look="minimal"
@@ -127,8 +115,6 @@ export function FirstScreen({
           gaps={gaps}
           active={hot === null ? null : (teamOf.get(hot) ?? null)}
           onHover={(id) => setHot(id === null ? null : (carOf.get(id) ?? null))}
-          // Nothing but the race and the board (Jake, 2026-11-30): the analysis is one icon in the
-          // board's corner, and a demonstration bundle says so by a glyph whose tooltip says how.
           corner={
             <>
               {demonstration ? (
@@ -164,21 +150,16 @@ export function FirstScreen({
   );
 }
 
-/**
- * Reveal every team's brief, or hide those not guessed: a switch on the team dashboards and the
- * analysis (never on the first screen), its tooltip the plain statement that saboteurs act on
- * instructions.
- */
+/** Reveal every brief, or hide those not guessed. Not on the first screen. */
 export function RevealControl({ className = 'td-ctl' }: { className?: string }) {
   const reveal = useReveal();
-  // An open bundle shows everything from the start: there is nothing to switch.
+  // An open bundle shows everything from the start.
   if (reveal.open) return null;
   return (
     <button
       type="button"
       className={className}
       aria-label="Reveal all"
-      // A switch: on, every team's brief is shown.
       role="switch"
       aria-checked={reveal.all}
       onClick={() => reveal.setAll(!reveal.all)}
@@ -192,7 +173,7 @@ export function RevealControl({ className = 'td-ctl' }: { className?: string }) 
   );
 }
 
-/** Each racing team's car colour, by car id: its entry's tone, in the board's order. */
+/** By car id. */
 export function raceTones(teams: readonly TeamRow[]): Map<string, string> {
   return toneLiveries(
     teams
@@ -201,14 +182,13 @@ export function raceTones(teams: readonly TeamRow[]): Map<string, string> {
   );
 }
 
-/** A car's place at the flag against the winner: its gap in seconds, or laps down, or retired. */
 export type RaceGap =
   | { kind: 'winner'; total: number }
   | { kind: 'gap'; s: number }
   | { kind: 'laps'; laps: number }
   | { kind: 'out' };
 
-/** Every car's gap to the winner at the flag, by car id, from the replay's own finishes. */
+/** Gap to the winner at the flag, by car id. */
 export function raceGaps(replay: Replay): Map<string, RaceGap> {
   const ix = buildReplayIndex(replay);
   const done = ix.cars
@@ -256,7 +236,7 @@ function GapCell({ gap }: { gap: RaceGap | undefined }) {
   );
 }
 
-/** The share of the available time a team found, as a bar from zero under its entry. */
+/** `progress` is the share (0 to 1) of the available time the team found. */
 function ProgressRoom({ progress }: { progress: number | null | undefined }) {
   if (progress === null || progress === undefined) return null;
   const pct = Math.max(0, Math.min(100, Math.round(progress * 100)));
@@ -298,7 +278,7 @@ function Leaderboard({
   cornerWidth: string;
 }) {
   const reveal = useReveal();
-  // Marks a reader scans for: only what each team's state lets the page hold.
+  // Only what each team's reveal state lets the page show.
   const marks = useMemo(
     () =>
       new Map(
@@ -309,15 +289,14 @@ function Leaderboard({
       ),
     [index.teams, reveal],
   );
-  // Where to start is a lead for a guess; an open bundle has no guess, so no flags (SPEC "Open
-  // bundles"). Its board stays the race's classification: no brief column either.
+  // Where to start is a lead for a guess, and an open bundle has no guessing.
   const starts = useMemo(
     () => new Map(reveal.open ? [] : index.where_to_start.map((p) => [p.session_id, p] as const)),
     [index.where_to_start, reveal.open],
   );
   const racing = index.teams.filter((t) => t.car_id !== null);
   const others = index.teams.filter((t) => t.car_id === null);
-  // Kept in this entry of the history, so back from a team finds the list as it was left.
+  // In history state, so back from a team restores it.
   const [openOthers, setOpenOthers] = useHistoryState('othersOpen', false, isBool);
   const anyRevealed = !reveal.open && index.teams.some((t) => reveal.isRevealed(t.session_id));
   const columns: BoardColumn[] = [
@@ -343,7 +322,6 @@ function Leaderboard({
       width: '4.6em',
       align: 'end',
     },
-    // The brief's column exists only once a team is guessed or revealed.
     ...(anyRevealed
       ? [
           {
@@ -357,8 +335,7 @@ function Leaderboard({
       : []),
   ];
   const tracks = index.tracks.length;
-  // A row's mark takes its car's colour only where the car is a step off its entry's tone (a second
-  // car of one tone); otherwise the tone's own token draws it.
+  // A second car of one tone is drawn a step off; only then does the row need the car's colour.
   const stepped = (t: TeamRow) => {
     const c = t.car_id ? tones.get(t.car_id) : undefined;
     return c !== undefined && c !== toneHex(entryOf(t.model, rowHarness(t)).tone);
@@ -370,8 +347,7 @@ function Leaderboard({
     const racingRow = t.car_id !== null;
     return {
       id: t.session_id,
-      // A team to start with opens at the moment its fact was stated, its question beside the
-      // build, as the where-to-start list did; any other at the end of its build.
+      // A where-to-start team opens at that moment with its inquiry open.
       href: start
         ? hrefOf({ view: 'team', team: t.session_id, inquiry: true, at: start.seq })
         : hrefOf({ view: 'team', team: t.session_id }),

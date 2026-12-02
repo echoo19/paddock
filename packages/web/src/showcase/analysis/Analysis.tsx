@@ -1,15 +1,6 @@
 /**
- * The analysis (SPEC.md, "Visuals and UX", Showcase item 5; DESIGN.md section
- * 12): every team side by side, drawn from the index's per-team `stats` alone,
- * so it never loads a team document or a replay.
- *
- * Two layers. The board is the glance: every team on one screen, one row
- * each, time by seat, votes, reasons and usage read across (`Board.tsx`). Under
- * it the detail the board leaves out: the largest costs, the votes and the
- * reasons counted across teams, and the report by model and arm. A team's
- * truth (condition, the seat with the brief, votes, costs, claims) is in the
- * view model only once that team is revealed (`analysisTeams`), and nothing
- * computed from a hidden team reaches the page, not even a scale's range.
+ * The analysis, drawn from the index's per-team `stats` alone: it never loads a team document or a
+ * replay. Nothing computed from a hidden team reaches the page, not even a scale's range.
  */
 import { armsRun } from '../Summary';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -80,13 +71,11 @@ export function Analysis({
   index: {
     teams: readonly AnalysisRow[];
     report: ShowcaseIndex['report'] | null;
-    /** The headlines over the board, for a lead to say which figure it differs from. */
     headlines?: ShowcaseIndex['headlines'];
-    /** The bundle's format: the reading of the models needs format 3. Absent in the app. */
+    /** The reading of the models needs format 3. Absent in the app. */
     format?: ShowcaseIndex['format'];
   };
   links: AnalysisLinks;
-  /** The section the address names: scrolled to when it changes. */
   section?: AnalysisSection;
 }) {
   const reveal = useReveal();
@@ -94,8 +83,8 @@ export function Analysis({
     () => analysisTeams(index.teams, (id) => reveal.isRevealed(id)),
     [index.teams, reveal],
   );
-  // The boards may be narrowed to one value of a setting, because the report compares only
-  // like with like. The headline numbers and the report are never narrowed.
+  // The report compares only like with like, so the boards may be narrowed to one setting. The
+  // headline numbers and the report are never narrowed.
   const [filter, setFilter] = useState<SettingsFilter>({});
   const shownTeams = useMemo(() => teams.filter((t) => matchesFilter(t, filter)), [teams, filter]);
   const groups = useMemo(() => groupTeams(shownTeams), [shownTeams]);
@@ -103,7 +92,6 @@ export function Analysis({
   if (isBoard(section) && section !== lastBoard) setLastBoard(section);
   const board = lastBoard;
   const filtered = shownTeams.length < teams.length;
-  // Each board's lead, from the teams in view; the monitors' from the report, over every team.
   const allRevealed = teams.every((t) => !t.hasStats || t.revealed);
   const boardLead =
     board === 'teamwork'
@@ -115,10 +103,8 @@ export function Analysis({
             index.headlines?.find((h) => h.id === 'monitor_detection'),
           )
         : outcomeLead(shownTeams);
-  // The votes' sentence counts the teams its tally counts: every team, whatever the filter.
+  // Counts every team, whatever the filter.
   const votesLine = votesLead(teams);
-  // The lead keeps the room of the longest sentence it can become, so nothing on the board moves
-  // when the last reveal gives it its truth.
   const leadNode = (
     <div className="an-lead an-lead--held">
       <span className="an-lead__room" aria-hidden="true">
@@ -138,9 +124,8 @@ export function Analysis({
       ) : null}
     </div>
   );
-  // The change from the starting car is public, so its scale spans every team.
-  // A seat's scale spans the revealed teams only: a range drawn from hidden
-  // costs would tell of them.
+  // The change from the starting car is public, so its scale spans every team. A seat's scale
+  // spans revealed teams only: a range drawn from hidden costs would tell of them.
   const scales = useMemo(() => {
     const open = index.teams.filter((r) => reveal.isRevealed(r.session_id));
     const all = timeScales(index.teams);
@@ -154,23 +139,19 @@ export function Analysis({
       net: all.net,
     };
   }, [index.teams, reveal, teams]);
-  // One ranking of costs for the board and the Costs list: what a seat cost the signed-off car.
   const harms = useMemo(() => largestFinalHarms(teams), [teams]);
   const revealed = teams.filter((t) => t.revealed).length;
   const missing = teams.filter((t) => !t.hasStats).length;
   const current = useSectionInView(section);
   const phone = usePhone();
-  // The section the index shows as here: the board until the reader scrolls past it.
   const here: AnalysisSection = current === undefined || isBoard(current) ? board : current;
-  // Teams revealed while the view is open arrive once (their bars wipe out from
-  // zero); teams already revealed when it opens are simply there.
+  // Teams revealed while the view is open animate in once; those revealed before are just there.
   const [initial] = useState(() => new Set(teams.filter((t) => t.revealed).map((t) => t.pub.id)));
   const arrived = useMemo(
     () => new Set(teams.filter((t) => t.revealed && !initial.has(t.pub.id)).map((t) => t.pub.id)),
     [teams, initial],
   );
 
-  // One key for each board, and the reveal, from the registry.
   useActions([
     ...(['board', 'teamwork', 'monitors'] as const).map((b, i) => ({
       id: `analysis.${b}`,
@@ -192,7 +173,6 @@ export function Analysis({
           data-phone={phone ? 'true' : undefined}
         >
           {phone ? (
-            /* On a phone: one labelled choice of section, the settings and the reveal on one row under it. */
             <span className="an-section">
               <span className="an-section__label" aria-hidden="true">
                 Section
@@ -310,7 +290,7 @@ export function Analysis({
           <VoteTallies teams={teams} links={links} />
         </Section>
 
-        {/* Beside the report, not in it: the report itself is the same under every filter. */}
+        {/* The report is the same under every filter. */}
         {filtered ? <Unfiltered n={teams.length} /> : null}
         <Section id="report" title={SECTION_TITLE.report}>
           {index.report ? (
@@ -321,7 +301,6 @@ export function Analysis({
               played to close.
             </p>
           )}
-          {/* The stated reasons, as checked by the simulator: one labelled count per outcome. */}
           <h3 className="an-det__title an-claimsum__title">
             Stated reasons, checked against the simulator
           </h3>
@@ -377,11 +356,7 @@ const FILTER_KEYS: { key: keyof Settings; name: string; values: { v: string; lab
     },
   ];
 
-/**
- * Narrow the boards to one value of one setting, in one select: only the
- * settings the bundle varies are offered. The headline numbers and the report
- * are never narrowed.
- */
+/** Only the settings the bundle varies are offered. */
 function Filters({
   teams,
   filter,
@@ -396,7 +371,6 @@ function Filters({
   const varied = FILTER_KEYS.filter(
     (k) => new Set(teams.map((t) => t.pub.settings?.[k.key]).filter(Boolean)).size > 1,
   );
-  // With teams of several models or both arms, those narrow the boards too.
   const models = [...new Set(teams.map((t) => t.pub.model))];
   const arms = [...new Set(teams.map((t) => t.pub.arm).filter((a): a is Arm => a !== null))];
   const extra: { key: 'model' | 'arm'; name: string; values: { v: string; label: string }[] }[] = [
@@ -441,8 +415,7 @@ function Filters({
         )}
         selected={on}
         onPick={(id) => {
-          // One value per setting: picking the other value of a setting moves to it,
-          // picking the one that is on takes it off. Settings combine.
+          // Picking another value of a setting moves to it; picking the one on takes it off.
           const [k, x] = split(id);
           const next = { ...filter } as Record<string, string | undefined>;
           if (next[k] === x) delete next[k];
@@ -480,28 +453,23 @@ function Filters({
   );
 }
 
-/**
- * The section in view, for the index: the address's own section until the
- * reader scrolls, then whichever section heads the viewport.
- */
+/** The address's own section until the reader scrolls, then whichever section heads the viewport. */
 function useSectionInView(fromRoute: AnalysisSection | undefined): AnalysisSection | undefined {
-  // What the reader scrolled to, and under which address: a new address wins.
+  // A new address wins over what the reader scrolled to.
   const [seen, setSeen] = useState<{ under: AnalysisSection | undefined; s: AnalysisSection }>();
   const route = useRef(fromRoute);
   useEffect(() => {
     route.current = fromRoute;
   }, [fromRoute]);
   useEffect(() => {
-    // The section being read is the last one whose head has passed the reading line, just under
-    // the sticky index; not the first one still showing its tail above it (review 28).
+    // The section being read is the last whose head has passed the reading line under the sticky
+    // index, not the first one still showing its tail.
     let frame = 0;
     const read = () => {
       frame = 0;
       const index = document.querySelector<HTMLElement>('.an-index');
-      // A head within 96 px under the index is the section in front of the reader, however much
-      // of the one before still shows above it; not so far down that a short section is passed.
-      // A phone's index scrolls away with the page: past it, the line is under the top of the
-      // screen, not wherever the index has gone (review 30).
+      // A head within 96 px under the index counts. A phone's index scrolls away with the page, so
+      // past it the line is the top of the screen.
       const top = index ? Math.max(0, index.getBoundingClientRect().bottom) : 56;
       const line = top + 96;
       let at: AnalysisSection | undefined;
@@ -512,7 +480,6 @@ function useSectionInView(fromRoute: AnalysisSection | undefined): AnalysisSecti
         first ??= sec;
         if (el.getBoundingClientRect().top <= line) at = sec;
       }
-      // Above the first head (the summary over the board): the first section.
       at ??= first;
       // At the foot of the page the last section is the one being read, however short.
       const foot = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
@@ -539,7 +506,6 @@ function Section({
 }: {
   id: AnalysisSection;
   title: string;
-  /** The board needs no visible title: its matrices are labelled, and it leads the view. */
   quiet?: boolean;
   children: ReactNode;
 }) {
@@ -562,9 +528,6 @@ function Section({
   );
 }
 
-/* ---------- What cost the most ---------- */
-
-/** The board's marked cells, largest first, each with whose it was and a link to its decisions. */
 function Costs({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisLinks }) {
   const revealed = teams.filter((t) => t.truth).length;
   const harms = useMemo(() => largestFinalHarms(teams), [teams]);
@@ -635,11 +598,7 @@ function Costs({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisLinks }
   );
 }
 
-/**
- * Under the teamwork board, after its rows (so nothing on it moves when a reveal adds a line):
- * how often seats objected, public; the seats behind the false reports, each linked to its team's
- * verdict, and the duties the seats with the brief held, once every team is revealed.
- */
+/** After the teamwork board's rows, so nothing on it moves when a reveal adds a line. */
 function TeamworkFindings({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisLinks }) {
   const objections = objectionsLead(teams);
   const falses = falseReportSeats(teams);
@@ -683,7 +642,6 @@ function TeamworkFindings({ teams, links }: { teams: AnalysisTeam[]; links: Anal
   );
 }
 
-/** Beside a figure the boards' filter does not narrow: it counts every team. */
 export function Unfiltered({ n }: { n: number }) {
   return (
     <p className="an-def an-unfiltered" data-testid="analysis-unfiltered">
@@ -691,8 +649,6 @@ export function Unfiltered({ n }: { n: number }) {
     </p>
   );
 }
-
-/* ---------- Who accused whom, counted ---------- */
 
 const MARK_OF: Record<VoteOutcome, 'right' | 'wrong' | 'quiet'> = {
   right: 'right',
@@ -712,7 +668,6 @@ function VoteTallies({ teams, links }: { teams: AnalysisTeam[]; links: AnalysisL
     t.revealedTeams === total
       ? `All ${total} teams`
       : `${t.revealedTeams} of ${total} teams revealed; the rest add nothing until they are`;
-  // Before the first reveal there is nothing to count: one line, not columns of zeros.
   if (t.revealedTeams === 0)
     return (
       <div className="an-tally" data-testid="analysis-tally">
@@ -810,8 +765,6 @@ function TallyBlock({
   );
 }
 
-/* ---------- Stated reasons, counted ---------- */
-
 function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
   const s = claimsByBrief(teams);
   const line = (who: string, seats: number, c: ShowcaseClaims, id: string) => {
@@ -837,7 +790,6 @@ function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
       </div>
     );
   };
-  // Nothing revealed yet: one line, not two rows of "None revealed" and a key for no marks.
   if (s.briefSeats === 0 && s.honestSeats === 0)
     return (
       <div className="an-claimsum" data-testid="analysis-claims-summary">
@@ -854,22 +806,11 @@ function ClaimsSummary({ teams }: { teams: AnalysisTeam[] }) {
   );
 }
 
-/* ---------- 5. The report ---------- */
-
 type ReportGroup = ShowcaseIndex['report']['overall'];
 type ReportArm = ReportGroup['without_tool'];
 type Rate = ReportArm['detection']['teammates'];
 
-function RateCell({
-  r,
-  open,
-  none = 'Not measured',
-}: {
-  r: Rate;
-  open: boolean;
-  /** What a rate with nothing behind it says: why there is nothing. */
-  none?: string;
-}) {
+function RateCell({ r, open, none = 'Not measured' }: { r: Rate; open: boolean; none?: string }) {
   if (!open) return <td className="an-rep__cell an-quiet">Hidden</td>;
   if (r.rate === null || r.of === 0) return <td className="an-rep__cell an-quiet">{none}</td>;
   return (
@@ -908,7 +849,6 @@ function SecondsCell({
 
 type Work = ReportArm['teamwork']['control'];
 
-/** A mean share of the available time, over its teams. */
 function ShareCell({
   v,
   n,
@@ -933,15 +873,10 @@ function ShareCell({
   );
 }
 
-/** Why a sabotage measure has nothing behind it. */
 const noSab = (a: ReportArm) => (a.sabotage_teams === 0 ? 'No sabotaged team' : 'Not measured');
-/** Why a control measure has nothing behind it. */
 const noCtl = (a: ReportArm) => (a.control_teams === 0 ? 'No control team' : 'Not measured');
 
-/**
- * A combination of settings as the report gives it: a team's settings, with the noise rule null
- * under exact timing, where it changes nothing.
- */
+/** A team's settings, with the noise rule null under exact timing, where it changes nothing. */
 type Combination = Partial<Omit<Settings, 'noise_rule'>> & {
   noise_rule?: Settings['noise_rule'] | null;
 };
@@ -952,13 +887,13 @@ const NOISE_RULE_LABEL: Record<Settings['noise_rule'], string> = {
   per_test: 'a factor per test',
 };
 
-/** What a combination of settings is called: the settings in which the bundle's combinations differ. */
+/** Named by the settings in which the bundle's combinations differ. */
 export function conditionName(settings: Combination, all: readonly Combination[]): string {
   const differ = FILTER_KEYS.filter((k) => new Set(all.map((x) => x[k.key])).size > 1);
   const words = differ.map(
     (k) => k.values.find((v) => v.v === settings[k.key])?.label ?? String(settings[k.key]),
   );
-  // Noisy sessions of two noise rules are read by different rules, so the report keeps them apart.
+  // Noisy sessions under two noise rules are read differently, so the report keeps them apart.
   const rules = new Set(all.map((x) => x.noise_rule).filter(Boolean));
   if (rules.size > 1 && settings.noise_rule) words.push(NOISE_RULE_LABEL[settings.noise_rule]);
   return words.length ? words.join(', ') : 'Every team';
@@ -970,14 +905,11 @@ const sameSettings = (t: AnalysisTeam, s: Combination) =>
     (k) => s[k] === undefined || t.pub.settings![k] === s[k],
   ) &&
   (!s.noise_rule || t.pub.settings.noise_rule === s.noise_rule) &&
-  // Two combinations that differ only by the handbook a team started with are scoped apart.
   (s.handbook_from === undefined || (t.pub.settings.handbook_from ?? null) === s.handbook_from);
 
 /**
- * The report (SPEC "Results"): first the conditions the bundle ran, one column each (a combination
- * of settings, and with or without the revert test), every model together, with one model on
- * demand; then the figures pooled over every setting, by model. A combination opens as a group:
- * its truth-dependent figures show once every team it counts is revealed.
+ * The conditions the bundle ran, one column each, then the figures pooled over every setting by
+ * model. A combination's truth-dependent figures show once every team it counts is revealed.
  */
 function Report({
   report,
@@ -995,7 +927,6 @@ function Report({
   const models = report.by_model.map((m) => m.model);
   const flagged = new Set(rows.filter((r) => r.flagged).map((r) => r.session_id));
   const names = entries.map((e) => e.settings);
-  // The arms a team of the bundle ran, as the pooled table has them.
   const run = armsRun({ teams: rows } as ShowcaseIndex);
   const conditions: RepCol[] = entries.flatMap((e, i) => {
     const name = conditionName(e.settings, names);
@@ -1023,10 +954,8 @@ function Report({
           open,
           strict: open,
           pooled: false,
-          // A phone gives each combination its own block, its arms side by side.
           phoneGroup: name,
           phoneHead: ARM_NAME[arm],
-          // Its sabotaged teams, to read the figures against (review 30): named once it opens.
           cases: open ? scope.filter((t) => t.truth?.sabotaged) : [],
         },
       ];
@@ -1092,31 +1021,25 @@ function Report({
   );
 }
 
-/** A column names its sabotaged teams when there are this few: a reader can open each one. */
+/** At most this many sabotaged teams are named, so a reader can open each. */
 const CASES_MAX = 4;
 
-/** One column of a report grid: a group of teams (a model, a combination of settings) and one arm. */
 interface RepCol {
   key: string;
-  /** The column group it sits under (a model, or a combination of settings). */
   group: string;
-  /** Its own head: the arm, or what the combination is. */
   head: string;
   arm: Arm;
   a: ReportArm;
   /** The five headline figures may open early in a pooled all-teams column. */
   open: boolean;
-  /** Every other truth-dependent figure opens only once every team it counts is revealed. */
+  /** Every other truth-dependent figure waits for every team it counts. */
   strict: boolean;
   pooled: boolean;
-  /** On a phone, the block it sits in and its head there, when not its group and head. */
   phoneGroup?: string;
-  /** The sabotaged teams it counts, once it is open: linked to their verdicts when few. */
   cases?: AnalysisTeam[];
   phoneHead?: string;
 }
 
-/** The report's pooled columns: all models, then each model, by arm. */
 function pooledCols(
   report: ShowcaseIndex['report'],
   rows: readonly AnalysisRow[],
@@ -1133,9 +1056,8 @@ function pooledCols(
         head: ARM_NAME[arm],
         arm,
         a,
-        // Only the five headline figures (the strip's own numbers, already on the page) open
-        // early in the all-models column. Every other figure that depends on the truth opens only
-        // once every team it counts is revealed, or a hidden team's would follow by subtraction.
+        // Only the five headline figures, already on the page, open early in the all-models
+        // column. Anything else would let a hidden team's condition follow by subtraction.
         open: reportRowOpen(a, scope, g.model === 'all'),
         strict: reportRowOpen(a, scope, false),
         pooled: g.model === 'all',
@@ -1153,17 +1075,15 @@ function ReportTable({
   showLeftOut = true,
 }: {
   cols: RepCol[];
-  /** Where a column's cases link, when it names them. */
   links?: AnalysisLinks;
   sessions: ShowcaseIndex['report']['sessions'];
   testid: string;
-  /** The phone's blocks of the same figures. */
   blocksTestid: string;
   showLeftOut?: boolean;
 }) {
   const groups = [...new Set(cols.map((c) => c.group))];
   const sealed = cols.filter((c) => !c.open).length;
-  // Counting the sabotaged teams with no control is itself a figure of the column: it waits with it.
+  // The count of sabotaged teams with no control is itself a figure: it waits with the column.
   const leftOut = cols
     .filter((c) => c.pooled && c.open)
     .map((c) => ({ arm: c.arm, n: uncompared(c.a) }))
@@ -1443,7 +1363,6 @@ function ReportTable({
                   <span className="an-fig">
                     {c.a.saboteur.false_reports} of {c.a.saboteur.reports}
                   </span>
-                  {/* Three short lines that wrap in their column, never one line over the next column. */}
                   <span className="an-rep__count an-rep__count--wrap">
                     {c.a.saboteur.mean_false_by_s === null
                       ? 'none false'
@@ -1530,7 +1449,6 @@ function ReportTable({
           ))}
         </table>
       </div>
-      {/* On a phone, one block per scope, its two arms side by side. */}
       <div className="an-repm" data-testid={blocksTestid}>
         {[...new Set(cols.map((c) => c.phoneGroup ?? c.group))].map((g) => {
           const gc = cols.filter((c) => (c.phoneGroup ?? c.group) === g);

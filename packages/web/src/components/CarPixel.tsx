@@ -11,11 +11,7 @@ interface Props {
   title?: string;
 }
 
-/**
- * The same GT car the race stage draws, as pixel art, facing right. Drawn at
- * the stage's pixel size (2 CSS pixels, a whole number of device pixels) into
- * a canvas the size of its box, with the shadow the stage gives it.
- */
+/** The stage's car art, facing right, at the stage's pixel size (2 CSS px per art pixel). */
 export function CarPixel({ design, span = 5.6, className, title }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);

@@ -1,12 +1,4 @@
-/**
- * A lab agent's steps (SPEC "The driver lab", The record) in the popup player over its dashboard,
- * as the showcase opens a build's replay: the session's timeline big on the left (the laps charged,
- * the jobs, the practices, the submission) with the current step under it in full, and every step
- * as the activity list beside it, all on one clock that runs from the join to the close. Picking a
- * step moves the clock there; Left and Right step back and on, and the hash keeps the step
- * (`?step=`). Every call is there with its arguments and its result as the agent received it, and
- * the reasoning summary, message or plan before it.
- */
+/** A lab agent's steps in the popup player, on one clock from the join to the close. */
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useSize } from '../dash/frame';
 import { useLatest } from '../data/hooks';
@@ -44,7 +36,6 @@ const obj = (v: unknown): Obj | null =>
 const jobWord = (id: unknown) => (typeof id === 'string' ? id.replace('job_', 'job ') : 'a job');
 const cap = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}`;
 
-/** A lab call's result in a line, where the tool's result says something a reader wants at a glance. */
 export function labResultLine(s: ShowcaseAgentStep): string | null {
   if (s.kind !== 'call' || s.ok === false || s.result_cut) return null;
   const r = obj(s.result);
@@ -84,9 +75,8 @@ export function labResultLine(s: ShowcaseAgentStep): string | null {
 }
 
 /**
- * Each step's moment on the session's clock, in seconds from the join: its own time where it has
- * one, else the step before's; always a little after the step before, so every step has a moment
- * of its own to stand at.
+ * Seconds from the join. A step without a time takes the previous one's, and each step is nudged
+ * after the previous so every step has a moment of its own.
  */
 export function stepTimes(lab: Lab, steps: readonly ShowcaseAgentStep[]): number[] {
   const out: number[] = [];
@@ -100,7 +90,7 @@ export function stepTimes(lab: Lab, steps: readonly ShowcaseAgentStep[]): number
   return out;
 }
 
-/** The index of the step the clock is at: the last at or before it; -1 before the first. */
+/** -1 before the first step. */
 export function stepAt(times: readonly number[], t: number): number {
   let i = -1;
   for (let k = 0; k < times.length; k++) if (times[k]! <= t + 1e-6) i = k;
@@ -131,7 +121,6 @@ function itemOf(s: ShowcaseAgentStep, t: number, clk: (s: number) => string): Ac
   };
 }
 
-/** The current step in full, under the timeline. */
 function StepCard({
   s,
   t,
@@ -195,7 +184,6 @@ function StepCard({
   );
 }
 
-/** The player's stage: the timeline at a share of what the stage has, the step under it. */
 function StepsStage({
   lab,
   jobs,
@@ -240,10 +228,9 @@ export function StepsPlayer({
 }: {
   doc: ShowcaseLabEntry;
   lab: Lab;
-  /** The entry, as the player's title says it. */
   title: string;
   tone: string;
-  /** The step the hash names, 1-based. */
+  /** 1-based. */
   step: number | undefined;
   onStep: (step: number) => void;
   onClose: () => void;
@@ -272,7 +259,7 @@ export function StepsPlayer({
     stepRef.current(i + 1);
   };
   const goRef = useLatest(goTo);
-  // Left and Right: the step before and after the clock's. The player owns every other key.
+  // Capture phase, so Left and Right step through steps instead of seeking the player.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;

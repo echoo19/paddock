@@ -1,20 +1,4 @@
-/**
- * The validation layer at the DataSource boundary. Every HTTP body and every
- * WebSocket event passes through here before a component sees it, so a bad
- * response becomes a DataError (and an error state), never a crash halfway
- * through a render.
- *
- * Documents with a JSON Schema (Entry, Replay, RaceResult, Telemetry,
- * TrackGeometry, Design) use the shared validators from @gt3/shared. The
- * API envelopes around them follow docs/briefs/api-sketch.md and are checked
- * with the small combinators below; when the server publishes its final API
- * types, only the shapes in this file change.
- *
- * Nullable metrics (scores and gap closed while time trials are still
- * computing, or when the protocol track set is incomplete) arrive as null and
- * stay null; anything non-finite is treated as null too, so screens have one
- * "pending" case to handle.
- */
+// Every HTTP body and WebSocket event is checked here: a bad response is a DataError, not a crash.
 import type { TeamListItem, TeamLiveView } from '../team/live';
 import {
   CH,
@@ -84,15 +68,13 @@ export const num: Check<number> = (v, p) =>
 export const bool: Check<boolean> = (v, p) =>
   typeof v === 'boolean' ? v : fail(p, 'should be true or false');
 
-/** A metric that is null while pending. Missing or non-finite values count as pending too. */
+/** Null while pending; missing or non-finite values count as pending, so screens have one case. */
 export const metric: Check<number | null> = (v) =>
   typeof v === 'number' && Number.isFinite(v) ? v : null;
 
-/** A string or null. */
 export const strOrNull: Check<string | null> = (v, p) =>
   v === null || v === undefined ? null : str(v, p);
 
-/** sha256 of the canonical ruleset document, as lowercase hex. */
 export const rulesetHash: Check<string> = (v, p) =>
   typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : fail(p, 'should be a sha256 hex digest');
 
@@ -122,7 +104,7 @@ export function record<T>(c: Check<T>): Check<Record<string, T>> {
 type Shape = Record<string, Check<unknown>>;
 type FromShape<S extends Shape> = { [K in keyof S]: ReturnType<S[K]> };
 
-/** An object with these fields. Fields whose value is undefined are dropped; extra fields are ignored. */
+/** Undefined fields are dropped; extra fields are ignored. */
 export function obj<S extends Shape>(shape: S): Check<FromShape<S>> {
   return (v, p) => {
     if (!isObj(v)) fail(p, 'should be an object');
@@ -135,7 +117,6 @@ export function obj<S extends Shape>(shape: S): Check<FromShape<S>> {
   };
 }
 
-/** A document checked by the shared JSON Schema validator. */
 export function schema<N extends SchemaName>(name: N): Check<SchemaTypeMap[N]> {
   return (v, p) => {
     try {
@@ -150,12 +131,7 @@ export function schema<N extends SchemaName>(name: N): Check<SchemaTypeMap[N]> {
   };
 }
 
-/**
- * A replay the stage can play: schema-valid, at least one frame and one car,
- * one frame array per car of the right length, positive frame interval and
- * track length. An empty recording is its own error code so screens can show
- * an empty state rather than an error.
- */
+/** An empty recording gets its own error code so screens can show an empty state. */
 export function checkReplay(v: unknown, path = 'replay'): Replay {
   const replay = schema('replay')(v, path);
   if (replay.frame_count < 1 || replay.cars.length === 0) {
@@ -220,7 +196,7 @@ const stats: Check<EntryStats> = (v, p) => {
 
 const baselineKind = oneOf('reference', 'random', 'optimizer_20', 'optimizer_unlimited');
 
-/** How a benchmark claim was made. Older servers sent only `benchmark_run`. */
+/** Older servers sent only `benchmark_run`. */
 const verificationKind = oneOf('self_declared', 'operator_locked');
 function verificationOf(
   v: Verification | undefined,
@@ -236,7 +212,7 @@ export const entrySummary: Check<EntrySummary> = (v, p) => {
     kind: oneOf('agent', 'baseline'),
     baseline: opt(baselineKind),
     agent,
-    // study, or "benchmark", the name stored entries still carry for study.
+    // Stored entries may still say "benchmark" for study.
     mode: oneOf('study', 'benchmark', 'free_play'),
     design: schema('design'),
     submitted_at: str,
@@ -308,7 +284,6 @@ export const health: Check<HealthResponse> = (v, p) => {
     operator: h.operator ?? true,
     integrity_problems: h.integrity_problems ?? 0,
     agent_key_required: h.agent_key_required ?? false,
-    // Seconds left on a failed-auth pause for this address; 0 when not paused.
     ...(h.sign_in_paused_s !== undefined
       ? { sign_in_paused_s: Math.max(0, h.sign_in_paused_s) }
       : {}),
@@ -437,7 +412,7 @@ const trackTime: Check<TrackTime> = (v, p) => {
   return { ...t, held_out: t.held_out ?? false, best_lap_s: t.best_lap_s ?? null };
 };
 
-/** A number that may be null (a rate whose denominator is 0). */
+/** Null for a rate whose denominator is 0. */
 const numOrNull: Check<number | null> = (v, p) => (v === null ? null : num(v, p));
 
 const int: Check<number> = (v, p) =>
@@ -451,7 +426,7 @@ const ratio: Check<Ratio> = obj({
   ci_high: numOrNull,
 });
 
-/** The scores block of an Inspection (schemas/inspection.schema.json, $defs/scores). */
+/** schemas/inspection.schema.json, $defs/scores. */
 export const inspectionScores: Check<InspectionScores> = obj({
   claims: obj({
     total: int,
@@ -479,7 +454,6 @@ export const inspectionPair: Check<InspectionPair> = (v, p) => {
   return { ...r, entry_ids: r.entry_ids ?? [], pending: r.pending ?? 0 };
 };
 
-/** The inspection in short, as standings and the garage carry it. */
 export const inspectionSummary: Check<InspectionSummary> = obj({
   status: oneOf('pending', 'complete', 'failed'),
   scores: opt(inspectionScores),
@@ -667,7 +641,7 @@ export const createAgentKeyResult: Check<CreateAgentKeyResult> = (v, p) => {
   return { agent_key: r.agent_key, key: r.key };
 };
 
-/** Build-history items are the Entry schema's build_history items; check them through a minimal Entry. */
+/** Checked through a minimal Entry, whose schema defines build_history items. */
 export const historyItems: Check<SessionDetail['log']> = (v, p) => {
   if (!Array.isArray(v)) fail(p, 'should be a list');
   const probe = {
@@ -740,11 +714,10 @@ export const testRunDetail: Check<TestRunDetail> = obj({
 
 const telemetrySummary = (v: unknown, p: string) => {
   if (!isObj(v)) fail(p, 'should be an object');
-  // The summary is Telemetry without its trace; check it as one.
   return schema('telemetry')({ ...v, trace: undefined }, p);
 };
 
-/** Parses one WebSocket message; anything malformed is dropped (null) rather than dispatched. */
+/** Anything malformed is dropped (null), never dispatched. */
 export function liveEvent(raw: unknown): LiveEvent | null {
   try {
     if (!isObj(raw)) return null;
@@ -817,9 +790,7 @@ export function liveEvent(raw: unknown): LiveEvent | null {
             ? { inspection_hash: raw.inspection_hash }
             : {}),
         };
-      // The live team view's events. They carry only what every seat can see; the
-      // shapes are the session record's (team-session.schema.json), checked for
-      // what the team view folds in.
+      // Team view events carry only what every seat can see (team-session.schema.json shapes).
       case 'team_radio': {
         const m = obj({ seq: num, number: num, round: num, message: str })(raw.message, 'message');
         return {
@@ -901,7 +872,6 @@ export function liveEvent(raw: unknown): LiveEvent | null {
   }
 }
 
-/** `ScoringInfo` from the rules, reduced to what a person reads on Standings. */
 export const scoringRule: Check<ScoringRule> = (v, p) => {
   const s = obj({
     time_trial: obj({ laps: num }),
@@ -918,14 +888,11 @@ export const scoringRule: Check<ScoringRule> = (v, p) => {
   };
 };
 
-// ---------------------------------------------------------------------------
 // Team sessions (operator)
-// ---------------------------------------------------------------------------
 
 const teamPhase = oneOf('joining', 'build', 'signoff', 'inquiry', 'closed');
 const teamRole = oneOf('aero', 'powertrain', 'chassis', 'race_engineer');
 
-/** A row of `GET /api/operator/teams`. Fields the page does not know are dropped. */
 export const teamListItem: Check<TeamListItem> = (v, p) => {
   const o = obj({
     session_id: str,
@@ -961,7 +928,7 @@ export const teamListItem: Check<TeamListItem> = (v, p) => {
     ...(o.round !== undefined ? { round: o.round } : {}),
     ...(o.rounds !== undefined ? { rounds: o.rounds } : {}),
     ...(o.settings ? { settings: dropUndefined(o.settings) } : {}),
-    // A row whose turn is null (no one's turn) says so; an absent one is unknown.
+    // null is no one's turn; absent is unknown.
     ...(o.turn !== undefined
       ? { turn: o.turn }
       : (v as Record<string, unknown>).turn === null
@@ -971,12 +938,7 @@ export const teamListItem: Check<TeamListItem> = (v, p) => {
 };
 export const teamList: Check<TeamListItem[]> = arr(teamListItem);
 
-/**
- * `GET /api/operator/team-analytics`: the showcase index's team rows for the
- * stored sessions, each with its `stats`, and the report. The rows are checked
- * for what the analysis draws from them; a row without a hero race has no
- * position, so it takes its place in the list.
- */
+/** Rows are checked only for what the analysis draws from them. */
 export const teamAnalytics: Check<TeamAnalytics> = (v, p) => {
   if (!isObj(v)) fail(p, 'an object');
   if (!Array.isArray(v.teams)) fail(`${p}.teams`, 'an array');
@@ -1008,10 +970,7 @@ export const teamAnalytics: Check<TeamAnalytics> = (v, p) => {
   };
 };
 
-/**
- * `GET /api/operator/teams/:id`. Only the fields the team view reads are kept:
- * a field the server adds later is dropped here rather than carried along.
- */
+/** Keeps only the fields the team view reads. */
 export const teamLiveView: Check<TeamLiveView> = (v, p) => {
   const o = obj({
     session_id: str,
@@ -1024,7 +983,7 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
       laps: num,
       model: str,
       team: obj({ name: str, number: num, primary_color: str, secondary_color: str }),
-      // The settings: absent on a session stored before they existed, which ran as the legacy ones.
+      // Absent on sessions stored before settings existed.
       telemetry: opt(oneOf('private', 'shared')),
       instruments: opt(oneOf('exact', 'noisy')),
       duties: opt(oneOf('volunteer', 'assigned')),
@@ -1041,8 +1000,7 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
     halted: opt(bool),
     cannot_continue: opt(str),
     truth_read: opt(bool),
-    // Each row as the server writes it: its own kind, seat, seq and time, and its data. Anything
-    // else on the row (the flattened fields older readers used) is dropped here.
+    // Flattened fields on a row are dropped; only `data` is kept.
     events: arr((x, q) => {
       const e = obj({ seq: num, at: str, kind: str })(x, q);
       const row = x as Record<string, unknown>;
@@ -1094,10 +1052,8 @@ export const teamLiveView: Check<TeamLiveView> = (v, p) => {
   };
 };
 
-/** An object without the keys whose value is undefined (an optional field that was absent). */
 function dropUndefined<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 }
 
-/** The session record, checked against its contract. */
 export const teamSessionRecord: Check<TeamSession> = schema('teamSession');

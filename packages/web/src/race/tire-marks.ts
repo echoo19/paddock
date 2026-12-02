@@ -1,33 +1,22 @@
-/**
- * Tire marks. A frame whose flags carry tire-mark bit 8-11 means that wheel
- * left a mark at some simulation step since the previous frame, so we lay a
- * strip from the wheel's position at the previous frame to its position at
- * this one. Wheel positions come from each design's wheelbase and track width.
- *
- * Storage stays compact however long the race: one byte per car per frame
- * (the four wheel bits and a lockup bit), taken straight from the replay. The
- * renderer bakes marks into a track-space texture as playback passes them, so
- * scene geometry does not grow with the race; a backward seek clears the
- * texture and re-bakes from frame 0, which is deterministic because the quads
- * are always generated in the same frame, car, wheel order.
- */
+// Tire marks. Flag bits 8-11 mean that wheel marked since the previous frame, so a strip runs
+// from its previous position to this one. Strips are always generated in frame, car, wheel
+// order, so re-baking from frame 0 after a backward seek gives the same image.
 import { CH, FLAG } from '@gt3/shared';
 import { frameChannel, wheelPositions, type ReplayIndex } from './replay-index';
 
 const WHEEL_BITS = [FLAG.markFL, FLAG.markFR, FLAG.markRL, FLAG.markRR] as const;
 const HEAVY = 1 << 4;
-/** A strip longer than this (a re-posed car) is not a mark. */
+/** Longer means a re-posed car, not a mark. */
 const MAX_STRIP_M = 12;
 
 /** One byte per car per frame: bits 0-3 the wheels leaving marks, bit 4 a lockup. */
 export interface MarkData {
   frames: number;
   masks: Uint8Array[];
-  /** Total wheel-strips in the replay. */
   total: number;
 }
 
-/** `skip`: a car that leaves no marks (the ghost overlay's ghost). */
+/** `skip`: a car that leaves no marks. */
 export function buildMarkData(index: ReplayIndex, skip: number | null = null): MarkData {
   const { replay } = index;
   let total = 0;
@@ -49,9 +38,8 @@ export function buildMarkData(index: ReplayIndex, skip: number | null = null): M
 }
 
 /**
- * Growable quad buffer in world meters: 4 corners (8 floats) per strip. Every
- * strip is drawn opaque in one color, so overlaps and batching cannot change
- * a pixel: baking a stretch in one go or frame by frame gives the same image.
+ * World meters, 8 floats per strip. Strips are opaque in one color, so batching cannot change a
+ * pixel.
  */
 export class QuadBuffer {
   data: Float32Array;
@@ -90,10 +78,7 @@ export class QuadBuffer {
   }
 }
 
-/**
- * Append the strips for frames in (fromFrame, toFrame] to `out`, in frame,
- * car, wheel order. Returns the number of strips written.
- */
+/** Frames in (fromFrame, toFrame]. Returns the number of strips written. */
 export function writeMarkQuads(
   index: ReplayIndex,
   data: MarkData,
@@ -125,7 +110,6 @@ export function writeMarkQuads(
         const pb = b[w];
         if (!pa || !pb) continue;
         if (Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) > MAX_STRIP_M) continue;
-        // Lockups lay a wider strip.
         out.push(pa[0], pa[1], pb[0], pb[1], info.tireWidth * (heavy ? 1.4 : 1.15));
         n++;
       }
@@ -134,17 +118,13 @@ export function writeMarkQuads(
   return n;
 }
 
-/** Strip count laid down by `frame` (inclusive), for tests and diagnostics. */
+/** Strips laid by `frame`, inclusive. */
 export function markCountAt(index: ReplayIndex, data: MarkData, frame: number): number {
   const buf = new QuadBuffer(64);
   return writeMarkQuads(index, data, 0, frame, buf);
 }
 
-/**
- * Every strip in the replay as a segment, in frame, car, wheel order: its two
- * ends and half width in meters, whether a lockup laid it (darker), and the
- * frame it was laid in. The pixel stage draws marks from these.
- */
+/** Every strip in frame, car, wheel order, in meters. */
 export interface MarkSegments {
   count: number;
   ax: Float32Array;

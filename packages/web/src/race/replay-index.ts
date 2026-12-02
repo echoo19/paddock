@@ -1,9 +1,4 @@
-/**
- * Lookups over a replay that playback needs every frame: per-car finish and
- * retirement times, fastest-lap events, car geometry, and a cheap position
- * sampler. Built once per replay. Everything here reads recorded data; nothing
- * is simulated.
- */
+// Per-replay lookups playback needs every frame. Reads recorded data only.
 import {
   CH,
   FLAG,
@@ -26,13 +21,12 @@ export interface CarInfo {
   accent: string;
   number?: number;
   wheelbase: number;
-  /** Distance between the left and right wheel centers as drawn, m. */
+  /** Left to right wheel centers as drawn, m. */
   trackWidth: number;
   tireWidth: number;
-  /** Front and rear axle offsets from the replay position along the heading, m (+ forward). */
+  /** From the replay position along the heading, m, + forward. */
   axleFront: number;
   axleRear: number;
-  /** The contact rectangle from the replay, when it carries one. */
   body?: CarBody;
   driven: 'front' | 'rear' | 'all';
 }
@@ -49,28 +43,18 @@ export interface ReplayIndex {
   lengthCm: number;
   duration: number;
   finish: (FinishInfo | undefined)[];
-  /** First time each car's retired flag is set, from frames or retire events. */
+  /** From frames or retire events. */
   retiredAt: (number | undefined)[];
   fastestLaps: ReplayEvent[];
-  /** Track-limits penalty events, in time order. */
+  /** In time order. */
   penalties: ReplayEvent[];
   laps: number;
   isRace: boolean;
-  /** The official classification row for each car, when the race result is known. */
   official: (ClassificationRow | undefined)[];
-  /** Laps completed by the official winner, when the result is known. */
   winnerLaps: number | undefined;
-  /**
-   * When each car stopped racing: its finish event, the first frame carrying
-   * the finished flag (a car flagged at its first crossing has no finish
-   * event), or its retirement.
-   */
+  /** Finish event, first finished-flag frame (no event at a first-crossing flag), or retirement. */
   settledAt: (number | undefined)[];
-  /**
-   * A car drawn over the race as a ghost (the lab's standard driver of the same race): drawn and
-   * labelled, never in the running order, the tower, the lap count or the leader camera. Null for
-   * none.
-   */
+  /** Drawn and labelled, but never in the order, tower, lap count or leader camera. */
   ghost: number | null;
 }
 
@@ -158,7 +142,7 @@ export function buildReplayIndex(
   };
 }
 
-/** Car pose in meters and radians at time t. */
+/** Meters and radians. */
 export interface Pose {
   x: number;
   y: number;
@@ -183,7 +167,6 @@ export function frameAt(index: ReplayIndex, t: number): number {
   return Math.min(last, Math.max(0, Math.floor(t / index.replay.dt_s + 1e-9)));
 }
 
-/** Raw channel value of a recorded frame. */
 export function frameChannel(index: ReplayIndex, car: number, frame: number, ch: number): number {
   return index.replay.frames[car]?.[frame * index.replay.channels.length + ch] ?? 0;
 }
@@ -198,7 +181,7 @@ export function finishedBy(index: ReplayIndex, car: number, t: number): FinishIn
   return f !== undefined && f.t <= t ? f : undefined;
 }
 
-/** World positions of the four wheels (FL, FR, RL, RR), in meters. */
+/** FL, FR, RL, RR, meters. */
 export function wheelPositions(
   car: Pick<CarInfo, 'axleFront' | 'axleRear' | 'trackWidth'>,
   x: number,
@@ -207,7 +190,7 @@ export function wheelPositions(
 ): [number, number][] {
   const fx = Math.cos(heading);
   const fy = Math.sin(heading);
-  // Right-hand side in screen coordinates (y down, heading clockwise).
+  // Right-hand side with y down and heading clockwise.
   const rx = -fy;
   const ry = fx;
   const a = car.axleFront;

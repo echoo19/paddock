@@ -24,28 +24,24 @@ import { INK_PIXEL, packOklch } from '../pixel/palette';
 
 interface Props {
   steps: readonly ChangeStep[];
-  /** Scrub position in steps: 2.5 is half way through step 2's settle and beyond. */
+  /** Scrub position in steps: 2.5 is half way through step 2's settle. */
   pos: number;
-  /** Meters of length the box spans; fixed for a sequence so size changes show. */
+  /** Meters the box spans; fixed for a sequence so size changes show. */
   span?: number;
-  /** The most art pixels per meter: 24 keeps a car about 110 pixels long; a hero view may go larger. */
+  /** Max art pixels per meter: 24 keeps a car about 110 pixels long. */
   maxPpm?: number;
   className?: string;
 }
 
 /**
- * The car that changes (DESIGN.md section 9): the design at the scrub
- * position, dissolving from the previous design by ordered dither as a change
- * settles, the changed outside part outlined in its owner's color, and the
- * parts inside the car pinned where they sit, with a callout row each.
+ * The design at the scrub position, dithering in from the previous one. Changed outside parts
+ * are outlined in their owner's color; inside parts get pins.
  */
 export function CarChange({ steps, pos, span = 6.2, maxPpm = 24, className }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
-  // The row under the pointer or in focus: its mark stays, the others recede.
   const [active, setActive] = useState<Part | null>(null);
-  // Reduced motion: a change is a cut; the highlight still shows.
   const reduced =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
@@ -72,8 +68,7 @@ export function CarChange({ steps, pos, span = 6.2, maxPpm = 24, className }: Pr
   const artPx = P / dpr;
   const W = box ? Math.floor(box.w / artPx) : 0;
   const H = box ? Math.floor(box.h / artPx) : 0;
-  // The car fits the box with room for the wing and the outline, and stays
-  // coarse enough to read as pixel art (about 110 pixels long at most).
+  // 3.2 m of height leaves room for the wing and the outline.
   const ppm = Math.min(W / span, H / 3.2, maxPpm);
 
   useEffect(() => {
@@ -126,7 +121,6 @@ export function CarChange({ steps, pos, span = 6.2, maxPpm = 24, className }: Pr
                 data-shape={PIN_SHAPE[p]}
                 data-active={frame.parts.length > 1 && active === p ? 'true' : undefined}
                 style={{ ['--role' as string]: ROLE_HEX[PART_OWNER[p]] }}
-                // Pointer or keyboard: the row and its mark on the car light together.
                 tabIndex={frame.parts.length > 1 ? 0 : undefined}
                 onMouseEnter={() => setActive(p)}
                 onMouseLeave={() => setActive((a) => (a === p ? null : a))}
@@ -150,16 +144,14 @@ export function CarChange({ steps, pos, span = 6.2, maxPpm = 24, className }: Pr
   );
 }
 
-/** How strongly the marks not picked still show while one is picked: a quarter of their pixels. */
+/** Share of pixels the unpicked marks keep while one is picked. */
 const RECEDE = 0.25;
 
-/** The same step, past its settle: what reduced motion shows. */
 function settled(pos: number): number {
   const i = Math.floor(pos + 1e-9);
   return pos - i < SETTLE ? i + SETTLE : pos;
 }
 
-/** One render per design and size, shared across scrub positions and instances. */
 const renders = new WeakMap<Design, Map<string, CarPixels>>();
 function pixelsOf(d: Design, w: number, h: number, ppm: number): CarPixels {
   let bySize = renders.get(d);
@@ -176,19 +168,13 @@ function pixelsOf(d: Design, w: number, h: number, ppm: number): CarPixels {
   return c;
 }
 
-/**
- * Compose one frame: the old car dissolving into the new one, then the owner's
- * outline round the changed outside parts and pins on the inside ones, each
- * appearing through the same ordered dither so every scrub position is a
- * clean pixel-art frame.
- */
+/** Everything appears through one ordered dither, so every scrub position is a clean frame. */
 export function composeChange(
   a: CarPixels,
   b: CarPixels,
   mix: number,
   highlight: number,
   parts: readonly Part[],
-  /** One part picked out (its row hovered or focused): the other marks recede to a dither. */
   active: Part | null = null,
 ): Uint32Array {
   const { w, h } = b;
@@ -199,7 +185,6 @@ export function composeChange(
       out[i] = bayer(x, y) < mix ? b.rgba[i]! : a.rgba[i]!;
     }
   if (highlight <= 0) return out;
-  // The picked part draws last, over the others, at full strength.
   const order = active ? [...parts.filter((p) => p !== active), active] : parts;
   for (const part of order) {
     const color = packOklch(ROLE_OKLCH[PART_OWNER[part]]);
@@ -217,7 +202,7 @@ export function composeChange(
       };
       mark(b, place.contains);
       if (prev.kind === 'region') mark(a, prev.contains);
-      // One art pixel outside the part: the outline, never over the car's own pixels.
+      // The outline never covers the car's own pixels.
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
           const i = y * w + x;
@@ -230,7 +215,6 @@ export function composeChange(
           if (near && bayer(x, y) < strength) out[i] = color;
         }
     } else if (place.kind === 'span') {
-      // A dimension line with end ticks, one pixel wide.
       const [u0, v0] = place.from;
       const [u1, v1] = place.to;
       const x0 = Math.round(b.ox + u0 * b.ppm);
@@ -256,8 +240,6 @@ export function composeChange(
         }
       }
     } else {
-      // A pin in its part's shape, in the owner's color inside an ink ring,
-      // where the part sits; the picked one a pixel larger.
       const r = Math.max(2, Math.round(b.ppm * 0.18)) + (part === active ? 1 : 0);
       const [u, v] = place.at;
       const px = Math.round(b.ox + u * b.ppm);
@@ -285,7 +267,7 @@ export function composeChange(
   return out;
 }
 
-/** Whether (dx, dy) from a pin's center is inside its shape of radius r (a bar reaches `reach` across the car). */
+/** `reach` is how far a bar pin spans across the car. */
 export function inPin(shape: PinShape, dx: number, dy: number, r: number, reach: number): boolean {
   const ax = Math.abs(dx);
   const ay = Math.abs(dy);

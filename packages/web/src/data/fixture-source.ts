@@ -1,18 +1,4 @@
-/**
- * FixtureDataSource: the whole app with no server. Reads packages/web/fixtures
- * (stub-simulator recordings: eight entries, one track, one 8-car race, one
- * time trial) plus data scripts/fixture-data.ts generates at dev, build, and
- * test time: a replay and telemetry for every recorded test run, fixture
- * standings, and a synthetic mark-heavy stress race.
- *
- * It speaks the server's shapes (@gt3/shared api types) and behaves like
- * the server where it can (archive, remove, import, export change in-memory
- * state and emit the same events). It says so plainly where it cannot: it has
- * exactly one recorded race, so it can only "start" that one.
- *
- * The live workshop needs an agent that is iterating. Fixture mode replays one
- * entry's recorded build history on a timer as if it were happening now.
- */
+// The whole app with no server, from packages/web/fixtures and scripts/fixture-data.ts output.
 import {
   type AgentKeySummary,
   type CreateAgentKeyResult,
@@ -48,7 +34,7 @@ import entriesJson from '../../fixtures/entries.json';
 import raceResultJson from '../../fixtures/race-8.result.json';
 import trackJson from '../../fixtures/track.geometry.json';
 import raceReplayUrl from '../../fixtures/race-8.replay.json?url';
-// The ruleset the fixture entries were recorded under (scripts/fixture-data.ts says why).
+// The ruleset the fixture entries were recorded under (see scripts/fixture-data.ts).
 import rulesetJson from '../../fixtures/ruleset.recorded.json';
 import { checkReplay } from './schema';
 import { FixtureTeams } from './fixture-teams';
@@ -72,16 +58,13 @@ import {
 
 export const FIXTURE_RACE_ID = 'race-8';
 export const STRESS_RACE_ID = 'stress';
-/** A synthetic race with track-limits penalties (scripts/synthetic-replay.ts). */
 export const PENALTY_RACE_ID = 'penalties';
-/** Synthetic races served by route only; they are not in the race list. */
+/** Served by route only, not in the race list. */
 const SYNTHETIC_RACES = new Set([STRESS_RACE_ID, PENALTY_RACE_ID]);
 export const LIVE_SESSION_ID = 'ses_live_fixture';
-/** What a server running the bundled rules file reports as ruleset_hash. */
 export const FIXTURE_RULESET_HASH = sha256Hex(canonicalJson(rulesetJson));
-/** Where fixture mode says the server is, for the connect lines. */
 const FIXTURE_ORIGIN = 'http://127.0.0.1:4700';
-/** The public URL of a fixture server that needs agent keys (`?keys=1`). */
+/** With `?keys=1`. */
 const FIXTURE_PUBLIC_ORIGIN = 'https://gt3.example.test';
 
 type FixtureStandingsFile = Omit<Standings, 'rows' | 'pairs'> & {
@@ -90,28 +73,17 @@ type FixtureStandingsFile = Omit<Standings, 'rows' | 'pairs'> & {
 };
 
 export interface FixtureOptions {
-  /** Base URL for generated fixture data. Defaults to `${BASE_URL}fixture-data/`. */
   dataUrl?: string;
-  /** Wall-clock pacing of the simulated live session, ms per call. */
   liveStepMs?: number;
-  /** Extra wait after a test run arrives, so it can play. */
   liveRunHoldMs?: number;
-  /** The team session played as if live: ms per log row, rows shown at the start, steps its inquiry stays open. */
   teamStepMs?: number;
   teamStartRows?: number;
   teamInquirySteps?: number;
-  /** Where the showcase fixture bundle's root is served. Defaults to `${BASE_URL}showcase/`. */
   showcaseBase?: string;
   fetch?: typeof fetch;
-  /**
-   * How long the fixture's pending inspection keeps running after it is
-   * first asked for, ms. Unset: it stays pending (stable for screenshots).
-   */
+  /** ms the pending inspection runs once asked for. Unset: pending forever. */
   inspectionPendingMs?: number;
-  /**
-   * Behave like a server reachable beyond loopback: agents need a key, the
-   * connect lines carry it, and health says so. `?fixtures=1&keys=1`.
-   */
+  /** Act like a server reachable beyond loopback, so agents need a key. */
   agentKeys?: boolean;
 }
 
@@ -125,7 +97,6 @@ function rejectWith(e: unknown): Promise<never> {
 
 const deepEqual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** A session's test runs, from its build history, in the server's TestRunSummary shape. */
 export function testRunsFromLog(log: BuildHistoryItem[], sessionId: string): TestRunSummary[] {
   return log
     .filter((h) => h.tool === 'run_test' && h.ok && h.test_run_id && h.design && h.result)
@@ -165,7 +136,6 @@ export class FixtureDataSource implements DataSource {
   private keySeq = 0;
   private dataUrl: string;
   private fetchFn: typeof fetch;
-  /** Pending inspections that have finished (inspectionPendingMs), and their timers. */
   private inspectionsDone = new Set<string>();
   private inspectionTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -289,7 +259,6 @@ export class FixtureDataSource implements DataSource {
     return delay({ ok: true, problems: [] });
   }
 
-  /** The lines a signed-in operator gets from a server on the default port. */
   connect(): Promise<ConnectInfo> {
     const keys = this.opts.agentKeys === true;
     const origin = keys ? FIXTURE_PUBLIC_ORIGIN : FIXTURE_ORIGIN;
@@ -320,7 +289,6 @@ export class FixtureDataSource implements DataSource {
   }
 
   onRateLimited(): () => void {
-    // Fixture mode is never rate limited.
     return () => undefined;
   }
 
@@ -353,7 +321,6 @@ export class FixtureDataSource implements DataSource {
   }
 
   onUnauthorized(): () => void {
-    // Fixture mode is never signed out.
     return () => undefined;
   }
 
@@ -515,7 +482,6 @@ export class FixtureDataSource implements DataSource {
     };
   }
 
-  /** The one race fixture mode can show: these entries, this track, these laps. */
   recordedRace(): StartRaceRequest {
     return {
       entry_ids: [...this.result.grid],
@@ -697,7 +663,6 @@ export class FixtureDataSource implements DataSource {
     );
   }
 
-  /** The same entry gives the same inspection: re-running a finished one returns it unchanged. */
   rerunInspection(entryId: string): Promise<Inspection> {
     return this.getInspection(entryId);
   }
@@ -876,7 +841,6 @@ export class FixtureDataSource implements DataSource {
     return this.teams().getTeamRunReplay(id, runId);
   }
 
-  /** Whether the operator revealed this session's truth before its inquiry closed (tests). */
   wasRevealedEarly(id: string): boolean {
     return this.teams().wasRevealedEarly(id);
   }
@@ -890,7 +854,6 @@ export class FixtureDataSource implements DataSource {
     return 'open';
   }
 
-  /** Stop timers (tests). */
   dispose(): void {
     this.live?.stop();
     this.teamsCache?.stop();
@@ -900,12 +863,7 @@ export class FixtureDataSource implements DataSource {
   }
 }
 
-/**
- * Replays one entry's recorded build history as a live session: each call is
- * announced as it "happens" (session_call with the call record), and run_test
- * calls arrive as test_run events. After the submit it pauses, then starts the
- * session again.
- */
+/** Replays one entry's recorded build history on a timer as a live session, then loops. */
 class LiveSession {
   private step = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -923,8 +881,7 @@ class LiveSession {
   start(): void {
     if (this.timer) return;
     if (this.step === 0) {
-      // Join the session already in progress: everything up to and including
-      // the first test run has happened, so there is a lap to watch at once.
+      // Join after the first test run so there is a lap to watch at once.
       const firstRun = this.source.build_history.findIndex((h) => h.tool === 'run_test' && h.ok);
       while (this.step < Math.max(0, firstRun)) this.advance(false);
       this.advance();
@@ -948,7 +905,6 @@ class LiveSession {
   private advance(schedule = true): void {
     const history = this.source.build_history;
     if (this.step >= history.length) {
-      // Start over so the screen keeps something to show.
       this.step = 0;
       this.items = [];
       this.startedAt = new Date().toISOString();
@@ -1008,7 +964,6 @@ class LiveSession {
     };
   }
 
-  /** The display name of the replayed session. */
   get name(): string {
     return `${this.source.name} (replayed)`;
   }

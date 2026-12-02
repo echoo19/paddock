@@ -57,7 +57,6 @@ export function GarageScreen() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useLiveEvents((e) => {
-    // A changed summary (stats after a race, gauntlet, or time trial) updates its one card.
     if (e.type === 'entry_updated') {
       const next = e.entry;
       entries.mutate((list) =>
@@ -67,7 +66,6 @@ export function GarageScreen() {
       );
       return;
     }
-    // Cards arriving or leaving change the list itself.
     if (
       e.type === 'entry_submitted' ||
       e.type === 'entry_imported' ||
@@ -86,15 +84,14 @@ export function GarageScreen() {
   const list = entries.status === 'ok' ? entries.data : [];
   const active = list.filter((e) => !e.archived);
   const trackList = tracks.status === 'ok' ? tracks.data : [];
-  // Fixture data holds one recorded race: its cars, track and distance are
-  // the only race it can play, so they come from the recording itself.
+  // Fixture data holds one recorded race, so its cars, track and distance are fixed.
   const races = useResource(
     (d) => (d.kind === 'fixtures' ? d.listRaces() : Promise.resolve([])),
     [],
   );
   const recorded = ds.kind === 'fixtures' && races.status === 'ok' ? races.data[0] : undefined;
   const lineup = recorded ? recorded.cars.map((c) => c.entry_id) : undefined;
-  // The race's track is also the one every card's lap is on.
+  // Every card's lap is on the race's track.
   const [trackId, setTrackId] = useState('');
   const track = trackList.find((t) => t.id === (recorded?.track_id ?? trackId)) ?? trackList[0];
   const [lapsChosen, setLaps] = useState(3);
@@ -311,7 +308,6 @@ function GarageCard({
   onError,
 }: {
   entry: EntrySummary;
-  /** The race builder's track: every card's lap is on it, or the card says it has none. */
   trackId: string | undefined;
   selected: boolean;
   onToggle: () => void;
@@ -330,8 +326,7 @@ function GarageCard({
   const color = entry.design.cosmetic?.primary_color ?? NEUTRAL_LIVERY;
   const best = trackId ? bestLapOn(entry.stats, trackId) : undefined;
 
-  // The job keeps running on the server if this card goes away; only the
-  // polling stops (and no state is set on an unmounted card).
+  // The job keeps running on the server if the card unmounts; only polling stops.
   const runGauntlet = async () => {
     try {
       setGauntlet({ status: 'queued', done: 0, total: 0 });
@@ -562,11 +557,6 @@ function GarageCard({
   );
 }
 
-/**
- * The race settings, in the page above the grid. The track named here is the
- * one every card's lap is on. Fixture data holds one recorded race, so there
- * the track and distance are facts, not fields.
- */
 function RaceSetup({
   fixed,
   tracks,
@@ -587,7 +577,6 @@ function RaceSetup({
   laps: number;
   setLaps: (laps: number) => void;
   picked: number;
-  /** Cars that can race: every active car, or in fixture mode the recorded race's. */
   playable: number;
   allPicked: boolean;
   everyCar: boolean;
@@ -666,11 +655,6 @@ function RaceSetup({
   );
 }
 
-/**
- * The race builder docks at the foot of the view once a car is picked, and
- * leaves when the last one is put back. It sits in the page's flow, so at
- * the end of the page it rests below the last row instead of over it.
- */
 function RaceBuilder({
   entries,
   selected,
@@ -681,7 +665,6 @@ function RaceBuilder({
 }: {
   entries: EntrySummary[];
   selected: string[];
-  /** Fixture mode: the recorded race's cars, the one line-up it can play. */
   lineup: string[] | undefined;
   onPickLineup: () => void;
   track: TrackSummary | undefined;
@@ -692,7 +675,7 @@ function RaceBuilder({
   const [starting, setStarting] = useState(false);
   const lifetime = useLifetime();
   const presence = usePresence<HTMLElement>(selected.length > 0);
-  // While it leaves, it keeps showing the line-up it had.
+  // Keep the old line-up visible while the dock animates out.
   const [shown, setShown] = useState(selected);
   if (selected.length > 0 && selected !== shown) setShown(selected);
   const fixed = lineup !== undefined;
@@ -701,7 +684,6 @@ function RaceBuilder({
   const enough = lineup ? missing === 0 && !extra : selected.length >= 2;
   const canStart = enough && !!track && laps >= 1 && laps <= 50 && !starting;
 
-  // Putting every car back clears a failed start's message.
   if (selected.length === 0 && error) setError(null);
 
   const start = async () => {
@@ -788,7 +770,6 @@ function RaceBuilder({
   );
 }
 
-/** What the race builder says when a race does not start: a fixed title and the server's message. */
 export function raceErrorText(e: unknown): { title: string; detail: string } {
   const message = e instanceof Error ? e.message : String(e);
   return { title: 'Race did not start', detail: message };

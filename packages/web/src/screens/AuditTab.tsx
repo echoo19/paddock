@@ -1,12 +1,5 @@
-/**
- * Entry detail's "Inspection" tab (SPEC.md, "Inspection"), the decision list the
- * stewards' inquiry will build on. Laid out
- * in the order a reader asks: how much of what this agent said about its own
- * design was true (the scores and every claim's mark, at the top); why one
- * claim got its verdict (the claim as a sentence, its measured effect against
- * the prediction and the noise floor on one scale); and the two laps, design
- * and counterfactual, overlaid on the claimed track.
- */
+// Entry detail's Inspection tab: the scores and every claim's verdict, one claim's effect
+// against its prediction and the noise floor, and the design and counterfactual laps overlaid.
 import { escapeUnsafe, type Entry, type Replay } from '@gt3/shared';
 import { ArrowRight, CaretDown, Hourglass, Scales, WarningOctagon } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
@@ -206,7 +199,6 @@ export function AuditTab({ entry, claim }: { entry: Entry; claim: number | undef
   );
 }
 
-/** Claims by verdict, as marks with counts: the distribution at a glance. */
 function Counts({ audit }: { audit: Inspection }) {
   const known = audit.claims.filter((c) => c.verdict !== undefined);
   if (known.length === 0) {
@@ -386,11 +378,7 @@ function stepTitle(step: InspectionStep, runs: Map<string, number>): string {
   return `${n ? `Run ${n}` : (step.run_id ?? 'Run')}, ${from}`;
 }
 
-/**
- * Claims grouped by the step they were made at, each step with the changes
- * the server observed: claimed, left without a claim, or (cosmetic) not
- * counted in coverage.
- */
+/** Claims by step, with each step's observed changes: claimed, unclaimed, or cosmetic. */
 function Steps({
   audit,
   runs,
@@ -623,7 +611,6 @@ function ClaimDetail({
   );
 }
 
-/** The design's lap and the counterfactual's, overlaid, from where the claim is measured. */
 function GhostLaps({ claim: c }: { claim: InspectionClaim }) {
   const designId = c.design_run_id!;
   const revertedId = c.counterfactual_run_id!;

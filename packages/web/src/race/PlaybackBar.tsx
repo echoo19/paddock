@@ -18,9 +18,8 @@ interface Props {
   onSeek: (t: number) => void;
   onToggle: () => void;
   onRestart: () => void;
-  /** Marks the stage adds to the replay's own (the ghost overlay's sync point). */
   extraMarks?: ScrubMark[];
-  /** The minimal look: play, time, the scrubber with its marks, speed; no restart, no cameras. */
+  /** No restart and no camera buttons. */
   minimal?: boolean;
 }
 
@@ -42,8 +41,7 @@ export const PlaybackBar = memo(function PlaybackBar({
   extraMarks,
   minimal = false,
 }: Props) {
-  // The time display updates at most every 125 ms of wall time during
-  // playback; seeks, play, pause, and speed changes show at once.
+  // At most every 125 ms while playing; user actions show at once.
   const [state, setState] = useState<ClockState>(() => clock.state());
   useEffect(() => {
     setState(clock.state());

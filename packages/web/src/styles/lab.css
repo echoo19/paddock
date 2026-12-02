@@ -1,17 +1,10 @@
-/*
- * The driver lab's page (DESIGN.md sections 18 and 19): the showcase's smaller sibling, made for
- * an iframe. The shell is the viewport and each view scrolls inside its own region, so the page
- * never scrolls and a race's stage is whole on a 16:10 frame. The first screen is the race and the
- * board (dash.css, `.fs`); every other view is a dashboard on the dashboard shell, led by a racing
- * panel, then KPI tiles and charts. Jet black, one hairline, one grey; colour only for the entry's
- * tone, the instinct's sign and failure.
- */
+/* The driver lab page, made for an iframe: the page never scrolls, each view scrolls in its own region. */
 
 .lab-shell {
   position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
-  /* The frame's width and no wider: the shell clips, so a wider column would hide the view's edge. */
+  /* The shell clips, so a column wider than the frame would hide the view's edge. */
   grid-template-columns: minmax(0, 1fr);
   width: 100vw;
   height: 100vh;
@@ -21,7 +14,6 @@
 }
 
 .lab-main {
-  /* The view's scroller is the containing block of its .visually-hidden labels. */
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -55,7 +47,6 @@
   color: var(--ink-2);
 }
 
-/* The reference row's mark, on the board and its dashboard: the ring the charts draw it with. */
 .lab-ref-dot {
   display: inline-block;
   flex: none;
@@ -67,13 +58,8 @@
 
 /* ---------- The first screen ---------- */
 
-/*
- * The race and the board share the stage. Beside each other, the rows grow to fill the board's
- * column; on a stage with room under the rows, the race takes the stage's width above the board
- * (LabBoard's `boardLayout`).
- */
+/* With room under the rows the race takes the width above the board (LabBoard's `boardLayout`). */
 .fs.fs--lab[data-layout='split'] .db {
-  /* Up to this tall: the rows share the whole column (the board has no bar over it now). */
   --h-board-row: 160px;
 }
 
@@ -98,7 +84,6 @@
   max-height: none;
 }
 
-/* The figures read across a wide board: the name column gives up what it does not need. */
 .fs.fs--lab[data-layout='stack'] .db-head,
 .fs.fs--lab[data-layout='stack'] .db-row {
   padding: 0 var(--sp-6);
@@ -108,17 +93,12 @@
   font-size: var(--fs-title);
 }
 
-/*
- * A name is one line. The figures' columns are as wide as their widest figure and no wider
- * (LabBoard's `fit`), so the name has the rest of the row; only where that is still too little
- * (the smallest phones) is it cut, whole in its tooltip.
- */
+/* Figure columns are as wide as their widest figure (LabBoard's `fit`); the name gets the rest. */
 .fs--lab .db-cell[data-col='entry'] .fs-ref {
   min-width: 0;
   white-space: nowrap;
 }
 
-/* The rank's column holds the reference's ring, and its widest rank at the rows' size. */
 .fs--lab .db-cell[data-fit-head=''] {
   min-width: 9px;
 }
@@ -127,18 +107,13 @@
   font-size: var(--fs-body);
 }
 
-/* The figures' columns (each with a head) hold their widest figure at the figures' size. */
 .fs--lab .fs-fig,
 .fs--lab .db-cell[data-fit]:not([data-fit-head=''])::after {
   font-size: var(--fs-title);
   font-weight: var(--fw-medium);
 }
 
-/*
- * A board of the race's height and less (beside the race; the phone's): the solo gap and the
- * excursions keep their tracks at no width, so the gaps beside them go too; each cell after the
- * rank keeps its own space before it. The end of the row stays 12px clear of the frame's corner.
- */
+/* The row's end stays 12px clear of the frame's corner. */
 @container board (max-width: 520px) {
   .fs--lab .db-head,
   .fs--lab .db-row {
@@ -151,7 +126,6 @@
   }
 }
 
-/* The reference row reads as one: its ring for a rank, dashed rules above and below, in the grey. */
 .fs-pos--ref {
   display: inline-flex;
   align-items: center;
@@ -201,7 +175,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The KPI tiles of a dashboard: a row of five on a 736 stage, figures tight. */
 .le-dash .dk-row {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
   gap: var(--sp-2);
@@ -225,10 +198,7 @@
 
 /* ---------- The racing panel ---------- */
 
-/*
- * The stage at 16:9 of what the instinct leaves, and never taller than the frame leaves above the
- * KPI tiles: the race and the tiles are the first screen.
- */
+/* 16:9 of what the instinct leaves, never taller than the frame above the KPI tiles. */
 .lp {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(168px, 24cqw, 300px);
@@ -293,21 +263,19 @@
   overflow: hidden;
 }
 
-/* Beside the stage the column is the stage's height, so what it shows can ask how tall it is. */
+/* Beside the stage the column is the stage's height, so container queries can ask how tall it is. */
 @media (min-aspect-ratio: 1/1) {
   .lp > .lp-side {
     container: side / size;
   }
 }
 
-/* The pedals' trace only where the column has room for it under the outputs. */
 @container side (max-height: 500px) {
   .lp-side .li-trace {
     display: none;
   }
 }
 
-/* The race's own column holds its result too. */
 @container side (max-height: 640px) {
   .lp--full .lp-side .li-trace {
     display: none;
@@ -460,7 +428,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The last hidden layer: a square per unit, lit by its activation; below zero in series 2. */
 .li-grid {
   display: grid;
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
@@ -547,7 +514,6 @@
   background: var(--ink);
 }
 
-/* Each pedal keyed by the colour its bar and its trace are drawn in. */
 .li-out[data-out='throttle'] dt::before,
 .li-out[data-out='brake'] dt::before {
   display: inline-block;
@@ -629,7 +595,6 @@
   color: var(--ink-2);
 }
 
-/* The ghost's swatch: the outline it is drawn in on the stage. */
 .li-ghost__swatch {
   width: 10px;
   height: 10px;
@@ -1035,7 +1000,6 @@
   scrollbar-color: var(--edge) transparent;
 }
 
-/* On a landscape stage of the inline embed's size the steps stay beside the timeline. */
 @media (min-width: 600px) and (max-width: 899px) and (min-aspect-ratio: 1/1) {
   [data-testid='lab-steps-player'] .dp-body {
     grid-template-rows: minmax(0, 1fr);
@@ -1063,7 +1027,6 @@
   padding: var(--sp-4);
 }
 
-/* The race's own view: its column scrolls rather than lose the instinct on a short stage. */
 .lp--full .lp-side {
   overflow-y: auto;
   scrollbar-width: thin;
@@ -1103,7 +1066,6 @@
   }
 }
 
-/* Portrait: the stage above at 16:10, the instinct under it in a row. */
 @media (max-aspect-ratio: 1/1) {
   .lp,
   .le-closed {
@@ -1137,10 +1099,7 @@
   }
 }
 
-/*
- * A short landscape stage (the inline embed, 736x460): the panel's column keeps who it is, the
- * grid and the three outputs; the race's name and the trace give up their room.
- */
+/* A short landscape stage (the inline embed, 736x460). */
 @media (max-height: 560px) and (min-aspect-ratio: 1/1) {
   .lp--hero .le-race,
   .lp--hero .li-k,
@@ -1165,13 +1124,12 @@
   }
 }
 
-/* The phone stage (327x204): the race and its instinct are the whole frame under the bar. */
+/* The phone stage (327x204). */
 @media (max-height: 360px) and (min-aspect-ratio: 1/1) {
   .fs.fs--lab[data-layout='split'] .db {
     --h-board-row: 44px;
   }
 
-  /* The rank sits closer to the race's edge, which is no corner of the frame: the names' room. */
   .fs--lab .db-row {
     padding-left: var(--sp-1);
   }
@@ -1182,7 +1140,6 @@
     font-size: var(--fs-micro);
   }
 
-  /* The board's head is not shown here, so its words take no room in the figures' columns. */
   .fs--lab .db-cell[data-fit]::before {
     display: none;
   }
@@ -1210,7 +1167,6 @@
     padding: var(--sp-2);
   }
 
-  /* A lab that never submitted keeps the words that say so. */
   .le-rank:not(:has(.le-rank__v--none)),
   .le-race,
   .li-k,
@@ -1257,7 +1213,6 @@
     display: none;
   }
 
-  /* The steps' popup is its list: the timeline and the step in full need a larger stage. */
   [data-testid='lab-steps-player'] .dp-body {
     grid-template-rows: minmax(0, 1fr);
   }

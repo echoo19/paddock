@@ -1,16 +1,7 @@
 /**
- * A menu that grows out of its trigger (DESIGN.md section 14). It is placed
- * against the trigger (under it and aligned to its start by default, flipped
- * above or to the end where the viewport has no room) and its transform
- * origin is the trigger's own point on the menu's edge, so it scales out from
- * where it was asked for: a menu that opens down and to the right grows down
- * and to the right. The enter is a transition from `@starting-style`, so a
- * close mid-enter reverses from where it is; the leave is shorter and
- * smaller. Under reduced motion it only fades.
- *
- * It sits in the top of the page (a portal, fixed), so a scrolling or clipped
- * parent never cuts it. Escape closes it and returns focus to the trigger; a
- * press outside closes it; Tab out of it closes it.
+ * A menu that grows out of its trigger: its transform origin is the trigger's point on the menu's
+ * edge. Portaled and fixed so a clipped parent never cuts it. The enter is a `@starting-style`
+ * transition, so a close mid-enter reverses from where it is.
  */
 import { useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,7 +16,7 @@ export interface Placed {
   top: number;
   side: 'top' | 'bottom';
   align: 'start' | 'end';
-  /** The transform origin in the menu's own pixels: the trigger's centre on the near edge. */
+  /** In the menu's own pixels: the trigger's centre on the near edge. */
   originX: number;
   originY: number;
 }
@@ -33,7 +24,7 @@ export interface Placed {
 const GAP = 4;
 const MARGIN = 8;
 
-/** Where a menu of this size goes against this trigger, inside this viewport. */
+/** Flips to the other side or alignment where the viewport has no room. */
 export function place(
   anchor: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom' | 'width'>,
   size: { width: number; height: number },
@@ -107,8 +98,7 @@ export function Popover({
   const id = useId();
   const box = () => document.getElementById(id);
 
-  // Placed before the first paint, so it grows from the trigger from its first frame; placed
-  // again after any render (a pick can move its trigger) and on scroll and resize.
+  // Re-placed after every render, since a pick can move its trigger.
   const measure = useLatest(() => {
     const el = box();
     if (!el || !anchor) return;
@@ -156,7 +146,6 @@ export function Popover({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- box() reads the element by its id
   }, [open, anchor, onClose]);
 
-  // Its trigger is the way back for anything inside it.
   useLayoutEffect(() => {
     const el = box();
     if (!el || !open) return;
@@ -165,9 +154,7 @@ export function Popover({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- box() reads the element by its id
   }, [open, anchor, presence.mounted]);
 
-  // A trigger that leaves the page (a reveal, a filter, a route change) closes its menu
-  // before the next paint, while its owner may stay.
-  // It goes at once, with no fade: there is nothing left for it to fade from.
+  // A detached trigger closes its menu before the next paint, with no exit fade.
   const skipExit = presence.skipExit;
   useEffect(() => {
     if (!open || !anchor) return;
