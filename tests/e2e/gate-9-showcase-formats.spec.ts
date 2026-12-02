@@ -1,17 +1,6 @@
 /**
- * Phase 9 gate, browser half: "Formats: report, index and team document validate at format 3; a
- * frozen format 2 bundle (the current showcase fixture, kept unchanged) opens in the new page with
- * its replays and team views working and the analysis shown as not available."
- *
- * SPEC "Reading the models", Formats: "The page still reads a format 2 bundle, says that the
- * analysis is not available for it, and reads a session without `config.protocol` as protocol 1."
- *
- * The format 3 bundle is one `gt3 export-showcase` writes here (gate9-steps-bundle). The format 2
- * bundle is that export's page, the new one, with the frozen fixture's data beside it
- * (packages/web/fixtures/showcase/data, the way packages/web/scripts/assemble-showcase.ts puts a
- * page and data together), in a folder under .tmp. Both are opened from disk with the network off.
- * Since the design pass a team view is the team's dashboard, its build replayed in a popup over it,
- * and its truth in the inquiry that opens over it after the reveal.
+ * A fresh export validates at format 3. A frozen format 2 bundle (the web fixture's data beside
+ * the new page) still plays and opens its teams, and says the analysis is not available.
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
@@ -68,8 +57,6 @@ test('format 3: the page draws the reading of the models', async ({ browser }) =
 });
 
 test('the format 2 data is the frozen fixture, unchanged, and is format 2 throughout', () => {
-  // Unchanged against the committed fixture (gate-9-formats checks it byte for byte against the
-  // commit that froze it).
   const diff = execFileSync('git', ['status', '--porcelain', '--', FROZEN], {
     cwd: repoRoot,
     encoding: 'utf8',
@@ -87,7 +74,6 @@ test('format 2 in the new page: the race plays, every team opens, the analysis s
   const b = readBundle(two.dir);
   const s = await openShowcase(browser, two);
   await expect(s.page.getByTestId('leaderboard-row')).toHaveCount(b.ids.length);
-  // The hero race plays: a painted stage that changes from one capture to the next.
   const stage = s.page.getByTestId('hero').locator('canvas').first();
   await expect(stage).toBeVisible();
   await s.page.waitForTimeout(1500);
@@ -101,13 +87,10 @@ test('format 2 in the new page: the race plays, every team opens, the analysis s
   await settled(s.page);
   await s.page.screenshot({ path: join(SHOTS9, 'format2-hero.png') });
 
-  // Every team's dashboard opens, and its build's replay plays in the popup over it.
   for (const id of b.ids) {
     await s.go(`#/team/${id}`);
     await expect(s.page.getByTestId('team-view'), id).toBeVisible();
     const session: Json = b.team(id).session;
-    // The dashboard names its team by its model (Jake, 2026-11-30: "every team is literally just
-    // the model").
     await expect(s.page.getByTestId('team-view').getByTestId('entry').first()).toHaveAttribute(
       'data-model',
       session.config.model,
@@ -126,7 +109,6 @@ test('format 2 in the new page: the race plays, every team opens, the analysis s
     await p.getByTestId('player-close').click();
     await expect(p).toHaveCount(0);
   }
-  // The reveal opens the truth the document holds, in the inquiry over the dashboard.
   const first = b.ids[0]!;
   await revealTeam(s, first);
   const brief: string | null = b.team(first).session.truth?.brief_seat ?? null;
@@ -138,14 +120,10 @@ test('format 2 in the new page: the race plays, every team opens, the analysis s
   await s.page.keyboard.press('Escape');
   await expect(s.page.getByTestId('inquiry-sheet')).toHaveCount(0);
 
-  // The analysis: the boards as before, the reading of the models not available, and nothing of
-  // format 3 drawn.
   await s.go('#/analysis/models');
   const notice = s.page.getByTestId('models-unavailable');
   await expect(notice).toBeVisible();
-  // SPEC "Formats": the page "says that the analysis is not available for it". Since the design
-  // pass (labels, not sentences) it says so under a lock, "Not recorded", with the format named
-  // beside it, and the whole sentence in the lock's accessible name and tooltip.
+  // The notice is a short label; the full sentence is in the lock's accessible name and tooltip.
   const said = (await notice.innerText()).replace(/\s+/g, ' ');
   expect(said, 'the notice says the analysis is not there').toMatch(/not (available|recorded)/i);
   expect(said, 'the notice names the format').toMatch(/format 2/i);

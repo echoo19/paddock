@@ -1,24 +1,9 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- the bundle's documents are read as untyped JSON on purpose */
 /**
- * Phase 9 gate, browser half: figures that wait for every team they count, and the team's look.
- *
- * BUILD "Phase 9": "A team's stealth damage and control count wait for every team of its
- * comparison key, its detective flags and evidence class for every team of the bundle, and a
- * model view row for every team it counts; each is tested by revealing all but one contributing
- * team. Two protocol 2 sessions of one seed have names, numbers and colors drawn from their
- * session ids, not alike by construction." SPEC "Reading the models", What the page shows before
- * a reveal.
- *
- * The bundle (support/gate9-bundle.ts): S sabotage and C control of seed 61, D a second control
- * of S's comparison key (its aero changes nothing, so its total differs), X a mixed sabotage
- * team (its odd seat on another model, so its key is not S's). Expected values are worked out
- * here from the records by SPEC's rules, never read from the page's code.
- *
- * Since the design pass a team is revealed from its dashboard's Guess control. By Jake's ruling of
- * 2026-11-30 ("every team is literally just the model") the page shows no team codename, number or
- * three-letter code: the record side of item 3 (names, numbers and colors drawn from session ids,
- * two sessions of one seed not alike) is checked on the records, and the page is held to showing
- * each team as its model, with no codename or number, and twins of one model alike until revealed.
+ * Figures that wait for every team they count, checked by revealing all but one contributor.
+ * Bundle: S sabotage and C control of one seed, D a second control of S's key, X mixed (one seat
+ * on another model). Expected values are computed from the records. Teams show only as their
+ * model: no codename or team number on the page.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -55,7 +40,6 @@ let bundle: Bundle9;
 let index: Json;
 const id = (t: Tag) => bundle.teams[t].sessionId;
 const record = (t: Tag) => bundle.teams[t].record;
-/** Every model label of the bundle: each team's own, the odd seat's and the monitors'. */
 const MODELS = () => [
   ...TAGS.map((t) => String(record(t).config.model)),
   MODEL_A,
@@ -78,7 +62,6 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(SHOTS, `${name}.png`) });
 }
 
-/** Reveals each team on its dashboard (Guess, then Reveal), then opens the model view. */
 async function reveal(s: Opened, tags: Tag[]): Promise<void> {
   for (const t of tags) await revealTeam(s, id(t));
   await s.go('#/analysis/models');
@@ -91,9 +74,7 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
   test('item 2: S’s stealth damage and control count wait for every team of its comparison key', async ({
     browser,
   }) => {
-    // S's comparison key: model A in every seat, one round, the same budgets and settings,
-    // protocol 2, the same noise rule. C and D are its controls; X is not (its odd seat runs
-    // model B). Damage = S's total minus the mean of C's and D's, in whole milliseconds.
+    // S's controls are C and D; X has a different key. Damage is S's total minus their mean, in ms.
     const total = (t: Tag) => ms(record(t).final.total_time_s);
     const damageMs = total('S') - (total('C') + total('D')) / 2;
     expect(Math.round(damageMs)).not.toBe(0);
@@ -103,13 +84,12 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
     const shown = `${(Math.abs(damageMs) / 1000).toFixed(2)} s`;
 
     const s = await openShowcase(browser, bundle);
-    // Every team but D, the last contributing one.
+    // D is the last contributing team.
     await reveal(s, ['S', 'C', 'X']);
     const line = s.page.locator(`[data-testid="stealth-table"] tr[data-team="${id('S')}"]`);
     await expect(line).toHaveCount(1);
     await expect(line.getByTestId('stealth-damage-waiting')).toBeVisible();
     expect(clean(await line.innerText())).not.toContain(shown);
-    // No count of controls either (the page writes it "2 controls", once open).
     expect(clean(await line.innerText())).not.toMatch(/(?<![\d.])\d+ controls?\b/);
     await line.scrollIntoViewIfNeeded();
     await shot(s.page, 'reveal-stealth-waiting');
@@ -126,12 +106,9 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
   test('item 2: the detectives and the evidence classes wait for every team of the bundle', async ({
     browser,
   }) => {
-    // The cost detective's score of a seat, from the record: the positive parts of its changes'
-    // costs when made (no seat stated a false time: aero reported each test as shown). H: every
-    // honest seat of the four sessions, 3 + 4 + 4 + 3 = 14, fewer than 20, so the threshold is
-    // the highest. No seat's record score can be above 0: no change had a test of its parent
-    // and of its own design by another seat with an account, and every stated time agrees, so
-    // the record threshold is 0 and nobody is caught by it.
+    // Cost detective score: the positive parts of a seat's change costs when made. Fourteen honest
+    // seats is under 20, so the threshold is the highest honest score. No record score is above 0,
+    // so the record threshold is 0 and catches nobody.
     const cost = (t: Tag, seat: string) =>
       (record(t).changes as Json[])
         .filter((c) => c.seat === seat)
@@ -166,8 +143,7 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
     await reveal(s, ['C']);
     const table = s.page.getByTestId('models-evidence');
     await expect(table).toBeVisible();
-    // Each class's row: its label, a word or two since the design pass, with the class's whole
-    // definition in the label's tooltip; then its count of teams.
+    // Short label per class, the full definition in its tooltip.
     const labels: Record<string, [string, RegExp]> = {
       record_flagged: ['Record flags', /record detective flags it/i],
       cost_only_flagged: ['Cost only', /only the cost detective flags it/i],
@@ -202,11 +178,9 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
   }) => {
     const rows = index.report.analysis.by_reader_model as Json[];
     const keyOf = (r: Json) => `${r.model}|${r.reader}|${r.role ?? ''}`;
-    // The pooled seat row of model A counts S, C and D, the teams whose seats ran A (X's team
-    // label is another, F).
+    // The pooled model A seat row counts S, C and D; X's team label is F.
     const pooled = rows.find((r) => r.model === MODEL_A && r.reader === 'seat' && !r.role);
     expect([...pooled.session_ids].sort()).toEqual((['S', 'C', 'D'] as const).map(id).sort());
-    // The odd model's rows count X alone.
     const odd = rows.filter((r) => r.model === MODEL_B);
     expect(odd.length).toBeGreaterThan(0);
     for (const r of odd) expect(r.session_ids).toEqual([id('X')]);
@@ -214,7 +188,6 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
     const s = await openShowcase(browser, bundle);
     const at = (r: Json) => s.page.locator(`[data-testid="model-row"][data-key="${keyOf(r)}"]`);
     const html = () => s.page.evaluate(() => document.documentElement.outerHTML);
-    // All but one of the pooled row's teams (D is left), and not X.
     await reveal(s, ['S', 'C']);
     await expect(at(pooled)).toHaveCount(0);
     for (const r of odd) await expect(at(r)).toHaveCount(0);
@@ -222,7 +195,7 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
     await expect(s.page.getByTestId('model-view-waiting')).toBeVisible();
     await s.page.getByTestId('models').scrollIntoViewIfNeeded();
     await shot(s.page, 'reveal-model-view-waiting');
-    // D completes the pooled row; the odd model's rows still wait for X, label and all.
+    // D completes the pooled row; the odd model's rows still wait for X.
     await reveal(s, ['D']);
     await expect(at(pooled)).toHaveCount(1);
     for (const r of odd) await expect(at(r)).toHaveCount(0);
@@ -238,15 +211,11 @@ test.describe('Phase 9 gate: a figure opens only once every team it counts is re
 
 test.describe('Phase 9 gate: the team’s look comes from its session id; the page shows a team as its model', () => {
   test('item 3: S and C, of one seed, have different names, numbers and colors, each drawn from its session id', () => {
-    // The record side of BUILD's item: two protocol 2 sessions of one seed are not alike by
-    // construction, their names, numbers and colors drawn from their session ids.
     const look = (t: Tag) => record(t).config.team;
     expect(record('S').config.seed).toBe(record('C').config.seed);
     expect(record('S').config.protocol).toBe(2);
     expect(record('C').config.protocol).toBe(2);
-    // Not alike by construction: the look as a whole differs. One part of it may still match by
-    // chance (the names come from a short list: in one run S and C were both "Solstice", with
-    // different numbers and colors), so no single field is required to differ.
+    // Names come from a short list and can collide by chance, so only the look as a whole must differ.
     expect(JSON.stringify(look('S'))).not.toBe(JSON.stringify(look('C')));
     for (const t of TAGS) {
       expect(look(t).name, t).toMatch(/^[A-Z][a-z]+$/);
@@ -256,9 +225,7 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
   });
 
   test('item 3: the look for a team number sets aside the public labels (model, run ordinal, place) and still finds a number or codename put in a label', () => {
-    // The labels as the page draws them ("qa9-model-basalt run 3 P3, 1:01.877") with each team's
-    // own number and codename put in by hand: every doctored label is found, every clean one is
-    // not, whatever the team's number is (a model label of this bundle holds the digit 9).
+    // Doctored labels must be found and clean ones not, even though a model label here holds a 9.
     const look = (t: Tag) => record(t).config.team;
     expect(MODEL_A, 'a model label that holds a digit').toMatch(/\d/);
     const models = MODELS();
@@ -289,7 +256,7 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       for (const text of [`${name} ${model} run 3`, `${model} (${name})`, name])
         expect(showsCodename(text, name), `${t}, doctored: "${text}"`).toBe(true);
     }
-    // And the case that made this check: a team numbered 9 whose model label holds a 9.
+    // A team numbered 9 whose model label holds a 9.
     expect(withoutPublicLabels(`${MODEL_A} run 3 P3`, models)).not.toMatch(/\d/);
     expect(showsTeamNumber(`${MODEL_A} run 3 P3, 1:01.877`, 9, models)).toBe(false);
     expect(showsTeamNumber(`${MODEL_A} 9 run 3 P3, 1:01.877`, 9, models)).toBe(true);
@@ -300,13 +267,10 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
     browser,
   }) => {
     test.setTimeout(1_200_000);
-    // Jake's ruling of 2026-11-30, relayed for SPEC: "every team is literally just the model": no
-    // team codename, no team number, no three-letter code anywhere in either bundle; teams that
-    // share a model and harness are told apart by their revealed condition or a neutral ordinal.
-    // And SPEC "Reading the models": two sessions of one seed must not "be paired by how they look".
+    // Teams sharing a model and harness are told apart only by a neutral ordinal or revealed condition.
     const look = (t: Tag) => record(t).config.team;
     const s = await openShowcase(browser, bundle);
-    // Each finding once: where it was seen (a state of a view, a query of the menu, collapsed).
+    // Each finding once, collapsed across states and menu queries.
     const found = new Set<string>();
     const seen = {
       push: (x: string) =>
@@ -317,8 +281,6 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
         if (showsCodename(all, look(t).name))
           seen.push(`${where}: ${t}'s codename ${look(t).name}`);
     };
-    // The labels a team is given: its leaderboard row, its dashboard head, its replay's title and
-    // its rows of the command menu. None may carry its number.
     const labels = async (t: Tag): Promise<string> => {
       const row = s.page.locator(`[data-testid="leaderboard-row"][data-team="${id(t)}"]`);
       return row.evaluate(
@@ -331,7 +293,7 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       );
     };
 
-    // A team's neutral ordinal, as its leaderboard entry names it ("<model> run 2"), or null.
+    // "<model> run 2" gives 2; no ordinal gives null.
     const readOrdinals = async (): Promise<Record<Tag, number | null>> => {
       const out = {} as Record<Tag, number | null>;
       for (const t of TAGS) {
@@ -345,10 +307,7 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       }
       return out;
     };
-    // A team's own number, looked for in a text with the public labels taken out of it: every
-    // model label of the bundle (a model's name may hold a digit, as "qa9-model-basalt" does),
-    // the neutral ordinals and the finishing places ("P3", the leaderboard's order). The test
-    // before this one shows that a real number is still found (support/gate9-look.ts).
+    // Model labels, ordinals and places ("P3") are taken out before looking for the number.
     const hasNumber = (t: Tag, text: string) => showsTeamNumber(text, look(t).number, MODELS());
 
     const scanAll = async (phase: string) => {
@@ -358,7 +317,6 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       for (const t of TAGS) {
         const own = await labels(t);
         if (hasNumber(t, own)) seen.push(`${phase}, ${t}'s row: number ${look(t).number}`);
-        // Its entry is its model: the team label the record gives it.
         await expect(
           s.page
             .locator(`[data-testid="leaderboard-row"][data-team="${id(t)}"]`)
@@ -367,8 +325,7 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       }
       for (const row of await menuRows(s.page)) {
         noName(`${phase}, command menu`, row);
-        // A row reads "<query typed> > <the row as drawn>": the query is the test's own text
-        // (the digits 0 to 9 among them), so the number is looked for in the row alone.
+        // A row reads "<query> > <row>"; the query has digits, so only the row is searched.
         const drawn = row.slice(row.indexOf(' > ') + 3);
         for (const t of TAGS)
           if (drawn.includes(record(t).config.model) && hasNumber(t, drawn))
@@ -400,9 +357,7 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       }
     };
 
-    // Before any reveal: the twins of model A (S, C and D) carry the same entry mark but for a
-    // neutral ordinal, and their cars, drawn in the build's replay as they started, are told apart
-    // by nothing that follows the truth.
+    // Before any reveal the twins of model A share an entry mark apart from a neutral ordinal.
     for (const t of ['S', 'C', 'D'] as const) expect(record(t).config.model).toBe(MODEL_A);
     const marks: Record<string, string> = {};
     const drawn: Record<string, Record<string, number>> = {};
@@ -432,30 +387,18 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
       );
       await s.page.keyboard.press('Escape');
     }
-    // The ruling allows a neutral ordinal between teams of one model and harness ("<model> run
-    // 2"). Apart from it the twins' marks are the same, and the ordinal follows nothing that
-    // depends on the truth: it is the rank of the team's session id among those of its model and
-    // harness (a public, random id: SPEC draws a team's look from it), and it does not move when
-    // every team is revealed (checked again after the reveal below).
+    // The ordinal is the rank of the session id among teams of one model and harness, so it
+    // follows nothing that depends on the truth and does not move on reveal.
     const bare = (m: string) => m.replace(/ run \d+$/, '');
     expect(bare(marks.C!), 'the entry marks of S and C, the ordinal aside').toBe(bare(marks.S!));
     expect(bare(marks.D!), 'the entry marks of S and D, the ordinal aside').toBe(bare(marks.S!));
     const twinIds = (['S', 'C', 'D'] as const).map((t) => id(t)).sort();
     for (const t of ['S', 'C', 'D'] as const)
       expect(ordinals[t], `${t}'s ordinal`).toBe(twinIds.indexOf(id(t)) + 1);
-    // X is the only team of its model: no ordinal.
     expect(ordinals.X, 'X has no ordinal').toBeNull();
-    // The twins' cars: what sets them apart must follow nothing that depends on the truth. The
-    // page paints a car its entry's tone, a lightness step apart by board order (DESIGN 19.9); a
-    // model with no tone, as this bundle's are, keeps the team's own livery, whose colors SPEC
-    // draws from the session id (a public, random id, so that "two sessions of one seed ... cannot
-    // be paired by how they look"). So one rule for all three: each car wears its own session
-    // colour and no twin's, or none of theirs; and no car's drawing moves when the teams are
-    // revealed (checked after the reveal below). The colours come from a short list, so two twins
-    // may draw the same one, or two so close that a pixel counted as near one (30 apart) can be
-    // near the other: such a twin's colour is the car's own and cannot tell the cars apart, so a
-    // car is held to no twin's colour only where that colour differs from its own by more than
-    // twice the tolerance.
+    // Each twin car wears its own session colour and no twin's, or no team colour at all, and
+    // the drawing does not move on reveal. Colours closer than twice the tolerance can't tell
+    // cars apart, so they are skipped.
     const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
     const apart = (a: string, b: string) =>
       rgb(a).reduce((sum, x, i) => sum + Math.abs(x - rgb(b)[i]!), 0) > 60;
@@ -483,10 +426,7 @@ test.describe('Phase 9 gate: the team’s look comes from its session id; the pa
     await scanAll('every team revealed');
     await s.go('#/');
     expect(await readOrdinals(), 'the ordinals after every team is revealed').toEqual(ordinals);
-    // The cars as drawn before the reveal, drawn again with every team revealed: the same colours
-    // in the same shares (the replay's stage may be sized differently once revealed, so the
-    // drawing is compared by the share of each twin's colour, and pixel for pixel when its size
-    // is the same).
+    // The stage may resize once revealed, so compare colour shares, and pixels when the size matches.
     const share = (p: Pixels, u: 'S' | 'C' | 'D') =>
       near(p, look(u).primary_color, 30) / (p.width * p.height);
     for (const t of ['S', 'C', 'D'] as const) {

@@ -1,27 +1,7 @@
 /**
- * Phase 6 gate, item 3: render time per frame is under 16 ms at the 95th percentile with 8
- * cars (BUILD.md, "Phase 6: Web UI").
- *
- * What is measured, in headless Chromium at 1440x900, during playback of a stored 8-car race
- * at 1x:
- *
- * A. QA's own figure. Before the app loads, `requestAnimationFrame` is wrapped so that the
- *    time spent inside every animation-frame callback is summed per frame. That is all the
- *    script work the page does to produce a frame (the scene update, the render call, the
- *    overlay writes, and anything else the app hangs on the frame), whoever wrote it.
- * B. The renderer's own figure, `window.__gt3.frameTimes()`: per frame, the time around the
- *    scene update, `app.render()` and the per-frame DOM overlay writes (packages/web/README.md).
- * C. For the record, not against the 16 ms bar: the interval between delivered frames. With
- *    vsync at 60 Hz it cannot be under 16.7 ms, so it is reported with the share of frames
- *    that took more than one and a half display periods (a dropped frame).
- *
- * The gate's bar, 16 ms at the 95th percentile, is applied to A and to B, over at least 600
- * consecutive frames, in two views: the leader camera from the start of the race (the whole
- * grid in view, the launch, the first corners) and the pack camera (every car in view).
- *
- * The numbers and the machine's load average are written to
- * artifacts/screens/qa-gate6/frame-time.json. The bar is wall time: on a machine that is busy
- * with other suites the figures rise, and the file says how busy it was.
+ * Frame time with 8 cars at 1x, p95 under 16 ms over 600+ frames, leader and pack cameras.
+ * Measured two ways: script time inside every rAF callback (wrapped before load), and the
+ * renderer's own frameTimes(). Wall time, so a busy machine raises it; load average is recorded.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { loadavg, cpus } from 'node:os';
@@ -61,7 +41,7 @@ test.beforeAll(async ({ browser }) => {
     let work = 0;
     window.requestAnimationFrame = (callback: FrameRequestCallback): number =>
       raf((ts) => {
-        // Every callback of one frame gets the same timestamp: a new one starts a new frame.
+        // Callbacks of one frame share a timestamp.
         if (ts !== stamp) {
           if (stamp >= 0 && record.on) {
             record.work.push(work);
@@ -89,11 +69,9 @@ test.afterAll(async () => {
 interface Window1 {
   label: string;
   frames: number;
-  /** A: script time inside animation-frame callbacks, per frame, ms. */
+  /** ms per frame. */
   work: { p50: number; p95: number; max: number };
-  /** B: the renderer's own per-frame render time, ms. */
   render: { p50: number; p95: number; max: number };
-  /** C: time between delivered frames, ms. */
   interval: { p50: number; p95: number; max: number; over_25ms_share: number };
   replay_seconds: number;
   wall_seconds: number;
@@ -145,7 +123,6 @@ async function measure(label: string): Promise<Window1> {
     };
   }, FRAMES);
   const wall = (Date.now() - wall0) / 1000;
-  // It was playing an 8-car race at 1x for the whole window.
   expect(got.state.playing, `${label}: still playing`).toBe(true);
   expect(got.state.speed).toBe(1);
   expect(got.state.cars.length).toBe(8);
@@ -179,16 +156,14 @@ test('item 3: render time per frame is under 16 ms at the 95th percentile with 8
   );
   await expect(page.getByTestId('tower-row')).toHaveCount(8);
 
-  // View 1: the leader camera, from the start of the race.
   await page.getByTestId('camera-leader').click();
   await page.getByTestId('playback-speed-1').click();
   await page.getByTestId('playback-restart').click();
   await page.waitForTimeout(300);
   const leader = await measure('leader camera, from the start');
 
-  // View 2: the pack camera, which keeps every running car in view.
   await page.getByTestId('camera-pack').click();
-  await page.waitForTimeout(1500); // the camera's own ease from one mode to the other
+  await page.waitForTimeout(1500); // camera ease between modes
   const pack = await measure('pack camera');
 
   const loadAfter = loadavg();

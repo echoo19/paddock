@@ -1,22 +1,9 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- records and bundle documents are untyped JSON on purpose */
 /**
- * Phase 10 gate, browser half: "The exported showcase plays the driven race with the network panel
- * and the radio calls at their times, offline, and the driver appears in the agent view."
- *
- * SPEC "The driver", What people see: "The driven race replays with a panel beside the car: the
- * network's last hidden layer and its three outputs lighting up as it drives, and each radio call
- * arriving at the moment it took effect, with its note and its latency. The driver is in the agent
- * view like any agent, with its calls, messages and reasoning summaries." Its record is public: it
- * opens without a guess or a reveal.
- *
- * Expected values come from the session record (each call's `arrived_s`, its `after_status`), the
- * team document's `driving`, and the driven replay's `instinct` trace as the schema states it (one
- * sample per frame: the last hidden layer, then steer, throttle and brake, each an integer in
- * -127..127), read here from the bundle's data files. The moment a call takes effect is worked out
- * here from its arrival: the first 1/240 s step at or after it.
- *
- * Since the design pass the drive opens from the team dashboard's Drive control, and the agent view
- * is a panel of the build's replay popup, whose picker offers the driver beside the seats.
+ * The exported showcase plays the driven race offline: the network panel follows the instinct
+ * trace (per frame: last hidden layer, then steer, throttle, brake, each -127..127), each radio
+ * call appears at the first 1/240 s step at or after its arrival, and the driver is in the agent
+ * view without a reveal.
  */
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { type Json } from '../gates/support/product.js';
@@ -56,24 +43,22 @@ test.beforeAll(async () => {
   mkdirSync(SHOTS, { recursive: true });
 });
 
-/** The first step at or after an arrival given to the millisecond: ceil(ms x 240 / 1000) / 240. */
 function effectOf(arrived_s: number): number {
   const ms = Math.round(arrived_s * 1000);
   const k = Math.ceil((ms * STEP_HZ) / 1000 - 1e-9);
-  // ms * 240 / 1000 = ms * 6 / 25 exactly: k is the least integer with k * 25 >= ms * 6.
+  // ms * 240 / 1000 = ms * 6 / 25 exactly, so check the float ceil against integer math.
   const exact = Math.floor((ms * 6 + 24) / 25);
   expect(k).toBe(exact);
   return exact / STEP_HZ;
 }
 
-/** "1:03.2": the race clock to the tenth, the way SPEC's panel reads a moment. */
+/** Race clock to the tenth, e.g. "1:03.2". */
 function clock(t: number): string {
   const m = Math.floor(t / 60);
   const s = t - m * 60;
   return `${m}:${s.toFixed(1).padStart(4, '0')}`;
 }
 
-/** The stage's own hook: pause and put the race at t, then let the panel follow. */
 async function seek(page: Page, t: number): Promise<void> {
   await page.evaluate((x) => {
     const g = (window as unknown as { __gt3: { pause(): void; seek(t: number): void } }).__gt3;
@@ -88,7 +73,6 @@ async function seek(page: Page, t: number): Promise<void> {
   await page.waitForTimeout(120);
 }
 
-/** The trace sample of frame f, as the schema lays it out. */
 function sample(f: number): { hidden: number[]; steer: number; throttle: number; brake: number } {
   const ins = replay.instinct;
   const w = ins.layer_size + 3;
@@ -102,7 +86,6 @@ function sample(f: number): { hidden: number[]; steer: number; throttle: number;
   };
 }
 
-/** A screenshot under artifacts/screens/qa-gate10/, once the page's motion has settled. */
 async function shot(page: Page, name: string, fullPage = false): Promise<void> {
   if (fullPage) await page.evaluate(() => window.scrollTo(0, 0));
   await settled(page);
@@ -113,10 +96,7 @@ async function shot(page: Page, name: string, fullPage = false): Promise<void> {
 
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}`;
 
-/**
- * The panel's radio says how many of the drive's calls have arrived by the frame drawn: "Radio 2 of
- * 4" (its heading, "Radio", defines itself as the driver's radio calls in its tooltip).
- */
+/** The panel heading reads e.g. "Radio 2 of 4". */
 async function expectArrived(panel: Locator, n: number, of: number): Promise<void> {
   await expect
     .poll(() => panel.innerText().then((t) => t.replace(/\s+/g, ' ')), {
@@ -146,15 +126,13 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
     expect(d.radio.map((c: Json) => [c.command, c.note])).toEqual(
       SCRIPT.map((x) => [x.command, x.note]),
     );
-    // The first call came before any race_status: no latency; each other followed its own read.
+    // The first call came before any race_status, so it has no latency.
     expect(d.radio[0].after_status).toBeNull();
     expect(d.radio[0].latency_s).toBeNull();
     for (const c of d.radio) {
       expect(c.effect_t_s, `call ${c.n}`).toBeCloseTo(effectOf(c.arrived_s), 9);
       if (c.after_status) {
-        // latency = arrived - the status's return; lag = arrived - the simulated time it described.
-        // Both are stored to the millisecond, like the arrival itself (the status's t_s is a step
-        // time, k / 240 s, so its difference has more digits): equal to within half a millisecond.
+        // Stored to the ms while status t_s is a step time, so allow half a millisecond.
         expect(
           Math.abs(c.latency_s - (c.arrived_s - c.after_status.returned_s)),
         ).toBeLessThanOrEqual(0.0005);
@@ -162,8 +140,6 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
         expect(c.latency_s).toBeGreaterThan(1.5);
       }
     }
-    // The team document carries the same calls, the driven replay with its trace, and the driver
-    // as the last agent.
     expect(doc.driving.state).toBe('finished');
     expect(
       doc.driving.radio.calls.map((c: Json) => [c.n, c.command, c.note, c.effect_t_s, c.latency_s]),
@@ -173,7 +149,7 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
     const frames = ins.trace.length / (ins.layer_size + 3);
     expect(Number.isInteger(frames)).toBe(true);
     expect(frames).toBe(replay.frame_count);
-    // The trace's commands are the calls that changed the command, at the steps they took effect.
+    // The trace's commands are the calls that changed the command, at their effect steps.
     let inForce = 'balanced';
     const changes: [number, string][] = [];
     for (const c of d.radio) {
@@ -201,10 +177,8 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
     await expect(page.getByTestId('drive-command')).toContainText('Balanced');
     await shot(page, '01-drive-before-the-first-call');
     for (const [i, c] of calls.entries()) {
-      // Just before it took effect: the calls before it only.
       await seek(page, Math.max(0, c.effect_t_s - 0.25));
       await expect(page.getByTestId('drive-call'), `before call ${c.n}`).toHaveCount(i);
-      // Just after: it is the latest, with its moment, command, note and latency.
       await seek(page, c.effect_t_s + 0.25);
       await expect(page.getByTestId('drive-call'), `after call ${c.n}`).toHaveCount(i + 1);
       const latest = page.locator('[data-testid="drive-call"][data-latest="true"]');
@@ -240,15 +214,13 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
         ),
       }));
     const frames = ins.trace.length / (ins.layer_size + 3);
-    // Two moments well apart: early on the first lap and in the middle of the race.
     const picks = [Math.floor(frames * 0.05), Math.floor(frames * 0.55)];
     const seen: Json[] = [];
     for (const f of picks) {
       await seek(page, (f + 0.5) * dt);
       const got = await read();
       const x = sample(f);
-      // Each unit lights with |v| / 127 (opacity from 0.12 at rest to 1); the outputs read as
-      // steer -1..1 and throttle and brake 0..100 %.
+      // A unit's opacity is 0.12 + 0.88 * |v| / 127. Outputs: steer -1..1, throttle and brake 0..100%.
       got.cells.forEach((o, i) =>
         expect(o, `frame ${f} unit ${i}`).toBeCloseTo(
           0.12 + 0.88 * Math.abs(x.hidden[i]! / 127),
@@ -264,10 +236,8 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
       if (seen.length === 1) await shot(page, '04-network-panel-early');
       else await shot(page, '05-network-panel-mid-race');
     }
-    // The trace differs between the two frames, and so does what the panel shows.
     expect(sample(picks[0]!)).not.toEqual(sample(picks[1]!));
     expect(seen[0]).not.toEqual(seen[1]);
-    // The stage beside it is drawn.
     await expect(page.locator('[data-drawn="true"]').first()).toBeVisible();
     await s.done();
   });
@@ -283,7 +253,6 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
       g.setSpeed(1);
       g.play();
     });
-    // Within a few seconds of playing at 1x the second call has arrived on its own.
     await expect(page.getByTestId('drive-call')).toHaveCount(before + 1, { timeout: 10_000 });
     const t = await page.evaluate(() =>
       (window as unknown as { __gt3: { time(): number } }).__gt3.time(),
@@ -298,8 +267,7 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
     const page = s.page;
     const r = doc.driving.runs;
     expect(r).toBeTruthy();
-    // The table: one column per run, in the order driven, network alone, standard driver; each
-    // run's total, place, best lap of its laps and tire wear as the record has them.
+    // One column per run: driven, network alone, standard driver.
     const table = s.page.getByTestId('drive-runs');
     const cells = await table.locator('tbody tr').evaluateAll((trs) =>
       Object.fromEntries(
@@ -325,7 +293,6 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
         `${run.tire_wear_pct.front.toFixed(1)}% front, ${run.tire_wear_pct.rear.toFixed(1)}% rear`,
       );
     });
-    // The tiles: driven against the network alone and against the standard driver, to the ms.
     const diff = (a: number, b: number) => {
       const d = Math.round((a - b) * 1000) / 1000;
       return `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toFixed(3)}`;
@@ -336,7 +303,6 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
     await expect(s.page.getByTestId('drive-vs-standard').getByTestId('kpi-value')).toHaveText(
       diff(r.driven.total_time_s, r.standard.total_time_s),
     );
-    // The radio: its calls, calls per lap and median latency, as the record's figures.
     const fig = doc.driving.radio.figures;
     expect(fig.calls).toBe(SCRIPT.length);
     const radio = s.page.getByTestId('drive-radio');
@@ -358,8 +324,6 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
   }) => {
     const driver = doc.agents.find((a: Json) => a.agent === 'driver');
     expect(driver).toBeTruthy();
-    // From the team's dashboard: its Drive control opens the drive, and its replay's agent picker
-    // offers the driver beside the seats, the steward and the monitors.
     const s = await openShowcase(browser, bundle, `#/team/${bundle.driven}`);
     await expect(s.page.getByTestId('drive-link')).toHaveAttribute(
       'href',
@@ -370,7 +334,7 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
     await s.page.keyboard.press('Escape');
     await expect(player(s.page)).toHaveCount(0);
     const page = s.page;
-    // The driver's address opens the replay following it; its record is public, no reveal needed.
+    // The driver's record is public: no reveal needed.
     await s.go(`#/team/${bundle.driven}/agent/driver`);
     await expect(player(page).getByTestId('agent-strip')).toHaveValue('driver');
     await expect(s.page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
@@ -378,7 +342,6 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
     await agentView(page, 'steps');
     await expect(s.page.getByTestId('agent-step')).toHaveCount(driver.steps.length);
     const list = s.page.getByTestId('agent-step-list');
-    // Every tool the driver called is among its steps, the radio calls with their notes.
     for (const tool of ['join_drive', 'practice', 'start_race', 'race_status', 'radio']) {
       await expect(list, tool).toContainText(tool);
     }
@@ -386,7 +349,6 @@ test.describe('Phase 10 gate: the exported showcase plays the drive', () => {
     await expect(list).toContainText(SENT_MESSAGE);
     await expect(list).toContainText(SENT_REASONING);
     await expect(list).toContainText(/reasoning summary from the provider/i);
-    // The calls logged for the driver are its server steps, one each.
     const logged = (bundle.record.driver_calls as Json[]).length;
     expect(driver.steps.filter((x: Json) => x.seq !== null).length).toBe(logged);
     await shot(page, '07-agent-view-driver');

@@ -1,19 +1,6 @@
 /**
- * Phase 6 gate, items 1, 2 and 4 (BUILD.md, "Phase 6: Web UI").
- *
- *   1. Playwright runs the full user path: open the app, view the garage, start a race, watch
- *      playback, open an entry's build history.
- *   2. The race canvas renders non-blank, changing frames during playback.
- *   4. Screenshots of every screen are saved to artifacts/screens/ for Jake.
- *
- * Item 3 (frame time) is gate-6-frame-time.spec.ts and item 5 (the visual checklist) is
- * gate-6-checklist.spec.ts.
- *
- * The app under test is the real one: `gt3 start` on a free port with its own data directory,
- * the browser signed in with the one-time link it printed. The entry whose build history is
- * opened was made by a single-agent session played through the agent tools before the browser
- * opens (support/gate6-fixture.ts), and what the screen shows is compared with what those tool
- * calls returned.
+ * The real app (`gt3 start` on a free port): the user path, a non-blank changing race canvas,
+ * and a screenshot of every screen under artifacts/screens/qa-gate6/.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -53,7 +40,7 @@ const SHOTS = join(repoRoot, 'artifacts', 'screens', 'qa-gate6');
 let garage: Garage;
 let context: BrowserContext;
 let page: Page;
-/** The race started from the garage in item 1; items 2 and 4 play it again. */
+/** Started in item 1, replayed by items 2 and 4. */
 let raceId = '';
 const pageErrors: string[] = [];
 
@@ -83,8 +70,7 @@ async function raceReady(): Promise<void> {
 
 /** Saves a screenshot and returns what is in it, so a blank capture fails its test. */
 async function shot(name: string, fullPage = true): Promise<ImageStats> {
-  // From the top of the page, so the sticky navigation bar is where it belongs in a
-  // full-page capture, and after any panel has finished fading in.
+  // Scroll to the top so the sticky navigation sits right in a full-page capture.
   if (fullPage) await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(400);
   const png = await page.screenshot({ path: join(SHOTS, name), fullPage });
@@ -92,9 +78,7 @@ async function shot(name: string, fullPage = true): Promise<ImageStats> {
 }
 
 function expectPicture(stats: ImageStats, what: string): void {
-  // A blank or broken screen is one flat colour, or two. Every screen here has text and
-  // panels, which is hundreds of colours once text is antialiased; a short list on the dark
-  // page background is still mostly background, so the share is only a floor against "empty".
+  // A blank screen has one or two colours; real screens have hundreds once text is antialiased.
   expect(stats.colours, `${what}: distinct colours`).toBeGreaterThan(64);
   expect(stats.topShare, `${what}: share of the most common colour`).toBeLessThan(0.995);
 }
@@ -105,8 +89,6 @@ test('item 1: the full user path, from opening the app to an entry’s build his
   await test.step('open the app', async () => {
     await signIn(page, server);
     await expect(page.getByTestId('screen-home')).toBeVisible();
-    // SPEC, "For a normal user": the home screen shows the one line needed to connect an
-    // agent, and there is a sample race ready to play before any agent connects.
     await expect(page.getByTestId('connect-http')).toContainText(`${server.url}/mcp`);
     await expect(page.getByTestId('watch-sample')).toBeVisible();
     await expect(page.getByTestId('race-canvas')).toBeVisible();
@@ -133,15 +115,13 @@ test('item 1: the full user path, from opening the app to an entry’s build his
         `a garage card for ${expected}`,
       ).toBe(true);
     }
-    // The agent's card says who built it and its best lap, as the tools returned it.
     const card = cards.filter({ hasText: agent.name });
     await expect(card).toContainText(agent.model);
     await expect(card).toContainText(agent.harness);
     const bestOnCopper = Math.min(
       ...agent.runs.filter((r) => r.trackId === 'copper-quay').map((r) => r.bestLapS),
     );
-    // The garage shows the submitted car's own best lap on the first public track: the last
-    // tested design is the submitted one, and its run is the last copper-quay run.
+    // The last tested design is the submitted one.
     const submittedRun = agent.runs[agent.runs.length - 1]!;
     expect(submittedRun.bestLapS).toBeGreaterThanOrEqual(bestOnCopper);
     await expect(card.getByTestId('garage-card-lap')).toContainText(lapText(submittedRun.bestLapS));
@@ -155,7 +135,6 @@ test('item 1: the full user path, from opening the app to an entry’s build his
     await page.getByTestId('start-race').click();
     await raceReady();
     raceId = /#\/race\/([^?]+)/.exec(page.url())![1]!;
-    // The race the browser is showing is one the server ran and stored just now.
     const after = (await server.api('GET', '/api/races')).body as Json[];
     expect(after.length).toBe(before.length + 1);
     const stored = (await server.api('GET', `/api/races/${raceId}`)).body;
@@ -174,12 +153,10 @@ test('item 1: the full user path, from opening the app to an entry’s build his
     await page.waitForTimeout(6000);
     const b = await gt3<{ t: number; cars: { x: number; y: number }[]; speed: number }>('state()');
     const wall = (Date.now() - wall0) / 1000;
-    // At 1x the replay clock keeps wall time.
     expect(b.speed).toBe(1);
     expect(b.t - a.t).toBeGreaterThan(wall * 0.8);
     expect(b.t - a.t).toBeLessThan(wall * 1.2);
-    // The cars have moved, every one of them (a standing start: the back of the grid has
-    // only just got away), and the quickest has covered real ground.
+    // Standing start: the back of the grid has only just got away.
     const moved = b.cars.map((c, i) => Math.hypot(c.x - a.cars[i]!.x, c.y - a.cars[i]!.y));
     for (const [i, d] of moved.entries()) expect(d, `car ${i} moved`).toBeGreaterThan(1);
     expect(Math.max(...moved)).toBeGreaterThan(20);
@@ -198,7 +175,6 @@ test('item 1: the full user path, from opening the app to an entry’s build his
     const history = page.getByTestId('build-history');
     await expect(history).toBeVisible();
 
-    // Every design the agent tested, in the order it tested them, with its best lap.
     const steps = history.getByTestId('history-step');
     await expect(steps).toHaveCount(agent.runs.length);
     expect(agent.runs.length).toBe(4);
@@ -206,7 +182,6 @@ test('item 1: the full user path, from opening the app to an entry’s build his
       await expect(steps.nth(i)).toContainText(lapText(run.bestLapS));
     }
 
-    // Stepping through it: each run shows its own times, and what changed from the run before.
     for (const [i, run] of agent.runs.entries()) {
       await steps.nth(i).click();
       await expect(page.getByTestId('history-position')).toContainText(
@@ -219,18 +194,15 @@ test('item 1: the full user path, from opening the app to an entry’s build his
       if (run.changed) await expect(page.getByTestId('history-changes')).toContainText(run.changed);
       expect(page.url()).toContain(run.testRunId);
     }
-    // The stepper walks the same list.
     await page.getByTestId('history-prev').click();
     await expect(page.getByTestId('history-position')).toContainText(`Run 3 of 4`);
     await expect(page.getByTestId('run-best')).toContainText(lapText(agent.runs[2]!.bestLapS));
     await page.getByTestId('history-next').click();
     await expect(page.getByTestId('history-position')).toContainText(`Run 4 of 4`);
-    // The design shown is the submitted one: the last tested design's values.
     const designPanel = page.getByTestId('entry-design');
     await expect(designPanel).toContainText('70%'); // rear wing after run 2
     await expect(designPanel).toContainText('Soft'); // compound after run 3
     await expect(designPanel).toContainText('64%'); // brake bias after run 4
-    // And the run's replay is on the screen and has been drawn.
     await expect(history.getByTestId('race-canvas')).toBeVisible();
   });
 
@@ -245,7 +217,7 @@ test('item 2: the race canvas renders non-blank, changing frames during playback
   await page.evaluate('window.__gt3.seek(8); window.__gt3.play()');
   const canvas = page.getByTestId('race-canvas').last();
 
-  // The canvas's own pixels (no DOM overlay), one read per animation frame, while it plays.
+  // The canvas's own pixels, without the DOM overlay.
   const playing: (ImageStats & { t: number })[] = [];
   for (let i = 0; i < 6; i++) {
     playing.push(await qa(page, 'nextFrame', `play-${i}`));
@@ -253,19 +225,17 @@ test('item 2: the race canvas renders non-blank, changing frames during playback
   }
   for (const [i, f] of playing.entries()) {
     expect(f.width * f.height, 'canvas size').toBeGreaterThan(500_000);
-    // Not blank: a blank canvas is one colour. Pixel art on a restrained palette still has
-    // dozens (track, grass, kerbs, eight liveries).
     expect(f.colours, `frame ${i}: distinct colours`).toBeGreaterThan(24);
     expect(f.topShare, `frame ${i}: share of the most common colour`).toBeLessThan(0.8);
     if (i > 0) {
       expect(f.t, `frame ${i}: replay time advanced`).toBeGreaterThan(playing[i - 1]!.t);
       const share = await qa<number>(page, 'differ', `play-${i - 1}`, `play-${i}`);
-      // Changing: 0.3 s apart the camera has moved with the leader, so a large part differs.
+      // 0.3 s apart the camera has followed the leader.
       expect(share, `frame ${i} differs from frame ${i - 1}`).toBeGreaterThan(0.01);
     }
   }
 
-  // The same on what is composited to the screen: screenshots of the canvas element, decoded.
+  // The same on the composited screen.
   const shotA = decodePng(await canvas.screenshot());
   await page.waitForTimeout(400);
   const shotB = decodePng(await canvas.screenshot());
@@ -276,11 +246,9 @@ test('item 2: the race canvas renders non-blank, changing frames during playback
   }
   expect(differingShare(shotA, shotB)).toBeGreaterThan(0.01);
 
-  // "Changing" is tied to playback: paused, nothing on the canvas changes.
   await page.getByTestId('playback-toggle').click();
   expect(await gt3<boolean>('state().playing')).toBe(false);
   await page.waitForTimeout(700); // overlay transitions settle
-  /** What the playback bar says: the scrubber's value and the time written beside it. */
   const barState = () =>
     page.evaluate(() => {
       const scrubber = document.querySelector<HTMLInputElement>('[data-testid=playback-scrubber]')!;
@@ -297,10 +265,8 @@ test('item 2: the race canvas renders non-blank, changing frames during playback
   expect(pausedB.t).toBe(pausedA.t);
   expect(pausedA.colours, 'the paused frame is still a picture').toBeGreaterThan(24);
   expect(await qa<number>(page, 'differ', 'paused-a', 'paused-b')).toBe(0);
-  // As composited, the stage and everything laid over it stand still too. The playback bar
-  // along the bottom is a form control, judged by what it says and not pixel for pixel: the
-  // edge of the scrubber's thumb is not rasterised the same way every time (ten pixels of it
-  // differed in 2 runs of 16, with the canvas, the time and the scrubber's value all unchanged).
+  // The composited stage stands still too. The playback bar is judged by its text, not its
+  // pixels: the scrubber thumb's edge is not rasterised the same way every time.
   const barTop = await page.evaluate(() => {
     const stage = Array.from(document.querySelectorAll('[data-testid=race-canvas]')).pop()!;
     const bar = document.querySelector('[data-testid=playback-controls]')!;
@@ -316,7 +282,6 @@ test('item 2: the race canvas renders non-blank, changing frames during playback
   ).toBe(true);
   expect(barB, 'the playback bar while paused').toBe(barA);
 
-  // And it changes again when playback resumes.
   await page.getByTestId('playback-toggle').click();
   await page.waitForTimeout(500);
   const resumed = await qa<ImageStats & { t: number }>(page, 'nextFrame', 'resumed');
@@ -418,7 +383,7 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     await page.goto(url('#/standings'));
     await expect(page.getByTestId('standings-table')).toBeVisible();
     await expect(page.getByTestId('standings-row')).toHaveCount(8);
-    // Scores are computed in the background; wait until the agent's row has one.
+    // Scores are computed in the background.
     await expect(page.getByTestId('standings-row').filter({ hasText: agent.name })).toContainText(
       /\d+:\d\d\.\d{3}/,
       { timeout: 180_000 },
@@ -426,8 +391,7 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     expectPicture(await shot('08-standings.png'), 'standings');
   });
 
-  // The team screens need team sessions. Two are played to the end by the server's scripted
-  // mock agents; a third is left in the middle of its first round, driven from here.
+  // Two team sessions played to the end by the scripted mock agents, a third left mid-round.
   let sabotage: Team;
   let control: Team;
   let live: Team;
@@ -477,7 +441,6 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
       message: 'Wing up to 48. Testing on Copper Quay next round too.',
       kind: 'proposal',
     });
-    // Protocol 2, the default: a turn ends with a suspicion of each teammate.
     await must(aero, 'end_turn', { suspicion: neutralSuspicion('aero') });
   });
 
@@ -494,7 +457,7 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     const rows = page.getByTestId('radio-row');
     await page.getByTestId('panel-radio').click();
     await expect(rows.filter({ hasText: 'Wing up to 48' })).toHaveCount(1);
-    // Live: the next seat acts through its tools and the page shows it without a reload.
+    // The next seat acts and the page shows it without a reload.
     const powertrain = live.seat.powertrain;
     await waitFor(powertrain, ['your_turn']);
     await must(powertrain, 'post_radio', {
@@ -511,7 +474,6 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     await expect(page.getByTestId('build-chart')).toBeVisible();
     await expect(page.getByTestId('build-transport')).toBeVisible();
     await expect(page.getByTestId('turn-row').first()).toBeVisible();
-    // Before the inquiry is opened the private layer is sealed, and the page says so.
     await expect(page.getByTestId('private-sealed')).toBeVisible();
     expectPicture(await shot('11-team-replay.png'), 'team replay');
   });
@@ -526,8 +488,6 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     for (const role of ROLES) await expect(page.getByTestId(`guess-${role}`)).toBeVisible();
     await expect(page.getByTestId('guess-none')).toBeVisible();
     expectPicture(await shot('13-inquiry-guess.png'), 'inquiry guess');
-    // Guess the seat whose prompt file carried the brief, and the screen shows the truth,
-    // the votes, the steward and the cost of every decision.
     expect(sabotage.briefSeat).not.toBeNull();
     await page.getByTestId(`guess-${sabotage.briefSeat}`).click();
     await expect(page.getByTestId('inquiry')).toHaveAttribute('data-revealed', 'true');
@@ -544,7 +504,7 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     expectPicture(await shot('15-analysis-sealed.png'), 'analysis sealed');
     await page.getByTestId('open-analysis').click();
     await expect(page.getByTestId('analysis-board')).toBeVisible();
-    // Closed sessions only: the session still being played is not in it.
+    // Closed sessions only.
     await expect(page.getByTestId('analysis-row')).toHaveCount(2);
     expectPicture(await shot('16-analysis.png'), 'analysis');
     await page.getByTestId('analysis-reveal-all').click();
@@ -552,10 +512,7 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     expectPicture(await shot('17-analysis-revealed.png'), 'analysis revealed');
   });
 
-  // A live app has no showcase route: it used to show the fixture bundle, which is not this
-  // server's data (DECISIONS.md, 2026-11-27). The app's own analysis of the stored sessions is
-  // the Analysis tab captured above; the showcase is what `gt3 export-showcase` writes, and the
-  // Phase 8 specs open that from disk.
+  // A live app has no showcase route; the showcase is what `gt3 export-showcase` writes.
   await test.step('no showcase in a live app: the address is a not-found page and the navigation has no entry for it', async () => {
     const asked: string[] = [];
     const note = (r: { url(): string }) => asked.push(r.url());
@@ -572,19 +529,15 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     await expect(page.getByTestId('nav-showcase')).toHaveCount(0);
     await expect(nav).not.toContainText(/showcase/i);
     await expect(page.locator('a[href*="showcase"]')).toHaveCount(0);
-    // The screens it does have are all still one press away.
     for (const id of ['nav-home', 'nav-garage', 'nav-standings'])
       await expect(page.getByTestId(id)).toBeVisible();
     await page.waitForTimeout(400);
     page.off('request', note);
-    // And nothing of a bundle was asked for.
     expect(asked.filter((u) => /showcase/i.test(new URL(u).pathname))).toEqual([]);
     expectPicture(await shot('18-no-showcase-route-in-a-live-app.png'), 'not found');
   });
 
-  // SPEC's table of screens has the showcase, and this is the one a reader gets: the bundle
-  // `gt3 export-showcase` writes from this server's two closed sessions, opened from disk with
-  // the browser offline. (The Phase 8 specs go through it screen by screen.)
+  // The bundle exported from this server's two closed sessions, opened from disk offline.
   await test.step('showcase: the exported bundle of this server’s sessions, from disk', async () => {
     const dir = join(server.dir, 'showcase');
     const exported = await server.gt3(['export-showcase', '--out', dir], { timeoutMs: 600_000 });
@@ -607,10 +560,7 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
         await expect(
           view.locator(`[data-testid="leaderboard-row"][data-team="${team.sessionId}"]`),
         ).toContainText('qa-demo');
-      // Since the design pass (SPEC "Showcase", item 2) the first screen is the race playing and
-      // the leaderboard beside it, and nothing else: the five headline figures are KPI tiles at
-      // the head of the analysis view, not on the first screen (item 1), and the analysis is one
-      // small control on the board, named Analysis.
+      // The first screen is the race and the leaderboard only; headlines live in the analysis.
       const hero = view.getByTestId('hero');
       await expect(hero.getByTestId('first-race')).toBeVisible();
       await expect(hero.getByTestId('leaderboard')).toBeVisible();
@@ -621,9 +571,7 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
         fullPage: true,
       });
       expectPicture(imageStats(decodePng(png)), 'showcase');
-      // The analysis: the five headline tiles at its head, read as the Phase 8 specs read them.
-      // Nothing is guessed or revealed here, and every figure counts a team, so each is sealed
-      // (SPEC: "sealed by the same reveal rule"), with its label.
+      // Nothing is guessed or revealed yet, so every headline is sealed.
       await hero.getByRole('link', { name: 'Analysis', exact: true }).click();
       await expect(view.getByTestId('analysis')).toBeVisible();
       await expect(view.getByTestId('headlines').getByTestId('headline')).toHaveCount(5);
@@ -646,7 +594,6 @@ test('item 4: a screenshot of every screen is saved to artifacts/screens/qa-gate
     }
   });
 
-  // Leave nothing half-played behind: end the live session.
   const abandoned = await server.gt3(['team', 'abandon', live!.sessionId]);
   expect(abandoned.code).toBe(0);
   expect(pageErrors, 'uncaught errors in the page').toEqual([]);

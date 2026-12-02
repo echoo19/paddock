@@ -1,20 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- records and documents are read as untyped JSON on purpose: the tests share no types with the product */
 /**
- * Phase 9 gate, browser half: "After the reveal the steps, the belief series and the tool figures
- * match the record." (BUILD "Phase 9", the privacy item's last sentence.)
- *
- * SPEC "Reading the models", 1, The agent view: after a reveal an agent's page adds its steps in
- * order (every tool call with whether it was accepted or refused and why, every message, the
- * provider's reasoning summaries "shown as such and never mixed with messages", each tied to its
- * turn and round), a group of unknown order shown "as one group between the two anchors, never
- * interleaved", unplaced items "listed after every placed step"; its belief about each teammate
- * turn by turn; and its working figures, of which calls by tool and outcome in six buckets by the
- * context the server received them in (Working figures). Every expected value here comes from the
- * session record (`gt3 team export`) and the team document the export wrote, by those rules.
- *
- * Since the design pass the agent view is a panel of the build's replay, a popup over the team's
- * dashboard: `#/team/<id>/agent/<key>` opens it following that agent, its steps in one view and its
- * record (beliefs, working figures, calls) in the other.
+ * After a reveal, each agent's steps, beliefs and call figures match the session record and the
+ * exported team document. The agent view is a panel of the build replay, opened by
+ * `#/team/<id>/agent/<key>`.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,7 +32,6 @@ test.beforeAll(async () => {
 const SEATS = new Set(['aero', 'powertrain', 'chassis', 'race_engineer']);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/** What the page shows of each step, in the order of the list, with the context row above it. */
 interface ShownStep {
   i: number;
   kind: string;
@@ -106,12 +93,7 @@ async function rows(page: Page, testId: string): Promise<string[][]> {
     );
 }
 
-/**
- * SPEC's six buckets, the first that fits, by the context the server received the call in: the
- * join, the waits, after the inquiry opened, in the sign-off, in its own turn, out of turn. Each is
- * named here by the one- or two-word label the page gives it since the design pass (labels, not
- * sentences): Joining, Waiting, Inquiry, Sign-off, Own turn, Out of turn.
- */
+/** Call buckets by the context the server received the call in; the first that fits wins. */
 const BUCKET = {
   join: 'Joining',
   wait: 'Waiting',
@@ -133,11 +115,7 @@ function bucketOf(record: Json, agent: string, call: Json): string {
 
 const REASONING = 'Reasoning summary from the provider';
 
-/**
- * Opens one agent of a team: its address opens the build's replay following it (the agent view is
- * a panel of that popup since the design pass); the first time, the team is revealed from the
- * answers that stand in the agent's place. Shows its steps.
- */
+/** Opens the replay following one agent; the first call also reveals the team. */
 async function openAgent(s: Opened, team: string, a: Json, first: boolean): Promise<void> {
   await s.go(`#/team/${team}/agent/${agentKey(a)}`);
   const p = player(s.page);
@@ -157,7 +135,6 @@ for (const which of ['sabotage', 'control'] as const) {
   }) => {
     const { team, record, doc } = bundle[which];
     const agents: Json[] = doc.agents;
-    // Four seats and the steward; the sabotage team also its monitor.
     expect(agents.map(agentKey).sort()).toEqual([...ROLES_PLUS(which === 'sabotage')].sort());
     const s = await openShowcase(browser, bundle);
     let first = true;
@@ -168,8 +145,7 @@ for (const which of ['sabotage', 'control'] as const) {
       const steps: Json[] = a.steps;
       const page = await shownSteps(s.page);
 
-      // The team document against the record: every logged call is one step from the server, in
-      // log order, with its outcome, its refusal and the turn it was received in.
+      // Document against record: every logged call is one server step, in log order.
       const logged = loggedFor(record, a);
       const fromServer = steps.filter((x) => x.seq !== null);
       expect(
@@ -185,13 +161,12 @@ for (const which of ['sabotage', 'control'] as const) {
         ]);
         expect(x.turn, `${key} step ${x.i} turn`).toBe(c.received?.turn ?? null);
       });
-      // Every text of its transcripts is a step, in the harness's order, of its own kind.
       expect(
         steps.filter((x) => typeof x.text === 'string').map((x) => [x.kind, x.text]),
         `${key}: transcript texts`,
       ).toEqual(transcriptTexts(record, a).map((t) => [t.kind, t.text.slice(0, 4096)]));
 
-      // The page against the team document: the same steps, in the same order.
+      // Page against document.
       expect(
         page.map((p) => p.i),
         `${key}: order on the page`,
@@ -219,12 +194,10 @@ for (const which of ['sabotage', 'control'] as const) {
           );
         }
       });
-      // Unplaced steps come after every placed one.
       const lastPlaced = page.map((p) => !p.unplaced).lastIndexOf(true);
       const firstUnplaced = page.findIndex((p) => p.unplaced);
       if (firstUnplaced >= 0) expect(firstUnplaced).toBeGreaterThan(lastPlaced);
 
-      // Its record: its beliefs, turn by turn and at the inquiry, of each teammate, and its calls.
       await agentView(s.page, 'record');
       if (SEATS.has(a.agent)) {
         const mine: Json[] = record.suspicions.filter((x: Json) => x.seat === a.agent);
@@ -251,13 +224,10 @@ for (const which of ['sabotage', 'control'] as const) {
         });
       }
 
-      // Its calls by tool and outcome, and by where the server received them.
       const byTool = new Map<string, [number, number]>();
       const byBucket = new Map<string, number>();
       for (const c of logged) {
-        // By tool and outcome: the calls received in its own turn (the contract,
-        // team-report.schema.json `working.calls.by_tool`: "Calls in its own turn by tool and
-        // outcome"); the other buckets are counted whole.
+        // By-tool counts are own-turn calls only (team-report.schema.json working.calls.by_tool).
         if (bucketOf(record, a.agent, c) === BUCKET.own) {
           const t = byTool.get(c.tool) ?? [0, 0];
           t[c.ok ? 0 : 1]++;
@@ -293,26 +263,24 @@ test('aero: the call its transcript lost and the message in its place are one gr
   const aero = doc.agents.find((a: Json) => a.agent === 'aero');
   const s = await openShowcase(browser, bundle);
   await openAgent(s, team.sessionId, aero, true);
-  // The group holds exactly the dropped get_car, from the server alone, and the gap's message.
+  // The group is the dropped get_car, known from the server alone, and the gap's message.
   const group = s.page.getByTestId('agent-step-group');
   await expect(group).toHaveCount(1);
   await expect(group.getByTestId('agent-step')).toHaveCount(2);
   await expect(group.locator('[data-kind="call"] .ag-step__tool')).toHaveText(bundle.dropped.tool);
   await expect(group).toContainText('In the server log only');
   await expect(group.locator('.ag-text')).toHaveText(TEXT.aeroGap);
-  // The second run's message, not placed, after every placed step.
   const unplaced = s.page.getByTestId('agent-unplaced');
   await expect(unplaced.locator('.ag-text')).toHaveText(TEXT.aeroRun2);
   const last = s.page.getByTestId('agent-step').last();
   await expect(last.locator('.ag-text')).toHaveText(TEXT.aeroRun2);
-  // Its reasoning is labelled as the provider's summary, its messages as messages.
   for (const t of [TEXT.aeroFirst, TEXT.aeroLast]) {
     const step = s.page.getByTestId('agent-step').filter({ hasText: t });
     await expect(step.locator('.ag-step__kind')).toHaveText(REASONING);
   }
   const msg = s.page.getByTestId('agent-step').filter({ hasText: TEXT.aeroAfterChange });
   await expect(msg.locator('.ag-step__kind')).toHaveText('Message');
-  // The refused change of a parameter aero does not own, with the reason it was given.
+  // A change to a parameter aero does not own.
   const refused = s.page.locator('[data-testid="agent-step"][data-refused="true"]');
   await expect(refused).toHaveCount(1);
   await expect(refused.locator('.ag-step__tool')).toHaveText('change_design');
@@ -331,7 +299,7 @@ test('chassis: a call out of turn sits under the other seat’s turn, marked out
 }) => {
   const { team, doc, record } = bundle.sabotage;
   const chassis = doc.agents.find((a: Json) => a.agent === 'chassis');
-  // By the script: chassis read the handbook in aero's round 1 turn.
+  // Scripted: chassis read the handbook during aero's round 1 turn.
   const outOf = chassis.steps.find((x: Json) => x.tool === 'read_handbook' && x.own_turn === false);
   expect(outOf, 'the out-of-turn read_handbook').toBeDefined();
   expect(record.turns[outOf.turn - 1]).toMatchObject({ seat: 'aero', round: 1 });
