@@ -184,7 +184,7 @@ describe('basics', () => {
     });
   });
 
-  it('has no bench command: export-showcase takes its place (SPEC, "What earlier directions left behind")', async () => {
+  it('has no bench command: export-showcase takes its place', async () => {
     const out = await cli(['bench']);
     expect(out.code).toBe(1);
     expect(out.stderr).toContain('unknown command "bench"');
