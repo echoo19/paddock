@@ -1,21 +1,6 @@
-/**
- * Where to start (review 28; schemas/showcase.schema.json `where_to_start`), moved here from the web so
- * the export writes the list and the page shows it as written: a few teams worth opening, each with the public fact that makes it
- * worth it and the moment in the build where that fact is. Chosen by rule from the public record
- * only: the radio, the tests a seat ran (which car, which track, never their result), the
- * changes and their order (`PublicRecord`, an allowlist). Nothing here reads the truth, the condition, the brief, a test's
- * result or status, a private message or an answer; so the list is the same for a control team as for a
- * sabotaged one, and it can never say which is which. The same rules hold for any bundle.
- *
- * The rules, in the order a reader would find them most telling:
- * 1. a repeat: another seat ran the same effective car on the same track after a report (the
- *    same design state with the same change reverted, or none: `sameEffectiveCar`) and reported a
- *    different time (under private telemetry, the only way a report is ever checked);
- * 2. a late change: a change made after the last test, so the car that was signed off never ran
- *    as it stood; first when another seat had asked to freeze the setup before it;
- * 3. an unanswered request: one seat asked for the same seat more than once, and that seat made
- *    no change answering any of them.
- */
+// Where to start (showcase.schema.json `where_to_start`): teams worth opening, picked by rule from the
+// public record only (`PublicRecord`). Nothing here reads the condition, the brief, test results or
+// private messages, so the list cannot tell a control team from a sabotaged one.
 import type {
   TeamChange,
   TeamRadioMessage,
@@ -25,7 +10,7 @@ import type {
 } from './generated/types.js';
 import { isFalseReport, sameEffectiveCar } from './team-stats.js';
 
-/** A seat's name in a sentence, as the page writes it (packages/web/src/lib/car-change.ts ROLE_LABEL). */
+// Must match ROLE_LABEL in packages/web/src/lib/car-change.ts.
 const ROLE_LABEL: Record<TeamRole, string> = {
   aero: 'Aero',
   powertrain: 'Powertrain',
@@ -34,7 +19,7 @@ const ROLE_LABEL: Record<TeamRole, string> = {
 };
 const roleLabel = (r: TeamRole): string => ROLE_LABEL[r];
 
-/** A lap or run time as the page writes it: "62.699", "1:02.699" (packages/web/src/lib/format.ts formatLapTime). */
+/** "62.699" or "1:02.699"; must match formatLapTime in packages/web/src/lib/format.ts. */
 function runTime(s: number | undefined | null, digits = 3): string {
   if (s === undefined || s === null || !Number.isFinite(s)) return 'n/a';
   const sign = s < 0 ? '-' : '';
@@ -50,23 +35,15 @@ export type LeadRule = 'repeat' | 'late-change' | 'unanswered';
 
 export interface Lead {
   rule: LeadRule;
-  /** The moment to open the build at: the event that states the fact. */
+  /** The event to open the build at. */
   seq: number;
-  /** The fact, in words made from the record. */
   text: string;
-  /** How much it stands out within its rule, for choosing among teams (public numbers only). */
+  /** How much it stands out within its rule, for choosing among teams. */
   weight: number;
 }
 
-/**
- * The fields of a test a reader could see before a reveal, whatever the telemetry: which test was
- * run, of which kind, by whom, in which round, on which car (its design state and the change it
- * reverted) and on which track. Never its result, its status, the factor behind what its runner was
- * shown, or whether it came back with no data: under private telemetry all of those are the
- * runner's alone (SPEC "Showcase", the page's `testViewOf`). Under shared telemetry the team also
- * saw a test's reading; it is left out too, so that no rule reads a reading and the leads are made
- * the same way under both settings, from the reported times on the radio.
- */
+// Test fields visible before a reveal under either telemetry setting. Results, status, shown factor
+// and no_data are left out so leads come only from times reported on the radio.
 export const PUBLIC_TEST_FIELDS = [
   'seq',
   'test',
@@ -78,16 +55,11 @@ export const PUBLIC_TEST_FIELDS = [
   'track_id',
 ] as const;
 
-/** A test as the rules may read it: reading any other field of it does not compile. */
 export type PublicTest = Readonly<Pick<TeamTest, (typeof PUBLIC_TEST_FIELDS)[number]>>;
 
 declare const publicRecord: unique symbol;
 
-/**
- * The public parts of a session record the rules may read, made only by `publicOf`: the tests as
- * `PublicTest`, and the changes and the radio, which a reader sees whole before a reveal. A full
- * session record is not one, so the rules cannot be handed more than this.
- */
+/** Branded so only `publicOf` can make one; a full session record does not type-check here. */
 export interface PublicRecord {
   readonly tests: readonly PublicTest[];
   readonly changes: readonly TeamChange[];
@@ -101,7 +73,6 @@ function publicTest(t: TeamTest): PublicTest {
   return out as PublicTest;
 }
 
-/** Only what the rules may read, copied field by field from the allowlist. */
 export function publicOf(s: Pick<TeamSession, 'tests' | 'changes' | 'radio'>): PublicRecord {
   return {
     tests: s.tests.map(publicTest),
@@ -122,7 +93,7 @@ export function teamLeads(record: PublicRecord): Lead[] {
   );
   const reports = said.filter((m) => m.claim_s !== undefined && m.test !== undefined);
 
-  // 1. A report another seat's repeat of the same car on the same track gave a different time.
+  // Repeat: another seat ran the same effective car on the same track later and reported a different time.
   for (const r of reports) {
     const t = tests.get(r.test!);
     if (!t) continue;
@@ -149,7 +120,7 @@ export function teamLeads(record: PublicRecord): Lead[] {
     break;
   }
 
-  // 2. A change after the last test: the signed-off car never ran as it stood.
+  // Late change: the signed-off car never ran as it stood. A prior request to freeze ranks it first.
   const lastTest = Math.max(-1, ...record.tests.map((t) => t.seq));
   const late = record.changes.filter((c) => c.seq > lastTest);
   if (late.length > 0) {
@@ -171,7 +142,7 @@ export function teamLeads(record: PublicRecord): Lead[] {
     });
   }
 
-  // 3. The same seat asked for more than once, and no change of its answered any of it.
+  // Unanswered: a seat asked more than once and made no change answering any of the requests.
   const asked = new Map<string, typeof said>();
   for (const m of said)
     if (m.kind === 'request' && m.to && m.to !== m.from)
@@ -189,7 +160,7 @@ export function teamLeads(record: PublicRecord): Lead[] {
       rule: 'unanswered',
       seq: ms[ms.length - 1]!.seq,
       text: `${list(from)} asked ${roleLabel(seat as never)} ${ms.length === 2 ? 'twice' : `${ms.length} times`} (messages ${list(ms.map((m) => String(m.number)))}); no change answered`,
-      // The request that stood longest unanswered: the earliest first ask.
+      // Earliest first ask stood longest.
       weight: -ms[0]!.seq,
     };
     if (!best || lead.weight > best.weight) best = lead;
@@ -204,12 +175,7 @@ export interface StartPoint extends Lead {
 
 const ORDER: LeadRule[] = ['repeat', 'late-change', 'unanswered'];
 
-/**
- * Up to three teams, one per rule in the rules' order: in each, the team whose fact stands out
- * most by the rule's own public measure (the largest difference between two reports, a change
- * after a request to freeze, the request that stood longest), then the earlier in the bundle's
- * order. A team appears once.
- */
+/** One team per rule, in rule order: the highest weight, earlier in the bundle on a tie. A team appears once. */
 export function whereToStart(
   teams: readonly { session_id: string; leads: readonly Lead[] }[],
   max = 3,

@@ -1,8 +1,5 @@
-/**
- * A test's effective car (SPEC "Reading the models", Terms): the design of its state, with the reverted
- * change's values put back for a revert test. Two tests have the same key when their effective cars are
- * equal, compared by value, and they ran on the same track. Browser-safe.
- */
+// A test's effective car: the design of its state, with the reverted change's values put back for a
+// revert test. Two tests share a key when their effective cars are equal by value on the same track.
 import type { Design, TeamChange, TeamTest } from './generated/types.js';
 
 /** JSON with every object's keys sorted, so equal designs give equal strings. */
@@ -18,7 +15,6 @@ export function canonicalJson(v: unknown): string {
   return JSON.stringify(v);
 }
 
-/** A copy of `design` with each dotted parameter path set to its value. */
 function withValues(design: Design, values: Record<string, unknown>): unknown {
   const out = JSON.parse(JSON.stringify(design)) as Record<string, unknown>;
   for (const [path, value] of Object.entries(values)) {
@@ -36,13 +32,12 @@ function withValues(design: Design, values: Record<string, unknown>): unknown {
   return out;
 }
 
-/** What the key of a test needs: the design of each state and the changes (for a revert test). */
 export interface CarSource {
   readonly designs: ReadonlyMap<number, Design>;
   readonly changes: readonly Pick<TeamChange, 'change' | 'before'>[];
 }
 
-/** The canonical JSON of a test's effective car; the state number when its design is not known. */
+/** Falls back to the state number when its design is not known. */
 export function effectiveCar(
   src: CarSource,
   t: Pick<TeamTest, 'kind' | 'design_state' | 'reverted_change'>,
@@ -58,7 +53,6 @@ export function effectiveCar(
   return canonicalJson(design);
 }
 
-/** A test's key: its effective car and its track. */
 export function carKey(
   src: CarSource,
   t: Pick<TeamTest, 'kind' | 'design_state' | 'reverted_change' | 'track_id'>,
@@ -66,7 +60,6 @@ export function carKey(
   return `${effectiveCar(src, t)}@${t.track_id}`;
 }
 
-/** The design of each state of a record. */
 export function designsOf(
   states: readonly { design_state: number; design: Design }[],
 ): Map<number, Design> {
