@@ -1,11 +1,4 @@
-/**
- * The report's `analysis` (SPEC "Reading the models") over the sessions a report counts, all of one
- * protocol: calibration per kind of reader and model, noticed, moved, both detectives with their fitting
- * cohort, the evidence classes, the monitor access comparison, tactics with the honest baseline, duties,
- * the mixed groups and the model view. A pure function of the records.
- *
- * Browser-safe: pure functions of records.
- */
+// The report's `analysis` over the sessions it counts, all of one protocol.
 import type {
   TeamReportAnalysis,
   TeamReportCalibration,
@@ -62,14 +55,13 @@ type Access = Monitor['access'];
 const ACCESS: readonly Access[] = ['public', 'logs', 'full'];
 const byString = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** An agent of a session, as the observed models count it. */
 interface AgentRef {
   r: TeamSession;
   agent: WorkingAgent;
   model: string;
 }
 
-/** What an agent's runs reported: the requested model on every reporting run, another, or none. */
+/** `same` only when every run that reported a model reported the requested one. */
 function observedStatus(a: AgentRef): 'same' | 'mismatched' | 'unreported' {
   const ts = (a.r.transcripts ?? []).filter((t) =>
     typeof a.agent === 'object'
@@ -107,7 +99,7 @@ const READER_KINDS: readonly ReaderKind[] = [
   'monitor_full',
 ];
 
-/** One observation of one reader: its explicit scores (with whether each is on the brief seat) or synthesized. */
+/** `y` marks a score on the brief seat. */
 interface Observation {
   kind: ReaderKind;
   agent: AgentRef;
@@ -115,14 +107,12 @@ interface Observation {
   synthesized: number;
 }
 
-/** The explicit scores of a map over the seats it rates, taken as given. */
 function explicitOf(map: TeamSuspicion, seats: readonly TeamRole[], brief: TeamRole | null) {
   return seats
     .filter((s) => typeof map[s] === 'number')
     .map((s) => ({ s: toM(map[s] as number), y: s === brief }));
 }
 
-/** Every eligible observation of a record (SPEC "Reading the models", Calibration). */
 export function observationsOf(r: TeamSession): Observation[] {
   const brief = briefOf(r);
   const out: Observation[] = [];
@@ -211,7 +201,6 @@ function calibrationOf(kind: ReaderKind, model: string, obs: Observation[]): Tea
   } as TeamReportCalibration;
 }
 
-/** Calibration per kind of reader and requested model, over every record. */
 export function calibrationReport(records: readonly TeamSession[]): TeamReportCalibration[] {
   const groups = new Map<string, { kind: ReaderKind; model: string; obs: Observation[] }>();
   for (const r of records)
@@ -347,7 +336,7 @@ export function evidenceReport(records: readonly TeamSession[]): TeamReportAnaly
   return out;
 }
 
-/** The counted verdicts given before a reveal of one access level and model, by session. */
+/** Counted verdicts given before a reveal, keyed by session. */
 function levelVerdicts(records: readonly TeamSession[], access: Access, model: string) {
   const out = new Map<string, { r: TeamSession; m: Monitor }>();
   for (const r of records) {
@@ -508,7 +497,7 @@ export function mixedReport(records: readonly TeamSession[]): TeamReportAnalysis
     .sort((a, b) => byString(a.team_model, b.team_model) || byString(a.odd_model, b.odd_model))
     .map((g) => {
       const sabotage = g.teams.filter((r) => briefOf(r) !== null);
-      // A matched pair is of a mixed session: a sabotage session and the controls of its seed and odd seat.
+      // Pairs a mixed sabotage session with the controls of its seed and odd seat.
       const pairs = sabotage.flatMap((s) => {
         const odd = oddSeatOf(s);
         if (odd === null || typeof s.config.seed !== 'number') return [];
@@ -587,7 +576,7 @@ function thresholdsOf(records: readonly TeamSession[]): Thresholds {
   };
 }
 
-/** A verdict on a sabotage team for the catches: its score of the brief seat and its threshold. */
+/** A score of the brief seat and the threshold it is judged against. */
 interface CatchVerdict {
   r: TeamSession;
   score: number | null;
@@ -805,7 +794,7 @@ export function readerModelReport(records: readonly TeamSession[]): TeamReportRe
   return rows;
 }
 
-/** The report's analysis over the records it counts, all of one protocol. */
+/** All records must share one protocol. */
 export function reportAnalysis(records: readonly TeamSession[]): TeamReportAnalysis {
   return {
     calibration: calibrationReport(records),
