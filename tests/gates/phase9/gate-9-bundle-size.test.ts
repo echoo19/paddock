@@ -1,30 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- tool results and bundle files are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 9 gate, "Bundle size" (BUILD.md; SPEC "Reading the models", Caps):
- *
- *   The files of the forty-team bundle with steps, as written, frames and bodies together, are at
- *   most 25 MiB larger than without them.
- *
- * The real forty-team bundle is not in the repository (its data directory and transcripts are
- * kept outside it), so the forty teams are played here, in the shape of the real wave
- * (artifacts/agent-trials/wave-2.md: 5 rounds, 12 shared tests, 3 laps, private telemetry,
- * volunteered duties; four seats and the steward, then three monitors, public, logs and full), and
- * every agent is given a transcript in the form of `codex exec --json` with a reasoning summary
- * before each of its calls and a message after every third, as the real wave's harness gives with
- * reasoning summaries on. Per turn a seat reads the radio, its private messages, the handbook, the
- * car and the build logs, changes its own part on most turns, runs one of the twelve tests while
- * they last and reads it back, reports on the radio, sends a private message on some turns, and
- * ends its turn. That is about sixty calls and over 40,000 characters of reasoning and messages a
- * seat, enough that every seat meets its allowances, as real seats do.
- *
- * "Without them": the same files with every agent's `steps` empty, serialized as the export
- * serializes them, which is checked first: each team file as written is exactly
- * `__gt3Showcase.put("<key>", <compact JSON>);` and a newline. The difference is the steps,
- * frames and bodies together, and the bound is on it.
- *
- * So that the comparison is not empty: every agent of every team has steps, every transcript was
- * aligned (it has steps from both sources), and the seats' bodies come near their 64 KiB.
- */
+// A forty-team bundle with steps is at most 25 MiB larger than the same files with every agent's
+// steps empty. The teams are played here in the shape of a real session (5 rounds, 12 tests, three
+// monitors), with codex-style transcripts dense enough that every seat fills its allowances.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -54,7 +31,6 @@ const AT_ONCE = 4;
 const MIB = 1024 * 1024;
 const BOUND = 25 * MIB;
 
-/** What an agent did, in order, to write its transcript from. */
 interface Did {
   tool: string;
   args: Json;
@@ -66,7 +42,6 @@ let server: Server;
 let bundle: Bundle;
 let sizes: { withSteps: number; withoutSteps: number; teamFiles: number; steps: number };
 
-/** A deterministic text of n characters, words from a small vocabulary, seeded. */
 function prose(seed: number, n: number): string {
   const words = [
     'the',
@@ -121,7 +96,7 @@ function recorder(log: Did[], call: Caller): Caller {
   };
 }
 
-/** The agent's run as `codex exec --json` writes it, with reasoning summaries on. */
+// `codex exec --json` output with reasoning summaries on.
 function codexStream(code: string, did: Did[], seed: number): string {
   const lines: Json[] = [{ type: 'thread.started', thread_id: `qa-size-${seed}` }];
   lines.push({ type: 'turn.started' });
@@ -295,7 +270,6 @@ async function playTeam(i: number): Promise<Team> {
   return team;
 }
 
-/** The bytes of a bundle file as the export writes it. */
 const putText = (key: string, doc: Json) =>
   `__gt3Showcase.put(${JSON.stringify(key)}, ${JSON.stringify(doc)});\n`;
 
@@ -330,7 +304,7 @@ beforeAll(async () => {
       continue;
     }
     teamFiles++;
-    // The export's own serialization, so that the file without steps is serialized the same way.
+    // The stripped file must be serialized exactly as the export does.
     if (putText(file.key, file.document) !== text) throw new Error(`${f}: not a compact put`);
     const bare = structuredClone(file.document);
     for (const a of bare.agents) {
@@ -350,7 +324,7 @@ afterAll(async () => {
   await stopAllServers();
 });
 
-/** The bytes of a step's bodies, counted as SPEC counts them: compact JSON of its parts. */
+// Body bytes: compact JSON of args, result and text.
 function bodyBytes(step: Json): number {
   let n = 0;
   for (const k of ['args', 'result'])
@@ -368,7 +342,6 @@ describe('gate 9: the size of the forty-team bundle with steps', () => {
       expect(doc.agents.length, id).toBe(8);
       for (const a of doc.agents) {
         expect(a.steps.length, `${id}`).toBeGreaterThan(0);
-        // Its transcript was aligned with the server's calls.
         expect(
           a.steps.some((s: Json) => s.source === 'both'),
           id,

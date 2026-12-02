@@ -1,21 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- records and team documents are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 9 gate: "A record without contexts or call ids (a session of the forty played before
- * protocol 2) exports with every step's context unknown, in order, and nothing is reconstructed." And,
- * from "The importer": "A transcript imported before items were typed is kept as calls and one block of
- * merged text, unplaced."
- *
- * A protocol 1 session is what the forty were: its calls carry no `call_id`, `received` or `returned`.
- * Two are played here (a bundle holds two teams at least), with a monitor on the first, and exported.
- *
- * An import made before items were typed cannot be made any more: the importer types every item now.
- * So that record is built here, from the protocol 1 record the server exported, by adding the transcript
- * such an import left (SPEC: its calls and one item of kind `merged_text`, `typed` false), and its steps
- * are made with the same function the export uses (`teamAgents` of @gt3/shared, with the export's own
- * scrub and a SHA-256 written here). What is scored is SPEC's rule, by hand: the calls are matched by
- * tool and comparable arguments like any legacy transcript, the merged text is one step of kind
- * `merged_text`, unplaced, after every placed step, with no context.
- */
+// Protocol 1 records (no call ids or contexts) export with every step's context unknown and
+// nothing reconstructed. The importer always types items, so an untyped transcript is built by
+// hand here and run through the export's own `teamAgents`.
 import { createHash } from 'node:crypto';
 import { redactNearSeatCodesIn, teamAgents } from '@gt3/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -113,7 +99,6 @@ describe('gate 9: a record without contexts or call ids', () => {
           null,
           null,
         ]);
-        // No turn, round, phase or return context is made up for it.
         expect(s.context_known).toBe(false);
         expect([s.phase, s.turn, s.round, s.own_turn, s.returned]).toEqual([
           null,
@@ -122,7 +107,6 @@ describe('gate 9: a record without contexts or call ids', () => {
           null,
           null,
         ]);
-        // An agent with no transcript has only server steps, all in order.
         expect([s.placed, s.order_known]).toEqual([true, true]);
       }
     },
@@ -142,12 +126,8 @@ describe('gate 9: a record without contexts or call ids', () => {
 });
 
 describe('gate 9: a transcript imported before items were typed', () => {
-  // The transcript an untyped import left for aero: its calls in order (tool and arguments, no call id,
-  // as before protocol 2), and one block of merged text. aero made, in log order: join_team, its
-  // waits, read_radio and a test of long-reach in round 1, a test of copper-quay in round 2, its
-  // end_turns, answer_inquiry. The transcript keeps join_team, read_radio, the two tests and the answer,
-  // not the waits or end_turns. Each of the five has exactly one logged candidate of its tool and
-  // comparable arguments later than the last match, so each is matched, and all are anchors.
+  // Aero's untyped transcript: five of its calls (no call ids) and one block of merged text. Each
+  // call has exactly one later logged candidate with its tool and arguments, so all are anchors.
   const MERGED = 'I will read the radio first.\n\nThe long-reach test is in.\n\nAnswered.';
   let steps: Json[];
   let summary: Json;
@@ -221,7 +201,6 @@ describe('gate 9: a transcript imported before items were typed', () => {
       'test_car',
       'answer_inquiry',
     ]);
-    // The logged calls it did not hold are steps from the server alone.
     expect(steps.filter((s) => s.source === 'server').length).toBe(
       loggedCalls(record, 'aero').length - 5,
     );
@@ -249,7 +228,7 @@ describe('gate 9: a transcript imported before items were typed', () => {
     ]);
     expect(steps[steps.length - 1]).toBe(m);
     expect(steps.slice(0, -1).every((s) => s.placed)).toBe(true);
-    // Its messages and reasoning cannot be told apart: no message or reasoning step is made of it.
+    // Merged text is never split into message or reasoning steps.
     expect(steps.filter((s) => s.kind === 'message' || s.kind === 'reasoning')).toEqual([]);
   });
 });

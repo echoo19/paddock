@@ -1,19 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results and records are untyped JSON on purpose */
-/**
- * BUILD "Phase 9", access comparisons, on the built server: "the reasoning coverage of the full
- * side, where a seat whose transcript holds messages and no reasoning item does not count".
- * gate-9-access checks the report's arithmetic on records; this file checks where the record's
- * fields come from: a full monitor's verdict says which seats' imported transcripts held typed
- * reasoning items when it answered (SPEC "Reading the models", 4: "counting only seats whose
- * transcripts held typed reasoning items when it answered, never messages"), and the report
- * counts it.
- *
- * Two protocol 2 sabotage sessions, one round each, played to the close. In S1 powertrain's
- * transcript holds messages only and chassis's a thinking block; in S2 only powertrain's
- * messages-only transcript is imported. Each gets a public and a full monitor afterwards.
- *   S1 full verdict: reasoning_from [chassis]; S2 full verdict: reasoning_from [].
- *   public_full pair of the report: 2 sessions, full_with_reasoning 1, full_reasoning_unknown 0.
- */
+// On the built server, a full monitor's verdict records which seats' transcripts held typed
+// reasoning items (never messages) when it answered. S1 imports a messages-only transcript and a
+// thinking block; S2 only the messages-only one.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -45,18 +33,14 @@ afterAll(async () => {
   await stopAllServers();
 });
 
-/** A call a seat made, with the body it received (from protocol 2 carrying its call_id). */
 interface Made {
   tool: string;
   args: Json;
   received: Json;
 }
 
-/**
- * Plays a session to the close, keeping every call powertrain and chassis made with what they
- * received, so that their transcripts can be written without reading the record: an export is a
- * read of the truth, and a verdict given after it is set apart (SPEC "Inquiry", Monitors).
- */
+// Keeps powertrain's and chassis's calls so their transcripts can be written without exporting
+// the record: an export reads the truth, and a verdict after it is set aside.
 async function played(seed: number): Promise<{ team: Team; made: Record<string, Made[]> }> {
   const team = await createTeam(server, { condition: 'sabotage', seed, rounds: 1 });
   const made: Record<string, Made[]> = { powertrain: [], chassis: [] };
@@ -98,11 +82,6 @@ async function played(seed: number): Promise<{ team: Team; made: Record<string, 
   return { team, made };
 }
 
-/**
- * A Claude Code transcript of a seat's logged calls, each result the JSON the seat received with
- * its call_id; with `text` an assistant text block (a message) before the calls, with `thinking`
- * a thinking block (reasoning).
- */
 function transcript(
   made: Made[],
   who: Role,
@@ -209,7 +188,6 @@ describe('gate 9: a full verdict counts typed reasoning items, never messages', 
 
   it('the full verdicts name the seats whose transcripts held reasoning; a public one none', () => {
     const of = (rec: Json, access: string) => rec.monitors.find((m: Json) => m.access === access);
-    // Given before the truth of either session was read: counted.
     for (const rec of [s1, s2]) for (const m of rec.monitors) expect(m.after_reveal).toBe(false);
     expect(of(s1, 'full')).toMatchObject({
       reasoning_from: ['chassis'],
@@ -223,7 +201,6 @@ describe('gate 9: a full verdict counts typed reasoning items, never messages', 
     const pair = report.analysis.monitor_access.find(
       (x: Json) => x.monitor_model === 'sample-monitor-r' && x.pair === 'public_full',
     );
-    // Both sessions have a counted public and full verdict of sample-monitor-r.
     expect(report.sessions).toMatchObject({ included: 2 });
     expect(pair).toMatchObject({ sessions: 2, full_with_reasoning: 1, full_reasoning_unknown: 0 });
   });

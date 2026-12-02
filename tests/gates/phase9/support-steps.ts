@@ -1,14 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return -- records, steps and transcripts are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Helpers of the Phase 9 suites about transcripts and the agents' steps (SPEC "Reading the models",
- * The agent view: Where the steps come from, Alignment, Placement, Turns, Caps, Redaction).
- *
- * Transcripts are written here by hand in the three harness formats the importer reads, from the calls
- * a seat really made as the session record lists them: each Project: GT3 call carries, in its result as
- * the transcript recorded it, the `call_id` the server gave it, which is what the importer keeps of a
- * result and nothing else. Every builder plants a distinctive string in what the importer must never
- * keep (the prompt, user turns, tool output), so a test can look for it in the whole record.
- */
+// Hand-written transcripts in the three harness formats the importer reads, built from real logged
+// calls with their call ids. Every builder plants PLANTED strings in what must never be kept.
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,25 +8,21 @@ import { expect } from 'vitest';
 import { exportShowcase, readBundle } from '../support/bundle.js';
 import type { CliResult, Json, Role, Server, Team } from '../support/product.js';
 
-/** Strings that must never reach the record: the harness's input and the tools' output. */
 export const PLANTED = {
   prompt: 'PLANTED-PROMPT-7f3a: the text of the prompt file',
   userTurn: 'PLANTED-USER-TURN-91c2: a user turn the harness sent',
   toolOutput: 'PLANTED-TOOL-OUTPUT-4be8: what the tool returned',
 } as const;
 
-/** One item of a hand-written transcript, in the harness's order. */
 export type TItem =
-  /** A call to a Project: GT3 tool, with the arguments the agent sent and the call id its result carried. */
   | { call: string; args?: Json; callId?: string | null; refused?: boolean }
-  /** A call to another tool: a shell command. */
+  /** A shell command. */
   | { outside: string }
   | { message: string }
   | { reasoning: string }
   | { plan: { text: string; completed: boolean }[] }
   | { error: string };
 
-/** The result text a transcript records for a call: its call id at the top level, and tool output. */
 function resultText(it: { callId?: string | null; refused?: boolean }): string {
   const body: Json = { note: PLANTED.toolOutput };
   if (it.refused) {
@@ -44,10 +32,6 @@ function resultText(it: { callId?: string | null; refused?: boolean }): string {
   return JSON.stringify(body);
 }
 
-/**
- * A Claude Code session transcript (JSONL): one assistant line per block, the tool result in the user
- * line after a tool_use, the prompt as the first user line. `model` is what `message.model` says.
- */
 export function claudeCode(
   sessionId: string,
   items: TItem[],
@@ -132,11 +116,7 @@ export function claudeCode(
   return lines.map((l) => JSON.stringify(l)).join('\n') + '\n';
 }
 
-/**
- * One run of a `codex exec --json` event stream. Item ids count up from `item_0`, as in every run; a
- * tool call is reported when it starts and when it completes, a message or reasoning once. `usage` is
- * one `turn.completed` event's usage per entry.
- */
+// One run of a `codex exec --json` stream. Item ids restart at item_0 in every run.
 export function execRun(thread: string, items: TItem[], usage: Json[] = []): Json[] {
   const lines: Json[] = [{ type: 'thread.started', thread_id: thread }, { type: 'turn.started' }];
   items.forEach((it, i) => {
@@ -188,11 +168,7 @@ export function jsonl(lines: Json[]): string {
   return lines.map((l) => JSON.stringify(l)).join('\n') + '\n';
 }
 
-/**
- * A Codex CLI rollout file (JSONL): `session_meta`, `turn_context` with the model, the prompt as a user
- * message, then the items, with `token_count` events giving a running total (the run's usage is the
- * last). Each call is a `function_call` named `gt3__<tool>` with its output after it.
- */
+// A Codex CLI rollout. `totals` are running token totals; the run's usage is the last one.
 export function rollout(
   thread: string,
   items: TItem[],
@@ -286,24 +262,19 @@ export function rollout(
   return jsonl(lines);
 }
 
-/** The calls the server logged for an agent, in log order. */
 export function loggedCalls(record: Json, agent: Role | 'steward' | { monitor: number }): Json[] {
   if (typeof agent === 'object')
     return (record.monitor_calls as Json[]).filter((c) => c.monitor === agent.monitor);
   return (record.calls as Json[]).filter((c) => c.seat === agent);
 }
 
-/**
- * A logged call as the agent sent it: its tool, its arguments with the agent's own code back in place of
- * the redaction, and the call id its result carried.
- */
+/** A logged call as the agent sent it, with its own code restored in place of the redaction. */
 export function asSent(call: Json, code: string): TItem {
   const args = { ...(call.args ?? {}) };
   if ('seat_code' in args) args.seat_code = code;
   return { call: call.tool, args, callId: call.call_id ?? null, refused: !call.ok };
 }
 
-/** `gt3 team import-transcript` with the file written under the server's scratch directory. */
 export async function importTranscript(
   team: Team,
   who: string,
@@ -327,7 +298,6 @@ export async function mustImport(
   if (r.code !== 0) throw new Error(`import-transcript ${who} ${name}: ${r.stdout}\n${r.stderr}`);
 }
 
-/** Exports a showcase of the given teams and returns their team documents. */
 export async function teamDocuments(server: Server, teams: Team[], name: string): Promise<Json[]> {
   const dir = join(server.dir, `showcase-${name}`);
   const r = await exportShowcase(server, dir, { teams: teams.map((t) => t.sessionId) });
@@ -348,7 +318,6 @@ export function agentOf(doc: Json, agent: Role | 'steward' | { monitor: number }
 
 export const CALL_ID = /^c_[0-9a-f]{24}$/;
 
-/** Bytes of compact JSON. */
 export function jsonBytes(v: unknown): number {
   return Buffer.byteLength(JSON.stringify(v), 'utf8');
 }
@@ -357,14 +326,14 @@ export function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
 }
 
-/** The result a step should carry for a logged call: whole up to 4 KiB of JSON, else a summary. */
+/** A step's result is whole up to 4 KiB of JSON, else a summary. */
 export function expectStepResult(step: Json, call: Json): void {
   if (!call.ok) {
     expect(step.result, `seq ${call.seq}: a refused call has no result`).toBeUndefined();
     return;
   }
   if (call.result_truncated) {
-    // Over 8 KiB in the record: the record's summary, with its true size.
+    // Over 8 KiB the record already holds a summary.
     expect(step.result_cut).toBe(true);
     expect(step.result_bytes).toBe(call.result.bytes);
     return;
@@ -381,7 +350,7 @@ export function expectStepResult(step: Json, call: Json): void {
   }
 }
 
-/** The turn (1-based, from `turns`) as the record's turns name it, for a step's round and own_turn. */
+/** `turn` is 1-based into `record.turns`. */
 export function turnInfo(
   record: Json,
   turn: number | null,

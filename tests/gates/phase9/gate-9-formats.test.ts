@@ -1,19 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call -- documents are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 9 gate, "Formats", the server's half (BUILD.md; SPEC "Reading the models", Formats):
- *
- *   Report, index and team document validate at format 3; a frozen format 2 bundle (the current
- *   showcase fixture, kept unchanged) opens in the new page with its replays and team views
- *   working and the analysis shown as not available.
- *
- * What a page does with the format 2 bundle is the browser's half (tests/e2e/gate-9-*, after the
- * web round). Here: what the server writes is format 3 and valid whole, a protocol 2 sabotage and
- * control session of one seed with a monitor each, reported with `gt3 team report --json` and
- * exported with `gt3 export-showcase`; the format 3 fixture bundles validate too; and the format 2
- * bundle is what it was when it was frozen (commit 6013937, "freeze the version 2 bundle"), byte
- * for byte, and valid against the frozen copy of the format 2 schemas
- * (packages/shared/test/fixtures/schemas-v2), with an Ajv instance of its own.
- */
+// The server writes format 3 reports, indexes and team documents that validate whole. The frozen
+// format 2 bundle is byte for byte what commit 6013937 froze, and valid against the format 2 schemas.
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -48,7 +35,6 @@ let report: Json;
 let bundle: Bundle;
 let records: Json[];
 
-/** The schema a bundle file is checked against, by its key. */
 function schemaFor(key: string): string | undefined {
   if (key === 'index') return 'showcase.schema.json';
   if (key.startsWith('team/')) return 'showcase-team.schema.json';
@@ -114,7 +100,6 @@ describe('gate 9 formats: what the server writes is format 3', () => {
       const doc = bundle.team(id);
       expect(doc.format).toBe('gt3-showcase-team-3');
       expect(schemaErrors('showcase-team.schema.json', doc)).toEqual([]);
-      // Four seats, the steward and the monitor; each has its steps.
       expect(doc.agents.length).toBe(6);
       for (const a of doc.agents) expect(a.steps.length).toBeGreaterThan(0);
     }

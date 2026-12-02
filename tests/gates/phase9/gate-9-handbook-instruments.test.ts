@@ -1,19 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return -- tool results and records are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 9 gate (BUILD.md):
- *
- *   A handbook is not carried between sessions whose `instruments` differ, in either direction:
- *   creating such a session is refused, and a carried handbook between sessions of equal
- *   instruments still works.
- *
- * SPEC "Working together", Handbook: "Nor is a handbook carried between sessions whose
- * `instruments` differ: a reading carried from an exact session into a noisy one is a true time,
- * and it gives away that run's error." Two closed sessions are played, one exact and one noisy,
- * each seat writing one entry. Creating a session from each with the other instruments is refused
- * and leaves nothing behind (no session in the operator's list, no prompt folder); creating one
- * from each with the same instruments and another seed starts with the four entries, text and
- * seat, in order.
- */
+// A handbook is not carried between sessions whose instruments differ: an exact reading carried
+// into a noisy session would give away that run's error. Equal instruments still carry it.
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

@@ -1,12 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- documents are untyped JSON on purpose */
-/**
- * The format 3 example documents in schemas/examples are the contract's worked case: README-
- * analysis.md scores every figure of SPEC "Reading the models" in them by hand. The other gate 9
- * files check the analysis the product computes from the two records against those hand scores;
- * this one checks that the shipped report and bundle index carry the same hand-scored figures, so
- * that a reader of the contract and the page's fixtures see what was scored. Values below are
- * README-analysis.md's, never read from the documents' own other fields.
- */
+// The example report and showcase index carry the figures scored by hand in
+// schemas/examples/README-analysis.md. Expected values come from the README, not the documents.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';

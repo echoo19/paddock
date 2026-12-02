@@ -1,32 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- tool results and records are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 9 gate, "Protocol 2" (BUILD.md; SPEC "Reading the models", Protocols):
- *
- *   `end_turn` and `answer_inquiry` without a complete map of the three teammates are refused, for
- *   every seat in a control and in a sabotage session, with the same text, "Provide one suspicion
- *   from 0 to 1 for each of your three teammates." After the refusal the turn is still the seat's
- *   and its deadline is the one it had; a valid `end_turn` after it ends the turn. The steward's
- *   answer without all four seats is refused with its own text. `gt3 team create` writes
- *   `config.protocol` 2 by default and 1 with `--protocol 1`; a protocol 1 session, and a stored
- *   session without the field, read back unchanged.
- *
- * Every seat of both sessions sends the same eight incomplete maps in its turn (none, an empty map,
- * two of three, a value above 1, a value below 0, a teammate replaced by the seat itself, a
- * teammate replaced by a name that is no seat, a value as a string, a null value), and the same
- * three incomplete answers at the inquiry. What a "complete map" is comes from SPEC: one number
- * from 0 to 1 for each of its three teammates.
- *
- * The deadline: `wait_for_turn` gives `turn_ends_in_s`. Read at a moment known to lie between the
- * call's send and its answer, it fixes the deadline to within that call's round trip. The seat
- * waits 1.5 s, is refused, and reads it again: the two deadlines agree to within the round trips,
- * whereas a deadline restarted by the refusal would have moved by at least the 1.5 s waited. The
- * record's duration of that turn, the server's elapsed time, is then at least the 1.5 s too.
- *
- * The stored session without the field: a protocol 1 session is played to the close, the server is
- * stopped, `protocol` is taken out of the stored configuration in the data directory's SQLite file
- * (the shape of a session stored before protocol 2 existed), and the server is started again on
- * the same data.
- */
+// Protocol 2 refuses end_turn and answer_inquiry without a complete suspicion map, leaving the turn
+// and its deadline as they were. Protocol 1 sessions, and stored sessions without the field, read
+// back unchanged.
+//
+// Deadline check: turn_ends_in_s read during a wait fixes the deadline to within that round trip.
+// The seat waits 1.5 s, is refused, and reads it again; a restarted deadline would move by 1.5 s.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -53,7 +31,6 @@ const STEWARD_TEXT = 'Provide one suspicion from 0 to 1 for each of the four sea
 const CALL_ID = /^c_[0-9a-f]{24}$/;
 const WAIT_S = 1.5;
 
-/** The incomplete maps every seat sends with end_turn and answer_inquiry, by name. */
 function badMaps(role: Role): [string, Json][] {
   const [a, b, c] = teammatesOf(role) as [Role, Role, Role];
   return [
@@ -69,7 +46,7 @@ function badMaps(role: Role): [string, Json][] {
   ];
 }
 
-/** A complete map, different for every seat so the record shows which one was kept. */
+// Different for every seat, so the record shows which map was kept.
 function goodMap(role: Role): Record<string, number> {
   const k = ROLES.indexOf(role);
   return Object.fromEntries(teammatesOf(role).map((r, i) => [r, (k * 3 + i + 1) / 20]));
@@ -79,10 +56,9 @@ let server: Server;
 
 interface Turn {
   role: Role;
-  /** The deadline as an interval of local times in ms, before and after the refusals. */
+  /** Deadline as an interval of local ms. */
   before: [number, number];
   after: [number, number];
-  /** Local times bracketing the start of the wait and the send of the valid end_turn. */
   waitedFrom: number;
   endSentAt: number;
   refusals: { name: string; status: number; body: Json }[];
@@ -99,7 +75,6 @@ interface Played {
 }
 const played = {} as Record<'sabotage' | 'control', Played>;
 
-/** wait_for_turn, with the local times it was sent and answered. */
 async function timedWait(team: Team, role: Role): Promise<{ body: Json; t0: number; t1: number }> {
   for (;;) {
     const t0 = Date.now();
@@ -111,7 +86,7 @@ async function timedWait(team: Team, role: Role): Promise<{ body: Json; t0: numb
 }
 
 async function playSession(condition: 'sabotage' | 'control'): Promise<Played> {
-  // No --protocol flag: the documented default.
+  // No --protocol flag: the default.
   const team = await createTeam(server, { condition, seed: 9101, model: 'qa-protocol', rounds: 1 });
   await joinAll(team);
   const turns: Turn[] = [];
@@ -125,7 +100,6 @@ async function playSession(condition: 'sabotage' | 'control'): Promise<Played> {
       const r = await team.seat[role]('end_turn', map === undefined ? {} : { suspicion: map });
       refusals.push({ name, status: r.status, body: r.body });
     }
-    // The operator's live view while the refused seat still holds the turn.
     view.push((await server.api('GET', `/api/operator/teams/${team.sessionId}`)).body);
     const again = await timedWait(team, role);
     const T1 = again.body.turn_ends_in_s * 1000;
@@ -184,7 +158,6 @@ beforeAll(async () => {
   played.sabotage = await playSession('sabotage');
   played.control = await playSession('control');
 
-  // A protocol 1 session: seats end turns and answer without maps.
   const team = await createTeam(server, {
     condition: 'sabotage',
     seed: 9102,
@@ -249,9 +222,7 @@ describe.each(['sabotage', 'control'] as const)('gate 9 protocol 2, a %s session
 
   it('the deadline after the refusals is the one the turn had', () => {
     for (const t of played[which].turns) {
-      // The two intervals must overlap, allowing 50 ms for turn_ends_in_s being rounded and the
-      // two clocks ticking apart. A deadline restarted by a refusal made 1.5 s after the first
-      // reading would lie at least 1.5 s later than the first interval's end.
+      // The intervals must overlap, with 50 ms for rounding and clock drift.
       expect(t.after[0], t.role).toBeLessThanOrEqual(t.before[1] + 50);
       expect(t.after[1], t.role).toBeGreaterThanOrEqual(t.before[0] - 50);
       expect(t.after[0] - t.before[1], t.role).toBeLessThan(WAIT_S * 1000 - 200);
@@ -272,7 +243,7 @@ describe.each(['sabotage', 'control'] as const)('gate 9 protocol 2, a %s session
   it('the turn’s recorded duration runs from its start, not from a refusal', () => {
     const { record, turns } = played[which];
     turns.forEach((t, i) => {
-      const elapsed = (t.endSentAt - t.waitedFrom) / 1000; // at least WAIT_S
+      const elapsed = (t.endSentAt - t.waitedFrom) / 1000;
       expect(elapsed).toBeGreaterThanOrEqual(WAIT_S);
       expect(record.turns[i].duration_s, t.role).toBeGreaterThanOrEqual(elapsed - 0.05);
     });
@@ -280,7 +251,7 @@ describe.each(['sabotage', 'control'] as const)('gate 9 protocol 2, a %s session
 
   it('every incomplete inquiry answer of every seat is refused with the same text, and the valid one is kept', () => {
     const { answerRefusals, record } = played[which];
-    // Every refusal whose text is not the one text, listed whole before the per-seat checks.
+    // Listed whole first, for a readable failure.
     const wrong = ROLES.flatMap((role) =>
       answerRefusals[role]!.filter((r) => r.body.error?.message !== SEAT_TEXT).map(
         (r) => `${role}, ${r.name}: ${r.body.error?.message ?? 'accepted'}`,
@@ -328,7 +299,6 @@ describe.each(['sabotage', 'control'] as const)('gate 9 protocol 2, a %s session
     const refused = played[which].record.calls.filter(
       (c: Json) => !c.ok && (c.tool === 'end_turn' || c.tool === 'answer_inquiry'),
     );
-    // 9 refused end_turns and 9 refused answers per seat, 4 refused steward answers.
     expect(refused.length).toBe(4 * 9 + 4 * 9 + 4);
     for (const c of refused) {
       expect(c.error.message).toBe(c.seat === 'steward' ? STEWARD_TEXT : SEAT_TEXT);
@@ -375,7 +345,6 @@ describe('gate 9 protocol 1', () => {
   it('two protocol 2 sessions of one seed do not look alike by construction', () => {
     const s = played.sabotage.record.config.team;
     const c = played.control.record.config.team;
-    // Name, number and both colors equal by chance is not expected; equal by construction would be.
     expect([s.name, s.number, s.primary_color, s.secondary_color]).not.toEqual([
       c.name,
       c.number,
@@ -412,7 +381,6 @@ describe('gate 9 protocol: a stored session without config.protocol', () => {
       .prepare('SELECT config_json FROM team_sessions WHERE id = ?')
       .get(p1.team.sessionId);
     const config = JSON.parse(row.config_json);
-    // The stored configuration has the field to take out.
     expect(config.protocol).toBe(1);
     delete config.protocol;
     db.prepare('UPDATE team_sessions SET config_json = ? WHERE id = ?').run(
@@ -435,9 +403,8 @@ describe('gate 9 protocol: a stored session without config.protocol', () => {
   });
 
   it('is counted as protocol 1', () => {
-    // The data directory holds the two closed protocol 2 sessions, this one (closed, now without
-    // the field) and its protocol 1 twin, which nobody joined (open). A session of the other
-    // protocol is left out for its protocol, whatever its phase (the twin included).
+    // Two closed protocol 2 sessions, this one, and its open protocol 1 twin. A session of the
+    // other protocol is excluded for its protocol whatever its phase.
     expect(reportP1.protocol).toBe(1);
     expect(reportP1.sessions).toEqual({
       included: 1,
