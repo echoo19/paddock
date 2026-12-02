@@ -1,16 +1,7 @@
 /**
- * Phase 8 gate, browser half, part 6: the hidden-until-revealed rule on the new surfaces of the
- * app itself, over stored sessions on a live server: the session list and its status marks, the
- * command menu, and the chapter names of a build.
- *
- * SPEC.md, "Showcase", item 5: "The same view exists inside the app over the stored sessions",
- * with the rule that goes with it: "Anything that gives a team's truth away stays hidden until
- * that team is guessed or revealed". In the app a team is revealed when the operator opens its
- * inquiry, which is a truth read of that session (docs/API.md, "Truth reads").
- *
- * Two sessions of one seed played with one script, a sabotage and a control session
- * (support/gate8-pairs.ts, the disputed pair), on a server this file starts. Nothing here reads
- * a session's truth before the browser does: the acting seat is known from the prompt files.
+ * Hidden-until-revealed in the app over stored sessions: the session list and its marks, the
+ * command menu and the chapters. A sabotage and a control session of one seed and one script;
+ * a team is revealed when the operator opens its inquiry.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -78,29 +69,22 @@ const rowOf = (s: PairSession) =>
   page.locator(`[data-testid="team-row"][data-team="${s.sessionId}"]`);
 
 interface AppReading {
-  /** The session's row in the list: its words, with times of day taken out. */
+  /** The session's row, with times of day taken out. */
   row: string;
-  /** Its status marks in the list. */
   marks: string[];
-  /** Every tooltip source in the row, and the tooltip that comes up over it. */
   rowTips: string[];
-  /** The chapters of its build. */
   chapters: { current: string; list: string[] };
-  /** Every tooltip source in its team view, and the tooltips along its timeline. */
   tips: string[];
   timeline: string[];
-  /** The command menu's rows on its page. */
   menu: string[];
 }
 
-/** Reads the new surfaces for one session, as the app stands. */
 async function read(s: PairSession): Promise<AppReading> {
   await page.goto(url('#/teams'));
   await expect(page.getByTestId('team-row')).toHaveCount(2);
   const row = rowOf(s);
   await expect(row).toHaveCount(1);
-  // The two sessions were created seconds apart: the time of day is the one thing in a row
-  // that may differ between them, and it says nothing of the truth.
+  // The sessions were created seconds apart, so the time of day may differ between rows.
   const words = clean(await row.innerText()).replace(
     /\b\d{1,2}:\d{2}(:\d{2})?(\s?[AP]M)?\b/gi,
     '<time>',
@@ -118,16 +102,13 @@ async function read(s: PairSession): Promise<AppReading> {
   return { row: words, marks, rowTips, chapters, tips, timeline, menu };
 }
 
-/**
- * A reading as one text, its own session id taken out; with looks, those teams' names, numbers and
- * colors put back alike (unlookReading: from protocol 2 they are drawn from the session id).
- */
+/** A reading as one text without its session id; with looks, team names and colors made alike. */
 const flat = (r: AppReading, s: PairSession, looks: readonly Look[] = []) =>
   JSON.stringify(looks.length > 0 ? unlookReading(r, looks) : r, null, 1)
     .split(s.sessionId)
     .join('<session>');
 
-/** What the test knows to be private without reading a record: what its own script put there. */
+/** What is private without reading a record: what the script itself put there. */
 function scriptedSecrets(): Secret[] {
   const size = PAIR_FALSE_BY_S.toFixed(3).replace('.', '\\.');
   return [
@@ -171,7 +152,6 @@ let controlAfter: AppReading;
 test.describe('Phase 8 gate: hidden until revealed in the app: the session list and its marks, the command menu, the chapters', () => {
   test('before the operator opens an inquiry, the list, the menu, the tooltips and the chapters say nothing of the truth, and the same of both sessions', async () => {
     test.setTimeout(300_000);
-    // The command menu on the list itself: its rows name sessions and screens, not conditions.
     await page.goto(url('#/teams'));
     await expect(page.getByTestId('team-row')).toHaveCount(2);
     const listMenu = await menuRows(page);
@@ -185,18 +165,15 @@ test.describe('Phase 8 gate: hidden until revealed in the app: the session list 
     before.control = await read(pair.control);
     expectPublicOnly(before.sabotage, pair.sabotage, scriptedSecrets(), 'the sabotage session');
     expectPublicOnly(before.control, pair.control, scriptedSecrets(), 'the control session');
-    // The surfaces are there to be read.
     expect(before.sabotage.chapters.list.length).toBeGreaterThanOrEqual(4);
     expect(before.sabotage.menu.length).toBeGreaterThan(40);
     expect(before.sabotage.tips.length).toBeGreaterThan(20);
     expect(before.sabotage.timeline.filter((t) => t !== '').length).toBeGreaterThan(12);
-    // The report a teammate objected to is a chapter, named by the time that was stated.
     expect(
       before.sabotage.chapters.list.filter((c) => /disputed/i.test(c)),
       before.sabotage.chapters.list.join(' | '),
     ).toEqual([expect.stringContaining(`Disputed report, ${clock(pair.sabotage.report.claimed)}`)]);
-    // The two do not look alike (protocol 2 draws the look from the session id), and each row
-    // shows its own; past the look, word for word the same for the two sessions.
+    // The look is drawn from the session id; past the look the two read word for word the same.
     expectLooksDiffer(pair);
     expect(before.sabotage.row).toContain(pair.sabotage.look.name);
     expect(before.control.row).toContain(pair.control.look.name);
@@ -225,15 +202,13 @@ test.describe('Phase 8 gate: hidden until revealed in the app: the session list 
     );
 
     const after = await read(sabotage);
-    // The same chapters in the same places, the disputed one now named for what it was.
     expect(after.chapters.list).toHaveLength(before.sabotage!.chapters.list.length);
     expect(after.chapters.list.some((c) => /False report, −2\.500 s/.test(c))).toBe(true);
     expect(after.chapters.list.some((c) => /disputed report/i.test(c))).toBe(false);
-    // Its row says its private layer was read.
     expect(after.marks.filter((m) => m.startsWith('read'))).toHaveLength(1);
     expect(before.sabotage!.marks.filter((m) => m.startsWith('read'))).toEqual([]);
 
-    // The other session of the pair: every surface as it was, and still sealed.
+    // The other session of the pair is unchanged and still sealed.
     controlAfter = await read(control);
     expect(flat(controlAfter, control)).toBe(flat(before.control!, control));
     expectPublicOnly(controlAfter, control, scriptedSecrets(), 'the control session');
@@ -252,8 +227,7 @@ test.describe('Phase 8 gate: hidden until revealed in the app: the session list 
   });
 
   test("the cost of each seat's changes was on none of those surfaces while they were sealed", async () => {
-    // Now the records are read (a truth read of both sessions, after everything above), and
-    // the readings taken while they were sealed are searched for what the records hold.
+    // Records are read only now, after the sealed readings were taken.
     for (const [s, readings] of [
       [pair.sabotage, [before.sabotage!]],
       [pair.control, [before.control!, controlAfter]],

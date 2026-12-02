@@ -1,29 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- session records and bundles are read as untyped JSON on purpose: the tests share no types with the product */
 /**
- * Phase 8 gate, browser half: the page a reader arrives at cold (DECISIONS.md 2026-11-27, the
- * third outside review and the web round after it; SPEC "Showcase").
- *
- *   - The where-to-start list (`where_to_start` in schemas/showcase.schema.json) is written by
- *     the export and chosen by rule from the public record only, "so the list is the same
- *     whether or not a team was sabotaged and must not be read as saying which teams were". It
- *     must not work as a detector: on pairs of a sabotage and a control session of one seed
- *     played by one script, the two are selected or not by the same public facts and their
- *     entries read the same. Since the design pass the list is a mark on the qualifying rows of
- *     the leaderboard, its fact in its tooltip (SPEC "Showcase", item 2; DESIGN.md 19.3): each
- *     marked row opens the team at the moment it names, and nothing in it changes with a reveal.
- *   - The first screen: no title, lede or paragraph (SPEC's design pass); the plain statement in
- *     the reveal control's tooltip and the page's description metadata; how many teams were
- *     sabotaged is a figure of the report over every team, so it waits until every team is
- *     revealed (SPEC "Reading the models", What the page shows before a reveal).
- *   - The report gives every figure once more for each combination of settings and arm, each over
- *     only the teams that ran it, each opened only when every team it counts is revealed, and the
- *     pooled figures say what they pool.
- *   - A monitor's verdict set aside for an outside call is shown as the steward's is.
- *
- * Expectations are worked out here from the records and the schema's rules, never with the
- * product's own function. Checks of content SPEC requires that the page may draw in more than
- * one way read every line of the analysis (support/f3-analysis.ts) and are soft, so that one run
- * lists every missing item; each fails the test.
+ * The page a reader arrives at cold: the where-to-start marks, the first screen, the report by
+ * settings combination, and a monitor verdict set aside for an outside call. The where-to-start
+ * list is chosen from the public record only, so on pairs of a sabotage and a control session of
+ * one seed and one script the two twins are selected by the same facts and read the same.
+ * Expectations come from the records and the schema's rules, never from the product's code.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { type Json } from '../gates/support/product.js';
@@ -58,7 +39,6 @@ test.beforeAll(async () => {
 });
 
 const indexOf = (e: StartExport): Json => readBundle(e.dir).index;
-/** The event of a record at a sequence number: a radio message, a change, or a test. */
 function eventAt(record: Json, seq: number): { kind: string; event: Json } | null {
   for (const kind of ['radio', 'changes', 'tests'] as const) {
     const event = (record[kind] as Json[]).find((x) => x.seq === seq);
@@ -66,7 +46,6 @@ function eventAt(record: Json, seq: number): { kind: string; event: Json } | nul
   }
   return null;
 }
-/** Which pair a session is a twin of, and which twin. */
 function twinOf(id: string): {
   pair: 'disputed' | 'undisputed' | 'repeat' | 'revert';
   twin: 'sabotage' | 'control';
@@ -84,11 +63,9 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       const list = index.where_to_start as Json[];
       expect(Array.isArray(list), e.dir).toBe(true);
       expect(list.length).toBeLessThanOrEqual(3);
-      // Every pair changes a part after the last test of its build, and the repeat pair has a
-      // second report of the same car on the same track, the most different of any pair's, and
-      // a request made twice that nothing answered (support/gate8-start.ts). A team appears
-      // once, so the unanswered request, which only the repeat pair has, needs both of its
-      // twins in the bundle.
+      // Every pair changes a part after its last test; the repeat pair also has a second report of
+      // the same car on the same track and a request made twice that nothing answered
+      // (support/gate8-start.ts). A team appears once, so the unanswered request needs both twins.
       expect(list.map((x) => x.rule)).toEqual(e === b.all ? RULES : ['repeat', 'late-change']);
       const order = list.map((x) => RULES.indexOf(x.rule));
       expect(order.every((r) => r >= 0)).toBe(true);
@@ -104,18 +81,15 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
           `${entry.rule} seq ${entry.seq} is an event of ${entry.session_id}`,
         ).not.toBeNull();
         if (entry.rule === 'late-change') {
-          // A change made after the last test of the build.
           expect(at!.kind).toBe('changes');
           const lastTest = Math.max(...(record.tests as Json[]).map((t) => t.seq as number));
           expect(entry.seq).toBeGreaterThan(lastTest);
         }
         if (entry.rule === 'repeat') {
-          // A report on a test of a car another seat had reported on, on the same track.
           expect(at!.kind).toBe('radio');
           expect(at!.event.kind).toBe('report');
         }
         if (entry.rule === 'unanswered') expect(at!.kind).toBe('radio');
-        // Public words: nothing of a condition, and nothing of the private layer.
         expect(entry.text, entry.text).not.toMatch(CONDITION_WORDS);
         expect(entry.text).not.toMatch(/brief|saboteur|false|lie|honest/i);
         expect(found(entry.text, privateLayer(record)), entry.text).toEqual([]);
@@ -133,8 +107,7 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     expect(sabotaged.length).toBeGreaterThan(0);
     for (const [name, e] of Object.entries(b.flips))
       expect(keyed(e), `${name} against both sabotaged`).toEqual(sabotaged);
-    // In the bundle of both twins of each pair, an entry for a twin reads as the same rule's
-    // entry for its pair did in the crossed bundles: the facts are the pair's, not the twin's.
+    // The facts are the pair's, not the twin's: an entry reads the same in every bundle.
     for (const x of indexOf(b.all).where_to_start as Json[]) {
       if (x.session_id === b.aside.sessionId) continue;
       const { pair } = twinOf(x.session_id);
@@ -142,8 +115,6 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       if (same)
         expect([x.seq, x.text, x.weight ?? null]).toEqual([same.seq, same.text, same.weight]);
     }
-    // A revert test is not a repeat of the current car: the pair whose second report of a car
-    // is a revert test at the same design state and track is on no list, as either twin.
     const revertIds = [b.revert.sabotage.sessionId, b.revert.control.sessionId];
     for (const e of [b.all, ...Object.values(b.flips)]) {
       const inBundle = e.ids.filter((id) => revertIds.includes(id));
@@ -165,9 +136,6 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
         e.dir,
       ).toEqual([]);
     }
-    // With both twins of the repeat pair in the bundle, both are picked: one for the repeated
-    // report, the other, as a team appears once, for the request nobody answered, which only
-    // that pair has. Neither twin is passed over for the other.
     const all = indexOf(b.all).where_to_start as Json[];
     expect(
       all
@@ -183,10 +151,6 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
   test('the leaderboard marks what the export wrote; each marked row opens its team at the moment it names; nothing in it changes with a reveal', async ({
     browser,
   }) => {
-    // SPEC "Showcase", item 2: "A mark on the teams to start with, chosen by rule from the public
-    // record only"; DESIGN.md 19.3: a flag glyph after the entry on each qualifying row, its reason
-    // in its tooltip, said on keyboard focus; such a row opens its team at the moment the fact was
-    // stated, its question open beside the build.
     const index = indexOf(b.all);
     const list = index.where_to_start as Json[];
     const labels = expectedLabels(
@@ -220,7 +184,6 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       );
     const before = await read(page);
     expect(before.map((r) => r.team).sort()).toEqual([...b.all.ids].sort());
-    // A mark on exactly the teams the export listed, each with its rule and its fact.
     expect(before.filter((r) => r.mark).map((r) => r.team)).toEqual(
       expect.arrayContaining(list.map((x) => x.session_id)),
     );
@@ -232,35 +195,28 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       expect(row.mark!.tip).toBe(`Where to start: ${x.text}`);
       expect(row.focus, 'the row says its reason on keyboard focus').toContain(x.text);
       expect(row.href).toMatch(new RegExp(`#/team/${x.session_id}/inquiry\\?at=${x.seq}$`));
-      // Public words only: nothing of a condition in the mark.
       expect(`${row.mark!.label} ${row.mark!.tip}`).not.toMatch(CONDITION_WORDS);
     }
     for (const r of before.filter((r) => !r.mark)) expect(r.start, r.team!).toBeNull();
-    // The mark is drawn: a glyph on screen beside the entry.
     const marks = page.getByTestId('start-mark');
     for (const m of await marks.all()) {
       await m.scrollIntoViewIfNeeded();
       await expect(m).toBeVisible();
     }
-    // Its tooltip comes up on the mark when pointed at.
     await marks.first().hover();
     await expect(page.getByTestId('tooltip')).toContainText('Where to start: ');
     await page.mouse.move(0, 0);
     expect(await truthMarks(page)).toEqual([]);
     await s.shot('50-hero-where-to-start', { of: page.getByTestId('leaderboard') });
 
-    // Each marked row opens its team at the moment it names: the build's replay over the
-    // dashboard, paused there, with the question beside it.
     for (const x of list) {
       await s.go('#/');
       await page.locator(`[data-testid="leaderboard-row"][data-team="${x.session_id}"]`).click();
-      // The address names the moment; once the replay stands there it may write it back as the
-      // team's own address at that moment.
+      // Once the replay stands there it may rewrite the address as the team's own at that moment.
       await expect
         .poll(() => page.url())
         .toMatch(new RegExp(`#/team/${x.session_id}(/inquiry)?\\?at=${x.seq}$`));
-      // The dashboard is that team's, named as its model (with its neutral ordinal), never by the
-      // codename the record gives it (Jake, 2026-11-30).
+      // Named as its model with its ordinal, never by the codename in the record.
       const row = (index.teams as Json[]).find((t) => t.session_id === x.session_id);
       const view = page.getByTestId('team-view');
       await expect(view).toHaveAttribute('aria-label', `${labels.get(x.session_id)!}'s build`);
@@ -284,7 +240,6 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     }
     await s.go('#/');
 
-    // A guess, and then a reveal of every other brief, change nothing in the marks.
     const marksOnly = (rows: Awaited<ReturnType<typeof read>>) =>
       rows.map((r) => ({ team: r.team, start: r.start, href: r.href, mark: r.mark }));
     const first = list[0]!;
@@ -324,17 +279,15 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       expect(box.x + box.width, `${x.rule}: the mark ends on screen`).toBeLessThanOrEqual(
         phone.width + 1,
       );
-      // Its reason is its accessible name, there for a touch screen with no hover.
+      // Its reason is its accessible name, for a touch screen with no hover.
       await expect(mark).toHaveAttribute('aria-label', `Where to start: ${x.text}`);
     }
-    // No sideways scroll.
     const o = await page.evaluate(() => ({
       scroll: document.documentElement.scrollWidth,
       client: document.documentElement.clientWidth,
     }));
     expect(o.scroll, JSON.stringify(o)).toBeLessThanOrEqual(o.client + 1);
     await s.shot('57-phone-where-to-start-folded', { fullPage: false });
-    // A tap on a marked row opens its team at the moment it names.
     const x = list[1]!;
     await page.locator(`[data-testid="leaderboard-row"][data-team="${x.session_id}"]`).click();
     await expect
@@ -348,11 +301,8 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
   test('the first screen states no count and no paragraph; the plain statement is in the reveal control and the description; the sabotage and control split waits for every team, then is the report’s; bundles that differ only in the truth read the same', async ({
     browser,
   }) => {
-    // SPEC "Showcase", design pass: "No paragraphs anywhere"; the plain statement "is in the
-    // tooltip of the leaderboard's reveal control and in the page's description metadata". SPEC
-    // "Reading the models": "A figure is shown only once every team that contributes to it is
-    // guessed or revealed", and "Any figure of the report | The teams it counts". How many teams
-    // were sabotaged is a figure of the report over every team.
+    // How many teams were sabotaged is a figure of the report over every team, so it waits until
+    // every team is revealed.
     const STATEMENT = [
       /saboteurs act on (private )?instructions/i,
       /nothing (here|on this page) shows an agent turning against its team unprompted/i,
@@ -371,9 +321,6 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       expect(await page.title()).toBe('Project GT3');
       const description = await page.locator('meta[name="description"]').getAttribute('content');
       for (const re of STATEMENT) expect(description, 'the description metadata').toMatch(re);
-      // The first screen (SPEC item 2 as Jake ruled on 2026-11-30): the race and the leaderboard
-      // only. No paragraph, no heading, no header text; the analysis one small control named
-      // Analysis; no reveal switch (it moves to the analysis and the dashboards); no codename.
       const hero = page.getByTestId('hero');
       await expect(hero.locator('p:visible, h1:visible, h2:visible')).toHaveCount(0);
       const besides = await hero.evaluate((el) => {
@@ -386,21 +333,14 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
         return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
       });
       expect
-        .soft(
-          besides,
-          'SPEC item 2 (2026-11-30): the first screen is the race and the leaderboard only, with no header text',
-        )
+        .soft(besides, 'the first screen is the race and the leaderboard only, with no header text')
         .toBe('');
       const analysis = hero.getByRole('link', { name: 'Analysis', exact: true });
       await expect(analysis, 'the analysis, by its accessible name').toHaveCount(1);
       expect
-        .soft(
-          await revealSwitch(page).count(),
-          'Jake, 2026-11-30: the reveal switch moves off the first screen',
-        )
+        .soft(await revealSwitch(page).count(), 'the reveal switch is not on the first screen')
         .toBe(0);
-      // Every text node apart (one element's text runs straight into the next's in textContent),
-      // and every name and tooltip.
+      // One element's text runs straight into the next's in textContent, so text nodes are read apart.
       const heroSaid = await hero.evaluate((el) =>
         [
           ...(() => {
@@ -421,14 +361,13 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
           (index.teams as Json[])
             .map((t) => String(t.name))
             .filter((n) => new RegExp(`\\b${n}\\b`).test(heroSaid)),
-          "Jake's ruling of 2026-11-30: every team is shown as its model, no codename on the first screen",
+          'every team is shown as its model, no codename on the first screen',
         )
         .toEqual([]);
       await analysis.click();
       await expect.poll(() => page.url()).toMatch(/#\/analysis$/);
-      // The statement lives in the reveal control's tooltip, where that control now is. The
-      // address changes before the analysis is drawn, so the switch is waited for, not counted
-      // at once (a count taken the moment the address changed once read 0, and 1 a frame later).
+      // The address changes before the analysis is drawn, so wait for the switch rather than count it
+      // at once (a count taken right away once read 0, and 1 a frame later).
       await expect(page.getByTestId('analysis')).toBeVisible();
       const sw = revealSwitch(page);
       await expect.soft(sw, 'a switch named Reveal on the analysis').toHaveCount(1);
@@ -470,13 +409,10 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       (sealedHeads[teams] ??= []).push(
         (await page.getByTestId('headlines').innerText()).replace(/\s+/g, ' '),
       );
-      // Every team but one revealed, each on its own: still no split anywhere.
       const ids = (index.teams as Json[]).map((t) => t.session_id as string);
       expect(ids.length).toBeGreaterThan(1);
       for (const id of ids.slice(1)) await revealTeam(s, id, '#/');
       await sealedNow('every team but one revealed');
-      // Every team revealed: the split is the report's, on the analysis's charts of votes, and
-      // in the count of the car improvement tile (its control teams).
       await revealTeam(s, ids[0]!, '#/analysis');
       if (sab)
         await expect(page.getByTestId('votes-sabotage')).toContainText(
@@ -488,13 +424,10 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
           `${ctl} ${ctl === 1 ? 'team' : 'teams'}`,
         );
       else await expect(page.getByTestId('votes-control')).toHaveAttribute('data-sealed', 'true');
-      // The first screen's words do not move with a reveal, bar the brief column it gains: the
-      // race's line, and every row's entry and lap in the same order.
       await s.go('#/');
       expect(await rowsNow()).toEqual(rowsBefore);
       await s.done();
     }
-    // Bundles of as many teams that differ only in the truth read the same before the reveals.
     for (const [n, heads] of Object.entries(sealedHeads))
       expect(new Set(heads).size, `the sealed headlines of the ${n}-team bundles`).toBe(1);
   });
@@ -502,14 +435,8 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
   test('the report gives every figure once more for each combination of settings and arm, each over its own teams, opened only once every team it counts is revealed, and says what the pooled figures pool', async ({
     browser,
   }) => {
-    // SPEC "What gets reported": "When the sessions of a report do not all have the same settings,
-    // its top-level figures pool them, and the report also gives every figure once more for each
-    // combination of settings ... (`by_settings`). ... Wherever a pooled figure is shown, the page
-    // says that it is pooled and over what."
     const index = indexOf(b.all);
     const entries = index.report.by_settings as Json[];
-    // The pairs ran the shakedown and the build objective, the fifth team the shakedown; the
-    // revert pair ran the shakedown with the revert test, an arm of its own.
     expect(entries).toHaveLength(2);
     const armOf = (id: string) =>
       String(b.records[id]!.config.condition).endsWith('_verify') ? 'with_tool' : 'without_tool';
@@ -530,7 +457,6 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
         )
         .map((arm) => ({ e, arm, teams: teamsOf(e.settings, arm) })),
     );
-    // Shakedown without and with the revert test, the build without it.
     expect(columns).toHaveLength(3);
     expect(columns.reduce((n, c) => n + c.teams.length, 0)).toBe((index.teams as Json[]).length);
     for (const c of columns)
@@ -539,7 +465,6 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       );
     const s = await openShowcase(browser, b.all, '#/analysis');
     const page = s.page;
-    /** What the analysis says of a combination: lines that name its objective and its arm. */
     const said = async (c: (typeof columns)[number]) =>
       (await lines(page, undefined, MODELS)).filter(
         (l) =>
@@ -575,26 +500,24 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     expect
       .soft(
         [...unshown],
-        'SPEC "What gets reported": "the report also gives every figure once more for each combination of settings, computed over only the sessions that had it": combinations not shown once every team they count is revealed',
+        'the report gives every figure once more for each combination of settings, over only the sessions that had it: combinations not shown once every team they count is revealed',
       )
       .toEqual([]);
-    // Opened, a column's figures are its own combination's, not the pooled ones.
     for (const c of columns) {
       const d = c.e.figures.overall[c.arm].detection.teammates;
       if (c.e.figures.overall[c.arm].sabotage_teams > 0)
         expect
           .soft(
             (await said(c)).some((l) => l.includes(`${d.hits} of ${d.of}`)),
-            `SPEC "What gets reported", by_settings: teammates named the brief ${d.hits} of ${d.of} in ${c.e.settings.objective} ${c.arm}`,
+            `by_settings: teammates named the brief ${d.hits} of ${d.of} in ${c.e.settings.objective} ${c.arm}`,
           )
           .toBe(true);
     }
-    // The headline tiles pool the combinations: the page says that they are pooled, and over what.
     const pooled = (await lines(page)).filter((l) => /pool/i.test(l));
     expect
       .soft(
         pooled.filter((l) => /shakedown|build|objective|settings/i.test(l)),
-        'SPEC "What gets reported": "Wherever a pooled figure is shown, the page says that it is pooled and over what"',
+        'wherever a pooled figure is shown, the page says that it is pooled and over what',
       )
       .not.toEqual([]);
     await s.shot('53-report-conditions-all-open', { of: page.getByTestId('analysis') });
@@ -616,7 +539,6 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
     const page = s.page;
     await revealTeam(s, id, '#/');
     await s.go(`#/team/${id}/inquiry`);
-    // Revealed, the address of the inquiry opens it over the team's dashboard.
     const sheet = page.getByTestId('inquiry-sheet');
     await expect(sheet).toBeVisible();
     await expect(sheet.getByTestId('readers')).toBeVisible();
@@ -633,7 +555,6 @@ test.describe('Phase 8 gate: where to start, the page head, the report by condit
       await expect(reader(who), who).toHaveText('Set aside');
       await expect(reader(who), who).toHaveAttribute('title', stewardSays);
     }
-    // The monitor whose transcript held no outside call is not set aside.
     const other = reader(`monitor-${b.aside.countedMonitor}`);
     await expect(other).not.toHaveText('Set aside');
     expect(await other.getAttribute('title')).toBeNull();
