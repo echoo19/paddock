@@ -1,10 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The DESIGN.md rules that live in what a screen renders, not in its CSS:
- * a score's short definition matches what the column shows, a session's live
- * state is shown once, and the garage's race builder docks only while cars
- * are picked, with every card's lap on the race's track.
- */
+/** Design rules that live in what a screen renders, not in its CSS. */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DataProvider } from '../src/data/hooks';
@@ -86,7 +81,6 @@ describe('garage race builder', () => {
     await show(<GarageScreen />);
     const cards = await screen.findAllByTestId('garage-card');
     expect(screen.queryByTestId('race-builder')).toBeNull();
-    // The settings sit in the page and say what fixture data can play.
     const setup = screen.getByTestId('race-setup');
     expect(within(setup).getByTestId('race-track-fixed').textContent).toMatch(/Example Ring/);
     expect(setup.textContent).toMatch(/The recorded race has 8 cars/);
@@ -138,7 +132,6 @@ describe('garage race builder', () => {
     const laps = await screen.findAllByTestId('garage-card-lap');
     expect(laps).toHaveLength(8);
     for (const l of laps) expect(l.textContent).toMatch(/^\d+\.\d{3}$/);
-    // The pick box is beside the name, not over the artwork.
     for (const card of screen.getAllByTestId('garage-card')) {
       expect(card.querySelector('.car-card__bay [data-testid=garage-card-select]')).toBeNull();
     }

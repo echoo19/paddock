@@ -1,9 +1,6 @@
 /**
- * The car that changes (DESIGN.md section 9): ownership is SPEC's table, the
- * frame at a scrub position is a pure function of it, the role colors stay
- * apart for color-blind readers and from the reserved colors, a changed
- * outside part is outlined in its owner's color, and a part inside the car is
- * pinned without changing the car's outline.
+ * The car that changes: part ownership, the frame at a scrub position as a pure function, role
+ * colors apart from each other and from the reserved colors, outlines on outside parts, pins inside.
  */
 import { describe, expect, it } from 'vitest';
 import type { Design } from '@gt3/shared';
@@ -43,7 +40,7 @@ const apart = (a: string, b: string) =>
   Math.min(...VISIONS.map((v) => oklabDistance(simulate(a, v), simulate(b, v))));
 
 describe('ownership', () => {
-  it('follows the SPEC table', () => {
+  it('follows the ownership table', () => {
     const by = (r: string) => PARTS.filter((p) => PART_OWNER[p] === r);
     expect(by('aero')).toEqual(['splitter', 'rear_wing', 'body_style']);
     expect(by('powertrain')).toEqual(['engine_tier', 'drivetrain', 'gears']);
@@ -185,7 +182,6 @@ describe('a turn that changes several parts', () => {
             ).toBeGreaterThan(5);
           }
       }
-    // The lab's chassis turn shows two different pin shapes for its two inside parts.
     const turn = parts.filter((p) => partMark(p) === 'pin');
     expect(turn.length).toBeGreaterThanOrEqual(2);
     expect(new Set(turn.map((p) => PIN_SHAPE[p])).size).toBe(turn.length);
@@ -199,7 +195,6 @@ describe('a turn that changes several parts', () => {
       // The picked part's own mark is all there, drawn as it is on its own.
       for (let i = 0; i < alone.length; i++)
         if (alone[i] === chassis) expect(picked[i], `${p} at ${i}`).toBe(chassis);
-      // And the rest show less than they did with nothing picked.
       const count = (px: Uint32Array) => px.filter((v) => v === chassis).length;
       expect(count(picked)).toBeLessThan(count(all));
     }
@@ -223,7 +218,6 @@ describe('dimensions', () => {
         xs.push(i % W);
         ys.push(Math.floor(i / W));
       }
-    // Spans the axles, wider than tall.
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(2.7 * ppm);
     expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(8);
     const c = renderCarPixels(LAB_STEPS[6]!.design, W, H, ppm);

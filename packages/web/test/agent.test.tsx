@@ -1,17 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The agent view and the reading of the models (SPEC "Reading the models"), on the format 3
- * fixture bundles (fixtures/showcase-3, fixtures/showcase-3-protocol1) and the frozen format 2 one.
- *
- * - The list: every step once, in order; a run of unknown order as one group; the unplaced last.
- * - The clock: a step's moment on the team's timeline, and the step the build is at.
- * - Privacy: before a guess or reveal nothing of any agent's steps, working figures or models is in
- *   the page or its address; after it, all of the agent's steps are.
- * - Formats: a format 2 document has no agents and the analysis of the models says it is not
- *   available.
- * - Gating: a row of the model view waits for every team in its session_ids, the report's figures
- *   for every team, and a stealth point's damage for the teams that could share its comparison.
- */
+/** The agent view and the reading of the models, on the format 3 and format 2 fixture bundles. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -185,9 +173,7 @@ describe('the list of an agent’s steps', () => {
       aero.steps.filter((s) => !s.placed).map((s) => s.i),
     );
     for (const it of unplaced) expect(it.moment).toBeNull();
-    // Every step is in exactly one stop, in order.
     expect(items.flatMap((it) => it.steps.map((s) => s.i))).toEqual(aero.steps.map((s) => s.i));
-    // The build at a moment: the last stop with a moment before its next event.
     const third = items.filter((it) => it.moment !== null)[2]!;
     expect(itemAtBuild(items, third.moment! + 0.25)).toBe(items.indexOf(third));
     expect(itemAtBuild(items, -Infinity)).toBe(-1);
@@ -210,7 +196,6 @@ describe('the list of an agent’s steps', () => {
     };
     expect(resultLine(change)).toContain(`Change ${r.change}: `);
     expect(resultLine(change)).toContain('→');
-    // Received and returned in the same turn: nothing to say.
     const wait = aero.steps.find((s) => s.tool === 'post_radio' && s.ok)!;
     expect(returnedLabel(wait, GAPPED.session.turns)).toBeNull();
   });
@@ -248,11 +233,9 @@ describe('the agent view keeps every agent’s record out of the page until the 
       </RevealProvider>,
     );
     await screen.findByTestId('team-view');
-    // An agent's address opens the replay, following that agent.
     await screen.findByTestId('build-player');
   }
 
-  /** The agent's record is the other view of its panel in the replay. */
   function showRecord() {
     act(() => {
       fireEvent.click(screen.getByTestId('agent-view-record'));
@@ -260,7 +243,7 @@ describe('the agent view keeps every agent’s record out of the page until the 
   }
 
   /** Every string an agent's record holds that the team could not see: its texts, call ids, models. */
-  /** The team's own agents: the driver's record is public (SPEC "The driver"). */
+  /** The team's own agents. The driver's record is public. */
   const sealedAgents = (d: TeamDoc) => d.agents!.filter((a) => a.agent !== 'driver');
 
   function privateStrings(d: TeamDoc): string[] {
@@ -289,7 +272,6 @@ describe('the agent view keeps every agent’s record out of the page until the 
       expect(screen.queryByTestId('agent-record')).toBeNull();
       expect(screen.queryByTestId('working-figures')).toBeNull();
       expect(screen.getByTestId('agent-sealed')).toBeTruthy();
-      // The strip names the agents, and a monitor's access, nothing they did.
       const strip = screen.getByTestId('agent-strip');
       expect(strip.querySelectorAll('[data-agent]')).toHaveLength(d.agents!.length);
       for (const w of written) expect(w).toMatch(/^#\/team\/[^/]+\/agent\/[a-z_0-9-]+(\?at=\d+)?$/);
@@ -303,10 +285,8 @@ describe('the agent view keeps every agent’s record out of the page until the 
       expect(screen.queryByTestId('agent-sealed')).toBeNull();
       showRecord();
       expect(screen.getByTestId('agent-record')).toBeTruthy();
-      // A mean with nothing behind it is left out, never the word None.
       expect(screen.getByTestId('working-figures').textContent).not.toMatch(/\bNone\b/);
-      // And still nothing of the team's own agents (their texts in full, so a shared opening of the
-      // scripted texts is not taken for one).
+      // And still nothing of the team's own agents.
       const html = document.body.innerHTML;
       const own = new Set(driver.steps.map((x) => x.text ?? ''));
       for (const a of sealedAgents(d))
@@ -364,7 +344,6 @@ describe('the agent view keeps every agent’s record out of the page until the 
       const el = document.querySelector('[data-testid="agent-steps"] [data-current="true"]');
       return el?.getAttribute('data-item') ?? null;
     };
-    // From the start of the build.
     act(() => {
       fireEvent.keyDown(screen.getByTestId('player-scrubber'), { key: 'Home' });
     });
@@ -378,7 +357,6 @@ describe('the agent view keeps every agent’s record out of the page until the 
       const now = at();
       if (now && seen.at(-1) !== now) seen.push(now);
     }
-    // Every stop once, in order, ending with the unplaced; nothing skipped, nothing stuck.
     const keys = items.map((it) => it.key);
     expect(seen).toEqual(keys.slice(keys.indexOf(seen[0]!)));
     expect(seen.at(-1)).toBe(keys.at(-1));
@@ -388,7 +366,6 @@ describe('the agent view keeps every agent’s record out of the page until the 
     expect(seen).toContain(`s${send.i}`);
     expect(seen).toContain(`s${send.i - 1}`);
     expect(seen).toContain(`s${send.i + 1}`);
-    // And back.
     const back: string[] = [at()!];
     for (let k = 0; k < items.length + 2; k++) {
       act(() => {
@@ -409,7 +386,6 @@ describe('the agent view keeps every agent’s record out of the page until the 
     await screen.findAllByTestId('agent-step');
     const runs = screen.getAllByTestId('agent-run').map((e) => e.textContent);
     expect(runs).toContain('Run 2 of the harness begins');
-    // Each step says its run, and a recorded time where it has one.
     const timed = aero.steps.find((s) => s.at)!;
     const row = screen
       .getAllByTestId('agent-step')
@@ -509,7 +485,6 @@ function Show({ ids }: { ids: readonly string[] }) {
   const r = useReveal();
   useEffect(() => {
     for (const id of ids) r.show(id);
-    // Once, on mount.
   }, []);
   return null;
 }
@@ -534,7 +509,6 @@ describe('the reading of the models waits for the teams it counts', () => {
     expect(screen.queryByTestId('models-detectives')).toBeNull();
     expect(screen.queryByTestId('models-stealth')).toBeNull();
     const html = document.body.innerHTML;
-    // No model label of a reader that is not a team's own model is anywhere.
     for (const r of a.by_reader_model)
       if (!v3.index.teams.some((t) => t.model === r.model)) expect(html).not.toContain(r.model);
   });
@@ -571,7 +545,6 @@ describe('the reading of the models waits for the teams it counts', () => {
     expect(screen.queryByTestId('models-noticed')).toBeNull();
     cleanup();
     analysisWith(all);
-    // Its definition is the tooltip of its title, not text on the page.
     const title = within(screen.getByTestId('models-detectives')).getByRole('heading');
     expect(title.querySelector('[aria-description]')!.getAttribute('aria-description')).toContain(
       'Thresholds were fitted and scored on these sessions. The cap applies per honest seat score. Readers had different information and numbers of verdicts.',
@@ -585,7 +558,6 @@ describe('the reading of the models waits for the teams it counts', () => {
     const sab = v3.index.teams.find(
       (t) => t.stats?.analysis?.stealth && t.stats.analysis.stealth.time_vs_control_s !== null,
     )!;
-    // Its public comparison: the teams of the same model, arm and settings.
     const mates = v3.index.teams.filter(
       (t) =>
         t.session_id !== sab.session_id &&
@@ -644,7 +616,6 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
         <ShowcasePage source={source(v3)} nav={nav(route)} />
       </RevealProvider>,
     );
-    // The first screen is the race and the leaderboard; the headlines are the analysis's tiles.
     await screen.findByTestId(route.view === 'hero' ? 'leaderboard' : 'headlines');
     return document.body.textContent ?? '';
   }
@@ -660,7 +631,6 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
       for (const route of routes) {
         const text = await page(route, []);
         for (const c of COUNTS) expect(text, `${route.view}: ${c}`).not.toMatch(c);
-        // No headline tile holds a figure: each is sealed.
         for (const h of screen.queryAllByTestId('headline'))
           expect(h.dataset.sealed, route.view).toBe('true');
         expect(
@@ -678,10 +648,8 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
           route,
           all.filter((id) => id !== last.session_id),
         );
-        // The first screen has no lede (the design pass) and no headline: it can count nothing.
         if (route.view === 'hero') expect(screen.queryAllByTestId('headline')).toHaveLength(0);
-        // Every headline counts the last team (its arm, or every team): every tile still waits, and
-        // says nothing that counts the conditions.
+        // Every headline counts the last team, so every tile still waits.
         for (const h of screen.queryAllByTestId('headline')) {
           expect(h.dataset.sealed).toBe('true');
           for (const c of COUNTS) expect(h.textContent).not.toMatch(c);
@@ -689,7 +657,6 @@ describe('the whole page says nothing of how many teams had a saboteur until eve
         void arm;
         cleanup();
       }
-      // Once every team is revealed the counts are there, at the head of the analysis.
       await page({ view: 'analysis' }, all);
       const open = screen.queryAllByTestId('headline').filter((h) => h.dataset.sealed === 'false');
       expect(open).toHaveLength(5);

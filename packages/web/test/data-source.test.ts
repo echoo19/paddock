@@ -409,7 +409,6 @@ describe('HttpDataSource', () => {
       // Like a browser: the close event is delivered later, not inside close().
       this.closed = true;
     }
-    /** Deliver the (delayed) close event, if a handler is still attached. */
     fireClose() {
       this.onclose?.();
     }

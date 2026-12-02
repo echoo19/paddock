@@ -1,11 +1,4 @@
-/**
- * The GT3 car drawn from a design (DESIGN.md, "Cars"): the front reads as the
- * front, the cabin sits back with a long hood ahead of it, the arches stand
- * out from a waist, the swan-neck rear wing follows the rear wing setting and
- * the splitter the front splitter, the livery layout comes from the name and
- * number only, the car is about 40 pixels long at the stage's chase zoom,
- * and a livery too dark for the asphalt is outlined in a lifted tint.
- */
+/** The GT3 car drawn from a design: body styles, setup-driven parts, liveries and size. */
 import { describe, expect, it } from 'vitest';
 import type { Design } from '@gt3/shared';
 import {
@@ -98,7 +91,6 @@ describe('the GT3 silhouette', () => {
     expect(chord(40)).toBeGreaterThan(chord(10));
     expect(span(90)).toBeGreaterThan(span(10));
     expect(gtModel(withAero(ref, 50, 0)).wing).toBeNull();
-    // Endplates and the two mounts are carbon.
     const m = gtModel(withAero(ref, 50, 70));
     const w = m.wing!;
     expect(matAt(withAero(ref, 50, 70), (w.lead + w.trail) / 2, w.half - 0.01)).toBe(MAT.carbon);
@@ -135,7 +127,6 @@ describe('the GT3 silhouette', () => {
   it('carries a class banner on the windscreen and no number anywhere, at any size', () => {
     const m = gtModel(ref);
     expect(matAt(ref, m.rf + 0.05, 0)).toBe(MAT.banner);
-    // No team number anywhere (Jake, 2026-11-30): not at garage size, not at broadcast zoom.
     const whole = (minM: number) => {
       const seen = new Set<number>();
       for (let u = -m.rear; u <= m.front; u += 0.005)
@@ -150,9 +141,8 @@ describe('the GT3 silhouette', () => {
 });
 
 describe('at race size, in one color', () => {
-  // Drawn as the stage draws them at the 1440 chase zoom, with every livery
-  // set to one color: the body styles still differ in their outline and in
-  // what is on them, and a wide car is wider than a narrow one.
+  // Drawn at the 1440 chase zoom with every livery one color: the body styles still differ in
+  // outline and detail, and a wide car is wider than a narrow one.
   const PPM = 8;
   const mono = (d: Design): Design => ({
     ...d,
@@ -184,8 +174,6 @@ describe('at race size, in one color', () => {
           if (!v !== !b[k]) outline++;
           if (v !== b[k]) marks++;
         });
-        // Before this round the styles differed by 2 to 10 outline pixels and
-        // 38 to 73 pixels in all.
         expect(outline, `styles ${i} and ${j}: outline`).toBeGreaterThanOrEqual(9);
         expect(marks, `styles ${i} and ${j}: all pixels`).toBeGreaterThanOrEqual(100);
       }
@@ -216,7 +204,6 @@ describe('liveries', () => {
       expect(liveryLayout(withAero(d, 0, 100))).toBe(liveryLayout(d));
       expect(LIVERY_LAYOUTS).toContain(liveryLayout(d));
     }
-    // The fixture field shows several distinct layouts.
     expect(new Set(designs.map(liveryLayout)).size).toBeGreaterThanOrEqual(3);
   });
 

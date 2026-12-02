@@ -1,9 +1,5 @@
 // @vitest-environment jsdom
-/**
- * Every screen's data path with awkward data: odd field sizes, missing
- * optional blocks, pending metrics, and degenerate replays. Each case must
- * render without throwing and show something sensible.
- */
+/** Every screen's data path with awkward data: each case renders without throwing. */
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -98,7 +94,6 @@ function summaryOf(e: Entry, over: Partial<EntrySummary> = {}): EntrySummary {
   };
 }
 
-/** Fixture data source with selected methods replaced. */
 function source(over: Partial<DataSource>): DataSource {
   const base = new FixtureDataSource({ dataUrl: '/fixture-data/', fetch: fileFetch });
   return Object.assign(
@@ -113,7 +108,6 @@ async function show(ui: React.ReactElement, ds: DataSource) {
     render(<DataProvider source={ds}>{ui}</DataProvider>);
     await Promise.resolve();
   });
-  // Let pending loads settle.
   await act(async () => {
     await new Promise((r) => setTimeout(r, 30));
   });
@@ -372,7 +366,6 @@ describe('screens with awkward data', () => {
     expect(screen.getByTestId('standings-pending').textContent).toMatch(
       /1 time trial is still running/,
     );
-    // Only the entry with a server gap value is plotted.
     expect(screen.getAllByTestId('gap-dot').map((d) => d.getAttribute('data-entry-id'))).toEqual([
       'one_gear',
     ]);

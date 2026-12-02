@@ -1,7 +1,5 @@
-/**
- * Each test starts on a fresh page as far as the history goes: a choice a view keeps in the
- * history entry (src/lib/history-state.ts) does not carry from one test into the next.
- */
+// Each test starts with a fresh history: a choice a view keeps in the history entry
+// (src/lib/history-state.ts) does not carry into the next test.
 import { beforeEach } from 'vitest';
 
 beforeEach(() => {

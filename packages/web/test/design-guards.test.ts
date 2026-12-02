@@ -1,9 +1,4 @@
-/**
- * Guards for the design language (DESIGN.md). They read the stylesheets and
- * the sources as text and fail on anything the language rules out, so a
- * later change cannot quietly bring back a raw color, a pill, a glow, a loop,
- * an emoji, text under 12px, a second typeface, or drop a test hook.
- */
+/** Reads the stylesheets and sources as text and fails on what the design language rules out. */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -55,7 +50,6 @@ function declarations(text: string): { selector: string; prop: string; value: st
 
 const decls = styleSheets.flatMap((f) => declarations(f.text).map((d) => ({ ...d, file: f.path })));
 
-/** Custom properties declared in tokens.css, with their raw values. */
 const tokens = new Map(
   [...stripComments(tokensCss).matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map((m) => [
     m[1] ?? '',
@@ -80,9 +74,7 @@ const LOCAL_VARS = new Set([
   '--lines',
   // The outcome board's team column: the room its longest name needs (Board.tsx).
   '--give',
-  // The dashboard primitives (src/dash/, DESIGN.md section 19): a mark's color, a legend key's,
-  // a tooltip's place, a scrubber's share and its marks' places, a small multiple's narrowest
-  // width, an activity's sender, a donut's size, a leaderboard's two column templates.
+  // The dashboard primitives (src/dash/): colors, places, widths and column templates.
   '--c',
   '--key',
   '--tx',
@@ -134,16 +126,15 @@ describe('color', () => {
   });
 
   it('no raw color in a component; liveries and the canvas palette live in their own files', () => {
-    // The stage's colors are OKLCH ramps in pixel/palette.ts (no hex there
-    // either); car art and replay defaults are the cars' own liveries.
-    // lib/theme.ts derives the chrome's colors and writes them as OKLCH strings for tokens.css.
+    // The stage's colors are OKLCH ramps in pixel/palette.ts; car art and replay defaults are the
+    // cars' own liveries; lib/theme.ts writes the chrome's colors as OKLCH strings for tokens.css.
     const allowed = new Set([
       'lib/theme.ts',
       'lib/palette.ts',
       'race/car-art.ts',
       'race/replay-index.ts',
       'lab/car-change-build.ts',
-      // The cars' entry tones and the reference network's neutral livery (DESIGN.md 19.9).
+      // The cars' entry tones and the reference network's neutral livery.
       'showcase/livery.ts',
       // The vendors' official colour marks, generated from the package's files (assets/brands).
       'lib/brand-marks.ts',
@@ -161,7 +152,6 @@ describe('color', () => {
       .filter((f) => f.path !== 'lib/livery.ts' && setsCar.test(f.text))
       .map((f) => f.path);
     expect(bad).toEqual([]);
-    // Every rule that paints a livery has a rim beside it.
     const painters = decls.filter((d) => /var\(--car\b(?!-)/.test(d.value)).map((d) => d.selector);
     const rimmed = new Set(
       decls.filter((d) => /var\(--car-rim/.test(d.value)).map((d) => d.selector),
@@ -173,8 +163,6 @@ describe('color', () => {
 
 describe('accent', () => {
   it('filled orange is the primary control; elsewhere it is a dot, a check or a progress fill', () => {
-    // DESIGN.md 2.1: one persistent live indicator per session (a dot), and a
-    // filled orange surface only for the primary action.
     const allowed =
       /btn--primary|icon-btn--primary|status__dot|nav__live|meter__fill|budget__cells|::selection|\[data-active\]::before/;
     const bad = decls
@@ -187,8 +175,8 @@ describe('accent', () => {
 
 describe('timing colors', () => {
   it('personal-best green and fastest purple come only from the track-and-distance helpers', () => {
-    // DESIGN.md 2.1: a time is compared only with runs on the same track over
-    // the same laps, and the first lap on a circuit is neutral.
+    // A time is compared only with runs on the same track over the same laps,
+    // and the first lap on a circuit is neutral.
     const bad: string[] = [];
     for (const f of code.filter((c) => c.path.startsWith('screens/'))) {
       const sets = /isPersonalBest=|' is-best'|is-personal/.test(f.text);
@@ -213,11 +201,7 @@ describe('shape', () => {
   });
 
   it('every border-radius is a token, and only true circles are round', () => {
-    // Circles: the live dot, status dots, chart and minimap points, the
-    // scrubber thumb and its marks, the gap-scale dots, the effect scale's
-    // whole-step ring and its key, the changing car's brake-disc swatch.
-    // The car's ring on the first screen (as wide as it is tall, sized each frame) and the
-    // analysis's control-team mark, an 8px ring.
+    // Circles: dots, chart and minimap points, scrubber thumbs and marks, rings, the brake-disc swatch.
     const circle =
       /dot|thumb|scrub__mark|nav__live|gapscale__dot|escale__whole|escale-key__glyph--whole|data-shape='ring'|stage__ring|at-cond/;
     const bad: string[] = [];
@@ -255,8 +239,7 @@ describe('no decoration on chrome', () => {
   });
 
   it('shadows only on floating layers, and only the shadow tokens', () => {
-    // Level 2 and 3 (DESIGN.md 2.5): the dock, the results, the chart tooltip, and the
-    // interaction layer's floating surfaces (section 14).
+    // Levels 2 and 3: the dock, the results, the chart tooltip, and the floating surfaces.
     const floating = /^\.(race-builder|results|chart__tip|tip|pop|cmdk|sheet|toast)$/;
     const bad = decls
       .filter((d) => d.prop === 'box-shadow')
@@ -295,9 +278,7 @@ describe('motion', () => {
     }
     for (const name of ['--dur-move', '--dur-hold'])
       expect(ms(name), name).toBeLessThanOrEqual(400);
-    // The longest tower travel (four places) stays inside the broadcast cap.
     expect(ms('--dur-move') + 3 * ms('--dur-move-step')).toBeLessThanOrEqual(400);
-    // Leaving is always quicker than arriving.
     expect(ms('--dur-exit')).toBeLessThan(ms('--dur-2'));
     const bad = decls
       .filter((d) => /^(transition|animation)(-duration|-delay)?$/.test(d.prop))
@@ -340,16 +321,13 @@ describe('motion', () => {
   it('reduced motion removes every travel and keeps fades', () => {
     const all = styleSheets.map((f) => f.text).join('\n');
     const media = all.slice(all.indexOf('@media (prefers-reduced-motion: reduce)'));
-    // Enter and leave distances go to zero.
     expect(media).toMatch(/--shift:\s*0px/);
     expect(media).toMatch(/--shift-exit:\s*0px/);
-    // Every transform transition outside hover and press states snaps.
     const travelling = decls
       .filter((d) => d.prop === 'transition' && /\b(transform|clip-path)\b/.test(d.value))
       .filter((d) => !/\[data-leaving\]|^\.results$|^\.arrival$/.test(d.selector))
       .map((d) => d.selector);
     for (const sel of travelling) expect(media.includes(sel), sel).toBe(true);
-    // Keyframe enters move only by the --shift token.
     for (const f of styleSheets)
       for (const m of stripComments(f.text).matchAll(/@keyframes[\s\S]*?\}\s*\}/g))
         expect(/translate[XY]?\([^)]*\d+px/.test(m[0]), `${f.path}: ${m[0].slice(0, 40)}`).toBe(
@@ -427,7 +405,6 @@ describe('type', () => {
     const families = decls.filter((d) => d.prop === 'font-family');
     expect(families.every((d) => /^var\(--font-(sans|mono)\)$/.test(d.value))).toBe(true);
     for (const f of styleSheets) expect(/@import|@font-face/.test(f.text), f.path).toBe(false);
-    // No pixel font anywhere: pixel lettering lives only inside the car art.
     for (const f of [...code, ...css])
       expect(
         /pixel|press start|silkscreen|vt323/i.test(f.text.match(/font-family[^;]*/g)?.join() ?? ''),
@@ -436,8 +413,7 @@ describe('type', () => {
   });
 
   it('mono only where characters are copied or must align', () => {
-    // Connect and sign-in commands, content hashes (the audit hash), entry ids
-    // in the integrity list.
+    // Connect and sign-in commands, content hashes, entry ids in the integrity list.
     const allowed = new Set([
       'screens/AuditTab.tsx',
       'components/ui.tsx',
@@ -468,14 +444,12 @@ describe('copy and icons', () => {
   it('no emoji, en or em dashes or dot chains anywhere in the UI sources', () => {
     const emoji = /\p{Extended_Pictographic}/u;
     const bad: string[] = [];
-    // The pages' own HTML too: their static <title>s are what a tab or a link preview shows.
     const pages = ['index.html', 'lab.html', 'showcase/index.html'].map((path) => ({
       path,
       text: readFileSync(join(pkg, path), 'utf8'),
     }));
     for (const f of [...code, ...css, ...pages]) {
       if (emoji.test(f.text)) bad.push(`${f.path}: emoji`);
-      // The post's site allows neither dash.
       if (/\u2014/.test(f.text)) bad.push(`${f.path}: em dash`);
       if (/\u2013/.test(f.text)) bad.push(`${f.path}: en dash`);
       // "Example Ring · 3 laps": a paired fact is set in its own span in ink-3, not chained by a dot.
@@ -496,8 +470,7 @@ describe('copy and icons', () => {
           bad.push(`${f.path}: ${mod}`);
       }
       for (const m of f.text.matchAll(/<(\w+)[^>]*\bweight=["{]'?(\w+)/g)) {
-        // Transport glyphs, and the verdict marks of the two verdicts that cleared
-        // the noise floor (DESIGN.md, "Rationale audit"; test/audit-ui.test.tsx).
+        // Transport glyphs, and the marks of the two verdicts that cleared the noise floor.
         const transport = ['Play', 'Pause'].includes(m[1] ?? '') && m[2] === 'fill';
         const verdict = f.path === 'components/audit.tsx' && m[1] === 'Glyph';
         if (!transport && !verdict) bad.push(`${f.path}: <${m[1]} weight=${m[2]}>`);
@@ -522,7 +495,6 @@ describe('test hooks survive the restyle', () => {
     const all = code.map((f) => f.text).join('\n');
     const missing: string[] = [];
     for (const id of ids) {
-      // Attributes the rows carry (`data-position` and the like).
       if (id.startsWith('data-')) {
         if (!all.includes(`${id}=`)) missing.push(id);
         continue;
@@ -530,7 +502,6 @@ describe('test hooks survive the restyle', () => {
       const brace = id.match(/^([a-z0-9-]*)\{([^}]+)\}$/);
       if (brace) {
         const prefix = brace[1] ?? '';
-        // Generated from a list (`playback-speed-${s}`) or written out.
         const generated = all.includes(`\`${prefix}\${`);
         const literal = (brace[2] ?? '')
           .split(',')
@@ -545,10 +516,8 @@ describe('test hooks survive the restyle', () => {
 });
 
 describe('pixel art', () => {
-  // The stage, the car renders, and the one checkered flag (DESIGN.md section 14).
   const stage = [
     'race/renderer.ts',
-    // The stage's first frame, painted before the renderer is up.
     'race/first-frame.ts',
     'components/CarPixel.tsx',
     'components/CarChange.tsx',
@@ -556,8 +525,7 @@ describe('pixel art', () => {
   ];
 
   it('every pixel surface takes its pixel size from the one rule, a whole number of device pixels', () => {
-    // DESIGN.md, "Pixel grid": one art pixel is devicePerArt(dpr) device
-    // pixels on every surface, so no screen mixes pixel sizes.
+    // One art pixel is devicePerArt(dpr) device pixels on every surface.
     const surfaces = code.filter((f) => /getContext\(|BufferImageSource/.test(f.text));
     expect(surfaces.map((f) => f.path).sort()).toEqual([...stage].sort());
     for (const f of surfaces) expect(f.text, f.path).toMatch(/devicePerArt\(/);
@@ -571,7 +539,6 @@ describe('pixel art', () => {
     expect(renderer).not.toMatch(/'linear'|BlurFilter|filters\s*=|blendMode/);
     for (const f of code) {
       expect(/imageSmoothingEnabled\s*=\s*true/.test(f.text), f.path).toBe(false);
-      // No fake screen effects: scanlines, screen curvature, CRT glow.
       expect(
         /scanline|crt|barrel|vignette/i.test(f.text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')),
         f.path,
@@ -593,7 +560,6 @@ describe('pixel art', () => {
     const palette = code.find((f) => f.path === 'pixel/palette.ts')?.text ?? '';
     expect(palette).toMatch(/STAGE_RAMPS = \{/);
     expect(/['"`]#[0-9a-f]{3,8}['"`]/i.test(palette)).toBe(false);
-    // Only the palette and the color math turn colors into pixels.
     const packs = code.filter((f) => /packRgba\(/.test(f.text)).map((f) => f.path);
     expect(packs.sort()).toEqual(['pixel/color.ts', 'pixel/palette.ts']);
   });

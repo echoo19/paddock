@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-/**
- * The entries (DESIGN.md sections 17 and 19.10): each harness and model named as the operator labels
- * it; the vendor's colour (Claude orange for every Claude model, Codex blue for every GPT model, a
- * lighter step of the same hue for the second model of a vendor), 3:1 or more on the dark ground;
- * the vendors' official colour marks drawn from the vendored package files and never redrawn; and an
- * unknown model neutral.
- */
+/** The entries: harness and model labels, vendor colours on the dark ground, vendor marks. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -25,7 +19,7 @@ const FIVE = [
   ['prime_agent', 'gpt-6.2-astra', 'GPT 6.2 Astra', 'Prime Agent'],
 ] as const;
 
-/** The vendors' colours, by model (Jake, 2026-11-30): the base tone, or its lighter step. */
+/** The vendors' colours by model: the base tone, or its lighter step. */
 const CLAUDE = '#d97757';
 const CLAUDE_LIGHT = '#e9a68c';
 const CODEX = '#7a9dff';
@@ -66,7 +60,6 @@ describe('the entries', () => {
   it('a view keyed by model draws a harness mark only when the model ran in one harness', () => {
     const rows = FIVE.map(([h, m]) => ({ model: m, harness: h }));
     expect(modelEntry('claude-fable-5-2', rows)).toMatchObject({ tone: 1, harness: 'claude_code' });
-    // Astra ran in Codex and Prime Agent: its tone, and no harness's mark.
     expect(modelEntry('gpt-6.2-astra', rows)).toMatchObject({ tone: 3, harness: null });
   });
 
@@ -77,8 +70,7 @@ describe('the entries', () => {
       expect(el.textContent).toContain(label);
       expect(el.textContent).toContain(harness);
       expect(el.getAttribute('aria-label')).toBe(`${label}, ${harness}`);
-      // The vendor's colour mark: Claude for a Claude model, Codex for a GPT model, whatever the
-      // harness; Prime Agent keeps its wordmark, in its model's blue.
+      // Claude's mark for a Claude model, Codex's for a GPT model, whatever the harness.
       if (h === 'prime_agent') expect(el.querySelector('svg')).toBeNull();
       else
         expect(el.querySelector('svg')!.getAttribute('data-vendor')).toBe(
@@ -192,19 +184,14 @@ describe('the tones on the dark ground', () => {
         0.08,
       );
     }
-    // Every Claude tone far from every GPT tone.
     for (const i of [0, 1])
       for (const j of [2, 3, 4, 5])
         expect(dist(i, j), `entry ${i + 1} and ${j + 1}`).toBeGreaterThan(0.15);
   });
 
   it('no entry tone sits on a timing color', () => {
-    // Each timing color is far from every entry tone. Under deutan vision the caution yellow and the
-    // personal-best green stay apart from every tone but one Jake set (2026-11-30): Fable's light
-    // Claude step falls on the green for a deutan reader. The pair is named here, so a new one fails;
-    // the green is a figure's colour in a labelled tile, never colour alone.
-    // The fastest purple is never color alone: a stopwatch glyph in the tower and a filled tag in
-    // the banner (src/race/TimingTower.tsx, RaceStage.tsx).
+    // Under deutan vision Fable's light Claude step falls on the personal-best green. The pair is
+    // named here so a new one fails; neither timing color is ever colour alone.
     const timing = ['--timing-fastest', '--timing-personal', '--caution'].map((n) =>
       hexOf(tone(n)),
     );

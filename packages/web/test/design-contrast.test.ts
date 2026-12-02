@@ -1,10 +1,7 @@
 /**
- * Contrast of every text and control pair, computed from the derived theme
- * (src/lib/theme.ts, which tokens.css is held to by test/theme.test.ts), at
- * the product's contrast and at the high-contrast setting: WCAG 2 relative
- * luminance, translucent fills composited over what they sit on. DESIGN.md
- * sections 2.1 and 14 and the "not done until" list. The conversion is this
- * file's own, so the derivation is checked by a second implementation.
+ * Contrast of every text and control pair from the derived theme (src/lib/theme.ts), at normal and
+ * high contrast: WCAG 2 relative luminance, translucent fills composited over what they sit on. The
+ * conversion is this file's own, so the derivation is checked by a second implementation.
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { deriveTheme, HIGH_CONTRAST, THEME, type ThemeTokens } from '../src/lib/theme';
@@ -134,9 +131,7 @@ for (const [setting, contrast] of SETTINGS)
     });
 
     it("the rationale audit's effect scale marks are at least 3:1 on the panel", () => {
-      // The measured bar (ink, ink 2 within noise, danger contradicted), the
-      // prediction notch and whole-step ring (ink 2), the noise band's sides
-      // (ink 3) and the axis (control), on the panel and on the band's fill.
+      // The measured bar, notch, ring, noise band sides and axis, on the panel and on the band's fill.
       for (const mark of ['--ink', '--ink-2', '--ink-3', '--danger', '--control']) {
         expect(ratio(get(mark), get('--panel')), `${mark} on --panel`).toBeGreaterThanOrEqual(3);
       }
@@ -181,7 +176,7 @@ for (const [setting, contrast] of SETTINGS)
     });
 
     it('surfaces step up by elevation from jet black: sunk is the ground, then panel, raised, pressed', () => {
-      // Nothing is darker than black (the design pass), so the wells are the ground itself.
+      // Nothing is darker than black, so the wells are the ground itself.
       expect(lum(get('--sunk'))).toBe(lum(get('--ground')));
       expect(lum(get('--ground'))).toBe(0);
       const order = ['--ground', '--panel', '--raised', '--pressed'];

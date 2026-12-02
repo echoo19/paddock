@@ -1,9 +1,6 @@
 /**
- * The Vite dev proxy never hands out operator access by default (it used to
- * add the operator token to every /api and /ws request, so anything that could
- * reach the dev server was the operator). The browser signs in with the
- * sign-in link, as the built app does; injection is an explicit opt-in that
- * binds to 127.0.0.1 and warns.
+ * The Vite dev proxy adds no operator credential by default. Injecting the token is an explicit
+ * opt-in that binds to 127.0.0.1 and warns.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
