@@ -1,11 +1,6 @@
 /**
- * How the exported showcase behaves under the hand (DESIGN.md section 14),
- * from disk and offline like the rest of e2e-showcase: click-to-paint time on
- * the main paths, the tooltip's warm group, a menu growing from its trigger,
- * the picker, every shortcut, the command menu, the chapters and the status
- * marks, and the hidden-until-revealed rule on each of those surfaces.
- * Captures and filmstrips go to artifacts/screens/interaction/ with
- * GT3_SCREENS=1 (e2e/shots.ts).
+ * The exported showcase under the hand, from disk and offline: click-to-paint, tooltips, menus,
+ * shortcuts and the command menu, and nothing private on any of them before a reveal.
  */
 import { labelOf, revealAllFromBoard } from './labels';
 import { existsSync, readFileSync } from 'node:fs';
@@ -78,7 +73,6 @@ async function open(page: Page, hash = ''): Promise<string[]> {
   return outside;
 }
 
-/** A still for review: its surface open and settled, a named row of it in view (e2e/capture.ts). */
 const shot = (page: Page, name: string, s: Surface) => still(page, join(shots, `${name}.png`), s);
 
 async function filmstrip(page: Page, name: string, frames: Buffer[], info: TestInfo, cols = 3) {
@@ -116,7 +110,6 @@ for (const how of ['warm', 'cold'] as const)
       return t;
     };
     await measure('hero row to its team', row, '[data-testid="team-view"]');
-    // A row to start with opens the replay at its moment: closed, the dashboard is there.
     if (await page.getByTestId('build-player').count()) await page.keyboard.press('Escape');
     await measure(
       'team back to all teams',
@@ -128,7 +121,6 @@ for (const how of ['warm', 'cold'] as const)
       page.getByTestId('open-analysis'),
       '[data-testid="analysis"]',
     );
-    // A team not opened before on this page, from the analysis: its dot on the time strip.
     const others = index.teams.filter((t) => t.session_id !== falseTeam.id);
     const fresh = page.locator(
       `[data-testid="time-strip"] [data-testid="chart-strip-row"][data-id="${others[0]!.session_id}"] [data-testid="chart-dot"]`,
@@ -138,7 +130,6 @@ for (const how of ['warm', 'cold'] as const)
       fresh.first(),
       `[data-testid="team-view"][aria-label="${labelOf(index, others[0]!.session_id)}'s build"]`,
     );
-    // The replay opens over the dashboard.
     await measure('the replay', page.getByTestId('open-replay'), '[data-testid="build-player"]');
     await page.keyboard.press('Escape');
     await measure(
@@ -180,13 +171,11 @@ test('tooltips: the first waits, the next along is instant; a key names its shor
   await expect(tipEl).toBeVisible({ timeout: 1500 });
   await expect(tipEl).toContainText('P');
   await page.getByTestId('guess-open').hover();
-  // Instant: there within the next frames, with no fade.
   await expect(tipEl).toHaveAttribute('data-instant', 'true', { timeout: 120 });
   await shot(page, 'tooltip-row-1280x720', {
     surface: 'tooltip',
     row: (await page.getByTestId('guess-open').getAttribute('data-tip'))!,
   });
-  // From the keyboard: a focused control shows its tooltip too.
   await page.mouse.move(5, 5);
   await page.waitForTimeout(800);
   await page.getByTestId('open-replay').focus();
@@ -194,7 +183,6 @@ test('tooltips: the first waits, the next along is instant; a key names its shor
   await expect(tipEl).toBeVisible({ timeout: 1500 });
   const focusedTip = await page.evaluate(() => (document.activeElement as HTMLElement).dataset.tip);
   await expect(tipEl).toContainText(focusedTip!);
-  // Every icon-only control has a name a tooltip can show.
   const unnamed = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('button, a[href]')]
       .filter((b) => !(b.textContent ?? '').trim() && b.offsetParent !== null)
@@ -211,7 +199,6 @@ test('a menu grows out of its trigger: its origin is the trigger, and it scales 
   await open(page, `#/team/${falseTeam.id}`);
   const trigger = page.getByTestId('guess-open');
   const t = (await trigger.boundingBox())!;
-  // Frames of the opening, a few ms apart, to judge the motion.
   await page.evaluate(() => {
     (window as unknown as { __scales: string[] }).__scales = [];
   });
@@ -236,7 +223,6 @@ test('a menu grows out of its trigger: its origin is the trigger, and it scales 
   const [ox, oy] = first.origin.split(' ').map((v) => parseFloat(v));
   expect(Math.abs(first.left + ox! - (t.x + t.width / 2))).toBeLessThan(2);
   expect(oy).toBe(0);
-  // It is still growing in its first frame: scaled below 1.
   const scale = (m: string) => (m === 'none' ? 1 : Number(/matrix\(([^,]+)/.exec(m)?.[1] ?? 1));
   expect(scale(first.transform)).toBeLessThan(1);
   await page.waitForTimeout(300);
@@ -245,7 +231,6 @@ test('a menu grows out of its trigger: its origin is the trigger, and it scales 
   await expect(pop).toHaveCount(0);
   await expect(trigger).toBeFocused();
 
-  // The filmstrip: the opening, frame by frame, cropped round the trigger.
   const clip = { x: Math.max(0, t.x - 40), y: Math.max(0, t.y - 20), width: 420, height: 260 };
   const frames: Buffer[] = [];
   await trigger.click();
@@ -255,7 +240,6 @@ test('a menu grows out of its trigger: its origin is the trigger, and it scales 
   }
   await filmstrip(page, 'filmstrip-menu-opening', frames, info);
   await page.keyboard.press('Escape');
-  // Reduced motion: it only fades.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await trigger.click();
   expect(scale(await pop.evaluate((el) => getComputedStyle(el).transform))).toBe(1);
@@ -263,7 +247,6 @@ test('a menu grows out of its trigger: its origin is the trigger, and it scales 
 
 test('play turns into pause: one glyph that changes shape', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  // A moment in the address opens the replay paused there.
   await open(page, `#/team/${falseTeam.id}?at=1`);
   const toggle = page.getByTestId('player-toggle');
   await expect(toggle).toHaveAttribute('data-state', 'paused');
@@ -284,14 +267,12 @@ test('play turns into pause: one glyph that changes shape', async ({ page }, inf
 test('the dashboard’s keys, the sheet, and the command menu', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await open(page, `#/team/${falseTeam.id}`);
-  // P opens the replay, playing; Space in it pauses and plays; Escape closes it.
   await page.locator('body').press('p');
   const toggle = page.getByTestId('player-toggle');
   await expect(toggle).toHaveAttribute('data-state', 'playing');
   await page.getByTestId('player-scrubber').focus();
   await page.keyboard.press(' ');
   await expect(toggle).toHaveAttribute('data-state', 'paused');
-  // Arrows, Home and End move the scrubber.
   const at = () => page.getByTestId('player-scrubber').getAttribute('aria-valuenow');
   await page.keyboard.press('Home');
   expect(await at()).toBe('0');
@@ -299,11 +280,9 @@ test('the dashboard’s keys, the sheet, and the command menu', async ({ page })
   expect(Number(await at())).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('build-player')).toHaveCount(0);
-  // G opens the guess.
   await page.locator('body').press('g');
   await expect(page.getByTestId('guess-popover')).toBeVisible();
   await page.keyboard.press('Escape');
-  // ? lists every key on the page.
   await page.locator('body').press('?');
   const sheet = page.getByTestId('shortcut-sheet');
   await expect(sheet).toBeVisible();
@@ -318,7 +297,6 @@ test('the dashboard’s keys, the sheet, and the command menu', async ({ page })
   });
   await page.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
-  // The command menu: another team by name.
   await page.keyboard.press('ControlOrMeta+k');
   const menu = page.getByTestId('command-menu');
   await expect(menu).toBeVisible();
@@ -331,7 +309,7 @@ test('the dashboard’s keys, the sheet, and the command menu', async ({ page })
     'aria-label',
     `${labelOf(index, other.session_id)}'s build`,
   );
-  // There is no search button in the bundle (the design pass): the menu is the keyboard's.
+  // The bundle has no search button: the menu is keyboard only.
   await expect(page.getByTestId('command-open')).toHaveCount(0);
 });
 
@@ -341,10 +319,8 @@ test('before a reveal no new surface gives the truth away: menu rows, tooltips, 
   await page.setViewportSize({ width: 1280, height: 720 });
   await open(page, `#/team/${falseTeam.id}?at=1`);
   const seen: string[] = [];
-  // The replay is open at the moment: its marks and panels are part of the page.
   await expect(page.getByTestId('build-player')).toBeVisible();
   await page.keyboard.press('Escape');
-  // The command menu, for every query that would find a private word.
   await page.keyboard.press('ControlOrMeta+k');
   for (const q of [
     '',
@@ -361,7 +337,6 @@ test('before a reveal no new surface gives the truth away: menu rows, tooltips, 
   }
   await page.keyboard.press('Escape');
   await page.getByTestId('open-replay').click();
-  // Every tooltip's words and every mark on the page, the replay's too.
   seen.push(
     ...(await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('[data-tip], [title], [aria-label]')].map(
@@ -377,7 +352,6 @@ test('before a reveal no new surface gives the truth away: menu rows, tooltips, 
   await page.goto(page0 + '#/');
   await expect(page.locator('[data-mark="false-report"]')).toHaveCount(0);
 
-  // Revealed: the dashboard names the false report, and the leaderboard marks it.
   await page.goto(page0 + `#/team/${falseTeam.id}`);
   await page.getByTestId('guess-open').click();
   await page.getByTestId('reveal-team').click();
@@ -414,18 +388,15 @@ test('one layer owns the keyboard: Tab stays in the replay, keys stop at it, and
   const player = page.getByTestId('build-player');
   await expect(player).toBeVisible();
   await expect(page.getByTestId('player-close')).toBeFocused();
-  // Tab and Shift+Tab cycle inside it.
   for (const k of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
     await page.keyboard.press(k);
     expect(await player.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   }
-  // The dashboard's keys reach nothing behind it.
   await page.keyboard.press('g');
   await expect(page.getByTestId('guess-popover')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(player).toHaveCount(0);
   await expect(replay).toBeFocused();
-  // The sheet over the dashboard: Escape closes it, the focus back where it was.
   await replay.focus();
   await page.keyboard.press('?');
   const sheet = page.getByTestId('shortcut-sheet');
@@ -448,7 +419,6 @@ test('a row says what its marks mean when it has the keyboard focus', async ({ p
     .locator('[data-mark]')
     .evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
   expect(words.length).toBeGreaterThan(0);
-  // To the row from the keyboard, the pointer out of the way.
   await page.mouse.move(0, 0);
   await page.getByTestId('open-analysis').focus();
   for (let i = 0; i < 30; i++) {
@@ -461,11 +431,8 @@ test('a row says what its marks mean when it has the keyboard focus', async ({ p
   for (const w of words) await expect(tipEl).toContainText(w);
   await page.waitForTimeout(200);
   await shot(page, 'mark-meaning-on-row-focus-1280x720', { surface: 'tooltip', row: words[0]! });
-  // Losing the focus takes it away, and Escape cancels a tooltip still waiting.
   await page.keyboard.press('Tab');
   await expect
     .poll(async () => ((await tipEl.count()) ? await tipEl.innerText() : ''))
     .not.toContain(words[0]!);
 });
-
-/* ---------- Review 27: the class, not the path ---------- */

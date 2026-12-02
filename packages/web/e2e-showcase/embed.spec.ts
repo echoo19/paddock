@@ -1,12 +1,6 @@
 /**
- * The showcase bundle made for embedding (SPEC "Embedding", BUILD Phase 11), from disk with the
- * network off: no request outside the bundle's folder; the leaderboard first and every view from its
- * hash; a hidden page pauses the replay and it stays paused; on a 16:10 frame (1600x1000, 1280x800,
- * and 1440x900) the race stage is whole in the first screen with no sideways scroll; a phone still
- * works; the keyboard alone reaches the leaderboard, a team and its drive.
- *
- * Reads the format 3 bundle with the five entries' labels (`pnpm showcase:fixture`). Stills go to
- * artifacts/screens/phase11/ with GT3_SCREENS=1, otherwise to .tmp/web-screens/phase11/.
+ * The showcase bundle as embedded, from disk with the network off: no request outside its folder,
+ * every view from its hash, the race stage whole on 16:10 frames, and keyboard-only navigation.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -117,11 +111,9 @@ test('#/?at= opens the hero race paused at that moment, a poster frame', async (
   expect(s.t).toBeCloseTo(HERO_POSTER_AT, 1);
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => window.__gt3!.time())).toBeCloseTo(HERO_POSTER_AT, 3);
-  // Another moment from the hash opens the race there, still paused.
   await go(page, '#/?at=12');
   await expect.poll(() => page.evaluate(() => window.__gt3?.time())).toBeCloseTo(12, 1);
   expect(await page.evaluate(() => window.__gt3!.state()!.playing)).toBe(false);
-  // The plain hash plays it.
   await page.goto(pathToFileURL(join(B, 'index.html')).href + '#/');
   await stageReady(page);
   await page.waitForFunction(() => window.__gt3!.state()!.playing === true);
@@ -166,7 +158,6 @@ for (const [w, h] of [
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expect(page.getByTestId('leaderboard-row').first()).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
-    // The drive: its stage whole once the view has placed itself.
     await go(page, `#/team/${driven().session_id}/drive`);
     await stageReady(page);
     await page.waitForTimeout(200);
@@ -201,11 +192,9 @@ for (const [w, h] of [
     const stage = (await page.getByTestId('race-stage').boundingBox())!;
     expect(stage.y + stage.height).toBeLessThanOrEqual(h);
     expect(stage.x + stage.width).toBeLessThanOrEqual(w);
-    // Every racing row whole on the two stages; the top rows on the phone's.
     const rows = page.getByTestId('leaderboard-row');
     const whole = w < 400 ? 4 : await rows.count();
     for (let i = 0; i < whole; i++) await expect(rows.nth(i)).toBeInViewport({ ratio: 1 });
-    // No car, no code and no number on a row.
     await expect(page.locator('.sc-row__car, .sc-row__code, .sc-row__num')).toHaveCount(0);
   });
 
@@ -233,7 +222,6 @@ test('the keyboard alone reaches the leaderboard, a team and its drive', async (
   await tabTo(`[data-testid="leaderboard-row"][data-team="${team}"]`);
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('team-view')).toBeAttached();
-  // A row to start with opens the replay at its moment; Escape closes it, back on the dashboard.
   if (await page.getByTestId('build-player').count()) await page.keyboard.press('Escape');
   await expect(page.getByTestId('team-view')).toBeVisible();
   await tabTo('[data-testid="drive-link"]', 200);

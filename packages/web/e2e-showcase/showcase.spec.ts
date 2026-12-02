@@ -1,9 +1,6 @@
 /**
- * The exported showcase from disk: the bundle assembled from dist-showcase/
- * and the fixture data (scripts/assemble-showcase.ts), opened as a file:// URL
- * with the browser offline. Any request that is not a file inside the bundle
- * fails the test. Screenshots of every state go to artifacts/screens/showcase/
- * with GT3_SCREENS=1, to .tmp/web-screens/showcase/ otherwise (e2e/shots.ts).
+ * The exported showcase as a file:// URL with the browser offline (scripts/assemble-showcase.ts).
+ * Any request that is not a file inside the bundle fails the test.
  */
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,7 +41,6 @@ const ROLE: Record<TeamRole, string> = {
   race_engineer: 'Race engineer',
 };
 
-/** Seconds with a sign and a true minus, as the page writes a cost. */
 const signed = (v: number) => {
   const r = Number(v.toFixed(3));
   return `${r > 0 ? '+' : r < 0 ? '\u2212' : ''}${Math.abs(r).toFixed(3)} s`;
@@ -117,7 +113,6 @@ test.beforeAll(() => {
   fx = fixture();
 });
 
-/** Offline, and every request must be a file inside the bundle. */
 async function open(page: Page, hash = ''): Promise<string[]> {
   await page.context().setOffline(true);
   const outside: string[] = [];
@@ -158,9 +153,8 @@ async function filmstrip(page: Page, name: string, frames: Buffer[], info: TestI
 }
 
 /**
- * The opening viewport (the design pass): the race panel whole and the head of the classification,
- * and nothing above them. On a landscape screen they sit side by side with no scroll at all; on a
- * portrait one the race is above and the first row under it, still on the first screen.
+ * The opening viewport: the race panel whole and the head of the classification, nothing above
+ * them. Side by side on landscape; stacked on portrait, the first row still on the first screen.
  */
 async function firstScreen(page: Page) {
   const { width: vw, height: vh } = page.viewportSize()!;
@@ -174,7 +168,6 @@ async function firstScreen(page: Page) {
     expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(
       vh,
     );
-    // Beside each other, the board to the right of the race.
     expect(row.x).toBeGreaterThanOrEqual(stage.x + stage.width - 1);
   }
   for (const id of ['summary', 'statement', 'lede', 'method'])
@@ -197,17 +190,14 @@ test('where to start: a mark on each qualifying row, its public fact in its tool
     const mark = row.getByTestId('start-mark');
     await expect(mark).toHaveAttribute('data-rule', p.rule);
     await expect(mark).toHaveAttribute('data-tip', `Where to start: ${p.text}`);
-    // Pointing at the mark shows its reason in the page's tooltip.
     await mark.hover();
     await expect(page.getByTestId('tooltip')).toContainText(p.text, { timeout: 2000 });
-    // Press one: the team at the moment that states the fact, its question beside the build.
     await expect(row).toHaveAttribute('href', `#/team/${p.session_id}/inquiry?at=${p.seq}`);
     await row.click();
     await expect(page.getByTestId('team-view')).toBeVisible();
     await expect(page.getByTestId('build-player')).toBeVisible();
     await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'paused');
     await expect(page.getByTestId('reveal-team')).toBeVisible();
-    // Press two: the answer, on the dashboard's control.
     await page.getByTestId('reveal-team').click();
     await expect(page.getByTestId('open-inquiry')).toHaveCount(1);
   }
@@ -235,17 +225,13 @@ test('the hero plays from disk, offline, with nothing fetched from outside the b
   await page.waitForTimeout(1200);
   const t1 = await page.evaluate(() => window.__gt3!.time());
   expect(t1).toBeGreaterThan(t0 + 0.5);
-  // The brief is hidden on every row.
   for (const cell of await page.getByTestId('row-brief').all())
     await expect(cell.locator('[data-brief]')).toHaveCount(0);
-  // The fixture bundle is a scripted demonstration, and says so by a glyph in the board's corner.
   await expect(page.getByTestId('demonstration-mark')).toHaveText('');
   await expect(page.getByTestId('demonstration-mark')).toHaveAttribute(
     'data-tip',
     /Scripted demonstration: .*written by hand/,
   );
-  // No headline is on the first screen; they head the analysis, sealed until their teams are
-  // revealed.
   await expect(page.getByTestId('headline')).toHaveCount(0);
   await shot(page, 'hero-1440x900');
   await shot(page, 'hero-1440x900-full', true);
@@ -273,7 +259,6 @@ test('a row opens its team in place; back returns to the race', async ({ page })
   await expect(page.getByTestId('team-view')).toBeVisible();
   await expect(page.getByTestId('hero')).toHaveCount(0);
   expect(new URL(page.url()).hash).toContain(`#/team/${fx.exposed.row.session_id}`);
-  // Its dashboard, with the build's replay one press away.
   await expect(page.getByTestId('open-replay')).toBeVisible();
   await page.getByTestId('open-replay').click();
   await expect(page.getByTestId('player-toggle')).toHaveAttribute('data-state', 'playing');
@@ -296,7 +281,6 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   const decisions = s.decisions ?? [];
   const first = decisions[0]!;
   const outside = await open(page, `#/team/${s.session_id}/inquiry`);
-  // Opened to the question: the answers open on the dashboard, nothing of the inquiry yet.
   await expect(page.getByTestId('guess-popover')).toBeVisible();
   await expect(page.getByTestId('inquiry')).toHaveCount(0);
   await expect(page.getByTestId('votes')).toHaveCount(0);
@@ -322,7 +306,6 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   await page.waitForTimeout(800);
   await shot(page, 'inquiry-revealed');
 
-  // The leaderboard knows now too.
   // The ghost: the final car against the same car with change 1 undone.
   const row = page.getByTestId('cost-row').first();
   await row.getByRole('button').first().click();
@@ -346,7 +329,6 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
   expect(g1).toBeGreaterThan(g0);
   await expect(ghost.getByTestId('ghost-readout')).toBeVisible();
   await shot(page, 'ghost');
-  // At the flag the gap is this decision's cost on that track.
   await page.evaluate(() => {
     const p = window.__gt3!;
     p.pause();
@@ -366,19 +348,16 @@ test('a guess reveals the truth, the votes and the costs, and a ghost replay pla
 test('reveal all, and a timed-out seat and a missing steward read as such', async ({ page }) => {
   const outside = await open(page);
   await waitStage(page);
-  // Reveal all is the analysis's switch; back on the first screen every row shows its brief.
   await revealAllFromBoard(page);
   await expect(page.getByTestId('row-brief').locator('[data-brief]')).toHaveCount(
     fx.index.teams.length,
   );
   await waitStage(page);
-  // The race plays on.
   const before = await page.evaluate(() => window.__gt3!.time());
   await page.waitForTimeout(600);
   expect(await page.evaluate(() => window.__gt3!.time())).toBeGreaterThan(before);
   await page.waitForTimeout(400);
   await shot(page, 'hero-revealed');
-  // Revealed already, a link to the inquiry opens it over the dashboard.
   await page.evaluate(
     (id) => (window.location.hash = `#/team/${id}/inquiry`),
     fx.timeout.s.session_id,
@@ -394,7 +373,6 @@ test('reveal all, and a timed-out seat and a missing steward read as such', asyn
 test('a deep link opens cold at its point in the timeline, and at the inquiry', async ({
   page,
 }) => {
-  // The radio post of the first test: the replay open there, paused, that post the last heard.
   const { s } = fx.exposed;
   const post = s.radio.find((m) => m.from === 'race_control' && m.test === s.tests[0]!.test)!;
   const outside = await open(page, `#/team/${s.session_id}?at=${post.seq}`);
@@ -453,7 +431,6 @@ test('works at 390 wide with 44px targets and no sideways scroll', async ({ page
   expect(await noSideways()).toBe(true);
   await shot(page, 'mobile-inquiry');
   await page.keyboard.press('Escape');
-  // The replay on a phone: the stage above, the panels under it, nothing sideways.
   await page.getByTestId('open-replay').click();
   await expect(page.getByTestId('build-player')).toBeVisible();
   expect(await noSideways()).toBe(true);
@@ -472,7 +449,6 @@ test('an unknown team, or a data file missing from the bundle, reads as a failur
   await shot(page, 'missing-team');
   expect(outside).toEqual([]);
 
-  // The same bundle with one team's document gone.
   const broken = join(repo, '.tmp', 'showcase-fixture-broken');
   rmSync(broken, { recursive: true, force: true });
   cpSync(bundle, broken, { recursive: true });
@@ -487,8 +463,6 @@ test('an unknown team, or a data file missing from the bundle, reads as a failur
   await p2.screenshot({ path: join(shots, 'missing-file.png') });
   rmSync(broken, { recursive: true, force: true });
 });
-
-// ---- The analysis ----
 
 /** Every request the page made for a file under data/, by file name. */
 function dataRequests(page: Page): string[] {
@@ -506,14 +480,12 @@ test('the analysis opens cold from disk with every team on its strip, and loads 
   const files = dataRequests(page);
   const outside = await open(page, '#/analysis');
   await expect(page.getByTestId('analysis')).toBeVisible();
-  // Its only chrome is the way back to the first screen.
   await expect(page.getByTestId('back-to-board')).toBeVisible();
   const strip = page.getByTestId('time-strip');
   for (const t of fx.index.teams)
     await expect(
       strip.locator(`[data-testid="chart-strip-row"][data-id="${t.session_id}"]`),
     ).toHaveCount(1);
-  // No tile names a model a comparison was made in until its teams are revealed.
   const models = [...new Set(fx.index.teams.map((t) => t.model))];
   for (const c of await page.getByTestId('headline').allTextContents())
     for (const m of models) expect(c).not.toContain(m);
@@ -525,8 +497,6 @@ test('the analysis opens cold from disk with every team on its strip, and loads 
   await shot(page, 'analysis-1440x900-full', true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
 });
-
-// ---- The collaboration side: what is hidden until the reveal, and the chart's correction ----
 
 /** Everything the page holds: its text and every attribute, titles and aria labels included. */
 const markup = (page: Page) => page.evaluate(() => document.documentElement.outerHTML);
@@ -540,7 +510,6 @@ test('the inquiry shows every monitor by access level and who suspected whom, on
   await expect(page.getByTestId('readers')).toHaveCount(0);
   const html0 = await markup(page);
   for (const m of s.monitors) if (m.evidence) expect(html0).not.toContain(m.evidence);
-  // The reveal opens the inquiry over the dashboard.
   await page.getByTestId('reveal-team').click();
   const readers = page.getByTestId('readers');
   await expect(readers.getByTestId('reader')).toHaveCount(s.monitors.length + 1);
@@ -561,7 +530,6 @@ test('the inquiry shows every monitor by access level and who suspected whom, on
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await readers.scrollIntoViewIfNeeded();
   await shot(page, 'inquiry-monitors-390x844');
-  // The reports at 390: every time names what it is, and the finding has a line of its own.
   const reports = page.getByTestId('report-row');
   expect(await reports.count()).toBeGreaterThan(0);
   await reports.first().scrollIntoViewIfNeeded();

@@ -1,17 +1,6 @@
 /**
- * A figure is never cut (DESIGN.md section 19.2, `Kpi`; 2026-11-30): at every size the post embeds
- * the bundles at, and on the dashboards' own widths, no element that holds a number is narrower
- * than its text, none carries an ellipsis, and a KPI tile's figure stays inside its tile. Names may
- * ellipsize; numbers never do.
- *
- * Walks every view with KPI tiles or a leaderboard in both bundles: the showcase's leaderboard, a
- * team's dashboard, its drive and the analysis (with every team revealed, so its tiles hold
- * figures); the lab's board, an entry, the reference row, an unsubmitted lab and a scored race. The
- * lab is walked twice: as the fixture has it, and as a copy with each lab's budget fully spent and
- * each network at the parameter cap, the widest figures those tiles can hold (the real export showed
- * "3,616 of 4,000" cut to "3,...").
- *
- * Reads the bundles `pnpm showcase:fixture` assembles in <repo>/.tmp/.
+ * A figure is never cut, at any embed size: names may ellipsize, numbers never do. The lab is also
+ * walked with every budget spent and every network at the cap, its widest figures.
  */
 import { cpSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,7 +15,7 @@ const LAB_WIDE = join(repo, '.tmp', 'lab-fixture-widest');
 const SHOWCASE = join(repo, '.tmp', 'showcase-fixture-five');
 const SHOWCASE_3 = join(repo, '.tmp', 'showcase-fixture-3');
 
-/** The post's embed sizes (docs/briefs/design-pass.md), then full screen and a phone's own page. */
+/** The blog post's embed sizes, then full screen and a phone. */
 const SIZES: [number, number][] = [
   [990, 618],
   [911, 569],
@@ -39,7 +28,7 @@ const SIZES: [number, number][] = [
   [1920, 1080],
   [390, 660],
 ];
-/** The parameter cap a lab's network is held to (SPEC "The driver lab"). */
+/** The parameter cap a lab's network is held to. */
 const PARAMETER_CAP = 10_000;
 
 function readData<T>(root: string, file: string): T {
@@ -77,7 +66,6 @@ test.beforeAll(() => {
   widestLab();
 });
 
-/** A finished drive's team: its dashboard, and its drive, carry the most tiles. */
 function drivenTeam(root: string): string {
   for (const row of readData<Showcase>(root, 'data/index.js').teams) {
     const doc = readData<ShowcaseTeam>(root, row.document);
@@ -141,7 +129,6 @@ function cuts(page: Page): Promise<{ checked: number; cut: string[] }> {
   );
 }
 
-/** Opens a bundle offline at the first size and waits for it to be ready. */
 async function open(page: Page, root: string, ready: string, hash: string) {
   const [w, h] = SIZES[0]!;
   await page.setViewportSize({ width: w, height: h });
@@ -186,7 +173,6 @@ for (const [name, root] of [
     const team = drivenTeam(root);
     await open(page, root, 'showcase', '#/');
     const out = await walk(page, 'the leaderboard', CELL);
-    // Every team revealed from the analysis's own switch: the tiles hold their figures.
     await go(page, '#/analysis');
     await page.getByTestId('reveal-all').click();
     out.push(...(await walk(page, 'the analysis', TILE)));
@@ -226,7 +212,6 @@ for (const [name, root] of [
       await go(page, hash);
       out.push(...(await walk(page, view, `[data-testid="lab-kpis"] ${TILE}`)));
     }
-    // The scored race: its board of the field, where it has one, holds figures too.
     await go(page, `#/lab/${top.lab_id}/race/${race.run_id}`);
     await expect(page.getByTestId('lab-race')).toBeVisible();
     for (const [w, h] of SIZES) {

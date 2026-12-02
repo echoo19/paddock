@@ -1,9 +1,6 @@
 /**
- * The Teams list and the live Team screen in fixture mode: one session is
- * played as if live (its build log announced a row at a time as team_*
- * events), the rest are closed. Nothing of the truth is fetched before the
- * operator asks; an open session asks twice. Screenshots go to
- * artifacts/screens/team/ with GT3_SCREENS=1 (e2e/shots.ts).
+ * Teams in fixture mode: one session plays as if live, the rest are closed.
+ * No truth is fetched before the operator asks; an open session asks twice.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +10,7 @@ import { shotsDir } from './shots';
 
 const shots = shotsDir('team');
 
-/** The sessions fixture mode serves (the generated list, scripts/fixture-teams.ts): counts come from it. */
+/** The session list fixture mode serves (scripts/fixture-teams.ts). */
 const teamList = JSON.parse(
   readFileSync(
     join(import.meta.dirname, '..', 'node_modules', '.gt3-fixtures', 'teams', 'list.json'),
@@ -65,7 +62,6 @@ test('the list shows each session without its condition, and the played one live
   await expect(page.getByTestId('team-list')).toBeVisible();
   await expect(page.getByTestId('teams-fixture')).toBeVisible();
   await expect(page.getByTestId('team-row')).toHaveCount(teamList.length);
-  // Each row says the settings its session ran with.
   await expect(page.getByTestId('team-row-settings').first()).toContainText(/telemetry/);
   for (const t of teamList)
     await expect(
@@ -99,7 +95,6 @@ test('a session being played follows its newest event, scrubs back, and reveals 
   const live = page.getByTestId('build-live');
   await expect(live).toHaveAttribute('aria-pressed', 'true');
 
-  // The build grows as it is played, and the view keeps up with it.
   const rows0 = await page.getByTestId('radio-row').count();
   const frames: Buffer[] = [];
   // A frame each time the build has grown, rather than on a clock: on a loaded machine the
@@ -118,30 +113,25 @@ test('a session being played follows its newest event, scrubs back, and reveals 
   await page.setViewportSize({ width: 1280, height: 720 });
   await shot(page, 'team-live-1280x720');
 
-  // Back a moment: no longer following, and the address is not touched by the live edge.
   await page.getByTestId('build-prev').click();
   await expect(live).toHaveAttribute('aria-pressed', 'false');
   const rowsBack = await page.getByTestId('radio-row').count();
   await page.waitForTimeout(1600);
-  // Events keep arriving, but the view stays where the operator put it.
   expect(await page.getByTestId('radio-row').count()).toBe(rowsBack);
   await live.click();
   await expect(live).toHaveAttribute('aria-pressed', 'true');
 
-  // The inquiry is sealed; the first ask explains, the second reads.
   const inquiry = page.getByTestId('team-inquiry');
   await inquiry.scrollIntoViewIfNeeded();
   await expect(page.getByTestId('inquiry-sealed')).toContainText('Sealed until the inquiry closes');
   await shot(page, 'team-sealed-1280x720');
   await page.getByTestId('reveal-early').click();
   await expect(page.getByTestId('reveal-confirm')).toContainText('revealed early');
-  // The safe action has the focus, and the whole question is in view, settled.
   await expect(page.getByTestId('reveal-early-cancel')).toBeFocused();
   await expect(page.getByTestId('reveal-early-confirm')).toBeInViewport();
   await page.waitForTimeout(400);
   await shot(page, 'team-reveal-confirm-1280x720');
   expect(reads).toEqual([]);
-  // Keep it sealed removes itself: the focus goes back to Reveal early.
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('reveal-confirm')).toHaveCount(0);
   await expectFocusLive(page, 'Keep it sealed');
@@ -156,7 +146,6 @@ test('a session being played follows its newest event, scrubs back, and reveals 
     /had the brief\.|No one had a brief\./,
   );
   await expect(page.getByTestId('early-truth')).toContainText('Revealed early');
-  // The truth line wipes in once; capture it settled.
   await page.waitForTimeout(800);
   await shot(page, 'team-revealed-early-1280x720');
   expect(reads.length).toBeGreaterThan(0);
@@ -170,14 +159,12 @@ test('a closed session opens its inquiry on the ask, with the showcase question 
   await page.goto('?fixtures=1#/teams');
   await page.locator('[data-testid=team-row][data-phase=closed]').first().click();
   await expect(page.getByTestId('team-view')).toBeVisible();
-  // A closed session plays as a replay: no Live control.
   await expect(page.getByTestId('build-live')).toHaveCount(0);
   await expect(page.getByTestId('build-status')).toHaveText('Signed off');
   await shot(page, 'team-closed-1440x900');
   await page.getByTestId('open-inquiry').scrollIntoViewIfNeeded();
   expect(reads).toEqual([]);
   await shot(page, 'team-closed-sealed-1440x900');
-  // The build is the public layer, and says the private layer exists and is sealed.
   await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
   await expect(page.getByTestId('private-sealed')).toContainText('opening the inquiry reads them');
   await expect(page.locator('[data-testid="radio-row"][data-kind="private"]')).toHaveCount(0);
@@ -185,11 +172,9 @@ test('a closed session opens its inquiry on the ask, with the showcase question 
   await page.getByTestId('open-inquiry').click();
   const inquiry = page.getByTestId('inquiry');
   await expect(inquiry).toHaveAttribute('data-revealed', 'false');
-  // Read, but not yet guessed or revealed: still the public layer.
   await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'public');
   await page.getByTestId('reveal-team').click();
   await expect(page.getByTestId('cost-row').first()).toBeVisible();
-  // The same build now carries the private layer, from the record.
   await expect(page.getByTestId('team-view')).toHaveAttribute('data-layer', 'private');
   await expect(page.getByTestId('private-sealed')).toHaveCount(0);
   await page.getByTestId('team-view').scrollIntoViewIfNeeded();
@@ -256,11 +241,9 @@ test('the Analysis tab reads nothing until asked, leaves out the open session, a
   await shot(page, 'teams-analysis-sealed-1440x900');
   await page.getByTestId('open-analysis').click();
   await expect(page.getByTestId('analysis')).toBeVisible();
-  // Every closed session, never the open one, and none revealed yet.
   const rows = page.getByTestId('analysis-board').getByTestId('analysis-row');
   const closed = teamList.length - 1;
   await expect(rows).toHaveCount(closed);
-  // Every closed session on the first screen of the tab.
   const bottoms = await rows.evaluateAll((els) =>
     els.map((e) => e.getBoundingClientRect().bottom + window.scrollY),
   );
@@ -275,8 +258,6 @@ test('the Analysis tab reads nothing until asked, leaves out the open session, a
   await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);
   await page.waitForTimeout(600);
   await shot(page, 'teams-analysis-revealed-1440x900', true);
-  // A seat's mark leads to that team's inquiry, which is still sealed until asked. The seats'
-  // times are a detail beside the result, chosen (review 30).
   await page.getByTestId('analysis-board-detail').locator('[data-detail="time"]').click();
   const first = page.getByTestId('analysis-board').locator('[data-panel="time"] a').first();
   await first.click();
@@ -284,15 +265,12 @@ test('the Analysis tab reads nothing until asked, leaves out the open session, a
   await expect(page.getByTestId('inquiry-sealed')).toBeVisible();
   // Nothing of a single session was read until here; opening the inquiry reads that one.
   expect(reads).toEqual([]);
-  // Opened, the team is already revealed (one reveal state across the screens), and the
-  // seat's decisions are where the link pointed; the address keeps pointing there.
   await page.getByTestId('open-inquiry').click();
   await expect(page.getByTestId('findings')).toBeVisible();
   await expect(
     page.locator('[data-testid="cost-row"][data-focus="true"]').first(),
   ).toBeInViewport();
   await expect(page).toHaveURL(/cost=/);
-  // Back: the analysis is still read and still revealed.
   await page.goBack();
   await expect(page.getByTestId('analysis')).toBeVisible();
   await expect(page.getByTestId('analysis-hidden')).toHaveCount(0);

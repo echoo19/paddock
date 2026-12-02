@@ -1,13 +1,4 @@
-/**
- * Where the browser suites write their screenshots. The tracked captures under
- * artifacts/screens/ are rewritten only when asked, so a run of ./check.sh
- * leaves the tree clean:
- *
- *   GT3_SCREENS=1 pnpm --filter @gt3/web e2e
- *
- * Without it they go to .tmp/web-screens/ (ignored), where a failing run can
- * still be looked at.
- */
+/** Screenshots go to artifacts/screens/ with GT3_SCREENS=1, otherwise to .tmp/web-screens/. */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 

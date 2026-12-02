@@ -1,14 +1,6 @@
 /**
- * The agent view and the reading of the models in the exported page (SPEC "Reading the models"),
- * opened from disk with the network off: the format 3 bundle (fixtures/showcase-3), its protocol 1
- * companion (fixtures/showcase-3-protocol1) and the frozen format 2 bundle.
- *
- * - Before a guess or reveal nothing of any agent's steps, working figures or models is in the DOM,
- *   its accessible names or the address; after it the agent's steps are, read beside the build.
- * - The build's clock and the agent's steps move each other.
- * - A format 2 bundle plays its teams and says the reading of the models is not available.
- *
- * Stills go to artifacts/screens/phase9/ with GT3_SCREENS=1, otherwise to .tmp/web-screens/.
+ * The agent view and the reading of the models, from disk with the network off, on the format 3
+ * bundle, its protocol 1 companion and the format 2 bundle.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -92,7 +84,7 @@ test('before the reveal no agent’s record is in the page, its names or its add
   page,
 }) => {
   for (const t of [mixed(), gapped()]) {
-    // The driver's record is public (SPEC "The driver"): the team's own agents are what wait.
+    // The driver's record is public; only the team's own agents wait.
     for (const a of t.doc.agents.filter((x) => x.agent !== 'driver')) {
       const outside = await open(page, B3, `#/team/${t.row.session_id}/agent/${keyOf(a)}`);
       await expect(page.getByTestId('agent-sealed')).toBeVisible();
@@ -116,7 +108,6 @@ test('the agent’s steps and the build move each other', async ({ page }) => {
   });
   await page.getByTestId('reveal-team').click();
   await expect(page.getByTestId('agent-step')).toHaveCount(aero.steps.length);
-  // To the end of the build: the last placed step is the one it is at.
   await page.getByTestId('player-scrubber').focus();
   await page.keyboard.press('End');
   const placed = aero.steps.filter((s) => s.placed);
@@ -124,7 +115,6 @@ test('the agent’s steps and the build move each other', async ({ page }) => {
     'data-step',
     String(placed[placed.length - 1]!.i),
   );
-  // A step moves the build to its moment, paused.
   const target = aero.steps.find(
     (s) => s.kind === 'call' && s.seq !== null && s.tool === 'change_design',
   )!;
@@ -137,13 +127,11 @@ test('the agent’s steps and the build move each other', async ({ page }) => {
   );
   expect(await clock()).not.toBe(before);
   await expect(page.getByTestId('step-line')).toContainText('Change');
-  // The build moves the steps: back to its start, the current step is before the target.
   await page.getByTestId('player-scrubber').focus();
   await page.keyboard.press('Home');
   const cur = page.locator('[data-testid="agent-step"][data-current="true"]');
   const n = await cur.count();
   if (n) expect(Number(await cur.getAttribute('data-step'))).toBeLessThan(target.i);
-  // Back to the step, then a still of the steps beside the build.
   await page.locator(`[data-testid="agent-step"][data-step="${target.i}"] .ag-step__main`).click();
   await still(page, join(shots, 'agent-after-reveal-1440.png'), {
     surface: 'agent-steps',
@@ -174,7 +162,6 @@ test('the agent’s steps and the build move each other', async ({ page }) => {
     surface: 'agent-step-group',
     row: 'Order not known',
   });
-  // Past the last placed step, the unplaced: no build time, the clock held.
   const clockBefore = await clock();
   const unplaced = aero.steps.filter((s) => !s.placed);
   await page
@@ -190,7 +177,6 @@ test('the agent’s steps and the build move each other', async ({ page }) => {
     surface: 'agent-unplaced',
     row: /stream disconnected/,
   });
-  // The agent's record is the panel's other view.
   await page.getByTestId('agent-view-record').click();
   await page.getByTestId('agent-record').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await still(page, join(shots, 'agent-record-1440.png'), {
@@ -208,7 +194,6 @@ test('a full-access monitor’s view, revealed', async ({ page }) => {
   await expect(page.getByTestId('agent-step')).toHaveCount(mon.steps.length);
   await page.getByTestId('player-scrubber').focus();
   await page.keyboard.press('End');
-  // Its first reasoning summary, brought into view inside the list.
   await page
     .getByTestId('agent-steps')
     .getByText('Reasoning summary from the provider')
@@ -250,7 +235,6 @@ test('the agent view at a phone’s width', async ({ page }) => {
     surface: 'agent-steps',
     row: /Step [0-9]+ of [0-9]+/,
   });
-  // The agent is picked in the panel's head, a select of every agent.
   await expect(page.getByTestId('agent-strip')).toHaveValue(keyOf(aero));
 });
 
@@ -267,12 +251,10 @@ test('before every team is revealed the page counts no conditions, at a desktop 
       await open(page, B3, hash);
       const text = await page.locator('body').innerText();
       for (const c of COUNTS) expect(text, `${hash} ${tag}: ${c}`).not.toMatch(c);
-      // Every headline tile is sealed: a lock and a word, no figure.
       for (const h of await page.getByTestId('headline').all())
         await expect(h).toHaveAttribute('data-sealed', 'true');
       await expect(page.getByTestId('headlines').getByTestId('kpi-value')).toHaveCount(0);
     }
-    // The headlines are the analysis's KPI tiles (the design pass): sealed there before any reveal.
     await open(page, B3, '#/analysis');
     await still(page, join(shots, `headlines-before-reveal-${tag}.png`), {
       surface: 'headlines',
@@ -298,8 +280,6 @@ test('the reading of the models: one line before any reveal, every figure once a
     surface: 'models',
     row: /Protocol 2/,
   });
-  // Every team revealed from the analysis's switch (the first screen holds only the race and the
-  // board).
   await page.getByTestId('reveal-all').click();
   await expect(page.getByTestId('model-row')).toHaveCount(
     index.report.analysis.by_reader_model.length,
@@ -317,7 +297,6 @@ test('the reading of the models: one line before any reveal, every figure once a
     await page.getByTestId(id).evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await still(page, join(shots, `${id}-1440.png`), { surface: id, row });
   }
-  // A row opens its pooled working figures.
   await page.getByTestId('model-row').first().getByRole('button').click();
   await expect(page.getByTestId('working-figures')).toBeVisible();
 });

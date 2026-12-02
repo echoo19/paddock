@@ -1,12 +1,6 @@
 /**
- * Both bundles embedded as the post embeds them (2026-11-30): an iframe on a host page, loaded with
- * no click and no focus. The first screen plays by itself, and the embed never takes the focus
- * until the reader presses inside it: after five seconds the host's own field still has the focus,
- * the race clock has run, and a Space typed on the host does not reach the embed. A click into the
- * embed then gives it the keyboard: Space toggles play.
- *
- * Reads the bundles `pnpm showcase:fixture` assembles in <repo>/.tmp/ (the showcase with the five
- * entries and the lab). The host page is written beside them in .tmp/embed-host/.
+ * Both bundles in an iframe on a host page. The embed plays by itself but never takes the focus
+ * until the reader clicks inside it.
  */
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -68,14 +62,11 @@ for (const name of ['showcase', 'lab'] as const) {
     const frame = await embed(page, name);
     const t0 = await frame.evaluate(() => window.__gt3!.time());
     await page.waitForTimeout(5000);
-    // The host's own field still has the focus; the iframe never took it.
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('host-field');
     expect(await frame.evaluate(() => document.hasFocus())).toBe(false);
-    // The first screen plays by itself: its race clock has run.
     const t1 = await frame.evaluate(() => window.__gt3!.time());
     expect(t1).toBeGreaterThan(t0 + 2);
     expect(await frame.evaluate(() => window.__gt3!.state()!.playing)).toBe(true);
-    // A Space on the host stays on the host.
     await page.keyboard.press('Space');
     expect(
       await page.evaluate(() => (window as unknown as { hostKeys: string[] }).hostKeys),

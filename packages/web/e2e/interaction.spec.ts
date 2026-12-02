@@ -1,10 +1,4 @@
-/**
- * How the app behaves under the hand (DESIGN.md section 14), in fixture mode:
- * click-to-paint time between the main screens, the race's keys in the one
- * registry and its sheet, the command menu's places, the session list's status
- * marks, and the scroll a reader left restored on back. Captures go to
- * artifacts/screens/interaction/ with GT3_SCREENS=1 (e2e/shots.ts).
- */
+/** Click-to-paint, keys, the command menu, status marks and scroll restore, in fixture mode. */
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { shotsDir } from './shots';
@@ -12,14 +6,11 @@ import { still, type Surface } from './capture';
 import type {} from '../src/race/test-api';
 
 const shots = shotsDir('interaction');
-/** A still for review: its surface open and settled, a named row of it in view (e2e/capture.ts). */
 const shot = (page: Page, name: string, s: Surface) => still(page, join(shots, `${name}.png`), s);
 
 /**
- * As in e2e-showcase/interaction.spec.ts: the press, then each frame until the
- * view asked for is there. Warm: the pointer rests on the target first; cold: an
- * immediate tap, nothing loaded ahead. A frame with no screen or with a loading
- * state on the way is a blank.
+ * Warm: the pointer rests on the target first. Cold: an immediate tap. A frame
+ * with no screen or a loading state on the way counts as a blank.
  */
 async function clickToPaint(page: Page, target: Locator, ready: string, how: 'warm' | 'cold') {
   if (how === 'warm') {
@@ -34,7 +25,6 @@ async function clickToPaint(page: Page, target: Locator, ready: string, how: 'wa
         const t0 = performance.now();
         let frames = 0;
         let blank = false;
-        // Frames where a race screen is up but its stage has not drawn yet.
         let undrawn = 0;
         const check = () => {
           frames += 1;
@@ -74,7 +64,6 @@ for (const how of ['warm', 'cold'] as const)
       expect(t.blank, `${path}: no blank and no loading state on the way`).toBe(false);
     };
     await measure(
-      // To the first frame the stage has drawn, not only the screen around it.
       'garage to the race, first drawn frame',
       page.getByTestId('nav-race'),
       '[data-testid="race-stage"][data-drawn="true"]',
@@ -121,7 +110,6 @@ test('a first visit to a race holds the old screen until the race is in, then cu
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   for (let i = 0; i < 8; i++) {
     frames.push(await page.screenshot());
-    // Each frame shows the garage or the race, never an empty stage.
     const state = await page.evaluate(() => ({
       garage: !!document.querySelector('[data-testid="screen-garage"]'),
       race: !!document.querySelector('[data-testid="race-stage"][data-drawn="true"]'),
@@ -129,7 +117,6 @@ test('a first visit to a race holds the old screen until the race is in, then cu
         '[data-testid="screen-race"][data-state="loading"], [data-testid="race-stage"][data-drawn="false"]',
       ),
     }));
-    // Each frame shows the garage, or the race with a drawn stage: never an undrawn one.
     expect(state.loading, `frame ${i}`).toBe(false);
     expect(state.garage || state.race, `frame ${i}`).toBe(true);
     if (state.race && i >= 3) break;
@@ -157,12 +144,10 @@ test("a race loaded ahead keeps the reader's place: paused and moved at once, it
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('?fixtures=1#/garage');
   await expect(page.getByTestId('garage-card').first()).toBeVisible();
-  // Loaded on the pointer's way in, then pressed.
   await page.getByTestId('nav-race').hover();
   await page.waitForTimeout(300);
   await page.getByTestId('nav-race').click();
   await expect(page.getByTestId('race-stage')).toHaveAttribute('data-ready', 'true');
-  // The reader takes over as soon as the stage is up.
   await page.evaluate(() => {
     window.__gt3?.pause();
     window.__gt3?.seek(20);
@@ -221,7 +206,6 @@ test('the command menu finds a session on the Teams screen by its name', async (
   ).toContainText(name);
   await page.waitForTimeout(150);
   await shot(page, 'command-menu-sessions-1280x720', { surface: 'command-menu', row: name });
-  // The rows of that name; pick the one for this session.
   const rows = page.locator('.cmdk__group[aria-label="Sessions"] [data-testid="command-row"]');
   const n = await rows.count();
   let hit = -1;
@@ -252,12 +236,10 @@ test("the race's keys are the registry's: the sheet lists them and the command m
     row: (await sheet.getByTestId('shortcut-row').first().innerText()).split('\n')[0]!.trim(),
   });
   await page.keyboard.press('Escape');
-  // The command menu runs the same action: Play.
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('play the race');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('playback-toggle')).toHaveAttribute('data-state', 'playing');
-  // And takes the reader anywhere in the app.
   await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('standings');
   await page.keyboard.press('Enter');
@@ -281,7 +263,6 @@ test('the session list marks a session whose private layer this page read, and t
     'aria-label',
     'Private layer read',
   );
-  // The session being played keeps its live dot, in the phase cell.
   await expect(
     page.locator('[data-testid=team-row]:not([data-phase=closed]) .status__dot'),
   ).toHaveCount(1);
