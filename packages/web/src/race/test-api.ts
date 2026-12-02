@@ -1,7 +1,4 @@
-/**
- * window.__gt3: a small, documented hook for Playwright. See README.md.
- * The race stage that is currently driving playback registers itself here.
- */
+// window.__gt3, the Playwright hook described in README.md. The active race stage registers here.
 import type { TowerRow } from './tower';
 
 export interface TowerStateRow {
@@ -14,7 +11,7 @@ export interface TowerStateRow {
   /** The gap text exactly as the tower shows it. */
   gap: string;
   interval: string;
-  /** Track-limits penalty seconds the tower shows for this car (0 for none). */
+  /** Penalty seconds the tower shows, 0 for none. */
   penalty: number;
 }
 
@@ -27,18 +24,11 @@ export interface Gt3State {
   laps: number;
   camera: string;
   order: TowerStateRow[];
-  /**
-   * Where the last frame was drawn: the camera (world meters at the viewport's
-   * center, CSS pixels per meter) and the viewport in CSS pixels. A world point
-   * (x, y) is at ((x - cx) * zoom + width / 2, (y - cy) * zoom + height / 2).
-   */
+  /** World (x, y) is on screen at ((x - cx) * zoom + width / 2, (y - cy) * zoom + height / 2). */
   view: { cx: number; cy: number; zoom: number; width: number; height: number } | null;
-  /** Each car's pose at t in world meters and radians, in replay car order. */
+  /** Meters and radians, in replay car order. */
   cars: { x: number; y: number; heading: number }[];
-  /**
-   * The ghost overlay only: which car is the ghost (0 design, 1 reverted),
-   * which is ahead on the road (null when level), and the gap the readout shows.
-   */
+  /** Ghost overlay only. ghost: 0 design, 1 reverted; ahead: null when level. */
   ghost?: { ghost_car: number; ahead: number | null; gap_s: number | null; gap_m: number };
 }
 
@@ -50,7 +40,7 @@ export interface Gt3TestApi {
   setSpeed(n: number): void;
   time(): number;
   frameTimes(): number[];
-  /** Wall-clock intervals in ms between delivered animation frames during playback (last 1200). */
+  /** Wall ms between delivered frames during playback, last 1200. */
   frameIntervals(): number[];
   state(): Gt3State | null;
 }
@@ -109,12 +99,12 @@ export function registerStage(handle: StageHandle): () => void {
   };
 }
 
-/** Make window.__gt3 exist from page load, with ready=false until a race draws. */
+/** ready stays false until a race draws. */
 export function ensureTestApi(): void {
   if (typeof window !== 'undefined' && !window.__gt3) window.__gt3 = install();
 }
 
-/** Ring buffer of recent frame render durations in ms. */
+/** Recent frame render times, ms. */
 export class FrameTimes {
   private buf: Float64Array;
   private n = 0;

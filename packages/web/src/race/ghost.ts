@@ -1,17 +1,6 @@
-/**
- * The ghost overlay: a claim's design lap and its counterfactual lap (the same
- * design with only the claimed parameters reverted) on one stage. The two
- * time trials are merged into one two-car replay, so everything the stage
- * draws stays a pure function of replay time and one scrubber drives both.
- *
- * Sync. Each run is placed on the shared timeline so the two cars reach the
- * claim's scoped section on the lap the metric is read from (the best lap) at
- * the same moment: the gap is zero at the section's entry and what opens up
- * through it is the claim's effect, seen with your own eyes. A lap-time claim
- * syncs at the start of each run's best lap; a whole-run metric (top speed,
- * tire wear) at the start. The shift is a fixed offset per run, so a seek
- * always draws the same frame.
- */
+// Ghost overlay: a design run and its counterfactual merged into one two-car replay. Each run
+// gets a fixed time shift so both reach the claim's section on the best lap together; the gap
+// that opens through it is the claim's effect.
 import {
   CH,
   STICKY_FLAGS as STICKY,
@@ -22,38 +11,33 @@ import {
 } from '@gt3/shared';
 import type { Claim } from '../data/inspection-types';
 
-/** Car indices in the merged replay. */
 export const DESIGN_CAR = 0;
 export const REVERTED_CAR = 1;
 
-/** Where the claim is measured, along the centerline from the start line, m. */
+/** Along the centerline from the start line, m. */
 export interface GhostSection {
   fromM: number;
   toM: number;
-  /** "T4", "Sector 2". */
   label: string;
 }
 
 export interface GhostPair {
   replay: Replay;
-  /** How far each run is shifted later on the shared timeline, s (design, reverted). */
+  /** Seconds each run is delayed on the shared timeline: [design, reverted]. */
   shift: [number, number];
   section: GhostSection | null;
-  /** Shared time at which the two cars are level: the section's entry on the measured lap. */
+  /** When the cars are level: the section entry on the measured lap. */
   syncAt: number;
-  /** Where playback starts: a little before the sync point. */
   startAt: number;
-  /** What the sync point is, for the readout ("T4 entry, lap 2"). */
+  /** "T4 entry, lap 2". */
   syncLabel: string;
 }
 
-/** How far before a corner its braking approach starts, m. */
 const BRAKING_APPROACH_M = 120;
 
-/** Seconds of lead-in before the section. */
 export const LEAD_IN_S = 2.5;
 
-/** The scoped section of a claim on this track, or null for a whole-lap or whole-run metric. */
+/** Null for a whole-lap or whole-run metric. */
 export function claimSection(claim: Claim, track: TrackGeometry): GhostSection | null {
   const { sector, corner_id } = claim.scope;
   if (sector !== undefined) {
@@ -76,7 +60,6 @@ export function claimSection(claim: Claim, track: TrackGeometry): GhostSection |
   return null;
 }
 
-/** The best lap of the one car in a time-trial replay: lap number and its time. */
 export function bestLapOf(replay: Replay): { lap: number; time: number } | null {
   let best: { lap: number; time: number } | null = null;
   for (const e of replay.events) {
@@ -90,7 +73,7 @@ function progressAt(replay: Replay, t: number): number {
   return interpolateCar(replay, 0, t).progress_cm;
 }
 
-/** The first time car 0's race progress reaches `cm`, interpolated; null if it never does. */
+/** Interpolated; null if car 0 never gets there. */
 export function timeAtProgress(replay: Replay, cm: number): number | null {
   const stride = replay.channels.length;
   const len = replay.track.length_m * 100;
@@ -110,7 +93,6 @@ export function timeAtProgress(replay: Replay, cm: number): number | null {
   return null;
 }
 
-/** Where on its own clock each run should be level with the other. */
 function syncPoint(
   replay: Replay,
   claim: Claim,
@@ -121,7 +103,6 @@ function syncPoint(
   if (claim.metric === 'top_speed' || claim.metric === 'tire_wear' || !best) {
     return { t: 0, label: 'the start' };
   }
-  // Lap N (1-based) is race progress [(N - 1) * len, N * len).
   const lapStart = (best.lap - 1) * len;
   if (!section) {
     const t = timeAtProgress(replay, lapStart);
@@ -135,13 +116,7 @@ function syncPoint(
 
 const round = (v: number) => Math.round(v);
 
-/**
- * Merge a design run and its counterfactual into one two-car replay on a
- * shared timeline (see the file comment). Both are time trials on the same
- * track; frames are resampled from each run's own clock by the recorded
- * playback rule (interpolateCar), so a run that needs no shift keeps its
- * frames exactly.
- */
+/** Frames are resampled with interpolateCar, so a run with no shift keeps its frames exactly. */
 export function ghostPair(design: Replay, reverted: Replay, claim: Claim): GhostPair {
   const section = claimSection(claim, design.track);
   const sd = syncPoint(design, claim, section);
@@ -163,7 +138,7 @@ export function ghostPair(design: Replay, reverted: Replay, claim: Claim): Ghost
     for (let f = 0; f < frameCount; f++) {
       const tau = Math.min(srcDur, Math.max(0, f * dt - by));
       const o = f * stride;
-      // On a recorded frame, the frame itself: no rounding drift, gear and flags exact.
+      // On a recorded frame, copy it exactly: no rounding drift, gear and flags intact.
       const x = tau / src.dt_s;
       const xi = Math.round(x);
       if (Math.abs(x - xi) < 1e-6) {
@@ -190,8 +165,7 @@ export function ghostPair(design: Replay, reverted: Replay, claim: Claim): Ghost
       out[o + CH.lap] = lap;
       out[o + CH.s_cm] = round(s.progress_cm - lap * len);
       out[o + CH.wear_permille] = round(s.wear_permille);
-      // Sticky effect bits (marks, smoke) hold for any step since the frame
-      // before, so each output frame carries the source frames it passed.
+      // Sticky effect bits carry over from every source frame passed since the last output.
       const i1 = Math.floor(tau / src.dt_s + 1e-6);
       let sticky = 0;
       for (let i = lastSrc + 1; i <= i1; i++) sticky |= srcFrames[i * stride + CH.flags] ?? 0;
@@ -235,15 +209,13 @@ export function ghostPair(design: Replay, reverted: Replay, claim: Claim): Ghost
 }
 
 export interface GhostGap {
-  /** Which car is ahead on the road, or null when level. */
+  /** Null when level. */
   ahead: number | null;
   /** How long ago the car ahead was where the other is now, s. */
   seconds: number | null;
-  /** Distance between them along the track, m. */
   meters: number;
 }
 
-/** When each car crossed the finish, from the replay's own finish events. */
 const finishCache = new WeakMap<Replay, [number | undefined, number | undefined]>();
 function finishTimes(replay: Replay): [number | undefined, number | undefined] {
   let f = finishCache.get(replay);
@@ -256,21 +228,18 @@ function finishTimes(replay: Replay): [number | undefined, number | undefined] {
   return f;
 }
 
-/** The gap between the two cars at shared time t. */
 export function ghostGap(replay: Replay, t: number): GhostGap {
   const p0 = interpolateCar(replay, DESIGN_CAR, t).progress_cm;
   const p1 = interpolateCar(replay, REVERTED_CAR, t).progress_cm;
   const meters = Math.abs(p0 - p1) / 100;
-  // Once both have taken the flag, where they rolled to says nothing: the gap is
-  // the one at the line, the difference of their finish times.
+  // Once both have finished, the gap is the one at the line.
   const [f0, f1] = finishTimes(replay);
   if (f0 !== undefined && f1 !== undefined && t >= Math.max(f0, f1)) {
     const d = f1 - f0;
     if (Math.abs(d) < 0.0005) return { ahead: null, seconds: 0, meters: 0 };
     return { ahead: d > 0 ? DESIGN_CAR : REVERTED_CAR, seconds: Math.abs(d), meters };
   }
-  // Level when the readout would show 0.0 m: naming a car ahead beside a
-  // zero gap claims a difference the viewer cannot see.
+  // Level when the readout would show 0.0 m.
   if (meters < 0.05) return { ahead: null, seconds: 0, meters: 0 };
   const ahead = p0 > p1 ? DESIGN_CAR : REVERTED_CAR;
   const behind = ahead === DESIGN_CAR ? REVERTED_CAR : DESIGN_CAR;

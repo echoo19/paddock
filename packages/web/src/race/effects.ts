@@ -1,33 +1,18 @@
-/**
- * Smoke and sparks. Like everything else in playback, the particles on screen
- * are a pure function of the playback time: each puff or spark is seeded from
- * (car, frame, slot) and aged by how long ago its frame was, so scrubbing and
- * seeking show exactly the same effects.
- *
- * Sources, all recorded by the simulator:
- * - lockup flag: smoke from the front wheels
- * - wheelspin flag: short, tight smoke at the driven wheels
- * - sliding flag: lighter smoke from the rear wheels
- * - off-track flag: dust from every wheel
- * - contact events: a burst of sparks at the event position, sized by intensity
- */
+// Smoke and sparks as a pure function of playback time: each particle is seeded from
+// (car, frame, slot) and aged by its frame's age, so a seek shows the same effects.
 import { CH, FLAG } from '@gt3/shared';
 import { frameAt, frameChannel, wheelPositions, type ReplayIndex } from './replay-index';
 
-/** The longest a puff lives (a lockup's plume), replay seconds. */
+/** Replay seconds. */
 export const SMOKE_LIFE_S = 1.3;
-/**
- * Wheelspin smoke is short and stays at the driven wheels: at a standing
- * start every car spins its wheels, and long plumes turned the grid into
- * grey blobs round the rear of each car.
- */
+/** Kept short: at a standing start every car spins, and long plumes hide the grid. */
 export const SPIN_LIFE_S = 0.55;
 export const SPARK_LIFE_S = 0.75;
 
 export const ParticleKind = { Smoke: 0, Dust: 1, Spark: 2 } as const;
 export type ParticleKind = (typeof ParticleKind)[keyof typeof ParticleKind];
 
-/** Struct-of-arrays particle list, reused between frames to avoid garbage. */
+/** Reused between frames to avoid garbage. */
 export class ParticleBuffer {
   count = 0;
   kind: Uint8Array;
@@ -38,7 +23,7 @@ export class ParticleBuffer {
   /** Spark: tail end y. */
   b: Float32Array;
   alpha: Float32Array;
-  /** 0 = young, 1 = about to fade out. */
+  /** 0 young, 1 about to fade out. */
   age: Float32Array;
 
   constructor(readonly capacity = 4096) {
@@ -64,7 +49,7 @@ export class ParticleBuffer {
   }
 }
 
-/** Deterministic hash of three integers to [0, 1). */
+/** Three integers to [0, 1). */
 export function hash01(a: number, b: number, c: number): number {
   let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
   h = Math.imul(h ^ (h >>> 15), 0x27d4eb2f) ^ Math.imul(c + 0x165667b1, 0x9e3779b1);
@@ -78,7 +63,7 @@ const FRONT = [0, 1] as const;
 const REAR = [2, 3] as const;
 const ALL = [0, 1, 2, 3] as const;
 
-/** `skip`: a car that makes no smoke or sparks (the ghost overlay's ghost). */
+/** `skip`: a car that makes no smoke or sparks. */
 export function particlesAt(
   index: ReplayIndex,
   t: number,
@@ -123,14 +108,12 @@ export function particlesAt(
           const r1 = hash01(car * 8 + w, f, salt);
           const r2 = hash01(car * 8 + w, f, salt + 1);
           const r3 = hash01(car * 8 + w, f, salt + 2);
-          // Tire smoke leaves the wheel backward and out to the sides, in a cone
-          // behind the car, so a standing start does not ring every car with it.
+          // A cone behind the car, so a standing start does not ring every car with smoke.
           const ang =
             kind === ParticleKind.Dust
               ? r1 * Math.PI * 2
               : h + Math.PI + (r1 - 0.5) * (tight ? 0.8 : 1.5);
           const drift = (tight ? 0.25 + r2 * 0.6 : 0.6 + r2 * 1.6) * age;
-          // Smoke carries a little of the car's motion, then hangs in the air.
           const carry = v * 0.12 * (1 - Math.exp(-age * 4));
           const px = p[0] + Math.cos(ang) * drift + Math.cos(h) * carry;
           const py = p[1] + Math.sin(ang) * drift + Math.sin(h) * carry;

@@ -1,12 +1,5 @@
-/**
- * The race view: PixiJS canvas plus the broadcast overlay (timing tower, lap
- * counter, minimap, fastest-lap flash, car labels) and playback controls.
- *
- * One requestAnimationFrame loop advances the PlaybackClock by wall time and
- * draws the frame for clock.time. Overlays that change every frame (car labels,
- * minimap dots) are written straight to the DOM; the tower and lap counter go
- * through React at about 10 Hz, and immediately on seek or pause.
- */
+// The race view. One rAF loop advances the clock and draws; per-frame overlays (labels, minimap
+// dots) are written to the DOM directly, the tower goes through React at about 10 Hz.
 import {
   createContext,
   useCallback,
@@ -62,16 +55,12 @@ import { ghostGap, type GhostSection } from './ghost';
 
 export type StageVariant = 'full' | 'compact' | 'preview';
 
-/**
- * The look every stage under it takes when it is not given one (DESIGN.md 19.4): the showcase and
- * the lab bundles set `minimal` at their root, so each of their races drops the broadcast package;
- * the app keeps `broadcast`.
- */
+/** Default look for stages below. The showcase and lab set `minimal` at their root. */
 export const RaceLook = createContext<'broadcast' | 'minimal'>('broadcast');
 
 export interface RaceStageProps {
   replay: Replay;
-  /** The official result, so finished gaps match it exactly. */
+  /** So finished gaps match the official result exactly. */
   result?: RaceResult;
   variant?: StageVariant;
   autoplay?: boolean;
@@ -79,50 +68,25 @@ export interface RaceStageProps {
   initialMode?: CameraMode;
   /** Register as window.__gt3's playback target. */
   testHooks?: boolean;
-  /** Bind space, arrows, and number keys to this stage. */
   keyboard?: boolean;
-  /** Loop back to the start when the replay ends (home preview). */
   loop?: boolean;
   title?: string;
-  /** Paired with the title in the tower header, in ink-3 ("3 laps"). */
   titleDetail?: string;
   onEnded?: () => void;
-  /**
-   * The ghost overlay: a two-car replay from `ghostPair` (car 0 the design,
-   * car 1 the counterfactual), one car solid and the other a ghost, the scoped
-   * section marked, and a gap readout in place of the timing tower.
-   */
+  /** Two-car replay from `ghostPair`: one car solid, one ghost, a gap readout instead of the tower. */
   ghost?: GhostOptions;
-  /** Leave the timing tower off: a leaderboard beside the stage already orders the cars (the showcase hero). */
   hideTower?: boolean;
-  /**
-   * Called with the replay time of every frame drawn, so a panel beside the stage (the drive's
-   * network) can follow the same clock without a React render per frame.
-   */
+  /** Called every drawn frame, so a side panel can follow the clock without a React render. */
   onTime?: (t: number) => void;
-  /**
-   * A car of the race drawn as a ghost (the driver lab's scored race: the standard driver's car of
-   * the same race, laid over it): translucent, labelled, and never in the tower, the running order
-   * or the leader camera. It took no part in the race, so it touched nothing.
-   */
+  /** A car drawn translucent and kept out of the tower, order and leader camera. */
   raceGhost?: { car: number; label: string };
-  /** Where playback starts, paused there unless `autoplay` (a poster frame named by a hash). */
+  /** Paused there unless `autoplay`. */
   initialTime?: number;
-  /**
-   * `minimal` (the showcase and the lab, DESIGN.md section 19.4): no broadcast banners, no lower
-   * third, no minimap and no label hanging off every car; a timing tower of position, tone and gap,
-   * the lap, the ghost's name, a bar of play, time, scrubber and speed. A car names itself only
-   * while the pointer is on it. `broadcast` (the default) is the app's full package.
-   */
+  /** `minimal` drops banners, lower third, minimap and per-car labels; a car is named on hover. */
   look?: 'broadcast' | 'minimal';
-  /** What a car is called where the minimal look names it (on hover, in the tower's tooltip). */
   carLabel?: (car: { carId: string; name: string }) => string;
-  /**
-   * The minimal look: a car pointed at from outside the stage (its leaderboard row), by car id. It
-   * names itself and wears a ring, as if the pointer were on it.
-   */
+  /** Minimal look: a car id pointed at from outside the stage; it is named and ringed. */
   highlightCar?: string | null;
-  /** The minimal look: the car the pointer is on (by car id), or null as it leaves. */
   onHoverCar?: (carId: string | null) => void;
 }
 
@@ -131,18 +95,13 @@ export interface GhostOptions {
   solid: number;
   onSolid: (car: number) => void;
   section: GhostSection | null;
-  /** Where playback starts and Restart returns to: a little before the section. */
+  /** Where playback starts and Restart returns to, a little before the section. */
   startAt: number;
   /** Where the two cars are level ("T1 entry, lap 2"), and when. */
   syncLabel: string;
   syncAt: number;
-  /** What the readout calls the two cars (default "Design", "Reverted"). */
   names?: readonly [string, string];
-  /**
-   * `pair` frames both cars while they fit and says in the readout when one
-   * runs out of frame (a whole run, where the cars part); `car` (the default)
-   * follows the solid car close up (a short section, where they stay close).
-   */
+  /** `pair` frames both cars while they fit; `car` (default) follows the solid car close up. */
   frame?: 'car' | 'pair';
 }
 
@@ -152,30 +111,22 @@ interface OverlayState {
   fastest: ReturnType<typeof fastestLapAt>;
   penalties: PenaltyMoment[];
   contact: ContactMoment | undefined;
-  /** The car the leader camera is on. */
   subject: number;
   t: number;
 }
 
 const FLASH_S = MOMENT_S;
-/** How near the pointer must be to a car, in stage pixels, for the minimal look to name it. */
+/** Stage px. */
 const HOVER_PX = 22;
-/** Broadcast panels car labels must not hide under. */
+/** Panels car labels must not hide under. */
 const PANEL_SELECTOR = '.tower, .minimap, .playback, .lower-third > *, .stage__preview-toggle';
-/**
- * Panels that stay put, which the pack and grid framings keep the cars clear
- * of: the lower third's whole line (its moments come and go; the framing
- * does not move for them), not the banners in it.
- */
+/** The camera avoids the whole lower-third strip, so it does not move as banners come and go. */
 const CAMERA_PANEL_SELECTOR = '.tower, .minimap, .playback, .lower-third, .stage__preview-toggle';
-/** Controls laid over the stage from outside it (the race screen's Results button). */
+/** Controls over the stage from outside it. */
 const OUTSIDE_PANEL_SELECTOR = ':scope > .results-toggle';
 
-/** The boxes of the elements matching `selector`, in the stage's own pixels. */
+/** Measured against the stage's own rect: offsetParent offsets would be wrong for these. */
 function panelBoxes(stage: HTMLElement, selector: string): Box[] {
-  // Measured in the stage's own pixels: a lower-third banner sits in a
-  // positioned strip and the Results button outside the stage, so offsets
-  // from their parents would put them in the wrong place.
   const origin = stage.getBoundingClientRect();
   const out: Box[] = [];
   const panels = [
@@ -189,10 +140,10 @@ function panelBoxes(stage: HTMLElement, selector: string): Box[] {
   }
   return out;
 }
-/** The banner fades in over this much replay time, code and time together. */
+/** Replay seconds. */
 const FLASH_ENTER_S = 0.15;
 
-/** Banner entrance as a function of replay time, so a seek redraws it exactly. */
+/** A function of replay time, so a seek redraws it exactly. */
 function flashStyle(t: number, at: number): { opacity: string } {
   const u = Math.min(1, Math.max(0, (t - at) / FLASH_ENTER_S));
   return { opacity: u.toFixed(3) };
@@ -207,7 +158,7 @@ function modeLabel(mode: CameraMode, index: ReplayIndex): string {
   return mode.kind;
 }
 
-/** A replay the stage can play; anything else gets an empty state instead of a crash. */
+/** Anything else gets an empty state instead of a crash. */
 function playable(replay: Replay): boolean {
   return (
     replay.frame_count > 0 &&
@@ -271,7 +222,6 @@ function PlayableStage({
   const labelsRef = useRef<HTMLDivElement>(null);
   const leashRef = useRef<SVGSVGElement>(null);
   const ringRef = useRef<HTMLDivElement>(null);
-  /** The car the ring is on: the one pointed at from outside the stage, by index. */
   const markRef = useRef<number | null>(null);
   const minimapRef = useRef<MinimapHandle>(null);
   const rendererRef = useRef<RaceRenderer | null>(null);
@@ -283,8 +233,6 @@ function PlayableStage({
   const [seekTick, setSeekTick] = useState(0);
   const lowerRef = useRef<HTMLDivElement>(null);
   const intervals = useMemo(() => new FrameTimes(), []);
-  // The ghost overlay follows the solid car close up: the ghost is within a
-  // car length or two for most claims, and the readout gives the gap.
   const defaultMode: CameraMode =
     initialMode ??
     (ghost
@@ -344,7 +292,7 @@ function PlayableStage({
     (t: number, view: View, vp: Viewport) => {
       const labels = labelsRef.current;
       if (labels) {
-        // Read the panels' boxes first, then write: labels stay out from under them.
+        // Read all boxes before writing, to avoid layout thrash.
         const stage = labels.parentElement;
         const blocked = stage ? panelBoxes(stage, PANEL_SELECTOR) : [];
         const layout = stageLabelLayout(
@@ -363,7 +311,7 @@ function PlayableStage({
           const el = children[car] as HTMLElement | undefined;
           const place = layout[car];
           if (!el || !place) continue;
-          // Whole pixels: a label's raster must not depend on where it was before.
+          // Whole pixels, so the raster does not depend on the previous position.
           el.style.transform = `translate(${place.x}px, ${place.y}px)`;
           el.style.opacity = place.visible ? '1' : '0';
           el.dataset.slot = String(place.slot);
@@ -378,7 +326,6 @@ function PlayableStage({
               line.setAttribute('y2', String(place.leash.y2));
               line.setAttribute('visibility', 'visible');
             } else {
-              // No leftover coordinates: the markup depends only on this frame.
               for (const k of ['x1', 'y1', 'x2', 'y2']) line.removeAttribute(k);
               line.setAttribute('visibility', 'hidden');
             }
@@ -393,7 +340,7 @@ function PlayableStage({
           const p = poseAt(index, car, t);
           const [sx, sy] = worldToScreen(view, vp, p.x, p.y);
           const [ux, uy] = worldToScreen(view, vp, p.x + 1, p.y);
-          // About a car and a half across, whatever the camera's zoom.
+          // About a car and a half across at any zoom.
           const d = Math.max(24, Math.round(Math.hypot(ux - sx, uy - sy) * 6.5));
           ring.style.width = ring.style.height = `${d}px`;
           ring.style.transform = `translate(${Math.round(sx - d / 2)}px, ${Math.round(sy - d / 2)}px)`;
@@ -410,11 +357,9 @@ function PlayableStage({
     [index],
   );
 
-  // The first frame, painted in the commit that mounts the stage when the race load drew it
-  // ahead (first-frame.ts): the renderer's GPU setup takes a few frames more.
+  // A first frame painted at mount (first-frame.ts) covers the renderer's GPU setup.
   const firstRef = useRef<HTMLCanvasElement | null>(null);
   const onTimeRef = useLatest(onTime);
-  /** The stage says on itself whether a frame is on it (`data-drawn`), painted or rendered. */
   const markDrawn = (on: boolean) =>
     hostRef.current?.parentElement?.setAttribute('data-drawn', on ? 'true' : 'false');
   const drawNow = useCallback(
@@ -422,8 +367,7 @@ function PlayableStage({
       const r = rendererRef.current;
       if (!r) return;
       const t0 = performance.now();
-      // On a seek or pause the React overlay commits first, so the frame drawn
-      // below and the overlay it positions are for the same replay time.
+      // On seek or pause the React overlay commits first, so frame and overlay share a time.
       if (forceOverlay) {
         lastOverlayWall.current = t0;
         const next = computeOverlay(clock.time);
@@ -434,7 +378,6 @@ function PlayableStage({
       const snap = r.render(clock.time);
       updateDomOverlays(snap.t, snap.view, snap.viewport);
       onTimeRef.current?.(snap.t);
-      // A contact is named on its first frame, not at the next overlay refresh.
       const focus = modeRef.current.kind === 'car' ? modeRef.current.car : null;
       const contactAt = contactMomentAt(index, clock.time, focus)?.at ?? null;
       const newContact = contactAt !== lastContactAt.current;
@@ -446,18 +389,16 @@ function PlayableStage({
       frameTimes.push(performance.now() - t0);
       if (!readyRef.current) {
         readyRef.current = true;
-        // The renderer's first frame replaces the one painted at mount.
         firstRef.current?.remove();
         firstRef.current = null;
         setReady(true);
         markDrawn(true);
       }
     },
-    // onTimeRef is a ref (useLatest): listed for the rule, it never changes.
+    // onTimeRef is a stable ref, listed for the lint rule.
     [clock, computeOverlay, frameTimes, updateDomOverlays, index, onTimeRef],
   );
 
-  // The first frame (declared above, with the draw that replaces it).
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host || readyRef.current) return;
@@ -484,11 +425,10 @@ function PlayableStage({
       firstRef.current?.remove();
       firstRef.current = null;
     };
-    // The opening frame only: the mode and start apply at mount.
+    // Mode and start apply at mount only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index]);
 
-  // Create the renderer.
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -527,10 +467,8 @@ function PlayableStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, clock]);
 
-  // The frame loop. It consumes the full wall time between frames; when the
-  // page is hidden, playback pauses and stays paused until the reader plays it
-  // again (SPEC "Embedding": a post scrolled past, or a tab left, does not
-  // come back to a race that ran on without them).
+  // The frame loop. A hidden page pauses playback and it stays paused until the reader
+  // plays again, so a tab left open does not come back to a race that ran on.
   useEffect(() => {
     let raf = 0;
     const frameLoop = new FrameLoop(clock);
@@ -552,7 +490,6 @@ function PlayableStage({
           onEndedRef.current?.();
         }
       }
-      // Draw while playing, while the camera eases, and once after anything changes.
       const r = rendererRef.current;
       const needed = clock.isPlaying || wasPlaying || dirtyRef.current || (r?.blending ?? false);
       if (needed && document.visibilityState === 'visible') {
@@ -574,19 +511,18 @@ function PlayableStage({
     };
   }, [clock, drawNow, loop, onEndedRef, intervals]);
 
-  // Only play/pause reaches React here; the time display subscribes on its own.
+  // Only play/pause reaches React; the time display subscribes on its own.
   useEffect(
     () =>
       clock.subscribe((s, reason) => {
         if (reason === 'tick') return;
         setPlaying(s.playing);
-        // A pause freezes the picture, camera included (DESIGN.md 2.7).
+        // A pause freezes the picture, camera included.
         if (!s.playing) {
           rendererRef.current?.snap();
           drawNow(true);
         }
-        // A seek is a cut, not an overtake: the tower snaps on it.
-        // Play at the finish restarts from zero: also a cut.
+        // A seek, or play restarting from zero, is a cut: the tower snaps instead of animating.
         if (reason === 'seek' || (reason === 'play' && s.time === 0)) setSeekTick((n) => n + 1);
       }),
     [clock, drawNow],
@@ -596,10 +532,8 @@ function PlayableStage({
     (m: CameraMode) => {
       modeRef.current = m;
       setModeState(m);
-      // Ease the camera only during playback; a paused frame stays a pure
-      // function of replay time.
+      // Ease only while playing; a paused frame stays a pure function of replay time.
       rendererRef.current?.setMode(m, clock.isPlaying && !prefersReducedMotion());
-      // The ghost is already drawn faint; following a car does not dim the other.
       rendererRef.current?.setFocus(
         m.kind === 'car' && ghostCarRef.current === null ? m.car : null,
       );
@@ -665,7 +599,6 @@ function PlayableStage({
     };
   }, [clock, index, isGhost]);
 
-  // window.__gt3
   useEffect(() => {
     if (!testHooks) return;
     const handle: StageHandle = {
@@ -687,11 +620,8 @@ function PlayableStage({
     return registerStage(handle);
   }, [testHooks, seek, clock, drawNow, frameTimes, intervals, stateFor]);
 
-  // Swapping which car is solid is a cut: the camera moves to the new solid
-  // car at once, the frame still a function of replay time. A layout effect,
-  // so the renderer has the new ghost in the same commit that presses the
-  // control: with a passive effect, anything that drew between the commit and
-  // the effect (a pause, a seek) drew the old ghost under the new control.
+  // Swapping the solid car is a cut. A layout effect: with a passive one, a draw between commit
+  // and effect (a pause, a seek) would show the old ghost under the new control.
   useLayoutEffect(() => {
     if (ghostCar === null || ghostCarRef.current === ghostCar) return;
     ghostCarRef.current = ghostCar;
@@ -711,8 +641,7 @@ function PlayableStage({
     drawNow(true);
   }, [clock, drawNow]);
   const restart = useCallback(() => {
-    // The ghost overlay's start is the lead-in to the section, not the grid. A poster frame's
-    // start is only where it opened: Restart goes back to the grid.
+    // A ghost overlay restarts at its lead-in; a poster frame restarts at the grid.
     if (startAt > 0 && ghost) {
       clock.seek(startAt);
       clock.play();
@@ -721,8 +650,7 @@ function PlayableStage({
     drawNow(true);
   }, [clock, drawNow, startAt, ghost]);
 
-  // Keyboard: the stage's keys are actions in the page's one registry, so the
-  // shortcut sheet and the command menu list them and a field keeps its typing.
+  // Keys go through the page's action registry, so a focused field keeps its typing.
   const stepOf = (e?: KeyboardEvent) => (e?.shiftKey ? 1 : 5);
   useActions(
     keyboard
@@ -797,7 +725,7 @@ function PlayableStage({
       : [],
   );
 
-  // The minimal look names a car only while the pointer is on it: the nearest car within reach.
+  // Minimal look: name the nearest car within reach of the pointer.
   const hoverRef = useRef<number | null>(null);
   const onHoverRef = useLatest(onHoverCar);
   const setHoverCar = (car: number | null) => {
@@ -808,7 +736,6 @@ function PlayableStage({
     if (car !== null) kids?.[car]?.classList.add('is-hover');
     onHoverRef.current?.(car === null ? null : (index.cars[car]?.carId ?? null));
   };
-  // A car pointed at from outside (its row): its label shows and a ring sits on it.
   const markIndex =
     minimal && highlightCar !== null
       ? (index.cars.find((c) => c.carId === highlightCar && c.index !== raceGhostCar)?.index ??
@@ -829,7 +756,6 @@ function PlayableStage({
       }
     }
     dirtyRef.current = true;
-    // Draw the ring where the car is now, whether the race plays or not.
     const r = rendererRef.current;
     const view = r?.view;
     if (r && view) updateDomOverlays(clock.time, view, r.viewport);
@@ -856,7 +782,7 @@ function PlayableStage({
     setHoverCar(best);
   };
 
-  // The ghost overlay is two laps of one car, not a race: no race moments.
+  // A ghost overlay is not a race: no race moments.
   const fastestFlash =
     !ghost &&
     overlay.fastest &&
@@ -865,7 +791,6 @@ function PlayableStage({
       ? overlay.fastest
       : undefined;
   const penaltyFlash = ghost ? [] : overlay.penalties;
-  // Contact names a moment only while the timing moments leave room for it.
   const contactFlash =
     !ghost && overlay.contact && !(fastestFlash && penaltyFlash.length > 0)
       ? overlay.contact
@@ -1048,7 +973,6 @@ function PlayableStage({
               className="fastest-flash contact-flash"
               data-testid="contact-flash"
               key={`contact-${contactFlash.car}-${contactFlash.other}-${contactFlash.at}`}
-              /* An impact is a cut: both codes at full strength from its first frame. */
               role="status"
               aria-label={`Contact: ${index.cars[contactFlash.car]?.name ?? ''} hit ${index.cars[contactFlash.other]?.name ?? ''}`}
             >
@@ -1110,7 +1034,6 @@ function PlayableStage({
   );
 }
 
-/** The lap, alone, where the minimal look has no tower (a leaderboard beside the stage orders the cars). */
 function LapChip({ lap, single }: { lap: LapCounter; single: boolean }) {
   return (
     <div className="stage-lap" data-testid="lap-counter" aria-live="off">

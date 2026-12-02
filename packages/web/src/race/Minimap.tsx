@@ -11,13 +11,12 @@ interface Props {
   index: ReplayIndex;
   leader: number | undefined;
   focus: number | null;
-  /** The ghost overlay's scoped section, drawn over a muted track. */
   section?: GhostSection | null;
-  /** The ghost overlay's ghost: a ring, not a dot. */
+  /** Drawn as a ring, not a dot. */
   ghostCar?: number | null;
 }
 
-/** Whole-track map with a dot per car and the camera's frame. Dots move by direct DOM writes. */
+/** Dots move by direct DOM writes. */
 export const Minimap = memo(
   forwardRef<MinimapHandle, Props>(function Minimap(
     { index, leader, focus, section = null, ghostCar = null },
@@ -81,7 +80,7 @@ export const Minimap = memo(
       [index],
     );
 
-    // Draw the leader and the followed car last so they sit on top.
+    // Leader and followed car last, on top.
     const order = index.cars
       .map((c) => c.index)
       .sort(

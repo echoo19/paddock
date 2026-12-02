@@ -1,8 +1,4 @@
-/**
- * The playback clock. Replay time only moves when tick() is called with a wall
- * time delta, or when seek() sets it, so tests can pause and seek to an exact
- * time and get an identical frame.
- */
+// Replay time moves only through tick() or seek(), so a seek to a time gives an identical frame.
 export const SPEEDS = [1, 2, 4, 8, 16] as const;
 export type Speed = (typeof SPEEDS)[number];
 
@@ -14,7 +10,7 @@ export interface ClockState {
   ended: boolean;
 }
 
-/** Why the clock changed: a tick is time passing during playback; everything else is a user action. */
+/** A tick is time passing; everything else is a user action. */
 export type ClockReason = 'tick' | 'seek' | 'play' | 'pause' | 'speed' | 'duration' | 'end';
 
 type Listener = (state: ClockState, reason: ClockReason) => void;
@@ -59,7 +55,7 @@ export class PlaybackClock {
     };
   }
 
-  /** Advance by a wall-clock delta in seconds. Returns true if time moved. */
+  /** Wall-clock seconds. Returns true if time moved. */
   tick(wallDt: number): boolean {
     if (!this.playing || wallDt <= 0) return false;
     const next = Math.min(this.duration, this.t + wallDt * this.rate);
@@ -119,12 +115,7 @@ export class PlaybackClock {
   }
 }
 
-/**
- * Wraps a clock listener so time-only updates (ticks) reach it at most once
- * per `wallMs` of wall time, while seeks, play, pause, speed changes, and the
- * end arrive immediately. Displays of the playback time use this so that 8x
- * and 16x playback do not re-render React on every frame.
- */
+/** Ticks reach the listener at most once per `wallMs`; everything else arrives at once. */
 export function throttleTicks(
   fn: (state: ClockState) => void,
   wallMs: number,
@@ -140,18 +131,15 @@ export function throttleTicks(
 }
 
 /**
- * Drives a PlaybackClock from animation frames. Each step advances the clock
- * by the full wall time since the previous step, however long the gap, so a
- * stalled frame never loses replay time. After the page has been hidden,
- * reanchor() makes the next step start fresh instead of jumping by the time
- * spent hidden (the stage pauses on hide and resumes on show).
+ * Each step advances by the full wall time since the last, so a stalled frame loses no replay
+ * time. reanchor() after the page was hidden avoids jumping by the hidden time.
  */
 export class FrameLoop {
   private last: number | null = null;
 
   constructor(private clock: PlaybackClock) {}
 
-  /** Returns the wall interval since the previous step in ms (0 on the first step after an anchor). */
+  /** Wall ms since the previous step, 0 right after an anchor. */
   step(nowMs: number): { intervalMs: number; wasPlaying: boolean; ended: boolean } {
     const intervalMs = this.last === null ? 0 : Math.max(0, nowMs - this.last);
     this.last = nowMs;

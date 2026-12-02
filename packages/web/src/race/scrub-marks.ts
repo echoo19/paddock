@@ -1,13 +1,8 @@
-/**
- * Marks on the playback scrubber, one shape per kind (DESIGN.md, "Playback
- * bar"): where the lap counter turns, fastest laps, contact, and track-limits
- * penalties. A real race has contact every few seconds, so contacts close
- * together in time are one mark that names how many touches it covers;
- * otherwise the scrubber would be a solid caution line hiding the penalties.
- */
+// Scrubber marks. Contacts close in time share one counted mark, or a real race would turn the
+// scrubber into a solid line hiding the penalties.
 import type { ReplayIndex } from './replay-index';
 
-/** `sync`: the ghost overlay's point where the two cars are level. */
+/** `sync`: where the ghost overlay's two cars are level. */
 export type ScrubMarkKind = 'lap' | 'contact' | 'penalty' | 'fastest' | 'sync';
 
 export interface ScrubMark {
@@ -16,15 +11,14 @@ export interface ScrubMark {
   label: string;
 }
 
-/** Contacts within this of a mark's first touch share it: at least 1.5 s, or 1/120 of the replay. */
+/** At least 1.5 s, or 1/120 of the replay. */
 export function contactClusterGap(duration: number): number {
   return Math.max(1.5, duration / 120);
 }
 
 export function scrubMarks(index: ReplayIndex): ScrubMark[] {
   const { replay } = index;
-  // Lap ticks: when the lap counter turns, the first time any car starts that
-  // lap. The first car across is not always the winner (penalties).
+  // A lap tick is the first time any car starts that lap; that car is not always the winner.
   const firstAt = new Map<number, number>();
   for (const e of replay.events) {
     if (e.type !== 'lap' || e.lap === undefined || e.lap >= index.laps) continue;
@@ -41,8 +35,7 @@ export function scrubMarks(index: ReplayIndex): ScrubMark[] {
   for (const e of replay.events) {
     if (e.type !== 'contact') continue;
     const c = clusters[clusters.length - 1];
-    // A cluster spans at most `gap` from its first touch, so a long run of
-    // contact still gets a mark every so often.
+    // Clusters span at most `gap`, so a long run of contact still gets periodic marks.
     if (c && e.t_s - c.t < gap) {
       c.n++;
     } else clusters.push({ t: e.t_s, n: 1 });
@@ -65,6 +58,6 @@ export function scrubMarks(index: ReplayIndex): ScrubMark[] {
     kind: 'fastest' as const,
     label: 'Fastest lap',
   }));
-  // Later kinds paint over earlier ones: a penalty or a fastest lap is never hidden by contact.
+  // Later kinds paint over earlier ones, so contact never hides a penalty or fastest lap.
   return [...laps, ...contacts, ...penalties, ...fastest];
 }

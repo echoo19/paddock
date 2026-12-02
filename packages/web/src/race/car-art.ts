@@ -1,47 +1,24 @@
-/**
- * The shared car artwork: a GT3-style car built from a design, as a function
- * from a point on the car (meters, car facing +x, y to its right) to what is
- * there: a material, a height for the pixel lighting, and the slope of the
- * paint. The pixel rasterizer (src/pixel/car-sprite.ts) samples it for the
- * race stage, the ghost, and the car renders in the garage, entry, standings,
- * workshop and timing tower, so every surface shows the same car.
- *
- * What comes from the design (DESIGN.md, "Cars"):
- * - length and the axles from the wheelbase; width and the arches from the
- *   track width and the tire width
- * - the splitter's depth and the dive planes from the front splitter
- * - the swan-neck rear wing's chord and span from the rear wing (no wing at
- *   0%, a ducktail lip instead)
- * - a GT body variant from the body style, and a livery layout from the
- *   name and number, in the entry's three colors. No number is painted on the car: a team is its
- *   model, with no number anywhere (Jake, 2026-11-30)
- *
- * A race replay that carries `cars[].body` gets the car fitted to it: the
- * nose (splitter lip) ends at `front_m`, the tail (diffuser) at `rear_m`, the
- * arches are `width_m` across, and the axles sit by the weight distribution,
- * so two cars drawn touching are touching in the simulator.
- */
+// The car artwork as a function from a point on the car (meters, facing +x, y to its right)
+// to material, height and paint slope. With a replay's `body` the drawn car matches the
+// simulator's contact box, so cars drawn touching are touching.
 import type { Design } from '@gt3/shared';
 
 /** Tire widths by choice, m. */
 export const TIRE_WIDTH_M = { narrow: 0.25, standard: 0.31, wide: 0.39 } as const;
 export const TIRE_LENGTH_M = 0.66;
 
-/** The contact rectangle a race replay carries, from the center of gravity (SIM_API "Body"). */
+/** Contact box from the center of gravity, m. */
 export interface CarBody {
   front_m: number;
   rear_m: number;
   width_m: number;
 }
 
-/** The livery a design that names no colors is drawn in. */
 export const DEFAULT_LIVERY = { primary: '#e2e8f0', secondary: '#1e293b', accent: '#f472b6' };
 
-/** The primary color a design is drawn in. */
 export const primaryOf = (design: Design): string =>
   design.cosmetic?.primary_color ?? DEFAULT_LIVERY.primary;
 
-/** What a point on the car is. Paint takes the livery channel's colors. */
 export const MAT = {
   none: 0,
   paintPrimary: 1,
@@ -61,13 +38,12 @@ export const MAT = {
 } as const;
 export type Mat = (typeof MAT)[keyof typeof MAT];
 
-/** Heights for the lighting: the splitter sits low, the roof high, the wing highest. */
+/** Heights for the pixel lighting. */
 export const HEIGHT = { low: 1, tire: 1, body: 2, glass: 3, roof: 4, mirror: 4, stalk: 5, wing: 6 };
 
 export const BODY_VARIANTS = ['classic', 'endurance', 'wedge', 'fastback'] as const;
 export type BodyVariant = (typeof BODY_VARIANTS)[number];
 
-/** Body style (design.cosmetic.body_style) to the GT body drawn for it. */
 export const VARIANT_OF: Record<string, BodyVariant> = {
   coupe: 'classic',
   endurance: 'endurance',
@@ -75,15 +51,11 @@ export const VARIANT_OF: Record<string, BodyVariant> = {
   fastback: 'fastback',
 };
 
-/**
- * Livery layouts. The primary color always carries the silhouette; the
- * secondary and accent are marks inside it (stripes, a sash, a colored nose),
- * never a half of the car or a pattern, so a car's shape survives at race size.
- */
+/** The primary color carries the silhouette; secondary and accent are only marks inside it. */
 export const LIVERY_LAYOUTS = ['stripes', 'sash', 'sides', 'arrow', 'nose'] as const;
 export type LiveryLayout = (typeof LIVERY_LAYOUTS)[number];
 
-/** A deterministic livery layout from the design: its name and number, never its performance. */
+/** Hashed from name and number only, never from performance. */
 export function liveryLayout(design: Design): LiveryLayout {
   const c = design.cosmetic ?? {};
   const key = `${c.name ?? ''}#${c.number ?? ''}`;
@@ -92,12 +64,7 @@ export function liveryLayout(design: Design): LiveryLayout {
   return LIVERY_LAYOUTS[(h >>> 0) % LIVERY_LAYOUTS.length]!;
 }
 
-/**
- * Where the axles sit along the car, in meters from the point a replay
- * positions (+ forward). With a body the replay position is the center of
- * gravity, so the axles sit by the weight distribution; without one the car
- * is centered between them.
- */
+/** Meters forward of the replay position: the center of gravity with a body, else mid-wheelbase. */
 export function axleOffsets(design: Design, body?: CarBody): { front: number; rear: number } {
   const wb = design.chassis.wheelbase_m;
   if (!body) return { front: wb / 2, rear: -wb / 2 };
@@ -105,16 +72,11 @@ export function axleOffsets(design: Design, body?: CarBody): { front: number; re
   return { front: wb * (1 - wd), rear: -wb * wd };
 }
 
-/** The unfitted half width: the arches just clear the tires. */
 function naturalHalf(design: Design): number {
   return design.chassis.track_width_m / 2 + TIRE_WIDTH_M[design.tires.width] / 2 + 0.03;
 }
 
-/**
- * Where the drawn wheels are, for marks, smoke and trails: the axle offsets
- * from the replay position and the distance between the left and right
- * wheel centers (scaled with the arches when the body sets the width).
- */
+/** Track is scaled with the arches when the body sets the width. */
 export function wheelGeometry(
   design: Design,
   body?: CarBody,
@@ -125,19 +87,18 @@ export function wheelGeometry(
   return { ...axles, track: tw * (body.width_m / 2 / naturalHalf(design)) };
 }
 
-/** Everything the car's shape needs, worked out once from the design. */
 export interface GtModel {
   design: Design;
   variant: BodyVariant;
   layout: LiveryLayout;
-  /** Extents: nose tip ahead of the origin, tail behind it (positive), half width. */
+  /** Nose ahead of the origin, tail behind it (positive), m. */
   front: number;
   rear: number;
   half: number;
   xF: number;
   xR: number;
   tireL: number;
-  /** Where the bodywork ends, ahead of the splitter lip and the diffuser. */
+  /** Bodywork ends, short of the splitter lip and diffuser. */
   frontBody: number;
   rearBody: number;
   waist: number;
@@ -146,17 +107,14 @@ export interface GtModel {
   archR: number;
   noseR: number;
   tailR: number;
-  /** Half width of the front arches (the wedge's are narrower than its rear ones). */
   frontArch: number;
-  /** How far ahead of the front axle the hood narrows to the nose, m. */
   noseTaper: number;
-  /** The wedge's nose: half width at the tip, a straight taper back to the front arches. */
+  /** Wedge only: half width at the nose tip. */
   tipHalf: number;
-  /** The endurance car's fender channels, as a fraction of the half width (0: none). */
+  /** Fender channels as a share of the half width; 0 for none. */
   channel: number;
-  /** Louvres in the fastback's long back light. */
   louvres: boolean;
-  /** Greenhouse: windscreen base, roof front, roof rear, back light end; and half widths. */
+  /** Greenhouse: windscreen base, roof front, roof rear, back light end; then half widths. */
   ws: number;
   rf: number;
   rr: number;
@@ -168,7 +126,6 @@ export interface GtModel {
   canards: number;
   wing: { lead: number; trail: number; half: number; flap: boolean } | null;
   stalkY: number;
-  /** The paint channel the wing takes: the livery color that stands off the asphalt best. */
   wingMat: Mat;
 }
 
@@ -190,22 +147,8 @@ function lum(hex: string): number {
 }
 
 /**
- * The four GT bodies in plan, each a different answer to the same dimensions,
- * so the styles stay apart at race size even in one color:
- *
- * - classic: a front-engined coupe. A long hood that tapers hard to a narrow
- *   nose, a deep waist between standing arches, the cabin set far back behind
- *   an upright windscreen, a short square deck.
- * - endurance: a prototype-bodied car. Flush and wide, nearly a rectangle in
- *   plan, a blunt nose split from the fenders by two channels, a narrow canopy
- *   pulled forward behind a long raked screen, a long flat deck with a fin.
- * - wedge: a straight taper from a pointed nose to the widest point at the
- *   rear arches, a long raked screen, a square-cut tail.
- * - fastback: a mid-engined car. A short round nose, the cabin forward, a long
- *   back light with louvres over the engine, a teardrop tail.
- *
- * Fractions are of the half width; lengths are meters; `cabin` places the
- * windscreen's base along the wheelbase from the rear axle.
+ * Plan shapes, distinct at race size even in one color. Fractions are of the half width,
+ * lengths in meters; `cabin` places the windscreen base along the wheelbase from the rear axle.
  */
 const SHAPES: Record<
   BodyVariant,
@@ -320,7 +263,6 @@ export function gtModel(design: Design, body?: CarBody): GtModel {
   const splitDepth = 0.05 + 0.17 * (fw / 100);
   const frontBody = front - splitDepth;
   const rearBody = rear - 0.07;
-  // Wider tires pull the arches further out from the waist.
   const inset = 0.1 + 0.4 * tireW;
   const shape = SHAPES[variant];
   const ws = xR + shape.cabin * wb;
@@ -331,8 +273,8 @@ export function gtModel(design: Design, body?: CarBody): GtModel {
   const wingHalf = half * (0.74 + 0.2 * (rw / 100));
   const s = c.secondary_color ?? DEFAULT_LIVERY.secondary;
   const a = c.accent_color ?? DEFAULT_LIVERY.accent;
-  // The wing takes whichever of secondary and accent stands further off the
-  // asphalt (relative luminance about 0.035), so its size always reads.
+  // The wing takes whichever of secondary and accent contrasts more with the asphalt
+  // (relative luminance about 0.035), so its size always reads.
   const off = (hex: string) => Math.abs(Math.log((lum(hex) + 0.05) / 0.085));
   const wingMat = off(s) >= off(a) ? MAT.paintSecondary : MAT.paintAccent;
   return {
@@ -351,7 +293,7 @@ export function gtModel(design: Design, body?: CarBody): GtModel {
     noseHalf: half * shape.noseHalf,
     tailHalf: half * shape.tailHalf,
     archR: TIRE_LENGTH_M / 2 + 0.13,
-    // The nose and tail round off ahead of and behind the wheels, never over them.
+    // Round off clear of the wheels.
     noseR: Math.max(0.04, Math.min(shape.noseR, frontBody - xF - TIRE_LENGTH_M / 2 - 0.02)),
     tailR: Math.max(0.04, Math.min(shape.tailR, rearBody + xR - TIRE_LENGTH_M / 2 - 0.02)),
     frontArch: half * shape.frontArch,
@@ -366,7 +308,6 @@ export function gtModel(design: Design, body?: CarBody): GtModel {
     ghWs: half * shape.ghWs,
     ghRoof: half * shape.ghRoof,
     ghBl: half * shape.ghBl,
-    // The splitter follows the nose: under the wedge's point it is narrow too.
     splitHalf: Math.min(half * 0.82, shape.tip > 0 ? half * (shape.tip + 0.14) : half),
     canards: fw >= 70 ? 2 : fw >= 40 ? 1 : 0,
     wing:
@@ -383,7 +324,6 @@ const smooth = (e0: number, e1: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** The body's half width at u: arches over the axles, a waist between, the nose and tail of its style. */
 export function halfWidthAt(m: GtModel, u: number): number {
   if (u > m.frontBody || u < -m.rearBody) return 0;
   const bump = (axle: number) => {
@@ -399,8 +339,7 @@ export function halfWidthAt(m: GtModel, u: number): number {
   if (u < m.xR) base = m.waist + (m.tailHalf - m.waist) * smooth(-m.xR, -m.xR + 0.4, -u);
   let hw = Math.max(arch, base);
   if (m.tipHalf > 0) {
-    // The wedge: flat sides, then one straight taper from just ahead of the
-    // front arches to a pointed nose; the arches still cover the tires.
+    // Wedge: one straight taper from the front arches to the point.
     const from = m.xF + m.archR;
     if (u > from) {
       const k = Math.min(1, (u - from) / (m.frontBody - from));
@@ -408,7 +347,6 @@ export function halfWidthAt(m: GtModel, u: number): number {
     }
     return Math.max(0, hw);
   }
-  // Nose: rounded off at its radius.
   const n0 = m.frontBody - m.noseR;
   if (u > n0 && m.noseR > 0) {
     const d = u - n0;
@@ -422,9 +360,8 @@ export function halfWidthAt(m: GtModel, u: number): number {
   return Math.max(0, hw);
 }
 
-/** The greenhouse's half width at u (windscreen to back light), or 0 outside it. */
+/** 0 outside the greenhouse. */
 function greenhouseAt(m: GtModel, u: number, v: number): number {
-  // The windscreen's base bows forward in the middle.
   const base = m.ws + 0.12 * (1 - Math.min(1, (v / m.ghWs) ** 2));
   if (u > base || u < m.bl) return 0;
   if (u > m.ws) return m.ghWs;
@@ -433,7 +370,7 @@ function greenhouseAt(m: GtModel, u: number, v: number): number {
   return m.ghBl + ((m.ghRoof - m.ghBl) * (u - m.bl)) / (m.rr - m.bl);
 }
 
-/** Which livery channel paints the body at (u, v = |y|). */
+/** v = |y|. */
 function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Mat {
   const P = MAT.paintPrimary;
   const S = MAT.paintSecondary;
@@ -441,8 +378,7 @@ function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Ma
   const h = m.half;
   switch (m.layout) {
     case 'stripes': {
-      // Twin stripes nose to tail, an accent pinstripe outside each.
-      // With too few pixels for two stripes and a gap, one stripe down the middle.
+      // Too few pixels for two stripes and a gap: one stripe down the middle.
       if (minM > 0.12) return v < minM * 0.5 ? S : P;
       const pin = Math.max(0.05, minM);
       if (v >= 0.07 * h && v < 0.21 * h) return S;
@@ -450,7 +386,6 @@ function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Ma
       return P;
     }
     case 'sash': {
-      // One band across the car behind the cabin, swept back toward the flanks.
       const b = m.bl - 0.05 - (v / h) * 0.35;
       const w = Math.max(0.3, minM * 2);
       if (u <= b && u > b - w) return S;
@@ -458,7 +393,6 @@ function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Ma
       return P;
     }
     case 'sides': {
-      // A sweep along the flanks, the hood and roof clean.
       const line = 0.76 * h - (u - m.xR) * 0.03;
       const w = Math.max(0.06, minM);
       if (v > line + w) return S;
@@ -467,7 +401,6 @@ function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Ma
       return P;
     }
     case 'arrow': {
-      // An accent chevron on the hood pointing forward; a secondary tail.
       const tip = m.frontBody - 0.3;
       const d = tip - u - v * 1.15;
       const w = Math.max(0.16, minM * 1.5);
@@ -476,8 +409,6 @@ function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Ma
       return P;
     }
     case 'nose': {
-      // An endurance nose: the secondary from the splitter to the front arches,
-      // an accent line where it meets the primary.
       const edge = m.xF + (v / h) * 0.25;
       if (u > edge) return S;
       if (minM < 0.12 && u > edge - Math.max(0.06, minM)) return A;
@@ -486,7 +417,7 @@ function liveryAt(m: GtModel, u: number, v: number, y: number, minM: number): Ma
   }
 }
 
-/** One sample of the car: material, height, and the paint's slope (toward x, toward y). */
+/** nx, ny: the paint's slope toward x and y. */
 export interface CarSample {
   mat: Mat;
   height: number;
@@ -495,11 +426,8 @@ export interface CarSample {
 }
 
 /**
- * What is at (u, y) on the car. `minM` is the size of one pixel in meters at
- * the resolution being drawn: thin parts (endplates, stalks, the wing's flap
- * line, pinstripes) are never thinner than it, so none drops out of a small
- * car, and small details (louvres, digits, banner lettering) appear only
- * when there are pixels to draw them with.
+ * `minM` is one pixel in meters at the drawn size. Thin parts are never thinner than it,
+ * and small details appear only when there are pixels for them.
  */
 export function sampleCar(
   m: GtModel,
@@ -516,7 +444,6 @@ export function sampleCar(
   if (u > m.front || u < -m.rear || v > m.half) return out;
   const thin = Math.max(0.05, minM);
 
-  // The rear wing, its endplates, its swan-neck mounts: the highest parts.
   const w = m.wing;
   if (w) {
     if (u >= w.trail && u <= w.lead && v <= w.half) {
@@ -524,18 +451,17 @@ export function sampleCar(
       if (w.flap && u < w.trail + thin) return set(out, MAT.vent, HEIGHT.wing);
       return set(out, m.wingMat, HEIGHT.wing);
     }
-    // The swan-neck mounts, when there are pixels to draw them with.
+    // Swan-neck mounts.
     if (minM < 0.07 && Math.abs(v - m.stalkY) <= thin / 2 && u > w.lead && u < w.lead + 0.34)
       return set(out, MAT.carbon, HEIGHT.stalk);
   }
 
   const hw = halfWidthAt(m, u);
-  // The wing's shadow on the deck: one dark pixel between the blade and the
-  // tail, so the wing reads as a wing standing over the car, not as its end.
+  // A dark pixel under the blade so the wing reads as standing over the car, not as its end.
   if (w && u > w.lead && u <= w.lead + Math.max(0.06, minM) && v <= Math.min(hw, w.half))
     return set(out, MAT.vent, HEIGHT.body);
   if (v > hw || hw === 0) {
-    // The splitter lip ahead of the nose, the dive planes, the diffuser behind.
+    // Splitter lip, dive planes, diffuser.
     if (u > m.frontBody - 0.12 && v <= m.splitHalf) return set(out, MAT.carbon, HEIGHT.low);
     for (let i = 0; i < m.canards; i++) {
       const cu = m.frontBody - 0.42 - i * 0.2;
@@ -549,7 +475,6 @@ export function sampleCar(
     return out;
   }
 
-  // Lamps at the corners.
   const hl0 = m.frontBody - 0.34;
   if (u > hl0 && u < m.frontBody - 0.05 && v > hw * 0.54 && v < hw - thin * 0.7) {
     const k = v - hw * 0.54 - (u - hl0) * 0.9;
@@ -558,19 +483,18 @@ export function sampleCar(
   if (u < -m.rearBody + Math.max(0.09, minM) && v > hw * 0.52 && v < hw - thin * 0.6)
     return set(out, MAT.tailLamp, HEIGHT.body);
 
-  // The tire's shoulder under the arch edge.
+  // Tire shoulder under the arch edge.
   for (const axle of [m.xF, m.xR]) {
     if (Math.abs(u - axle) < m.tireL / 2 && v > m.half - Math.max(0.045, minM * 0.9))
       return set(out, MAT.tire, HEIGHT.tire);
   }
 
-  // The greenhouse: windscreen with the class banner, roof with the number, back light.
   const gh = greenhouseAt(m, u, v);
   if (gh > 0 && v <= gh) {
     if (u >= m.rf) {
       const bh = Math.max(0.12, minM);
       if (u < m.rf + bh) {
-        // Lettering: a row of short dashes, only when the banner has room for it.
+        // Banner lettering as a row of dashes.
         if (bh >= minM * 3 && Math.abs(u - (m.rf + bh / 2)) < minM * 0.5) {
           const dash = Math.floor((y + gh) / (minM * 2));
           if (dash % 3 !== 2 && v < gh * 0.8) return set(out, MAT.bannerInk, HEIGHT.glass);
@@ -584,19 +508,16 @@ export function sampleCar(
       );
     }
     if (u >= m.rr) {
-      // Side windows only when the car is large: at race size a pixel of
-      // glass down each side framed the roof as a pale panel.
+      // Side windows only when large: at race size they frame the roof as a pale panel.
       if (minM < 0.07 && v > gh - Math.max(0.07, minM)) return set(out, MAT.glass, HEIGHT.glass);
       set(out, liveryAt(m, u, v, y, minM), HEIGHT.roof);
       out.ny = Math.sign(y) * smooth(0.55, 1, v / gh) * 0.9;
       return out;
     }
-    // The fastback's long back light, slatted over the engine.
     if (m.louvres && Math.floor((u - m.bl) / Math.max(0.09, minM * 2)) % 2 === 1)
       return set(out, MAT.vent, HEIGHT.glass);
     return set(out, glint(m, u, y, (m.rr + m.bl) / 2, minM) ? MAT.glint : MAT.glass, HEIGHT.glass);
   }
-  // The endurance car's fender channels, splitting the nose from the fenders.
   if (
     m.channel > 0 &&
     u > m.ws + 0.1 &&
@@ -604,14 +525,12 @@ export function sampleCar(
     Math.abs(v - m.channel * m.half) <= Math.max(0.05, minM) / 2
   )
     return set(out, MAT.vent, HEIGHT.body);
-  // Mirrors on stalks beside the A-pillars.
+  // Mirrors.
   const mg = m.ghWs;
   if (u < m.ws + 0.02 && u > m.ws - 0.2 && v > mg + 0.03 && v < Math.min(hw - 0.02, mg + 0.24))
     return set(out, u > m.ws - 0.12 ? liveryAt(m, u, v, y, minM) : MAT.carbon, HEIGHT.mirror);
 
-  // Vents: louvres over the front arches, a hood vent, intakes on the endurance car.
-  // Louvres over the front arches: slats when there are pixels for them, a
-  // dark patch at broadcast zoom, nothing when the car is a few pixels wide.
+  // Front arch louvres: slats when large, a dark patch at broadcast zoom, nothing when tiny.
   if (minM < 0.085 && Math.abs(u - (m.xF + 0.02)) < 0.24 && v > m.half - 0.46 && v < m.half - 0.2) {
     if (Math.floor((u - m.xF) / Math.max(0.05, minM)) % 2 === 0)
       return set(out, MAT.vent, HEIGHT.body);
@@ -623,7 +542,7 @@ export function sampleCar(
   }
 
   set(out, liveryAt(m, u, v, y, minM), HEIGHT.body);
-  // The paint falls away at the flanks, the nose and the tail.
+  // Paint falls away at the flanks, nose and tail.
   out.ny = Math.sign(y) * smooth(0.66, 1, v / hw) * 0.95;
   out.nx =
     smooth(m.frontBody - 0.5, m.frontBody, u) * 0.85 -
@@ -631,7 +550,6 @@ export function sampleCar(
   return out;
 }
 
-/** One hand-placed glint across a pane: a short diagonal stroke. */
 function glint(m: GtModel, u: number, y: number, at: number, minM: number): boolean {
   return Math.abs(u - at + y * 0.45 - m.half * 0.12) < Math.max(0.035, minM * 0.55) && y < 0;
 }
@@ -642,13 +560,12 @@ function set(out: CarSample, mat: Mat, height: number): CarSample {
   return out;
 }
 
-/** The car's extents in meters, for framing and the contact footprint. */
 export function carExtents(design: Design, body?: CarBody) {
   const m = gtModel(design, body);
   return { minX: -m.rear, maxX: m.front, halfWidth: m.half };
 }
 
-/** A stable key for caches: everything the drawing depends on. */
+/** Cache key over everything the drawing depends on. */
 export function carKey(design: Design, body?: CarBody): string {
   return String(
     hashCode(JSON.stringify([design.chassis, design.tires, design.aero, design.cosmetic, body])),
