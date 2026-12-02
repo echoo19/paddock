@@ -82,11 +82,11 @@ gt3 start --host 127.0.0.1 --public-url https://gt3.example.com --trust-proxy
 
 ## Docker
 
-A proposed two-stage image is in [`packages/server/docker/`](../packages/server/docker/README.md): a Rust and Node build stage, a slim Node runtime as a non-root user, `/data` as a volume, and a health check. It is untested so far (see that README).
+A proposed two-stage image is in [`packages/server/docker/`](../packages/server/docker/README.md): a Rust and Node build stage, a slim Node runtime as a non-root user, `/data` as a volume, and a health check. It has not been tested.
 
 ## Agents connecting remotely
 
-On loopback, agents connect without credentials, as before. When Project: GT3 listens beyond loopback or has a public URL, `/mcp` and `/api/tools/*` need an **agent key**:
+On loopback, agents connect without credentials. When Project: GT3 listens beyond loopback or has a public URL, `/mcp` and `/api/tools/*` need an **agent key**:
 
 ```sh
 gt3 agent-key create --label laptop   # prints the key once and the connect lines
@@ -104,7 +104,7 @@ codex mcp add gt3 --url https://gt3.example.com/mcp --bearer-token-env-var GT3_A
 
 - Claude Code stores the header when the command runs.
 - Codex reads the variable each time it starts, so keep `GT3_AGENT_KEY` set where Codex runs.
-- Run tokens and the benchmark lock work as before, on top of the key.
+- Run tokens and the benchmark lock work on top of the key.
 - The stdio form (`gt3 mcp`) runs on the server machine and needs no key.
 
 ## What the operator sign-in protects
@@ -117,7 +117,7 @@ Project: GT3 counts failed sign-in attempts per client address (behind `--trust-
 
 A pause never locks out someone who holds a valid credential. A browser that is already signed in keeps working, the `gt3` CLI keeps working (it uses the operator token), agents with a valid key keep working, and a fresh link from `gt3 open` still signs a browser in. On a single machine every local process shares 127.0.0.1, so this matters: a program that guesses badly cannot lock you out of your own UI.
 
-A browser with no cookie sees "Sign-in paused" with the time left; the UI reads it from `sign_in_paused_s` in `/api/health`. If a CLI command itself is refused (for example because `<data>/operator-token` no longer matches the running server), it prints `sign-in paused` with the time to wait and exits with status 75.
+A browser with no cookie sees "Sign-in paused" with the time left; the UI reads it from `sign_in_paused_s` in `/api/health`. If a CLI command itself is refused (for example because `<data>/operator-token` does not match the running server), it prints `sign-in paused` with the time to wait and exits with status 75.
 
 The pause is a speed bump, not what keeps Project: GT3 safe. What keeps it safe is the length of the secrets: the operator token is 256 random bits, agent keys at least 200, and sign-in links 192 bits, used once, for 10 minutes. At 100,000 guesses a second for a year, the chance of hitting the operator token is about 1 in 10⁶⁴.
 
