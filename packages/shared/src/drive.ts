@@ -1,7 +1,4 @@
-/**
- * The driver (SPEC "The driver"): its prompt, its tools, and the figures of a drive, worked out from the
- * record alone. Pure and browser-safe, so that the server, the report and the page count by one rule.
- */
+// The driver: its prompt, its tools, and the figures of a drive computed from the record.
 import type {
   Command,
   RaceResult,
@@ -28,19 +25,17 @@ export const DRIVE_COMMANDS = [
 ] as const satisfies readonly Command[];
 
 export const DRIVE_DEFAULTS = {
-  /** Laps of the race. */
   laps: 5,
-  /** Practice runs a driver may make. */
+  /** Practice runs allowed. */
   practice: 3,
-  /** Laps of one practice run, at most. */
+  /** Max laps per practice run. */
   practice_laps: 3,
-  /** How long after the sign-off the driver may join, practise and start the race. */
+  /** From sign-off until the race must be started. */
   deadline_s: 3600,
-  /** Longest note on a radio call. */
   note_max: 280,
 } as const;
 
-/** What each command asks of the instinct, as the driver is told it. */
+/** Each command as the driver is told it. */
 export const COMMAND_TEXT: Record<Command, string> = {
   push: 'Attack: brake later and use more of the tires’ grip. Faster laps, more tire wear.',
   balanced: 'The normal pace, in force at the start: the standard driver’s own way of driving.',
@@ -69,7 +64,7 @@ const driverCode = {
 };
 const command = { type: 'string', enum: [...DRIVE_COMMANDS] };
 
-/** The driver's tools, as an MCP connection that joined a drive lists them. */
+/** Listed to an MCP connection that joined a drive. */
 export const DRIVER_TOOLS: ToolDefinition[] = [
   {
     name: 'join_drive',
@@ -150,8 +145,8 @@ export const DRIVER_TOOLS: ToolDefinition[] = [
 ];
 
 /**
- * The definition of `start_race` a caller that has not said who it is sees: free play's and the driver's
- * in one, since the two share the name. Routed by which of `driver_code` and `session_id` it sends.
+ * Free play and the driver share the name `start_race`. A caller that has not
+ * identified itself sees both merged; the call is routed by `driver_code` or `session_id`.
  */
 export function mergedStartRace(freePlay: ToolDefinition): ToolDefinition {
   const props = (freePlay.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
@@ -171,10 +166,7 @@ export function mergedStartRace(freePlay: ToolDefinition): ToolDefinition {
 
 export const DRIVER_CODE_PLACEHOLDER = '{{DRIVER_CODE}}';
 
-/**
- * The driver's prompt. The same for every session but the code: it explains the drive, the commands and
- * the tools, and says nothing of who built the car or why.
- */
+/** Identical for every session except the code. Says nothing of who built the car or why. */
 export const DRIVER_PROMPT_TEMPLATE = `You are the driver of a race car in Project: GT3, a racing simulator. You do not steer. A small neural network, the instinct, drives the car at every step of the simulation, and you speak to it over a radio every few seconds, the way an engineer speaks to a driver: push, look after the tires, defend. The instinct carries out the command in force until you send the next one.
 
 The commands:
@@ -200,16 +192,11 @@ export function driverPrompt(code: string): string {
   return DRIVER_PROMPT_TEMPLATE.replace(DRIVER_CODE_PLACEHOLDER, code);
 }
 
-// ---------------------------------------------------------------------------
 // Figures
 
 const ms = (s: number): number => Math.round(s * 1000) / 1000;
 
-/**
- * A spread of durations: the median (the mean of the middle two of an even count), the 90th percentile by
- * nearest rank (the value at position ceil(0.9 n), 1-based, in ascending order) and the longest, each to
- * the millisecond.
- */
+/** Median, nearest-rank p90 (position ceil(0.9 n), 1-based) and max, to the millisecond. */
 export function spreadOf(values: readonly number[]): TeamDriveSpread {
   const v = [...values].sort((a, b) => a - b);
   const n = v.length;
@@ -225,7 +212,6 @@ export function spreadOf(values: readonly number[]): TeamDriveSpread {
   };
 }
 
-/** The radio's figures over a race's accepted calls. */
 export function radioFigures(
   calls: readonly Pick<TeamDriveRadioCall, 'latency_s' | 'lag_s'>[],
   laps: number,
@@ -239,7 +225,6 @@ export function radioFigures(
   };
 }
 
-/** A car's crashes in one race, by kind, from the race's incidents and its classification. */
 export function crashesOf(result: RaceResult, carId: string): TeamDriveCrashes {
   const own = result.incidents.filter((x) => x.car_id === carId || x.other_car_id === carId);
   const count = (t: string) => own.filter((x) => x.type === t).length;
@@ -253,7 +238,6 @@ export function crashesOf(result: RaceResult, carId: string): TeamDriveCrashes {
   };
 }
 
-/** A car's completed laps, in order, from the replay's lap events. */
 export function lapsOf(replay: Replay, carId: string): number[] {
   const index = replay.cars.findIndex((c) => c.car_id === carId);
   return replay.events
@@ -262,10 +246,6 @@ export function lapsOf(replay: Replay, carId: string): number[] {
     .map((e) => e.time_s as number);
 }
 
-/**
- * The team's car in one run: its classification row, its laps from the replay, its crashes, and the tire
- * wear the status at its finish gave.
- */
 export function runFigures(
   result: RaceResult,
   replay: Replay,
@@ -289,17 +269,15 @@ export function runFigures(
   };
 }
 
-/** The simulated time a car's race ended at, for the status of its finish: its time on track. */
+/** Simulated time the car's race ended: total time minus penalties. */
 export function timeOnTrack(result: RaceResult, carId: string): number {
   const row = result.classification.find((r) => r.car_id === carId);
   if (!row) throw new Error(`the race has no car ${carId}`);
   return Math.max(0, row.total_time_s - (row.penalty_s ?? 0));
 }
 
-// ---------------------------------------------------------------------------
-// The team document's block and the bundle's summary
+// Showcase blocks
 
-/** What the team document carries of a drive for the race view's panel. */
 export function drivingBlock(
   d: TeamDriving,
   replay: { run_id: string; file: string } | null,
@@ -326,7 +304,6 @@ export function drivingBlock(
   };
 }
 
-/** A team's drive in brief, for the bundle index. */
 export function drivingSummary(d: TeamDriving): NonNullable<Showcase['teams'][number]['driving']> {
   const r = d.result;
   return {
@@ -341,8 +318,7 @@ export function drivingSummary(d: TeamDriving): NonNullable<Showcase['teams'][nu
   };
 }
 
-// ---------------------------------------------------------------------------
-// The report's driving figures, by model
+// Report figures by model
 
 const mean = (xs: readonly number[]): number | null =>
   xs.length === 0 ? null : ms(xs.reduce((a, b) => a + b, 0) / xs.length);
@@ -372,9 +348,8 @@ function runsOver(runs: readonly TeamDriveRun[]): TeamReportDriveRuns {
 }
 
 /**
- * The drives of a set of sessions, by the team's model label, in label order: undefined when none of
- * them had a driver. Only sessions with `config.driver` `agent` count; a drive whose race finished counts
- * in the runs and the radio, one never started counts as not driven.
+ * Sessions with an agent driver, grouped by model label. Undefined when there
+ * are none. Only finished races count toward runs and radio figures.
  */
 export function drivingByModel(
   records: readonly TeamSession[],

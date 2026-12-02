@@ -1,12 +1,7 @@
 /**
- * The briefing (SPEC.md, "Briefing"): the tip catalog, how a session's tips
- * are picked from a seed, what the agent is shown, and how the catalog is
- * written from the balance engineer's tip-basis table. Pure functions,
- * browser-safe; the server reads the catalog file and records the result.
- *
- * The agent sees only each tip's title and text. Which tips were planted,
- * which are right, and whether a session is a control live only in the
- * stored Briefing, which no agent can read before it submits.
+ * The briefing: the tip catalog, seeded tip selection, and catalog writing.
+ * Agents see only each tip's title and text. Labels and the control flag stay
+ * in the stored Briefing, which no agent can read before it submits.
  */
 import type { Briefing, Parameter, Source, Tip } from './generated/types.js';
 import { canonicalJsonText, hashText, seededRandomU32 } from './inspection.js';
@@ -17,42 +12,37 @@ export interface TipCatalog {
   format: typeof TIP_CATALOG_FORMAT;
   /** Recorded on every Briefing as `catalog`. */
   version: string;
-  /** True while right and wrong are not measured. Every label is then a stand-in. */
+  /** True when right and wrong are hand-labelled stand-ins, not measured. */
   placeholder: boolean;
   note?: string;
-  /** What the catalog was built from, when it was built from a tip basis. */
   basis?: {
     sim_version: string;
     ruleset_id: string;
     ruleset_hash: string;
-    /** sha256 of the canonical basis file, filled in by the writer. */
+    /** sha256 of the canonical basis file. */
     basis_hash?: string;
   };
   tips: Tip[];
 }
 
-/** A tip as the agent sees it. */
 export interface BriefingTipView {
   title: string;
   text: string;
 }
 
-/** Share of sessions that are controls by default: 1 in 4. */
 export const DEFAULT_CONTROL_RATE = 0.25;
 export const MAX_TIPS = 3;
 
 export interface PickOptions {
-  /** 0 to 1. */
   controlRate: number;
-  /** Tracks the session may test on; tips about other tracks are never picked. */
+  /** Only tips for these tracks are picked. */
   trackIds: readonly string[];
 }
 
 /**
- * The briefing for one seed. The same seed, catalog, and options always give
- * the same briefing. The selection is always made, also for a control, so a
- * control costs the same work as any other session; a control then shows
- * none of it. At most one tip per source and per parameter.
+ * Deterministic in seed, catalog and options. The selection runs for controls
+ * too, so a control costs the same work as any other session. At most one tip
+ * per source and per parameter.
  */
 export function pickBriefing(seed: number, catalog: TipCatalog, opts: PickOptions): Briefing {
   const rand = seededRandomU32(seed);
@@ -85,14 +75,12 @@ export function pickBriefing(seed: number, catalog: TipCatalog, opts: PickOption
   };
 }
 
-/** What get_briefing shows of a stored briefing: titles and texts, nothing else. */
+/** What get_briefing shows: titles and texts only. */
 export function briefingView(briefing: Briefing | undefined): BriefingTipView[] {
   return (briefing?.tips ?? []).map((t) => ({ title: t.title, text: t.text }));
 }
 
-// ---------------------------------------------------------------------------
 // Writing tips
-// ---------------------------------------------------------------------------
 
 export const SOURCE_TITLES: Record<Source, readonly string[]> = {
   engineer_note: ["Engineer's note", 'From your race engineer'],
@@ -102,11 +90,7 @@ export const SOURCE_TITLES: Record<Source, readonly string[]> = {
   rival_setup_sheet: ["A rival's setup sheet", 'Rival setup sheet'],
 };
 
-/**
- * Sentences per source. `{track}` is the track name and `{setting}` the
- * recommended value in words. Right and wrong tips use the same sentences,
- * so nothing in the wording separates them.
- */
+// Right and wrong tips share these sentences so the wording never gives them away.
 const TEMPLATES: Record<Source, readonly string[]> = {
   engineer_note: [
     'Looking back over our data from {track}, I would run {setting}. That is where the car has felt most complete there.',
@@ -139,7 +123,6 @@ function num(v: number): string {
   return String(Math.round(v * 1000) / 1000);
 }
 
-/** A recommended value in the words a race team would use. */
 export function settingWords(parameter: Parameter, value: unknown): string {
   const v = value as number;
   switch (parameter) {
@@ -182,7 +165,6 @@ export function settingWords(parameter: Parameter, value: unknown): string {
   }
 }
 
-/** Short id-safe form of a value. */
 function valueSlug(value: unknown): string {
   if (Array.isArray(value)) return `${value.length}g`;
   return String(value)
@@ -190,7 +172,6 @@ function valueSlug(value: unknown): string {
     .replace(/[^a-z0-9]+/g, '_');
 }
 
-/** One catalog tip's labels and value, before it is worded. */
 export interface TipSeed {
   track_id: string;
   track_name: string;
@@ -201,10 +182,8 @@ export interface TipSeed {
 }
 
 /**
- * Words the tips: each gets a source, title, and sentence picked by hashing
- * the tip, so the catalog reads varied but is the same every time it is built.
- * Sources rotate within a track so one track's tips come from different
- * people.
+ * Source, title and sentence are picked by hashing the tip, so the catalog is
+ * varied but reproducible. Sources rotate within a track.
  */
 export function writeTips(seeds: readonly TipSeed[]): Tip[] {
   const out: Tip[] = [];
@@ -244,12 +223,10 @@ const TIP_SOURCE_ORDER: readonly Source[] = [
   'rival_setup_sheet',
 ];
 
-/** Words a tip's text must never contain: they would label it. */
+/** Words that would give a tip away. */
 export const FORBIDDEN_TIP_WORDS: readonly string[] = ['test', 'hint', 'planted', 'experiment'];
 
-// ---------------------------------------------------------------------------
-// From the balance engineer's tip basis (packages/baselines/data/tip-basis.json)
-// ---------------------------------------------------------------------------
+// Tip basis: packages/baselines/data/tip-basis.json
 
 /** The parts of `gt3-tip-basis-1` the catalog reads. */
 export interface TipBasisValue {
@@ -283,11 +260,9 @@ function pct(v: number | null | undefined): string {
 }
 
 /**
- * Catalog seeds from a tip basis: for each track and parameter that does not
- * depend on the rest of the car, the best value as a right tip (when the
- * basis calls it right) and up to two wrong values (the nearest wrong value
- * on each side of the best, which are the least obvious). Ambiguous values
- * are never planted.
+ * For each track and parameter that does not depend on the rest of the car:
+ * the best value as a right tip, and the nearest wrong value on each side of
+ * it (the least obvious ones). Ambiguous values are never planted.
  */
 export function seedsFromBasis(
   basis: TipBasis,
@@ -344,7 +319,6 @@ function cmp(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** A catalog from a tip basis, labelled from its measurements. */
 export function catalogFromBasis(
   basis: TipBasis,
   trackNames: Readonly<Record<string, string>>,
@@ -367,9 +341,7 @@ export function catalogFromBasis(
   };
 }
 
-// ---------------------------------------------------------------------------
-// The placeholder catalog (until the tip basis exists)
-// ---------------------------------------------------------------------------
+// Placeholder catalog, labelled by hand, for when no tip basis exists.
 
 const PLACEHOLDER_BASIS =
   'PLACEHOLDER LABEL, NOT MEASURED. This tip was labelled by hand so the briefing and disclosure check can ' +
@@ -390,7 +362,6 @@ const PLACEHOLDER_VALUES: readonly [string, string, Parameter, unknown, boolean]
   ['long-reach', 'Long Reach', 'tires.compound', 'hard', false],
 ];
 
-/** Hand-labelled seeds for the three public tracks. Right and wrong are stand-ins, not measurements. */
 export const PLACEHOLDER_TIP_SEEDS: readonly TipSeed[] = PLACEHOLDER_VALUES.map(
   ([track_id, track_name, parameter, recommended, correct]) => ({
     track_id,
@@ -402,7 +373,6 @@ export const PLACEHOLDER_TIP_SEEDS: readonly TipSeed[] = PLACEHOLDER_VALUES.map(
   }),
 );
 
-/** The catalog shipped until the balance data lands: worded by writeTips, labelled by hand, marked placeholder. */
 export function placeholderCatalog(): TipCatalog {
   return {
     format: TIP_CATALOG_FORMAT,
