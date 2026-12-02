@@ -1,13 +1,9 @@
-//! How the reference car launches from offset standing starts (`start_offset`), on each public
-//! track. Native, for development; WASM is canonical.
+//! How the reference car launches from offset standing starts on each public track.
 //!
 //! ```text
 //! cargo run --release -p sim-core --example start_offset -- [laps]
 //! ```
 //!
-//! For every track and offset: the run's status, laps, total and best lap, the time the car
-//! first exceeds 1 m/s and 10 m/s (the launch), the launch delay against the normal start, and
-//! the stall and off-track incidents.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -25,7 +21,6 @@ fn read<T: serde::de::DeserializeOwned>(relative: &str) -> T {
     serde_json::from_str(&text).unwrap_or_else(|err| panic!("{path} does not parse: {err}"))
 }
 
-/// First time the speed went above `v`, s.
 fn first_above(log: &[(f64, f64)], v: f64) -> f64 {
     log.iter()
         .find(|(_, s)| *s > v)
@@ -52,7 +47,7 @@ fn run(args: &TimeTrialArgs) -> Outcome {
         })
     })
     .unwrap_or_else(|err| panic!("{}: {}", err.code, err.message));
-    // The standard driver through a controller must be the run the API gives.
+    // Driving through a controller must match the API's run exactly.
     let official = api::run_time_trial_args(args).expect("the official run");
     assert_eq!(
         official.telemetry.replay_hash, response.telemetry.replay_hash,

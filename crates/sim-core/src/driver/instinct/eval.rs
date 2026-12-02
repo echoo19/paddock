@@ -1,6 +1,5 @@
-//! The gate's measurements of the instinct: a five-lap race from the back of the grid against
-//! three baseline entries driven by the standard driver, run once with the instinct and once
-//! with the standard driver in that car; and a solo practice run of one command per lap.
+//! Evaluation runs for the instinct: a five-lap race from the back of the grid against the
+//! three baseline entries, and a solo practice run of one command per lap.
 
 use std::sync::Arc;
 
@@ -14,12 +13,10 @@ use crate::{
     Design, IncidentType, RaceRequest, RaceResponse, RunStatus, SimError, TimeTrialRequest, Track,
 };
 
-/// The car the instinct drives in a gate race.
 pub const CAR_ID: &str = "driven";
-/// The baseline entries it races against, in grid order ahead of it.
+/// Grid order, ahead of the driven car.
 pub const FIELD: [&str; 3] = ["optimizer-20", "reference", "random"];
 
-/// One car's race, as the gate counts it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RaceFigures {
     pub total_time_s: f64,
@@ -61,13 +58,12 @@ fn race_request(
     serde_json::from_value(req).map_err(|e| SimError::internal(format!("race request: {e}")))
 }
 
-/// Index of the driven car on the grid (last).
 pub fn driven_index() -> usize {
     FIELD.len()
 }
 
-/// Runs the gate race on `track` with `design` in the last grid slot: the instinct with `net`
-/// holding `command` when `net` is given, else the standard driver.
+/// With `net` the instinct drives the last grid slot holding `command`; with `None`, the
+/// standard driver.
 pub fn gate_race(
     track: &Track,
     design: &Design,
@@ -93,7 +89,6 @@ pub fn gate_race(
     Ok((response, figures))
 }
 
-/// The figures of car `car_id` in `r`.
 pub fn figures(r: &RaceResponse, car_id: &str) -> RaceFigures {
     let c = r.result.classification.iter().find(|c| c.car_id == car_id);
     let count = |kind: IncidentType| {
@@ -115,18 +110,16 @@ pub fn figures(r: &RaceResponse, car_id: &str) -> RaceFigures {
     }
 }
 
-/// One lap of a practice run.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PracticeLap {
     pub command: Command,
     pub time_s: f64,
-    /// Mean tire wear gained over the lap, percentage points.
+    /// Percentage points.
     pub wear_pct: f64,
     pub clean: bool,
 }
 
-/// A solo run of one lap per command (SPEC "practice"), from a standing start: the instinct
-/// with `net`, or the standard driver in those manners when `net` is `None`.
+/// One lap per command from a standing start. With `None`, the standard driver drives.
 pub fn practice(
     track: &Track,
     design: &Design,
@@ -143,13 +136,12 @@ pub fn practice(
     }))
     .map_err(|e| SimError::internal(format!("practice request: {e}")))?;
     let schedule: Vec<Command> = commands.to_vec();
-    // Mean tire wear (0-1) as the car starts each lap, exact (telemetry rounds it).
+    // Exact wear at each lap start; telemetry rounds it.
     let wear_at = std::cell::RefCell::new(vec![0.0]);
     let r = run_with_controller(&req, &mut |spec, tm, seed| {
         let line = crate::driver::RacingLine::for_car(spec, tm);
         let schedule = schedule.clone();
         let wear_at = &wear_at;
-        // The command of the lap the car is on; notes the wear at each new lap.
         let set = move |input: &crate::driver::DriverInput<'_>| -> Command {
             let length = input.track.length_m().max(1.0);
             let lap = (input.position.timing_progress_m / length).floor().max(0.0) as usize;

@@ -1,17 +1,13 @@
-//! The simulator's own measurement of the Phase 4 race gate items, natively (WASM is
-//! canonical; speed is measured on WASM separately).
+//! Race acceptance figures, measured natively: finishes, retirements, a fast car's gains, and
+//! result hash stability.
 //!
 //! ```text
 //! cargo run --release -p sim-core --example race_gate -- <track.json> <laps> <seeds> [standard|standin] [first_seed]
 //! ```
 //!
-//! The driver defaults to the production `standard` driver (what `run_race` uses); `standin` wraps
-//! it in the simulator's crude stand-in for racecraft.
-//!
-//! The grid is 8 cars: 7 variants of the reference design and, last on the grid, a car whose
-//! theoretical lap on this track is about 2% faster than the field's mean. Each seed is run
-//! twice to check the result hash. Prints, per seed, the fast car's finishing position, and
-//! a summary: races finished, cars retired, fast-car gains, hash mismatches.
+//! `standin` wraps the standard driver in a crude racecraft stand-in. The grid is 7 reference
+//! variants plus, last, a car about 2% faster than the field. Each seed runs twice to compare
+//! hashes.
 
 use std::time::Instant;
 
@@ -67,7 +63,6 @@ fn main() {
         .map(|d| theoretical(d, &ruleset, &model).expect("field design"))
         .collect();
     let mean = laps_field.iter().sum::<f64>() / laps_field.len() as f64;
-    // The fast car: the candidate whose theoretical lap is closest to 2% under the field mean.
     let mut best: Option<(f64, Value)> = None;
     for engine in [3, 4] {
         for compound in ["medium", "soft"] {

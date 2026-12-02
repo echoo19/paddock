@@ -1,11 +1,8 @@
-//! The instinct driver's contract types (SIM_API.md "The instinct driver"): the radio, the
-//! `driver` block of a race car, the race status returned with `stop_at_s`, and the replay's
-//! `instinct` block (`schemas/replay.schema.json`).
+//! Instinct driver contract types (SIM_API.md "The instinct driver", `schemas/replay.schema.json`).
 
 use serde::{Deserialize, Serialize};
 
-/// A radio command to the instinct driver, `$defs/command` in `replay.schema.json`.
-/// `balanced` is in force from the start of a race until the first call.
+/// `$defs/command` in `replay.schema.json`. `balanced` holds until the first call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(rename_all = "snake_case")]
@@ -18,7 +15,7 @@ pub enum Command {
 }
 
 impl Command {
-    /// Every command, in the contract's order.
+    /// Contract order.
     pub const ALL: [Command; 4] = [
         Command::Push,
         Command::Balanced,
@@ -27,9 +24,7 @@ impl Command {
     ];
 }
 
-/// One radio call: `command` takes effect at the first step whose start time is at or after
-/// `t_s`. In the replay's `instinct.commands` the same shape gives the command in force from
-/// `t_s` on.
+/// Takes effect at the first step starting at or after `t_s`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -38,7 +33,6 @@ pub struct RadioCall {
     pub command: Command,
 }
 
-/// The only driver kind a race car can name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(rename_all = "snake_case")]
@@ -47,8 +41,7 @@ pub enum DriverKind {
     Instinct,
 }
 
-/// `RaceCar.driver` (SIM_API.md `InstinctDriver`): the car is driven by the instinct network,
-/// with the radio log `radio` (`t_s` strictly increasing, at least 0).
+/// `RaceCar.driver`. `radio` times are strictly increasing and at least 0.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -58,7 +51,6 @@ pub struct CarDriver {
 }
 
 impl CarDriver {
-    /// The instinct with no radio: the network alone.
     pub fn instinct() -> Self {
         CarDriver {
             kind: DriverKind::Instinct,
@@ -66,7 +58,6 @@ impl CarDriver {
         }
     }
 
-    /// The instinct with a radio log.
     pub fn with_radio(radio: Vec<RadioCall>) -> Self {
         CarDriver {
             kind: DriverKind::Instinct,
@@ -74,8 +65,7 @@ impl CarDriver {
         }
     }
 
-    /// Finiteness and order of the radio log. The error starts with the offending field
-    /// below `driver`.
+    /// The error starts with the offending field below `driver`.
     pub fn check(&self) -> Result<(), String> {
         let mut last: Option<f64> = None;
         for (j, call) in self.radio.iter().enumerate() {
@@ -99,7 +89,7 @@ impl CarDriver {
     }
 }
 
-/// What `run_race` returns with `stop_at_s`: `{ "status": RaceStatus }`.
+/// `run_race` with `stop_at_s`: `{ "status": RaceStatus }`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -107,32 +97,28 @@ pub struct RaceStatusResponse {
     pub status: RaceStatus,
 }
 
-/// The race at a moment, for every car in grid order.
+/// Cars in grid order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct RaceStatus {
-    /// The start time of the first step not run, s: the first step at or after `stop_at_s`,
-    /// or the end of the run if the race was over before then.
+    /// Start of the first step not run, s, or the end of the run if the race ended first.
     pub t_s: f64,
     pub cars: Vec<RaceStatusCar>,
 }
 
-/// One car in a [`RaceStatus`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct RaceStatusCar {
     pub car_id: String,
-    /// 1-based, by progress.
     pub position: u32,
-    /// Laps completed.
     pub lap: u32,
-    /// Timing progress: laps times length plus distance into the lap, m.
+    /// Laps times length plus distance into the lap, m.
     pub progress_m: f64,
-    /// To the car one place ahead, s; null for the leader (and while undefined).
+    /// To the car ahead, s; null for the leader or while undefined.
     pub gap_ahead_s: Option<f64>,
-    /// To the car one place behind, s; null for the last car (and while undefined).
+    /// To the car behind, s; null for the last car or while undefined.
     pub gap_behind_s: Option<f64>,
     pub last_lap_s: Option<f64>,
     pub best_lap_s: Option<f64>,
@@ -140,7 +126,7 @@ pub struct RaceStatusCar {
     pub finished: bool,
     pub retired: bool,
     pub incidents: StatusIncidents,
-    /// The command in force: the instinct car only.
+    /// Instinct car only.
     #[serde(
         default,
         deserialize_with = "super::non_null",
@@ -149,7 +135,7 @@ pub struct RaceStatusCar {
     pub command: Option<Command>,
 }
 
-/// Tire wear by axle, 0-100: the mean of the axle's two tires.
+/// Mean of each axle's two tires, 0-100.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -158,7 +144,6 @@ pub struct AxleWear {
     pub rear: f64,
 }
 
-/// A car's incidents so far, by kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
@@ -169,24 +154,19 @@ pub struct StatusIncidents {
     pub penalty: u32,
 }
 
-/// `Replay.instinct`: the instinct car's network trace.
+/// `Replay.instinct`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 #[serde(deny_unknown_fields)]
 pub struct ReplayInstinct {
-    /// Index of the instinct car in `cars`.
     pub car: u32,
-    /// Units in the network's last hidden layer.
     pub layer_size: u32,
-    /// The command in force from each `t_s` on, in time order: `balanced` at 0, then each
-    /// change at the step it took effect.
+    /// `balanced` at 0, then each change at the step it took effect.
     pub commands: Vec<RadioCall>,
-    /// One sample per frame: `layer_size` hidden units, then steer, throttle, brake, each in
-    /// -127..=127. Length `frame_count * (layer_size + 3)`.
+    /// Per frame: `layer_size` hidden units, then steer, throttle, brake, each in -127..=127.
     pub trace: Vec<i8>,
 }
 
-/// Value returned by `run_race`: a result (and replay), or with `stop_at_s` a status.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RaceOutput {
     Result(Box<super::RaceResponse>),
@@ -194,7 +174,6 @@ pub enum RaceOutput {
 }
 
 impl RaceOutput {
-    /// The result, when the race was run to the end.
     pub fn into_response(self) -> Option<super::RaceResponse> {
         match self {
             RaceOutput::Result(r) => Some(*r),
@@ -202,7 +181,6 @@ impl RaceOutput {
         }
     }
 
-    /// The status, when the race was stopped early.
     pub fn into_status(self) -> Option<RaceStatus> {
         match self {
             RaceOutput::Result(_) => None,

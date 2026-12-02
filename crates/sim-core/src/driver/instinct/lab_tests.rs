@@ -1,10 +1,6 @@
-//! Tests of the driver lab's side of the instinct (BUILD "Phase 11"): the input groups, networks
-//! of any legal shape and their weights files, the training configuration and its limits, the
-//! training's determinism over thread counts, and the network as data in a race.
-//!
-//! Reproducing the committed weights through the configuration path retrains for minutes and is
-//! run by `cargo run --release -p sim-core --example train_instinct -- --check` (the gate test in
-//! `tests/sim-gates`), which reads `schemas/examples/lab-train-config.committed.json`.
+//! Input groups, networks of any shape, training configuration, and training determinism.
+//! Reproducing the committed weights takes minutes: run the `train_instinct` example with
+//! `--check`.
 
 #![allow(clippy::disallowed_methods)] // Test-side arithmetic need not match WASM bit for bit.
 
@@ -26,7 +22,6 @@ fn validator() -> jsonschema::Validator {
     jsonschema::options().offline().build(&schema).unwrap()
 }
 
-/// A small legal configuration of a non-default shape (one fast job).
 fn small() -> Value {
     json!({
         "seed": 11,
@@ -46,7 +41,6 @@ fn small() -> Value {
     })
 }
 
-/// Sets the value at a JSON pointer (its parent exists).
 fn set(v: &mut Value, pointer: &str, value: Value) {
     let (parent, key) = pointer.rsplit_once('/').unwrap();
     let p = if parent.is_empty() {
@@ -73,13 +67,11 @@ fn every_feature_is_in_one_group_or_always_read() {
             None => always.push(i),
         }
     }
-    // The car's speed and the command one-hot are always read.
+    // Speed and the command one-hot.
     assert_eq!(always, [0, 47, 48, 49, 50]);
     // car_dynamics, line, profile, landmarks, cars, tires.
     assert_eq!(counts, [18, 8, 8, 10, 27, 2]);
     assert_eq!(counts.iter().sum::<usize>() + always.len(), INPUTS);
-    // The groups are contiguous runs of features but for car_dynamics (the car's motion first,
-    // then its grip and the road after the line and the profile).
     let committed = Shape::committed();
     assert_eq!(committed.inputs(), INPUTS);
     assert_eq!(committed.groups(), InputGroup::ALL);
@@ -96,7 +88,6 @@ fn every_feature_is_in_one_group_or_always_read() {
             "tires"
         ]
     );
-    // The schema's enum is the same list in the same order.
     let schema: Value = serde_json::from_str(SCHEMA).unwrap();
     assert_eq!(
         schema["properties"]["inputs"]["items"]["enum"],
@@ -128,18 +119,15 @@ fn a_shape_is_one_or_two_layers_of_4_to_64_units_within_the_parameter_cap() {
         Shape::new(&[InputGroup::Line, InputGroup::Line], &[8]),
         Err(ShapeError::Group(_))
     ));
-    // The cap: 10,000 parameters is legal, one more is not.
     assert!(check_parameters(MAX_PARAMETERS).is_ok());
     assert!(matches!(
         check_parameters(MAX_PARAMETERS + 1),
         Err(ShapeError::Parameters(_))
     ));
-    // Under the width limits the cap does not bind: the largest legal network has 9,411.
     assert_eq!(parameter_count(INPUTS, &[64, 64]), 9_411);
     assert_eq!(parameter_count(INPUTS, &[64]), 5_251);
     assert_eq!(parameter_count(5, &[4]), 39);
     assert_eq!(parameter_count(INPUTS, &[64, 32]), PARAMETERS);
-    // Fewest inputs: the speed and the command.
     assert_eq!(Shape::new(&[], &[4]).unwrap().inputs(), 5);
 }
 
@@ -155,7 +143,6 @@ fn random_net(shape: &Shape, seed: u32) -> Net {
 #[test]
 fn weights_files_read_back_bit_for_bit_in_both_formats() {
     let committed = Net::compiled().unwrap();
-    // gt3-instinct-2 of the committed network: the same network.
     let v2 = committed.to_text(&["note".into()]);
     assert!(v2.starts_with(
         "gt3-instinct-2\ninputs car_dynamics line profile landmarks cars tires\nhidden 64 32\n# note\n"
@@ -169,7 +156,6 @@ fn weights_files_read_back_bit_for_bit_in_both_formats() {
     );
     assert_eq!(back.to_text(&["note".into()]), v2);
     assert_eq!(Net::parse_given(&v2).unwrap(), committed);
-    // Its parameter lines are the committed file's.
     let params = |t: &str| -> Vec<String> {
         t.lines()
             .skip(if t.starts_with("gt3-instinct-2") {
@@ -184,7 +170,6 @@ fn weights_files_read_back_bit_for_bit_in_both_formats() {
     assert_eq!(params(&v2), params(WEIGHTS));
     // -1 is read but not accepted as a network given as data.
     assert!(Net::parse_given(WEIGHTS).is_err());
-    // Other shapes.
     for (k, (groups, hidden)) in [
         (vec![InputGroup::Line], vec![4]),
         (vec![], vec![64, 4]),
@@ -222,7 +207,6 @@ fn a_network_reads_only_its_groups_in_feature_order() {
     let mut act = Activations::for_net(&net);
     net.forward(&x, &mut act);
     let y = act.y;
-    // By hand: the bias, then each weight times its input, in the order read.
     let layers = net.layers();
     let input: Vec<f64> = net.features().iter().map(|&i| x[i]).collect();
     let h: Vec<f64> = (0..6)
@@ -262,9 +246,7 @@ fn the_committed_configuration_is_the_standard_one_and_valid_against_the_schema(
         }
     );
     assert_eq!(cfg.laps_cost(), 2016);
-    // It round-trips through to_json.
     assert_eq!(Config::from_json(&cfg.to_json()).unwrap(), cfg);
-    // The schema accepts it as committed, training_cars.redraw included.
     let v = validator();
     let mut doc: Value = serde_json::from_str(COMMITTED).unwrap();
     assert_eq!(doc["training_cars"]["redraw"], json!(true));
@@ -274,7 +256,6 @@ fn the_committed_configuration_is_the_standard_one_and_valid_against_the_schema(
     assert!(!v.is_valid(&doc));
     let r = Config::from_json(&doc).expect_err("redraw 1");
     assert_eq!(r.setting, "/training_cars/redraw", "{}", r.message);
-    // It is optional: without it the document is still valid.
     doc["training_cars"]
         .as_object_mut()
         .unwrap()
@@ -286,7 +267,7 @@ fn the_committed_configuration_is_the_standard_one_and_valid_against_the_schema(
 #[test]
 fn every_limit_is_refused_at_both_ends_with_its_setting_named() {
     let v = validator();
-    // (pointer, a value just outside, the legal end next to it)
+    // (pointer, just outside, the legal end next to it)
     let ends: Vec<(&str, Value, Value)> = vec![
         ("/seed", json!(-1), json!(0)),
         ("/seed", json!(4_294_967_296u64), json!(4_294_967_295u64)),
@@ -343,7 +324,7 @@ fn every_limit_is_refused_at_both_ends_with_its_setting_named() {
         assert!(v.is_valid(&doc), "the schema accepts {pointer} = {end}");
     }
 
-    // The other refusals: (an edit, the setting named, the schema refuses it too).
+    // (edit, setting named, whether the schema refuses it too)
     type Edit = Box<dyn Fn(&mut Value)>;
     let cases: Vec<(Edit, &str, bool)> = vec![
         (Box::new(|d| set(d, "/hidden", json!([]))), "/hidden", true),
@@ -415,7 +396,7 @@ fn every_limit_is_refused_at_both_ends_with_its_setting_named() {
             "/fit/batch",
             true,
         ),
-        // Beyond the schema's types and ranges: rules its descriptions state.
+        // Rules stated only in the schema's descriptions.
         (
             Box::new(|d| set(d, "/tracks", json!({ "public": [], "generated": 0 }))),
             "/tracks",
@@ -460,13 +441,11 @@ fn every_limit_is_refused_at_both_ends_with_its_setting_named() {
     assert_eq!(Config::parse("{").unwrap_err().setting, "");
     assert_eq!(Config::parse("[]").unwrap_err().setting, "");
 
-    // A public track that is not in the repository, named by its place in the list.
     let mut doc = small();
     set(&mut doc, "/tracks/public", json!(["long-reach", "nowhere"]));
     let mut cfg = Config::from_json(&doc).unwrap();
     let r = cfg.check_with(&Resources::compiled().unwrap()).unwrap_err();
     assert_eq!(r.setting, "/tracks/public/1");
-    // Integers may be written with a zero fraction, as JSON Schema allows.
     let mut doc = small();
     set(&mut doc, "/runs", json!(8.0));
     assert_eq!(Config::from_json(&doc).unwrap().runs, 8);
@@ -523,14 +502,12 @@ fn a_small_job_gives_the_same_weights_on_one_and_four_threads_and_twice() {
     assert_eq!(one, four);
     assert_eq!(one, again);
     assert_eq!(lines_one, lines_four);
-    // The network is of the configured shape, and the file reads back as that network.
     assert_eq!(t.net.shape().hidden(), &[12, 8]);
     assert_eq!(
         t.net.shape().groups(),
         [InputGroup::Line, InputGroup::Profile, InputGroup::Tires]
     );
     assert_eq!(Net::parse_given(&one).unwrap(), t.net);
-    // Progress: one line per iteration, laps used growing by runs x laps.
     assert_eq!(lines_one.len(), 2);
     assert_eq!(
         lines_one.iter().map(|p| p.laps_used).collect::<Vec<_>>(),
@@ -546,7 +523,6 @@ fn a_small_job_gives_the_same_weights_on_one_and_four_threads_and_twice() {
             .all(|p| p.loss.is_finite() && p.samples > 0)
     );
     assert_eq!(lines_one[1].samples, t.samples);
-    // Another seed trains another network.
     let mut other = cfg.clone();
     other.seed += 1;
     let t2 = train::train_with(&other, &res, &mut |_| {}).unwrap();
@@ -587,8 +563,7 @@ fn a_network_of_another_shape_drives_a_race_and_the_committed_one_as_data_is_no_
     let _ = Command::Balanced;
 }
 
-/// The committed network's evaluation as it was before shapes existed (fixed arrays), for a
-/// comparison with the general one: the same bits, and how long each takes.
+/// A plain fixed-array evaluation of the committed shape, to compare bits and speed against.
 fn forward_fixed(net: &Net, x: &[f64; INPUTS]) -> [f64; OUTPUTS] {
     let l = net.layers();
     let (w1, b1, w2, b2, w3, b3) = (&l[0].w, &l[0].b, &l[1].w, &l[1].b, &l[2].w, &l[2].b);
@@ -650,7 +625,7 @@ fn every_evaluation_path_gives_the_old_bits_and_the_times_are_printed() {
         );
         assert_eq!(act, general);
     }
-    // Timing, printed only (a busy machine makes any bound flaky).
+    // Printed only: a busy machine makes any time bound flaky.
     let rounds = 50;
     let n = (rounds * inputs.len()) as f64;
     let mut sink = 0.0;

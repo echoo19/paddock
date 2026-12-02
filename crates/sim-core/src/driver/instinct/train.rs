@@ -1,29 +1,9 @@
-//! Training the instinct: imitation of the standard driver in its four manners, with DAgger,
-//! from a [`Config`] (`schemas/lab-train-config.schema.json`).
+//! Trains the instinct by imitating the standard driver (the teacher) with DAgger: the teacher
+//! labels every step, the network drives most runs after the first iteration, and the network is
+//! fitted with Adam to all samples so far.
 //!
-//! Each iteration rolls out a fixed list of runs (drawn from the seed): solo laps and races
-//! against standard-driver cars, on the job's public and generated tracks, in its training cars,
-//! with the command changed at random times (by the job's manner weights). In every run the
-//! standard driver (the teacher) rides along: each step it sees the same input as the car and
-//! its controls, in the manner of the command in force, are the label. In the first iteration
-//! the teacher drives (with a little noise on the controls when the job has noise, so the data
-//! shows how it corrects); from then on the network drives most runs and the teacher only labels
-//! (DAgger: the network learns what to do in the states its own driving leads to). The samples
-//! of every iteration are kept and the network is fitted to all of them (Adam, mean squared
-//! error on the clamped outputs, steering weighted by speed).
-//!
-//! What the configuration does not set is fixed: a third of the later runs are still driven by
-//! the teacher; a sample every [`Config::record_every`] steps, weighted up when the teacher
-//! recovers, passes, gives way or has a car close by; the kept network is a running average of
-//! the fitted weights; the command changes every 8 to 30 s; with both fixed designs (the
-//! reference, the baseline entries) and random ones in, a car is a fixed design three times in
-//! ten; with public and generated tracks, every fourth run is on a generated track; half the
-//! races with the baseline entries in and three other cars allowed are on the drive's field.
-//!
-//! Deterministic: everything is drawn from [`crate::rng::Rng`] seeded from the config's seed,
-//! runs are split over worker threads by index and gathered in index order, and the fit is
-//! single-threaded, so the same configuration gives the same weights byte for byte on any
-//! thread count.
+//! Deterministic on any thread count: one seeded [`crate::rng::Rng`], runs gathered in index
+//! order, and a single-threaded fit.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -43,16 +23,15 @@ use crate::{Design, IncidentType, RaceRequest, Ruleset, SimError, TimeTrialReque
 
 pub use super::config::{Config, Fit, Manners, Refusal, SEED, TrainingCars, TrainingTracks};
 
-/// The labels and weights of one sample (its inputs are in [`Data::x`]).
+/// A sample's labels and loss weights; its inputs live in [`Data::x`].
 #[derive(Debug, Clone, Copy)]
 struct Meta {
     y: [f32; OUTPUTS],
-    /// Weight of the steering error, and of the whole sample.
     w_steer: f32,
     w: f32,
 }
 
-/// Labelled steps: the inputs the network reads, `stride` per sample, and their labels.
+/// `stride` inputs per sample.
 #[derive(Debug, Clone, Default)]
 struct Data {
     stride: usize,
@@ -79,8 +58,7 @@ impl Data {
             .unwrap_or(&[])
     }
 
-    /// Room for exactly `samples` more (the data of a big job is gigabytes, and growing by
-    /// doubling could hold twice that).
+    /// Exact reservation: a big job's data is gigabytes, and doubling could hold twice that.
     fn reserve(&mut self, samples: usize) {
         self.x.reserve_exact(samples * self.stride);
         self.meta.reserve_exact(samples);
@@ -92,43 +70,38 @@ impl Data {
     }
 }
 
-/// One run of an iteration.
 #[derive(Debug, Clone)]
 struct Run {
     track: usize,
     design: Design,
-    /// Other cars, ahead of and behind the car on the grid; empty for a solo run.
+    /// Empty for a solo run.
     field: Vec<Design>,
-    /// The car's grid slot among the field.
     slot: usize,
     seed: u32,
-    /// Command changes, time ordered.
+    /// Time ordered.
     schedule: Vec<(f64, Command)>,
     teacher_drives: bool,
-    /// Noise on the applied steering (OU, standard deviation) and on the pedals.
+    /// Standard deviations of steering (OU) and pedal noise.
     steer_noise: f64,
     pedal_noise: f64,
     kicks: bool,
 }
 
-/// What a run gave back.
 struct Outcome {
     samples: Data,
-    /// Laps completed, total time, whether the car finished, and its off-track excursions.
     laps: u32,
     time_s: f64,
     finished: bool,
     excursions: usize,
 }
 
-/// The teacher riding along with the network.
 struct Shadow<'a> {
     student: InstinctDriver,
     teacher: Driver,
     schedule: Vec<(f64, Command)>,
     next: usize,
     teacher_drives: bool,
-    /// Samples are kept (a training run) or not (the teacher's reference time).
+    /// False for the teacher's reference run.
     record: bool,
     rng: Rng,
     steer_noise: f64,
@@ -142,27 +115,21 @@ struct Shadow<'a> {
     out: &'a RefCell<Data>,
 }
 
-/// Time constant of the control noise, s.
+/// Control noise time constant.
 const NOISE_TAU_S: f64 = 0.4;
-/// After the first iteration, the share of runs the teacher still drives: its own traffic,
-/// passes and recoveries, with its racecraft's plan always the one the car follows.
+/// Share of runs the teacher still drives after the first iteration.
 const TEACHER_SHARE: f64 = 0.35;
-/// Share of race runs on the drive's own field (SPEC "The driver": the three baseline entries,
-/// this car from the back of the grid) when the baseline entries are in and three other cars
-/// are allowed; the others draw a field from the job's race car range.
+/// Share of race runs on the fixed field (three baseline entries, this car last) when that
+/// field is possible.
 const DRIVE_FIELD_SHARE: f64 = 0.5;
-/// With fixed designs (the reference, the baseline entries) and random ones both in, the share
-/// of cars that are a fixed design.
+/// Share of cars drawn from the fixed designs when random designs are also in.
 const FIXED_SHARE: f64 = 0.3;
-/// Mean time between steering kicks in a run with kicks, s.
+/// Mean time between steering kicks.
 const KICK_EVERY_S: f64 = 15.0;
-/// Sample weights of the teacher recovering and of traffic close by (ahead within 45 m or
-/// behind within 8 m).
+/// Sample weights. Close traffic is a car ahead within 45 m or behind within 8 m.
 const RECOVERY_WEIGHT: f64 = 5.0;
 const TRAFFIC_WEIGHT: f64 = 2.0;
-/// Sample weight of the teacher passing a car or giving way to one.
 const PASS_WEIGHT: f64 = 4.0;
-/// Seeds of the job's generated tracks and of its random designs drawn at the start.
 const TRACK_SEED: u32 = 0x7472_6b73;
 const DESIGN_SEED: u32 = 0x6465_7369;
 
@@ -177,7 +144,6 @@ impl Shadow<'_> {
             self.next += 1;
         }
         let label = self.teacher.control(input);
-        // The teacher's reference run needs the network for nothing but its plan.
         let mine = if self.record || !self.teacher_drives {
             self.student.control(input)
         } else {
@@ -187,8 +153,7 @@ impl Shadow<'_> {
             let x = self.student.inputs();
             let v = input.car.speed_ms();
             let w_steer = 20.0 * (1.0 + (v / 30.0) * (v / 30.0));
-            // Rarer states count more: the teacher recovering, and a car close ahead or
-            // alongside.
+            // Rarer states count more.
             let close = input
                 .nearby
                 .iter()
@@ -228,8 +193,7 @@ impl Shadow<'_> {
             *n = *n * (1.0 - a) + kick * self.rng.range(-1.0, 1.0);
         }
         let [ns, nt, nb] = self.noise;
-        // Kicks: now and then a short pulse of steering, so the data shows how the teacher gets
-        // back from a car knocked off its line (and, in DAgger runs, how the network does).
+        // Occasional steering pulses, so the data shows recovery from being knocked off line.
         if self.kicks {
             if self.kick_left_s > 0.0 {
                 self.kick_left_s -= crate::DT;
@@ -262,8 +226,7 @@ impl RaceDriver for ShadowRacer<'_> {
     }
 }
 
-/// The tracks a job drives: its public tracks (in the resources' order), then its generated
-/// ones.
+/// Public tracks in resource order, then generated ones.
 fn training_tracks(cfg: &Config, res: &Resources) -> Result<Vec<Track>, SimError> {
     let mut tracks: Vec<Track> = res
         .public_tracks
@@ -283,12 +246,11 @@ fn training_tracks(cfg: &Config, res: &Resources) -> Result<Vec<Track>, SimError
     Ok(tracks)
 }
 
-/// The command thresholds of a job's manner weights: `u` below the first is `balanced`, below
-/// the second `push`, below the third `save_tires`, else `defend`.
+/// Cumulative thresholds: `balanced`, `push`, `save_tires`, else `defend`.
 #[derive(Debug, Clone, Copy)]
 struct Manner {
     thresholds: [f64; 3],
-    /// `balanced` is ever drawn (else the first change is at the start).
+    /// False makes the first change happen at the start.
     balanced: bool,
 }
 
@@ -307,8 +269,7 @@ impl Manner {
     }
 }
 
-/// A random command schedule over `duration_s`: `balanced` first (until the first change, at
-/// 0 to 20 s, or at once when `balanced` has no weight), then a change every 8 to 30 s.
+/// `balanced` until a first change at 0 to 20 s, then a change every 8 to 30 s.
 fn schedule(rng: &mut Rng, duration_s: f64, manner: &Manner) -> Vec<(f64, Command)> {
     let mut out = Vec::new();
     let mut t = if manner.balanced {
@@ -334,11 +295,9 @@ fn schedule(rng: &mut Rng, duration_s: f64, manner: &Manner) -> Vec<(f64, Comman
     out
 }
 
-/// The designs a job's cars are drawn from.
 struct Pool<'a> {
-    /// The reference design and the baseline entries that are in.
     fixed: Vec<Design>,
-    /// Random designs drawn at the start (unused with `redraw`).
+    /// Unused with `redraw`.
     random: Vec<Design>,
     redraw: bool,
     rules: &'a Ruleset,
@@ -442,7 +401,6 @@ fn plan_runs(
             && (min_cars..=max_cars).contains(&(eval::FIELD.len() as u32))
             && rng.next_f64() < DRIVE_FIELD_SHARE
         {
-            // The drive's own field: the three baseline entries ahead, this car last.
             for id in eval::FIELD {
                 field.push(res.entry(id).unwrap_or(&res.reference).clone());
             }
@@ -481,8 +439,7 @@ fn plan_runs(
     Ok(runs)
 }
 
-/// Runs `run`: a training run that keeps its samples, or (`reference`) the same run driven by
-/// the teacher with nothing kept, for the network's time against the teacher's.
+/// With `reference`, the teacher drives and nothing is kept: the time to compare against.
 fn run_one(
     run: &Run,
     reference: bool,
@@ -593,8 +550,7 @@ fn run_one(
     })
 }
 
-/// Runs every task (a run, and whether it is the teacher's reference) over `threads` workers
-/// (task `i` on worker `i % threads`), gathered in task order.
+/// Task `i` runs on worker `i % threads`; results come back in task order.
 fn run_all(
     tasks: &[(&Run, bool)],
     cfg: &Config,
@@ -637,8 +593,7 @@ fn run_all(
         .collect()
 }
 
-/// A network of `shape` with weights drawn uniformly within the Glorot bound of each layer,
-/// layer by layer, biases zero.
+/// Glorot uniform weights, zero biases.
 fn init(shape: &Shape, rng: &mut Rng) -> Net {
     let mut net = Net::zeros(shape);
     for layer in net.layers_mut() {
@@ -650,16 +605,13 @@ fn init(shape: &Shape, rng: &mut Rng) -> Net {
     net
 }
 
-/// Output ranges: steer, throttle, brake.
 const RANGES: [(f64, f64); OUTPUTS] = [(-1.0, 1.0), (0.0, 1.0), (0.0, 1.0)];
-/// Weights of the throttle and brake errors (the steering's is per sample).
+/// Throttle and brake loss weights; steering's is per sample.
 const W_THROTTLE: f64 = 1.0;
 const W_BRAKE: f64 = 2.0;
 
-/// Per-sample working memory of [`backprop`], sized for one network.
 struct Scratch {
     x: Vec<f64>,
-    /// Each hidden layer's pre-activations, outputs, and the loss's gradient at its outputs.
     z: Vec<Vec<f64>>,
     h: Vec<Vec<f64>>,
     d: Vec<Vec<f64>>,
@@ -677,7 +629,7 @@ impl Scratch {
     }
 }
 
-/// Unit `j`'s pre-activation in `layer` on `src`: the bias, then each weight times its input.
+/// Same summation order as `Layer::unit`.
 #[inline]
 fn pre(layer: &Layer, j: usize, src: &[f64]) -> f64 {
     let row = layer
@@ -691,7 +643,6 @@ fn pre(layer: &Layer, j: usize, src: &[f64]) -> f64 {
     z
 }
 
-/// Adds one sample's gradient to `g` and returns its loss.
 fn backprop(net: &Net, x: &[f32], m: &Meta, g: &mut Net, s: &mut Scratch) -> f64 {
     s.x.clear();
     s.x.extend(x.iter().map(|v| f64::from(*v)));
@@ -731,7 +682,7 @@ fn backprop(net: &Net, x: &[f32], m: &Meta, g: &mut Net, s: &mut Scratch) -> f64
             let (lo, hi) = RANGES.get(k).copied().unwrap_or((-1.0, 1.0));
             let target = f64::from(m.y.get(k).copied().unwrap_or(0.0));
             let w = weights.get(k).copied().unwrap_or(1.0);
-            // The error of the clamped output; the gradient passes straight through the clamp.
+            // Error of the clamped output; the gradient passes straight through the clamp.
             let e = y.clamp(lo, hi) - target;
             loss += w * e * e;
             let dy = 2.0 * w * e;
@@ -798,7 +749,6 @@ fn backprop(net: &Net, x: &[f32], m: &Meta, g: &mut Net, s: &mut Scratch) -> f64
     loss
 }
 
-/// Adam's state.
 struct Adam {
     m: Vec<f64>,
     v: Vec<f64>,
@@ -809,8 +759,7 @@ struct Adam {
 const ADAM_B1: f64 = 0.9;
 const ADAM_B2: f64 = 0.999;
 const ADAM_EPS: f64 = 1e-8;
-/// The network that drives and is kept is the exponential moving average of the fitted
-/// weights over the batches, with this decay per batch (steadier than the last batch's weights).
+/// The kept network is an EMA of the fitted weights, decayed per batch.
 const EMA_DECAY: f64 = 0.999;
 
 impl Adam {
@@ -844,8 +793,7 @@ impl Adam {
     }
 }
 
-/// Passes over `data` in an order shuffled by `rng`, with the learning rate going from
-/// `lr0` to `lr1` geometrically over them. Returns the mean loss of the last pass.
+/// Learning rate decays geometrically from `lr0` to `lr1`. Returns the last pass's mean loss.
 #[allow(clippy::too_many_arguments)]
 fn fit(
     net: &mut Net,
@@ -896,55 +844,39 @@ fn fit(
     last
 }
 
-/// How the network's own runs of an iteration went.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rollouts {
-    /// Runs the network drove.
     pub runs: usize,
-    /// Of those, the ones it finished.
     pub finished: usize,
-    /// Off-track excursions over them.
     pub excursions: usize,
-    /// Over its solo runs that it and the teacher both finished, its total time against the
-    /// teacher's on the same run (same car, track, seed, commands, noise and kicks), percent;
-    /// `None` when there was none.
+    /// Network time against the teacher's on identical solo runs both finished, percent.
     pub time_vs_teacher_pct: Option<f64>,
 }
 
-/// One iteration's progress.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Progress {
     /// 0-based.
     pub iteration: usize,
     pub of: usize,
-    /// Training laps used so far: iterations done x runs x laps.
     pub laps_used: u64,
-    /// Samples in the aggregated data.
     pub samples: usize,
-    /// Mean loss of the fit's last pass.
     pub loss: f64,
     pub rollouts: Rollouts,
-    /// The line written into the weights file's header.
     pub line: String,
 }
 
-/// The result of training.
 #[derive(Debug, Clone)]
 pub struct Trained {
     pub net: Net,
-    /// Lines for the weights file's header.
     pub notes: Vec<String>,
-    /// Samples in the final data set.
     pub samples: usize,
 }
 
-/// Trains the instinct from `cfg` on the compiled data, logging each iteration's line.
 pub fn train(cfg: &Config, log: &mut dyn FnMut(&str)) -> Result<Trained, SimError> {
     let res = Resources::compiled()?;
     train_with(cfg, &res, &mut |p| log(&p.line))
 }
 
-/// Trains the instinct from `cfg` on `res`, reporting each iteration.
 pub fn train_with(
     cfg: &Config,
     res: &Resources,
@@ -964,7 +896,7 @@ pub fn train_with(
     for it in 0..cfg.iterations {
         let runs = plan_runs(cfg, it, res, &pool)?;
         let frozen = Arc::new(avg.clone());
-        // The runs, then the teacher's reference for each solo run the network drives.
+        // Runs, then a teacher reference for each solo run the network drives.
         let mut tasks: Vec<(&Run, bool)> = runs.iter().map(|r| (r, false)).collect();
         tasks.extend(
             runs.iter()
@@ -1050,8 +982,6 @@ pub fn train_with(
     })
 }
 
-/// The header lines of a weights file from `cfg`'s training: who wrote it, the settings, the
-/// log.
 fn header_notes(cfg: &Config, trained: &Trained, writer: &str) -> Vec<String> {
     let mut notes = vec![
         format!("The instinct's weights. Written by {writer}."),
@@ -1073,8 +1003,7 @@ fn header_notes(cfg: &Config, trained: &Trained, writer: &str) -> Vec<String> {
     notes
 }
 
-/// The weights file `cargo run --release -p sim-core --example train_instinct` writes: the
-/// committed file's format (`gt3-instinct-1`) for the committed shape, else `gt3-instinct-2`.
+/// `gt3-instinct-1` for the committed shape, else `gt3-instinct-2`.
 pub fn weights_text(cfg: &Config, trained: &Trained) -> String {
     let notes = header_notes(
         cfg,
@@ -1087,7 +1016,7 @@ pub fn weights_text(cfg: &Config, trained: &Trained) -> String {
         .unwrap_or_else(|| trained.net.to_text(&notes))
 }
 
-/// The weights file `gt3-train` writes (`gt3-instinct-2`), with the configuration in its header.
+/// `gt3-instinct-2` with the configuration in its header.
 pub fn weights_text_v2(cfg: &Config, trained: &Trained) -> String {
     let mut notes = header_notes(cfg, trained, "gt3-train");
     notes.insert(1, format!("config {}", cfg.to_json()));

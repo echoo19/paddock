@@ -1,34 +1,6 @@
-//! The instinct: a small feed-forward network that drives every step (SPEC "The driver").
-//!
-//! A language model answers in seconds and the simulator steps every 1/240 s, so the model
-//! cannot steer. The instinct does: it is evaluated every step and turns what the standard
-//! driver sees into steering, throttle and brake, carrying out the radio command in force
-//! ([`Command`]) until the next one.
-//!
-//! - **Inputs** ([`INPUTS`], `features`): the car's state (speed, sideslip, yaw rate,
-//!   accelerations, the grip each axle has and uses, lock and spin, wheels off the road); its
-//!   place against the planned racing line (lateral and heading error) and the line's curvature
-//!   ahead, as the steering it needs; the speed profile ahead (the planned speed and the
-//!   acceleration it asks for, also as pedal travel, and the braking envelope); the next corner,
-//!   braking zone and timing gate; the nearest cars (two ahead, one behind: gap, lateral offset,
-//!   speed difference, how fast the gap closes, their speed against this car's plan, the
-//!   deceleration that would match their speed before the gap is gone, and their acceleration as
-//!   measured from step to step); the tire wear; and the command in force, one-hot. The plan is
-//!   the standard driver's own (`balanced`) racing line and speed profile for this car on this
-//!   track: the instinct knows the track the way the standard driver does. Each feature belongs
-//!   to an input group ([`InputGroup`], [`feature_group`]) or is read by every network.
-//! - **Network** ([`Net`], `net.rs`): one or two hidden layers with the softsign activation
-//!   `x / (1 + |x|)` (no transcendental function, so native and WASM agree bit for bit), and a
-//!   linear output layer, in f64. The committed network reads every group through hidden layers
-//!   of [`HIDDEN_1`] and [`LAYER_SIZE`] units; a network given as data (`gt3-instinct-2`) may
-//!   read fewer groups through other widths.
-//! - **Outputs**: steering (-1..1), throttle and brake (0..1), each clamped. When both pedals
-//!   come out above zero only the larger is applied.
-//!
-//! The weights (`weights.txt`) are trained by imitation of the standard driver in its four
-//! manners with DAgger (`train.rs`, `cargo run --release -p sim-core --example train_instinct`
-//! or `gt3-train` with `schemas/examples/lab-train-config.committed.json`) from a fixed seed, and
-//! compiled in. The instinct does not learn during a race.
+//! The instinct: a small feed-forward network evaluated every step that turns what the standard
+//! driver sees, plus the radio command in force, into steering, throttle and brake. Weights are
+//! trained offline by imitation (`train.rs`) and compiled in; nothing learns during a race.
 
 pub mod config;
 pub mod eval;
@@ -54,14 +26,11 @@ pub use net::{
 };
 pub use seat::NetSeat;
 
-/// Units in the committed network's first hidden layer.
 pub const HIDDEN_1: usize = 64;
-/// Units in the committed network's last hidden layer: the layer the replay's trace shows.
+/// The last hidden layer is the one the replay's trace shows.
 pub const LAYER_SIZE: usize = 32;
-/// Values in one trace sample of the committed network: the last hidden layer, then steer,
-/// throttle, brake.
+/// Last hidden layer, then steer, throttle, brake.
 pub const TRACE_WIDTH: usize = LAYER_SIZE + OUTPUTS;
-/// Every weight and bias of the committed network.
 pub const PARAMETERS: usize = INPUTS * HIDDEN_1
     + HIDDEN_1
     + HIDDEN_1 * LAYER_SIZE
@@ -69,10 +38,8 @@ pub const PARAMETERS: usize = INPUTS * HIDDEN_1
     + LAYER_SIZE * OUTPUTS
     + OUTPUTS;
 
-/// The first line of the committed weights file.
 pub const WEIGHTS_FORMAT: &str = net::FORMAT_1;
 
-/// The committed weights.
 const WEIGHTS: &str = include_str!("weights.txt");
 
 fn get(v: &[f64], i: usize) -> f64 {
@@ -80,26 +47,22 @@ fn get(v: &[f64], i: usize) -> f64 {
 }
 
 impl Net {
-    /// The weights compiled into the simulator.
     pub fn compiled() -> Result<Net, SimError> {
         Net::parse(WEIGHTS).map_err(|e| SimError::internal(format!("instinct weights: {e}")))
     }
 }
 
-/// The steering preview: line curvature is read this far ahead, s (and at least the matching
-/// distance in m).
+/// Line curvature preview: seconds ahead, with a minimum distance in m.
 const STEER_LOOK_S: [f64; 5] = [0.0, 0.12, 0.3, 0.55, 1.0];
 const STEER_LOOK_MIN_M: [f64; 5] = [0.0, 1.0, 3.0, 7.0, 12.0];
-/// The speed preview, s (at least 2 m).
 const SPEED_LOOK_S: [f64; 3] = [0.25, 1.0, 2.5];
 const SPEED_LOOK_MIN_M: f64 = 2.0;
-/// Corners and braking zones further than this count as this far, m.
+/// Corner and braking-zone distances saturate here, m.
 const CORNER_LOOK_M: f64 = 200.0;
-/// Gaps to other cars are scaled by this and capped at 3 of it, m.
 const GAP_SCALE_M: f64 = 50.0;
 
-/// The network's inputs for one step, written into `x` (see the module docs). Every input is
-/// scaled to a range of about -1..1 and clamped.
+/// Writes one step's inputs into `x`, each scaled to about -1..1 and clamped. Returns how many
+/// were written. The order is the network's input layout; do not reorder.
 pub(crate) fn features(
     plan: &Plan,
     input: &DriverInput<'_>,
@@ -177,9 +140,7 @@ pub(crate) fn features(
             3.0,
         );
     }
-    // The braking envelope (the speed from which the car can still brake for every corner
-    // ahead): on a straight in another car's tow the car has more drive than its clean-air plan
-    // and may run up to it.
+    // Braking envelope: in a tow the car may run above its clean-air plan up to this.
     let envelope = |d: f64| {
         let fresh = sample_at(&plan.envelope, ds, s + d);
         let w = sample_at(&plan.envelope_worn, ds, s + d);
@@ -196,16 +157,14 @@ pub(crate) fn features(
     let target = planned(reach);
     let accel = (target * target - v * v) / (2.0 * reach);
     put(accel / g, -3.0, 3.0);
-    // The same as pedal travel: the brake input for that deceleration, the throttle for that
-    // acceleration (drag included).
+    // The same as pedal travel, drag included.
     let drag = model.drag(v);
     let brake_need = (model.m * (-accel) - drag).max(0.0) / model.brake_max.max(1.0);
     put(brake_need, 0.0, 2.0);
     let full = spec.full_throttle_force_n(car.gear, vxb.abs()).max(1.0);
     put((model.m * accel + drag) / full, -2.0, 2.0);
 
-    // Grip: the brake input at which the first front and the first rear wheel lock, and the
-    // throttle at which the driven wheels would spin, from last step's capacities.
+    // Brake input at which each axle locks and throttle at which the driven wheels spin.
     let caps = last.wheels.map(|w| w.capacity_n);
     let bf = model.brake_max * model.brake_front / 2.0;
     let br = model.brake_max * (1.0 - model.brake_front) / 2.0;
@@ -252,8 +211,7 @@ pub(crate) fn features(
         0.0,
         1.0,
     );
-    // The next timing gate in the car's frame: where its middle is, and how its direction of
-    // travel lies against the car's heading (the way back after an excursion).
+    // Next timing gate in the car's frame: its middle and its direction of travel.
     let gate = &pos.next_gate;
     let (gx, gy) = (
         0.5 * (gate.left[0] + gate.right[0]) - car.x,
@@ -262,7 +220,6 @@ pub(crate) fn features(
     let (ch, sh) = (cos(car.heading), sin(car.heading));
     put((gx * ch + gy * sh) / 20.0, -3.0, 3.0);
     put((-gx * sh + gy * ch) / 20.0, -3.0, 3.0);
-    // Across the gate, left end to right end, turned a quarter back: the direction of travel.
     let (ax, ay) = (gate.right[0] - gate.left[0], gate.right[1] - gate.left[1]);
     let (dx, dy) = (ay, -ax);
     let dn = crate::math::hypot(dx, dy).max(1e-9);
@@ -309,8 +266,7 @@ pub(crate) fn features(
                 put((o.offset_m - pos.offset_m) / 3.0, -3.0, 3.0);
                 put((o.speed_ms - v) / 10.0, -3.0, 3.0);
                 put((o.offset_m - their_line) / 3.0, -3.0, 3.0);
-                // How fast the gap closes over how big it is (an inverse time to contact), and
-                // the other car's speed against this car's plan where it is.
+                // Inverse time to contact.
                 let closing = if j < 2 {
                     v - o.speed_ms
                 } else {
@@ -318,7 +274,6 @@ pub(crate) fn features(
                 };
                 put(closing / gap.max(1.0) / 2.0, -2.0, 3.0);
                 put((o.speed_ms - planned(o.ds_m.max(0.0))) / 10.0, -3.0, 3.0);
-                // The deceleration that matches its speed before the gap is gone, in g.
                 let (fast, slow) = if j < 2 {
                     (v, o.speed_ms)
                 } else {
@@ -326,7 +281,6 @@ pub(crate) fn features(
                 };
                 let need = (fast * fast - slow * slow).max(0.0) / (2.0 * (gap - 1.5).max(0.5));
                 put(need / g, 0.0, 3.0);
-                // Its acceleration along the track (measured from its speed over the last steps).
                 put(seen.accel(o.car_index) / g, -3.0, 3.0);
             }
             None => {
@@ -346,8 +300,7 @@ pub(crate) fn features(
     k
 }
 
-/// The controls from the network's outputs: clamped, and only the larger pedal when both are
-/// above zero.
+/// Clamps the outputs; when both pedals are above zero only the larger applies.
 pub fn decode(y: &[f64; OUTPUTS]) -> Controls {
     let steer = clamp(get(y, 0), -1.0, 1.0);
     let mut throttle = clamp(get(y, 1), 0.0, 1.0);
@@ -364,12 +317,11 @@ pub fn decode(y: &[f64; OUTPUTS]) -> Controls {
     }
 }
 
-/// Most cars a race has.
 const MAX_CARS: usize = 12;
-/// Smoothing of another car's measured acceleration per step.
+/// Per-step smoothing of other cars' measured acceleration.
 const ACCEL_SMOOTHING: f64 = 0.1;
 
-/// Other cars' speeds as last seen and their smoothed acceleration, by grid index.
+/// Other cars' last seen speed and smoothed acceleration, by grid index.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub(crate) struct Seen {
     t: [f64; MAX_CARS],
@@ -379,7 +331,6 @@ pub(crate) struct Seen {
 }
 
 impl Seen {
-    /// Takes in this step's view of the other cars.
     fn update(&mut self, input: &DriverInput<'_>) {
         for o in input.nearby {
             let k = o.car_index;
@@ -391,7 +342,7 @@ impl Seen {
             ) else {
                 continue;
             };
-            // Seen on the step before too: a measured change; else start afresh.
+            // Only a car seen on the previous step gives a measured change.
             if *known && (input.t_s - *t - crate::DT).abs() < 1e-9 {
                 let raw = (o.speed_ms - *v) / crate::DT;
                 *a += ACCEL_SMOOTHING * (raw - *a);
@@ -404,19 +355,17 @@ impl Seen {
         }
     }
 
-    /// The smoothed acceleration of car `k`, m/s^2 (0 when unknown).
+    /// m/s^2, 0 when unknown.
     fn accel(&self, k: usize) -> f64 {
         self.a.get(k).copied().unwrap_or(0.0)
     }
 }
 
-/// Scales `x` in `-1..1` to an integer in -127..127.
 fn scale127(x: f64) -> i8 {
     let v = round_i32(clamp(x, -1.0, 1.0) * 127.0).clamp(-127, 127);
     i8::try_from(v).unwrap_or(0)
 }
 
-/// The instinct driver of one car on one track.
 #[derive(Debug, Clone)]
 pub struct InstinctDriver {
     plan: Plan,
@@ -427,22 +376,19 @@ pub struct InstinctDriver {
     controls: Controls,
     worn: f64,
     seen: Seen,
-    /// Inputs the last step's features wrote (always [`INPUTS`]; a test checks it).
+    /// Always [`INPUTS`]; a test checks it.
     written: usize,
 }
 
 impl InstinctDriver {
-    /// The instinct with the compiled weights for `spec` on `track`, planning on `line` (rebuilt
-    /// if it does not fit this car). `seed` is accepted for interface stability: the network
-    /// drives the same way for every seed. `balanced` is in force.
+    /// `line` is rebuilt if it does not fit this car. `seed` is unused: the network is
+    /// deterministic, the argument keeps the driver interface uniform.
     pub fn new(spec: &CarSpec, track: &TrackModel, line: &RacingLine, seed: u32) -> InstinctDriver {
-        // The compiled weights always parse (a test checks it); a zero network, which never
-        // moves the car, is the fallback that cannot panic.
+        // The compiled weights always parse (tested); the zero net is a panic-free fallback.
         let net = Net::compiled().unwrap_or_else(|_| Net::zeros(&Shape::committed()));
         InstinctDriver::with_net(spec, track, line, seed, Arc::new(net))
     }
 
-    /// [`InstinctDriver::new`] with other weights (training and tests).
     pub fn with_net(
         spec: &CarSpec,
         track: &TrackModel,
@@ -467,17 +413,15 @@ impl InstinctDriver {
         }
     }
 
-    /// The command in force from the next step on.
+    /// Takes effect from the next step.
     pub fn set_command(&mut self, command: Command) {
         self.command = command;
     }
 
-    /// The command in force.
     pub fn command(&self) -> Command {
         self.command
     }
 
-    /// The controls for the next step: the network evaluated on this step's inputs.
     pub fn control(&mut self, input: &DriverInput<'_>) -> Controls {
         self.seen.update(input);
         self.written = features(&self.plan, input, self.command, &self.seen, &mut self.x);
@@ -487,41 +431,32 @@ impl InstinctDriver {
         self.controls
     }
 
-    /// The last step's inputs (for training and diagnostics).
     pub fn inputs(&self) -> &[f64; INPUTS] {
         &self.x
     }
 
-    /// How many inputs the last step's features wrote: [`INPUTS`] exactly.
     pub fn inputs_written(&self) -> usize {
         self.written
     }
 
-    /// The last step's activations.
     pub fn activations(&self) -> &Activations {
         &self.act
     }
 
-    /// The last step's controls.
     pub fn controls(&self) -> Controls {
         self.controls
     }
 
-    /// The network it drives with.
     pub fn net(&self) -> &Net {
         &self.net
     }
 
-    /// Units in the network's last hidden layer.
     pub fn layer_size(&self) -> usize {
         self.net.shape().last_width()
     }
 
-    /// The last step as one trace sample of the committed shape (SIM_API.md, "The instinct
-    /// driver"): the [`LAYER_SIZE`] units of the last hidden layer (softsign, -1..1), then steer
-    /// (-1..1), throttle and brake (0..1), each scaled to an integer in -127..127 (throttle and
-    /// brake to 0..127). All zero before the first step. For a network of another shape use
-    /// [`InstinctDriver::trace_into`].
+    /// One trace sample of the committed shape (SIM_API.md): last hidden layer, then steer,
+    /// throttle, brake, each scaled to -127..127. All zero before the first step.
     pub fn trace(&self) -> [i8; TRACE_WIDTH] {
         let mut out = [0i8; TRACE_WIDTH];
         for (o, h) in out.iter_mut().zip(self.act.last_hidden()) {
@@ -536,9 +471,7 @@ impl InstinctDriver {
         out
     }
 
-    /// The last step as one trace sample of any shape, written over `out`:
-    /// [`InstinctDriver::layer_size`] hidden units, then steer, throttle and brake, scaled as in
-    /// [`InstinctDriver::trace`]. All zero before the first step.
+    /// [`InstinctDriver::trace`] for a network of any shape.
     pub fn trace_into(&self, out: &mut Vec<i8>) {
         out.clear();
         out.extend(self.act.last_hidden().iter().map(|h| scale127(*h)));
@@ -547,14 +480,13 @@ impl InstinctDriver {
         out.extend([c.steer, c.throttle, c.brake].map(scale127));
     }
 
-    /// The flying lap this car's plan expects at the tires' wear as of the last step, s (the
-    /// standard driver's `planned_lap_s`, shown to other drivers as their pace).
+    /// Planned flying lap at the current tire wear, s. Other drivers see it as this car's pace.
     pub fn planned_lap_s(&self) -> f64 {
         let p = &self.plan;
         p.lap_s + (p.lap_worn_s - p.lap_s) * self.worn
     }
 
-    /// The racing line's lateral offset at `s_m` along the centerline, m, positive right.
+    /// m, positive right.
     pub fn line_offset_m(&self, track: &TrackModel, s_m: f64) -> f64 {
         let i = (track.wrap_s(s_m) / track.ds_m()).round();
         let i = if i > 0.0 { i as usize } else { 0 };

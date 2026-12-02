@@ -1,11 +1,10 @@
-//! Native time trial for fast driver iteration (WASM is canonical; this is for development).
+//! Native time trial for fast driver iteration.
 //!
 //! ```text
 //! cargo run --release -p sim-core --example time_trial -- <design.json> <track.json> <laps> [seed]
 //! ```
 //!
-//! Uses `rules/gt3-v1.json`. Prints lap and sector times, track-limits penalties, the
-//! best and theoretical lap, incidents, and simulation speed.
+//! Uses `rules/gt3-v1.json`.
 
 use std::time::Instant;
 

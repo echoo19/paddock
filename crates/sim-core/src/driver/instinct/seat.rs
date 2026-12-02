@@ -1,9 +1,5 @@
-//! The instinct car's seat for a network of any shape (SIM_API.md "A network given as data"):
-//! the radio reaches the network through [`RaceDriver::set_command`], and its trace (the last
-//! hidden layer, whatever its width, then the three outputs) is kept after every step.
-//!
-//! For the committed network it gives exactly what `race::instinct::Seat` gives: the same
-//! controls, the same trace sample, the same layer size.
+//! The instinct seat for a network of any shape (SIM_API.md "A network given as data"). For the
+//! committed network it matches `race::instinct::Seat` exactly.
 
 use std::sync::Arc;
 
@@ -15,7 +11,6 @@ use crate::track::TrackModel;
 use crate::vehicle::Controls;
 use crate::{CarSpec, Command, RaceArgs, RaceOutput, SimError, TimeTrialArgs, TimeTrialResponse};
 
-/// An instinct seat around any network.
 #[derive(Debug, Clone)]
 pub struct NetSeat {
     driver: InstinctDriver,
@@ -23,7 +18,6 @@ pub struct NetSeat {
 }
 
 impl NetSeat {
-    /// The seat for `spec` on `track`, driving with `net`.
     pub fn new(
         spec: &CarSpec,
         track: &TrackModel,
@@ -34,22 +28,18 @@ impl NetSeat {
         NetSeat::of(InstinctDriver::with_net(spec, track, line, seed, net))
     }
 
-    /// A seat around a driver.
     pub fn of(driver: InstinctDriver) -> NetSeat {
         let mut sample = Vec::new();
         driver.trace_into(&mut sample);
         NetSeat { driver, sample }
     }
 
-    /// The network's driver.
     pub fn driver(&self) -> &InstinctDriver {
         &self.driver
     }
 }
 
-/// `run_race` from the whole SIM_API.md argument with the instinct car driving `net`; with
-/// `None`, exactly [`crate::race::run_race_args`]. Every other car has the standard driver,
-/// cars of one spec sharing one plan as in `run_race_args`.
+/// [`crate::race::run_race_args`] with the instinct car driving `net` when given.
 pub fn run_race(args: &RaceArgs, net: Option<Arc<Net>>) -> Result<RaceOutput, SimError> {
     let Some(net) = net else {
         return crate::race::run_race_args(args);
@@ -72,9 +62,8 @@ pub fn run_race(args: &RaceArgs, net: Option<Arc<Net>>) -> Result<RaceOutput, Si
     })
 }
 
-/// `run_time_trial` from the whole SIM_API.md argument with the instinct driving `net` (the
-/// request must have a `driver` block); with `None`, exactly
-/// [`crate::time_trial::run_time_trial_args`].
+/// [`crate::time_trial::run_time_trial_args`] with the instinct driving `net` when given. The
+/// request must have a `driver` block.
 pub fn run_time_trial(
     args: &TimeTrialArgs,
     net: Option<Arc<Net>>,

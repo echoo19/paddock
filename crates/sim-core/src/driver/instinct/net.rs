@@ -1,71 +1,43 @@
-//! The network as data: its shape (the input groups it reads and its hidden layers), its
-//! weights, its evaluation, and its weights files (`gt3-instinct-1` and `gt3-instinct-2`).
+//! The network as data: shape, weights, evaluation, and the `gt3-instinct-1`/`-2` weights files.
+//! Softsign hidden layers and a linear output in f64. Each unit sums its bias first, then
+//! `weight * input` in input order, so every build computes the same bits.
 //!
-//! **Inputs.** [`features`](super::features) writes all [`INPUTS`] features every step. Each
-//! feature belongs to one input group ([`InputGroup`], the schema's enum) or to the part every
-//! network reads (the car's own speed and the command in force, one-hot). A network reads the
-//! features of the always-read part and of its groups, in the order of the feature list
-//! ([`feature_group`]); with every group that is the whole list, so the committed network reads
-//! exactly what it read before groups existed and evaluates to the same bits.
-//!
-//! **Layers.** One or two hidden layers of [`MIN_WIDTH`] to [`MAX_WIDTH`] units with the
-//! softsign activation, then a linear output layer of [`OUTPUTS`] units, all in f64. Each unit's
-//! sum starts from its bias and adds `weight * input` in input order.
-//!
-//! **Weights files.** `gt3-instinct-2`: the format line, `inputs` and the groups read (in the
-//! enum's order), `hidden` and the widths, optional `#` comment lines, then every parameter on
-//! its own line, layer by layer, the weights (row-major, one row per unit) then the biases, each
-//! in the shortest decimal form that reads back to the same bits. `gt3-instinct-1` is the
-//! committed shape only: the format line, `78 64 32 3`, comments, the same parameters.
+//! Weights file: format line, header lines (`-2` only), optional `#` lines, then one parameter
+//! per line, layer by layer, row-major weights then biases, in shortest round-trip form.
 
 use super::{HIDDEN_1, LAYER_SIZE};
 
-/// Features written every step; the inputs of a network that reads every group.
 pub const INPUTS: usize = 78;
-/// Outputs: steer, throttle, brake.
+/// Steer, throttle, brake.
 pub const OUTPUTS: usize = 3;
-/// Fewest and most units in a hidden layer.
 pub const MIN_WIDTH: usize = 4;
 pub const MAX_WIDTH: usize = 64;
-/// Most hidden layers.
 pub const MAX_HIDDEN_LAYERS: usize = 2;
-/// Most weights and biases in a network.
 pub const MAX_PARAMETERS: usize = 10_000;
 
-/// The format line of the committed shape's weights file.
 pub const FORMAT_1: &str = "gt3-instinct-1";
-/// The format line of a weights file of any shape.
 pub const FORMAT_2: &str = "gt3-instinct-2";
 
-/// The activation: softsign, `x / (1 + |x|)`, in (-1, 1).
+/// `x / (1 + |x|)`. No transcendental function, so native and WASM agree.
 #[inline]
 pub fn softsign(x: f64) -> f64 {
     x / (1.0 + x.abs())
 }
 
-/// A group of inputs a network may read (`schemas/lab-train-config.schema.json`, `inputs`).
+/// Mirrors `inputs` in `schemas/lab-train-config.schema.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum InputGroup {
-    /// Sideslip, yaw rate, accelerations, the grip each axle has and uses, lock, spin and a
-    /// shift in progress, wheels off the road and where the car is across it.
     CarDynamics,
-    /// The lateral, heading and course error against the planned racing line, and its curvature
-    /// ahead as the steering it needs.
     Line,
-    /// The planned speed and the acceleration it asks for ahead, as pedal travel too, and the
-    /// braking envelope.
     Profile,
-    /// The next timing gate (passed or not, where it is, which way it runs), the heading
-    /// against the track, and the next corner and braking zone.
     Landmarks,
-    /// The nearest cars: two ahead, one behind.
+    /// Two cars ahead, one behind.
     Cars,
-    /// The tire wear and the grip it has cost.
     Tires,
 }
 
 impl InputGroup {
-    /// Every group, in the schema's order (the order a weights file names them in).
+    /// Schema order, which is also the order weights files list them in.
     pub const ALL: [InputGroup; 6] = [
         InputGroup::CarDynamics,
         InputGroup::Line,
@@ -75,7 +47,6 @@ impl InputGroup {
         InputGroup::Tires,
     ];
 
-    /// The group's name in the schema and in weights files.
     pub fn as_str(self) -> &'static str {
         match self {
             InputGroup::CarDynamics => "car_dynamics",
@@ -87,7 +58,6 @@ impl InputGroup {
         }
     }
 
-    /// The group named `name`.
     pub fn parse(name: &str) -> Option<InputGroup> {
         InputGroup::ALL.into_iter().find(|g| g.as_str() == name)
     }
@@ -97,9 +67,7 @@ impl InputGroup {
     }
 }
 
-/// The group of feature `i` (in the order [`features`](super::features) writes them), or
-/// `None` for the part every network reads: the car's speed (0) and the command one-hot
-/// (47 to 50).
+/// `None` for features every network reads: speed (0) and the command one-hot (47 to 50).
 pub const fn feature_group(i: usize) -> Option<InputGroup> {
     match i {
         0 | 47..=50 => None,
@@ -112,7 +80,6 @@ pub const fn feature_group(i: usize) -> Option<InputGroup> {
     }
 }
 
-/// Weights and biases of a network with `inputs` inputs and these hidden widths.
 pub fn parameter_count(inputs: usize, hidden: &[usize]) -> usize {
     let mut n = 0;
     let mut fan_in = inputs;
@@ -123,7 +90,6 @@ pub fn parameter_count(inputs: usize, hidden: &[usize]) -> usize {
     n
 }
 
-/// A network's shape: the input groups it reads and its hidden widths, within the limits.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Shape {
     groups: u8,
@@ -131,7 +97,6 @@ pub struct Shape {
 }
 
 impl Shape {
-    /// The committed instinct's shape: every group, hidden layers of 64 and 32.
     pub fn committed() -> Shape {
         Shape {
             groups: InputGroup::ALL.iter().fold(0, |m, g| m | g.bit()),
@@ -139,8 +104,7 @@ impl Shape {
         }
     }
 
-    /// A shape, checked: each group at most once (in any order), one or two hidden layers of
-    /// [`MIN_WIDTH`] to [`MAX_WIDTH`] units, at most [`MAX_PARAMETERS`] parameters.
+    /// Groups may come in any order but at most once each.
     pub fn new(groups: &[InputGroup], hidden: &[usize]) -> Result<Shape, ShapeError> {
         let mut mask = 0u8;
         for g in groups {
@@ -177,7 +141,7 @@ impl Shape {
         Ok(shape)
     }
 
-    /// The groups read, in the schema's order.
+    /// In schema order.
     pub fn groups(&self) -> Vec<InputGroup> {
         InputGroup::ALL
             .into_iter()
@@ -185,39 +149,32 @@ impl Shape {
             .collect()
     }
 
-    /// Whether the network reads group `g`.
     pub fn reads(&self, g: InputGroup) -> bool {
         self.groups & g.bit() != 0
     }
 
-    /// The hidden widths, first to last.
     pub fn hidden(&self) -> &[usize] {
         &self.hidden
     }
 
-    /// Units in the last hidden layer: the layer the replay's trace shows.
     pub fn last_width(&self) -> usize {
         self.hidden.last().copied().unwrap_or(0)
     }
 
-    /// The features read, in feature order.
     pub fn features(&self) -> Vec<usize> {
         (0..INPUTS)
             .filter(|&i| feature_group(i).is_none_or(|g| self.reads(g)))
             .collect()
     }
 
-    /// Inputs of the network.
     pub fn inputs(&self) -> usize {
         self.features().len()
     }
 
-    /// Weights and biases.
     pub fn parameters(&self) -> usize {
         parameter_count(self.inputs(), &self.hidden)
     }
 
-    /// The `inputs` and `hidden` header lines of a `gt3-instinct-2` file.
     fn header(&self) -> String {
         let mut out = String::from("inputs");
         for g in self.groups() {
@@ -233,16 +190,12 @@ impl Shape {
     }
 }
 
-/// Why a shape is outside the limits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShapeError {
-    /// A group named twice.
     Group(String),
-    /// No hidden layer, or more than two.
     Layers(String),
-    /// Hidden layer `k` (0-based) is too narrow or too wide.
+    /// Layer index is 0-based.
     Width(usize, String),
-    /// More than [`MAX_PARAMETERS`] parameters.
     Parameters(String),
 }
 
@@ -257,8 +210,7 @@ impl ShapeError {
     }
 }
 
-/// The parameter cap. Under the width limits it cannot bind today: the largest legal network
-/// (every group, two layers of 64) has 9,411 parameters.
+/// Cannot bind under the width limits: the largest legal network has 9,411 parameters.
 pub fn check_parameters(n: usize) -> Result<(), ShapeError> {
     if n > MAX_PARAMETERS {
         Err(ShapeError::Parameters(format!(
@@ -269,7 +221,7 @@ pub fn check_parameters(n: usize) -> Result<(), ShapeError> {
     }
 }
 
-/// One layer: `w[j * inputs + i]` is the weight from input `i` to unit `j`.
+/// `w[j * inputs + i]` is the weight from input `i` to unit `j`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layer {
     pub inputs: usize,
@@ -288,7 +240,7 @@ impl Layer {
         }
     }
 
-    /// Unit `j`'s pre-activation on `x`: the bias, then each weight times its input in order.
+    /// Bias first, then each weight times its input, in order.
     #[inline]
     fn unit(&self, j: usize, x: &[f64]) -> f64 {
         let row = self
@@ -303,29 +255,24 @@ impl Layer {
     }
 }
 
-/// A network: its shape, the features it reads, and its layers (the hidden ones, then the
-/// output layer).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Net {
     shape: Shape,
     read: Vec<usize>,
     layers: Vec<Layer>,
-    /// The committed shape, evaluated by the fixed-size path.
+    /// Evaluated by the fixed-size path.
     committed: bool,
 }
 
-/// One evaluation's activations.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Activations {
-    /// The features the network reads (unused when it reads them all).
+    /// Unused when the network reads every feature.
     input: Vec<f64>,
-    /// Each hidden layer's outputs, first to last.
     pub hidden: Vec<Vec<f64>>,
     pub y: [f64; OUTPUTS],
 }
 
 impl Activations {
-    /// All zero, sized for `net`.
     pub fn for_net(net: &Net) -> Activations {
         Activations {
             input: Vec::with_capacity(net.read.len()),
@@ -334,14 +281,12 @@ impl Activations {
         }
     }
 
-    /// The last hidden layer's outputs.
     pub fn last_hidden(&self) -> &[f64] {
         self.hidden.last().map_or(&[], Vec::as_slice)
     }
 }
 
 impl Net {
-    /// A network of `shape` with every weight zero.
     pub fn zeros(shape: &Shape) -> Net {
         let read = shape.features();
         let mut layers = Vec::new();
@@ -358,58 +303,51 @@ impl Net {
         }
     }
 
-    /// The network's shape.
     pub fn shape(&self) -> &Shape {
         &self.shape
     }
 
-    /// The features it reads, in feature order.
     pub fn features(&self) -> &[usize] {
         &self.read
     }
 
-    /// The layers: the hidden ones, then the output layer.
+    /// Hidden layers, then the output layer.
     pub fn layers(&self) -> &[Layer] {
         &self.layers
     }
 
-    /// The layers, mutably (training). Their sizes must not change.
+    /// Callers must not change the layer sizes.
     pub fn layers_mut(&mut self) -> &mut [Layer] {
         &mut self.layers
     }
 
-    /// Every parameter in file order: each layer's weights, then its biases.
+    /// File order: each layer's weights, then its biases.
     pub fn params(&self) -> impl Iterator<Item = &f64> {
         self.layers.iter().flat_map(|l| l.w.iter().chain(&l.b))
     }
 
-    /// Every parameter in file order, mutably.
     pub fn params_mut(&mut self) -> impl Iterator<Item = &mut f64> {
         self.layers
             .iter_mut()
             .flat_map(|l| l.w.iter_mut().chain(l.b.iter_mut()))
     }
 
-    /// Number of parameters.
     pub fn len(&self) -> usize {
         self.layers.iter().map(|l| l.w.len() + l.b.len()).sum()
     }
 
-    /// Whether the network has no parameters (never, for a well-formed one).
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
-    /// Evaluates the network on this step's features `x`.
     pub fn forward(&self, x: &[f64; INPUTS], act: &mut Activations) {
         if !(self.committed && self.forward_committed(x, act)) {
             self.forward_general(x, act);
         }
     }
 
-    /// The committed shape's evaluation with every length known at compile time: the same
-    /// sums in the same order as [`Net::forward_general`], so the same bits. False (and nothing
-    /// written) if the layers or activations are not of that shape.
+    /// Fixed-size path for the committed shape: the same sums in the same order as
+    /// [`Net::forward_general`]. Returns false, writing nothing, for any other shape.
     fn forward_committed(&self, x: &[f64; INPUTS], act: &mut Activations) -> bool {
         let [l1, l2, l3] = self.layers.as_slice() else {
             return false;
@@ -454,7 +392,6 @@ impl Net {
         true
     }
 
-    /// Evaluates a network of any shape.
     pub(crate) fn forward_general(&self, x: &[f64; INPUTS], act: &mut Activations) {
         let Activations { input, hidden, y } = act;
         let all = self.read.len() == INPUTS;
@@ -486,7 +423,7 @@ impl Net {
         }
     }
 
-    /// The `gt3-instinct-2` weights file, with `comments` as `#` lines after the header.
+    /// `comments` become `#` lines after the header.
     pub fn to_text(&self, comments: &[String]) -> String {
         let mut out = String::with_capacity(self.len() * 24 + 256);
         out.push_str(FORMAT_2);
@@ -496,7 +433,7 @@ impl Net {
         out
     }
 
-    /// The `gt3-instinct-1` weights file: only for the committed shape.
+    /// Committed shape only.
     pub fn to_text_v1(&self, comments: &[String]) -> Option<String> {
         if self.shape != Shape::committed() {
             return None;
@@ -516,14 +453,13 @@ impl Net {
             out.push('\n');
         }
         for p in self.params() {
-            // Never write a negative zero (it reads back as zero only by value).
+            // -0.0 equals 0.0 by value but not by bits.
             let p = if *p == 0.0 { 0.0 } else { *p };
             out.push_str(&format!("{p:?}\n"));
         }
     }
 
-    /// Reads a network given as data in a request (SIM_API.md `InstinctDriver.network`): a
-    /// `gt3-instinct-2` file. The error says what is wrong.
+    /// A `gt3-instinct-2` network sent in a request (SIM_API.md `InstinctDriver.network`).
     pub fn parse_given(text: &str) -> Result<Net, String> {
         let first = text.lines().map(str::trim).find(|l| !l.is_empty());
         if first != Some(FORMAT_2) {
@@ -534,7 +470,6 @@ impl Net {
         Net::parse(text)
     }
 
-    /// Reads a weights file in either format. The error says what is wrong.
     pub fn parse(text: &str) -> Result<Net, String> {
         let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
         let shape = match lines.next() {
@@ -578,7 +513,6 @@ impl Net {
     }
 }
 
-/// The shape from the `inputs` and `hidden` lines of a `gt3-instinct-2` file.
 fn parse_header(inputs: Option<&str>, hidden: Option<&str>) -> Result<Shape, String> {
     let mut words = inputs.unwrap_or("").split_whitespace();
     if words.next() != Some("inputs") {
