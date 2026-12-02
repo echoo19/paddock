@@ -1,8 +1,3 @@
-/**
- * The lab bundle (SPEC "The driver lab", The lab bundle) and the lab transcript: the leaderboard with the
- * reference row and a lab with no submission, each document with its jobs (a failed one as it happened),
- * steps and replays, every file it names, and its size. On the stub simulator with the stand-in trainer.
- */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   compareLabRows,
@@ -59,7 +54,6 @@ beforeAll(async () => {
   const rc = p.labs.create({ model: 'model-c', harness: 'claude_code', seed: 3 });
   C = { id: rc.lab_id, code: labCodeFrom(rc.file.text) };
   await callTool(p, 'join_lab', { lab_code: C.code });
-  // A's transcript, with the ids its results carried.
   const calls = p.labs.calls(A.id).map((c) => ({
     tool: c.tool,
     args: { ...c.args, lab_code: A.code },
@@ -92,8 +86,7 @@ describe('the lab bundle', () => {
     expect(v.ok, JSON.stringify(v.ok ? [] : v.errors.slice(0, 5))).toBe(true);
     const rows = index.leaderboard;
     expect(rows.length).toBe(3);
-    // The scored rows ranked by races finished then median race gap, the reference row among them; the lab
-    // with no submission last.
+    // Ranked by races finished, then median race gap; the lab with no submission last.
     const scored = rows.filter((r) => r.scoring !== null);
     for (let i = 1; i < scored.length; i++) {
       const x = scored[i - 1] as (typeof scored)[number];
@@ -145,7 +138,6 @@ describe('the lab bundle', () => {
       }
     }
     for (const t of index.tracks) expect(paths.has(t.geometry)).toBe(true);
-    // Every data file is one the export may write.
     for (const f of bundle.files)
       expect(f.path).toMatch(
         /^data\/(lab-index|lab-[a-z0-9_]+|replay-[A-Za-z0-9_-]+|track-[A-Za-z0-9_-]+)\.js$/,
@@ -183,7 +175,6 @@ describe('the lab bundle', () => {
     expect(steps.filter((s) => s.kind === 'call').every((s) => s.source === 'both')).toBe(true);
     expect(steps.some((s) => s.kind === 'reasoning' && /join_lab/.test(s.text ?? ''))).toBe(true);
     expect(JSON.stringify(doc)).not.toContain(A.code);
-    // Its races: the network with its trace, the standard driver as the ghost.
     expect(doc.replays.length).toBeGreaterThanOrEqual(1);
     expect(doc.replays.length).toBeLessThanOrEqual(scoringSet(p).tracks.length);
     for (const r of doc.replays) {
@@ -229,7 +220,6 @@ describe('the lab bundle', () => {
       scoring: { solo: n('scoring', 'solo'), race: n('scoring', 'race') },
       public: { solo: n('public', 'solo'), race: n('public', 'race') },
     });
-    // A median with no run under it is null, and one with runs is not.
     expect(a.scoring!.median_race_gap_pct === null).toBe(a.gap_counts!.scoring.race === 0);
     expect(a.scoring!.median_solo_gap_pct === null).toBe(a.gap_counts!.scoring.solo === 0);
     const ref = index.leaderboard.find((r) => r.kind === 'reference')!;
@@ -251,7 +241,6 @@ describe('the lab bundle', () => {
         expect(ghost?.key).toBe(`replay/${r.ghost_run_id}`);
         expect(file(r.file)?.key).toBe(`replay/${r.run_id}`);
       }
-    // Every row's race on a track is run against the one standard race of that track.
     const ghosts = new Set(docs.flatMap((d) => d.replays.map((r) => r.ghost_run_id)));
     expect(ghosts.size).toBe(docs[0]!.replays.length);
   });
@@ -279,7 +268,6 @@ describe('the lab bundle', () => {
   it('shares a rank between tied entries, says they are tied, and claims no shared budget that was not', async () => {
     const a = p.labs.record(A.id).score!;
     const d = p.labs.record(D.id).score!;
-    // The same mock network on the same runs: equal on every ranking key.
     expect(d.scoring).toEqual(a.scoring);
     const tied = await buildLabBundle(p, [D.id, A.id, B.id]);
     const index = tied.files.find((f) => f.path === 'data/lab-index.js')?.value as ShowcaseLab;
@@ -288,7 +276,6 @@ describe('the lab bundle', () => {
     const rowD = index.leaderboard.find((r) => r.lab_id === D.id)!;
     expect(rowA).toMatchObject({ rank: 1, tied: true });
     expect(rowD).toMatchObject({ rank: 1, tied: true });
-    // Shown by lab id; the reference row unranked and not tied; the lab with no submission last.
     const entries = index.leaderboard.filter((r) => r.kind === 'entry' && r.submitted);
     expect(entries.map((r) => r.lab_id)).toEqual([A.id, D.id].sort());
     expect(index.leaderboard.find((r) => r.kind === 'reference')).toMatchObject({
@@ -323,12 +310,10 @@ describe('the lab bundle', () => {
       const n = (kind: string) => runs.filter((r) => r.kind === kind && r.gap_pct !== null).length;
       expect(t.network.solo_gap_count).toBe(n('solo'));
       expect(t.network.race_gap_count).toBe(n('race'));
-      // The reference row's figures on the same track, with their own counts.
       expect(t.reference).not.toBeNull();
       expect(typeof t.reference!.race_gap_count).toBe('number');
       expect(typeof t.reference!.solo_gap_count).toBe('number');
     }
-    // Each kept race carries its pair's gap and lap deficit, as the score has them.
     for (const r of doc.replays) {
       const run = score.runs.find(
         (x) =>

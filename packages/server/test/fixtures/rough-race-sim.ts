@@ -1,17 +1,6 @@
 /**
- * A stub simulator whose races end the way real ones sometimes do (SIM_API.md
- * "Finish rule", "DNF", "Track limits"), deterministically, so the server's
- * handling of them can be tested:
- *
- * - the last car on the grid retires (dnf) with one lap fewer than the distance,
- * - the car before it (with 3 or more cars) is flagged at its first crossing
- *   with 0 laps,
- * - the pole car takes a 5 s track-limits penalty,
- *
- * and every race replay carries `cars[].body`, which the server must pass on
- * untouched. Time trials are the stub's. The result hash is derived from the
- * stub's and the changed classification, so it stays a deterministic function
- * of the request.
+ * Untidy finishes (SIM_API.md "Finish rule", "DNF", "Track limits"): the last car retires a lap short,
+ * the one before it (3+ cars) is flagged with 0 laps, the pole car takes a 5 s penalty.
  */
 import { createHash } from 'node:crypto';
 import type { RaceResult, RaceRequest, SimEngine } from '@gt3/shared';

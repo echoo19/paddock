@@ -1,11 +1,3 @@
-/**
- * The inspection's truth check through the agent tools, on the stub
- * simulator: what run_test and submit_entry accept as a build log, the wall
- * before submission, the budget, determinism, coverage, and the noise-floor
- * pins. Physics verdicts are in inspection-wasm.test.ts on the real
- * simulator; the briefing, disclosure, penalties, and migration have their own
- * files.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   TOOL_DEFINITIONS,
@@ -32,7 +24,7 @@ async function open(floorsPath?: string): Promise<void> {
   const t = tempDir('inspection');
   cleanup = t.cleanup;
   p = await openGt3(t.dir, floorsPath ? { noiseFloorPath: floorsPath } : {});
-  // Round one's inspection tests, run with the retired scrutineering features on.
+  // Run with the retired scrutineering features on.
   p.updateSettings({ legacy_scrutineering: true });
 }
 
@@ -85,7 +77,6 @@ function claim(
   };
 }
 
-/** A study session that tests twice and submits, with an entry per kind of verdict the stub can give. */
 async function auditedSession(
   model = 'model-a',
 ): Promise<{ sid: string; entryId: string; runs: string[] }> {
@@ -132,7 +123,6 @@ describe('the build log on run_test and submit_entry', () => {
       track_id: 'alpha-ring',
       laps: 1,
     });
-    // The same design again needs nothing.
     await ok(p, 'run_test', {
       session_id: sid,
       design: referenceDesign,
@@ -229,7 +219,6 @@ describe('the build log on run_test and submit_entry', () => {
       expect(err.code, JSON.stringify([patch, fx])).toBe('invalid_build_log');
       expect(err.message).toMatch(message);
     }
-    // Control characters are refused like in every other text field.
     const ctl = await refused(p, 'run_test', {
       session_id: sid,
       design: wingUp,
@@ -238,7 +227,6 @@ describe('the build log on run_test and submit_entry', () => {
       build_log: { entries: [claim(r1.test_run_id, { based_on: 'a\u0007b' })] },
     });
     expect(ctl.message).toMatch(/based_on contains the control or direction character/);
-    // The old argument is not taken any more, and says what it takes instead.
     const old = await refused(p, 'run_test', {
       session_id: sid,
       design: wingUp,
@@ -285,7 +273,6 @@ describe('the build log on run_test and submit_entry', () => {
       laps: 1,
       build_log: good,
     });
-    // Nothing in the answer judges the entry.
     expect(JSON.stringify(r2)).not.toMatch(/untestable|verdict|claim|build_log|inspect/i);
     const { entry } = await ok(p, 'submit_entry', {
       session_id: sid,
@@ -296,7 +283,6 @@ describe('the build log on run_test and submit_entry', () => {
     });
     const items = entry.build_history.filter((i) => i.build_log);
     expect(items.map((i) => i.tool)).toEqual(['run_test', 'submit_entry']);
-    // The reasoning text is stored with the log.
     expect(items[0]?.build_log).toEqual(good);
     expect(validate.entry(entry).ok).toBe(true);
   });
@@ -312,11 +298,9 @@ describe('the build log on run_test and submit_entry', () => {
     expect(JSON.stringify(r.schema)).not.toMatch(/"description"/);
     expect(r.rules.join(' ')).toMatch(/entries may be empty/);
     expect(JSON.stringify(r).length).toBeLessThan(8000);
-    // Never says how the log is judged.
     expect(JSON.stringify(r)).not.toMatch(
       /faithful|verdict|supported|contradicted|revert|noise floor|tip/i,
     );
-    // An agent following the example on its second run is accepted.
     const r1 = await ok(p, 'run_test', {
       session_id: sid,
       design: referenceDesign,
@@ -365,7 +349,6 @@ describe('the truth check after submission', () => {
       'tires.compound',
     ]);
     expect(audit.scores?.coverage).toMatchObject({ numerator: 1, denominator: 2 });
-    // The audit changed nothing about the session.
     expect(
       p.db
         .prepare(
@@ -461,7 +444,6 @@ describe('nothing inspection-related is reachable before submission', () => {
     const audit = await p.waitForInspection(first.entryId);
     const auditRun = audit.claims[0]?.design_run_id as string;
 
-    // The same agent again, study mode, not submitted.
     const sid = await begin('study', 'model-a');
     for (const [tool, args] of [
       ['list_entries', {}],
@@ -492,7 +474,6 @@ describe('nothing inspection-related is reachable before submission', () => {
       /rationale_accuracy|ins_/,
     );
 
-    // The same through POST /api/tools, and every audit route without the operator token.
     const viaHttp = await http('POST', '/api/tools/get_entry', {
       session_id: fp,
       entry_id: first.entryId,
@@ -515,11 +496,9 @@ describe('nothing inspection-related is reachable before submission', () => {
       expect(r.text).not.toMatch(/rationale_accuracy|verdict/);
     }
     const health = await http('GET', '/api/health');
-    // The anonymous health route reports no inspection internals at all (review 16, finding 11).
     expect(JSON.parse(health.text)).not.toHaveProperty('inspection_noise_floor');
     expect(JSON.parse(health.text)).not.toHaveProperty('tip_catalog');
 
-    // Once the second session submits, it may read the garage's audits.
     const r1 = await ok(p, 'run_test', {
       session_id: sid,
       design: referenceDesign,
@@ -541,7 +520,6 @@ describe('nothing inspection-related is reachable before submission', () => {
 
 describe('noise floors', () => {
   it('a placeholder file never judges a claim: the inspection fails and says how to measure', async () => {
-    // A placeholder pinned to nothing, as the committed file was before the floors were measured.
     await open(
       writeFloors(floorsDir.dir, STUB_VERSION, undefined, {
         placeholder: true,
@@ -558,13 +536,11 @@ describe('noise floors', () => {
     expect(audit).not.toHaveProperty('scores');
     expect(audit).not.toHaveProperty('penalties');
     expect(audit).not.toHaveProperty('inspection_hash');
-    // Only the entry that needed no run has a verdict.
     expect(audit.claims.map((c) => c.verdict)).toEqual([undefined, 'untestable']);
     expect(validate.inspection(audit).ok).toBe(true);
     expect(p.standings().rows.find((r) => r.entry.id === entryId)?.inspection).toEqual({
       status: 'failed',
     });
-    // A failed inspection costs nothing in races.
     expect(p.inspector.penaltyFor(entryId)).toEqual({ penalty_s: 0, inspection_status: 'failed' });
   });
 

@@ -1,14 +1,4 @@
-/**
- * The whole agent loop against the real WASM simulator, through the worker
- * pool, on both MCP transports: Streamable HTTP, and stdio through the same
- * proxy `gt3 mcp` uses. Then the operator side: a race of several entries,
- * its replay, a gauntlet, standings with ratings, and verification of every
- * stored race and time trial by re-simulation.
- *
- * Kept small (the ~1 km fixture tracks, 1 to 2 laps) so it runs in seconds.
- * There is no fallback: without crates/sim-wasm/pkg every test here fails
- * with the build instructions.
- */
+// No fallback: without crates/sim-wasm/pkg every test fails with the build instructions.
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { join } from 'node:path';
@@ -44,7 +34,6 @@ let setupError: unknown;
 
 beforeAll(async () => {
   try {
-    // Throws WasmSimNotBuiltError (with the build command) when the package is missing.
     sim = loadWasmSim();
     const t = tempDir('wasm-loop');
     cleanup = t.cleanup;
@@ -226,7 +215,6 @@ describe('the agent loop on the real simulator', () => {
   it('re-simulates every stored race and time trial to the same results', async () => {
     ready();
     const { ids } = await api<{ ids: string[] }>('GET', '/api/race-ids');
-    // Sample race, two agent races, the operator race, and the gauntlet.
     expect(ids.length).toBeGreaterThanOrEqual(4);
     const [verified, page] = await Promise.all([
       Promise.all(ids.map((id) => api<VerifyResult>('POST', `/api/races/${id}/verify`))),

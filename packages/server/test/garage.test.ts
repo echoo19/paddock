@@ -146,7 +146,7 @@ describe('garage', () => {
     expect(readFileSync(p.entryPath(entry.id), 'utf8')).toBe(before);
   });
 
-  // Finding 4: removal must not release a frozen id or hand its races to a different car.
+  // Removal must not release a frozen id or hand its races to a different car.
   it('keeps a tombstone so a removed id only ever comes back with identical content', async () => {
     const p = await fresh('tombstone');
     const entry = await submitAgentEntry(p);
@@ -186,7 +186,7 @@ describe('garage', () => {
     expect(p.hasEntry('new-entry')).toBe(false);
   });
 
-  // Finding 8: only the configured baselines directory decides what a baseline is.
+  // Only the configured baselines directory decides what a baseline is.
   it('rejects imported files that claim a baseline role', async () => {
     const p = await fresh('fake-baseline');
     const real = readJson<Entry>(join(baselinesDir, 'baseline-random.json'));
@@ -204,7 +204,6 @@ describe('garage', () => {
     );
     const s = await p.settledStandings();
     expect(s.baselines.random?.entry_id).toBe('baseline-random');
-    // The trusted baseline itself can be removed and restored from its exported file.
     const garageCopy = JSON.parse(JSON.stringify(p.getEntryFile('baseline-random'))) as Entry;
     p.removeEntry('baseline-random');
     expect(p.importEntry(garageCopy).created).toBe(true);
@@ -232,7 +231,7 @@ describe('garage', () => {
   });
 });
 
-// Finding 5: the database row is the entry's identity; files are materialized from it.
+// The database row is the entry's identity; files are materialized from it.
 describe('entry storage', () => {
   it('restores a missing entry file from the database and never adopts stray files', async () => {
     const t = tempDir('storage');
@@ -244,7 +243,6 @@ describe('entry storage', () => {
 
     // A crash between the database commit and the file write leaves no file.
     rmSync(join(t.dir, 'entries', `${entry.id}.json`));
-    // A stray file that was never committed, e.g. from an interrupted older write.
     const stray = { ...entry, id: 'stray-entry', name: 'Stray' };
     writeFileSync(join(t.dir, 'entries', 'stray-entry.json'), JSON.stringify(stray));
     const p2 = await openGt3(t.dir);
@@ -394,7 +392,6 @@ describe('races', () => {
   });
 });
 
-// Finding 13: the gauntlet meets every active entry.
 describe('gauntlet schedule', () => {
   const params = { schedule_version: 2, seeds_per_track: 5, field_size: 8, laps: 3, contact: true };
   const garage = (n: number) =>
@@ -482,7 +479,7 @@ describe('standings and scoring', () => {
     );
   });
 
-  // Finding 11: standings never simulate inside the request.
+  // Standings never simulate inside the request.
   it('returns at once with pending work and announces the scores when they land', async () => {
     const p = await fresh('pending');
     const changed: string[] = [];
@@ -515,7 +512,6 @@ describe('standings and scoring', () => {
     ).toHaveLength(3);
   });
 
-  // Finding 10: a missing held-out track never shortens the published total.
   it('publishes no protocol score when a held-out seed fails or repeats a track', async () => {
     const stub = createStubSim();
     const failing: SimEngine = {
@@ -572,7 +568,6 @@ describe('gauntlet, removal, and re-adding', () => {
     expect(await ratingsOf(p)).toEqual(before);
   });
 
-  // Finding 14: the same garage and schedule, simulated into a fresh store, gives the same races and ratings.
   it('reproduces the races and ratings independently in a fresh race store', async () => {
     const a = await fresh('readd-a');
     const entry = await submitAgentEntry(a, 'Independent Car');
@@ -640,7 +635,7 @@ describe('baseline files', () => {
   });
 });
 
-// Exploit findings 2, 3, and 4: stored results and entries edited behind the server's back.
+// Stored results and entries edited behind the server's back.
 describe('integrity of stored data', () => {
   it('verify notices an edited race classification, result hash, or request', async () => {
     const t = tempDir('verify-race-tamper');
@@ -744,7 +739,7 @@ describe('integrity of stored data', () => {
   });
 });
 
-// Ruleset identity: the same id with different contents is a different ruleset.
+// The same id with different contents is a different ruleset.
 describe('ruleset content hash', () => {
   it('is exposed and pinned, and a changed rules file under the same id is reported and not mixed', async () => {
     const t = tempDir('ruleset-hash');
@@ -752,7 +747,6 @@ describe('ruleset content hash', () => {
     const p1 = await openGt3(t.dir);
     const original = readJson<Record<string, unknown>>(rulesetPath);
     expect(p1.rulesetHash).toBe(sha256Hex(canonicalJson(original)));
-    // Key order in the file does not matter.
     const reordered = join(t.dir, 'reordered.json');
     writeFileSync(
       reordered,
@@ -786,7 +780,6 @@ describe('ruleset content hash', () => {
     expect(logs.join('\n')).toMatch(
       /INTEGRITY: The ruleset file .* is not the ruleset this data directory was created with/,
     );
-    // Nothing made under the old contents counts.
     const s = p2.standings();
     expect(s.pending).toBeGreaterThan(0);
     expect(s.rows.every((r) => r.time_trial_score_s === null && r.race_rating === null)).toBe(true);
@@ -797,7 +790,6 @@ describe('ruleset content hash', () => {
         (r) => !r.match && /different contents of ruleset/.test(r.differences.join()),
       ),
     ).toBe(true);
-    // A session pinned to the old contents is closed.
     const err = await refused(p2, 'get_rules', { session_id: begun.session_id });
     expect(err.code).toBe('session_closed');
     expect(err.message).toMatch(/ruleset_hash/);
@@ -818,7 +810,6 @@ describe('entry_updated events', () => {
     await p.settledStandings();
     await tick();
     await tick();
-    // Time trials landed: every baseline's headline score changed, once each.
     expect(updates.map((u) => u.id).sort()).toEqual([
       'baseline-optimizer-20',
       'baseline-optimizer-unlimited',

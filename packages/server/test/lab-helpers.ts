@@ -1,9 +1,3 @@
-/**
- * The driver lab in tests: a Gt3 on the stub simulator with the repository's public tracks (the trainer
- * reads its tracks from the repository), the fixture baselines, and the stand-in trainer (stand-ins/): a
- * script of the real trainer's interface that answers in milliseconds and can be told to fail, so the
- * server's handling of jobs is tested fast. The real trainer runs in lab-wasm.test.ts.
- */
 import { join } from 'node:path';
 import type { LabTrainConfig } from '@gt3/shared';
 import type { Gt3 } from '../src/gt3.js';
@@ -12,11 +6,11 @@ import { openGt3, repoRoot, tempDir } from './helpers.js';
 import type { Gt3Options } from '../src/gt3.js';
 
 export const STAND_IN_TRAINER = join(import.meta.dirname, 'stand-ins', 'gt3-train.ts');
+// The trainer reads its tracks from the repository.
 export const repoTracksDir = join(repoRoot, 'tracks');
-/** A smaller scoring set than SPEC's, so a test scores in seconds: two designs and one generated track. */
+/** A small scoring set, so a test scores in seconds. */
 export const SMALL_SET = { designs: 2, tracks: 1 };
 
-/** The stand-in trainer, with its test controls. */
 export function standInTrainer(env: Record<string, string> = {}): TrainerCommand {
   const t = trainerCommand(STAND_IN_TRAINER);
   return { ...t, env: { GT3_STAND_IN_STEP_MS: '20', ...env } };
@@ -42,7 +36,6 @@ export async function openLabGt3(
   };
 }
 
-/** A small legal configuration. */
 export function smallConfig(over: Partial<LabTrainConfig> = {}): LabTrainConfig {
   return {
     seed: 11,

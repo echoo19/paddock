@@ -1,11 +1,3 @@
-/**
- * Races that do not end tidily: a retired car, a car flagged with 0 laps, a
- * penalised car. Real races produce all three (the standard driver cannot see
- * other cars yet, so contact is common and a few races retire a car). They
- * must flow through storage, ratings, standings, the gauntlet, verification,
- * and the API without errors, and a replay's `cars[].body` must reach the
- * client exactly as the simulator wrote it.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   validate,
@@ -81,14 +73,12 @@ describe('retired, 0-lap, and penalised cars', () => {
     const check = validate.raceResult(result);
     expect(check.ok ? [] : check.errors).toEqual([]);
 
-    // The race reads back the same through every route.
     expect(await api<RaceDetail>('GET', `/api/races/${race.id}`)).toEqual({ race, result });
     const listed = await api<RaceSummary[]>('GET', '/api/races');
     expect(listed.find((r) => r.id === race.id)).toEqual(race);
     expect(race.winner?.entry_id).toBe(result.classification[0]?.car_id);
 
-    // Ratings come from the classifications as stored, retired and 0-lap cars included
-    // (this race and the sample race).
+    // Ratings include the retired and 0-lap cars of this race and the sample race.
     const standings = await api<Standings>('GET', '/api/standings');
     const rating = new Map(standings.rows.map((r) => [r.entry.id, r.race_rating]));
     const stored = await Promise.all(

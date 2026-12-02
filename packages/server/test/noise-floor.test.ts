@@ -1,8 +1,3 @@
-/**
- * Measuring the audit's noise floors, against a simulator double that honours
- * start_offset (the real one gains it on another branch), and the pin check of
- * the floors file committed in packages/server/audit.
- */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -35,14 +30,9 @@ const ruleset = JSON.parse(readFileSync(rulesetPath, 'utf8')) as Ruleset;
 const rulesetHash = sha256Hex(canonicalJson(ruleset));
 
 /**
- * The stub, with a start offset that behaves like the real one is described:
- * back_m adds a fixed bias to lap 1 and the total (25 ms per metre) and extra
- * wear, which must not reach any floor; every offset adds a small, known
- * wobble to the flying laps (1 ms per unit) and to top speed.
- *
- * `topSpeed` says where the run's top speed is: on a flying lap (lap 1 held
- * 5 km/h under the flying laps), or on lap 1 (5 km/h over them, so with the
- * same wobble, plus the run-up bias of back_m, 0.1 km/h per metre).
+ * back_m adds a bias to lap 1 and the total (25 ms/m) and extra wear, none of which may reach a floor.
+ * Every offset adds a known wobble to the flying laps (1 ms per unit) and top speed. `topSpeed` puts the
+ * run's top speed on a flying lap or on lap 1 (where back_m adds 0.1 km/h per metre).
  */
 function offsetDouble(topSpeed: 'flying' | 'lap1' = 'flying'): SimEngine {
   const stub = createStubSim();
@@ -130,7 +120,6 @@ describe('measuring noise floors', () => {
       file.metric_perturbations.tire_wear.every((i) => NOISE_FLOOR_PERTURBATIONS[i]?.back_m === 0),
     ).toBe(true);
     expect(file.metric_perturbations.lap_time).toHaveLength(NOISE_FLOOR_PERTURBATIONS.length);
-    // Top speed is reached on a flying lap in every run: every perturbation.
     expect(file.metric_perturbations.top_speed).toHaveLength(NOISE_FLOOR_PERTURBATIONS.length);
     expect(file.tracks.map((t) => t.track_id)).toEqual(
       catalog(offsetDouble())
@@ -155,7 +144,6 @@ describe('measuring noise floors', () => {
     expect(
       file.metric_perturbations.top_speed.every((i) => NOISE_FLOOR_PERTURBATIONS[i]?.back_m === 0),
     ).toBe(true);
-    // The best-lap metrics still see every perturbation.
     expect(file.metric_perturbations.lap_time).toHaveLength(NOISE_FLOOR_PERTURBATIONS.length);
     expect(noiseFloorReport(file)).toMatch(/reached on lap 1.*only the sideways perturbations/s);
     expect(noiseFloorReport(measure(offsetDouble('flying')))).toMatch(

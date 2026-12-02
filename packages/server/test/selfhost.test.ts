@@ -46,7 +46,6 @@ interface Raw {
   body: string;
 }
 
-/** A request to 127.0.0.1 with full control over Host and the other headers. */
 function raw(
   s: RunningServer,
   method: string,
@@ -161,7 +160,6 @@ describe('self-hosting', () => {
         )
       ).status,
     ).toBe(401);
-    // Health and the connect lines stay public.
     expect((await raw(s, 'GET', '/api/health', {})).status).toBe(200);
 
     const auth = { authorization: `Bearer ${p.operatorToken}` };
@@ -186,7 +184,6 @@ describe('self-hosting', () => {
       (await raw(s, 'POST', '/api/tools/begin_session', { ...json, ...auth }, begin)).status,
     ).toBe(200);
 
-    // The full loop over MCP with the key, as a remote harness would connect.
     const agent = new MockAgent();
     await agent.connect(
       new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${s.port}/mcp`), {
@@ -274,7 +271,6 @@ describe('self-hosting', () => {
       ).status,
     ).toBe(401);
     expect((await raw(s, 'GET', '/?k=guess', from('10.0.0.2'))).status).toBe(303);
-    // Paused: another guess is refused...
     const blocked = await raw(s, 'GET', '/api/entries', {
       ...from('10.0.0.2'),
       authorization: 'Bearer nope',
@@ -286,7 +282,6 @@ describe('self-hosting', () => {
     expect((await raw(s, 'GET', '/api/entries', { ...from('10.0.0.2'), ...good })).status).toBe(
       200,
     );
-    // Another address is unaffected.
     expect((await raw(s, 'GET', '/api/entries', { ...from('10.0.0.3'), ...good })).status).toBe(
       200,
     );
@@ -322,7 +317,6 @@ describe('self-hosting', () => {
         )
       ).status,
     ).toBe(200);
-    // Guesses during the pause are refused with 429, whether cookie, bearer, or on health.
     for (const headers of [
       badCookie,
       { ...from, authorization: 'Bearer nope' },
@@ -336,7 +330,6 @@ describe('self-hosting', () => {
     }
     // The UI document is not part of the pause, even with a wrong cookie.
     expect((await raw(s, 'GET', '/', badCookie)).status).toBe(200);
-    // A wrong sign-in link counts and sets no cookie; a valid one still signs in.
     const wrongLink = await raw(s, 'GET', '/garage?k=guess&tab=1', from);
     expect(wrongLink.status).toBe(303);
     expect(wrongLink.headers.location).toBe('/garage?tab=1');
@@ -347,7 +340,6 @@ describe('self-hosting', () => {
     expect(link.status).toBe(303);
     expect(link.headers.location).toBe('/garage?tab=1');
     expect(String(link.headers['set-cookie'])).toMatch(/^gt3_operator=/);
-    // Used up as usual.
     expect((await raw(s, 'GET', `/?k=${code}`, from)).headers['set-cookie']).toBeUndefined();
   });
 
@@ -385,14 +377,12 @@ describe('self-hosting', () => {
     expect(paused.operator).toBe(false);
     expect(paused.sign_in_paused_s).toBeGreaterThan(55);
     expect(paused.sign_in_paused_s).toBeLessThanOrEqual(60);
-    // The same number a 429 carries, and nothing about the guesses themselves.
     const refused = await raw(s, 'GET', '/api/entries', { ...a, authorization: 'Bearer nope' });
     expect(
       Math.abs(Number(refused.headers['retry-after']) - (paused.sign_in_paused_s ?? 0)),
     ).toBeLessThanOrEqual(1);
     expect(Object.keys(paused).sort()).toEqual(Object.keys(await health(b)).sort());
     expect((await health(b)).sign_in_paused_s).toBe(0);
-    // The operator sees it too.
     const op = await health({ ...a, authorization: `Bearer ${p.operatorToken}` });
     expect(op.operator).toBe(true);
     expect(op.sign_in_paused_s).toBeGreaterThan(0);
@@ -487,8 +477,7 @@ describe('the proposed Docker image', () => {
     const docker = readFileSync(join(root, 'packages', 'server', 'docker', 'Dockerfile'), 'utf8');
     const runtime = docker.slice(docker.indexOf('AS runtime'));
     for (const file of [defaultNoiseFloorPath(), defaultTipCatalogPath()]) {
-      // Paths in a Dockerfile are the image's, POSIX whatever the host: on Windows `relative` gives
-      // backslashes, which the image would read as part of a name.
+      // Dockerfile paths are POSIX; on Windows `relative` gives backslashes.
       const dir = relative(root, dirname(file)).split(sep).join('/');
       expect(runtime, dir).toContain(`COPY --from=build /src/${dir} ${dir}`);
     }

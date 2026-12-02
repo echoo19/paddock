@@ -1,8 +1,4 @@
-/**
- * `gt3 mcp` in proxy mode, without the CLI: MCP over this process's stdio,
- * each tool call forwarded to the running server named by GT3_TEST_URL
- * with the operator token in GT3_TEST_TOKEN.
- */
+/** `gt3 mcp` in proxy mode without the CLI: forwards to GT3_TEST_URL with GT3_TEST_TOKEN. */
 import { httpToolCaller, httpToolLister, runStdioMcp } from '../../src/mcp.js';
 
 const url = process.env.GT3_TEST_URL;

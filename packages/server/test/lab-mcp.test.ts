@@ -1,8 +1,3 @@
-/**
- * The lab over MCP: a connection that joins a lab lists the lab's tools only and has its code filled in;
- * a caller that has not joined sees one `practice` that takes either the driver's or the lab's arguments;
- * the mock lab agent plays a lab to its submission; restarting the server fails and refunds a running job.
- */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LAB_TOOL_NAMES } from '@gt3/shared';
 import type { Gt3 } from '../src/gt3.js';
@@ -44,7 +39,6 @@ describe('the lab over MCP', () => {
     const s = await a.call('job_status');
     expect(s.isError).toBe(false);
     expect((s.body as { jobs: unknown[] }).jobs).toEqual([]);
-    // A tool that is not the lab's is refused and logged against the lab.
     const other = await a.call('join_team');
     expect(other.isError).toBe(true);
     expect(p.labs.record(r.lab_id).calls.map((c) => c.tool)).toEqual([

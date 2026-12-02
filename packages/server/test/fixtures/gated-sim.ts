@@ -1,8 +1,4 @@
-/**
- * A stub simulator whose races wait while the file named by GT3_TEST_GATE
- * exists, so a test can hold work inside the worker pool for as long as it
- * needs. Time trials are not gated.
- */
+/** A stub simulator whose races wait while the file GT3_TEST_GATE exists. Time trials are not gated. */
 import { existsSync } from 'node:fs';
 import type { RaceRequest, SimEngine } from '@gt3/shared';
 import { createStubSim } from '@gt3/shared/stub-sim';

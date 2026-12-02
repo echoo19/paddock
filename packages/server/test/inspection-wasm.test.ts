@@ -1,12 +1,5 @@
-/**
- * Truth-check verdicts that depend on physics, on the real WASM simulator through
- * the worker pool: a true claim, a false one, a cosmetic change claimed to
- * cut lap time, an entry naming a parameter that did not change, and an untestable one. Designs are built
- * relative to the reference design and checked for their preconditions, so
- * a retuned ruleset changes numbers but not what these tests mean. The noise
- * floors are test inputs pinned to the running simulator; the changes below
- * are far larger than them.
- */
+// Designs are relative to the reference design and check their preconditions, so a retuned
+// ruleset changes the numbers but not what these tests mean.
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { validate, type Design, type Inspection, type SimEngine } from '@gt3/shared';
@@ -42,11 +35,8 @@ function clone(d: Design, change: (x: Design) => void): Design {
 }
 
 /**
- * A light car (M1), and a step from it (M2) that drops to a lighter engine and
- * fits wider tires. Reverting only the tire width gives a car under the minimum
- * mass: a physically invalid counterfactual. The chassis is the shortest the
- * ruleset allows and the track width is the mass knob: the narrowest that puts
- * M1 and M2 over the minimum mass and the counterfactual under it.
+ * M1, and M2 with a lighter engine and wider tires. Reverting only the tire width falls under the
+ * minimum mass, an invalid counterfactual. Track width is the mass knob.
  */
 function massPair(): { m1: Design; m2: Design } {
   const lim = p.ruleset.limits;
@@ -282,7 +272,7 @@ describe('truth-check verdicts on the real simulator', () => {
       s.changes.filter((c) => !c.parameter.startsWith('cosmetic.')),
     );
     expect(audit.scores?.coverage.denominator).toBe(changed.length);
-    // Covered: the rear wing (step 1), the engine (step 2), the tire width (step 4). The entry naming an unchanged parameter covers nothing.
+    // Rear wing, engine, tire width. The entry naming an unchanged parameter covers nothing.
     expect(audit.scores?.coverage.numerator).toBe(3);
     expect(audit.steps.map((s) => s.covered)).toEqual([
       ['aero.rear_wing_pct'],
