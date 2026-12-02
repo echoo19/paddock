@@ -1,15 +1,6 @@
-//! Rejoin paths for recovery: arc-straight-arc (Dubins) paths from the car's pose back to the
-//! road and forwards through the next timing gate.
-//!
-//! A [`Recovery`] searches candidate goals and keeps one [`Route`], re-solving its turns from
-//! the car's pose each step (that is the path feedback). It searches again when the car drifts
-//! off the route, the route becomes infeasible, or a periodic check finds it no longer crosses
-//! the gate or now breaks track limits. Which side of the gate the car is on comes from the
-//! gate's ends, never from centerline progress, which wraps and jumps between nearby parts of a
-//! track.
-//!
-//! A right turn (`side` +1) increases the heading; its circle's center is `R` along the
-//! right-hand normal `(-sin h, cos h)`.
+//! Recovery: arc-straight-arc (Dubins) paths from the car's pose forwards through the next
+//! timing gate. The side of the gate comes from its ends, never from centerline progress, which
+//! wraps and jumps between nearby parts of a track. A right turn (`side` +1) increases heading.
 
 use super::{NearbyCar, NextGate};
 use crate::math::{asin, atan2, cos, hypot, sin, wrap_angle};
@@ -17,43 +8,34 @@ use crate::track::TrackModel;
 
 const TWO_PI: f64 = 2.0 * std::f64::consts::PI;
 
-/// Turn radius as a multiple of full lock, and the tightest. A wider turn is used while its
-/// path is within this share plus these meters of the tightest one's, so a car late into a turn
-/// tightens it rather than give up on a goal.
+/// Turn radii in full-lock multiples. A wider turn is kept while within this share plus meters
+/// of the tightest path, so a car late into a turn tightens it rather than drop the goal.
 const TURN_RADIUS_FACTOR: f64 = 1.3;
 const TIGHT_RADIUS_FACTOR: f64 = 1.05;
 const LATE_LENGTH_SHARE: f64 = 1.1;
 const LATE_LENGTH_M: f64 = 3.0;
-/// Goals: at least this far from the gate (m), then every turning radius, this many steps
-/// before and after it, in this many lanes plus one on the racing line, this far inside the
-/// edges beyond half the car's width (m).
+/// Goal grid: distance from the gate (m), steps either side, lanes, edge margin (m).
 const GOAL_FROM_GATE_M: f64 = 3.0;
 const GOAL_STEPS: usize = 6;
 const GOAL_LANES: usize = 3;
 const GOAL_EDGE_M: f64 = 1.0;
-/// Path meters per meter a goal sits off the racing line.
+/// Path meters per meter off the racing line.
 const LINE_WEIGHT: f64 = 0.5;
-/// Walk spacing against the road, m, and the most where far outside the limits line.
 const SAMPLE_M: f64 = 0.5;
 const SAMPLE_MAX_M: f64 = 2.0;
-/// A path is clean if, once its center is this far inside the track-limits line, it stays at
-/// least this far inside, m. The car does not follow the path exactly.
+/// Once this far inside the limits line, a clean path stays this far inside, m.
 const LIMIT_RETURN_M: f64 = 1.0;
 const LIMIT_MARGIN_M: f64 = 0.2;
-/// Extra cost per meter of path with a wheel off the road.
+/// Per meter with a wheel off the road.
 const OFF_WEIGHT: f64 = 0.5;
-/// Most gate-crossing candidates walked against the road per search, shortest first.
 const MAX_ASSESSED: usize = 48;
-/// The kept turn combination survives while within this share of the radius of the shortest;
-/// the route is dropped when the re-solved path exceeds what was left by this share of the
-/// radius plus these meters; and it ends this close to the end of the straight beyond its goal.
+/// Route hysteresis, in turning radii and m.
 const WORD_SWITCH_RADII: f64 = 1.0;
 const DRIFT_RADII: f64 = 0.5;
 const DRIFT_M: f64 = 2.0;
 const DONE_M: f64 = 0.5;
-/// Merging onto a goal's line, steer for a point this many turning radii ahead on it.
 const MERGE_LEAD_RADII: f64 = 2.0;
-/// Re-check interval of the kept route, and least interval between searches, s.
+/// Route re-check interval and least interval between searches, s.
 const CHECK_S: f64 = 0.25;
 pub(crate) const SEARCH_MIN_S: f64 = 0.1;
 
@@ -66,10 +48,9 @@ pub(crate) struct Pose {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Path {
-    /// Side (+1 right, -1 left) and angle swept, rad.
+    /// +1 right, -1 left; angles in rad, straight in m.
     pub first_side: f64,
     pub first_angle: f64,
-    /// Heading and length, m.
     pub straight_heading: f64,
     pub straight: f64,
     pub last_side: f64,
@@ -82,7 +63,7 @@ impl Path {
         self.radius * (self.first_angle + self.last_angle) + self.straight
     }
 
-    /// Mean curvature over the next `window` m (straight on past the end), 1/m, positive right.
+    /// Over the next `window` m (straight past the end), 1/m, positive right.
     pub fn mean_curvature(&self, window: f64) -> f64 {
         let w = window.max(1e-6);
         let first = (self.first_angle * self.radius).min(w);
@@ -91,7 +72,6 @@ impl Path {
         (self.first_side * first + self.last_side * last) / (self.radius * w)
     }
 
-    /// Pose `s` m along the path (straight on past the end).
     pub fn pose_at(&self, from: Pose, s: f64) -> Pose {
         let r = self.radius;
         let arc = |p: Pose, side: f64, len: f64| {
@@ -178,8 +158,7 @@ pub(crate) fn solve(from: Pose, to: Pose, r: f64, (s0, s1): (f64, f64)) -> Optio
         let straight = (d * d - 4.0 * r * r).max(0.0).sqrt();
         let base = atan2(dy, dx);
         let tilt = asin((2.0 * r / d).min(1.0));
-        // The heading whose tangent point on the first circle, run along the straight, lands on the
-        // second circle's tangent point.
+        // Pick the tangent heading whose straight lands on the second circle.
         let lands = |theta: f64| {
             let (nx, ny) = normal(theta);
             let t0 = (c0.0 - s0 * r * nx, c0.1 - s0 * r * ny);
@@ -200,12 +179,11 @@ pub(crate) fn solve(from: Pose, to: Pose, r: f64, (s0, s1): (f64, f64)) -> Optio
     })
 }
 
-/// The next gate as the recorder sees it: a finite segment, passed forwards from its entry
-/// side.
+/// The next gate as the recorder sees it: a finite segment, passed forwards from its entry side.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct GateLine {
     left: [f64; 2],
-    /// Left-to-right unit vector, and the direction of travel through the gate.
+    /// Unit vectors: left to right, and the direction of travel.
     across: [f64; 2],
     along: [f64; 2],
     span: f64,
@@ -236,9 +214,8 @@ impl GateLine {
         (x - self.left[0]) * self.across[0] + (y - self.left[1]) * self.across[1]
     }
 
-    /// Whether `path`, then `extension` m straight on, passes the gate by the recorder's rule:
-    /// entry side to exit side between the ends. Exact: each primitive is intersected with the
-    /// gate's line in order.
+    /// Whether `path`, then `extension` m straight on, passes the gate by the recorder's rule.
+    /// Exact: each primitive is intersected with the gate's line in order.
     pub fn crossed_by(&self, from: Pose, path: &Path, extension: f64) -> bool {
         let r = path.radius;
         let first = path.first_angle * r;
@@ -324,15 +301,13 @@ impl GateLine {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Assessment {
     pub crosses: bool,
-    /// Center never beyond the track-limits line once back inside it.
+    /// Center never beyond the limits line once back inside it.
     pub clean: bool,
     pub off_m: f64,
-    /// Farthest the center gets from the centerline once back inside the limits line, m.
     pub max_distance: f64,
 }
 
 impl Assessment {
-    /// Crossing first, then clean.
     fn rank(&self) -> u8 {
         match (self.crosses, self.clean) {
             (true, true) => 0,
@@ -348,7 +323,6 @@ pub(crate) struct Goal {
     pub pose: Pose,
     /// Straight beyond it that crosses the gate, m (0 past the gate).
     pub extension: f64,
-    /// Cost of sitting off the racing line, m.
     pub bias: f64,
 }
 
@@ -357,24 +331,20 @@ pub(crate) struct Context<'a> {
     pub track: &'a TrackModel,
     pub gate: NextGate,
     pub line: GateLine,
-    /// Hint for projecting path samples, m.
     pub s_hint: f64,
-    /// Half the road width, and the track-limits line (all four wheels off beyond it), m.
+    /// Track-limits line: all four wheels off beyond it, m.
     pub half_road: f64,
     pub limit: f64,
-    /// Half track width, and the farther axle from the CG, m.
     pub half_track: f64,
     pub half_length: f64,
-    /// Widest first: comfortable, between, tightest, m.
+    /// Widest first, m.
     pub radii: [f64; 3],
-    /// Racing line offset per centerline sample, and the spacing, m.
     pub line_offset: &'a [f64],
     pub line_ds: f64,
     pub nearby: &'a [NearbyCar],
 }
 
 impl<'a> Context<'a> {
-    /// `None` for a degenerate gate.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         track: &'a TrackModel,
@@ -468,7 +438,6 @@ impl<'a> Context<'a> {
         true
     }
 
-    /// m, 0 without a line.
     fn line_at(&self, s: f64) -> f64 {
         let n = self.line_offset.len();
         if n == 0 || self.line_ds.is_nan() || self.line_ds <= 0.0 {
@@ -482,8 +451,7 @@ impl<'a> Context<'a> {
         a + (b - a) * u
     }
 
-    /// Before the gate (then straight through it) and past it, across the road and on the racing
-    /// line.
+    /// Before and past the gate, across the road and on the racing line.
     fn goals(&self) -> impl Iterator<Item = Goal> + '_ {
         let lane_half = (self.half_road - self.half_track - GOAL_EDGE_M).max(0.0);
         let spacing = self.radius();
@@ -515,7 +483,6 @@ impl<'a> Context<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
     Holds,
-    /// Driven to the end of its straight.
     Ends,
     /// Infeasible, drifted from, or failing its periodic check.
     Lost,
@@ -525,14 +492,12 @@ enum Step {
 pub(crate) struct Route {
     pub gate: usize,
     pub goal: Pose,
-    /// m, 0 for a goal past the gate.
     pub extension: f64,
     bias: f64,
     pub radius: f64,
-    /// The latest solution from the car's pose that held.
+    /// Latest solution that held.
     pub path: Path,
     pub assessment: Assessment,
-    /// Length when planned or when the goal last moved, and distance driven since, m.
     planned_m: f64,
     driven_m: f64,
     last_xy: (f64, f64),
@@ -566,9 +531,8 @@ impl Route {
         }
     }
 
-    /// Re-solves the route from the car's pose. Near the goal's line the target becomes a point
-    /// [`MERGE_LEAD_RADII`] ahead on that line, so a car arriving a little to one side merges
-    /// instead of looping back to hit the goal exactly.
+    /// Re-solves from the car's pose. Near the goal's line the target moves ahead on it, so a car
+    /// slightly to one side merges instead of looping back.
     fn follow(&mut self, ctx: &Context<'_>, from: Pose, t: f64) -> Step {
         self.driven_m += hypot(from.x - self.last_xy.0, from.y - self.last_xy.1);
         self.last_xy = (from.x, from.y);
@@ -644,7 +608,6 @@ impl Route {
         Step::Holds
     }
 
-    /// Path plus the straight beyond it, m.
     fn cost(&self) -> f64 {
         self.path.length() + self.extension + self.bias + OFF_WEIGHT * self.assessment.off_m
     }
@@ -657,8 +620,7 @@ pub(crate) struct Recovery {
 }
 
 impl Recovery {
-    /// The kept route re-solved, or a new one. Between searches the car steers by the last path
-    /// that held.
+    /// The kept route re-solved, or a new one; between searches, the last path that held.
     pub fn path(&mut self, ctx: &Context<'_>, from: Pose, t: f64) -> Option<Path> {
         if self.route.is_some_and(|r| r.gate != ctx.gate.index) {
             self.route = None;
@@ -681,8 +643,7 @@ impl Recovery {
         self.route = None;
     }
 
-    /// Crossing the gate forwards first, then clean of track limits, then shortest with meters
-    /// off the road counted extra.
+    /// Ranked: crosses the gate, then clean of track limits, then cost.
     pub fn search(ctx: &Context<'_>, from: Pose, t: f64) -> Option<Route> {
         let mut best: Option<Route> = None;
         let mut fallback: Option<(Goal, Path)> = None;
@@ -694,7 +655,6 @@ impl Recovery {
             {
                 break;
             }
-            // The exact crossing test is cheap; only crossing paths are walked against the road.
             if !ctx.line.crossed_by(from, &path, goal.extension) {
                 fallback = fallback.or(Some((goal, path)));
                 continue;
@@ -724,8 +684,7 @@ impl Recovery {
         })
     }
 
-    /// Shortest first, one per goal and turn combination, at the widest radius not much longer
-    /// than the tightest. The cost is a lower bound: length plus straight plus goal bias.
+    /// Shortest first, one per goal and turn combination. The cost is a lower bound.
     pub fn candidates(ctx: &Context<'_>, from: Pose) -> Vec<(f64, Goal, Path)> {
         let [comfortable, middle, tightest] = ctx.radii;
         let mut candidates: Vec<(f64, Goal, Path)> = Vec::new();
@@ -836,8 +795,6 @@ mod tests {
                 }
             }
         }
-        // A full window on the first arc is its curvature; past a straight only the arc part
-        // counts.
         let p = Path {
             first_side: 1.0,
             first_angle: 1.0,
@@ -864,8 +821,7 @@ mod tests {
 
     #[test]
     fn the_exact_crossing_agrees_with_the_recorders_rule() {
-        // Random paths and gates: the analytic test against a fine walk judged by the recorder's
-        // own crossing function.
+        // Analytic test against a fine walk judged by the recorder's crossing function.
         let mut rng = crate::rng::Rng::new(5);
         let (mut crossed, mut missed) = (0, 0);
         for _ in 0..1000 {

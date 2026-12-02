@@ -1,14 +1,8 @@
-//! Racecraft: how the standard driver drives among other cars.
+//! Racecraft: a lane (offset from the racing line) and speed limits for driving among cars.
 //!
-//! Traffic adjusts the plain controller in two ways: a lane (an offset from the racing line,
-//! moved with bounded lateral speed and acceleration and kept inside the line's edge bounds)
-//! and speed limits (following cars ahead in the corridor, and the lane's own corner speed).
-//! Every lateral decision is made at this car's station, relative to its racing line.
-//!
-//! Decisions depend only on the [`super::DriverInput`]. The car ahead on track has the right of
-//! way and a squeeze is resolved by the car further back giving way (exact ties by world
-//! position), so two cars never wait for each other. With no car in sight and the lane back on
-//! the line this returns `None` and the controller is the time-trial controller, bit for bit.
+//! The car ahead has the right of way; in a squeeze the car further back gives way (exact ties
+//! by world position), so two cars never wait for each other. With no car in sight and the
+//! lane back on the line this returns `None`: the time-trial controller, bit for bit.
 
 use super::{DriverInput, Plan};
 use crate::math::{cos, sin, wrap_angle};
@@ -16,140 +10,117 @@ use crate::math::{cos, sin, wrap_angle};
 /// A race has at most 12 cars.
 const MAX_SEEN: usize = 16;
 
-/// Lateral clearance between bodies side by side, m.
+/// Side-by-side body clearance, m.
 const SIDE_CLEARANCE_M: f64 = 0.55;
-/// Overlap margins for "alongside" ahead and behind, m; behind also adds closing speed times
-/// [`BEHIND_CLOSING_S`].
+/// "Alongside" overlap margins, m; behind adds closing speed times the time.
 const ALONGSIDE_AHEAD_M: f64 = 0.8;
 const ALONGSIDE_BEHIND_M: f64 = 1.5;
 const BEHIND_CLOSING_S: f64 = 0.4;
-/// Squeezed with no room for both, the car brakes with this share to drop in behind.
 const SQUEEZE_BRAKE_SHARE: f64 = 0.7;
-/// A car within this of the corridor is followed, m.
+/// m.
 const CORRIDOR_MARGIN_M: f64 = 0.35;
 /// Following gap: this plus time gap times speed, m.
 const GAP_MIN_M: f64 = 1.5;
 const GAP_TIME_S: f64 = 0.15;
 const GAP_TIME_STRAIGHT_S: f64 = 0.06;
-/// Gap loop natural frequency (rad/s), and how far its pace may differ from the other car's
-/// speed (m/s).
+/// Gap loop natural frequency (rad/s) and pace band around the other car's speed (m/s).
 const GAP_OMEGA: f64 = 2.0;
 const PACE_BAND_MS: f64 = 3.0;
 /// Share of straight-line braking that following and lane caps plan with.
 const FOLLOW_BRAKE_SHARE: f64 = 0.8;
-/// Cars further ahead are not followed yet, m.
 const FOLLOW_HORIZON_M: f64 = 150.0;
-/// Sampling stride of the other car's speed ahead, m.
 const FOLLOW_STRIDE_M: f64 = 6.0;
 /// A car ahead is assumed to drive at most this share of this car's profile.
 const MAX_PACE_SHARE: f64 = 1.3;
-/// Per-step smoothing of another car's measured deceleration.
 const DECEL_SMOOTHING: f64 = 0.2;
 
-/// Lane dynamics: natural frequency (rad/s), lateral acceleration (m/s^2), lateral speed
-/// (m/s, plus per m/s of forward speed).
+/// Lane dynamics: rad/s, m/s^2, m/s plus per m/s of forward speed.
 const LANE_OMEGA: f64 = 1.6;
 const LANE_ACCEL: f64 = 4.0;
 const LANE_SPEED: f64 = 3.0;
 const LANE_SPEED_PER_MS: f64 = 0.15;
-/// Below these the lane snaps back to the line and racecraft goes idle, m and m/s.
+/// Below these the lane snaps back to the line, m and m/s.
 const LANE_IDLE_M: f64 = 0.005;
 const LANE_IDLE_MS: f64 = 0.01;
-/// Margin inside the line's edge bound, m. Negative: the lane is tracked less closely than
-/// the line, and the grass costs more than the room.
+/// Negative: the lane is tracked less closely than the line, and grass costs more than room.
 const LANE_EDGE_SLACK_M: f64 = -0.3;
-/// Lane room is the least of here and this far ahead, s.
+/// s.
 const BOUND_LOOK_S: f64 = 0.5;
-/// A lane this far off the line gets a corner-speed check, m.
+/// Lane corner check: offset threshold (m), grip share, horizon (m), interval (steps).
 const LANE_CHECK_M: f64 = 0.25;
-/// Corner check: grip share of the line's limit, horizon (m), recompute interval (steps).
 const LANE_GRIP_SHARE: f64 = 0.96;
 const LANE_HORIZON_M: f64 = 260.0;
 const LANE_CHECK_STEPS: u32 = 4;
-/// Corner check braking share, close to the profile's own so a following car does not brake
-/// far earlier than its plan.
+/// Close to the profile's own, so a following car does not brake far earlier than its plan.
 const LANE_BRAKE_SHARE: f64 = 0.95;
-/// Samples either side for the lane's curvature.
 const LANE_CHORD_SAMPLES: isize = 3;
 
-/// Grip share below which the corner check runs, its floor, and the recovery time of a held
-/// loss, s.
+/// Grip share that triggers the corner check, its floor, and held-loss recovery time (s).
 const GRIP_CHECK: f64 = 0.995;
 const MIN_GRIP_SHARE: f64 = 0.7;
 const GRIP_RECOVER_S: f64 = 1.0;
 
-/// Launch lane hold distance, m, fading with distance driven.
+/// m.
 const LAUNCH_HOLD_M: f64 = 160.0;
 /// A slow car this far off its reference re-anchors it where it is, m and m/s.
 const REANCHOR_M: f64 = 1.5;
 const REANCHOR_MS: f64 = 8.0;
 
-/// Pass when the car ahead in the corridor is within this gap (m, and s at current speed)
-/// and the car is held up.
+/// Pass when held up within this gap, m and s.
 const PASS_GAP_M: f64 = 10.0;
 const PASS_GAP_S: f64 = 0.35;
-/// Held up: following has limited the car this long (leaky, s), or the car ahead is this
-/// much slower than the plan.
+/// Held up: limited this long (leaky, s), or the car ahead this much slower than plan.
 const PRESSURE_S: f64 = 0.35;
 const SLOW_SHARE: f64 = 0.95;
-/// A pass is lost at this distance (m) or time (s), and done with the tail this far ahead of
-/// the other's nose, m.
+/// Pass lost at this distance (m) or time (s); done with the tail this far past the nose (m).
 const PASS_LOST_M: f64 = 45.0;
 const PASS_MAX_S: f64 = 25.0;
 const PASS_DONE_M: f64 = 1.5;
 /// An outside pass not alongside ends this close to a braking zone, m plus s at speed.
 const PASS_COMMIT_M: f64 = 12.0;
 const PASS_COMMIT_S: f64 = 0.3;
-/// An inside pass may continue into the braking zone with the nose this far behind the
-/// other's tail, m.
+/// An inside pass may dive into the braking zone with the nose this far behind the tail, m.
 const PASS_DIVE_M: f64 = 5.0;
-/// Within this gap a car is in the tow and may exceed its plan on a straight, m.
+/// In the tow, a car may exceed its plan on a straight, m.
 const ATTACK_GAP_M: f64 = 40.0;
-/// Closing speed to start a pass on a lap with no braking zone, m/s.
 const PASS_CLOSING_MIN_MS: f64 = 0.5;
-/// A pass starts only if the nose would get this far past the other's tail before the braking
-/// zone at the current closing speed, m.
+/// The nose must reach this far past the tail before the braking zone, m.
 const PASS_REACH_MARGIN_M: f64 = 1.0;
-/// No pass where the line is tighter than this radius, m,
+/// No pass where the line is tighter than this radius (m) or swings across the road (m) over
+/// the next stretch (m).
 const CORNER_RADIUS_M: f64 = 150.0;
-/// or swings more than this across the road (m) over the next stretch (m).
 const PASS_LINE_SWING_M: f64 = 1.0;
 const PASS_SETTLED_M: f64 = 30.0;
-/// A pass whose lane has been off the road this long is given up, s.
+/// s.
 const PASS_CRAMPED_S: f64 = 1.0;
-/// No new pass this long after one was given up, s.
 const PASS_COOLDOWN_S: f64 = 1.5;
-/// A lane is blocked by a car this far behind the tail or ahead of the target's nose, m.
+/// m.
 const LANE_BLOCK_BEHIND_M: f64 = 3.0;
 const LANE_BLOCK_AHEAD_M: f64 = 8.0;
 
-/// Cars beyond this car's stopping distance at this deceleration (m/s^2) plus this margin (m)
-/// are ignored.
+/// Cars beyond the stopping distance at this deceleration (m/s^2) plus margin (m) are ignored.
 const RELEVANT_DECEL_MS2: f64 = 6.0;
 const RELEVANT_MARGIN_M: f64 = 40.0;
 /// A recovering car may be on grass.
 const REJOIN_BRAKE_SHARE: f64 = 0.6;
 
-/// A lapping car this close behind and closing moves this car to the outside of the next
-/// corner, if that corner is at least this far ahead, m.
+/// A lapping car this close behind moves this car to the outside of a corner this far ahead, m.
 const LAPPED_LOOK_M: f64 = 50.0;
 const LAPPED_CORNER_M: f64 = 60.0;
 
-/// Default closeness for [`Courtesy::at`], s.
 const YIELD_CLOSE_S: f64 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Courtesy {
     /// Share (0-1) by which the follower's planned lap must be quicker.
     pub share: f64,
-    /// Close means within this time gap, s.
+    /// s.
     pub close_s: f64,
-    /// Lift as soon as the yield is on, before the quicker car has pulled out.
+    /// Lift before the quicker car has pulled out.
     pub lift_early: bool,
 }
 
 impl Courtesy {
-    /// Lets by a car 1% quicker by plan and proven on the road, within 0.8 s for a while.
     pub const STANDARD: Courtesy = Courtesy {
         share: 0.01,
         close_s: 0.8,
@@ -166,35 +137,26 @@ impl Courtesy {
     }
 }
 const YIELD_PRESSURE_S: f64 = 3.0;
-/// A car less than [`YIELD_PLAN_ENOUGH`] quicker by plan must prove it on the road: the time
-/// gap, noted at [`YIELD_BINS`] places around the lap, has shrunk by [`YIELD_CLOSED_S`] at one
-/// of them since the lap before. The tow and corners repeat every lap, so only a real pace
-/// difference adds up. Planned laps were at most 0.36% optimistic in 95% of 900 random-design
-/// runs and above 1.5% in 2, so [`YIELD_PLAN_ENOUGH`] needs no proof, and a car boxed in from
-/// the start still gets by.
+/// Under [`YIELD_PLAN_ENOUGH`] quicker by plan, a car must prove it: the gap at one of
+/// [`YIELD_BINS`] places shrank by [`YIELD_CLOSED_S`] lap on lap. Tow and corners repeat every
+/// lap, so only real pace adds up. Planned laps were above 1.5% optimistic in 2 of 900 runs.
 const YIELD_CLOSED_S: f64 = 0.35;
 const YIELD_PLAN_ENOUGH: f64 = 0.015;
 const YIELD_BINS: usize = 16;
-/// Within this distance both cars see each other, so both reach the same verdict, m.
+/// Both cars see each other within this, so both reach the same verdict, m.
 const YIELD_WATCH_M: f64 = 45.0;
-/// The car ahead counts a gap only while at this share of its plan or more (closing on a car
-/// slowed by a mishap shows nothing).
+/// The car ahead counts a gap only at this share of its plan (a mishap shows nothing).
 const YIELD_AT_SPEED: f64 = 0.92;
-/// A yield not yet lifting is called off at this gap, s.
+/// s.
 const YIELD_CANCEL_S: f64 = 1.0;
-/// While lifting: this much under the other car's speed (m/s), never below this share of
-/// the plan.
+/// While lifting: m/s under the other car, at least this share of plan.
 const YIELD_CLOSING_MS: f64 = 8.0;
 const YIELD_MIN_SHARE: f64 = 0.75;
-/// Lift once the bodies are this far apart across the road (outside the corridor), m.
 const YIELD_SEPARATION_M: f64 = CORRIDOR_MARGIN_M + 0.05;
-/// The quicker car has pulled out at this lateral distance; then step this far the other
-/// way, m.
+/// Pulled out at this lateral distance; then step this far the other way, m.
 const YIELD_PULLED_OUT_M: f64 = 0.5;
 const YIELD_STEP_M: f64 = 1.0;
-/// s.
 const YIELD_MAX_S: f64 = 15.0;
-/// Slack on lane-move time over the best the lane limits allow.
 const YIELD_MOVE_FACTOR: f64 = 1.2;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -222,8 +184,7 @@ struct Close {
     exit: bool,
     t: f64,
     within: bool,
-    /// Gap per place around the lap on the last pass, the place last step, and whether the gap
-    /// has closed by [`YIELD_CLOSED_S`] lap on lap.
+    /// Gap per place around the lap, last place, closed lap on lap.
     bins: [Option<f64>; YIELD_BINS],
     bin: usize,
     closed: bool,
@@ -244,8 +205,7 @@ impl Close {
     }
 }
 
-/// Per other car: closeness both ways, where it was along the track last step and when, and
-/// when this car last passed it (0 never).
+/// Per other car: closeness both ways, last along-track gap, and when last passed (0 never).
 #[derive(Debug, Clone, Copy, Default)]
 struct Behind {
     behind: Close,
@@ -266,18 +226,17 @@ pub(crate) struct Seen {
     pub offset: f64,
     pub v_along: f64,
     pub v_lat: f64,
-    /// Body extent along and across the track about the CG, m.
+    /// Body extent about the CG, m.
     pub along: (f64, f64),
     pub across: (f64, f64),
-    /// World position and velocity, to recognise it next step.
     pub x: f64,
     pub y: f64,
     pub vx: f64,
     pub vy: f64,
     pub progress: f64,
-    /// Positive braking, m/s^2. Measured only when the runner names the car, else 0.
+    /// m/s^2, measured only when the runner names the car.
     pub decel: f64,
-    /// Planned lap, s (0 unknown).
+    /// s, 0 unknown.
     pub pace: f64,
 }
 
@@ -296,8 +255,7 @@ impl Seen {
     }
 }
 
-/// Extent along and across the track of a body pointing `phi` off the track direction:
-/// `(min, max)` each.
+/// `(min, max)` along and across the track of a body pointing `phi` off it.
 fn extent(front: f64, rear: f64, hw: f64, phi: f64) -> ((f64, f64), (f64, f64)) {
     let (s, c) = (sin(phi), cos(phi));
     let (a, b) = (front * c, -rear * c);
@@ -311,28 +269,27 @@ fn extent(front: f64, rear: f64, hw: f64, phi: f64) -> ((f64, f64), (f64, f64)) 
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Pass {
-    /// Its key and where it should be next step.
+    /// Where it should be next step.
     key: usize,
     x: f64,
     y: f64,
     side: f64,
     since: f64,
-    /// Time the lane beside it has been off the road, s.
     cramped_s: f64,
 }
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Racecraft {
-    /// Offset from the racing line, its rate, and this step's acceleration.
+    /// Offset from the racing line (m), its rate, this step's acceleration.
     pub shift: f64,
     pub shift_v: f64,
     shift_a: f64,
-    /// Launch lane relative to the line, fading with distance.
+    /// Launch lane, fading with distance.
     hold: f64,
     launched: bool,
     pass: Option<Pass>,
     gave_up_t: Option<f64>,
-    /// Leaky time following has limited the car, s.
+    /// Leaky, s.
     pressure: f64,
     lane_cap: f64,
     lane_cap_shift: f64,
@@ -341,14 +298,12 @@ pub(crate) struct Racecraft {
     seen_v: [f64; MAX_SEEN],
     seen_decel: [f64; MAX_SEEN],
     seen_t: [f64; MAX_SEEN],
-    /// Share of planned grip available (less in a wake); 0 until measured.
+    /// Share of planned grip (less in a wake); 0 until measured.
     grip: f64,
-    /// Stuck detection ignores time held back by traffic.
     pub held: bool,
     /// Last pass event: 1 started, 2 completed, 3 lost, 4 no room, 5 not alongside into a braking
     /// zone, 6 target gone.
     pub event: u8,
-    /// m, infinite for none.
     pub gap: f64,
     pub courtesy: Option<Courtesy>,
     yielding: Option<Yield>,
@@ -365,11 +320,10 @@ pub(crate) struct Adjust {
     pub shift: f64,
     pub shift_v: f64,
     pub shift_a: f64,
-    /// m/s, infinite on the line.
+    /// m/s and m/s^2, infinite when unlimited.
     pub v_cap: f64,
-    /// m/s^2, infinite with nothing ahead.
     pub accel_cap: f64,
-    /// In a tow: on a straight the car may go faster than its plan.
+    /// In a tow: may exceed the plan on a straight.
     pub attack: bool,
 }
 
@@ -400,7 +354,7 @@ pub(crate) fn perceive(
     let track = input.track;
     let spec = input.spec;
     let length = track.length_m();
-    // An unknown body's proportions are estimated from this car's own.
+    // Unknown bodies are estimated from this car's proportions.
     let front_overhang = spec.body_front_m - spec.cg_to_front_m;
     let rear_overhang = spec.body_rear_m - spec.cg_to_rear_m;
     let tire = spec.body_width_m - spec.track_width_m;
@@ -519,8 +473,7 @@ fn brake_decel(plan: &Plan, v: f64) -> f64 {
 /// m/s.
 pub(crate) const BRAKE_TABLE_DV: f64 = 1.0;
 
-/// Straight-line braking at each multiple of [`BRAKE_TABLE_DV`] past `v_top`, m/s^2, at
-/// least 1.
+/// Straight-line braking per [`BRAKE_TABLE_DV`] up past `v_top`, m/s^2, at least 1.
 pub(crate) fn brake_table(
     model: &super::model::CarModel,
     limits: &super::profile::Limits,
@@ -567,7 +520,6 @@ impl Racecraft {
         )
     }
 
-    /// Called when recovering, or alone and back on the line.
     pub fn reset(&mut self) {
         *self = Racecraft {
             launched: self.launched,
@@ -590,7 +542,6 @@ impl Racecraft {
         lab: Option<&super::LabLane>,
     ) -> Option<Adjust> {
         self.held = false;
-        // From a lapping car's distance behind to this car's stopping distance ahead.
         let v_now = input.car.speed_ms();
         let window = (
             -LAPPED_LOOK_M,
@@ -609,8 +560,7 @@ impl Racecraft {
         let mut seen = [Seen::default(); MAX_SEEN];
         let count = perceive(input, &mut seen, window);
         let line_here = sample(&line.offset, ds_c, me.s);
-        // Other cars' offsets are carried to this car's station along the racing line, so a car on
-        // the line ahead counts as on the line wherever the line runs.
+        // Carry other cars' offsets to this station along the racing line.
         for c in seen.iter_mut().take(count) {
             c.offset += line_here - sample(&line.offset, ds_c, me.s + c.ds);
         }
@@ -639,7 +589,6 @@ impl Racecraft {
             }
         }
         let cars = seen.get(..count).unwrap_or(&[]);
-        // Room here and a little ahead, so following takes over before a narrowing.
         let bound_here = sample(&line.bounds, ds_c, me.s).min(sample(
             &line.bounds,
             ds_c,
@@ -651,7 +600,6 @@ impl Racecraft {
         };
         let t = input.t_s;
 
-        // Launch: hold the starting lane, fading with distance.
         if !self.launched {
             self.launched = true;
             if !cars.is_empty() {
@@ -666,8 +614,7 @@ impl Racecraft {
                 self.hold = 0.0;
             }
         }
-        // A slow car well off its reference (after contact, or launched off the line) re-anchors
-        // it where it is, so it pulls away along a lane it can steer.
+        // After contact, pull away along a lane the car can steer.
         let reference = line_here + self.shift;
         if me.v < REANCHOR_MS && (me.offset - reference).abs() > REANCHOR_M {
             self.shift = me.offset - line_here;
@@ -680,7 +627,6 @@ impl Racecraft {
         let half_left = -me.across.0;
         let half_right = me.across.1;
 
-        // Find the car being passed again.
         let mut target: Option<Seen> = None;
         if let Some(p) = self.pass {
             target = cars
@@ -1117,14 +1063,10 @@ impl Racecraft {
 }
 
 impl Racecraft {
-    /// Courtesy bookkeeping for this step, and the speed to lift to while letting a quicker car
-    /// by (infinite when not lifting).
-    ///
-    /// A car close behind for [`YIELD_PRESSURE_S`] with a corner exit in that time, from the second
-    /// lap on, that has earned it ([`Close::earned`]) is let by: this car holds its line, and once
-    /// that car has pulled out on a straight with road enough, lifts until its tail is clear. The
-    /// yield ends at the next braking zone. One car at a time; never to a car this car passed
-    /// within its own lap time. The quicker car knows it is owed ([`Racecraft::owed`]).
+    /// Courtesy bookkeeping; returns the speed to lift to (infinite when not lifting). From lap
+    /// two, a car that has earned it ([`Close::earned`]) is let by: hold the line, lift once it
+    /// has pulled out, until the next braking zone. One at a time; never to a car this car passed
+    /// within its own lap time.
     fn courtesy_step(
         &mut self,
         plan: &Plan,
@@ -1310,13 +1252,10 @@ impl Racecraft {
     }
 }
 
-/// Following car `c`, `gap` m ahead (tail to nose): a speed cap and an acceleration limit.
-///
-/// The car ahead is assumed to keep its current share of this car's profile. The cap is the
-/// speed from which this car, braking at `brake` (m/s^2), still gets down to the other car's
-/// speed at every point before reaching it. The acceleration limit is a critically damped loop
-/// on the gap and on the speed difference to the other car's pace carried to this position, so
-/// a follower does not brake early because the car ahead got to the braking zone first.
+/// Speed cap and acceleration limit behind car `c`, `gap` m ahead, which keeps its share of this
+/// car's profile. The cap brakes at `brake` (m/s^2) to its speed everywhere before reaching it;
+/// the limit is a critically damped loop on gap and on its pace carried to here, so a follower
+/// does not brake early because the car ahead reached the braking zone first.
 fn follow(plan: &Plan, me: &Me, c: &Seen, gap: f64, brake: f64, gap_s: f64) -> (f64, f64) {
     let line = &plan.line;
     let ds = line.ds_c;
