@@ -1,10 +1,4 @@
-/*
- * The dashboard primitives (DESIGN.md section 19, src/dash/): the label with its definition, the
- * leaderboard, the KPI tile and its sparkline, the chart frame, its tooltip and its marks (line,
- * bars from zero, strip, donut, small multiples), the activity list, the dashboard shell and the
- * popup player; then the two first screens built from them. Jet black, one hairline, one grey;
- * colour only where it means something.
- */
+/* Dashboard primitives (src/dash/) and the two first screens built from them. */
 
 /* ---------- A label and its definition ---------- */
 
@@ -50,7 +44,7 @@
 }
 
 .db-scroll {
-  /* The containing block of the rows' visually hidden words, so they never reach the page. */
+  /* Contains the rows' visually hidden words so they never reach the page. */
   position: relative;
   display: flex;
   flex: 1 1 auto;
@@ -67,7 +61,6 @@
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  /* Grows to share the board's height, never past every row at its rest height. */
   max-height: calc(var(--rows) * var(--h-board-row));
   margin: 0;
   padding: 0;
@@ -141,12 +134,7 @@
   text-align: right;
 }
 
-/*
- * A column sized to its widest text (BoardColumn `fit`): each of its cells, the head's too, holds
- * that text and the head's label as two invisible lines of no height, so its `auto` track is as
- * wide in every row as the widest of them. The head's label is at the head's size, the text at
- * the cell's; a board whose figures are set larger says so on `::after`.
- */
+/* A column sized to its widest text (BoardColumn `fit`): invisible zero-height lines hold it in every cell. */
 .db-cell[data-fit] {
   flex-direction: column;
   justify-content: center;
@@ -201,17 +189,13 @@
   color: var(--ink);
 }
 
-/* A tall stage gives its rows more air. */
 @media (min-height: 900px) {
   .db {
     --h-board-row: 52px;
   }
 }
 
-/*
- * Few rows on a tall board: the rows grow to fill it, the figures step up a size and the room
- * (.db-room: a bar or a second line a cell keeps for it) shows. A short stage keeps the dense rows.
- */
+/* Few rows on a tall board: the rows grow, the figures step up a size and each cell's reserved room shows. */
 .db-room {
   display: none;
 }
@@ -232,7 +216,7 @@
   }
 }
 
-/* Touch has no hover: the chevron is always there to say the row opens. */
+/* Touch has no hover: the chevron always shows that the row opens. */
 @media (hover: none) {
   .db-go {
     opacity: 1;
@@ -265,7 +249,7 @@
 }
 
 @container board (max-width: 260px) {
-  /* No gap beside the tracks that have no width: each cell after the first keeps its own. */
+  /* No gap beside zero-width tracks: each cell after the first keeps its own. */
   .db-head,
   .db-row {
     grid-template-columns: var(--db-cols-tiny);
@@ -291,7 +275,6 @@
 }
 
 .dk-tile {
-  /* The figure's size follows the tile's width (below): a figure is never cut. */
   container: kpi / inline-size;
   display: grid;
   grid-template-rows: auto 1fr auto;
@@ -321,11 +304,7 @@
   color: var(--ink-2);
 }
 
-/*
- * A figure is shown whole, always: never clipped, never an ellipsis. Its unit sits beside it while
- * the two fit and wraps under it when they do not, and the figure steps down a size on a narrow
- * tile (the container queries below) so it fits the tile alone.
- */
+/* A figure is never clipped: its unit wraps under it, and container queries step it down on a narrow tile. */
 .dk-figure {
   display: flex;
   flex-wrap: wrap;
@@ -340,12 +319,10 @@
   line-height: var(--lh-kpi);
   font-weight: var(--fw-semibold);
   letter-spacing: var(--track-figure);
-  /* A standalone figure keeps proportional figures (dataviz: tabular only in columns). */
   font-variant-numeric: proportional-nums;
   white-space: nowrap;
 }
 
-/* Words in a figure's place ("Not measured") wrap between them rather than leave the tile. */
 .dk-value--words {
   white-space: normal;
   overflow-wrap: anywhere;
@@ -362,11 +339,7 @@
   white-space: nowrap;
 }
 
-/*
- * A tile with two arms: the first arm's count, then the second arm's figure and its count, each
- * on a line of its own. The separators keep the text a list ("a; b; c") for copy and for readers
- * of the text; the lines show it.
- */
+/* The separators keep the text a list ("a; b; c") for copy and screen readers; the lines show it. */
 .dk-sub__line {
   display: block;
 }
@@ -461,10 +434,7 @@
 /* ---------- The chart frame ---------- */
 
 .dc-frame {
-  /*
-   * A chart's table view is visually hidden, but a table keeps its width: held in its frame and
-   * clipped there, so it never widens the view on a narrow frame. Tooltips stay inside their plot.
-   */
+  /* A hidden table keeps its width, so it is clipped in its frame and never widens the view. */
   position: relative;
   overflow-x: clip;
   display: flex;
@@ -682,7 +652,6 @@
   stroke: var(--ink);
 }
 
-/* The donut. */
 .dc-donut {
   position: relative;
   display: flex;
@@ -760,7 +729,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Small multiples. */
 .dc-multiples__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--min)), 1fr));
@@ -787,7 +755,6 @@ a.dc-multiples__title:hover {
   color: var(--ink);
 }
 
-/* The chart's tooltip: beside the point, never past the plot. */
 .dc-tip {
   position: absolute;
   top: var(--ty);
@@ -944,7 +911,6 @@ button.da-line:focus-visible {
   color: var(--danger);
 }
 
-/* A tag after the kind: "re #4", "to Aero". */
 .da-tag {
   padding: 0 var(--sp-1);
   font-size: var(--fs-micro);
@@ -955,7 +921,6 @@ button.da-line:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* Stacked: the time, who, kind and tags on a line; the text under them, two lines at most. */
 .da-list--stacked .da-line {
   grid-template-columns: 2.25rem minmax(0, auto) minmax(0, 1fr);
   row-gap: 2px;
@@ -1045,7 +1010,6 @@ button.da-line:focus-visible {
   margin-left: auto;
 }
 
-/* A phone's bar: the back arrow alone (its word is its name) and the controls closer together. */
 @media (max-width: 479px) {
   .ds-back__word {
     display: none;
@@ -1154,7 +1118,6 @@ button.da-line:focus-visible {
 
 .dp-body {
   display: grid;
-  /* The side column grows a little on a wide screen, where the stage has room to spare. */
   grid-template-columns: minmax(0, 1fr) clamp(var(--w-player-side), 27vw, 440px);
   min-height: 0;
 }
@@ -1367,7 +1330,6 @@ button.da-line:focus-visible {
   background-color: var(--danger);
 }
 
-/* The speed: the five side by side at the transport's end, or one that steps on a narrow one. */
 .dp-speed {
   flex: none;
 }
@@ -1429,12 +1391,7 @@ button.da-line:focus-visible {
 
 /* ---------- The first screen: the race and the leaderboard ---------- */
 
-/*
- * One panel of the cars racing and the leaderboard beside it, together the whole stage (16:10 in
- * the post's embeds: 992x620, 736x460, 327x204 on a phone). The page never scrolls on a landscape
- * stage; the board scrolls inside itself when it has more rows than the stage has room for. On a
- * portrait screen the race sits above the board and the page scrolls as a page.
- */
+/* 16:10 in the embeds. Landscape never scrolls the page; the board scrolls inside itself. */
 .fs {
   display: grid;
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
@@ -1534,7 +1491,6 @@ button.da-line:focus-visible {
   border-color: var(--edge);
 }
 
-/* The board's corner: the analysis, and a demonstration's glyph. Icons only, their words in tooltips. */
 .fs-icon {
   display: inline-flex;
   flex: none;
@@ -1584,7 +1540,6 @@ button.da-line:focus-visible {
   margin-left: auto;
 }
 
-/* The race's one word: the track, at the panel's foot, in the grey. */
 .fs-caption {
   position: absolute;
   bottom: var(--sp-3);
@@ -1614,7 +1569,6 @@ button.da-line:focus-visible {
   text-overflow: ellipsis;
 }
 
-/* A row's entry: the entry, and with room the team's progress as a bar from zero under it. */
 .fs-entry {
   display: flex;
   flex: 1 1 auto;
@@ -1705,7 +1659,6 @@ button.da-line:focus-visible {
   background-color: var(--sunk);
 }
 
-/* A small stage (the phone embed, 327x204): the board's rows close up and the bar thins. */
 @media (max-height: 360px) and (min-aspect-ratio: 1/1) {
   .fs,
   .fs--lab {
@@ -1721,7 +1674,6 @@ button.da-line:focus-visible {
     padding: 0 var(--sp-1) 0 var(--sp-2);
   }
 
-  /* Only the controls' glyphs: their words are in their tooltips and accessible names. */
   .fs-what,
   .fs-demo,
   .fs-ctl__word {
@@ -1752,7 +1704,6 @@ button.da-line:focus-visible {
   }
 }
 
-/* Portrait: the race above, the board below, the page scrolls as a page. */
 @media (max-aspect-ratio: 1/1) {
   .fs {
     grid-template-columns: minmax(0, 1fr);
@@ -1785,7 +1736,6 @@ button.da-line:focus-visible {
   }
 }
 
-/* Inside the app (fixture mode) the first screen sits under the app's nav. */
 .screen-showcase .fs {
   height: calc(100dvh - var(--h-nav));
 }

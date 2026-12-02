@@ -1,8 +1,4 @@
-/*
- * Screen layouts: the shell, home, garage, entry, standings, workshop,
- * sign-in, the integrity banner, and charts. Every value comes from
- * tokens.css; primitives live in base.css, the broadcast in broadcast.css.
- */
+/* Screen layouts. Primitives live in base.css, the broadcast in broadcast.css. */
 
 /* ---------- Shell ---------- */
 
@@ -35,14 +31,12 @@
   text-decoration: none;
 }
 
-/* The word that leads the plate: the same cut, a step quieter. */
 .wordmark__lead {
   margin-right: 6px;
   font-weight: var(--fw-medium);
   color: var(--ink-2);
 }
 
-/* The position plate the broadcast puts on every car, holding the short name. */
 .wordmark__plate {
   display: inline-grid;
   place-items: center;
@@ -171,7 +165,6 @@
   font-size: var(--fs-small);
 }
 
-/* What a score measures: one short line, the protocol behind a disclosure. */
 .scoring {
   display: flex;
   flex-wrap: wrap;
@@ -279,7 +272,6 @@
   text-align: left;
 }
 
-/* Agent keys, inside the connect block. */
 .keys {
   margin-top: var(--sp-2);
   border-top: var(--hairline) solid var(--rule);
@@ -598,7 +590,6 @@ a.races__row:focus-visible {
   opacity: 0.55;
 }
 
-/* A car render: the stage's pixel art, never smoothed. */
 .car-pixel {
   display: grid;
   place-items: center;
@@ -694,7 +685,6 @@ a.races__row:focus-visible {
   font-size: var(--fs-body);
 }
 
-/* Rating and test runs: body-size facts, label then value, values aligned. */
 .car-card__facts {
   display: grid;
   grid-template-columns: auto auto;
@@ -789,7 +779,6 @@ a.races__row:focus-visible {
   transition: clip-path var(--dur-2) var(--ease);
 }
 
-/* Race settings: in the page, above the grid. */
 .race-setup {
   display: flex;
   flex-wrap: wrap;
@@ -836,10 +825,7 @@ a.races__row:focus-visible {
   width: 72px;
 }
 
-/*
- * The dock: only while cars are picked. Sticky in the page's flow, so at the
- * end of the page it rests below the last row of cards instead of over it.
- */
+/* Sticky in the page's flow, so at the end of the page it rests below the last row instead of over it. */
 .race-builder {
   position: sticky;
   bottom: var(--sp-4);
@@ -1003,7 +989,6 @@ a.races__row:focus-visible {
   white-space: nowrap;
 }
 
-/* The body style is part of what the car is: a quiet word beside its name. */
 .entry-head__body {
   flex: none;
   color: var(--ink-3);
@@ -1011,13 +996,11 @@ a.races__row:focus-visible {
   line-height: var(--lh-title);
 }
 
-/* One focal figure, the lap; the rating a step down, on the same baseline. */
 .entry-head__figures {
   display: flex;
   gap: var(--sp-8);
 }
 
-/* Labels on one line, figures on one baseline: the rating sits at the foot of the lap's line. */
 .entry-head__figures > div {
   display: grid;
   grid-template-rows: auto var(--lh-figure);
@@ -1088,7 +1071,6 @@ a.races__row:focus-visible {
   gap: var(--sp-5) var(--sp-6);
 }
 
-/* A group heading outranks the field labels under it. */
 .design__group h3 {
   margin-bottom: var(--sp-1);
   color: var(--ink-2);
@@ -1801,10 +1783,7 @@ a.races__row:focus-visible {
   padding: var(--sp-4) var(--sp-5) var(--sp-3);
 }
 
-/*
- * One axis: every dot sits on it. Labels stand in lanes above, each on a
- * stem from its dot, so height only keeps names apart and means nothing.
- */
+/* Labels stand in lanes on stems from their dots; height only keeps names apart. */
 .gapscale__axis {
   position: relative;
   height: calc(40px + var(--lanes, 1) * 24px);
@@ -1859,7 +1838,6 @@ a.races__row:focus-visible {
   border: 2px solid var(--panel);
   border-radius: var(--r-round);
   background: var(--car);
-  /* A livery too dark for the panel: a 1px rim in its lifted tint at the fill's edge. */
   outline: 1px solid var(--car-rim, transparent);
   outline-offset: -3px;
 }
@@ -1913,7 +1891,6 @@ a.races__row:focus-visible {
   transform: translateX(-50%);
 }
 
-/* The negative end sits at the axis's start: its label reads from there. */
 .gapscale__ticks span:first-child {
   transform: none;
 }
@@ -1989,7 +1966,6 @@ a.races__row:focus-visible {
   text-decoration: none;
 }
 
-/* One link per row, as wide as the row it highlights. */
 .standings-table tbody tr {
   position: relative;
 }
@@ -2554,7 +2530,7 @@ a.races__row:focus-visible {
   }
 }
 
-/* The changing car (DESIGN.md section 9) and its test page. */
+/* ---------- The changing car and its test page ---------- */
 .car-change {
   display: grid;
   gap: var(--sp-4);
@@ -2604,7 +2580,6 @@ a.races__row:focus-visible {
   background: var(--role);
 }
 
-/* The swatch has the shape of the row's mark on the car: a pin, an outline, a dimension. */
 /* A pin's swatch is the pin's own shape, so a row and its pin pair up at rest. */
 .car-change__row[data-shape='block'] .car-change__swatch {
   clip-path: inset(1px);
@@ -2680,7 +2655,6 @@ a.races__row:focus-visible {
   );
 }
 
-/* A turn of several parts: a row and its mark on the car light together. */
 .car-change__row[tabindex] {
   cursor: default;
   transition: background-color var(--dur-1) var(--ease);
@@ -2795,7 +2769,6 @@ a.races__row:focus-visible {
   flex: none;
 }
 @media (max-width: 640px) {
-  /* Two lines per row: the part and its owner, then the values. */
   .car-change__row {
     grid-template-columns: var(--sp-3) 1fr 1fr;
     grid-template-areas:

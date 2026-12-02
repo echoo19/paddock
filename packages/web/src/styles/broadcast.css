@@ -1,7 +1,6 @@
 /*
- * The broadcast package: the race stage and everything laid over the canvas.
- * A strict 20px safe margin (12 in compact stages), condensed tabular figures,
- * timing colors used as timing uses them. DESIGN.md section 4.
+ * The broadcast package: the race stage and everything over the canvas.
+ * 20px safe margin (12 in compact stages), condensed tabular figures.
  */
 
 .stage {
@@ -50,7 +49,6 @@
   pointer-events: none;
 }
 
-/* Broadcast panels share one surface. */
 .tower,
 .minimap,
 .playback,
@@ -79,7 +77,7 @@
   white-space: nowrap;
 }
 
-/* A livery too dark for the asphalt: a 1px rim in its lifted tint under the underline. */
+/* A livery too dark for the asphalt: a 1px rim in its lifted tint. */
 .car-label::after {
   content: '';
   position: absolute;
@@ -103,7 +101,6 @@
   text-align: center;
 }
 
-/* Leader lines from a displaced label back to its car. */
 .stage__leashes {
   position: absolute;
   inset: 0;
@@ -124,13 +121,11 @@
   color: var(--sunk);
 }
 
-/* The ghost overlay's ghost: its label as quiet as its body. */
 .car-label.is-ghost {
   color: var(--ink-3);
   border-bottom-style: dashed;
 }
 
-/* A race ghost names itself: "STD ghost", the word after a hairline in its quiet ink. */
 .car-label__ghost {
   padding: 0 4px;
   border-left: var(--hairline) solid var(--rule);
@@ -138,10 +133,6 @@
   font-weight: var(--fw-medium);
 }
 
-/*
- * The two cars of the ghost overlay level on screen: the solid car's label
- * names both, the ghost's code in its quiet ink after a hairline.
- */
 .car-label__also {
   display: none;
   border-left: var(--hairline) solid var(--rule);
@@ -161,7 +152,7 @@
   z-index: var(--z-stage-overlay);
 }
 
-/* Controls on the stage keep the 3:1 control edge; the panels keep the quiet one. */
+/* Stage controls keep the 3:1 control edge; the panels keep the quiet one. */
 .icon-btn--overlay {
   border-color: var(--control);
   background: var(--overlay);
@@ -354,7 +345,6 @@
 .tower-row__swatch {
   width: 3px;
   height: 16px;
-  /* A livery too dark for the row carries a rim in a lifted tint of itself. */
   border: 1px solid var(--car-rim, transparent);
   border-radius: var(--r-1);
 }
@@ -416,7 +406,6 @@
   color: var(--timing-fastest);
 }
 
-/* The penalty given so far, as a mark and its seconds: "+5" beside the diamond. */
 .tower-row__pen {
   display: inline-flex;
   align-items: center;
@@ -431,7 +420,6 @@
   height: 14px;
 }
 
-/* Every car that has taken the flag carries it; the winner's in ink, the rest quieter. */
 .tower-row__flag {
   width: 14px;
   height: 14px;
@@ -451,11 +439,7 @@
   transition: none;
 }
 
-/*
- * The gaining row passes over the car it overtakes, on the raised fill. Every
- * row is opaque, so any two rows that cross (a gain, a retarget mid-travel,
- * two swaps at once) cover each other cleanly; the gainer is always in front.
- */
+/* Every row is opaque, so any two crossing rows cover each other cleanly; the gainer is in front. */
 .tower-row.gained {
   z-index: 1;
 }
@@ -482,7 +466,7 @@
   z-index: var(--z-stage-overlay);
   display: flex;
   gap: var(--panel-gap);
-  /* The line is kept for its moments even while none shows: the camera frames above it. */
+  /* Kept while empty: the camera frames above it. */
   min-height: 40px;
   pointer-events: none;
 }
@@ -550,7 +534,6 @@
   color: var(--caution);
 }
 
-/* Several penalties at once: one banner, an entry per car, each on its own clock. */
 .penalty-flash__entry {
   gap: var(--sp-2);
 }
@@ -559,7 +542,6 @@
   padding-left: 0 !important;
 }
 
-/* Contact is attention, not a timing call: the caution color as a line, not a fill. */
 .contact-flash__tag {
   box-sizing: border-box;
   border: var(--hairline) solid var(--caution);
@@ -752,7 +734,6 @@
   background: var(--timing-fastest);
 }
 
-/* Larger than a contact dot and cut out of its neighbours by a panel ring, so it reads in a busy race. */
 .scrub__mark--penalty {
   width: 7px;
   height: 7px;
@@ -762,7 +743,6 @@
   outline: 1px solid var(--panel);
 }
 
-/* The ghost overlay's sync point: where the two cars are level. */
 .scrub__mark--sync {
   width: 2px;
   height: 14px;
@@ -969,7 +949,6 @@
 
 /* ---------- Ghost overlay readout ---------- */
 
-/* Where the tower sits on a race: the gap, where the cars were level, which is solid. */
 .ghost-readout {
   width: 196px;
   padding: var(--sp-2) var(--sp-3) var(--sp-3);
@@ -1056,7 +1035,6 @@
   .minimap {
     display: none;
   }
-  /* A compact bar on a phone: the scrubber gives up width so every speed stays on the bar. */
   .playback--compact .scrub {
     min-width: 40px;
   }
@@ -1069,13 +1047,7 @@
   }
 }
 
-/*
- * ---------- The minimal look (DESIGN.md 19.4) ----------
- * The showcase and the lab: the race and almost nothing on it. No banners, no lower third, no
- * minimap, no label on every car. A car names itself (its entry, its place) while the pointer is on
- * it; a ghost always says it is one. The tower is position, tone and gap; the bar is play, time,
- * the scrubber and speed. Panels are a see-through black on the one hairline.
- */
+/* ---------- The minimal look (showcase and lab) ---------- */
 .stage--minimal .tower,
 .stage--minimal .playback,
 .stage--minimal .stage-lap {
@@ -1125,7 +1097,6 @@
   gap: 6px;
 }
 
-/* The car's tone, a square, where the broadcast look underlines the label. */
 .car-label__name::before {
   content: '';
   flex: none;
@@ -1151,21 +1122,18 @@
   padding: 0 0 0 6px;
 }
 
-/* A car pointed at from its leaderboard row: a ring in its tone, centred on the car. */
 .stage__ring {
   position: absolute;
   left: 0;
   top: 0;
   z-index: var(--z-stage-labels);
   border: 2px solid var(--car, var(--ink));
-  /* A livery too dark for the asphalt: its lifted tint just outside the ring. */
   outline: 1px solid var(--car-rim, transparent);
   border-radius: var(--r-round);
   pointer-events: none;
   visibility: hidden;
 }
 
-/* The tower: a narrow column of place, tone and gap. */
 .tower.tower--minimal {
   width: 112px;
 }
@@ -1212,7 +1180,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The lap alone, top left, where a board beside the stage already orders the cars. */
 .stage-lap {
   position: absolute;
   top: var(--safe);
@@ -1240,7 +1207,6 @@
   font-weight: var(--fw-semibold);
 }
 
-/* The bar: play, time, scrubber, speed. Thinner than the broadcast's. */
 .playback.playback--minimal {
   height: 40px;
   gap: var(--sp-2);
@@ -1273,7 +1239,6 @@
   font-size: var(--fs-micro);
 }
 
-/* A narrow stage keeps play and the scrubber; the speed and the length go. */
 @container (max-width: 420px) {
   .playback--minimal .seg,
   .playback--minimal .playback__dur {

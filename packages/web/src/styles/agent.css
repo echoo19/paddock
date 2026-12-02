@@ -1,9 +1,4 @@
-/*
- * The agent view (DESIGN.md section 15): the agents of a team as a row of links under the team's
- * head, an agent's steps in the side panel beside the car, the transport and the chart, and its
- * record under the build. Chrome rules throughout: graphite and ink, hairlines, no fills but the
- * raised row the build is at.
- */
+/* The agent view: a team's agents as links, an agent's steps beside the build, its record under it. */
 
 /* ---------- Where the strip and the record sit in the team view ---------- */
 
@@ -47,7 +42,6 @@
       'agent';
   }
 
-  /* The panel's title over its views, the views across the full width. */
   .sc-team[data-agent-open] .sc-radio__head {
     flex-direction: column;
     align-items: stretch;
@@ -63,7 +57,7 @@
   }
 }
 
-/* An agent open: its steps are what is read, so the panel takes the height of the build beside it. */
+/* An open agent's steps take the height of the build beside them. */
 .sc-team[data-agent-open] .sc-radio {
   min-height: 520px;
 }
@@ -173,7 +167,6 @@
   border-bottom: var(--hairline) solid var(--rule);
 }
 
-/* Where the reader is: the agent, the step, the build's clock and the turn, together. */
 .ag-pos {
   display: flex;
   flex-wrap: wrap;
@@ -223,7 +216,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-bottom: var(--sp-3);
-  /* A step brought into view clears the sticky turn head above it. */
+  /* Clears the sticky turn head above a step scrolled into view. */
   scroll-padding-top: var(--h-control);
 }
 
@@ -243,7 +236,6 @@
   }
 }
 
-/* A new run of the harness: the agent was started again. */
 .ag-run {
   padding: var(--sp-2) var(--sp-4);
   border-bottom: var(--hairline) solid var(--rule);
@@ -277,7 +269,6 @@
   font-weight: var(--fw-regular);
 }
 
-/* A turn's head: sticks to the top of the list while its steps scroll under it. */
 .ag-context {
   position: sticky;
   top: 0;
@@ -317,7 +308,6 @@
   background: var(--raised);
 }
 
-/* The step the reader is at: a 2px bar in the seat's color (ink for the steward and monitors). */
 .ag-step[data-current='true']::before,
 .ag-group[data-current='true']::before {
   content: '';
@@ -419,8 +409,7 @@
   line-height: var(--lh-micro);
 }
 
-/* Text the agent wrote, as it wrote it: plain text, line breaks kept. A reasoning summary is set
-   apart from a message by its label and a quieter ink, never by a color of its own. */
+/* A reasoning summary differs from a message by its label and ink, never by a color. */
 .ag-text {
   margin: 0;
   color: var(--ink);
@@ -437,7 +426,6 @@
   color: var(--ink-2);
 }
 
-/* What a call did, in plain words: the first thing under its name. */
 .ag-result {
   margin: 0 0 2px;
   color: var(--ink);
@@ -525,7 +513,6 @@
   line-height: var(--lh-small);
 }
 
-/* A body of JSON is read by its indentation: the one place in the view where mono earns its keep. */
 .ag-json {
   max-height: 320px;
   margin: 0;
@@ -814,7 +801,6 @@
   min-width: 4.5rem;
 }
 
-/* A score as its figure over a 2px bar of its share: read as a number first, compared by length. */
 .ag-meter {
   position: relative;
   display: inline-block;
@@ -886,7 +872,6 @@
   }
 }
 
-/* The verdict beside an agent's steps, folded until the build reaches its sign-off. */
 .sc-guess--folded {
   display: flex;
   flex-wrap: wrap;
@@ -922,13 +907,11 @@
   }
 }
 
-/* The open agent's link carries its seat's color, as its current step does. */
 .sc-agents__link[aria-current='page'][style] {
   text-decoration-color: var(--role);
 }
 
-/* A headline figure waiting for its teams: an empty place in its column. With every figure
-   waiting the strip is its five labels in a row, and the one line under it. */
+/* A figure waiting for its teams leaves an empty place in its column. */
 .sc-fig--sealed {
   min-height: 0;
 }
@@ -946,8 +929,6 @@
   line-height: var(--lh-small);
 }
 
-/* On a phone the waiting strip is its one line: the labels wait with their figures, and the race
-   keeps the first screen. */
 @media (max-width: 760px) {
   .sc-summary__strip[data-sealed='true'] {
     display: none;

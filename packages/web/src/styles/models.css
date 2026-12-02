@@ -1,8 +1,4 @@
-/*
- * Reading the models (DESIGN.md sections 15 and 19.6): a dashboard of blocks, each a title whose
- * definition is its tooltip, then its charts (KPI tiles, dot strips, bars from zero) and its numbers
- * in compact tables, every one in a chart's frame. No sentence: labels, numbers and tooltips.
- */
+/* Reading the models: blocks of charts and compact tables. Labels, numbers and tooltips only. */
 
 .md {
   display: grid;
@@ -25,7 +21,6 @@
   letter-spacing: var(--track-tight);
 }
 
-/* The block's charts and tables, as the dashboard's grid: a table or a strip may take the row. */
 .md-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
@@ -49,7 +44,6 @@
   min-width: 0;
 }
 
-/* The protocol and what was left out: two compact labels over the blocks. */
 .md-meta {
   display: flex;
   flex-wrap: wrap;
@@ -71,7 +65,6 @@
   margin-left: auto;
 }
 
-/* A word and its count in a hairline tag (as the activity list's); its meaning in its tooltip. */
 .md-chip {
   display: inline-flex;
   align-items: center;
@@ -97,7 +90,6 @@
   outline-offset: 2px;
 }
 
-/* What the reveal still holds: a lock and one word, the reason in its tooltip. */
 .md-sealed {
   display: flex;
   flex-wrap: wrap;
@@ -143,7 +135,7 @@
 }
 
 .md-scroll {
-  /* The containing block of the .visually-hidden header labels inside, so they cannot widen the page. */
+  /* Contains the .visually-hidden header labels so they cannot widen the page. */
   position: relative;
   min-width: 0;
   overflow-x: auto;
@@ -181,7 +173,6 @@
   font-weight: var(--fw-medium);
 }
 
-/* Comparable counts and rates on one right edge. */
 .md-table th.md-num,
 .md-table td.md-num {
   padding-right: var(--sp-6);
@@ -192,7 +183,6 @@
   text-align: right;
 }
 
-/* A model's rows under its name. */
 .md-group th {
   padding-top: var(--sp-4);
   border-bottom-color: var(--edge);
@@ -324,7 +314,7 @@
   outline: 2px solid var(--accent);
 }
 
-/* Ten bins, each a short column of its share of the scores, the part on the saboteur in ink. */
+/* Ten bins, each a column of its share of the scores; the saboteur's part in ink. */
 .md-bins {
   display: inline-flex;
   align-items: flex-end;

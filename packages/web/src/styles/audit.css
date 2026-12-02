@@ -1,12 +1,7 @@
-/*
- * Entry detail's tabs and the rationale audit tab: the scores, the claims by
- * step, one claim's facts and effect scale, the ghost laps. DESIGN.md,
- * "Rationale audit".
- */
+/* Entry tabs and the rationale audit tab. */
 
 /* ---------- Entry tabs ---------- */
 
-/* Text tabs on a hairline, the current one underlined in ink like the nav. */
 .tabs {
   display: flex;
   gap: var(--sp-6);
@@ -82,8 +77,6 @@
 .verdict__label {
   color: var(--ink);
 }
-
-/* ---------- Layout ---------- */
 
 .audit {
   display: grid;
@@ -204,7 +197,6 @@
   border-top: var(--hairline) solid var(--rule);
 }
 
-/* Every claim's mark in order, a little space between steps. */
 .claim-strip {
   display: flex;
   flex-wrap: wrap;
@@ -605,7 +597,6 @@
   background: var(--ink-2);
 }
 
-/* The prediction: a notch pointing down at its value. */
 .escale__said {
   top: 0;
   width: 10px;
@@ -615,7 +606,6 @@
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
-/* The whole step: a ring on the axis. */
 .escale__whole {
   top: 11px;
   width: 11px;
@@ -816,7 +806,6 @@
   font-size: var(--fs-small);
 }
 
-/* The interval on a 0 to 100% bar, the value a tick in it. */
 .pair-rate__range {
   position: relative;
   width: 80px;

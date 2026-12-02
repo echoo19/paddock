@@ -1,9 +1,4 @@
-/*
- * The interaction layer (DESIGN.md section 14): key caps, the tooltip, menus
- * that grow out of their trigger, the picker, the command menu, the shortcut
- * sheet, the notice, and the play glyph that turns into pause. Every value
- * comes from tokens.css.
- */
+/* Interaction layer: key caps, tooltip, menus, picker, command menu, notices, play glyph. */
 
 /* ---------- Key caps ---------- */
 
@@ -49,7 +44,6 @@
     transform var(--dur-tip) var(--ease);
 }
 
-/* The first of a group fades in and settles away from its trigger. */
 @starting-style {
   .tip[data-side='top'] {
     opacity: 0;
@@ -61,7 +55,6 @@
   }
 }
 
-/* Warm: the next one along is simply there. */
 .tip[data-instant] {
   transition: none;
 }
@@ -94,8 +87,7 @@
     transform var(--dur-pop) var(--ease);
 }
 
-/* It is placed before its first paint (a layout effect), so it grows from its trigger from frame one.
-   It is never hidden while unplaced: its filter takes the focus in the same commit. */
+/* Placed before its first paint (a layout effect), so it grows from its trigger from frame one. */
 @starting-style {
   .pop {
     opacity: 0;
@@ -175,15 +167,11 @@
   user-select: none;
 }
 
-/* The arrows and the pointer move one highlight; it shows the same either way. */
 .pick__opt[data-active] {
   background: var(--raised);
 }
 
-/*
- * The row the arrows are on carries a short accent mark at its start: the raised
- * fill alone is too close to the panel to follow by eye.
- */
+/* An accent mark on the active row: the raised fill alone is too close to the panel to follow. */
 .pick__opt,
 .cmdk__row {
   position: relative;
@@ -235,7 +223,6 @@
   font-size: var(--fs-small);
 }
 
-/* The trigger every picker uses: a quiet control with its caret. */
 .pick-trigger {
   display: inline-flex;
   align-items: center;
@@ -291,11 +278,7 @@
   background: var(--scrim);
 }
 
-/*
- * The command menu and the sheet are there at once, from the keyboard or the
- * masthead's button alike, and gone at once: a palette is read the moment it
- * opens, so neither it nor its scrim fades (DESIGN.md section 14).
- */
+/* A palette is read the moment it opens, so neither it nor its scrim fades. */
 
 .cmdk,
 .sheet {
@@ -534,11 +517,7 @@
 
 /* ---------- Play turning into pause ---------- */
 
-/*
- * The glyph is both shapes, stacked: the one that is not the state scales
- * down to 0.6 as it fades, the other grows from 0.6 into place, so the
- * triangle reads as becoming the bars. Fast, because it answers a press.
- */
+/* Both shapes stacked: the inactive one scales to 0.6 as it fades, so the triangle becomes the bars. */
 .play-glyph {
   display: inline-grid;
   place-items: center;
@@ -560,7 +539,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* Nothing scales or travels: menus, tips, notices and the play glyph only fade. */
+  /* Reduced motion: menus, tips, notices and the play glyph only fade. */
   :root .pop,
   :root .cmdk,
   :root .sheet,
@@ -590,7 +569,7 @@
   margin-right: var(--sp-3);
 }
 
-/* On a phone the button is its glyph: the key cap means nothing without a keyboard. */
+/* On a phone the button is its glyph: a key cap means nothing without a keyboard. */
 @media (max-width: 760px) {
   .pick-trigger,
   .pick__opt {
@@ -657,7 +636,6 @@
   color: var(--ink-3);
 }
 
-/* The list's hairline is the edge: the footer under it needs no second one. */
 .pick__list[data-scrolls] + .pick__foot {
   border-top: 0;
 }

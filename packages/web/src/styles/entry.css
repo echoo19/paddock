@@ -1,7 +1,4 @@
-/*
- * An entry (DESIGN.md section 17): the harness's mark in the entry's tone, the model in words in
- * ink, the harness's name in ink 3. One line, no badge.
- */
+/* An entry in one line: the harness mark in the entry's tone, the model, the harness name. */
 
 .en {
   display: inline-flex;
@@ -68,10 +65,7 @@
   font-weight: var(--fw-medium);
 }
 
-/*
- * A label that keeps its ordinal (dash/KeepTail.tsx): the model's name takes the ellipsis, " run N"
- * is never cut.
- */
+/* The model's name takes the ellipsis; " run N" is never cut. */
 .kt {
   display: inline-flex;
   min-width: 0;
@@ -98,7 +92,6 @@
   text-overflow: ellipsis;
 }
 
-/* On a phone the leaderboard keeps the mark and the model; the harness is in the mark and the label. */
 @media (max-width: 760px) {
   .sc-row__model .en__harness {
     display: none;

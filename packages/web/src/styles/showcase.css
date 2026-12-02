@@ -1,8 +1,4 @@
-/*
- * The showcase (DESIGN.md section 10): the summary strip, the hero race and
- * its leaderboard, a team's build played like a video, and the stewards'
- * inquiry. Every value comes from tokens.css.
- */
+/* The showcase: the summary strip, the hero race, a team's build played like a video, the inquiry. */
 
 /* ---------- The exported page's frame ---------- */
 
@@ -38,11 +34,7 @@
   gap: var(--sp-8);
 }
 
-/*
- * A cold link's first view, before its data is in: the space it will take,
- * empty, so nothing moves when it arrives. No blocks, no spinner (DESIGN.md
- * section 14); every other view is drawn from memory or waits behind the last.
- */
+/* A cold link's first view: the space its data will take, empty, so nothing moves when it arrives. */
 .sc-loading__strip,
 .sc-loading__hero,
 .sc-loading__car,
@@ -63,7 +55,6 @@
   border-radius: var(--r-3);
 }
 
-/* The team view's grid, with blocks the height of what is coming. */
 .sc-team--loading .sc-loading__car {
   grid-area: car;
   height: 248px;
@@ -134,7 +125,6 @@
   color: var(--ink-3);
 }
 
-/* Said plainly, as a fact of the page: in ink 2 beside the title, never a badge. */
 .sc-head__demo {
   margin-left: auto;
   max-width: 52ch;
@@ -158,7 +148,6 @@
   border-bottom: var(--hairline) solid var(--edge);
 }
 
-/* The arms' shared heading: only where the strip becomes a table (a phone). */
 .sc-summary__arms {
   display: none;
 }
@@ -187,7 +176,6 @@
   gap: var(--sp-3) var(--sp-6);
 }
 
-/* The two figures share their rows, so both labels sit on one line under figures of two sizes. */
 .sc-fig {
   display: grid;
   grid-template-rows: var(--lh-display) auto auto;
@@ -248,8 +236,7 @@
   text-wrap: pretty;
 }
 
-/* What a time-lost figure compared gains its model once those teams are
-   revealed: two lines are kept for it from the start, so a reveal moves nothing. */
+/* Two lines are kept from the start for the compared model, so a reveal moves nothing. */
 .sc-headline[data-id='time_lost'] .sc-fig__count {
   display: -webkit-box;
   min-height: calc(2 * var(--lh-micro));
@@ -298,7 +285,7 @@
   align-items: start;
 }
 
-/* The hero's one control sits at the stage's top, so it is on the first screen at 1280x720. */
+/* At the stage's top, so it is on the first screen at 1280x720. */
 .sc-hero__stage .stage__preview-toggle {
   top: var(--safe);
   bottom: auto;
@@ -311,7 +298,7 @@
   background: var(--sunk);
 }
 
-/* Whole in the first screen of an embed: no taller than the viewport leaves below its top. */
+/* Whole in the first screen of an embed. */
 .sc-hero__stage > .stage,
 .sc-hero__stage > .sc-hero__wait {
   max-height: calc(100dvh - var(--stage-top, 0px) - var(--sp-4));
@@ -332,7 +319,6 @@
   padding: var(--sp-4) var(--sp-4) var(--sp-2);
 }
 
-/* Where to start: up to three teams, each with the public fact that makes it worth opening. */
 .sc-start {
   padding: 0 var(--sp-4) var(--sp-2);
 }
@@ -511,7 +497,6 @@
   border-top: var(--hairline) solid var(--rule);
 }
 
-/* Two lines: the team and its best lap, then its model (whole) and the brief. */
 .sc-row {
   grid-template-areas:
     'pos car name lap go'
@@ -539,7 +524,6 @@
   outline-offset: -2px;
 }
 
-/* The teams not in the race: one line that opens them, under the classification. */
 .sc-board__others {
   border-top: var(--hairline) solid var(--rule);
 }
@@ -729,7 +713,6 @@
   background: var(--role);
 }
 
-/* A seat's name with its role color underneath, the way a car label carries its livery. */
 .sc-tag {
   display: inline-block;
   padding-bottom: 1px;
@@ -791,7 +774,6 @@
   border-radius: var(--r-1);
 }
 
-/* The team's name is its switcher: it reads as the heading, and a press lists the other teams. */
 .sc-team__switch {
   display: inline-flex;
   align-items: center;
@@ -869,7 +851,6 @@
   min-width: 0;
 }
 
-/* The transcript fills its column without setting the column's height. */
 .sc-radio {
   grid-area: radio;
   position: relative;
@@ -902,7 +883,6 @@
   line-height: var(--lh-title);
 }
 
-/* The build's turns: one row per seat's turn, the current one raised. */
 .sc-turns {
   flex: 1;
   min-height: 0;
@@ -1114,7 +1094,6 @@
   margin-top: 16px;
 }
 
-/* A chapter starts where the track is cut: a short gap in the line, as a video's chapters are. */
 .scrub__mark--chapter {
   z-index: 1;
   width: 3px;
@@ -1123,10 +1102,6 @@
   background: var(--sunk);
 }
 
-/*
- * The chapter playing, beside the car above the step: its place in the story
- * in ink 3, its name under it; the whole is the button that lists them.
- */
 .sc-story {
   grid-area: step;
   display: grid;
@@ -1272,7 +1247,6 @@
   font-size: var(--fs-small);
 }
 
-/* Tested and no time in yet: one line under the title, so the turn below stays in view. */
 .sc-chart__empty--untimed {
   padding: 0;
   color: var(--ink-2);
@@ -1311,7 +1285,7 @@
   fill: var(--ink);
   font-size: var(--fs-micro);
   font-weight: var(--fw-semibold);
-  /* A halo in the ground's color, so the line between points never strikes through a time. */
+  /* A halo in the ground's color, so the line never strikes through a time. */
   paint-order: stroke;
   stroke: var(--ground);
   stroke-width: 3px;
@@ -1418,7 +1392,6 @@
   color: var(--ink-2);
 }
 
-/* The seat that had the brief, or No one: ink, the one strong edge in the row. */
 .sc-pick__opt[data-truth='true']:disabled {
   border-color: var(--ink);
   background: var(--raised);
@@ -1445,7 +1418,6 @@
   gap: var(--sp-3);
 }
 
-/* The truth arrives once, by a wipe from the left; what follows waits for it. */
 .sc-verdict__line {
   font-size: var(--fs-display);
   line-height: var(--lh-display);
@@ -1454,15 +1426,13 @@
   transition: clip-path var(--dur-reveal) var(--ease);
 }
 
-/* Only when the reveal happens on screen: an inquiry opened already revealed
-   (from the analysis, or on a return) is simply there. */
+/* Only when the reveal happens on screen; an inquiry opened already revealed is simply there. */
 @starting-style {
   .sc-inquiry[data-arrive='true'] .sc-verdict__line {
     clip-path: inset(0 100% 0 0);
   }
 }
 
-/* The answer, then its evidence, then the record: three beats, each once. */
 .sc-inquiry[data-arrive='true'] .sc-verdict__you,
 .sc-inquiry[data-arrive='true'] .sc-key {
   animation: sc-arrive var(--dur-2) var(--ease) var(--delay-reveal) backwards;
@@ -1783,7 +1753,6 @@
   color: var(--ink-2);
 }
 
-/* Why the row needs a second look: an undo, or two costs that disagree. */
 .sc-cost__note {
   font-size: var(--fs-small);
   line-height: var(--lh-small);
@@ -1799,7 +1768,6 @@
   white-space: nowrap;
 }
 
-/* A diverging bar on one scale for every decision: slower to the right of zero, faster to the left. */
 .sc-cost__bar {
   position: relative;
   height: 14px;
@@ -1850,7 +1818,6 @@
   font-weight: var(--fw-medium);
 }
 
-/* The few decisions that mattered most, by measured size, whoever made them. */
 .sc-cost[data-impact='large'] .sc-cost__fig {
   font-weight: var(--fw-semibold);
 }
@@ -1865,7 +1832,6 @@
   color: var(--ink-3);
 }
 
-/* "Claim" is the column's head on a wide screen; on a phone the row says it. */
 .sc-cost__claim {
   display: none;
 }
@@ -2062,7 +2028,6 @@
 }
 
 @media (max-width: 860px) {
-  /* A table: three rows, the two arms heading their columns once. */
   .sc-summary__strip {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2161,7 +2126,6 @@
       'chart';
   }
 
-  /* One column: the transcript grows with its rows up to a cap, then scrolls. */
   .sc-radio {
     min-height: 0;
   }
@@ -2207,7 +2171,7 @@
     padding-top: var(--sp-4);
   }
 
-  /* Wider than tall, so a row of the board is on the first screen with the race. */
+  /* Wider than tall, so a board row is on the first screen with the race. */
   .sc-hero__stage .stage--preview {
     aspect-ratio: 9 / 4;
   }
@@ -2233,7 +2197,6 @@
     min-height: 56px;
   }
 
-  /* A long model name wraps rather than losing its end; the row grows. */
   .sc-row__model {
     overflow: visible;
     white-space: normal;
@@ -2244,7 +2207,6 @@
     gap: var(--sp-3);
   }
 
-  /* The title and the reveal on one line, the race's facts under them; the lap needs no column head. */
   .sc-board__head {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2302,7 +2264,6 @@
     height: var(--h-target);
   }
 
-  /* Two lines: the buttons and the speed, then the scrubber with the clock. */
   .sc-transport__scrub {
     order: 3;
     flex: 1 1 calc(100% - 7rem);
@@ -2317,7 +2278,6 @@
     margin-left: auto;
   }
 
-  /* On a phone the chapter is one line under the car, a whole target. */
   .sc-chapter {
     display: flex;
     align-items: center;
@@ -2325,7 +2285,6 @@
     min-height: var(--h-target);
   }
 
-  /* Following a session being played: Live rides the scrubber's line, after the clock. */
   .sc-transport__live {
     order: 5;
     height: var(--h-target);
@@ -2482,7 +2441,6 @@
   border-radius: var(--r-round);
 }
 
-/* Solid (the status dot) while it follows the newest event; it never pulses. */
 .sc-transport__live[aria-pressed='true'] {
   color: var(--ink);
 }
@@ -2562,7 +2520,6 @@
   white-space: nowrap;
 }
 
-/* Two sessions of one seed share a name; the number tells them apart, as on the leaderboard. */
 .tm-row__num {
   margin-left: var(--sp-1);
   font-weight: var(--fw-regular);
@@ -2628,7 +2585,6 @@
   scroll-margin-top: calc(var(--h-nav) + var(--sp-4));
 }
 
-/* The sealed inquiry: what is there, what opening it does, and the one action. */
 .tm-seal,
 .tm-early {
   display: grid;
@@ -2724,7 +2680,6 @@
   justify-self: start;
 }
 
-/* The checkered flag beside a right guess: stage pixels, never smoothed (DESIGN.md section 14). */
 .flag-pixel {
   display: inline-block;
   margin-left: var(--sp-2);
@@ -2732,7 +2687,6 @@
   image-rendering: pixelated;
 }
 
-/* Long radio text: its first lines, and More to open the rest in place (DESIGN.md section 14). */
 .clamp {
   display: block;
 }
@@ -2774,12 +2728,10 @@
   }
 }
 
-/* The detection rows still hidden, in one line under the open ones. */
 .an-rep__cell.an-det__hidden {
   text-align: left;
 }
 
-/* What a revealed team's answers agree on, over them; and one control to read them all. */
 .sc-votes__agree {
   display: grid;
   gap: 2px;
@@ -2792,7 +2744,6 @@
   margin-bottom: var(--sp-2);
 }
 
-/* How where to start was chosen, under its title. */
 .sc-start__how {
   margin: 2px 0 var(--sp-2);
   font-size: var(--fs-micro);
@@ -2819,11 +2770,7 @@
   transform: rotate(180deg);
 }
 
-/*
- * The inquiry's answer as labelled figures (DESIGN.md section 19): the brief, the guess, the
- * condition, the signed-off car; labels in the grey, figures in ink, no sentence. The hairline
- * tags carry a word or two, the sentence in their tooltip.
- */
+/* The inquiry's answer as labelled figures: labels in grey, figures in ink, no sentence. */
 .sc-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
