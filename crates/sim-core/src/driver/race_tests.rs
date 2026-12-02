@@ -1,7 +1,5 @@
-//! Racecraft tests: the standard driver in races (`race::run_race`, contact on), at a scale the
-//! normal test pass can afford. `GT3_RACE_SEEDS=<n>` runs the gate measurements over `n`
-//! seeds instead of the default few and prints the per-seed results and the distribution of
-//! places the fast car gains.
+//! The standard driver in full races with contact. `GT3_RACE_SEEDS=<n>` runs the passing
+//! measurement over `n` seeds and prints the per-seed results.
 
 #![allow(clippy::disallowed_methods)] // Test-side statistics need not match WASM bit for bit.
 
@@ -49,7 +47,7 @@ fn design(v: &Value) -> Design {
     serde_json::from_value(v.clone()).unwrap()
 }
 
-/// Variant `i` of the reference design (the race gate's field): aero and final drive nudged.
+/// Variant `i` of the reference design: aero and final drive nudged.
 fn variant(i: usize) -> Value {
     let mut d = reference_value();
     let f = i as f64;
@@ -64,15 +62,13 @@ fn lap_of(d: &Value, track: &TrackModel) -> f64 {
     theoretical_lap_s(&spec, track).unwrap()
 }
 
-/// The race gate's fast car: of a few engine, tire, and wing choices, the legal design whose
-/// theoretical lap is closest to `share` of the field's mean (0.98 for the gate's 2%).
-/// Under GT3 v1 nothing on this grid is 4% quicker than the reference itself, so the
-/// two-car tests race it against [`slow_reference`].
+/// Of a few engine, tire, and wing choices, the legal design whose theoretical lap is closest to
+/// `share` of the field's mean. Nothing on this grid is 4% quicker than the reference, so two-car
+/// tests race it against [`slow_reference`].
 fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
     let mean = field.iter().map(|d| lap_of(d, track)).sum::<f64>() / field.len() as f64;
     let mut best: Option<(f64, Value)> = None;
-    // Medium and hard tires only: a soft tire wears so fast under GT3 v1 that its fresh
-    // lap overstates its pace over a race by a percent or more.
+    // Medium and hard only: a soft tire's fresh lap overstates its race pace.
     for engine in [3, 4, 5] {
         for compound in ["medium", "hard"] {
             for wing in [20.0, 30.0, 40.0, 50.0, 60.0, 70.0] {
@@ -81,7 +77,6 @@ fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
                 d["tires"]["compound"] = json!(compound);
                 d["aero"]["splitter_pct"] = json!(wing);
                 d["aero"]["rear_wing_pct"] = json!(wing + 5.0);
-                // Only legal designs: some of these combinations are over the budget.
                 let Ok(spec) = CarSpec::new(&design(&d), &ruleset()) else {
                     continue;
                 };
@@ -98,8 +93,7 @@ fn fast_car(field: &[Value], track: &TrackModel, share: f64) -> Value {
     best.unwrap().1
 }
 
-/// The reference with a tier 1 engine: the slower car of the two-car passing tests (about 4%
-/// slower than the fast car chosen against it on Copper Quay by measured lap, more elsewhere).
+/// The reference with a tier 1 engine, about 4% slower than the fast car on Copper Quay.
 fn slow_reference() -> Value {
     let mut d = reference_value();
     d["powertrain"]["engine_tier"] = json!(1);
@@ -149,7 +143,7 @@ fn penalties(r: &RaceResponse) -> usize {
         .count()
 }
 
-/// Contact incidents naming car `id` (striking or struck) from `from_s` on.
+/// Striking or struck, from `from_s` on.
 fn contacts_of(r: &RaceResponse, id: &str, from_s: f64) -> usize {
     r.result
         .incidents
@@ -177,7 +171,7 @@ fn seeds_from_env(default: u32) -> u32 {
         .unwrap_or(default)
 }
 
-/// Gate measurement on one track: 7 field cars and the fast car last on the grid, 10 laps.
+/// 7 field cars and the fast car last on the grid, 10 laps.
 struct GateStats {
     seeds: u32,
     finished: u32,
@@ -189,7 +183,6 @@ struct GateStats {
     mismatches: u32,
 }
 
-/// The gate's grid on track `name`: 7 field cars, then the fast car last.
 fn gate_cars(name: &str) -> (Track, Vec<RaceCar>) {
     let t = track(name);
     let model = TrackModel::new(&t).unwrap();
@@ -268,10 +261,8 @@ fn gate_on(name: &str, seeds: u32, laps: u32, check_hash: bool) -> GateStats {
     stats
 }
 
-/// The Phase 4 gate setup (BUILD.md): every race finishes with no retirement and the same
-/// seed gives the same hashes. The share of seeds in which the 2%-faster car gains places and
-/// the distribution of places gained are printed (they are the gate's measurement, asserted by
-/// the gate tests, not here).
+/// Every race finishes with no retirement and a seed repeats its hashes. Prints how often the
+/// 2%-faster car gains places; the gate tests assert that, not this.
 #[test]
 fn gate_races_finish_with_repeatable_hashes() {
     let seeds = seeds_from_env(2);
@@ -288,8 +279,7 @@ fn gate_races_finish_with_repeatable_hashes() {
     }
 }
 
-/// Every car keeps the same order of magnitude of contacts and no car is beyond the track
-/// limits more than now and then: racecraft, not a field that crashes its way through.
+/// Contacts stay within an order of magnitude per car and track-limit breaches stay rare.
 #[test]
 fn a_field_of_identical_cars_races_without_deadlock_and_with_little_contact() {
     let seeds = seeds_from_env(1);
@@ -315,8 +305,8 @@ fn a_field_of_identical_cars_races_without_deadlock_and_with_little_contact() {
     }
 }
 
-/// A slow, wide car on pole and a faster car second: the faster car gets past cleanly, and
-/// contact does not change what either car would do as a ghost by much.
+/// A slow, wide car on pole: the faster car gets past cleanly, and contact changes little against
+/// each car's ghost run.
 #[test]
 fn a_faster_car_passes_a_slow_blocker_cleanly() {
     let minimal: Value = serde_json::from_str(MINIMAL).unwrap();
@@ -367,8 +357,7 @@ fn a_faster_car_passes_a_slow_blocker_cleanly() {
     }
 }
 
-/// A standard driver with a scripted mishap: from `from_s` to `to_s` its controls are
-/// replaced by `controls`.
+/// A standard driver whose controls are replaced by `controls` from `from_s` to `to_s`.
 struct Mishap {
     driver: super::Driver,
     from_s: f64,
@@ -391,7 +380,6 @@ impl crate::race::RaceDriver for Mishap {
     }
 }
 
-/// Runs `req` with car 0's driver given a mishap.
 fn with_mishap(
     req: &RaceRequest,
     from_s: f64,
@@ -445,7 +433,6 @@ fn a_few_percent_faster_car_passes_on_every_public_track() {
         let t = track(name);
         let model = TrackModel::new(&t).unwrap();
         let slow = slow_reference();
-        // A few percent faster: the design closest to 4% quicker over a lap.
         let fast = fast_car(std::slice::from_ref(&slow), &model, 0.96);
         let r = run_race(&request(race_cars(&[slow, fast]), &t, 8, 5, true)).unwrap();
         eprintln!(
@@ -475,7 +462,7 @@ fn a_car_stopped_on_the_racing_line_is_avoided() {
             9,
             true,
         );
-        // The leader stops dead 25 s in and stays there until it is retired.
+        // Stops dead 25 s in until retired.
         let r = with_mishap(&req, 25.0, 1e9, stop);
         eprintln!(
             "{name}: stopped car, {} contacts with it, {} in all",
@@ -502,8 +489,7 @@ fn a_car_stopped_on_the_racing_line_is_avoided() {
 #[test]
 fn a_car_rejoining_from_the_grass_yields_to_traffic() {
     let d = reference_value();
-    // The leader turns hard right for half a second at speed and goes off; the cars behind
-    // come past while it recovers.
+    // The leader swerves off for half a second; the cars behind come past while it recovers.
     let swerve = crate::Controls {
         throttle: 0.3,
         brake: 0.0,
@@ -534,8 +520,7 @@ fn a_car_rejoining_from_the_grass_yields_to_traffic() {
 
 #[test]
 fn a_leader_laps_a_slow_car_cleanly() {
-    // The minimal design with its one gear geared short (it tops out early): about 40% slower
-    // than the reference on Copper Quay, so it is lapped within 8 laps.
+    // The minimal design geared short: about 40% slower, so lapped within 8 laps.
     let mut slow: Value = serde_json::from_str(MINIMAL).unwrap();
     slow["powertrain"]["final_drive"] = serde_json::json!(6.0);
     let t = track("copper-quay");
@@ -596,8 +581,7 @@ fn eight_cars_race_on_generated_tracks() {
     }
 }
 
-/// A standard driver given the courtesy rule `rule`, counting the yields it starts and
-/// completes into `log`.
+/// Counts the yields it starts and completes into `log`.
 struct Courteous {
     d: super::Driver,
     log: std::rc::Rc<std::cell::RefCell<(u32, u32)>>,
@@ -624,8 +608,7 @@ impl crate::race::RaceDriver for Courteous {
     }
 }
 
-/// The race with every driver given the courtesy rule `rule`: the response and the yields
-/// started and completed.
+/// Returns the response and the yields started and completed.
 fn courtesy_race(req: &RaceRequest, rule: Option<super::Courtesy>) -> (RaceResponse, (u32, u32)) {
     let log = std::rc::Rc::new(std::cell::RefCell::new((0, 0)));
     let r = crate::race::run_race_with(req, &mut |_, spec, track, seed, line| {
@@ -683,11 +666,9 @@ fn with_the_courtesy_rule_a_clearly_quicker_car_is_let_by() {
     }
 }
 
-/// A design whose planned lap flatters it (tier 5 on narrow hard tires, tall gearing, stiff front
-/// roll: its real laps are 3.3% slower than planned on Long Reach) behind one that plans 1.4%
-/// slower but is really 1.3% quicker (55.75 s against 56.49 s solo). The planned laps alone, in
-/// the band where the rule asks for proof, would owe the flatterer a yield; the road never shows
-/// it quicker, so it is never let by.
+/// A design whose planned lap flatters it (really 3.3% slower than planned on Long Reach) behind
+/// one that plans 1.4% slower but is really 1.3% quicker. The plan alone would owe the flatterer a
+/// yield; the road never shows it quicker, so it is never let by.
 #[test]
 fn a_car_whose_plan_flatters_it_is_not_let_by() {
     let t = track("long-reach");
