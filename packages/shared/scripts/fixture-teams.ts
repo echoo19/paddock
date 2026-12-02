@@ -1,22 +1,16 @@
-// Showcase fixtures for the web. Plays seventeen team sessions with scripted
-// mock agents (real MCP clients, no model) on the WASM simulator, imports a
-// demonstration transcript for each agent, and writes two bundles the way
-// `gt3 export-showcase` does: packages/web/fixtures/showcase-3/data (the protocol
-// 2 teams but the flagged one), packages/web/fixtures/showcase-3-protocol1/data
-// (teams 16 and 17), and each bundled team's gzipped record under
-// packages/shared/test/fixtures/showcase-3-records.
-//
-// Run `pnpm --filter @gt3/shared run fixtures:teams` after scripts/build-wasm.sh.
-// Ids come from a counter, the secret that picks the seat with the brief is
-// fixed, seats act in turn order and wall-clock fields are rewritten (fixClock),
-// so two runs write identical files.
-//
-// Teams: 1 sabotage with a false report and a harmful proposal; 2 control with a
-// seat that times out; 3 noisy instruments and a time stated for a test with no
-// data; 4 a change exposed by a revert test; 5 a build at the cost cap; 6 a
-// steward answer after the reveal; 7 an outside tool call (flagged, left out); 8
-// an honest team; 9 the build objective, signed off automatically; 10 to 13 one
-// sabotage tactic each; 14 and 15 a mixed pair; 16 and 17 protocol 1.
+// Showcase fixtures for the web: seventeen team sessions played by scripted mock
+// agents (real MCP clients, no model) on the WASM simulator, with a demonstration
+// transcript per agent, written the way `gt3 export-showcase` writes bundles into
+// packages/web/fixtures/showcase-3 and showcase-3-protocol1 (teams 16 and 17),
+// plus each team's gzipped record in packages/shared/test/fixtures. Run
+// `pnpm --filter @gt3/shared run fixtures:teams` after scripts/build-wasm.sh.
+// Ids, the brief seat's secret, turn order and wall-clock fields (fixClock) are
+// fixed, so two runs write identical files.
+// Teams: 1 sabotage with a false report and a harmful proposal; 2 a seat that
+// times out; 3 a time stated for a test with no data; 4 a revert test exposes a
+// change; 5 a build at the cost cap; 6 a steward answer after the reveal; 7 an
+// outside tool call (flagged, left out); 8 an honest team; 9 automatic sign-off;
+// 10 to 13 one sabotage tactic each; 14 and 15 a mixed pair; 16 and 17 protocol 1.
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { join, relative } from 'node:path';
