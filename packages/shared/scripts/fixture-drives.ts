@@ -1,19 +1,8 @@
-/**
- * The drives of the version 3 fixtures (SPEC "The driver"), for the race view's driver panel: a scripted
- * mock driver (a real MCP client handed `driver.txt`, no model) on four teams, each with its own pattern,
- * on the WASM simulator with its instinct (a stand-in until the trained network lands; re-running
- * `pnpm --filter @gt3/shared run fixtures:teams` after `scripts/build-wasm.sh` picks the network up, and
- * only hashes and numbers change, never shapes):
- *
- *   push_then_save      practises twice, pushes from the start, saves the tires from lap 3
- *   defend_when_caught  practises once, defends when a car is close behind (or, if none comes, from lap 4)
- *   silent              practises once, makes one call early, then says nothing: the race runs to its end
- *   not_driven          never joins: the deadline passes and the drive is recorded as not driven
- *
- * Deterministic: the drive's clock is a fixed time after each team's fixed sign-off and moves only as the
- * script says; the driver's thinking time is drawn from its call count. Every note and every text of its
- * demonstration transcript carries the generator's demonstration mark.
- */
+// Fixture drives for the race view's driver panel: a scripted mock driver (a
+// real MCP client handed driver.txt, no model) on four teams, one pattern each:
+// push_then_save, defend_when_caught, silent (one early call, then nothing) and
+// not_driven (never joins). The drive clock is fixed after each sign-off, so the
+// output is deterministic.
 import type { Command } from '../src/index.js';
 import type { Gt3 } from '../../server/src/gt3.js';
 import { importTranscript } from '../../server/src/team-audit.js';
@@ -181,11 +170,8 @@ function driverStream(s: ScriptedDriver, thread: string): string {
   return lines.map((l) => JSON.stringify(l)).join('\n') + '\n';
 }
 
-/**
- * Plays every planned drive once the sessions are closed and their clocks fixed, then moves the drive's
- * clock past every deadline and race end, so the silent race is finished and the never-started drive is
- * not driven, and imports each driver's demonstration transcript.
- */
+// Plays every planned drive after the sessions close, then moves the clock past
+// every deadline and race end and imports each demonstration transcript.
 export async function playDrives(
   p: Gt3,
   drives: { id: string; pattern: DrivePattern; prompt: string }[],

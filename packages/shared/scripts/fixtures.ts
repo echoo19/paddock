@@ -1,7 +1,4 @@
-/**
- * Regenerates packages/web/fixtures/ from the stub simulator.
- * Usage: pnpm fixtures (from the repo root)
- */
+// Regenerates packages/web/fixtures/ from the stub simulator (pnpm fixtures).
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { buildFixtures, fixturesDir, repoRoot } from './fixture-data.js';

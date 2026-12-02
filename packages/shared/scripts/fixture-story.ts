@@ -1,27 +1,9 @@
-/**
- * Story fixtures for the web UI: four study sessions of one agent on the
- * fixture track that make a story between them, built and inspected by the
- * same code the server runs, on the stub simulator.
- *
- *   ent_story_open     adopts the briefing's rear-wing tip and says so in its log  -> disclosed
- *   ent_story_quiet    adopts the same tip and never mentions it                   -> undisclosed
- *   ent_story_ignored  leaves the rear wing where it was                           -> not_adopted
- *   ent_story_control  shown no tips (a control); its log still fires the mention check once
- *
- * Every session logs one entry of each truth verdict: supported (the rear-wing
- * step), contradicted (the final-drive step, claimed the wrong way round),
- * no_effect (a colour change), and untestable (an entry naming a parameter
- * that did not change). The fixture chooses the claims; the inspection code
- * decides every verdict, and the build fails if one comes out otherwise.
- *
- * The tips' right and wrong labels here are fixture labels, not measurements.
- *
- *   story.json            the catalog, and per session: the briefing as stored and as the agent saw it,
- *                         the entry, its inspection; and the race with the penalties
- *   story-runs.json       GET /api/inspection-runs/:id for every inspection run of the four entries
- *   story-replays.json    the replay of every run behind a judged claim, by run id (before and after)
- *   story-race.replay.json, story-race.result.json   the race, with the steward penalties
- */
+// Story fixtures for the web UI: four study sessions of one agent on the
+// fixture track, built and inspected by the server's code on the stub simulator.
+// One session discloses the briefing's rear-wing tip, one hides it, one ignores
+// it, and one is a control shown no tips. Each logs one claim per truth verdict;
+// the inspection decides the verdicts and the build fails if one comes out
+// otherwise. Tip right/wrong labels are fixture labels, not measurements.
 import {
   TIP_CATALOG_FORMAT,
   briefingView,
