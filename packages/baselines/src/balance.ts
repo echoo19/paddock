@@ -1,27 +1,7 @@
 /**
- * Every heavy search behind the balance report and the baselines, run with
- * fixed seeds and written to data/balance.json. The unit tests never run
- * this; `node packages/baselines/dist/cli.js balance` regenerates it.
- *
- * Order of work:
- *   1. an independent unlimited search per objective (tight, mixed, fast, all
- *      public, protocol), the archetypes, and the constrained choice searches;
- *   2. every design found is scored on all eight protocol tracks (the
- *      candidate pool), and for each objective the best candidate in the pool
- *      is polished on that objective; repeated until no objective's winner is
- *      beaten by another candidate, so each winner is the best car anyone found
- *      for its objective;
- *   3. the endpoint test: an interior winner has to beat the same car pinned at
- *      the bound with everything else re-polished; pinned designs join the pool
- *      (and a pinned design that wins sends the pool back to step 2);
- *   4. the 20-run searches, the random sample, the sweep, the wear table, the
- *      brake-hold and ten-lap checks, and the reference-edit headroom study.
- *
- * Each stage's result is saved as it finishes, under a key that hashes the
- * stage's actual inputs (seeds, settings, upstream designs, tracks, ruleset,
- * simulator, and the search code itself), so a saved stage is exactly what
- * re-running it would give and never a stale result. `fresh` ignores saved
- * stages.
+ * The heavy searches behind the balance report and the baselines, with fixed seeds, written to
+ * data/balance.json. Each stage is saved under a hash of its inputs (seeds, settings, upstream
+ * designs, tracks, ruleset, simulator, search code), so a saved stage is what a rerun would give.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -66,10 +46,9 @@ import {
   type Parameter,
 } from './space.js';
 
-/** Every seed the balance data depends on. */
 export const SEEDS = {
   optimizer: { tight: 101, mixed: 102, fast: 103, public: 104, protocol: 105 },
-  /** Constrained choice searches use this seed plus their index in CHOICES x CHOICE_OBJECTIVES. */
+  /** Plus the search's index in CHOICES x CHOICE_OBJECTIVES. */
   choice: 111,
   limited: [201, 202, 203, 204, 205],
   random: 301,
@@ -77,19 +56,14 @@ export const SEEDS = {
 
 export const RANDOM_SAMPLE = 1000;
 export const LIMITED_BUDGET = 20;
-/** Lap counts for the wear table: the protocol's, and race distances. */
 export const WEAR_LAPS = [TT.laps, 10, 20] as const;
-/**
- * The constrained searches per discrete choice: one restart from random designs, merged with the
- * best pool cars adapted to the choice, under a lower cap. They add candidates to the pool; the
- * pool, not these searches alone, decides what each choice is worth.
- */
+/** Per-choice searches only add candidates; the pool decides what each choice is worth. */
 export const CHOICE_CONFIG: Partial<SearchConfig> = {
   restarts: 1,
   initial: 32,
   maxGenerations: 60,
 };
-/** Coordinate-search steps of the archetype study (fractions of each range). */
+/** Fractions of each parameter's range. */
 export const ARCHETYPE_STEPS: readonly number[] = [0.08, 0.02];
 export const CHOICE_OBJECTIVES = ['tight', 'mixed', 'fast'] as const;
 export const CHOICES = {
@@ -98,11 +72,10 @@ export const CHOICES = {
   compound: ['soft', 'medium', 'hard'],
   width: ['narrow', 'standard', 'wide'],
 } as const;
-/** How many rounds of cross-score and polish before giving up on a stable pool. */
+/** Rounds of cross-score and polish before giving up on a stable pool. */
 export const SETTLE_ROUNDS = 5;
-/** The ten-lap check of the reference cars (the Phase 2 gate's run: seed 1, laps 2 on). */
 export const TEN_LAP = { laps: 10, seed: 1, limit_pct: 3 } as const;
-/** Full brake and full throttle from rest, for this long. A car that moves more than this creeps. */
+/** A car that moves more than tolerance_m under full brake and throttle creeps. */
 export const BRAKE_HOLD = { duration_s: 30, tolerance_m: 0.01 } as const;
 
 export const OBJECTIVES = ['tight', 'mixed', 'fast', 'public', 'protocol'] as const;
@@ -115,7 +88,6 @@ export interface TrackScore {
   status: RunResult['status'];
 }
 
-/** One independent unlimited search on one objective. */
 export interface SearchRecord {
   objective: Objective;
   seed: number;
@@ -130,7 +102,6 @@ export interface SearchRecord {
   phases: Phase[];
 }
 
-/** A design in the pool, scored on all eight protocol tracks. */
 export interface Candidate {
   name: string;
   design: Design;
@@ -139,9 +110,7 @@ export interface Candidate {
 
 export interface Winner {
   objective: Objective;
-  /** The pool candidate this winner is (after polishing). */
   name: string;
-  /** The candidate it was polished from, and that candidate's objective time. */
   from: string;
   start_s: number;
   polish_passes: number;
@@ -159,10 +128,9 @@ export interface EndpointRow {
   objective: Objective;
   winner_value: number;
   winner_s: number;
-  /** The winner pinned at the bound, everything else re-polished on the same objective. */
+  /** Pinned at the bound, everything else re-polished. */
   pinned_s: number;
   pinned: Design;
-  /** The interior winner beats the pinned endpoint. */
   confirmed: boolean;
 }
 
@@ -187,7 +155,7 @@ export interface LimitedSeed {
 
 export interface WearRow {
   design: string;
-  /** 'budget-matched': aero cut only as far as the compound's price needs; 'fixed-aero': the same aero for every compound. */
+  /** budget-matched: aero cut to pay for the compound. fixed-aero: same aero for every compound. */
   variant: 'budget-matched' | 'fixed-aero';
   compound: string;
   splitter_pct: number;
@@ -199,7 +167,7 @@ export interface WearRow {
   tire_wear: number;
   tire_wear_max: number;
   lap_times_s: number[];
-  /** Parameters other than compound and aero that had to change to keep the car legal. */
+  /** Other parameters changed to keep the car legal. */
   also_changed: Parameter[];
 }
 
@@ -220,7 +188,6 @@ export interface HoldRow {
   engine_tier: number;
   drivetrain: string;
   brake_tier: number;
-  /** True when this is the brake tier the design itself chose. */
   own_tier: boolean;
   bias_front_pct: number;
   first_overall_ratio: number;
@@ -269,7 +236,6 @@ export interface BalanceData {
     dnf_runs: number;
     spread: { track_id: string; p5: number; p50: number; p95: number; spread_pct: number }[];
     totals: { p5: number; p50: number; p95: number; min: number; max: number };
-    /** Protocol totals by the top gear's redline speed. */
     by_top_speed: { band: string; count: number; mean_s: number; median_s: number }[];
   };
   reference: { design: Design; notes: string; cost: number; mass_kg: number };
@@ -282,7 +248,6 @@ export interface BalanceData {
   reference_edits: EditRow[];
 }
 
-/** The schema's example design, which the Phase 2 gate calls the reference car. */
 export interface ExtraDesigns {
   schemaReference: Design;
 }
@@ -303,9 +268,8 @@ const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 const keyOf = (d: Design): string => canonicalJson(performanceOnly(d));
 
 /**
- * Hash of the modules the stages call (everything but this file, the report, the entries, and the
- * command line). Each stage's own code, and the helpers below it uses, are hashed into its key
- * separately, so editing one stage does not invalidate the others.
+ * Hash of the modules the stages call. Each stage's own code is hashed into its key separately,
+ * so editing one stage does not invalidate the others.
  */
 function codeHash(): string {
   const dir = dirname(fileURLToPath(import.meta.url));
@@ -317,14 +281,10 @@ function codeHash(): string {
 }
 
 export interface BalanceOptions {
-  /** Directory for stage checkpoints, or null for none. */
   checkpointDir?: string | null;
-  /** Ignore saved stages (they are still written). */
+  /** Ignore saved stages; they are still written. */
   fresh?: boolean;
-  /**
-   * A scaled-down run for checking the pipeline end to end (never used for the committed data):
-   * overrides of the search and choice settings and a smaller random sample.
-   */
+  /** A scaled-down end-to-end run, never used for committed data. */
   smoke?: {
     search: Partial<SearchConfig>;
     choice: Partial<SearchConfig>;
@@ -351,7 +311,6 @@ export async function runBalance(
     protocol: TT,
     code: codeHash(),
   };
-  /** A stage keyed by everything it reads; loaded if saved under the same key. */
   const stage = async <T>(name: string, inputs: unknown, run: () => Promise<T>): Promise<T> => {
     const code = [run, polishOn, adapt, choiceFixed, hasChoice, referenceEdits]
       .map((f) => f.toString())
@@ -477,7 +436,6 @@ export async function runBalance(
 
   const winners = {} as Record<Objective, Winner>;
   let settleRounds = 0;
-  /** Polish the best candidate of each objective until every winner is the best in the pool. */
   const settle = async (): Promise<void> => {
     for (let round = 0; round < SETTLE_ROUNDS; round++) {
       let changed = false;
@@ -518,8 +476,6 @@ export async function runBalance(
   };
   await settle();
 
-  // Constrained choice searches: the best car with each drivetrain and brake tier, per track,
-  // each started from its own random restarts plus the best pool car adapted to the choice.
   const choices: ChoiceRow[] = [];
   let ci = 0;
   for (const group of Object.keys(CHOICES) as (keyof typeof CHOICES)[]) {
@@ -528,7 +484,7 @@ export async function runBalance(
         const seed = SEEDS.choice + ci++;
         const fixed = choiceFixed(group, value);
         const matches = (c: Candidate): boolean => hasChoice(c.design, group, value);
-        // Injected: the best car for the track adapted to the choice, and the best car that has it.
+        // Also seeded with the best car adapted to the choice and the best car that has it.
         const inject: Design[] = [];
         const adapted = adapt(bestIn(objective).design, fixed, rs);
         if (adapted) inject.push(adapted);
@@ -585,7 +541,7 @@ export async function runBalance(
 
   async function endpointTests(): Promise<EndpointRow[]> {
     const rows: EndpointRow[] = [];
-    // Single-track winners first: they are cheap to re-polish and are the specialists.
+    // Single-track winners first: cheap to re-polish.
     const order: Objective[] = ['tight', 'mixed', 'fast', 'public', 'protocol'];
     for (const p of CONTINUOUS_PARAMS) {
       const key = continuousParam(REFERENCE_DESIGN, p)?.key;
@@ -594,8 +550,8 @@ export async function runBalance(
       for (const bound of ['min', 'max'] as const) {
         const bv = bound === 'min' ? lo : hi;
         const away = order.filter((o) => boundOf(winners[o].design, p, rs) !== bound);
-        // Wheelbase and track width are tested on the tight and fast winners both; every other
-        // parameter on the single-track winner farthest from the bound, then the next if refuted.
+        // Chassis dimensions on both tight and fast winners; others on the single-track winner
+        // farthest from the bound, then the next if refuted.
         const focus = p === 'wheelbase' || p === 'track_width';
         const value = (o: Objective): number => continuousParam(winners[o].design, p)?.value ?? NaN;
         const ranked = [...away].sort(
@@ -775,9 +731,7 @@ export async function runBalance(
     const rows: WearRow[] = [];
     for (const [name, car] of wearCars) {
       const compounds = ['soft', 'medium', 'hard'] as const;
-      // Budget-matched: the car on each compound, with the aero cut (or, if that is not enough,
-      // the cheapest other change repair finds) to pay for it. Fixed aero: the soft car's design
-      // on every compound, so only the compound differs.
+      // When cutting aero does not pay for a compound, repair picks the cheapest other change.
       const matched = compounds.map((compound) => adapt(car, { compound }, rs));
       const softCar = matched[0];
       for (const variant of ['budget-matched', 'fixed-aero'] as const) {
@@ -866,8 +820,7 @@ export async function runBalance(
   const holdTrack = (byKind('fast')[0] ?? pub[0]) as TrackRef;
   for (const [name, d] of holdCars) {
     for (let tier = 1; tier <= 3; tier++) {
-      // Another tier, with the aero refit if the price changes: the hold only depends on the
-      // brake force, its bias, and the drive at rest, none of which the aero change.
+      // The hold depends only on brake force, bias and drive at rest, so an aero refit is harmless.
       const x = tier === d.brakes.size_tier ? d : adapt(d, { brake_tier: tier }, rs);
       if (!x) continue;
       const r = sim.runScripted({
@@ -947,7 +900,6 @@ export async function runBalance(
   };
 }
 
-/** The constraint that holds one discrete choice. */
 export function choiceFixed(group: keyof typeof CHOICES, value: string): Fixed {
   switch (group) {
     case 'drivetrain':
@@ -961,12 +913,10 @@ export function choiceFixed(group: keyof typeof CHOICES, value: string): Fixed {
   }
 }
 
-/** Whether a design made this discrete choice. */
 export function hasChoice(d: Design, group: keyof typeof CHOICES, value: string): boolean {
   return satisfies(d, choiceFixed(group, value));
 }
 
-/** Coordinate-search polish of `start` on `tracks`, with `fixed` held. */
 async function polishOn(
   ev: Evaluator,
   rs: Ruleset,
@@ -984,7 +934,7 @@ async function polishOn(
   return { best: r.best, passes: r.passes };
 }
 
-/** A design changed to satisfy `fixed`, kept legal (aero refit, then repaired), or null. */
+/** Aero refit first, then repair. Null if no legal design satisfies `fixed`. */
 export function adapt(d: Design, fixed: Fixed, rs: Ruleset): Design | null {
   const x = applyFixed(structuredClone(performanceOnly(d)), fixed);
   if (isLegal(x, rs)) return x;
@@ -994,10 +944,8 @@ export function adapt(d: Design, fixed: Fixed, rs: Ruleset): Design | null {
 }
 
 /**
- * How easy the reference is to improve: the best single-parameter edit of it on the public
- * tracks (every neighbour at the largest polish step, as an upper bound on one edit), a second
- * greedy edit on top, and a cheap edit of the kind an agent tries first (shortest and narrowest
- * chassis, soft and wide tires, aero cut to the budget).
+ * How easy the reference is to improve: the best single edit (every neighbour at the largest
+ * polish step), a second greedy edit on top, and the cheap edit an agent tries first.
  */
 async function referenceEdits(
   ev: Evaluator,
@@ -1049,11 +997,7 @@ async function referenceEdits(
   return rows;
 }
 
-/**
- * The design if it is legal; if a change put it over the budget, the same
- * design with its aero cut in proportion just far enough to fit. Null if
- * even no aero would not fit.
- */
+/** The design, or with its aero cut just far enough to fit the budget; null if none fits. */
 export function underCap(d: Design, rs: Ruleset): Design | null {
   if (isLegal(d, rs)) return d;
   const cut = fitAero(d, rs);
