@@ -1,14 +1,6 @@
 /**
- * A team is its model (Jake, 2026-11-30): no team name, number or three-letter code anywhere in the
- * bundle's pages. Each team is called by its entry's model label ("Opus 5.5"); where two teams of
- * one bundle share a model and a harness, a neutral ordinal tells them apart ("Opus 5.5 run 2"),
- * the same in every view. The ordinal follows the order of the teams' session ids, which says
- * nothing about a team's condition, so it never moves when a team is revealed.
- *
- * `modelNamed` wraps a bundle's source so every view reads the teams by these labels: each index
- * row's `name`, the hero race's cars (by car id), a team's own replays' cars, and any mention of a
- * team's name in its own document (a join result, a radio line) all become its label. The record
- * itself is untouched; only what the page reads changes.
+ * Teams are called by their model label, with "run N" when two share a model and harness. The
+ * ordinal follows session id order, so it says nothing about a team's condition.
  */
 import type { Replay } from '@gt3/shared';
 import {
@@ -20,7 +12,6 @@ import {
 } from './data';
 import { entryOf, rowHarness } from './entry';
 
-/** Each team's label, by session id. */
 export function teamLabels(
   rows: readonly Pick<TeamRow, 'session_id' | 'model'>[],
 ): Map<string, string> {
@@ -45,7 +36,7 @@ function nameRe(name: string, num: number): RegExp {
   return new RegExp(`\\b(?:Team )?${esc(name)}(?: #?${num}\\b)?(?![\\w-])`, 'g');
 }
 
-/** Every string in `v`, rewritten by `f`; a value with nothing to rewrite is returned as it was. */
+/** Returns `v` itself when nothing changed. */
 function mapStrings<T>(v: T, f: (s: string) => string): T {
   if (typeof v === 'string') return f(v) as T;
   if (Array.isArray(v)) {
@@ -72,9 +63,7 @@ function mapStrings<T>(v: T, f: (s: string) => string): T {
 
 interface Named {
   index: ShowcaseIndex;
-  /** Each team's own name, number and label, by session id. */
   teams: Map<string, { name: string; number: number; label: string }>;
-  /** The hero race's cars, by car id. */
   cars: Map<string, string>;
 }
 
@@ -100,13 +89,11 @@ function nameIndex(raw: ShowcaseIndex): Named {
   return { index, teams, cars };
 }
 
-/** A team's document with its own name said as its label wherever it appears. */
 function nameTeam(doc: TeamDoc, team: { name: string; number: number; label: string }): TeamDoc {
   const re = nameRe(team.name, team.number);
   return mapStrings(doc, (s) => (s.includes(team.name) ? s.replace(re, team.label) : s));
 }
 
-/** A replay whose cars are called by their teams' labels. */
 function nameReplay(
   replay: Replay,
   byCar: ReadonlyMap<string, string>,
@@ -125,7 +112,7 @@ function nameReplay(
   return changed ? { ...replay, cars } : replay;
 }
 
-/** The source, read with every team called by its model. */
+/** Wraps a source so every view reads teams by their model labels. The record is untouched. */
 export function modelNamed(inner: ShowcaseSource): ShowcaseSource {
   let named: Named | null = null;
   const from = (raw: ShowcaseIndex): Named => {
@@ -137,7 +124,6 @@ export function modelNamed(inner: ShowcaseSource): ShowcaseSource {
   const seen = new WeakMap<object, Named>();
   const docs = new WeakMap<object, TeamDoc>();
   const replays = new WeakMap<object, Replay>();
-  /** Which team a run belongs to, from the team documents read so far. */
   const runTeam = new Map<string, string>();
   const ofDoc = (raw: TeamDoc, n: Named, sessionId: string): TeamDoc => {
     const hit = docs.get(raw);

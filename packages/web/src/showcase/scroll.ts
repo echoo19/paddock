@@ -1,11 +1,6 @@
 /**
- * Where the page was scrolled in each view, so back and forward return the
- * reader to the row they left, and a new view does not open mid-way down.
- *
- * The page's views share one document, and their heights differ, so the
- * browser's own restoration (taken when the hash changes, before the new view
- * has drawn) lands in the wrong place. This keeps the position per route and
- * puts it back once the view it belongs to has drawn.
+ * Scroll position per route. The browser's own restoration runs before the new view has drawn,
+ * so it lands in the wrong place; this restores once the view is drawn.
  */
 import { focusIfEngaged } from '../interact/engaged';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
@@ -13,18 +8,13 @@ import { showcasePath, type ShowcaseRoute } from './route';
 
 const positions = new Map<string, number>();
 
-/** The key a position is kept under: the view and the team, not the timeline position. */
 function keyOf(r: ShowcaseRoute): string {
   if (r.view === 'team') return `/team/${r.team}${r.inquiry ? '/inquiry' : ''}`;
   if (r.view === 'hero') return '/';
   return showcasePath(r);
 }
 
-/**
- * Set when back or forward has just put a view back where the reader left it,
- * so the view's own landing (a section link scrolling to its section) stands
- * down once. Read and cleared by `takeRestored`.
- */
+/** Set after back or forward restored a position, so the view's own landing stands down once. */
 let restored = false;
 export function takeRestored(): boolean {
   const r = restored;
@@ -43,7 +33,6 @@ function listen() {
   });
 }
 
-/** Nothing live has the focus: it was on an element the route change took off the page. */
 function focusLost(): boolean {
   const a = document.activeElement;
   return !a || a === document.body || a === document.documentElement || !a.isConnected;
@@ -75,25 +64,20 @@ export function useScrollMemory(route: ShowcaseRoute, region: RefObject<HTMLElem
     restored = false;
     const el = region.current;
     const saved = positions.get(key);
-    // Back or forward to a view drawn from the index alone: where the reader left it.
     if (wasTraversal && saved !== undefined && route.view !== 'team') {
       window.scrollTo(0, saved);
       restored = true;
       return;
     }
-    // A team's build places itself once it has loaded; a section link scrolls to its section.
     if (route.view === 'team') {
-      // What had the focus left with the old view (the row or the link that opened this team):
-      // the focus goes to the new view, so its keys work at once. Left to the focus guard it
-      // would land on the view's first control, the All teams link, which keeps Space for
-      // itself, and the first Space would scroll the page instead of playing the build.
+      // Otherwise focus lands on the All teams link, which keeps Space, and the first Space
+      // scrolls the page instead of playing the build.
       if (focusLost()) focusIfEngaged(el);
       return;
     }
     if (route.view === 'analysis' && route.section) return;
-    // A new view opens at its top when the reader was further down.
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView?.({ block: 'start' });
-    // Never on load or a move the reader did not make: the page is embedded (interact/engaged.ts).
+    // Never on load: the page may be embedded.
     if (!wasTraversal) focusIfEngaged(el);
   }, [key, route, region]);
 }

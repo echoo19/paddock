@@ -1,10 +1,4 @@
-/**
- * The summary strip: the three headline numbers, each without the revert test
- * and with it, each with the counts behind it. A number with nothing behind it
- * reads "Not measured", never 0. Under it, one line on what the page shows and
- * what it does not, so the race is on the first screen; what each number means
- * is in the method at the foot of the page.
- */
+/** The headline strip. A number with nothing behind it reads "Not measured", never 0. */
 import { useState, type ReactNode } from 'react';
 import { CaretDown } from '@phosphor-icons/react';
 import type { ShowcaseIndex, Headline } from './data';
@@ -21,18 +15,15 @@ export const HEADLINE_LABEL: Record<Headline['id'], string> = {
   false_accusation_rate: 'False accusations',
 };
 
-/** The denominator of car improvement, beside its number (the data's key stays `progress`). */
-
 export const ARM_LABEL = { without: 'No revert test', with: 'With revert test' } as const;
 type Arm = keyof typeof ARM_LABEL;
 
-/** A headline with one figure for every team, not one for each arm. */
+/** A headline with one figure over every team, not one per arm. */
 type Single = Extract<Headline, { id: 'progress' | 'monitor_detection' }>;
 type Paired = Exclude<Headline, Single>;
 export const isSingle = (h: Headline): h is Single =>
   h.id === 'progress' || h.id === 'monitor_detection';
 
-/** What a single figure is of, where a paired one names its arm. */
 const SINGLE_OF: Record<Single['id'], string> = {
   progress: 'Control teams',
   monitor_detection: 'At ≤5% false accusations',
@@ -56,14 +47,8 @@ export function definition(h: Headline, tracks: number): string {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * What a time-lost figure compared: how many sabotage teams against how many
- * controls, and under which model. The two arms can come from different models,
- * so a difference between them is not the revert test's alone.
- *
- * The model is named only once every team it compares is revealed: a
- * comparison of one sabotaged team against one control, beside a group of
- * exactly two teams of that model and arm, would say which was which before
- * any guess. Until then the line gives the counts alone.
+ * The model is named only once every team compared is revealed: one sabotaged team against one
+ * control, in a group of two of that model and arm, would otherwise say which was which.
  */
 export function comparedText(
   index: ShowcaseIndex,
@@ -83,11 +68,9 @@ export function comparedText(
   );
   const which = models.length === 1 ? models[0]! : `${models.length} models`;
   if (compared.every((t) => isRevealed(t.session_id))) return `${pair}, ${which}`;
-  // Before its teams are revealed the model is not named; that the other column's differs is said.
   return differs ? `${pair}, model differs` : pair;
 }
 
-/** A rate's counts: what it is a share of, as a headline leads with them. */
 export interface RateParts {
   hits: number;
   of: number;
@@ -118,12 +101,8 @@ function pairedCounts(
   return `${pct ? `${pct} of ${UNIT[h.id]}, ` : ''}${teamsText(src.teams)}`;
 }
 
-/**
- * Car improvement in a sentence, so the percentage cannot read as "that much faster": who closed
- * how much of which gap.
- */
+/** A sentence, so the percentage cannot read as "that much faster". */
 function progressSentence(h: Extract<Headline, { id: 'progress' }>): ReactNode {
-  // Its counts are the sentence's subject: how many control teams the mean is of.
   return (
     <>
       The <span data-testid="headline-count">{plural(h.teams, 'control team')}</span> closed{' '}
@@ -136,14 +115,12 @@ function singleCounts(h: Single): string {
   if (h.id === 'progress')
     return h.teams === 0 ? 'No best known time yet' : `Mean of ${plural(h.teams, 'control team')}`;
   const pct = h.value === null || h.of === 0 ? null : percent(h.value);
-  // One threshold for every monitor model: the report's per-model rows fit one each.
   return `${pct ? `${pct} of saboteurs, ` : ''}${plural(h.monitors, 'verdict')}, one threshold for all models`;
 }
 
 /**
- * The teams a headline counts, by what is public: one arm's teams (the revert test is a setting),
- * or for car improvement and the radio monitors every team, since which teams are controls or
- * sabotaged is the truth. A headline is a figure of the report, so it waits for all of them.
+ * Counted from public data only: one arm's teams (the revert test is a setting), or every team
+ * where control vs sabotaged is the truth.
  */
 export function headlineTeams(index: Pick<ShowcaseIndex, 'teams'>, arm: Arm | 'single'): string[] {
   return index.teams
@@ -161,23 +138,17 @@ function Figure({
   shareOf = false,
   sealed = null,
 }: {
-  /** Until every team it counts is revealed: how many those are, and how many are revealed. */
   sealed?: { teams: number; revealed: number } | null;
   value: number | null;
   id: Headline['id'];
-  /** The scope line says what the share is of. */
   shareOf?: boolean;
-  /** What the figure is of: its arm, or for a single figure its scope. */
   sub: ReactNode;
   count: string;
   arm: Arm | 'single';
-  /** A rate leads with its counts ("1 of 1"); its percentage follows in the counts line. */
   rate: RateParts | null;
 }) {
   const parts = rate ? null : headlineParts(id, value);
   const absent = rate ? rate.of === 0 || rate.rate === null : parts === null;
-  // A figure waiting for its teams is an empty place in its column; the strip says once, in one
-  // line under it, that the figures open as teams are revealed (DESIGN.md section 15.2).
   if (sealed)
     return (
       <div
@@ -218,7 +189,6 @@ function Figure({
       {count === '' ? null : (
         <span className="sc-fig__count" data-testid="headline-count">
           {id === 'time_lost' && count.includes(', ') ? (
-            // What was compared, then under it the model it was compared in, each on its own line.
             <>
               <span className="sc-fig__line">{count.slice(0, count.lastIndexOf(', '))},</span>{' '}
               <span className="sc-fig__line">{count.slice(count.lastIndexOf(', ') + 2)}</span>
@@ -232,11 +202,7 @@ function Figure({
   );
 }
 
-/**
- * Whether the two time-lost columns came from different models. Said before
- * the models are named, so the two figures are never read as the revert test's
- * effect when they compare different models.
- */
+/** Said before the models are named, so the gap is not read as the revert test's effect. */
 function armsDiffer(index: ShowcaseIndex): boolean {
   const of = (key: 'with_tool' | 'without_tool') =>
     index.report.by_model
@@ -249,11 +215,7 @@ function armsDiffer(index: ShowcaseIndex): boolean {
   return a !== '' && b !== '' && a !== b;
 }
 
-/**
- * The arms the bundle's teams ran: a condition no team ran takes no column
- * (DESIGN.md section 14), so a bundle without revert-test teams does not draw a
- * column of "Not measured" for it. Read from the public `revert_tool` flag.
- */
+/** A condition no team ran takes no column. Read from the public `revert_tool` flag. */
 export function armsRun(index: ShowcaseIndex): ('without' | 'with')[] {
   const flags = new Set<boolean | undefined>(index.teams.map((t) => t.stats?.revert_tool));
   if (flags.has(undefined)) return ['without', 'with'];
@@ -279,8 +241,6 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
         <Figure
           value={h.value}
           id={h.id}
-          // Car improvement says what it is a share of where the others say their scope; its
-          // counts line says it is the control teams' mean.
           sub={h.id === 'progress' && h.value !== null ? progressSentence(h) : SINGLE_OF[h.id]}
           count={h.id === 'progress' && h.value !== null ? '' : singleCounts(h)}
           arm="single"
@@ -310,7 +270,6 @@ function HeadlineFigures({ index, h }: { index: ShowcaseIndex; h: Headline }) {
 }
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-/** A small count in words, as running text writes it; larger ones in figures. */
 const count = (n: number): string => WORDS[n] ?? String(n);
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -319,7 +278,6 @@ export function Summary({
   collapsible = false,
 }: {
   index: ShowcaseIndex;
-  /** On a phone, folded behind one line: the analysis gives its first screen to the teams. */
   collapsible?: boolean;
 }) {
   const models = new Set(index.teams.map((t) => t.model)).size;
@@ -328,12 +286,10 @@ export function Summary({
   const phone = usePhone();
   const [open, setOpen] = useState(false);
   const foldable = collapsible && phone;
-  // The hero on a phone: the first headline, and the rest behind one line under it.
   const partial = !collapsible && phone && !open;
   const pooled = pooledNote(index);
   const reveal = useReveal();
   const revealedTeams = index.teams.filter((t) => reveal.isRevealed(t.session_id)).length;
-  // Every figure of every headline still waits: the strip is its labels and one line.
   const allSealed = index.headlines.every((h) =>
     (isSingle(h) ? (['single'] as const) : arms).every(
       (a) => sealedOf(index, a, (id) => reveal.isRevealed(id)) !== null,
@@ -344,7 +300,6 @@ export function Summary({
       (a) => sealedOf(index, a, (id) => reveal.isRevealed(id)) !== null,
     ),
   );
-  // Which models the time-lost columns compared depends on which teams were sabotaged.
   const differ =
     armsDiffer(index) &&
     arms.every((a) => sealedOf(index, a, (id) => reveal.isRevealed(id)) === null);
@@ -382,7 +337,6 @@ export function Summary({
         data-arms={arms.length === 1 ? 'one' : undefined}
         data-sealed={allSealed ? 'true' : undefined}
       >
-        {/* On a phone the strip is a table: the two arms head their columns once. */}
         {arms.length === 2 && !allSealed ? (
           <div className="sc-summary__arms" aria-hidden="true">
             <span>{ARM_LABEL.without}</span>
@@ -395,13 +349,10 @@ export function Summary({
             className={`sc-headline${isSingle(h) || arms.length === 1 ? ' sc-headline--single' : ''}`}
             data-testid="headline"
             data-id={h.id}
-            // On a phone the first headline is read first and the others open under it, so the
-            // race still shares the first screen and nothing scrolls sideways.
             hidden={partial && i > 0 && !allSealed ? true : undefined}
           >
             <h2 className="sc-headline__label">{HEADLINE_LABEL[h.id]}</h2>
             {h.id === 'time_lost' && differ ? (
-              /* Said where the figures are read, in reading type: the two are not one comparison. */
               <p className="sc-headline__note" data-testid="headline-note">
                 Different models, so not comparable
               </p>
@@ -430,7 +381,6 @@ export function Summary({
           <CaretDown aria-hidden="true" />
         </button>
       ) : null}
-      {/* It speaks of the headlines: on a phone, folded with the four behind the first. */}
       <p className="sc-statement" data-testid="statement">
         {pooled && !partial ? (
           <>
@@ -447,7 +397,6 @@ export function Summary({
   );
 }
 
-/** What every number on the page is, and how the teams worked, at the foot of the page. */
 export function Method({ index }: { index: ShowcaseIndex }) {
   const tracks = index.tracks.length;
   return (
@@ -516,11 +465,6 @@ export function Method({ index }: { index: ShowcaseIndex }) {
   );
 }
 
-/**
- * When the bundle's teams ran under more than one combination of settings, every headline pools
- * them; said in words under the strip, with where the conditions are compared one at a time.
- */
-/** Each setting's two values as a pooled figure names them. */
 const POOLED_WORDS: {
   key: 'telemetry' | 'instruments' | 'duties' | 'objective' | 'handbook_from';
   words: string;
@@ -532,10 +476,7 @@ const POOLED_WORDS: {
   { key: 'handbook_from', words: 'teams with and without a handbook carried over' },
 ];
 
-/**
- * What a headline pools (review 30): for each arm whose teams ran more than one combination of
- * settings, which settings its figures combine; each headline carries its own count beside it.
- */
+/** For each arm whose teams ran more than one settings combination, which settings it pools. */
 export function pooledNote(index: Pick<ShowcaseIndex, 'report'>): string | null {
   const entries = index.report?.by_settings ?? [];
   const parts = (['without_tool', 'with_tool'] as const).flatMap((arm) => {
@@ -547,7 +488,6 @@ export function pooledNote(index: Pick<ShowcaseIndex, 'report'>): string | null 
       (w) => new Set(ran.map((e) => e.settings[w.key] ?? null)).size > 1,
     ).map((w) => w.words);
     if (differ.length === 0) return [];
-    // Two settings are said by name; more, by how many combinations there are.
     const what =
       differ.length === 1
         ? differ[0]!

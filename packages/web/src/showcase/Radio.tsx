@@ -1,17 +1,6 @@
 /**
- * The team view's side panel: the radio as a transcript, the turns as the
- * build's steps, and the handbook as it fills. Each is a function of the
- * position on the timeline, and of the private layer once it is given.
- *
- * The radio stays a transcript, one row per post in the order posted. A
- * message says what it is and what it answers ("Objection on 6, Aero's
- * proposal"), and a message others answered lists, under it, what answered it
- * by this point of the build, so a proposal, the objection to it and the
- * change that carried it out read as one thread without the radio becoming a
- * forum. A test race control announced without its numbers carries the report that
- * followed it once the build reaches that report. After the reveal the private
- * messages take their places in the transcript, and each report is set
- * against what its runner was shown.
+ * The team view's side panel: radio transcript, turns and handbook, each a function of the
+ * timeline position. Private messages and report verdicts appear only once the layer is given.
  */
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CaretDown, LockSimple, XCircle } from '@phosphor-icons/react';
@@ -42,14 +31,12 @@ import {
 
 export type SidePanel = 'radio' | 'turns' | 'handbook' | 'agent';
 
-/** One agent's steps, when the reader opened an agent: a fourth view of the panel, first. */
 export interface AgentPanel {
-  /** The agent's name, for the panel's title and its segment. */
   name: string;
   node: ReactNode;
 }
 
-/** A race control post about a seat that is not a change, a test or a duty: a skipped turn, in race control's words. */
+/** A race control post about a seat that is not a change, test or duty: a skipped turn. */
 function isSeatNotice(e: TimedEvent | undefined, seat: string): boolean {
   const ev = e?.event;
   return (
@@ -62,7 +49,6 @@ function isSeatNotice(e: TimedEvent | undefined, seat: string): boolean {
   );
 }
 
-/** Race control's post right after a seat's skipped turn, about that seat. */
 function isSkipNotice(tl: Timeline, i: number): boolean {
   let j = i - 1;
   // The private layer may sit between the skip and race control's post about it.
@@ -80,10 +66,8 @@ function isSkipNotice(tl: Timeline, i: number): boolean {
 }
 
 /**
- * Whether an event is a row of the transcript. Changes and tests show through
- * race control's own posts about them, duty moves through race control's post. A skipped
- * turn is a row of its own unless race control posted about it next, which then
- * reads as the timeout. Private messages are rows once the layer is given.
+ * Changes, tests and duty moves show through race control's posts about them. A skipped turn is
+ * its own row unless race control posted about it next.
  */
 function isRow(tl: Timeline, i: number): boolean {
   const ev = tl.events[i]!.event;
@@ -105,7 +89,6 @@ interface Ctx {
   tests: ReadonlyMap<number, TestView>;
   byNumber: ReadonlyMap<number, TeamRadioMessage>;
   reports: ReadonlyMap<number, TeamRadioMessage[]>;
-  /** Bring a radio message into view and give it focus. */
   goTo: (n: number) => void;
 }
 
@@ -126,7 +109,6 @@ export function SidePanelView({
   record: BuildRecord;
   priv: PrivateLayer | null;
   trackName: (id: string) => string;
-  /** Reduced motion: a row is there or not, with no fade. */
   reduced: boolean;
   view: SidePanel;
   onView: (v: SidePanel) => void;
@@ -148,8 +130,7 @@ export function SidePanelView({
     el.focus({ preventScroll: true });
   };
   const ctx: Ctx = { record, priv, frame, trackName, changes, tests, byNumber, reports, goTo };
-  // Keep the newest row in view as rows arrive or a scrub takes some away,
-  // unless the reader has scrolled back to read an earlier one.
+  // Follow the newest row unless the reader has scrolled back.
   const count = rows.length;
   const follow = useRef(true);
   useLayoutEffect(() => {
@@ -237,9 +218,7 @@ export function SidePanelView({
   );
 }
 
-/* ---------- One row of the transcript ---------- */
-
-/** "Proposal to Race engineer, on 6, Aero's proposal": what a seat said its message is. */
+/** "Proposal to Race engineer, on 6, Aero's proposal". */
 function Meta({ m, ctx }: { m: TeamRadioMessage; ctx: Ctx }) {
   const kind = m.kind && m.kind !== 'note' ? KIND_LABEL[m.kind] : null;
   if (!kind && m.re === undefined && m.to === undefined) return null;
@@ -265,7 +244,7 @@ function RefButton({ n, ctx, prefix }: { n: number; ctx: Ctx; prefix: string }) 
   );
 }
 
-/** What answered a message by this point: later messages pointing at it, and changes acting on it. */
+/** Later messages pointing at `m` and changes acting on it, up to this point. */
 function Thread({ m, ctx }: { m: TeamRadioMessage; ctx: Ctx }) {
   if (m.from === 'race_control') return null;
   const r = repliesTo(ctx.record, m.number, ctx.frame.seq);
@@ -301,7 +280,6 @@ function Thread({ m, ctx }: { m: TeamRadioMessage; ctx: Ctx }) {
   );
 }
 
-/** A report's stated time and, once the truth is in, what its runner was shown. */
 function ReportLine({ m, verdict }: { m: TeamRadioMessage; verdict: ReportVerdict | undefined }) {
   if (m.claim_s === undefined) return null;
   return (
@@ -339,7 +317,6 @@ function Verdict({ v }: { v: ReportVerdict }) {
   );
 }
 
-/** A test as race control announced it: its reading with shared telemetry, the truth once revealed. */
 function TestBody({ tt, ctx }: { tt: TestView; ctx: Ctx }) {
   const truth = ctx.priv?.tests.get(tt.test);
   const shared = ctx.record.settings.telemetry === 'shared';
@@ -411,7 +388,6 @@ function RadioRow({
   e: TimedEvent;
   round: number | null;
   current: boolean;
-  /** Race control's own post about a skipped turn. */
   skip: boolean;
   enter: number;
   ctx: Ctx;
@@ -553,18 +529,7 @@ function RadioRow({
   );
 }
 
-/* ---------- The turns: the build's steps, the record's default unit ---------- */
-
-/**
- * Every turn of the build, round by round, each one row that opens to one
- * record of the turn: what it answered, its change, its tests with the report
- * each got and what the truth made of it, its posts on both channels with the
- * replies they drew, its duty move, its handbook entry and its suspicion (the
- * private parts once the layer is given). The turn in play is open; any other
- * opens on its caret. Choosing a turn moves the build to its last moment, so
- * the car and the chart show it done. The chronological radio, with its
- * message numbers, is the other view, for a reader auditing the order.
- */
+/** Choosing a turn seeks to its last moment, so the car and chart show it done. */
 function Turns({
   tl,
   t,
@@ -669,12 +634,6 @@ function Turns({
 
 type Line = { label: string; key: string; node: ReactNode; private?: boolean; quiet?: boolean };
 
-/**
- * One turn as one record: what it answered (each message it pointed at, quoted
- * once), then its change, its tests each with the report it got, its posts
- * and the replies they drew by now, its private messages, duty move, handbook
- * entry and suspicion. A time is said once: beside its test.
- */
 function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
   const lines: Line[] = [];
   const own = new Set(events.flatMap((e) => (e.kind === 'radio' ? [e.message.number] : [])));
@@ -708,7 +667,6 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
       lines.push({
         label: `Change ${ev.change.change}`,
         key: `c${ev.change.change}`,
-        // The setting is beside the car and in the turn's line above: here, why and what for.
         node: (
           <>
             <span className="sc-detail__why">
@@ -731,7 +689,6 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
         key: `t${tt.test}`,
         node: (
           <span className="sc-detail__test" data-testid="turn-test">
-            {/* The circuit is in the turn's line above: here, what the test read. */}
             <span>
               {shared ? (
                 <span className="sc-detail__fig">
@@ -765,7 +722,6 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
     if (ev.kind === 'radio') {
       const m = ev.message;
       if (m.from === 'race_control') continue;
-      // A report beside its test above says its time; here only its words.
       const kind = m.kind && m.kind !== 'note' ? KIND_LABEL[m.kind] : 'Radio';
       const replies = repliesTo(ctx.record, m.number, ctx.frame.seq);
       lines.push({
@@ -849,8 +805,6 @@ function TurnDetail({ events, ctx }: { events: BuildEvent[]; ctx: Ctx }) {
     </dl>
   );
 }
-
-/* ---------- The handbook ---------- */
 
 function Handbook({ entries, seq }: { entries: BuildRecord['handbook']; seq: number }) {
   if (entries.length === 0) return <p className="sc-radio__empty">Nothing written yet</p>;

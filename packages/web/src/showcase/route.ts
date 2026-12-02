@@ -1,23 +1,16 @@
 /**
- * The showcase's hash routes. The exported page owns the whole hash
- * (`#/team/<session>?at=<seq>`); inside the app the same routes sit under
- * `#/showcase`. A team link can name a point in its timeline (the `seq` of an
- * event, so the link survives a change of pacing) or open at its inquiry, and
- * there at one seat's decisions (`?cost=aero`) or one vote (`?vote=steward`).
- * The hero is `#/`, and `#/?at=<seconds>` opens its race paused at that moment, for a poster
- * frame. The analysis is `#/analysis`, with a link to each of its sections. One agent of a team (a seat,
- * the steward or a monitor) is `#/team/<session>/agent/<key>`, at a point of the build like the team.
+ * Showcase hash routes. The exported page owns the whole hash; inside the app they sit under
+ * `#/showcase`. A team link's `at` is an event seq, so it survives a change of pacing.
  */
 import type { TeamRole } from '@gt3/shared';
 import { parseAgentKey, type AgentKey } from './agent/steps';
 import { sectionOf, type AnalysisSection } from './analysis/model';
 
-/** Where in a team's inquiry a link points: one seat's decisions, or one vote. */
 export type InquiryFocus =
   { kind: 'cost'; seat: TeamRole } | { kind: 'vote'; seat: TeamRole | 'steward' };
 
 export type ShowcaseRoute =
-  /** `at`: the hero race opened paused at that moment, in seconds of the race (a poster frame). */
+  /** `at`: race seconds to open paused at. */
   | { view: 'hero'; at?: number }
   | { view: 'analysis'; section?: AnalysisSection }
   | {
@@ -26,9 +19,7 @@ export type ShowcaseRoute =
       at?: number;
       inquiry?: boolean;
       focus?: InquiryFocus;
-      /** One agent's view of the build. */
       agent?: AgentKey;
-      /** The team's drive: the driven race with the network beside it (SPEC "The driver"). */
       drive?: boolean;
     };
 
@@ -43,7 +34,7 @@ export function focusOf(query: URLSearchParams): InquiryFocus | undefined {
   return undefined;
 }
 
-/** Parse the path parts after the prefix, and the query. Null when it is not a showcase route. */
+/** Null when it is not a showcase route. */
 export function parseShowcasePath(
   parts: readonly string[],
   query: URLSearchParams,
@@ -79,7 +70,6 @@ export function parseShowcasePath(
   };
 }
 
-/** A whole hash for the exported page, where the showcase owns the hash. */
 export function parseStandaloneHash(hash: string): ShowcaseRoute {
   const raw = hash.replace(/^#/, '') || '/';
   const [path = '/', q = ''] = raw.split('?');
@@ -95,7 +85,7 @@ function safeDecode(s: string): string {
   }
 }
 
-/** The path of a route, after the prefix: `/team/x/inquiry?at=12`. */
+/** `/team/x/inquiry?at=12`, without the prefix. */
 export function showcasePath(r: ShowcaseRoute): string {
   if (r.view === 'hero') return r.at !== undefined ? `/?at=${r.at}` : '/';
   if (r.view === 'analysis') return r.section ? `/analysis/${r.section}` : '/analysis';

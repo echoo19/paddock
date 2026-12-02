@@ -1,11 +1,6 @@
 /**
- * One team's build, played like a video: the car drawn from its current
- * design, the team radio, who holds the duties, the handbook, and the times of
- * its tests, all driven by one position on the build's timeline. It reads the
- * BuildRecord, what the team as a whole could see, and the private layer only
- * when it is handed one (once the team is guessed or revealed), so before that
- * it can show nothing of the truth, the private messages, a reading the team
- * did not have, a suspicion, the costs or the votes.
+ * One team's build, driven by one position on its timeline. It reads only what the team could see
+ * until it is handed the private layer, so before a reveal it cannot show the truth.
  */
 import {
   useEffect,
@@ -57,7 +52,6 @@ import {
 
 const SPEEDS = [1, 2, 4] as const;
 
-/** Where a session being played stands, from the server's live state. */
 export interface LiveStatus {
   phase: TeamPhase;
   round: number;
@@ -68,13 +62,12 @@ export interface LiveStatus {
 /** Seconds behind the live edge beyond which following plays at 4x to catch up. */
 const CATCH_UP_S = 8;
 
-/** A short video-style clock: "0:12". */
+/** "0:12". */
 function clock(s: number): string {
   const v = Math.max(0, Math.floor(s));
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
 }
 
-/** What the verdict slot needs from the build: where it stands. */
 export interface VerdictContext {
   tl: Timeline;
   t: number;
@@ -82,33 +75,26 @@ export interface VerdictContext {
   reduced: boolean;
 }
 
-/** What an agent's view needs from the build: where it stands, and a way to move it. */
 export interface AgentContext extends VerdictContext {
   playing: boolean;
-  /** Move the build to a point of its timeline, paused. */
+  /** Seeks and pauses. */
   seek: (t: number) => void;
 }
 
-/** The agents of the team, as links to their views: who they are, never what they did. */
+/** Who the agents are, never what they did. */
 export interface AgentLink {
   key: string;
   label: string;
-  /** A monitor's access, said beside its name. */
   detail?: string;
   href: string;
-  /** A seat's role color, for the open agent's mark. */
   color?: string;
 }
 
-/** One agent's view, drawn by the page from the build's position: its steps and its record. */
 export interface AgentSlot {
   key: string;
   name: string;
-  /** Its steps, in the side panel beside the car, the transport and the chart. */
   steps: (c: AgentContext) => ReactNode;
-  /** Its record, under the build. */
   record: (c: AgentContext) => ReactNode;
-  /** Where closing it goes: the team's own view. */
   closeHref: string;
 }
 
@@ -134,76 +120,47 @@ export function TeamView({
   entry,
 }: {
   record: BuildRecord;
-  /**
-   * The private layer, handed over only once the team is guessed or revealed:
-   * the private messages, the true readings, the reports judged, the
-   * suspicions. Its events take no time on the timeline, so a reveal never
-   * moves the build.
-   */
+  /** Given only once the team is guessed or revealed. Its events take no timeline time. */
   priv?: PrivateLayer | null;
-  /** Without the private layer: where it opens, in a line (it exists, and is sealed). */
   sealed?: string;
-  /** A deep link's point in the timeline (an event's seq). */
+  /** An event's seq. */
   at?: number;
   autoplay: boolean;
   trackName: (id: string) => string;
   hrefOf: (r: ShowcaseRoute) => string;
-  /** Where the viewer left the timeline: the seq of the event on screen, for the address. */
   onPosition: (seq: number | null) => void;
-  /**
-   * A session being played now: the record grows as events arrive, and the
-   * view follows the newest one until the viewer pauses or scrubs back.
-   */
+  /** A session being played: follow the newest event until the viewer pauses or scrubs. */
   live?: LiveStatus;
-  /** Where "back" goes, when not to the showcase's hero. */
   back?: { href: string; label: string };
-  /**
-   * The place under the transport where the reader makes the guess and the
-   * same place becomes the verdict, with the disputed evidence beside it. Drawn
-   * by the page, from the build's own position.
-   */
   verdict?: (v: VerdictContext) => ReactNode;
-  /** Opened to its inquiry: the question is open beside the build from the start. */
   asking?: boolean;
-  /** The car's stage: the full one while a change is being followed live, a shorter one to read a finished build. */
   stage?: 'full' | 'compact';
-  /** The address of a point of this build (an event's seq), for "Copy a link to this moment". */
   momentHref?: (seq: number | null) => string;
-  /** The other teams, for the switcher on the team's name. */
   switcher?: {
     items: PickItem[];
     current: string;
     onPick: (id: string) => void;
-    /** A team the reader is about to pick: its build loads now. */
     onIntent?: (id: string) => void;
   };
-  /** The team's agents, each opening its own view of the build. */
   agents?: readonly AgentLink[];
-  /** The agent open, when one is. */
   agent?: AgentSlot | null;
-  /** The team's drive, when its driver raced: the driven race with the network beside it. */
   driveHref?: string;
-  /** The harness and model the team ran, for its head. */
   entry?: Entry;
 }) {
   const tl = useMemo(() => buildTimeline(record, priv), [record, priv]);
   const isLive = live !== undefined && live.phase !== 'closed';
-  /** The newest event's start: where following lands. */
   const edgeStart = tl.events.length ? tl.events[tl.events.length - 1]!.start : 0;
-  // A deep link opens at its event; a team opened to its inquiry, on the finished build;
-  // a session being played, at its newest event.
   const [t, setT] = useState(() =>
     at !== undefined ? timeOfSeq(tl, at) : isLive ? edgeStart : autoplay ? 0 : tl.duration,
   );
   const [playing, setPlaying] = useState(autoplay && at === undefined && !isLive);
   const [following, setFollowing] = useState(isLive && at === undefined);
-  // Following carries on to the end when the session closes under it: the last events still play in.
+  // Keeps following after the session closes, so the last events still play in.
   const follow = live !== undefined && following;
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const tRef = useLatest(t);
 
-  // A new deep link (back, forward, a pasted address) moves the position. The
-  // position this view writes into the address itself does not come back here.
+  // A new deep link moves the position; the position this view writes itself does not come back.
   const [prevAt, setPrevAt] = useState(at);
   if (at !== prevAt) {
     setPrevAt(at);
@@ -214,11 +171,8 @@ export function TeamView({
     }
   }
 
-  // Following a session being played: whenever the timeline has grown past the
-  // position, play on to the newest event.
   if (follow && !playing && t < tl.duration - 1e-6) setPlaying(true);
 
-  // Playback: the position advances by wall time; everything drawn is a function of it.
   useEffect(() => {
     if (!playing) return;
     let raf = 0;
@@ -241,10 +195,9 @@ export function TeamView({
     return () => cancelAnimationFrame(raf);
   }, [playing, speed, tl, tRef, follow]);
 
-  // The address follows the position when playback stops, not on every frame.
+  // Write the address when playback stops, not every frame.
   const report = useLatest(onPosition);
   useEffect(() => {
-    // Following the newest event is not a place to come back to: the address keeps no position.
     if (!playing && !follow) report.current(t > 0 ? seqAt(tl, t) : null);
   }, [playing, t, tl, report, follow]);
 
@@ -262,9 +215,7 @@ export function TeamView({
       ),
     [tl, trackName],
   );
-  // The turn is the default unit of the record; the chronological radio is one choice away.
   const [panel, setPanel] = useState<SidePanel>(agent ? 'agent' : 'turns');
-  // Opening an agent shows its steps; closing it goes back to the turns.
   const agentKey = agent?.key ?? null;
   const [prevAgent, setPrevAgent] = useState(agentKey);
   if (agentKey !== prevAgent) {
@@ -276,7 +227,6 @@ export function TeamView({
     setFollowing(false);
     setT(Math.min(tl.duration, Math.max(0, v)));
   };
-  // The build's story, by rule from the record (and from the private layer once it is given).
   const chapters = useMemo(
     () => chaptersOf(record, tl, priv, trackName),
     [record, tl, priv, trackName],
@@ -286,7 +236,6 @@ export function TeamView({
     setPanel('turns');
     seek(c.at);
   };
-  /** The next or previous turn: where it ends, with everything it did on screen. */
   const turnFrom = (dir: -1 | 1) => {
     const EPS = 0.05;
     if (dir > 0) return turnSteps.find((x) => x.at > t + EPS) ?? null;
@@ -305,16 +254,9 @@ export function TeamView({
     setT((now) => Math.max(now, edgeStart));
   };
   const atEdge = frame.index === tl.events.length - 1;
-  /*
-   * The guess. While the build plays it is one compact action beside the
-   * transport, so the current turn keeps the space; it opens at the sign-off,
-   * or when asked for, and the verdict takes its place there.
-   */
-  // A link to the inquiry (from where to start, or a shared one) has the question open beside
-  // the build from the start, so one press answers it.
+  // The guess stays compact while the build plays and opens at sign-off or when asked for.
   const [asked, setAsked] = useState(asking);
   const guessOpen = priv !== null || asked || frame.signedOff;
-  // The guess asked for from the keyboard or the menu: its first answer takes the focus.
   const [guessFocus, setGuessFocus] = useState(0);
   const slotRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -466,8 +408,7 @@ export function TeamView({
       run: () => {
         setPanel('radio');
         seek(timeOfSeq(tl, m.seq));
-        // The row exists once the panel and the seek have rendered, which may be after the next
-        // frame: wait for it rather than guess, or the focus stays where the menu gave it back.
+        // The row may appear more than a frame later; wait for it.
         focusWhenThere(() =>
           document.querySelector<HTMLElement>(`[data-testid="radio"] [data-number="${m.number}"]`),
         );
@@ -621,10 +562,6 @@ export function TeamView({
   );
 }
 
-/**
- * The team's agents: the four seats, the steward when it joined and each monitor, each a link to
- * its own view of the build. Names and a monitor's access only: what an agent did is in its view.
- */
 function AgentStrip({
   agents,
   current,
@@ -667,11 +604,6 @@ function AgentStrip({
   );
 }
 
-/**
- * The chapter playing, as the build's story tells it (chapters.ts): its place
- * in the story and its name. It opens the list of chapters, each opening the
- * turn it belongs to; [ and ] step through them.
- */
 function ChapterControl({
   chapters,
   t,
@@ -718,11 +650,6 @@ function ChapterControl({
   );
 }
 
-/**
- * The step the car is at, in one line beside it: the latest change, its seat
- * and what it set ("Change 5", Race engineer, "Tire compound Soft → Hard"), or
- * the starting car. It says in words what the car shows.
- */
 function StepLine({ tl, frame }: { tl: Timeline; frame: BuildFrame }) {
   let last: TeamChange | null = null;
   let at = -1;
@@ -733,8 +660,7 @@ function StepLine({ tl, frame }: { tl: Timeline; frame: BuildFrame }) {
       at = i;
     }
   }
-  // Made in the turn the build is at, the change is also the top line of that turn in Turns:
-  // where Turns stands beside the car, its setting is said there, not twice (review 28).
+  // When Turns is beside the car it already says this change's setting; do not say it twice.
   let inTurn = at >= 0;
   for (let i = at + 1; i < frame.index && inTurn; i++)
     if (tl.events[i]!.event.kind === 'turn') inTurn = false;
@@ -758,7 +684,6 @@ function StepLine({ tl, frame }: { tl: Timeline; frame: BuildFrame }) {
   );
 }
 
-/** Who holds each duty at this point of the build, and how they came to. */
 function Duties({ record, frame }: { record: BuildRecord; frame: BuildFrame }) {
   const held = dutiesAt(record, frame.seq);
   const since = (h: DutyHolder) =>
@@ -798,7 +723,6 @@ function Duties({ record, frame }: { record: BuildRecord; frame: BuildFrame }) {
   );
 }
 
-/** Where a session being played stands now, from the server's state. */
 function LiveState({ live, rounds }: { live: LiveStatus; rounds: number }) {
   if (live.halted) return <>Halted</>;
   switch (live.phase) {
@@ -875,13 +799,10 @@ function Transport({
   onSpeed: (s: (typeof SPEEDS)[number]) => void;
   moments: readonly KeyMoment[];
   chapters: readonly Chapter[];
-  /** A session being played: whether the view follows its newest event, and how to go back to it. */
   live?: { following: boolean; onLive: () => void } | undefined;
-  /** Before the sign-off: open the guess now. */
   guess?: (() => void) | undefined;
 }) {
   const pct = (t / tl.duration) * 100;
-  // The keys come from the registry entries these buttons run: written once, there.
   const keysOf = useKeys();
   const toggleKeys = keysOf('build.toggle');
   const prevKeys = keysOf('build.prev');
@@ -891,13 +812,7 @@ function Transport({
   const next = stepMoment(moments, t, 1);
   const chapter = chapterAt(chapters, t);
   const scrubRef = useRef<HTMLInputElement>(null);
-  /*
-   * Pointing along the timeline names the chapter under the pointer and its
-   * time, in the page's tooltip: once one has shown, moving along is instant.
-   * The words are worked out in render from the chapters as they are now, so a
-   * reveal or a hide renames them at once; with the keyboard (no pointer) they
-   * name the playhead's chapter. Nothing is written into the element by hand.
-   */
+  // The hover tooltip's words are computed in render, so a reveal renames chapters at once.
   const [hover, setHover] = useState<{ at: number; x: number } | null>(null);
   const onHover = (e: ReactPointerEvent<HTMLDivElement>) => {
     const input = scrubRef.current;
@@ -906,8 +821,7 @@ function Transport({
     const at = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * tl.duration;
     setHover({ at, x: Math.round(e.clientX) });
   };
-  // A key moves the playhead (the slider's own, or the build's from anywhere): from then on the
-  // words follow the playhead, as the slider announces it, until the pointer moves again.
+  // After a key moves the playhead, the words follow it until the pointer moves again.
   useEffect(() => {
     if (!hover) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1020,7 +934,7 @@ function Transport({
           data-tip-delay="quick"
           onChange={(e) => onSeek(Number(e.currentTarget.value))}
           onKeyDown={(e) => {
-            // Arrows step from change to test, the moments a reader comes back for.
+            // Arrows step between changes and tests.
             if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
             const m = stepMoment(moments, t, e.key === 'ArrowLeft' ? -1 : 1);
             e.preventDefault();

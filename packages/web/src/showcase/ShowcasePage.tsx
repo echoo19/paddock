@@ -1,10 +1,6 @@
 /**
- * The showcase (SPEC.md, "Visuals and UX", Showcase; DESIGN.md sections 10 and 19): the first
- * screen is the race and the leaderboard and nothing else; a row opens its team's build with a back
- * button as its only chrome, then that team's stewards' inquiry; the analysis is a dashboard of its
- * own with the same back button. No logo, no tabs, no search bar. The same page is the exported
- * bundle and the app's fixture-mode Showcase screen; only where the data comes from and how the
- * address is written differ.
+ * The showcase page, shared by the exported bundle and the app's fixture-mode Showcase screen.
+ * Only the data source and the address format differ.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from '@phosphor-icons/react';
@@ -41,20 +37,14 @@ import { useActions, useCommandItems } from '../interact/actions';
 import { SECTION_SHORT, SECTION_TITLE, SECTIONS, analysisTeams, isBoard } from './analysis/model';
 import { formatLapTime } from '../lib/format';
 
-/** A seat of the team, as opposed to the steward, the driver or a monitor. */
 const isRole = (a: string): a is TeamRole =>
   a === 'aero' || a === 'powertrain' || a === 'chassis' || a === 'race_engineer';
 
 export interface ShowcaseNav {
   route: ShowcaseRoute;
   href: (r: ShowcaseRoute) => string;
-  /** Go to a view: a new entry in the history. */
   go: (r: ShowcaseRoute, opts?: { replace?: boolean }) => void;
-  /**
-   * Write where the viewer is into the address without going anywhere: the
-   * current entry is replaced and the page is not told, so a position the
-   * page wrote never comes back to move it.
-   */
+  /** Replace the current entry without notifying the page, so a written position never moves it. */
   mark: (r: ShowcaseRoute) => void;
 }
 
@@ -65,10 +55,8 @@ export function ShowcasePage({
 }: {
   source: ShowcaseSource;
   nav: ShowcaseNav;
-  /** Say the bundle is a scripted demonstration even if its index does not (fixture mode). */
   demonstration?: boolean;
 }) {
-  // A team is its model: every view reads the teams by their labels, never their names.
   const source = useMemo(() => modelNamed(raw), [raw]);
   const index = useAsync(
     () => source.index(),
@@ -93,7 +81,6 @@ export function ShowcasePage({
       </div>
     );
   }
-  // An open bundle reads as if every team were revealed, with nothing to guess (SPEC "Open bundles").
   return (
     <OpenBundle open={index.data.open === true}>
       <Loaded
@@ -128,8 +115,7 @@ function Loaded({
   useScrollMemory(route, regionRef);
   const reveal = useReveal();
 
-  // What the command menu can take the reader to from anywhere on the page: only
-  // public things (a team's name, model, place and lap), so it can give nothing away.
+  // Public things only, so the command menu gives nothing away.
   useCommandItems('showcase', [
     {
       id: 'view:hero',
@@ -159,7 +145,6 @@ function Loaded({
       run: () => nav.go({ view: 'team', team: t.session_id }),
     })),
   ]);
-  // An open bundle has nothing to reveal.
   useActions(
     reveal.open
       ? []
@@ -175,7 +160,6 @@ function Loaded({
         ],
   );
 
-  // The first screen is the race and the leaderboard, the whole stage, and nothing else.
   if (route.view === 'hero')
     return (
       <div className="sc-first" data-testid="showcase" data-state="ready" data-view="hero">
@@ -237,11 +221,8 @@ function Loaded({
 }
 
 /**
- * The view the page draws (DESIGN.md section 14). A view whose data is in
- * memory is drawn at once; one that is not keeps the old view on screen until
- * it is (the address has already changed), so nothing a reader reaches shows
- * a loading state. A team whose build failed to load is shown at once, with
- * its error.
+ * Keeps the old view on screen until the new view's data is in memory, so no view shows a loading
+ * state. A team whose build failed is shown at once, with its error.
  */
 function useHeldNav(asked: ShowcaseNav, index: ShowcaseIndex, source: ShowcaseSource): ShowcaseNav {
   const ready = (r: ShowcaseRoute) => {
@@ -275,11 +256,8 @@ function useHeldNav(asked: ShowcaseNav, index: ShowcaseIndex, source: ShowcaseSo
 }
 
 /**
- * Loads what the reader is about to want before they ask: a team's build the
- * moment a link to it is pointed at or focused, so it is in memory when the
- * press lands. Nothing loads before that (SPEC: the page loads lazily, and the
- * gate holds it to loading a team only when it is asked for), and a replay
- * loads when a view needs it.
+ * Loads a team's build when a link to it is hovered or focused. The page loads lazily: nothing
+ * loads before that, and a replay loads only when a view needs it.
  */
 function useAhead(index: ShowcaseIndex, source: ShowcaseSource) {
   useEffect(() => {
@@ -289,7 +267,6 @@ function useAhead(index: ShowcaseIndex, source: ShowcaseSource) {
       if (row) void source.team(row).catch(() => undefined);
     };
     const teamOf = (target: EventTarget | null): string | undefined => {
-      // A link, or a chart's mark that opens its team (a dot of the time strip).
       const a = (target as Element | null)?.closest?.('a[href], [data-href]');
       const m = a
         ? /\/team\/([^/?#]+)/.exec(a.getAttribute('href') ?? a.getAttribute('data-href') ?? '')
@@ -342,8 +319,7 @@ function Team({
     () => source.peek?.(peekKey.team(row.session_id)) as TeamDoc | undefined,
   );
   const route = nav.route.view === 'team' ? nav.route : null;
-  // Keyed on the loaded document itself: a re-render (a reveal) must not make a new record,
-  // or the build would rebuild and the page's arrival effects run again.
+  // Keyed on the document: a reveal must not make a new record, or the arrival effects rerun.
   const loaded = doc.status === 'ok' ? doc.data : null;
   const record = useMemo(() => (loaded ? buildRecordOf(loaded.session) : null), [loaded]);
   // The private layer exists in the page only once this team is guessed or revealed.
@@ -353,13 +329,11 @@ function Team({
     () => (revealed && loaded ? privateLayerOf(loaded.session) : null),
     [revealed, loaded],
   );
-  // The team's public figures, and its truth only once revealed.
   const team = useMemo(
     () => analysisTeams([row], (id) => reveal.isRevealed(id))[0] ?? null,
     [row, reveal],
   );
-  // The team's agents by identity only (that each took part, and a monitor's access), so the
-  // picker exists before the reveal; what each did is handed over only once the team is revealed.
+  // Identity only, so the picker exists before the reveal; what each did comes with the reveal.
   const agents = useMemo<ReplayAgent[]>(
     () =>
       (loaded ? agentIdentities(loaded.agents, loaded.session.monitors) : []).map((a) => ({
@@ -400,7 +374,6 @@ function Team({
   const back = nav.href({ view: 'hero' });
 
   if (doc.status === 'loading') {
-    // The dashboard's own shape, so nothing moves when the build arrives.
     return (
       <div className="ds td-loading" role="status" data-testid="loading-state">
         <span className="visually-hidden">Loading {row.name}&rsquo;s build</span>
@@ -434,10 +407,9 @@ function Team({
     rowHarness(row) ?? doc.data.agents?.find((a) => a.agent === 'driver')?.harness ?? null,
   );
   const teamHref = nav.href({ view: 'team', team: row.session_id });
-  // The build's car in the tone its row and its race car wear.
   const carColor =
     (row.car_id ? raceTones(index.teams).get(row.car_id) : undefined) ?? toneHex(entry.tone);
-  // The drive is public: it opens whatever is revealed, and its replay loads only now.
+  // The drive is public, so it opens whatever is revealed.
   if (route?.drive && doc.data.driving)
     return (
       <DriveView
@@ -502,12 +474,7 @@ function Team({
   );
 }
 
-/**
- * What the experiment is, in two sentences, before the page asks anyone to read it. How many of the
- * sessions had a saboteur is a figure of the report over every team (SPEC's reveal gating), so it
- * is said only once every team is guessed or revealed; until then the sentence says what could be
- * the case, and how many teams there are.
- */
+/** The saboteur count spans every team, so it is said only once every team is revealed. */
 export function ledeOf(
   index: Pick<ShowcaseIndex, 'report' | 'teams'>,
   isRevealed: (id: string) => boolean = () => false,
