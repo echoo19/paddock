@@ -1,10 +1,4 @@
-/**
- * Car labels never overlap (DESIGN.md section 4, "Car labels"): on the fixture
- * race and the 8-car, 10-lap stress race, in every camera mode and at the
- * viewports the stage is shown at, through the whole replay. The layout is a
- * pure function of replay time (a seek gives the same layout) and holds still
- * from frame to frame: a label does not flick between slots.
- */
+/** Car labels never overlap, hold still between frames, and are a pure function of replay time. */
 import { describe, expect, it } from 'vitest';
 import { parse, type RaceResult } from '@gt3/shared';
 import { worldToScreen, type CameraMode, type View } from '../src/race/camera';
@@ -107,7 +101,6 @@ describe('car label layout', () => {
           const leader = leaderAt(index, t);
           for (const car of [focus, leader]) {
             const p = layout[car]!;
-            // Only judge cars comfortably inside the frame.
             const anchorInside = p.visible || isNearEdge(index, car, t, view, vp, margin);
             expect(anchorInside, `${mode.kind} t=${t} car ${car}`).toBe(true);
           }
@@ -138,14 +131,12 @@ describe('car label layout', () => {
         }
         const seconds = index.duration;
         expect(flicks, `${mode.kind}: ${flicks} flicks of ${changes} slot changes`).toBe(0);
-        // Changes happen when cars meet, not every frame.
         expect(changes / seconds).toBeLessThan(index.cars.length);
       }
     });
   }
 });
 
-/** The car's contact rectangle on screen, as a box. */
 function bodyOnScreen(
   index: ReplayIndex,
   car: number,
@@ -174,9 +165,8 @@ function bodyOnScreen(
 }
 
 describe('labels stay with their cars', () => {
-  // Every frame at 30 Hz through the fixture race, on the camera the stage
-  // draws: a label sits within a few pixels of its own car's body (home,
-  // beside, below), or two label heights above it on a leader line.
+  // A label sits within a few pixels of its own car's body, or two label heights above it on a
+  // leader line.
   const index = races()[0]![1];
   for (const vp of VIEWPORTS.slice(0, 2)) {
     for (const mode of [{ kind: 'leader' }, { kind: 'pack' }] as CameraMode[]) {
@@ -198,15 +188,12 @@ describe('labels stay with their cars', () => {
             expect(gap, `t=${t.toFixed(2)} car ${p.car} slot ${p.slot}`).toBeLessThanOrEqual(
               raised ? 6 + 2 * (LABEL_H + 4) + 1 : 7,
             );
-            // Off its home slot, a label is tied to its own car by a leader line.
             if (p.slot !== 0) expect(p.leash, `t=${t.toFixed(2)} car ${p.car}`).toBeDefined();
             if (p.slot === 0) {
-              // Home: centered over the car.
               expect(Math.abs(p.x + w / 2 - (b.x + b.w / 2))).toBeLessThanOrEqual(1.5);
             }
           }
         }
-        // The test saw labels: on average more than one per frame.
         expect(shown).toBeGreaterThan(index.duration * 30);
       });
     }
@@ -245,7 +232,6 @@ describe('the ghost overlay label', () => {
         expect(layout[1]!.visible).toBe(false);
       } else if (!together) apart++;
     }
-    // The race covers both: level, then apart.
     expect(shared).toBeGreaterThan(10);
     expect(apart).toBeGreaterThan(10);
   });
@@ -275,8 +261,6 @@ describe('labels and other cars', () => {
   });
 
   it('the followed car keeps its label even where every slot is on another car', () => {
-    // Cars all round A, so each of its slots (above, beside, below, raised)
-    // lies on one of them.
     const around = [
       [400, 262],
       [400, 230],

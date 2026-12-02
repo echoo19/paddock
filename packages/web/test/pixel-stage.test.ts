@@ -1,11 +1,6 @@
 /**
- * The pixel stage's rules (DESIGN.md, "The stage palette" and "Pixel grid"):
- * every pixel is a palette color (a stage ramp or a ramp from an entry's own
- * livery); the stage palette stays small; one art pixel is a whole number of
- * device pixels and the buffer moves by whole device pixels; zoom comes from
- * a ladder, held steady by the chase cameras; the car on camera lands on the
- * pixel grid; and every frame is a pure function of replay time, tire marks
- * included, whatever was drawn before it.
+ * Every pixel is a palette color, one art pixel is a whole number of device pixels, and every frame
+ * is a pure function of replay time, tire marks included.
  */
 import { describe, expect, it } from 'vitest';
 import { liveryRim } from '../src/lib/palette';
@@ -57,7 +52,6 @@ describe('the stage palette', () => {
     const sizes = Object.values(STAGE_RAMPS).map((r) => r.length);
     expect(palette.count).toBe(sizes.reduce((a, b) => a + b, 0));
     expect(palette.count).toBeLessThan(80);
-    // Every ramp runs dark to light.
     for (const [name, ramp] of Object.entries(STAGE_RAMPS))
       for (let i = 1; i < ramp.length; i++)
         if (name !== 'crowd' && name !== 'lamp')
@@ -104,9 +98,8 @@ describe('the stage palette', () => {
 
 describe('a full field', () => {
   it('fits twelve cars in thirty-six distinct bright colors, each with its rim and edges, in the palette', () => {
-    // The server races up to twelve entries; every livery color and every
-    // outline must still have a palette entry (one byte per pixel, 255 is the
-    // car render's clear index).
+    // Up to twelve entries: every livery color and outline needs a palette entry (one byte per
+    // pixel; 255 is the car render's clear index).
     const { palette, at } = buildStagePalette();
     const pal = palette.clone();
     const base = index.replay.cars[0]!.design;
@@ -149,7 +142,6 @@ describe('the pixel grid', () => {
         expect(pv.shiftX).toBeGreaterThanOrEqual(0);
         expect(pv.shiftX).toBeLessThan(P);
         expect(pv.view.zoom).toBeCloseTo(ppm * ART, 9);
-        // A world pixel's left edge on screen, from the buffer and from the overlay view.
         for (const wx of [pv.ox + 10, pv.ox + 200]) {
           const fromBuffer = ((wx - pv.ox) * P - pv.shiftX) / DPR;
           const fromView = (wx / ppm - pv.view.cx) * pv.view.zoom + vp.width / 2;
@@ -204,7 +196,6 @@ describe('a frame is a pure function of time', () => {
     const scene = new PixelScene(index);
     for (const t of [100, 20, 110, 5]) frameFor(scene, mode, t);
     expect(Buffer.from(frameFor(scene, mode, 75).f.px).equals(Buffer.from(direct))).toBe(true);
-    // And played up to it in small steps.
     const played = new PixelScene(index);
     for (let t = 70; t < 75; t += 0.5) frameFor(played, mode, t);
     expect(Buffer.from(frameFor(played, mode, 75).f.px).equals(Buffer.from(direct))).toBe(true);

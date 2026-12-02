@@ -1,9 +1,5 @@
 // @vitest-environment jsdom
-/**
- * A popover whose anchor alone leaves the page, while the component that owns it stays, goes at
- * once (review 28): it does not linger through its exit fade where nothing is any more. Closed in
- * the ordinary way it still fades.
- */
+/** A popover whose anchor leaves the page while its owner stays goes at once, with no exit fade. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
@@ -65,7 +61,6 @@ describe('a popover and its exit', () => {
       await Promise.resolve();
     });
     expect(screen.queryByTestId('pop')).toBeNull();
-    // The owner is still there.
     expect(screen.getByTestId('close')).toBeTruthy();
   });
 

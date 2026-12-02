@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Server-driven pieces of the UI: the connect lines come from the server
- * verbatim, entry_updated changes one card (and an open entry) in place, the
- * integrity banner explains a changed rules file, and a session shows the
- * ruleset hash it is pinned to.
+ * Server-driven UI: connect lines verbatim, entry_updated in place, the integrity banner, and a
+ * session's pinned ruleset hash.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -44,7 +42,6 @@ beforeAll(() => {
 
 afterEach(cleanup);
 
-/** Fixture source with selected methods replaced and a way to push events. */
 function source(over: Partial<DataSource> = {}) {
   const base = new FixtureDataSource({ dataUrl: '/fixture-data/', fetch: fileFetch });
   const listeners = new Set<(e: LiveEvent) => void>();
@@ -101,7 +98,6 @@ describe('connect panel', () => {
     expect(screen.getByTestId('connect-stdio').getAttribute('data-command')).toBe(
       info.claude_code.stdio,
     );
-    // Displayed with the invisible override made visible.
     expect(screen.getByTestId('connect-stdio').textContent).not.toContain(RLO);
     act(() => {
       fireEvent.click(screen.getByTestId('connect-tab-codex'));
@@ -195,7 +191,6 @@ describe('entry_updated', () => {
     expect(card().textContent).toMatch(/1777/);
     expect(others()).toEqual(before);
     expect(listEntries).toHaveBeenCalledTimes(1);
-    // An update for an entry not shown here changes nothing.
     await push({ type: 'entry_updated', entry: { ...rated(target, 1500), id: 'ent_elsewhere' } });
     expect(screen.getAllByTestId('garage-card')).toHaveLength(list.length);
   });

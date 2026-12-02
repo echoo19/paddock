@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Self-hosting (docs/SELF_HOSTING.md, docs/API.md "Changes"): agent keys,
- * keyed connect lines, the failed-auth limit (429 with Retry-After), and the
- * sign-in host when the server has a public URL.
+ * Self-hosting (docs/SELF_HOSTING.md): agent keys, keyed connect lines, the failed-auth limit
+ * (429 with Retry-After), and the sign-in host when the server has a public URL.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -252,7 +251,6 @@ describe('agent keys', () => {
     expect(screen.getByTestId('connect-http').getAttribute('data-command')).toMatch(
       /Authorization: Bearer \$GT3_AGENT_KEY/,
     );
-    // Collapsed until asked for.
     expect(screen.queryByTestId('agent-key-create')).toBeNull();
     await act(async () => {
       fireEvent.click(screen.getByTestId('agent-keys-toggle'));
@@ -310,7 +308,6 @@ describe('the sign-in host', () => {
     // A LAN public URL: localhost and 127.0.0.1 are both the wrong host.
     const lan = signInOrigin('http://192.168.1.20:4700/mcp');
     expect(hostHint('http://127.0.0.1:4700/', lan)?.there).toBe('192.168.1.20:4700');
-    // No public URL known: the loopback rule.
     expect(hostHint('http://localhost:4700/#/', undefined)?.link).toBe('http://127.0.0.1:4700/#/');
     expect(hostHint('http://127.0.0.1:4700/#/', undefined)).toBeNull();
     expect(signInOrigin('not a url')).toBeUndefined();
@@ -381,7 +378,6 @@ describe('the showcase in a live app', () => {
     expect(screen.getByTestId('screen-not-found')).toBeTruthy();
     expect(screen.queryByTestId('screen-showcase')).toBeNull();
     expect(screen.queryByTestId('nav-showcase')).toBeNull();
-    // Nor the car-change lab, drawn from generated data.
     await act(async () => {
       window.location.hash = '#/lab/car-change';
       window.dispatchEvent(new HashChangeEvent('hashchange'));

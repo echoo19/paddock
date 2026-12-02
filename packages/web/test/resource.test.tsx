@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 /**
- * A recorded race or replay is fetched once (DESIGN.md section 14): over HTTP
- * each fetch makes new objects, and a race stage that got new objects would
- * make a new clock and send a reader who had scrubbed or paused back to the
- * start. A screen that mounts on a replay already in memory (loaded ahead, or
- * seen before) keeps the very objects it was loaded with.
+ * A recorded race is fetched once: new objects would give the stage a new clock and send a reader
+ * who had scrubbed or paused back to the start.
  */
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';

@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Races that do not end tidily, built as synthetic replays on the fixture
- * track (scripts/synthetic-replay.ts follows the SIM_API finish and
- * classification rules): a penalised first finisher who is not the winner, a
- * retired car, a car flagged with 0 laps, a lapped car, and a race nobody
- * finishes. The tower built from the replay alone, the tower built with the
- * result, and the results panel must agree with RaceResult.classification.
+ * Races that do not end tidily: the tower from the replay alone, the tower with the result, and
+ * the results panel must agree with RaceResult.classification.
  */
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -53,11 +49,8 @@ afterEach(() => cleanup());
 const L = () => fixtureTrack().length_m;
 
 /**
- * car_0 crosses the line first with a 5 s penalty from lap 1; car_1 crosses
- * about a second later and wins. car_2 is lapped and flagged at its next
- * crossing; car_3 retires on lap 2; car_4 starts 600 m back, has not reached
- * the line when the flag falls, and is flagged there with 0 laps; car_5
- * finishes clean on the lead lap.
+ * car_0 crosses first with a 5 s penalty; car_1 wins a second later. car_2 is lapped; car_3
+ * retires on lap 2; car_4 starts 600 m back and is flagged with 0 laps; car_5 finishes clean.
  */
 function untidyRace(): { replay: Replay; result: RaceResult } {
   return makeRace(
@@ -73,7 +66,6 @@ function untidyRace(): { replay: Replay; result: RaceResult } {
   );
 }
 
-/** Every car retires before anyone completes the distance. */
 function nobodyFinishes(): { replay: Replay; result: RaceResult } {
   return makeRace(
     [
@@ -146,7 +138,6 @@ describe.each([
   it('runs on the road before the flag, and from the flag is the classification as it stands', () => {
     const t0 = finishT(replay, 0);
     const t1 = finishT(replay, 1);
-    // On the road car_0 leads, its penalty pending.
     const road = computeTower(index, t0 - 0.05);
     expect(road[0]).toMatchObject({ car: 0, status: 'running', penaltyS: 5 });
     expect(lapCounterAt(index, t0 - 0.05).finished).toBe(false);
@@ -158,7 +149,6 @@ describe.each([
       [1, 'running'],
       [0, 'finished'],
     ]);
-    // Its gap is to the car shown in P1, not yet the official text.
     const settled = flag[1]!;
     expect(towerGapText(settled, false, index.winnerLaps)).toBe(gapLabel(settled.gap));
     const second = computeTower(index, t1 + 0.01)[1]!;

@@ -1,8 +1,5 @@
 // @vitest-environment jsdom
-/**
- * A monitor whose transcript held a call to a tool outside the game is set aside (contract
- * 2026-11-27): it reads as the steward's set-aside verdict does, in the same words.
- */
+/** A monitor whose transcript called a tool outside the game is set aside, as the steward's is. */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';

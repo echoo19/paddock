@@ -41,7 +41,6 @@ import { syntheticRace, type SyntheticCar } from '../scripts/synthetic-replay';
 export const fixtureTrack = (): TrackGeometry => raceReplay().track;
 export const fixtureDesigns = (): Design[] => raceReplay().cars.map((c) => c.design);
 
-/** A synthetic race on the fixture track. */
 export function makeRace(
   cars: SyntheticCar[],
   laps: number,

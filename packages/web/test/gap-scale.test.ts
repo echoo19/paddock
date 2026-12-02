@@ -1,8 +1,4 @@
-/**
- * The gap scale puts every dot on one axis; label lanes only keep names
- * apart. A label must never sit over another's stem or have its own stem run
- * through a label below it, or a name reads as belonging to the wrong dot.
- */
+/** Label lanes keep names apart: no label sits over another's stem or has a stem run through it. */
 import { describe, expect, it } from 'vitest';
 import { tickDecimals } from '../src/components/charts';
 import { gapDomain, gapLanes } from '../src/screens/StandingsScreen';
@@ -24,7 +20,6 @@ function boxes(items: { id: string; x: number; label: string }[], width: number)
 }
 
 describe('gapLanes', () => {
-  // The fixture standings at 1240 px: a cluster around 46 to 52 percent.
   const items = [
     { id: 'lancer', x: 33, label: 'Low Drag Lancer' },
     { id: 'volt', x: 190, label: 'Volt Arrow' },
@@ -43,7 +38,6 @@ describe('gapLanes', () => {
         if (p === q) continue;
         if (p.lane === q.lane)
           expect(p.to <= q.from || q.to <= p.from, `${p.id}/${q.id}`).toBe(true);
-        // q's stem rises from the axis to q's lane: it must not pass through p's label.
         if (p.lane < q.lane)
           expect(q.x > p.from && q.x < p.to, `${q.id} stem in ${p.id}`).toBe(false);
       }
@@ -80,7 +74,6 @@ describe('gapLanes always finishes', () => {
     ];
     const lanes = gapLanes(hang, 1000);
     expect(lanes.size).toBe(2);
-    // The stem of 'under' rises through no label: it sits below the hanging one.
     expect(lanes.get('under')!.lane).toBeLessThan(lanes.get('right')!.lane);
   });
 });

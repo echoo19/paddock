@@ -1,8 +1,6 @@
 /**
- * The lower third's moments on a race with bunched penalties and contact:
- * every penalty in the window is listed and leaves on its own clock, and a
- * contact is named striker first, once per run of touches between the same
- * two cars.
+ * Every penalty in the window is listed and leaves on its own clock; contact names the striker
+ * first, once per run of touches between the same two cars.
  */
 import { describe, expect, it } from 'vitest';
 import type { Replay } from '@gt3/shared';

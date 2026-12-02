@@ -1,8 +1,6 @@
 /**
- * Scrubber marks on races with contact every few seconds and penalised
- * finishers: contacts close in time share one mark, penalties and fastest laps
- * paint over contact, and lap ticks follow the lap counter, not the first car
- * across.
+ * Contacts close in time share one mark, penalties and fastest laps paint over contact, and lap
+ * ticks follow the lap counter.
  */
 import { describe, expect, it } from 'vitest';
 import type { Replay } from '@gt3/shared';
@@ -21,8 +19,7 @@ function busyRace(): Replay {
     ],
     3,
   );
-  // Contact in bursts: five touches 0.3 s apart at 10 s, one at 40 s, three at 60 s.
-  // And a long scrape: a touch every 0.5 s from 80 s to 90 s.
+  // Contact in bursts at 10 s, 40 s and 60 s, and a touch every 0.5 s from 80 s to 90 s.
   const scrape = Array.from({ length: 21 }, (_, i) => 80 + i * 0.5);
   const touches = [10, 10.3, 10.6, 10.9, 11.2, 40, 60, 60.5, 61, ...scrape];
   const contacts = touches.map((t) => ({

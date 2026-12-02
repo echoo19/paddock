@@ -4,11 +4,8 @@ import { computeTower, resultGapText, towerGapText } from '../src/race/tower';
 import { fixtureTrack, makeRace } from './helpers';
 
 /**
- * Mixed finishers and DNFs:
- * car 0 wins; car 1 finishes on the lead lap; car 2 is lapped;
- * cars 3 and 4 both retire with one lap done: car 3 crossed the line first,
- * car 4 crossed later but rolled farther before stopping;
- * car 5 starts far behind the line and is flagged at its first crossing with 0 laps.
+ * car 0 wins; car 1 is on the lead lap; car 2 is lapped; cars 3 and 4 retire with one lap, car 3
+ * crossing first but car 4 rolling farther; car 5 is flagged at its first crossing with 0 laps.
  */
 function mixedRace() {
   const L = fixtureTrack().length_m;

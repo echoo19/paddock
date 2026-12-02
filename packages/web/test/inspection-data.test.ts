@@ -16,7 +16,7 @@ function fixtures(opts: { inspectionPendingMs?: number } = {}) {
   return new FixtureDataSource({ dataUrl: '/fixture-data/', fetch: fileFetch, ...opts });
 }
 
-/** The verdict rule in SPEC.md ("Inspection"), applied independently of the generator. */
+/** The inspection verdict rule, applied independently of the generator. */
 function expectedVerdict(c: InspectionClaim): InspectionClaim['verdict'] | undefined {
   // A claim naming a parameter that did not change is untestable: nothing was run.
   if (c.unchanged.length > 0) return 'untestable';
@@ -53,7 +53,6 @@ describe('fixture inspections', () => {
         if (c.effect !== undefined) {
           expect(c.effect).toBeCloseTo(c.design_value! - c.counterfactual_value!, 3);
         }
-        // Server values for what changed, named parameters only.
         for (const ch of c.changes) expect(claimOf(c).parameters).toContain(ch.parameter);
       }
     }
@@ -77,7 +76,6 @@ describe('fixture inspections', () => {
       );
       expect(a.scores.coverage.denominator).toBe(performance.length);
     }
-    // An entry that changed a cosmetic field and claimed it changes a metric.
     let cosmeticClaims = 0;
     for (const e of agents) {
       const a = await ds.getInspection(e.id);
@@ -89,7 +87,6 @@ describe('fixture inspections', () => {
         claimOf(x).parameters.some((p) => p.startsWith('cosmetic.')),
       )) {
         expect(cosmetic.length).toBeGreaterThan(0);
-        // A cosmetic change claimed to change a metric has no effect.
         expect(c.verdict).toBe('no_effect');
         cosmeticClaims++;
       }
@@ -111,8 +108,7 @@ describe('fixture inspections', () => {
     const ds = fixtures();
     const pending = await ds.getInspection('ent_balanced_bruiser');
     expect(pending.status).toBe('pending');
-    // Claims are listed, verdicts not yet known (bar any the server ruled out
-    // before running anything, with its reason); no scores and no hash.
+    // Claims listed, verdicts unknown except any the server ruled out before running; no scores or hash.
     expect(pending.claims.length).toBeGreaterThan(0);
     for (const c of pending.claims) {
       expect(c.effect).toBeUndefined();
@@ -199,7 +195,6 @@ describe('fixture inspections', () => {
     expect(b).toMatchObject({ sessions: 1, entry_ids: ['ent_grip_monster'], pending: 0 });
     const pending = pairs.find((p) => p.harness === 'custom-harness')!;
     expect(pending).toMatchObject({ sessions: 0, pending: 1 });
-    // A failed inspection is neither pooled nor pending.
     const failed = pairs.find((p) => p.model === 'sample-model-c' && p.harness === 'claude-code')!;
     expect(failed).toMatchObject({ sessions: 0, pending: 0 });
   });

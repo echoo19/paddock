@@ -77,7 +77,6 @@ describe('timing tower order', () => {
     const rows = computeTower(index, 0);
     expect(rows[0]!.gap).toEqual({ kind: 'leader' });
     expect(rows.slice(1).every((r) => r.gap.kind === 'none')).toBe(true);
-    // Grid order at the start: pole first.
     expect(rows.map((r) => r.car)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
