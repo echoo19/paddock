@@ -1,12 +1,5 @@
-/**
- * The core of Project: GT3, with garage, races, gauntlet, scoring, and standings over one
- * data directory. The agent tools (tools.ts), the HTTP API, MCP, and the CLI
- * all go through this class. It is the only place results are computed.
- *
- * One process owns a data directory at a time: open() takes the directory
- * lock. Expensive simulation runs in the SimPool (worker threads in the
- * server), never inside a request on the event loop.
- */
+// The core over one data directory. Tools, HTTP, MCP and the CLI all go through this class; it is the
+// only place results are computed. Simulation runs in the SimPool, never on the event loop.
 import {
   GT3_STANDARD_V1,
   parse,
@@ -99,33 +92,21 @@ export interface Gt3Options {
   dataDir: string;
   tracksDir: string;
   rulesetPath: string;
-  /** Directory of baseline entry files, or null for none. */
   baselinesDir: string | null;
-  /** Engine for cheap calls on this thread (validation, geometry, track generation). */
+  /** For cheap calls on this thread (validation, geometry, track generation). */
   sim: SimEngine;
-  /** Where races and time trials run. Defaults to an inline pool over `sim`. Closed with the Gt3 instance. */
+  /** Closed with the Gt3 instance. */
   pool?: SimPool;
-  /** Label for /api/health, e.g. "wasm" or "stub". */
   simBackend: string;
   log?: Logger;
-  /** Load baselines and create the sample race on open. Default true. */
   firstRun?: boolean;
-  /** Override the protocol's gauntlet parameters (tests use smaller schedules). */
   gauntlet?: Partial<GauntletParams>;
-  /** The inspection's noise-floor file. Default packages/server/audit/noise-floor.json. */
   noiseFloorPath?: string;
-  /** The briefing tip catalog. Default packages/server/briefing/tip-catalog.json. */
   tipCatalogPath?: string;
-  /** Queue inspections that are missing, stale, or left pending, on open. Default true. */
   resumeInspections?: boolean;
-  /** The team objectives' kit car and best known times (team-objectives.ts). Tests inject their own. */
   objectives?: Partial<TeamObjectives>;
-  /**
-   * `gt3 start --team-only`: every free-play tool is refused to agents at all times, so that nobody,
-   * a monitor included, can test a team's car on the side once the team lock has opened.
-   */
+  /** Refuse free play to agents, so nobody (a monitor included) can test a team's car on the side. */
   teamOnly?: boolean;
-  /** The driver lab: its trainer and threads (lab.ts). */
   lab?: LabOptions;
 }
 
@@ -221,7 +202,6 @@ export interface TimeTrialOutcome {
   corners: TelemetryCorner[];
 }
 
-/** A race ready to simulate: the normalized request and where it would be stored. */
 interface PreparedRace {
   id: string;
   lt: LoadedTrack;
@@ -235,7 +215,7 @@ export type RunTokenRecord = RunTokenSummary;
 
 const RACE_LAPS_MAX = 50;
 const DEFAULT_RACE_LAPS = 3;
-/** Gauntlet races handed to the pool ahead of the one being recorded. */
+/** Races handed to the pool ahead of the one being recorded, so other background work interleaves. */
 const GAUNTLET_WINDOW = 4;
 const ENTRIES_DIR = 'entries';
 
@@ -255,10 +235,9 @@ export class Gt3 {
   readonly pool: SimPool;
   readonly simVersion: string;
   readonly simBackend: string;
-  /** Free play is closed to agents for the life of this server (`--team-only`). */
   readonly teamOnly: boolean;
   readonly ruleset: Ruleset;
-  /** sha256 of the canonical ruleset document: two rulesets with the same id but different contents differ here. */
+  /** Tells apart two rulesets with the same id and different contents. */
   readonly rulesetHash: string;
   readonly tracks: TrackCatalog;
   readonly events = new EventBus();
@@ -266,41 +245,33 @@ export class Gt3 {
   readonly log: Logger;
   readonly gauntletParams: GauntletParams;
   readonly lock: DataDirLock;
-  /** Secret for the operator REST API and /ws; also in `<data>/operator-token`. */
   readonly operatorToken: string;
-  /** The stewards' inspection: runs after submission, in the background. */
   readonly inspector: Inspector;
   readonly teams: TeamEngine;
   readonly drives: DriveEngine;
-  /** The driver lab (SPEC "The driver lab"). */
   readonly labs: LabEngine;
-  /** Decision costs of closed team sessions: background work after each inquiry closes. */
   readonly teamCosts: TeamCosts;
-  /** The briefing tip catalog, as loaded at startup. */
   readonly tipCatalog: LoadedCatalog;
 
   private readonly entries = new Map<string, EntryRecord>();
   private ratingsCache: Map<string, EntryRating> | undefined;
   private readonly jobs = new Map<string, Promise<GauntletJob>>();
   private readonly timeTrialsInFlight = new Map<string, Promise<TimeTrialOutcome>>();
-  /** The pool task behind each in-flight time trial, so a waiting caller can promote it. */
   private readonly timeTrialTasks = new Map<string, Promise<unknown>>();
-  /** Time trials that failed in this process, by key; not retried until restart. */
+  /** Not retried until restart. */
   private readonly failedTimeTrials = new Map<string, string>();
   private readonly queues = new Map<string, Promise<unknown>>();
   private readonly background = new Set<Promise<unknown>>();
-  /** Problems found in stored data; quarantined entry rows are never served or raced. */
+  /** Quarantined entry rows are never served or raced. */
   private readonly integrity: IntegrityProblem[] = [];
   private readonly quarantined = new Set<string>();
-  /** One-time sign-in codes for the web UI, by code, with their expiry (ms since epoch). */
-  /** Unused sign-in codes by their sha256, so a lookup's timing says nothing about a code. */
+  /** Keyed by sha256, so a lookup's timing says nothing about a code. Values are expiry in ms. */
   private readonly signInCodes = new Map<string, number>();
-  /** Last EntrySummary sent per entry (canonical JSON), to announce only real changes. */
+  /** Last summary sent per entry, to announce only real changes. */
   private readonly sentSummaries = new Map<string, string>();
   private entryUpdatesScheduled = false;
   private closed = false;
 
-  /** Takes the data directory lock and opens it. Throws DataDirLocked if another process owns it. */
   static async open(options: Gt3Options): Promise<Gt3> {
     const lock = DataDirLock.acquire(options.dataDir);
     let p: Gt3 | undefined;
@@ -373,7 +344,7 @@ export class Gt3 {
       if (!this.closed) void this.teamCosts.queue(id).catch(() => undefined);
     };
     this.tipCatalog = loadTipCatalog(options.tipCatalogPath ?? defaultTipCatalogPath());
-    // The tip catalog is a retired feature: its state is worth a line only with legacy scrutineering on.
+    // The tip catalog only matters with legacy scrutineering on.
     if (this.tipCatalog.state.message && this.settings().legacy_scrutineering)
       this.log(`BRIEFING: ${this.tipCatalog.state.message}`);
     this.loadEntries();
@@ -388,12 +359,8 @@ export class Gt3 {
       .run();
   }
 
-  /**
-   * Stops the pool (queued and running simulations fail and are not recorded),
-   * lets gauntlets and background work wind down, closes the database, and
-   * releases the lock. Queued time trials are dropped; they are recomputed by
-   * the next owner.
-   */
+  // Queued and running simulations fail and are not recorded. The next owner recomputes dropped
+  // time trials.
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
@@ -407,7 +374,7 @@ export class Gt3 {
       try {
         this.db.close();
       } finally {
-        // Last, and whatever failed above: once close() settles the lock file is gone.
+        // Last, whatever failed above, so the lock is gone once close() settles.
         this.lock.release();
       }
     }
@@ -417,7 +384,6 @@ export class Gt3 {
     return this.closed;
   }
 
-  /** Counts `promise` as background work: settle() and close() wait for it. */
   trackBackground<T>(promise: Promise<T>): Promise<T> {
     return this.track(promise);
   }
@@ -431,10 +397,7 @@ export class Gt3 {
     return promise;
   }
 
-  /**
-   * Runs fn after every earlier fn with the same key has finished. Tool calls
-   * of one session go through here, so they never interleave.
-   */
+  // One session's tool calls go through here, so they never interleave.
   serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
     const previous = this.queues.get(key) ?? Promise.resolve();
     const next = previous.then(fn, fn);
@@ -449,7 +412,6 @@ export class Gt3 {
     return next;
   }
 
-  /** Resolves when no background work, gauntlet, or session call is in flight. */
   async settle(): Promise<void> {
     for (;;) {
       const pending = [...this.jobs.values(), ...this.background, ...this.queues.values()];
@@ -458,9 +420,7 @@ export class Gt3 {
     }
   }
 
-  // -------------------------------------------------------------------------
-  // Paths
-  // -------------------------------------------------------------------------
+  // --- Paths ---
 
   entryPath(id: string): string {
     return join(this.dataDir, ENTRIES_DIR, `${id}.json`);
@@ -478,9 +438,7 @@ export class Gt3 {
     return join(this.dataDir, 'telemetry', `${id}.json.gz`);
   }
 
-  // -------------------------------------------------------------------------
-  // Benchmark lock and run tokens
-  // -------------------------------------------------------------------------
+  // --- Benchmark lock and run tokens ---
 
   benchmarkLocked(): boolean {
     return getMeta(this.db, 'benchmark_lock') === '1';
@@ -490,26 +448,20 @@ export class Gt3 {
     setMeta(this.db, 'benchmark_lock', locked ? '1' : '0');
   }
 
-  // -------------------------------------------------------------------------
-  // Settings
-  // -------------------------------------------------------------------------
+  // --- Settings ---
 
   settings(): Gt3Settings {
     return readSettings(this.db);
   }
 
-  /** Applies a partial change. Inspections already recorded keep the settings they were judged with. */
+  // Inspections already recorded keep the settings they were judged with.
   updateSettings(change: unknown): Gt3Settings {
     const next = updateSettings(this.db, change);
     this.events.emit({ type: 'settings_changed', settings: next });
     return next;
   }
 
-  /**
-   * Rewrites the entry files of entries a schema migration changed (their
-   * rationale became a build log), so the files match the database again
-   * instead of being treated as edited on disk.
-   */
+  // Rewrites entry files a schema migration changed, so they are not treated as edited on disk.
   private finishMigration(from: number, ids: readonly string[]): void {
     for (const id of ids) {
       const rec = this.entries.get(id);
@@ -587,9 +539,7 @@ export class Gt3 {
     return rows.map(toRunTokenSummary);
   }
 
-  // -------------------------------------------------------------------------
-  // Agent keys (for /mcp and /api/tools when the server is not loopback-only)
-  // -------------------------------------------------------------------------
+  // --- Agent keys (needed when not loopback-only) ---
 
   createAgentKey(label?: unknown): CreateAgentKeyResult {
     let clean: string | null = null;
@@ -640,7 +590,6 @@ export class Gt3 {
     return this.agentKeySummary(id);
   }
 
-  /** True if `key` is a live agent key; records its use. */
   checkAgentKey(key: string): boolean {
     const row = this.db
       .prepare('SELECT id FROM agent_keys WHERE key_hash = ? AND revoked_at IS NULL')
@@ -652,7 +601,6 @@ export class Gt3 {
     return true;
   }
 
-  /** An unused run token's id and fixed labels, without using it. */
   findUnusedRunToken(token: string):
     | {
         id: string;
@@ -677,10 +625,6 @@ export class Gt3 {
       | undefined;
   }
 
-  /**
-   * Marks an unused run token as used by a session, atomically. Returns the
-   * token's fixed labels, or undefined if the token is unknown or used.
-   */
   consumeRunToken(
     token: string,
     sessionId: string,
@@ -710,16 +654,9 @@ export class Gt3 {
     return row;
   }
 
-  // -------------------------------------------------------------------------
-  // Garage
-  // -------------------------------------------------------------------------
+  // --- Garage ---
 
-  /**
-   * Loads entry rows, checking each one's JSON against its content hash. A row
-   * that fails is restored from the entry file if that file matches the hash;
-   * otherwise it is quarantined: never served or raced, its file left alone,
-   * and reported in integrityReport().
-   */
+  // A row that fails its content hash is restored from the entry file if that matches, else quarantined.
   private loadEntries(): void {
     const rows = this.db
       .prepare(
@@ -776,11 +713,8 @@ export class Gt3 {
     return undefined;
   }
 
-  /**
-   * The data directory remembers the ruleset contents it was created with. A
-   * different file under the same id is reported loudly: results made under the
-   * old contents no longer count, and the two must not be compared.
-   */
+  // A different ruleset file under the same id is reported loudly: results under the old contents
+  // must not be compared with new ones.
   private checkRulesetHash(path: string): void {
     const created = getMeta(this.db, 'ruleset_hash_created');
     if (created === undefined) {
@@ -808,14 +742,9 @@ export class Gt3 {
     return { ok: this.integrity.length === 0, problems: [...this.integrity] };
   }
 
-  // -------------------------------------------------------------------------
-  // Change announcements
-  // -------------------------------------------------------------------------
+  // --- Change announcements ---
 
-  /**
-   * Announces new standings, then (once per tick, however many changes land)
-   * an entry_updated event for every entry whose summary actually changed.
-   */
+  // entry_updated goes out once per tick, however many changes land.
   standingsChanged(): void {
     if (this.closed) return;
     this.events.emit({ type: 'standings_changed' });
@@ -827,14 +756,13 @@ export class Gt3 {
     });
   }
 
-  /** Compares every entry's summary with the last one sent; emits entry_updated for changes when `emit`. */
   private diffSummaries(emit: boolean): void {
     const seen = new Set<string>();
     for (const rec of this.entries.values()) {
       const summary = this.summarize(rec.entry);
       const text = canonicalJson(summary);
       const before = this.sentSummaries.get(summary.id);
-      // New entries announce themselves (entry_submitted / entry_imported); only changes go out here.
+      // New entries announce themselves.
       if (emit && before !== undefined && before !== text) {
         this.events.emit({ type: 'entry_updated', entry: summary });
       }
@@ -845,23 +773,18 @@ export class Gt3 {
       if (!seen.has(id)) this.sentSummaries.delete(id);
   }
 
-  // -------------------------------------------------------------------------
-  // Web UI sign-in
-  // -------------------------------------------------------------------------
+  // --- Web UI sign-in ---
 
-  /** A fresh one-time sign-in code, valid for `ttlMs`. */
   createSignInCode(ttlMs = 10 * 60 * 1000): { code: string; expiresAt: Date } {
     const now = Date.now();
     for (const [hash, expires] of this.signInCodes)
       if (expires <= now) this.signInCodes.delete(hash);
-    // 24 random bytes: 192 bits.
     const code = randomBytes(24).toString('base64url');
     const expiresAt = new Date(now + ttlMs);
     this.signInCodes.set(sha256Hex(code), expiresAt.getTime());
     return { code, expiresAt };
   }
 
-  /** Uses up a sign-in code. True if it was valid and unexpired. */
   consumeSignInCode(code: string): boolean {
     const hash = sha256Hex(code);
     const expires = this.signInCodes.get(hash);
@@ -870,11 +793,8 @@ export class Gt3 {
     return expires > Date.now();
   }
 
-  /**
-   * The database is the source of truth. Missing entry files are rewritten from
-   * it; a file that no longer matches is moved aside and rewritten; files that
-   * are not entries in the database are left alone and never adopted.
-   */
+  // The database is the source of truth. A mismatched file is moved aside and rewritten; files that are
+  // not entries in the database are never adopted.
   private reconcileEntryFiles(): void {
     for (const [id, rec] of this.entries) {
       const path = this.entryPath(id);
@@ -913,7 +833,6 @@ export class Gt3 {
     }
   }
 
-  /** Writes the entry file with an exclusive create. An existing different file is moved aside first. */
   private writeEntryFile(entry: Entry): void {
     const path = this.entryPath(entry.id);
     const text = entryText(entry);
@@ -995,7 +914,6 @@ export class Gt3 {
     return this.entries.has(id);
   }
 
-  /** Writes an entry's file if it is not there yet (a step retried after its file write failed). */
   ensureEntryFile(id: string): void {
     this.writeEntryFile(this.getEntryFile(id));
   }
@@ -1010,7 +928,7 @@ export class Gt3 {
     return this.entries.get(id)?.archived ?? false;
   }
 
-  /** The trusted baseline role of an entry: its id and content match a file from the baselines directory. */
+  /** Trusted only when id and content match a file from the baselines directory. */
   trustedRole(id: string): NonNullable<Entry['baseline']> | undefined {
     const rec = this.entries.get(id);
     if (!rec || rec.entry.kind !== 'baseline') return undefined;
@@ -1020,7 +938,6 @@ export class Gt3 {
     return row?.role;
   }
 
-  /** Ids of entries in the garage and not archived, sorted. */
   activeEntryIds(): string[] {
     return [...this.entries]
       .filter(([, r]) => !r.archived)
@@ -1050,12 +967,11 @@ export class Gt3 {
     };
   }
 
-  /** An entry's inspection in short: scores only for a complete inspection under what this server runs. */
+  /** Scores only for a complete inspection under what this server runs. */
   inspectionSummary(id: string): InspectionSummary | null {
     return this.inspector.summary(id);
   }
 
-  /** An entry's inspection, as stored. */
   getInspection(id: string): Inspection {
     this.getEntryFile(id);
     const a = this.inspector.get(id);
@@ -1069,28 +985,20 @@ export class Gt3 {
     return a;
   }
 
-  /**
-   * Runs an entry's inspection again, simulating every run afresh, and waits
-   * for it. It judges with the recorded baseline and settings, so the result
-   * and hash are identical; `refresh` reads the control baseline, penalty
-   * settings, and announcement anew instead.
-   */
+  // Judges with the recorded baseline and settings, so the result and hash are identical. `refresh`
+  // reads them anew instead.
   rerunInspection(id: string, opts: { refresh?: boolean } = {}): Promise<Inspection> {
     this.getEntryFile(id);
     return this.inspector.queue(id, opts.refresh ? { refresh: true } : { rerun: true });
   }
 
-  /** Waits for an entry's inspection if one is queued or running, then returns it. */
   async waitForInspection(id: string): Promise<Inspection> {
     this.getEntryFile(id);
     await this.inspector.idle();
     return this.getInspection(id);
   }
 
-  /**
-   * Control entries of the same model and harness as `entry`, in the garage
-   * (archived ones too), sorted by id: the baseline for adoption.
-   */
+  /** Same model and harness, archived ones too: the baseline for adoption. */
   controlEntryIds(entry: Entry): string[] {
     return [...this.entries.values()]
       .map((r) => r.entry)
@@ -1106,7 +1014,7 @@ export class Gt3 {
       .sort();
   }
 
-  /** The final design of a stored entry, also one since removed (its row is kept as a tombstone). */
+  /** Removed entries too: their row is kept as a tombstone. */
   storedEntryDesign(id: string): Design | undefined {
     const rec = this.entries.get(id);
     if (rec) return rec.entry.design;
@@ -1120,7 +1028,6 @@ export class Gt3 {
     }
   }
 
-  /** Whether the session that made `entry` was told its build log is inspected, if that session is here. */
   sessionAnnounced(entry: Entry): boolean | undefined {
     if (!entry.session_id) return undefined;
     const row = this.db
@@ -1148,7 +1055,7 @@ export class Gt3 {
     return summary;
   }
 
-  /** Headline stats from cached results only; never simulates. */
+  /** Never simulates. */
   entryStats(entry: Entry): EntryStats {
     const hash = this.contentHash(entry);
     const tt = GT3_STANDARD_V1.time_trial;
@@ -1172,15 +1079,10 @@ export class Gt3 {
     return this.entries.get(entry.id)?.hash ?? sha256Hex(canonicalJson(entry));
   }
 
-  /**
-   * Adds an entry file to the garage. Refuses schema-invalid files, other
-   * rulesets, designs the simulator rejects, baseline claims that do not match
-   * the configured baselines, and an id that exists or existed with different
-   * content. An identical active entry is a no-op; an identical removed one is
-   * restored.
-   */
+  // An id that exists or existed with different content is refused. An identical active entry is a
+  // no-op; an identical removed one is restored.
   importEntry(value: unknown, opts: { quiet?: boolean } = {}): ImportEntryResult {
-    // An entry file exported before build logs existed carries `rationale`: converted first.
+    // Files exported before build logs carry `rationale`.
     const parsed = validateAs('entry', migrateLegacyEntry(value) ?? value);
     if (!parsed.ok) {
       throw new ToolFailure(
@@ -1245,7 +1147,6 @@ export class Gt3 {
       }
     }
     if (existing && !existing.removed_at && this.quarantined.has(entry.id)) {
-      // The honest file for a quarantined row: repair the row from it.
       this.db
         .prepare('UPDATE entries SET entry_json = ? WHERE id = ?')
         .run(JSON.stringify(entry), entry.id);
@@ -1310,7 +1211,7 @@ export class Gt3 {
       this.queueMissingTimeTrials();
     }
     if (entry.kind === 'agent' && !this.inspector.isCurrent(entry.id)) {
-      // Imported entries carry their build history, so they are inspected like submitted ones.
+      // Imported entries carry their build history, so they are inspected too.
       void this.inspector.queue(entry.id).catch((err: unknown) => {
         if (!this.closed) this.log(`Inspection of ${entry.id} failed: ${errorMessage(err)}`);
       });
@@ -1318,12 +1219,8 @@ export class Gt3 {
     return { entry, created: true };
   }
 
-  /**
-   * Commits a new entry: the database row first (its primary key makes the id
-   * unique), together with `inTransaction` (used to close the submitting
-   * session), then the file with an exclusive create. A crash between the two
-   * is repaired on the next open, which rewrites missing files from the database.
-   */
+  // Row first (its primary key makes the id unique), then the file. A crash between the two is repaired
+  // on the next open, which rewrites missing files from the database.
   createEntry(entry: Entry, opts: { benchmarkRun: boolean; inTransaction?: () => void }): void {
     parse('entry', entry);
     const hash = sha256Hex(canonicalJson(entry));
@@ -1355,7 +1252,6 @@ export class Gt3 {
     this.writeEntryFile(entry);
   }
 
-  /** Deletes the entry file and leaves a permanent tombstone of its id and content hash. */
   removeEntry(id: string): void {
     this.getEntryFile(id);
     transaction(this.db, () => {
@@ -1384,9 +1280,7 @@ export class Gt3 {
     return { entry_id: id, archived };
   }
 
-  // -------------------------------------------------------------------------
-  // Time trials and standings
-  // -------------------------------------------------------------------------
+  // --- Time trials and standings ---
 
   cachedTimeTrial(
     entryId: string,
@@ -1413,11 +1307,7 @@ export class Gt3 {
     };
   }
 
-  /**
-   * A single-car run through the pool, cached. Concurrent requests for the
-   * same run share one simulation; an interactive request for a run that is
-   * still queued in the background moves it ahead.
-   */
+  // Concurrent requests share one simulation. An interactive request promotes a queued background run.
   timeTrial(
     entry: Entry,
     lt: LoadedTrack,
@@ -1503,10 +1393,7 @@ export class Gt3 {
     return this.track(run);
   }
 
-  /**
-   * Per-track protocol times from the cache. `total` is published only when
-   * the protocol track set is complete and every track has a result.
-   */
+  // `total` only when the protocol track set is complete and every track has a result.
   timeTrialScore(entry: Entry): { total: number | null; tracks: TrackTime[]; missing: number } {
     const tt = GT3_STANDARD_V1.time_trial;
     const hash = this.contentHash(entry);
@@ -1535,10 +1422,6 @@ export class Gt3 {
     return { total, tracks, missing };
   }
 
-  /**
-   * Queues every missing protocol time trial for active entries. Returns how
-   * many are pending. Emits standings_changed once the batch lands.
-   */
   queueMissingTimeTrials(): number {
     if (this.closed) return 0;
     const tt = GT3_STANDARD_V1.time_trial;
@@ -1570,7 +1453,6 @@ export class Gt3 {
     this.ratingsCache = undefined;
   }
 
-  /** Current race ratings among active entries (cached until races or entries change). */
   ratings(): Map<string, EntryRating> {
     if (this.ratingsCache) return this.ratingsCache;
     if (this.closed) return new Map();
@@ -1600,7 +1482,7 @@ export class Gt3 {
     return ratings;
   }
 
-  /** Active trusted baselines by role (lowest id wins a role). */
+  /** Lowest id wins a role. */
   trustedBaselines(): Map<NonNullable<Entry['baseline']>, Entry> {
     const out = new Map<NonNullable<Entry['baseline']>, Entry>();
     for (const id of this.activeEntryIds()) {
@@ -1610,11 +1492,7 @@ export class Gt3 {
     return out;
   }
 
-  /**
-   * The leaderboard from cached results. It never simulates: missing time
-   * trials are queued and counted in `pending`, and a standings_changed event
-   * follows when they land.
-   */
+  // Never simulates: missing time trials are queued and counted in `pending`.
   standings(): Standings {
     const pending = this.queueMissingTimeTrials();
     const status = this.tracks.protocolStatus();
@@ -1682,7 +1560,6 @@ export class Gt3 {
     return { protocol, pending, rows, baselines, pairs: this.inspector.pairs(active) };
   }
 
-  /** Standings after every queued time trial has landed (CLI and tests). */
   async settledStandings(): Promise<Standings> {
     for (;;) {
       const s = this.standings();
@@ -1691,16 +1568,10 @@ export class Gt3 {
     }
   }
 
-  /** The trusted reference baseline, if the garage has an active one. */
   referenceEntry(): Entry | undefined {
     return this.trustedBaselines().get('reference');
   }
 
-  /**
-   * Fills time_lost_s per corner and `reference` from the reference baseline's
-   * cached run on the same track with the same laps. Leaves them out when there
-   * is no trusted reference entry or it set no lap.
-   */
   async addReference(telemetry: Telemetry, lt: LoadedTrack, laps: number): Promise<Telemetry> {
     const ref = this.referenceEntry();
     if (!ref) return telemetry;
@@ -1725,11 +1596,8 @@ export class Gt3 {
     };
   }
 
-  // -------------------------------------------------------------------------
-  // Races
-  // -------------------------------------------------------------------------
+  // --- Races ---
 
-  /** Checks a race request from a user or agent and runs it with a seeded grid. */
   async startRace(
     args: Record<string, unknown>,
     opts: { source: RaceSource; heldOutVisible: boolean },
@@ -1799,9 +1667,7 @@ export class Gt3 {
     lt: LoadedTrack,
     opts: { laps: number; seed: number; contact: boolean; reuse?: boolean; noPenalties?: boolean },
   ): PreparedRace {
-    // Each car starts with its entry's steward penalty: a complete, current inspection's total, else 0.
-    // Stored races never change; an inspection that finishes later counts from the next race on.
-    // A race between teams' cars takes no steward penalties at all.
+    // Stored races never change: an inspection that finishes later counts from the next race on.
     const penalties = grid.map((id) =>
       opts.noPenalties ? { penalty_s: 0, inspection_status: null } : this.inspector.penaltyFor(id),
     );
@@ -1815,7 +1681,7 @@ export class Gt3 {
         design: entry.design,
         model: entry.agent.model,
         harness: entry.agent.harness,
-        // Omitted at 0, so a race without penalties is the same request (and hash) as before.
+        // Omitted at 0, so a race without penalties keeps its request hash.
         ...(penalty > 0 ? { penalty_s: penalty } : {}),
       };
     });
@@ -1906,7 +1772,6 @@ export class Gt3 {
     return this.raceDetailFromRow(row);
   }
 
-  /** Runs and stores a race with the grid exactly as given. */
   async runRace(
     grid: readonly string[],
     lt: LoadedTrack,
@@ -1916,12 +1781,9 @@ export class Gt3 {
       contact: boolean;
       source: RaceSource;
       jobId?: string;
-      /** Return an existing race with the identical request instead of re-running. */
       reuse?: boolean;
       quiet?: boolean;
-      /** Pool priority; races someone is waiting on are interactive (the default). */
       priority?: SimPriority;
-      /** No steward penalties (a race between teams' cars). */
       noPenalties?: boolean;
     },
   ): Promise<RaceDetail> {
@@ -1943,7 +1805,7 @@ export class Gt3 {
   }
 
   private raceSummaryFromRow(row: RaceRow, result: RaceResult): RaceSummary {
-    // Races stored before steward penalties carry neither field: they had no penalty and no inspection.
+    // Older races carry neither field.
     const cars = (
       JSON.parse(row.cars_json) as (Partial<Omit<RaceCarSummary, 'entry_id' | 'car_id' | 'name'>> &
         Pick<RaceCarSummary, 'entry_id' | 'car_id' | 'name'>)[]
@@ -1953,7 +1815,7 @@ export class Gt3 {
       inspection_status: c.inspection_status ?? null,
       in_garage: this.entries.has(c.entry_id),
     }));
-    // The winner is P1 only if it completed the race distance (SIM_API.md, "Finish rule").
+    // P1 wins only if it completed the race distance (SIM_API.md, "Finish rule").
     const first = result.classification[0];
     const winnerId = first && first.laps_completed >= row.laps ? first.car_id : undefined;
     const winnerCar = cars.find((c) => c.car_id === winnerId);
@@ -1989,7 +1851,6 @@ export class Gt3 {
     return rows.map((r) => this.raceDetailFromRow(r).race);
   }
 
-  /** Race ids in storage order, one page at a time. `after` is the previous page's `next`. */
   raceIdPage(after: string | null, limit: number): RaceIdPage {
     const from = after === null ? 0 : Number(after);
     if (!Number.isInteger(from) || from < 0) {
@@ -2030,7 +1891,6 @@ export class Gt3 {
     return replay;
   }
 
-  /** The stored normalized request, as passed to the simulator. */
   getRaceRequest(id: string): RaceRequest {
     const row = this.db.prepare('SELECT request_json FROM races WHERE id = ?').get(id) as
       { request_json: string } | undefined;
@@ -2038,11 +1898,7 @@ export class Gt3 {
     return JSON.parse(row.request_json) as RaceRequest;
   }
 
-  /**
-   * Re-simulates a stored race from its stored request and compares the whole
-   * result: the stored hash, the recomputed hash, and the stored result
-   * (classification, fastest lap, incidents, replay hash) with the recomputed one.
-   */
+  // Compares the whole result, not just the hash.
   async verifyRace(id: string): Promise<VerifyResult> {
     const row = this.db
       .prepare('SELECT request_json, result_json, result_hash, sim_version FROM races WHERE id = ?')
@@ -2111,10 +1967,6 @@ export class Gt3 {
     };
   }
 
-  /**
-   * Re-simulates one page of stored time trials (storage order) and compares
-   * each with what is stored. `after` is the previous page's `next`.
-   */
   async verifyTimeTrials(after: string | null, limit: number): Promise<TimeTrialVerifyPage> {
     const from = after === null ? 0 : Number(after);
     if (!Number.isInteger(from) || from < 0) {
@@ -2204,17 +2056,13 @@ export class Gt3 {
     return out;
   }
 
-  // -------------------------------------------------------------------------
-  // Gauntlet
-  // -------------------------------------------------------------------------
+  // --- Gauntlet ---
 
-  /** The gauntlet schedule for an entry against the current active garage and public tracks. */
   gauntletPlan(entryId: string): ScheduledRace[] {
     const trackIds = this.tracks.publicTracks().map((t) => t.track.id);
     return gauntletSchedule(entryId, this.activeEntryIds(), trackIds, this.gauntletParams);
   }
 
-  /** Starts a gauntlet job in the background and returns it (status queued). */
   startGauntlet(entryId: unknown): GauntletJob {
     if (typeof entryId !== 'string') {
       throw new ToolFailure('invalid_arguments', 'entry_id must be a string.');
@@ -2246,13 +2094,8 @@ export class Gt3 {
     return this.getGauntlet(id);
   }
 
-  /**
-   * Simulates the scheduled races through the pool as background work, at most
-   * GAUNTLET_WINDOW at a time so other background work (a new entry's time
-   * trials, another gauntlet) is interleaved rather than queued behind the
-   * whole schedule, and records them strictly in schedule order, so storage
-   * order and progress never depend on which race finished first.
-   */
+  // Records strictly in schedule order, so storage order and progress never depend on which race
+  // finished first.
   private async runGauntlet(
     id: string,
     entryId: string,
@@ -2365,14 +2208,12 @@ export class Gt3 {
     return job;
   }
 
-  /** Resolves when the job finishes (immediately if it already has). */
   async waitForGauntlet(id: string): Promise<GauntletJob> {
     const running = this.jobs.get(id);
     if (running) return running;
     return this.getGauntlet(id);
   }
 
-  /** Resolves when every running gauntlet job has finished. */
   async idle(): Promise<void> {
     await Promise.allSettled([...this.jobs.values()]);
   }
@@ -2462,7 +2303,7 @@ function toRunTokenSummary(row: RunTokenRow): RunTokenSummary {
   return out;
 }
 
-/** A track's protocol score: total time if finished, otherwise the full time limit. */
+/** Total time if finished, otherwise the full time limit. */
 export function scoredTime(
   run: { status: 'finished' | 'dnf'; total_time_s: number },
   laps: number,

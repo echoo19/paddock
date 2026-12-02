@@ -13,9 +13,7 @@ export interface PathsConfig {
   baselinesDir: string | null;
   /** null disables serving the web UI. */
   webDistDir: string | null;
-  /** The inspection's noise-floor values file. */
   noiseFloorPath: string;
-  /** The briefing tip catalog. */
   tipCatalogPath: string;
 }
 
@@ -29,7 +27,6 @@ export interface PathOverrides {
   tipCatalogPath?: string;
 }
 
-/** The repo root, found from this file and then from the working directory. */
 export function repoRoot(): string {
   const here = fileURLToPath(new URL('.', import.meta.url));
   const root = findRepoRoot(here) ?? findRepoRoot(process.cwd());
@@ -41,12 +38,8 @@ export function repoRoot(): string {
   return root;
 }
 
-/**
- * Resolves every path. Precedence: explicit override, then environment
- * (GT3_DATA_DIR, GT3_TRACKS_DIR, GT3_RULESET, GT3_BASELINES_DIR,
- * GT3_WEB_DIST, GT3_NOISE_FLOOR, GT3_TIP_CATALOG), then the default. The data directory defaults to ./data
- * under the working directory; the rest default to the repo.
- */
+// Precedence: explicit override, then environment, then default. The data directory defaults to
+// ./data under the working directory; the rest default to the repo.
 export function resolvePaths(
   overrides: PathOverrides = {},
   env: Record<string, string | undefined> = process.env,
@@ -81,12 +74,10 @@ export function resolvePaths(
   };
 }
 
-/** packages/server/audit/noise-floor.json in the repo: the floors `gt3 inspect noise-floor` writes. */
 export function defaultNoiseFloorPath(): string {
   return join(repoRoot(), 'packages', 'server', 'audit', 'noise-floor.json');
 }
 
-/** packages/server/briefing/tip-catalog.json in the repo: the catalog `gt3 briefing catalog` writes. */
 export function defaultTipCatalogPath(): string {
   return join(repoRoot(), 'packages', 'server', 'briefing', 'tip-catalog.json');
 }

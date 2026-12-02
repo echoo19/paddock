@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname } from 'node:path';
 import { redactNearSeatCodesIn as scrubNear } from '@gt3/shared';
 
-/** JSON with object keys sorted, so equal values always give equal text. */
+/** Keys sorted, so equal values always give equal text. */
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(sortKeys(value));
 }
@@ -26,7 +26,6 @@ export function sha256Hex(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-/** The first four bytes of sha256(text) as a big-endian u32. */
 export function hashU32(text: string): number {
   return createHash('sha256').update(text, 'utf8').digest().readUInt32BE(0);
 }
@@ -35,16 +34,11 @@ const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 let idSource: ((prefix: string) => string) | undefined;
 
-/**
- * Replaces the random ids with a deterministic source, for fixture scripts
- * that must write the same files on every run. Nothing in the server calls it.
- * Pass undefined to go back to random ids.
- */
+/** For fixture scripts that must write the same files every run. The server never calls it. */
 export function setIdSource(source: ((prefix: string) => string) | undefined): void {
   idSource = source;
 }
 
-/** `prefix_` plus `length` random lowercase letters and digits. */
 export function newId(prefix: string, length = 12): string {
   if (idSource) return idSource(prefix);
   const bytes = randomBytes(length);
@@ -80,12 +74,8 @@ export function ensureDir(dir: string): void {
   mkdirSync(dir, { recursive: true });
 }
 
-/**
- * Writes through a temporary file and a rename, so readers never see half a
- * file. The temporary name is unique to this write: the simulation workers
- * are threads of one process, and two of them may write the same
- * content-addressed replay at once.
- */
+// The temp name is unique per write: sim workers are threads of one process, and two may write the
+// same content-addressed replay at once.
 export function writeFileAtomic(path: string, data: string | Buffer): void {
   ensureDir(dirname(path));
   const tmp = `${path}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
@@ -113,7 +103,6 @@ export function errorMessage(err: unknown): string {
 
 export { unsafeCharacter } from '@gt3/shared';
 
-/** Nesting depth of a JSON value, computed without recursion. Stops counting past `limit`. */
 export function jsonDepth(value: unknown, limit: number): number {
   let max = 0;
   const stack: [unknown, number][] = [[value, 1]];
@@ -127,25 +116,16 @@ export function jsonDepth(value: unknown, limit: number): number {
   return max;
 }
 
-/** Deepest JSON nesting any request or tool argument may have. Real designs are 3 deep. */
 export const MAX_JSON_DEPTH = 32;
 
-/** Largest argument or result a stored call keeps in full, in bytes of JSON. */
+// Bytes of JSON a stored call part keeps in full. Beyond that only a summary is kept, so a seat
+// cannot grow the data folder with large inputs or answers.
 export const STORED_CALL_PART_MAX = 2048;
 
-/** Largest result a team call logs in full since 2026-11-28, in bytes of JSON (arguments stay at 2 KiB). */
 export const STORED_RESULT_MAX = 8192;
 
-/**
- * A call's arguments or result as the call log stores them: in full up to
- * 2 KiB of JSON; beyond that only its size, a hash and its top-level keys, so
- * a seat cannot grow the data folder by calling tools with large inputs or
- * reading large answers over and over. An object stays an object.
- */
-/**
- * True when a stored call part is boundedForLog's summary, not the value itself. Tool arguments always
- * carry `seat_code` and the server's own results never have this shape, so the summary cannot be mistaken.
- */
+// Tool arguments always carry `seat_code` and server results never have this shape, so a summary
+// cannot be mistaken for a value.
 export function isLogSummary(value: unknown): boolean {
   if (!isRecord(value) || typeof value.stored !== 'string') return false;
   if (!/^(summary only|not stored)/.test(value.stored)) return false;
@@ -161,9 +141,7 @@ export function boundedForLog(value: unknown, max = STORED_CALL_PART_MAX): unkno
   }
   const bytes = Buffer.byteLength(text, 'utf8');
   if (bytes <= max) return value;
-  // The summary is made from the value with seat codes and text one or two characters from that shape
-  // removed (SPEC "Redaction"): its size, its hash and its keys are the scrubbed value's, so none of them
-  // can confirm a guess of a code (a near code's length would show in the size of the value it was in).
+  // Size, hash and keys come from the scrubbed value, so none of them can confirm a guessed seat code.
   const scrubbed: unknown = scrubNear(value);
   const scrubbedText = JSON.stringify(scrubbed) ?? 'null';
   return {

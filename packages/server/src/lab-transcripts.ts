@@ -1,9 +1,5 @@
-/**
- * `gt3 lab import-transcript <lab> <file>`: the lab agent's Claude Code or Codex stream, read as a seat's is
- * (team-transcripts.ts), with the same redaction (the lab code has a seat code's shape, so it and text one or
- * two characters from it are removed) and the same caps. Imported once the lab has closed, so nothing the
- * agent wrote is stored while it works.
- */
+// A lab agent's transcript, read and redacted like a seat's (the lab code has a seat code's shape).
+// Imported only once the lab has closed, so nothing the agent writes is stored while it works.
 import { escapeUnsafe, redactNearSeatCodes, seatCodesIn } from '@gt3/shared';
 import { transaction } from './db.js';
 import { ToolFailure } from './errors.js';
@@ -21,7 +17,6 @@ export interface LabTranscriptImport {
   tool_calls: number;
   non_gt3_tool_calls: number;
   has_reasoning: boolean;
-  /** How many transcripts the lab now has. */
   imports: number;
 }
 

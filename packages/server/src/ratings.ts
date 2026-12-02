@@ -1,10 +1,5 @@
-/**
- * Race rating: a Bradley-Terry fit on the Elo scale (docs/API.md, "Race
- * rating"). A pure function of the races passed in. Order-independent: races
- * are deduplicated by result_hash and folded into pairwise totals, and the
- * iteration visits entries in id order, so the same set of results always gives
- * the same numbers to the last digit.
- */
+// Bradley-Terry fit on the Elo scale. Order-independent: races are deduplicated by result_hash and
+// entries visited in id order, so the same results give the same numbers to the last digit.
 import { GT3_STANDARD_V1 } from '@gt3/shared';
 
 export interface RatedRace {
@@ -32,11 +27,7 @@ export const DEFAULT_RATING_PARAMS: RatingParams = {
   iterations: GT3_STANDARD_V1.rating.iterations,
 };
 
-/**
- * Ratings for every entry in `active` that appears in at least one counted
- * race. A race counts if every car in it is active. Entries without counted
- * races get no rating.
- */
+// A race counts only if every car in it is active. Entries without a counted race get no rating.
 export function computeRatings(
   races: readonly RatedRace[],
   active: ReadonlySet<string>,
@@ -91,7 +82,6 @@ export function computeRatings(
     for (let i = 0; i < n; i++) {
       const si = strength[i] as number;
       const rowI = wins[i] as Float64Array;
-      // Anchor games: 2 * prior of them, anchor strength 1.
       let denom = (2 * prior) / (si + 1);
       for (let j = 0; j < n; j++) {
         if (j === i) continue;

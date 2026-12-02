@@ -1,8 +1,4 @@
-/**
- * @gt3/server: the only place results are computed. Sessions and agent
- * tools, garage storage, races, gauntlet, ratings, standings, and the HTTP,
- * WebSocket, and MCP front ends.
- */
+// @gt3/server: the only place results are computed.
 export {
   simBackendFromEnv,
   createSim,

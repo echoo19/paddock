@@ -2,7 +2,6 @@ import type { WsEvent } from '@gt3/shared';
 
 export type EventListener = (event: WsEvent) => void;
 
-/** Fan-out of server events to WebSocket clients and tests. */
 export class EventBus {
   private readonly listeners = new Set<EventListener>();
 

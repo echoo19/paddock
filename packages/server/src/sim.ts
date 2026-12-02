@@ -25,15 +25,11 @@ export function createSim(backend: SimBackend): SimEngine {
 export interface ResolvedSim {
   sim: SimEngine;
   backend: SimBackend;
-  /** Set when the backend was not the one asked for. */
   warning?: string;
 }
 
-/**
- * Picks the simulator. An explicit choice (argument or GT3_SIM) is obeyed
- * and fails loudly if unavailable. With no choice, the WASM build is used when
- * it exists; otherwise the stub, with a warning, so a fresh checkout still runs.
- */
+// An explicit choice (argument or GT3_SIM) fails loudly if unavailable. With no choice: WASM if
+// built, else the stub with a warning, so a fresh checkout still runs.
 export function resolveSim(
   explicit?: SimBackend,
   env: Record<string, string | undefined> = process.env,
@@ -61,11 +57,6 @@ export interface ResolvedSimSpec {
   warning?: string;
 }
 
-/**
- * Like resolveSim, but returns a spec that the main thread and each worker can
- * load. Same rules: an explicit choice is obeyed; otherwise WASM if built, else
- * the stub with a warning.
- */
 export function resolveSimSpec(
   explicit?: SimBackend,
   env: Record<string, string | undefined> = process.env,

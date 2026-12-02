@@ -36,14 +36,8 @@ function summarize(track: Track, geometry: TrackGeometry, heldOut: boolean): Tra
   return summary;
 }
 
-/**
- * Public tracks are every *.json file in the tracks directory, sorted by track
- * id. Held-out tracks are generateTrack(seed) for the protocol's seeds, built
- * on first use.
- */
 export interface ProtocolTrackStatus {
   complete: boolean;
-  /** Every reason the configured track set is incomplete. */
   problems: string[];
 }
 
@@ -137,18 +131,14 @@ export class TrackCatalog {
     return this.heldOutList;
   }
 
-  /**
-   * Whether every configured track (each public file and each held-out seed)
-   * produced a distinct usable track. A protocol score is only published when
-   * this is complete.
-   */
+  // A protocol score is only published when every configured track loaded and is distinct.
   protocolStatus(): ProtocolTrackStatus {
     this.heldOutTracks();
     const problems = [...this.publicProblems, ...this.heldOutProblems];
     return { complete: problems.length === 0, problems };
   }
 
-  /** Public tracks then held-out tracks: the protocol's scoring order. */
+  /** Public then held-out: the protocol's scoring order. */
   protocolTracks(): LoadedTrack[] {
     return [...this.publicTracks(), ...this.heldOutTracks()];
   }

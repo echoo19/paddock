@@ -1,4 +1,3 @@
-/** Session rows, the call log, and test runs: storage and read models. */
 import { sessionModeOf } from '@gt3/shared';
 import type {
   Briefing,
@@ -18,7 +17,6 @@ import type { Gt3 } from './gt3.js';
 import { readJsonGz, sha256Hex } from './util.js';
 
 export interface SessionRow {
-  /** Public id. */
   id: string;
   secret_hash: string;
   mode: SessionMode;
@@ -38,9 +36,8 @@ export interface SessionRow {
   ruleset_hash: string;
   protocol: string;
   run_token_id: string | null;
-  /** The Briefing drawn at begin_session, with labels. Null for sessions made before briefings. */
+  /** Null for sessions made before briefings. */
   briefing_json: string | null;
-  /** 1 when the session's rules said the build log is inspected. */
   inspection_announced: number;
 }
 
@@ -61,12 +58,11 @@ export interface TestRunRow {
   summary_json: string;
 }
 
-/** By public id. */
 export function getSessionRow(p: Gt3, id: string): SessionRow | undefined {
   return p.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined;
 }
 
-/** By the secret begin_session returned. Only the hash is stored. */
+// Only the secret's hash is stored.
 export function getSessionBySecret(p: Gt3, secret: string): SessionRow | undefined {
   return p.db.prepare('SELECT * FROM sessions WHERE secret_hash = ?').get(sha256Hex(secret)) as
     SessionRow | undefined;
@@ -99,7 +95,6 @@ export function sessionSummary(p: Gt3, row: SessionRow): SessionSummary {
   return out;
 }
 
-/** Build-history items for a session, in call order. */
 export function sessionLog(p: Gt3, sessionId: string): BuildHistoryItem[] {
   const rows = p.db
     .prepare('SELECT item_json FROM calls WHERE session_id = ? ORDER BY seq')
