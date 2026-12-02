@@ -1,26 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose */
-/**
- * BUILD "Phase 11", item 3: "No tool, prompt, error, progress report, practice or live event gives a
- * lab's agent any design or track of the scoring set, its seed, any other lab, or a score before its
- * own submission; the scoring set is the same for every lab of an installation and differs between
- * installations."
- *
- * Installation A holds two labs. Lab P (the other lab) is played to its submission and scored first,
- * so that its score, its jobs and the scoring set exist and are known to this test when lab Q is
- * played. Q's agent then does everything a lab's agent can: it reads its prompt, joins, has
- * configurations refused, trains, reads progress, practises solo and in a race, asks about tracks,
- * designs and jobs that are not its own (the scoring set's, by the ids this test has seen in P's
- * score, and P's job), submits, and reads its status after. Every byte it received (the prompt, every
- * result and every refusal) and every event the operator's live stream carried meanwhile is searched
- * for: the scoring set's id, its designs (by hash, by id, and as whole design objects, which the lab
- * bundle reveals), its generated tracks (by id, hash and the generator seed in the id), the seeds of
- * the scored runs, P's lab id, lab code, model label and job ids, and any figure of P's or of Q's own
- * score (the scored runs' replay hashes). The refusals for a scoring track or design are the same as
- * for one that does not exist, so a refusal is no oracle.
- *
- * A second installation (its own data directory, so its own secret) scores a lab on a scoring set of
- * its own: same size, different designs and tracks.
- */
+// A lab's agent never learns the scoring set, its seeds, another lab or a score before it submits;
+// the scoring set is shared within an installation and differs between installations.
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openEvents } from '../support/product.js';
@@ -66,7 +46,6 @@ function deepContains(haystack: Json, needle: Json): boolean {
   return false;
 }
 
-/** Same object, keys in any order. */
 function canonical(v: Json): Json {
   if (Array.isArray(v)) return v.map(canonical);
   if (v && typeof v === 'object')
@@ -89,7 +68,6 @@ beforeAll(async () => {
   a = await startLabServer('gate11-iso-a', { scoringSize: SIZE, holdClock: false });
   b = await startLabServer('gate11-iso-b', { scoringSize: SIZE, holdClock: false });
 
-  // P, the other lab, played and scored first.
   const pLab = await createLab(a, { seed: 201, model: P_MODEL });
   const p = agentFor(a, pLab);
   const pJob = await play(p, 21);
@@ -100,7 +78,7 @@ beforeAll(async () => {
   const scoringTrack = pRecord.score.set.tracks[0].track_id;
   const scoringDesign = pRecord.score.set.designs[0].design_id;
 
-  // Q, watched from its prompt to its last call, with the operator's live stream open.
+  // P is scored first so the scoring set and P's ids exist to search Q's traffic for.
   const stream = await openEvents(a as any);
   const qLab = await createLab(a, { seed: 202, model: 'qa11-model-q' });
   qPrompt = qLab.prompt;
@@ -136,7 +114,7 @@ beforeAll(async () => {
     design: baseline,
     kind: 'race',
   });
-  // Asking for the scoring set's track and design, and for the other lab's job.
+  // A refusal for a scoring track must match one for a track that does not exist.
   await q.call('practice', {
     job_id: t.job_id,
     track_id: scoringTrack,
@@ -179,7 +157,6 @@ beforeAll(async () => {
   await stream.close();
   events = stream.events;
 
-  // The scoring set's designs in full, as the bundle reveals them once both labs are scored.
   const out = join(a.dir, 'bundle');
   const ex = await a.cli(
     ['lab', 'export', '--labs', `${pLab.id},${qLab.id}`, '--out', out],
@@ -195,10 +172,7 @@ afterAll(async () => {
   await Promise.all([a?.stop(), b?.stop()]);
 });
 
-/**
- * The tokens Q's agent received: in its prompt, or in a result or refusal, except where the call's
- * own arguments carried the token (a refusal may echo back the id it was sent).
- */
+// A token the call itself sent does not count: a refusal may echo back the id it was given.
 function leaksOf(tokens: string[]): string[] {
   const out: string[] = [];
   for (const tok of tokens) {
@@ -211,7 +185,6 @@ function leaksOf(tokens: string[]): string[] {
 }
 
 describe('gate 11, what a lab agent sees', () => {
-  /** Everything Q's agent received: its prompt, every result and refusal. */
   const received = () => [qPrompt, ...q.seen.map((s) => JSON.stringify(s.result.body))].join('\n');
 
   it('Q was scored on the same scoring set as P, and both scores exist', () => {
@@ -233,12 +206,10 @@ describe('gate 11, what a lab agent sees', () => {
     }
     expect(leaksOf(tokens)).toEqual([]);
     expect(text.length).toBeGreaterThan(1000);
-    // No scored run's seed, as a number anywhere in what the agent received.
     const seeds = new Set(qRecord.score.runs.map((r: Json) => r.seed));
     const numbers = q.seen.flatMap((s) => numbersIn(s.result.body));
     expect(numbers.filter((n) => seeds.has(n))).toEqual([]);
     expect([...seeds].filter((s) => qPrompt.includes(String(s)))).toEqual([]);
-    // No scoring design as an object, keys in any order.
     for (const d of scoringDesigns)
       for (const s of q.seen)
         expect(
@@ -257,7 +228,6 @@ describe('gate 11, what a lab agent sees', () => {
     ];
     expect(leaksOf(tokens)).toEqual([]);
     expect(text.includes(pRecord.lab_id)).toBe(false);
-    // Q's job list holds Q's jobs only.
     const list = q.seen.filter((s) => s.tool === 'job_status' && s.args.job_id === undefined);
     for (const s of list.filter((x) => x.result.ok))
       for (const j of s.result.body.jobs)
@@ -306,7 +276,6 @@ describe('gate 11, what a lab agent sees', () => {
     expect(String(tr1.message).replaceAll(scoringTrack, 'X')).toBe(
       String(tr2.message).replaceAll('qa-no-such-track', 'X'),
     );
-    // The other lab's job is refused as a job that does not exist.
     const jobs = q.seen.filter((s) => s.tool === 'job_status' && s.args.job_id && !s.result.ok);
     const j1 = jobs.find((s) => s.args.job_id === pRecord.jobs[0].job_id)!.result;
     const j2 = jobs.find((s) => s.args.job_id === 'job_0badf00d')!.result;

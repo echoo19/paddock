@@ -1,28 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- simulator output is read as untyped JSON on purpose */
-/**
- * The lab's figures worked out here from the simulator's raw output, by the rules SPEC "The driver
- * lab" (Scoring) and the schema (`lab-session.schema.json`: run, summary, scored_run) state:
- *
- * - a run: finished or not, its place in a race, laps completed, total time with penalties, each lap,
- *   the best lap, and its crashes by kind from its own incidents (contacts as either car, spins,
- *   off-track excursions, penalties as track-limits excursions, and 1 for a retirement);
- * - a lap deficit: when both finished, the standard driver's laps completed minus the network's
- *   (docs/API.md, Scoring: "positive, the network was lapped; negative, the standard driver was"),
- *   null otherwise;
- * - a gap: solo by the best lap, a race by the total time, against the standard driver on the same
- *   run, percent, positive slower, null when either did not finish, (solo) either had no clean lap,
- *   or (race) the two covered different numbers of laps (review 33, must-fix 1: a lapped car is
- *   classified at its next crossing after the leader finishes, so both can be `finished`);
- * - a summary: runs, finishes, retirements, off-track excursions (solo, race, and both) and incidents
- *   by kind over every run, the medians of the gaps with the count of pairs each is over, and the races
- *   both finished over different distances, left out of the race median and its count.
- *
- * The runs are re-simulated on the canonical WASM build from what the record and the bundle hold:
- * each scored pair's design (revealed in the bundle), track (a public track file, or a generated one
- * made again from its seed and checked against the record's track hash), kind, seed and the job's
- * weights file. The request is the one docs/API.md and SPEC describe: solo three laps, a race five
- * laps behind the bundle's field with contact on, the scored car last, with `balanced` held.
- */
+// The lab's run, gap and summary figures, worked out independently from the WASM build's raw
+// output for runs re-simulated from the record and the bundle (lab-session.schema.json).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
@@ -111,7 +89,6 @@ export function request(spec: RunSpec, field: Json[], network: string | null | u
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
-/** A run's figures from the raw output of run_time_trial or run_race. */
 export function runOf(kind: 'solo' | 'race', out: Json): Json {
   if (kind === 'solo') {
     const t = out.telemetry;
@@ -166,7 +143,7 @@ export function runOf(kind: 'solo' | 'race', out: Json): Json {
   };
 }
 
-/** When both finished: the standard driver's laps completed minus the network's; null otherwise. */
+/** Positive when the network was lapped. Null unless both finished. */
 export function lapDeficitOf(net: Json, std: Json): number | null {
   if (net.status !== 'finished' || std.status !== 'finished') return null;
   return std.laps_completed - net.laps_completed;
@@ -178,12 +155,11 @@ export function gapOf(kind: 'solo' | 'race', net: Json, std: Json): number | nul
     if (net.best_lap_s === null || std.best_lap_s === null) return null;
     return ((net.best_lap_s - std.best_lap_s) / std.best_lap_s) * 100;
   }
-  // A total time over fewer laps is no measure of pace: the pair has no gap.
+  // A lapped car is still classified `finished`, so two finishers can differ in laps.
   if (net.laps_completed !== std.laps_completed) return null;
   return ((net.total_time_s - std.total_time_s) / std.total_time_s) * 100;
 }
 
-/** A scored pair as this file reads it: its kind and both runs (the gap is worked out here). */
 export interface Pair {
   kind: string;
   network: Json;
@@ -191,12 +167,9 @@ export interface Pair {
 }
 
 /**
- * A summary over scored pairs, every figure worked out here from the two runs of each pair (the gap
- * and the lap deficit by `gapOf` and `lapDeficitOf`, not read from the record). The medians are taken
- * over the gaps as published, to the thousandth, and given to the thousandth, as the hand-scored
- * examples do (`schemas/examples/README-lab.md`: "the median solo gap is the mean of 0.309 and 0.607,
- * 0.458"). A race both cars finished over different numbers of laps has no gap: it is in neither the
- * median race gap nor `race_gap_count`, and is counted in `races_unequal_distance`.
+ * Medians are taken over gaps rounded to the thousandth, as the hand-scored examples in
+ * schemas/examples/README-lab.md do. A race finished over unequal distances has no gap and counts
+ * only in `races_unequal_distance`.
  */
 export function summaryOf(pairs: Pair[]): Json {
   const solo = pairs.filter((p) => p.kind === 'solo');
@@ -239,7 +212,6 @@ export function summaryOf(pairs: Pair[]): Json {
   };
 }
 
-/** The leaderboard's ranking keys of a scored row: races finished on the scoring set, the median race gap. */
 const keysOf = (row: Json) => ({
   finished: row.scoring.races_finished as number,
   gap: row.scoring.median_race_gap_pct as number | null,
@@ -256,11 +228,7 @@ export function compareKeys(a: Json, b: Json): number {
   return ka.gap - kb.gap;
 }
 
-/**
- * Standard competition ranks of the scored entries (the reference row takes none and counts for no
- * one's): one more than the entries strictly ahead, so entries equal on both keys share a rank and the
- * next one skips (1, 2, 2, 4); `tied` when another entry shares it.
- */
+/** Standard competition ranks (1, 2, 2, 4). The reference row is not passed in. */
 export function ranksOf(entries: Json[]): { rank: number; tied: boolean }[] {
   return entries.map((r) => ({
     rank: 1 + entries.filter((o) => o !== r && compareKeys(o, r) < 0).length,
@@ -268,7 +236,7 @@ export function ranksOf(entries: Json[]): { rank: number; tied: boolean }[] {
   }));
 }
 
-/** Numbers to the thousandth (the record's figures are rounded so), everything else exactly. */
+/** Numbers to the thousandth, as the record rounds them; everything else exactly. */
 export function expectClose(actual: Json, expected: Json, what: string, tol = 0.0006): void {
   if (typeof expected === 'number' && typeof actual === 'number') {
     expect(
@@ -294,11 +262,7 @@ export function expectClose(actual: Json, expected: Json, what: string, tol = 0.
 
 export { r3 };
 
-/**
- * The scored pairs' specs, from a record's score and the bundle: the designs in full from the
- * bundle's scoring set (checked against the record's hashes), the tracks from the repository or the
- * generator (checked against the record's track hashes).
- */
+/** Each scored pair's spec, with designs and tracks checked against the record's hashes. */
 export async function specsOf(
   pool: WasmPool,
   score: Json,
@@ -352,7 +316,6 @@ export const keyOf = (r: {
   kind: string;
 }) => `${r.set}/${r.design_id}/${r.track_id ?? r.track.id}/${r.kind}`;
 
-/** Runs a spec and returns its run figures (and the raw output). */
 export async function simulate(
   pool: WasmPool,
   spec: RunSpec,

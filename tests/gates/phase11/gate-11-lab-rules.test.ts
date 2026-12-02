@@ -1,22 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose */
-/**
- * BUILD "Phase 11", item 2: "Every limit of SPEC's table is enforced, at both ends, with the setting
- * named; a refused configuration costs nothing; the budget is charged when a job starts and refunded
- * when it fails; one job at a time; twenty practices; one submission; the deadline closes the lab."
- *
- * Played through the lab's own tools with the lab code `gt3 lab create` wrote into `lab.txt`, on a
- * server in this process whose lab clock the test holds (support-lab.ts). The real `gt3-train` trains
- * the jobs that must finish. Two stand-ins take its place where a test needs a job that fails (to
- * see the refund: failing-trainer.mjs) or one that never ends (to see one job at a time and the
- * deadline stop a job: hanging-trainer.mjs); each speaks gt3-train's documented output.
- *
- * SPEC "The driver lab": the limits (What the agent controls), "A configuration outside the limits is
- * refused with the setting named, and costs nothing"; The budget: "a job costs iterations times runs
- * times laps, charged when it starts ... One job runs at a time per lab. A job that fails is refunded
- * and its error is recorded"; Practice: "Twenty practices per lab"; Tools: `submit` "Once only;
- * closes the lab"; A lab: "open until the agent submits or its deadline passes (default 180 minutes
- * after the join); a lab with no submission is scored as not submitted".
- */
+// The lab's rules through its own tools: limits, budget charges and refunds, one job at a time,
+// twenty practices, one submission, the deadline. Stand-in trainers give failing and endless jobs.
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AT_LIMITS, OUTSIDE } from './limits.js';
@@ -35,16 +19,11 @@ import {
 const HERE = import.meta.dirname;
 const BUDGET = 4000;
 
-/** The setting a refusal names: in `details.setting`, or as a JSON pointer in its message. */
 function namedSetting(body: any): string | undefined {
   return body?.error?.details?.setting;
 }
 
-/**
- * Whether the message names the setting for the agent who reads it: as the JSON pointer, or as the
- * dotted path into the configuration (`config.fit.batch` for `/fit/batch`, `config.hidden[0]` for
- * `/hidden/0`).
- */
+// As the JSON pointer or a path: `config.fit.batch` or `config.hidden[0]`.
 function namesInMessage(message: string, pointer: string): boolean {
   const parts = pointer.split('/').slice(1);
   const dotted = 'config' + parts.map((p) => `.${p}`).join('');
@@ -111,13 +90,11 @@ describe('gate 11, the lab enforces its limits and its budget', () => {
         wrong.push(`${o.name}: the message does not name ${setting}: ${r.message}`);
     }
     expect(wrong).toEqual([]);
-    // Nothing was charged and no job exists.
     const status = await a.must('job_status');
     expect(status.jobs ?? []).toEqual([]);
     const rec = await record(server, lab.id);
     expect(rec.budget).toEqual({ laps: BUDGET, used: 0, left: BUDGET });
     expect(rec.jobs).toEqual([]);
-    // Every refusal was logged as a call, refused.
     const trains = rec.calls.filter((c: any) => c.tool === 'train');
     expect(trains).toHaveLength(OUTSIDE.length);
     expect(trains.every((c: any) => c.ok === false)).toBe(true);
@@ -153,7 +130,6 @@ describe('gate 11, the lab enforces its limits and its budget', () => {
     for (const { name, config } of AT_LIMITS) {
       const t = await a.call('train', { config, note: name });
       expect(t.ok, `${name}: ${t.code} ${t.message}`).toBe(true);
-      // Charged when it starts.
       expect(t.body.laps_charged, name).toBe(laps(config));
       expect(t.body.budget, name).toMatchObject({
         laps: BUDGET,
@@ -235,7 +211,6 @@ describe('gate 11, the lab enforces its limits and its budget', () => {
       expect(r.ok, `${tool} after the deadline`).toBe(false);
       expect(r.code, tool).toBe('session_closed');
     }
-    // A status read after the close says the lab is closed and the job stopped.
     const after = await a.call('job_status', { job_id: t.job_id });
     if (after.ok) {
       expect(after.body.lab_state).toBe('closed');
@@ -276,7 +251,6 @@ describe('gate 11, the lab enforces its limits and its budget', () => {
       const lab = await createLab(server, { seed: 108 });
       a = agentFor(server, lab);
       const joined = await a.must('join_lab');
-      // The reference design and the baseline entries, by the ids join_lab gives them.
       designs = ['reference', ...joined.baseline_entries.map((e: any) => e.entry_id)];
       expect(designs.length).toBeGreaterThanOrEqual(4);
       const config = smallConfig();

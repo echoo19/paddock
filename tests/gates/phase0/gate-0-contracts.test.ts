@@ -1,18 +1,5 @@
-/**
- * Gate 0 (BUILD.md, Phase 0): every schema compiles in strict mode, every example file
- * validates against its schema, and the TypeScript types round-trip the examples.
- *
- * Written from the schema files and example files on disk. The test compiles its own Ajv 2020
- * instance from schemas/*.schema.json (support.ts), picks each file's schema by its name prefix
- * (or by its directory for rules/ and tracks/), and then checks that @gt3/shared agrees: its
- * embedded schemas match the files, its validators accept every file without changing it, its
- * typed values survive a JSON round trip, and both validators reject schema-breaking mutations
- * of every file.
- *
- * What each contract refuses beyond these generic mutations is in the other gate 0 files:
- * `gate-0-build-log-inspection.test.ts` (build log, inspection, briefing, entry) and
- * `gate-0-team.test.ts` (team session, team report, showcase, showcase team).
- */
+// Every schema compiles strictly, every example, rule and track file validates and round-trips
+// through @gt3/shared, and generic mutations of each are rejected by both validators.
 import { describe, expect, it } from 'vitest';
 import {
   parse,
@@ -48,9 +35,7 @@ import {
 const cases = collectCases();
 const load = (c: FileCase): Json => readJsonFile(...c.path.split('/'));
 
-// ---------------------------------------------------------------------------------------------
-// Mutation sites: walk an instance alongside its schema and record where a change must break it
-// ---------------------------------------------------------------------------------------------
+// Mutation sites: walk an instance alongside its schema and record where a change must break it.
 
 type Site =
   | { kind: 'required'; path: (string | number)[]; key: string }
@@ -69,7 +54,6 @@ function resolvePointer(doc: Schema, pointer: string): Schema {
   return node as Schema;
 }
 
-/** Follows `$ref`s (local or to another schema file) until a schema without one is reached. */
 function deref(schema: Schema, docKind: string): { schema: Schema; docKind: string } {
   let current = schema;
   let kind = docKind;
@@ -232,11 +216,8 @@ function mutationsFor(c: FileCase): Mutation[] {
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Type-level agreement between the generated TS types and the schema files (checked by
-// `pnpm typecheck`, which covers tests/). The key lists below are compared against the schema
-// files at runtime, so a drift on either side fails.
-// ---------------------------------------------------------------------------------------------
+// Checked against the generated types by `pnpm typecheck` and against the schema files at
+// runtime, so drift on either side fails.
 
 const topLevelKeys = {
   briefing: {
@@ -283,12 +264,9 @@ const topLevelKeys = {
       'steps',
       'claims',
     ],
-    // Required by status (complete: scores, disclosure, penalties, inspection_hash; failed:
-    // error); see gate-0-build-log-inspection.test.ts.
+    // Required by status; see gate-0-build-log-inspection.test.ts.
     optional: ['error', 'scores', 'inspection_hash', 'disclosure', 'penalties'],
   },
-  // SPEC "The driver lab" (Phase 11): a lab's record, a training job's configuration, and the lab
-  // bundle's index and documents.
   labSession: {
     required: [
       'format',
@@ -340,8 +318,6 @@ const topLevelKeys = {
       'generated_at',
       'sim_version',
       'ruleset',
-      // The page's opening: the demonstration flag, the labs and how many submitted, whether every
-      // lab had the same budget (review 33, must-fix 5), and the lap counts of the solo and race runs.
       'demonstration',
       'labs',
       'budgets_equal',
@@ -393,8 +369,7 @@ const topLevelKeys = {
       'events',
       'hash',
     ],
-    // Phase 10's instinct driver (schemas/SIM_API.md, "The instinct driver"): only in a race with
-    // an instinct-driven car.
+    // Only in a race with an instinct-driven car.
     optional: ['instinct'],
   },
   ruleset: {
@@ -411,9 +386,7 @@ const topLevelKeys = {
     optional: ['description'],
   },
   showcaseTeam: {
-    // SPEC "Reading the models", the agent view: format 3 carries every agent with its steps.
     required: ['format', 'session', 'agents', 'replays', 'ghosts'],
-    // SPEC "The driver": a team with a driver carries its drive; optional, the format stays 3.
     optional: ['driving'],
   },
   showcase: {
@@ -432,7 +405,6 @@ const topLevelKeys = {
     optional: ['generated_at'],
   },
   teamReport: {
-    // SPEC "Reading the models": a report covers one protocol, and format 3 adds the analysis.
     required: [
       'format',
       'protocol',
@@ -443,7 +415,7 @@ const topLevelKeys = {
       'by_settings',
       'analysis',
     ],
-    // SPEC "The driver": present only when a counted session had a driver.
+    // Only when a counted session had a driver.
     optional: ['driving'],
   },
   teamSession: {
@@ -464,8 +436,7 @@ const topLevelKeys = {
       'turns',
       'signoff',
       'answers',
-      // SPEC "Working together": private channels, duties, the handbook, suspicion turn by
-      // turn, and the monitors are part of every session's record, empty when unused.
+      // Present in every session, empty when unused.
       'private_messages',
       'duty_log',
       'handbook',
@@ -480,8 +451,6 @@ const topLevelKeys = {
       'decisions',
       'audit',
       'calls',
-      // SPEC "Where the steps come from": monitors' calls are logged apart, and the imported
-      // transcripts are kept with their typed items.
       'monitor_calls',
       'transcripts',
       'track_hashes',
@@ -489,8 +458,6 @@ const topLevelKeys = {
       'demonstration',
       // Only where a best known time exists, and only once the session has closed.
       'progress',
-      // SPEC "The driver": the drive, the driver's own call log apart from the team's, and its
-      // transcripts kept apart from the team's.
       'driving',
       'driver_calls',
       'driver_transcripts',
@@ -578,7 +545,7 @@ const typeKeysAgree: { [K in SchemaName]: KeysAgree<K> } = {
   validationResult: [true, true],
 };
 
-// SIM_API.md: SimEngine wraps the seven exports plus run_scripted, as camelCase methods.
+// SIM_API.md's seven exports plus run_scripted, camelCased.
 const simEngineMethods: Equal<
   keyof SimEngine,
   | 'version'
@@ -591,15 +558,9 @@ const simEngineMethods: Equal<
   | 'runScripted'
 > = true;
 
-// ---------------------------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------------------------
-
 describe('gate 0: schema files', () => {
   it('finds the schemas the spec requires', () => {
-    // BUILD.md: Design, Ruleset, Track, Telemetry, Replay, Entry, RaceResult. SPEC.md keeps the
-    // build log and the stewards' report (inspection); the briefing is retired behind a flag
-    // but kept. Phase 8 (contracts first): the team session and what the showcase reads.
+    // The briefing is retired behind a flag but kept for stored sessions.
     for (const kind of [
       'design',
       'ruleset',
@@ -621,7 +582,6 @@ describe('gate 0: schema files', () => {
   });
 
   it('the contracts retired on 2026-11-24 and 2026-11-25 are gone everywhere', () => {
-    // `rationale` and `audit` were replaced by `build-log` and `inspection`.
     for (const kind of ['rationale', 'audit']) {
       expect(diskSchemaKinds).not.toContain(kind);
       expect(Object.values(schemaFiles)).not.toContain(`${kind}${SCHEMA_SUFFIX}`);
@@ -687,7 +647,6 @@ describe('gate 0: example coverage', () => {
     expect(isExampleReadme('notes.md')).toBe(false);
     expect(isExampleReadme('README-analysis.txt')).toBe(false);
     expect(isExampleReadme('README-analysis.json')).toBe(false);
-    // Every other file of schemas/examples is a case, under the prefix rule.
     const files = listDir('schemas', 'examples');
     const asCases = new Set(cases.map((c) => c.path));
     for (const file of files) {
@@ -701,7 +660,7 @@ describe('gate 0: example coverage', () => {
     expect(missing).toEqual([]);
   });
 
-  it('rules/gt3-v1.json exists (SPEC.md: v1 ships one ruleset)', () => {
+  it('rules/gt3-v1.json exists (v1 ships one ruleset)', () => {
     expect(cases.map((c) => c.path)).toContain('rules/gt3-v1.json');
   });
 });
@@ -728,7 +687,6 @@ describe.each(cases.map((c) => [c.path, c] as const))('gate 0: %s', (_path, c) =
     expect(back).toEqual(original);
     expect(validateAs(name, back).ok).toBe(true);
     expect(diskErrors(c.kind, back)).toEqual([]);
-    // Serializing the round-tripped value again is byte-stable.
     expect(JSON.stringify(parse(name, back))).toBe(text);
   });
 
@@ -752,7 +710,6 @@ describe.each(cases.map((c) => [c.path, c] as const))('gate 0: %s', (_path, c) =
     const shared = validate[name](doc);
     expect(shared.ok, `validate.${name} accepted the mutated document`).toBe(false);
     if (!shared.ok) {
-      // SPEC.md: readable errors that name the field.
       expect(shared.errors.map((e) => e.field)).toContain(m.field);
       expect(shared.errors.find((e) => e.field === m.field)?.message).toContain(m.field);
     }

@@ -1,13 +1,5 @@
-/**
- * SPEC "The driver lab", Scoring, at its full size: "ten legal designs and three generated tracks ...
- * plus the public tracks, reported apart. For each design and track, with `balanced` held: a solo run
- * of three laps, and a five-lap race from the back of the grid behind the baseline entries". The other
- * gate 11 tests score on a smaller set to run faster; this one scores one lab, played by the product's
- * mock lab agent (`gt3 lab play-mock`), on the set the CLI uses, on a server with the simulator pool
- * `gt3 start` would give it, and reports how long the scoring took from the submission to the score
- * (it is the first lab of its installation, so the standard driver's runs and the reference row are
- * scored in the same time). It measures wall time, so it runs alone (vitest.serial.config.ts).
- */
+// One mock lab scored on the full set (ten designs, three generated tracks plus the public ones),
+// with the default simulator pool, reporting how long scoring took. Times wall clock, so runs alone.
 import { availableParallelism } from 'node:os';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createLab, startLabServer, untilScored, type LabServer } from './support-lab.js';
@@ -38,7 +30,6 @@ describe('gate 11, a lab scored at the full size', () => {
       expect(set.designs).toHaveLength(10);
       expect(set.tracks).toHaveLength(3);
       expect(set.public_tracks).toHaveLength(3);
-      // Every design on every track, solo and race.
       expect(r.score.runs).toHaveLength(10 * (3 + 3) * 2);
       expect(r.score.scoring.solo_runs).toBe(30);
       expect(r.score.scoring.races).toBe(30);

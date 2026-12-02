@@ -1,18 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- the product is driven as untyped JSON on purpose: the tests share no types with it */
-/**
- * Helpers for the Phase 11 gate (SPEC "The driver lab", BUILD "Phase 11").
- *
- * The server runs in this process through `startOwner` of the built `@gt3/server` (the function
- * `gt3 start` calls), on the WASM simulator, so that a test can hold the lab's clock (BUILD asks
- * that "the deadline closes the lab"; the lab engine's only hook for time is its `clock` field,
- * docs/API.md "The driver lab") and can ask for a smaller scoring set than SPEC's ten designs and
- * three tracks (the engine's `scoringSize`, which the CLI never sets). One test, in a `*.serial.ts`
- * file, scores at the full size. Everything else is spoken to over HTTP and the built `gt3`, as an
- * operator and an agent would: `gt3 lab create` writes the prompt, the agent's calls go to the tool
- * route with the lab code its prompt gives, and the record comes from the operator's route.
- *
- * Nothing here computes an expected value with the product's code.
- */
+// Driver lab helpers. The server runs in this process through the built `startOwner`, so a test
+// can hold the lab's clock and shrink the scoring set; everything else goes over HTTP and the
+// built `gt3`. Nothing here computes an expected value with the product's code.
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,7 +23,6 @@ export const TRAINER = join(
   process.platform === 'win32' ? 'gt3-train.exe' : 'gt3-train',
 );
 
-/** SPEC's table and the schema's limits, as the tests read them. */
 export const SCHEMA_FILE = join(repoRoot, 'schemas', 'lab-train-config.schema.json');
 export const COMMITTED_CONFIG = join(
   repoRoot,
@@ -43,7 +31,7 @@ export const COMMITTED_CONFIG = join(
   'lab-train-config.committed.json',
 );
 
-/** A small legal job: 2 iterations x 4 runs x 1 lap = 8 training laps, a second or so to train. */
+/** A small legal job: 8 training laps, about a second to train. */
 export function smallConfig(over: Json = {}): Json {
   return {
     seed: 11,
@@ -63,10 +51,6 @@ export function smallConfig(over: Json = {}): Json {
 
 export const laps = (c: Json): number => c.iterations * c.runs * c.laps;
 
-// ---------------------------------------------------------------------------------------------
-// The server in this process
-// ---------------------------------------------------------------------------------------------
-
 export interface LabServer {
   name: string;
   dir: string;
@@ -74,10 +58,9 @@ export interface LabServer {
   port: number;
   url: string;
   operatorToken: string;
-  /** The lab engine's clock in ms (starts at the wall clock). */
+  /** The lab engine's clock in ms, starting at the wall clock. */
   clock: { now: number };
   advance(ms: number): void;
-  /** The Gt3 instance, for nothing but the clock. */
   gt3: Json;
   log(): string;
   cli(args: string[], timeoutMs?: number): Promise<CliResult>;
@@ -96,16 +79,15 @@ async function serverModule(): Promise<any> {
 }
 
 export interface LabServerOptions {
-  /** The scoring set's size; SPEC's (10 designs, 3 tracks) when absent. */
+  /** Defaults to the full set: 10 designs, 3 tracks. */
   scoringSize?: { designs: number; tracks: number };
-  /** A trainer program in place of the release gt3-train (a stand-in that fails, for refunds). */
+  /** A stand-in for the release gt3-train. */
   trainer?: string;
   threads?: number;
-  /** Reuse a data directory (a second start of the same installation). */
   dataDir?: string;
-  /** Hold the lab's clock (default true). */
+  /** Default true. */
   holdClock?: boolean;
-  /** Simulator workers: the product's own default (as `gt3 start` sets it) for 'default', else 2. */
+  /** 'default' is what `gt3 start` uses; otherwise 2. */
   poolSize?: number | 'default';
 }
 
@@ -193,10 +175,6 @@ export async function startLabServer(name: string, o: LabServerOptions = {}): Pr
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// A lab and its agent
-// ---------------------------------------------------------------------------------------------
-
 export interface Lab {
   id: string;
   folder: string;
@@ -237,7 +215,7 @@ export async function createLab(
   return { id: id!, folder: folder!, prompt, code: labCodeIn(prompt) };
 }
 
-/** Everything a lab's agent received, in order: what a leak test reads. */
+/** Everything a lab's agent received, in order. */
 export interface Seen {
   tool: string;
   args: Json;
@@ -272,7 +250,6 @@ export function agentFor(server: LabServer, lab: Lab): Agent {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Reads job_status until the job is no longer queued or running; returns the job. */
 export async function untilJobEnds(
   agent: Agent,
   jobId: string,
@@ -294,7 +271,6 @@ export async function record(server: LabServer, id: string): Promise<Json> {
   return r.body;
 }
 
-/** Waits for the lab's scoring to leave `pending`; returns the record. */
 export async function untilScored(
   server: LabServer,
   id: string,
@@ -309,17 +285,12 @@ export async function untilScored(
   }
 }
 
-/** The weights file of a finished job, from the lab's folder in the data directory. */
 export function weightsOf(server: LabServer, labId: string, jobId: string): string {
   const dir = join(server.dataDir, 'labs', labId, 'jobs', jobId);
   return readFileSync(join(dir, 'weights.txt'), 'utf8');
 }
 
 export const sha256 = (s: string | Buffer): string => createHash('sha256').update(s).digest('hex');
-
-// ---------------------------------------------------------------------------------------------
-// Bundles
-// ---------------------------------------------------------------------------------------------
 
 /** Every `__gt3Showcase.put(key, value)` file of a bundle's data folder, by key. */
 export function readLabBundle(dir: string): Map<string, Json> {
@@ -335,7 +306,6 @@ export function readLabBundle(dir: string): Map<string, Json> {
   return out;
 }
 
-/** Every file under a folder, relative, with `/`. */
 export function filesUnder(dir: string, base = ''): string[] {
   return readdirSync(join(dir, base)).flatMap((name) => {
     const rel = base ? `${base}/${name}` : name;
@@ -355,7 +325,7 @@ export function strings(value: Json, out: string[] = []): string[] {
   return out;
 }
 
-/** The median the way SPEC's figures use it: the middle value, or the mean of the two middle. */
+/** The middle value, or the mean of the two middle ones. */
 export function median(xs: number[]): number | null {
   if (xs.length === 0) return null;
   const s = [...xs].sort((a, b) => a - b);
