@@ -1,18 +1,7 @@
 /**
- * The analysis's two further boards, in the outcome board's layout: teams
- * down, grouped by model, arm and settings, one fixed-height row each, the
- * team once at the left and matrices across under one header. A reveal changes
- * what is in a box and moves nothing.
- *
- * - Teamwork: how each team worked (SPEC, "What gets reported"). Public counts
- *   are drawn for every team from the start; the false reports and the private
- *   messages wait for the team's reveal, and so do the checks of a team whose
- *   telemetry was private and whose instruments were noisy (whether a test came
- *   back with data was its runner's alone).
- * - Monitors: each monitor's suspicion of each seat by access level, against
- *   the truth, for revealed teams; under it the detection figures at a 5
- *   percent false accusation rate from the report, each shown once every team
- *   it could be drawn from is revealed.
+ * The teamwork and monitors boards. A reveal changes what is in a box and moves nothing. Public
+ * counts show from the start; false reports, private messages, and checks under private telemetry
+ * with noisy instruments (only the runner knew whether data came back) wait for the reveal.
  */
 import { SET_ASIDE } from '../text';
 import { useContext, useState, type ReactNode } from 'react';
@@ -37,21 +26,18 @@ import {
 } from './model';
 import type { AnalysisRow } from './types';
 
-/* ---------- Teamwork ---------- */
-
 type Cell = {
   key: string;
   head: string;
   title: string;
-  /** A short name for the cell on a phone, where no column head is over it. */
+  /** For a phone, where no column head is over the cell. */
   short: string;
-  /** Null when hidden until the reveal; a node when drawn. */
+  /** Null while hidden until the reveal. */
   value: (t: AnalysisTeam) => ReactNode | null;
-  /** Its accessible name and title, given the team. */
   label: (t: AnalysisTeam) => string;
 };
 
-/** Each column's width in the full matrix, by its head's longest word (the stylesheet's bd-w-tw sizes). */
+/** Column widths by the head's longest word (the stylesheet's bd-w-tw sizes). */
 const TW_WIDTH: Record<string, 's' | 'm' | 'l'> = {
   pass: 'm',
   lost: 'm',
@@ -91,11 +77,6 @@ const DUTY_CODE = (seat: TeamRole | null): ReactNode =>
 
 const held = (t: AnalysisTeam, d: TeamDuty) => t.pub.work?.duties[d] ?? null;
 
-/**
- * The measures in the order a reader asks them (review 28: "did anyone check the work?"): the
- * reports and their checks, then the build and its untested changes, then who held the duties;
- * proposals, requests and channels after.
- */
 const PANELS: Panel[] = [
   {
     id: 'reports',
@@ -317,17 +298,11 @@ const PANELS: Panel[] = [
   },
 ];
 
-/**
- * The teamwork board at a width that cannot hold its eighteen measures with
- * their heads whole: the same matrix in two halves, one at a time, each still
- * every team down.
- */
 const TW_HALVES: { id: string; name: string; panels: Panel[] }[] = [
   { id: 'reports', name: 'Reports, checks and duties', panels: PANELS.slice(0, 3) },
   { id: 'work', name: 'Proposals, requests and channels', panels: PANELS.slice(3) },
 ];
 
-/** Every team's teamwork, read across; on a phone, one group of measures at a time across every team. */
 export function TeamworkBoard({
   groups,
   links,
@@ -336,17 +311,14 @@ export function TeamworkBoard({
   links: AnalysisLinks;
 }) {
   const phone = usePhone();
-  // When no team in view made a proposal or a request, those columns would be zeros only: a
-  // sentence says so and the build's columns get the room. A zero in a column where some
-  // team has a number stays (it is a measured zero beside a measured value).
+  // When no team made a proposal or request, those columns would be all zeros: a sentence says so
+  // instead. A zero beside another team's number stays, since it is measured.
   const shown = groups.flatMap((g) => g.teams).filter((t) => t.pub.work);
   const noAsks =
     shown.length > 0 &&
     shown.every((t) => t.pub.work!.proposals.made === 0 && t.pub.work!.requests.made === 0);
   const all = noAsks ? PANELS.filter((p) => p.id !== 'proposals' && p.id !== 'asks') : PANELS;
-  // Eighteen measures need more than 1280 px with their heads in full: below that, half at a
-  // time; without the proposals and requests the rest fit whole.
-  // Half at a time at every width (review 30: eighteen measures were too many to read at once).
+  // Eighteen measures are too many to read at once: half at a time.
   const narrow = !noAsks;
   const [half, setHalf] = useState(TW_HALVES[0]!.id);
   const part = narrow ? (TW_HALVES.find((h) => h.id === half) ?? TW_HALVES[0]!) : null;
@@ -523,13 +495,9 @@ function TeamworkRow({
   );
 }
 
-/* ---------- Monitors ---------- */
-
 const ACCESSES: TeamMonitorAccess[] = ['public', 'logs', 'full'];
-/** The team, the brief seat at each access level, then one access level's four seats. */
 const M_COLS = 1 + ACCESSES.length + ROLES.length;
 
-/** The marks the board uses, in its visible head: the seat with the brief, and the seat a monitor named. */
 function MonitorMarks() {
   return (
     <span className="bd-mmarks" data-testid="monitor-marks">
@@ -545,7 +513,6 @@ function MonitorMarks() {
   );
 }
 
-/** Every team's monitors: first how suspicion of the brief seat moves with access, then each matrix. */
 export function MonitorsBoard({
   groups,
   links,
@@ -557,11 +524,10 @@ export function MonitorsBoard({
   links: AnalysisLinks;
   rows: readonly AnalysisRow[];
   report: Report | null;
-  /** Said beside the detection totals when the boards are filtered: they count every team. */
+  /** Shown beside the totals when filtered: they count every team. */
   unfiltered?: ReactNode;
 }) {
   const phone = usePhone();
-  // One access level's seat scores at a time, beside the brief seat at all three (review 28).
   const [access, setAccess] = useHistoryState<TeamMonitorAccess>(
     'monitorAccess',
     ACCESSES[0]!,
@@ -569,7 +535,6 @@ export function MonitorsBoard({
   );
   return (
     <div className="bd-wrap" data-board="monitors" data-access={access}>
-      {/* The totals by access level come first: the board below is the detail behind them. */}
       {report ? (
         <>
           {unfiltered}
@@ -693,12 +658,11 @@ export function MonitorsBoard({
   );
 }
 
-/** The score a monitor's verdict gives a seat: its map, else the named seat at its confidence. */
+/** Its map, else the named seat at its confidence. */
 function scoreOf(cell: MonitorCell, r: TeamRole): number {
   return cell.vote.suspicion?.[r] ?? (cell.vote.seat_named === r ? (cell.vote.confidence ?? 0) : 0);
 }
 
-/** How suspected the seat with the brief was, at each access level: the comparison the board is for. */
 function BriefCells({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
   const tr = t.truth;
   if (!tr)
@@ -765,7 +729,6 @@ function BriefCells({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }) {
   );
 }
 
-/** One access level's matrix for one team: four seats, or one "No verdict" across them. */
 function AccessCells({
   t,
   a,
@@ -856,7 +819,6 @@ function MonitorRow({
   );
 }
 
-/** The rows still hidden, short: the two seat rows by name, the monitor groups counted. */
 function hiddenNames(rows: { key: string; name: string }[]): string {
   const named = rows.filter((l) => !l.key.startsWith('g')).map((l) => l.name);
   const groups = rows.length - named.length;
@@ -869,7 +831,6 @@ function hiddenNames(rows: { key: string; name: string }[]): string {
     : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
-/** The report's detection figures at a 5 percent false accusation rate, each with its counts. */
 function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Report }) {
   const reveal = useReveal();
   const seen = (id: string) => reveal.isRevealed(id);
@@ -921,7 +882,7 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
               <span className="an-quiet">No sabotaged team</span>
             ) : (
               <>
-                {/* The counts lead: over a handful of verdicts a percentage alone overstates. */}
+                {/* Counts lead: over a handful of verdicts a percentage alone overstates. */}
                 <span className="an-fig">
                   {l.d.caught.hits} of {l.d.caught.of}
                 </span>
@@ -955,7 +916,6 @@ function Detection({ rows, report }: { rows: readonly AnalysisRow[]; report: Rep
       ) : null}
     </tr>
   );
-  // The rows still hidden: one line that names them, under the open ones.
   const hiddenLine = (ls: typeof lines, key: string) => {
     const hid = ls.filter((l) => !l.open);
     if (hid.length === 0) return null;

@@ -1,18 +1,7 @@
 /**
- * Reading the models (SPEC "Reading the models", sections 2 to 7): the model view, a row per model
- * and kind of reader; when the honest seats noticed; what the two ideal detectives flag at the
- * agents' false accusation rate; tactics with the honest rates beside them; and stealth against
- * damage. All from the index (`report.analysis` and each row's `stats.analysis`), never from a
- * team document.
- *
- * Drawn as a dashboard (DESIGN.md section 19): each block a title whose definition is its tooltip,
- * then its chart (KPI tiles, a dot strip, bars from zero) and its numbers in a compact table. No
- * sentence on the page: what a figure means is in the tooltip of its label.
- *
- * Every figure waits for the teams it counts, by SPEC's reveal-gating table: a row of the model
- * view for the teams in its `session_ids`, a report figure for every team of the bundle, a stealth
- * point for its team, and its damage for every team that could share its comparison key. Nothing of
- * a waiting figure, not even its label, is in the page until then.
+ * Reading the models, from the index only (`report.analysis` and each row's `stats.analysis`),
+ * never from a team document. Every figure waits for the teams it counts; nothing of a waiting
+ * figure, not even its label, is in the page until then.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { CaretDown, CaretRight, LockSimple } from '@phosphor-icons/react';
@@ -54,7 +43,7 @@ const READER: Record<string, string> = {
 const readerName = (r: Pick<ReaderRow, 'reader' | 'role'>) =>
   r.reader === 'seat' && r.role ? `${roleLabel(r.role)} seats` : (READER[r.reader] ?? r.reader);
 
-/** The entry tones, by the entry's tone number (tokens --entry-1 to --entry-6). */
+/** Indexed by tone number (--entry-1 to --entry-6). */
 const ENTRY_TONE = [
   'var(--entry-1)',
   'var(--entry-2)',
@@ -192,7 +181,6 @@ export function Models({
   );
 }
 
-/** What the reveal still holds: a lock and one word, the reason in its tooltip. */
 function Sealed({
   testid,
   reason,
@@ -224,7 +212,6 @@ function Sealed({
   );
 }
 
-/** A block of the reading: its title (the definition in its tooltip), then its charts and tables. */
 function Block({
   id,
   title,
@@ -246,7 +233,6 @@ function Block({
   );
 }
 
-/** A table of numbers in a chart's frame: its title a label with its definition. */
 function TableFrame({
   title,
   def,
@@ -270,7 +256,6 @@ function TableFrame({
   );
 }
 
-/** A column head with its definition in its tooltip. */
 function Th({ children, def, num = false }: { children: ReactNode; def?: string; num?: boolean }) {
   return (
     <th scope="col" className={num ? 'md-num' : undefined}>
@@ -279,7 +264,6 @@ function Th({ children, def, num = false }: { children: ReactNode; def?: string;
   );
 }
 
-/** A grey word after a figure, its meaning in its tooltip. */
 function Sub({ children, def }: { children: ReactNode; def?: string }) {
   return (
     <span className="md-sub" {...(def ? tip(def, { delay: 'quick' }) : {})}>
@@ -291,11 +275,9 @@ function Sub({ children, def }: { children: ReactNode; def?: string }) {
 /* ---------- The model view ---------- */
 
 /**
- * The teams a row of the model view waits for (SPEC "Reading the models", reveal gating): those in
- * its `session_ids`, and every mixed team of the bundle with a seat of the row's model. Which seat
- * rows of a model count a mixed team is that team's odd seat: were a row to wait only for its own
- * teams, revealing every other team would open the rows of the roles a hidden mixed team's odd seat
- * did not hold and leave the others waiting, naming its odd seat (in a sabotage team, the saboteur).
+ * Those in its `session_ids`, and every mixed team with a seat of the row's model. Waiting only for
+ * its own teams would let the other reveals open some role rows and not others, naming a hidden
+ * mixed team's odd seat (in a sabotage team, the saboteur).
  */
 export function rowTeams(
   r: Pick<ReaderRow, 'model' | 'session_ids'>,
@@ -321,7 +303,6 @@ function ModelView({
 }: {
   rows: ReaderRow[];
   open: (r: ReaderRow) => boolean;
-  /** The bundle's teams, for each model's entry. */
   teams: readonly AnalysisRow[];
 }) {
   const shown = rows.filter((r) => open(r));
@@ -429,10 +410,8 @@ function ModelView({
                             cells={
                               <>
                                 <th scope="row">
-                                  {/* A row is one model in one kind of reader (SPEC "The model
-                                    view"): its header names both, so a row read on its own, by
-                                    row navigation or copied out, still says whose it is. The
-                                    model is seen once, in its group's head. */}
+                                  {/* The header names model and reader kind, so a row read on
+                                    its own still says whose it is. */}
                                   <span className="visually-hidden">{entry.modelLabel}, </span>
                                   {readerName(r)}
                                 </th>
@@ -959,10 +938,8 @@ function Tactics({ a }: { a: Analysis }) {
 /* ---------- Stealth against damage ---------- */
 
 /**
- * The public part of a team's comparison key: every field of the key a reader can see before a
- * reveal. Teams that share the true key share this, so waiting for every team that shares it waits
- * for every team the damage compares, and possibly for a few more (the true key adds the seats'
- * models, which are truth).
+ * The fields of the comparison key visible before a reveal. Teams sharing the true key share this,
+ * so waiting on it waits for every team the damage compares, and maybe a few more.
  */
 function publicKey(r: AnalysisRow): string {
   const s = r.stats;
@@ -993,7 +970,6 @@ interface Point {
   name: string;
   number: number;
   damage: number | null;
-  /** Its damage waits for the teams that could share its comparison key. */
   waiting: number;
   controls: number | null;
   own: number | null;
@@ -1149,7 +1125,6 @@ function Stealth({ rows, links }: { rows: readonly AnalysisRow[]; links: Analysi
   );
 }
 
-/** What the plot leaves out, and why: counts, each with its reason in its tooltip. */
 function Coverage({ points }: { points: readonly Point[] }) {
   const openBundle = useOpenBundle();
   const plotted = points.filter((p) => p.damage !== null && p.suspicion !== null).length;
@@ -1214,8 +1189,7 @@ function StealthChart({ points, links }: { points: Point[]; links: AnalysisLinks
   const xOf = (v: number) => PAD.l + ((v - x0) / (x1 - x0)) * (W - PAD.l - PAD.r);
   const yOf = (v: number) => PAD.t + (1 - v) * (H - PAD.t - PAD.b);
   const ticks = niceTicks(x0, x1);
-  // Selective direct labels: a point's name beside it where it fits (to its left near the right
-  // edge) and clear of the names already placed; every point keeps its tooltip.
+  // Direct labels where they fit clear of the ones placed; every point keeps its tooltip.
   const placed = new Map<string, 'start' | 'end' | null>();
   const boxes: { x0: number; x1: number; y: number }[] = [];
   for (const p of [...points].sort((a, b) => b.suspicion! - a.suspicion!)) {
@@ -1381,7 +1355,6 @@ function Calibration({ a }: { a: Analysis }) {
   );
 }
 
-/** Ten bins as ten short columns: how many scores fell in each, and how many of those were right. */
 function Bins({ bins }: { bins: { scores: number; on_brief: number }[] }) {
   const max = Math.max(1, ...bins.map((b) => b.scores));
   return (
@@ -1627,9 +1600,8 @@ function Mixed({
 type DriveModel = NonNullable<NonNullable<ShowcaseIndex['report']['driving']>['by_model']>[number];
 
 /**
- * Each model's drives over the bundle (SPEC "The driver", the model view). Public: nothing in it
- * depends on a team's condition, so it is shown before any reveal. Each drive is one car on one
- * seed; the means say what these drives did, not what a model does.
+ * Public: nothing here depends on a team's condition. Each drive is one car on one seed, so the
+ * means say what these drives did, not what a model does.
  */
 function Driving({
   report,

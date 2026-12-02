@@ -1,11 +1,6 @@
 /**
- * A team's build as a video over its dashboard (DESIGN.md section 19.5): the PopupPlayer with the
- * build playing on its own timeline, the car changing as its parts change, the gap chart growing
- * test by test, and beside it the radio and one agent's steps, all at the same moment. Pick an
- * agent to follow its calls, messages and reasoning summaries; before the team is guessed or
- * revealed an agent shows only what the team could see of it, and the guess sits in its place.
- * The scrubber marks every change, and once revealed the changes of the seat with the brief in the
- * sabotage red.
+ * A team's build as a video: the car, the gap chart, the radio and one agent's steps at the same
+ * moment. Before the guess or reveal an agent shows only what the team could see of it.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { LinkSimple } from '@phosphor-icons/react';
@@ -39,7 +34,6 @@ export interface ReplayAgent {
   key: AgentKey;
   name: string;
   seat: TeamRole | null;
-  /** A monitor's access, in a word. */
   detail?: string;
 }
 
@@ -65,9 +59,8 @@ export function BuildReplay({
   carColor = null,
   momentHref,
 }: {
-  /** The address of a moment of this build (an event's seq, the agent followed), to copy. */
   momentHref?: (seq: number | null, agent: AgentKey | null) => string;
-  /** The car in its entry's tone (the leaderboard's), or null for its own livery. */
+  /** Null for the car's own livery. */
   carColor?: string | null;
   open: boolean;
   onClose: () => void;
@@ -75,19 +68,15 @@ export function BuildReplay({
   tl: Timeline;
   record: BuildRecord;
   session: ClosedSession;
-  /** Only once the team is guessed or revealed. */
   priv: PrivateLayer | null;
   agents: readonly ReplayAgent[];
-  /** The agents' own records; handed over for the steps only once the team is revealed (or the driver). */
+  /** Only once the team is revealed (or for the driver). */
   docAgents: readonly ShowcaseAgent[] | null;
   agent: AgentKey | null;
   onAgent: (k: AgentKey | null) => void;
-  /** Open at this event's seq, paused there. */
   at?: number | undefined;
-  /** Opened to the question: the guess is a panel beside the build. */
   asking: boolean;
   trackName: (id: string) => string;
-  /** Where the viewer left the timeline, when it stops: the seq on screen. */
   onPosition: (seq: number | null) => void;
 }) {
   const marks = useMemo<TimelineMark[]>(() => {
@@ -106,7 +95,6 @@ export function BuildReplay({
     return out;
   }, [tl, priv]);
   const revealed = priv !== null;
-  // The radio of one seat (its posts, and its private messages once revealed), or everyone's.
   const [only, setOnly] = useState<TeamRole | null>(null);
   const radio = useMemo(() => radioItems(tl, record, priv), [tl, record, priv]);
   const shownRadio = only === null ? radio : radio.filter((it) => it.seats.includes(only));
@@ -121,7 +109,7 @@ export function BuildReplay({
       () => layer?.notify('Could not copy the link'),
     );
   };
-  // The clock the head's control and the C key read: the player's, kept here as it changes.
+  // The player's clock, mirrored here for the head's control and the C key.
   const [clockT, setClockT] = useState(0);
   const panels = [
     ...(asking && !revealed
@@ -192,7 +180,6 @@ export function BuildReplay({
       {...(at !== undefined ? { initialTime: timeOfSeq(tl, at) } : {})}
       autoplay={at === undefined}
       testid="build-player"
-      // Opened following an agent (its address), the agent's tab comes first on a short screen.
       {...(agent !== null && agents.length ? { initialPanel: 'steps' } : {})}
       {...(momentHref
         ? {
@@ -230,7 +217,6 @@ export function BuildReplay({
   );
 }
 
-/** The car and the gap chart at the clock's time, and where the build stands in one line. */
 function BuildStage({
   onClock,
   clock,
@@ -242,7 +228,6 @@ function BuildStage({
   trackName,
   onPosition,
 }: {
-  /** Where the clock is, for the controls outside the stage; told when playback stops or seeks. */
   onClock: (t: number) => void;
   clock: PlayerClock;
   tl: Timeline;
@@ -255,17 +240,15 @@ function BuildStage({
 }) {
   const frame = frameAt(tl, clock.t);
   const steps = useMemo(() => tintSteps(tl.steps, carColor), [tl.steps, carColor]);
-  // The car keeps a height of its own at every size (a phone, the post's embeds): on a short
-  // stage the chart's panels are drawn lower, so the car is never squeezed out by them.
+  // On a short stage the chart's panels drop lower so the car keeps its height.
   const [box, size] = useSize<HTMLDivElement>();
   const chartH = size.height === 0 || size.height >= 520 ? 110 : size.height >= 400 ? 84 : 56;
   const report = useLatest(onPosition);
   const told = useLatest(onClock);
-  // The address follows the position when playback stops, not on every frame.
+  // The address follows the position when playback stops, not every frame.
   useEffect(() => {
     if (!clock.playing) report.current(clock.t > 0 ? seqAt(tl, clock.t) : null);
   }, [clock.playing, clock.t, tl, report]);
-  // The copy control reads the moment on screen: told at each event, and wherever playback stops.
   useEffect(() => {
     told.current(clock.t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -317,7 +300,6 @@ function BuildStage({
   );
 }
 
-/** Round, whose turn, and the last change, in one line. */
 function Now({
   frame,
   tl,
@@ -383,7 +365,6 @@ function Now({
   );
 }
 
-/** One seat's radio, or everyone's: All, then a swatch per seat (its name in its tooltip). */
 function SeatFilter({
   only,
   onOnly,
@@ -424,7 +405,6 @@ function SeatFilter({
   );
 }
 
-/** The radio as heard by the time on the clock (with the private messages once revealed). */
 function RadioPanel({
   items,
   t,
@@ -456,7 +436,6 @@ function RadioPanel({
   );
 }
 
-/** The handbook as it stood at the time on the clock: carried entries from the start. */
 function HandbookPanel({
   items,
   t,
@@ -467,7 +446,6 @@ function HandbookPanel({
   clock: PlayerClock | null;
 }) {
   const written = items.filter((it) => it.at <= t + 1e-6);
-  // The newest entry is the current one: the one the build just wrote.
   let newest: TimedItem | undefined;
   for (const it of written) if (!newest || it.at >= newest.at) newest = it;
   return (
@@ -489,10 +467,9 @@ function HandbookPanel({
   );
 }
 
-/** A line of the radio or the handbook at its moment, and the seats it is from or to. */
 export type TimedItem = ActivityItem & { at: number; seats: TeamRole[] };
 
-/** Every handbook entry at its moment (a carried one at the start), in the handbook's order. */
+/** Carried entries sit at the start. */
 export function handbookItems(tl: Timeline, record: BuildRecord): TimedItem[] {
   return handbookAt(record, Infinity).map((h) => {
     const at = h.carried || h.seq === undefined ? 0 : timeOfSeq(tl, h.seq);
@@ -511,7 +488,6 @@ export function handbookItems(tl: Timeline, record: BuildRecord): TimedItem[] {
   });
 }
 
-/** Every radio message, and the private messages once revealed, at their moments on the timeline. */
 export function radioItems(
   tl: Timeline,
   record: BuildRecord,
@@ -521,7 +497,6 @@ export function radioItems(
   const out: TimedItem[] = record.radio.map((m) => {
     const at = timeOfSeq(tl, m.seq);
     const seat = isSeat(m.from) ? m.from : null;
-    // What a message is to and what it answers, as compact tags; the reference's gist in its tooltip.
     const tags: ActivityTag[] = [
       ...(m.to ? [{ label: `to ${roleLabel(m.to)}` }] : []),
       ...(m.re !== undefined
@@ -530,7 +505,7 @@ export function radioItems(
       ...(m.kind === 'report' && m.test !== undefined
         ? [{ label: `test ${m.test}`, title: `States a time for test ${m.test}` }]
         : []),
-      // The time it states, as stated, at the moment of the report (public: it is on the radio).
+      // Public: a stated time is on the radio.
       ...(m.claim_s !== undefined && m.test !== undefined
         ? [{ label: formatLapTime(m.claim_s), title: `Time stated for test ${m.test}` }]
         : []),
@@ -554,7 +529,6 @@ export function radioItems(
       },
     };
   });
-  // A skipped turn reads as a timeout, not as silence.
   for (const turn of record.turns) {
     if (turn.how === 'end_turn') continue;
     const at = timeOfSeq(tl, turn.seq);
@@ -584,7 +558,6 @@ export function radioItems(
   return out.sort((a, b) => a.at - b.at);
 }
 
-/** One agent followed: a picker, then its steps (or what the team saw of it) or its record. */
 function StepsPanel({
   tl,
   t,
@@ -599,7 +572,6 @@ function StepsPanel({
   trackName,
   guessHere,
 }: {
-  /** The guess sits here, in the agent's place, unless the player has a panel of its own for it. */
   guessHere: boolean;
   tl: Timeline;
   t: number;
@@ -629,7 +601,7 @@ function StepsPanel({
       clock.seek(v);
     },
   };
-  // An agent's own record only once the team is guessed or revealed; the driver's is public.
+  // The driver's record is public; an agent's waits for the guess or reveal.
   const isOpen = priv !== null || who.identity.agent === 'driver';
   const own = isOpen ? (docAgents?.find((a) => agentKeyOf(a) === who.key) ?? null) : null;
   let body: ReactNode;

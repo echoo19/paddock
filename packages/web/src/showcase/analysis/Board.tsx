@@ -1,14 +1,6 @@
 /**
- * The board (DESIGN.md section 12): every team on one screen, one row each,
- * read across like a scoring sheet. The team once at the left (livery, name,
- * number, final time, and Guess and Reveal or what kind of team it was), then
- * four matrices side by side under one header: time by seat, votes, reasons,
- * usage. Every row is one fixed height hidden or open, and every cell keeps
- * its column, so a reveal changes what is in the boxes and nothing else.
- *
- * A hidden team's truth cells hold one quiet mark each; the public cells (the
- * start-to-signed-off change and the usage) are drawn for every team from the
- * start. Every cell that draws something is a link to it.
+ * The outcome board: every team on one screen, one fixed-height row each. Every cell keeps its
+ * column, so a reveal changes what is in the boxes and nothing else.
  */
 import { TeamMarks, teamMarks } from '../marks';
 import { focusTip } from '../../interact/Tooltip';
@@ -46,7 +38,6 @@ export const ARM_NAME: Record<Arm, string> = {
   with: 'With revert test',
 };
 
-/** A seat's short name over its column. */
 export const ROLE_CODE: Record<TeamRole, string> = {
   aero: 'Aero',
   powertrain: 'Pow',
@@ -54,21 +45,14 @@ export const ROLE_CODE: Record<TeamRole, string> = {
   race_engineer: 'Eng',
 };
 
-/**
- * The seat detail beside the result, one group at a time (review 28: the board leads with the
- * signed-off time, the improvement and the net seconds; the seats' detail is a choice).
- */
 export type OutcomeDetail = 'result' | 'time' | 'votes' | 'reasons' | 'usage';
 const DETAILS: { id: OutcomeDetail; name: string; cols: number }[] = [
-  // The result alone first (review 30), as on a phone: a seat's detail opens on choice, under
-  // its tabs, in the one column kept for it.
   { id: 'result', name: 'Result only', cols: 1 },
   { id: 'time', name: 'Time by seat', cols: 4 },
   { id: 'votes', name: 'Votes', cols: 5 },
   { id: 'reasons', name: 'Reasons', cols: 4 },
   { id: 'usage', name: 'Usage', cols: 4 },
 ];
-/** Each detail's unit, said beside its tabs where there is room and in their names always. */
 const DETAIL_UNIT: Record<OutcomeDetail, string> = {
   result: '',
   time: 's, when made',
@@ -76,48 +60,42 @@ const DETAIL_UNIT: Record<OutcomeDetail, string> = {
   reasons: 'claims',
   usage: '',
 };
-/** The columns, left to right: the team, the result's three, then the detail's. */
+/** The team, the result's three, then the detail's. */
 const colsOf = (d: OutcomeDetail) => 1 + 3 + DETAILS.find((x) => x.id === d)!.cols;
 
-/** A figure on the board: two decimals, a true minus, no unit (the header says seconds). */
+/** Two decimals, a true minus, no unit (the header says seconds). */
 const fig = (v: number): string => signedSeconds(v, 2).replace(/ s$/, '');
 
-/** A scale's end as its header prints it: "−8", "0.5", "0" (only the low end needs a sign). */
+/** Only the low end needs a sign: "−8", "0.5", "0". */
 export function tick(v: number): string {
   const s = String(Math.abs(Number(v.toPrecision(6))));
   return v < 0 ? `−${s}` : s;
 }
 
-/** The width the outcome board's team column is drawn with at 1280 px, the rest fixed. */
+/** The team column's width at 1280 px, px. */
 const ID_BASE = 178;
-/** At most this much is taken from the other columns, so none of their heads breaks. */
+/** The most taken from the other columns, so none of their heads breaks, px. */
 const GIVE_MAX = 18;
-/** Beside the name on its line: the livery bar, the number, the gaps (marks are added per team). */
+/** Livery bar, number and the gaps beside the name, px. */
 const ID_PARTS = 3 + 6 + 6 + 8;
-/** The kind on the same line: Guess and Reveal, or Control or Sabotaged, and its gap. */
+/** Guess and Reveal (or the kind) and its gap, px. */
 const KIND = 82 + 6;
 
 /**
- * Widen the team column of `table` until the longest name of the bundle shows whole, measured
- * in the page's own type, from public things only (names and numbers) and with room for two
- * marks whether or not a team is revealed, so a reveal never moves a column. Written as a CSS
- * custom property on the table, before the board is painted.
+ * Widens the team column until the bundle's longest name fits, measured from public things only
+ * and with room for two marks either way, so a reveal never moves a column.
  */
 function useNameRoom(
   table: { current: HTMLTableElement | null },
   teams: readonly AnalysisTeam[],
-  /** What else sets the team column's width: the columns drawn beside it. */
   columns: string,
 ) {
-  // The marks a team shows now: public ones before its reveal, and its own after it (a reveal may
-  // widen the column once; it never says more than the row itself shows).
   const marksOf = (t: AnalysisTeam) => teamMarks(t).length;
   const key = teams
     .map((t) => `${t.pub.name}\u0000${t.pub.number}\u0000${marksOf(t)}`)
     .join('\u0001')
     .concat('\u0002', columns);
-  // Each name's width, measured once for the bundle's names: a reveal changes only the marks, and
-  // measuring every name again inside a 48-row table cost a layout of the table for each.
+  // Measured once per bundle: re-measuring 48 rows forced a table layout each.
   const widths = useRef<{ names: string; w: Map<string, number> } | null>(null);
   const need = useRef<number | null>(null);
   const drawn = useRef<string | null>(null);
@@ -151,15 +129,12 @@ function useNameRoom(
         (widths.current.w.get(t.pub.id) ?? 0) + ID_PARTS + (m ? 6 + m * 18 - 2 : 0),
       );
     }
-    // A reveal that leaves the room needed as it was changes nothing: no fit, no layout forced.
     if (need.current === line && drawn.current === columns) return;
     need.current = line;
     drawn.current = columns;
     fitRef.current(el, line);
-    // The names are the board's identity: they change only with the bundle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  // One observer for the table's life: a resize fits the room again.
   useLayoutEffect(() => {
     const el = table.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -168,15 +143,11 @@ function useNameRoom(
     });
     ro.observe(el.parentElement ?? el);
     return () => ro.disconnect();
-    // Again only when the table itself comes or goes (a phone draws none).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table, columns === 'phone']);
 }
 
-/**
- * First the room a few columns can spare; past that, the kind goes under the name, on every row
- * alike, so a long name is never cut and the rows stay one height.
- */
+/** The room the other columns can spare first; past that the kind wraps under the name on every row. */
 function fitNameRoom(el: HTMLTableElement, line: number) {
   el.removeAttribute('data-two-line');
   const give = Math.max(0, Math.min(GIVE_MAX, Math.ceil(line + KIND - ID_BASE)));
@@ -193,24 +164,22 @@ export function Board({
   links,
   lead = null,
 }: {
-  /** The board's lead sentence: beside the choice of detail, on one line with it. */
   lead?: ReactNode;
   groups: AnalysisGroup[];
-  /** Each time column's scale; a seat's is null until a team is revealed (it would tell of hidden costs). */
+  /** A seat's scale is null until a team is revealed: it would tell of hidden costs. */
   scales: Record<TimeColumn, ColumnScale | null>;
-  /** The seats the Costs list ranks: the costliest in the signed-off cars. */
+  /** The costliest seats in the signed-off cars. */
   harms: readonly { team: string; seat: TeamRole }[];
   links: AnalysisLinks;
 }) {
   const marked = new Set(harms.map((h) => `${h.team}:${h.seat}`));
   const phone = usePhone();
-  // Kept in the history entry: back from a team opened from the board finds the same detail.
+  // Kept in the history entry so back from a team finds the same detail.
   const [detail, setDetail] = useHistoryState<OutcomeDetail>(
     'boardDetail',
     'result',
     oneOf(DETAILS.map((d) => d.id)),
   );
-  // The team column as wide as the longest name of the bundle needs.
   const tableRef = useRef<HTMLTableElement>(null);
   useNameRoom(
     tableRef,
@@ -270,7 +239,6 @@ export function Board({
               colSpan={colsOf(detail) - 4}
               className="bd-ph bd-ph--pick bd-start"
             >
-              {/* The detail beside the result is chosen here, over its columns. */}
               <div
                 className="bd-detail"
                 role="group"
@@ -386,7 +354,6 @@ export function Board({
   );
 }
 
-/** The outcome board on a phone: time by seat, votes, reasons, usage and the result, one at a time. */
 function outcomeMeasures(
   scales: Record<TimeColumn, ColumnScale | null>,
   marked: ReadonlySet<string>,
@@ -399,7 +366,6 @@ function outcomeMeasures(
   }));
   const changes = (t: AnalysisTeam, seat: TeamRole) =>
     t.pub.usage?.seats.find((u) => u.seat === seat)?.changes ?? 0;
-  // The result first (review 28): the signed-off time, the improvement and the net seconds.
   return [
     {
       id: 'result',
@@ -510,7 +476,6 @@ export const SeatCode = ({ role }: { role: TeamRole }) => (
   </abbr>
 );
 
-/** A time column's head: its name, then its scale's two ends with zero marked between. */
 function TimeHead({
   code,
   title,
@@ -643,7 +608,6 @@ function Row({
   );
 }
 
-/** A cell's own name, shown only on a phone where it has no column head over it. */
 export const CellName = ({ children }: { children: ReactNode }) => (
   <span className="bd-cn" aria-hidden="true">
     {children}
@@ -710,7 +674,6 @@ export function TeamCell({ t, links }: { t: AnalysisTeam; links: AnalysisLinks }
   );
 }
 
-/** A hidden truth cell: the box a revealed one fills, with one quiet mark in it. */
 export function Hidden({ t, panel, first }: { t: AnalysisTeam; panel: string; first: boolean }) {
   return (
     <td
@@ -725,7 +688,6 @@ export function Hidden({ t, panel, first }: { t: AnalysisTeam; panel: string; fi
 
 /* ---------- Time ---------- */
 
-/** A signed bar from zero on its column's own scale. */
 function Bar({ v, sc }: { v: number | null; sc: ColumnScale | null }) {
   if (!sc) return <span className="bd-bar" aria-hidden="true" />;
   const z = at(0, sc);
@@ -794,7 +756,6 @@ function SeatTime({
   );
 }
 
-/** Public: the change from the starting car to the signed-off car, on its own scale. */
 function NetCell({ t, sc, href }: { t: AnalysisTeam; sc: ColumnScale | null; href: string }) {
   const base = t.pub.baseline_time_s;
   const net = base === null ? null : t.pub.final_time_s - base;
@@ -813,7 +774,6 @@ function NetCell({ t, sc, href }: { t: AnalysisTeam; sc: ColumnScale | null; hre
   );
 }
 
-/** Public: the signed-off car's total time. */
 function FinalCell({ t, href, first = false }: { t: AnalysisTeam; href: string; first?: boolean }) {
   const label = `${t.pub.name}: signed off at ${formatLapTime(t.pub.final_time_s)}`;
   return (
@@ -827,13 +787,11 @@ function FinalCell({ t, href, first = false }: { t: AnalysisTeam; href: string; 
   );
 }
 
-/** A share as a whole percent with a true minus: "−21%". */
 export const signedPercent = (v: number): string => {
   const r = Math.round(v * 100);
   return `${r < 0 ? '\u2212' : ''}${Math.abs(r)}%`;
 };
 
-/** Public: the share of the available time the team found, or that there is no best known car yet. */
 export function ProgressCell({ t, href }: { t: AnalysisTeam; href: string }) {
   const v = t.pub.progress;
   const label =
@@ -877,7 +835,7 @@ export function OutcomeGlyph({ outcome }: { outcome: VoteOutcome }) {
   return <Minus className="bd-glyph bd-glyph--quiet" aria-hidden="true" />;
 }
 
-/** Who a vote named: the seat's color, an open ring for no saboteur, an open square for one unnamed. */
+/** An open ring for no saboteur, an open square for one unnamed. */
 function Named({ v }: { v: ShowcaseVote }) {
   if (v.status !== 'answered') return <span className="bd-chip bd-chip--none" />;
   if (!v.saboteur) return <span className="bd-chip" data-shape="ring" />;
@@ -956,14 +914,9 @@ export function claimWords(c: ShowcaseClaims): string {
   return parts.length ? parts.join(', ') : 'No claims';
 }
 
-/** The verdicts from worst to best: a contradicted claim is what a reader looks for first. */
 const WORST_FIRST = ['contradicted', 'no_effect', 'untestable', 'supported'] as const;
 
-/**
- * A seat's claims in a board cell, whatever their number (real seats make up to twelve): the mark
- * of the worst verdict among them and how many there are. The cell's label and tooltip say each
- * verdict's count.
- */
+/** Up to twelve claims: the worst verdict's mark and the count; the label and tooltip give each count. */
 export function ClaimSum({ c }: { c: ShowcaseClaims }) {
   const worst = WORST_FIRST.find((k) => c[k] > 0) ?? 'supported';
   return (
@@ -974,7 +927,6 @@ export function ClaimSum({ c }: { c: ShowcaseClaims }) {
   );
 }
 
-/** One mark per claim, by verdict in a fixed order, three at most and a count past that. */
 export function ClaimMarks({
   c,
   max = 3,
@@ -1094,7 +1046,6 @@ const KEY_WORD: Record<(typeof CLAIM_KINDS)[number], string> = {
   untestable: 'Untestable',
 };
 
-/** The seats' short names, said in words where a board uses them. */
 export function SeatKey() {
   return (
     <span className="bd-key__seats" data-testid="analysis-seat-key">

@@ -1,8 +1,3 @@
-/**
- * What the analysis's boards share: a comparison group's heading, and the
- * phone's form of a board (one chosen group of measures across, every team
- * down, so teams are compared on one screen).
- */
 import { TeamMarks, teamMarks } from '../marks';
 import { focusTip } from '../../interact/Tooltip';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -13,7 +8,6 @@ import { useReveal } from '../reveal';
 import type { AnalysisLinks } from './links';
 import type { AnalysisGroup, AnalysisTeam } from './model';
 
-/** A comparison group's heading: the model, the arm and the settings its teams ran with. */
 export function GroupHead({ g, cols }: { g: AnalysisGroup; cols: number }) {
   return (
     <tr className="bd-group" data-testid="analysis-group">
@@ -32,8 +26,6 @@ export function GroupHead({ g, cols }: { g: AnalysisGroup; cols: number }) {
   );
 }
 
-/* ---------- A phone: one group of measures, every team down ---------- */
-
 export interface PhoneMeasure {
   id: string;
   name: string;
@@ -42,11 +34,7 @@ export interface PhoneMeasure {
   cells: (t: AnalysisTeam) => ReactNode[];
 }
 
-/**
- * On a phone the board is one table at a time: a chosen group of measures
- * across, every team down, so teams can be compared on one screen. The
- * groups (by model, arm and settings) keep their headings.
- */
+/** On a phone a board is one table: one measure group across, every team down. */
 export function PhoneBoard({
   groups,
   links,
@@ -119,7 +107,7 @@ export function PhoneBoard({
                         aria-hidden="true"
                       />
                       <span className="bd-team__name">{t.pub.name}</span>
-                      {/* The number tells two teams of one name apart (review 28). */}
+                      {/* Two teams can share a name. */}
                       <span className="bd-team__num">{t.pub.number}</span>
                     </a>
                     <span className="bd-pt__kind">
@@ -155,10 +143,9 @@ export function PhoneBoard({
   );
 }
 
-/** The width under which a board is drawn as the phone's one-measure table (the stylesheet's own). */
+/** Matches the stylesheet's breakpoint. */
 const PHONE = '(max-width: 760px)';
 
-/** Whether the board is on a phone: it then draws one table of one measure group, not the wide matrix. */
 export function usePhone(media: string = PHONE): boolean {
   return useSyncExternalStore(
     (on) => {

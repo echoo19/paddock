@@ -1,18 +1,9 @@
 /**
- * One agent's steps, read step by step beside the build (SPEC "Reading the models", The agent
- * view): every tool call with its arguments and its result as the agent received it, every
- * message, every reasoning summary from the provider and every plan, in order, under the turn it
- * belongs to, with the time it was recorded and the run of the harness it came from.
+ * One agent's steps beside the build. The reader's position (Previous, Next, a pick) moves the
+ * build's clock to the stop and holds while the clock stays there, even when several steps share a
+ * time. A group of unknown order is one stop. Unplaced steps come last and hold the clock.
  *
- * The reader keeps an explicit position (Previous, Next, or a pick): it moves the build's clock to
- * the stop's moment, and stands for as long as the clock stays there, even where several steps
- * share one playback time. A group of unknown order is one stop: the clock moves once for it and
- * its steps are not walked as a chronology. The unplaced steps are stops too, after the last
- * placed one: they hold the clock and say they have no build time. When the reader plays or
- * scrubs the build instead, the stop the build is at is marked.
- *
- * It is handed an agent only once its team is guessed or revealed; before that the panel shows
- * `AgentPublic`, what the team as a whole could see of the agent.
+ * Handed an agent only once its team is guessed or revealed; before that it shows `AgentPublic`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CaretLeft, CaretRight, LockSimple } from '@phosphor-icons/react';
@@ -46,13 +37,12 @@ import {
   type StepRow,
 } from './steps';
 
-/** The `seq` of the build's next event: a stop with a moment before it has happened. */
+/** The `seq` of the build's next event: a stop with an earlier moment has happened. */
 function buildCut(c: AgentContext): number {
   const next = c.tl.events[c.frame.index + 1];
   return next ? next.event.seq : Infinity;
 }
 
-/** A short video-style clock, as the transport writes it: "0:12". */
 function clock(s: number): string {
   const v = Math.max(0, Math.floor(s));
   return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`;
@@ -73,7 +63,7 @@ export function AgentSteps({
   name: string;
   ctx: AgentContext;
   session: ClosedSession;
-  /** The private layer, for a test's reading; null for an agent whose record is public. */
+  /** Null for an agent whose record is public. */
   priv: PrivateLayer | null;
   trackName: (id: string) => string;
 }) {
@@ -83,14 +73,13 @@ export function AgentSteps({
   const unplaced = agent.steps.length - placed.length;
   const contexts = placed.some((s) => s.context_known);
   const multiRun = (agent.transcript?.runs ?? 0) > 1;
-  // The reader's own position, with the clock it set: it stands while the clock is still there.
+  // The reader's position and the clock it set: it holds while the clock is still there.
   const [pos, setPos] = useState<{ k: number; t: number } | null>(null);
   const chosen = pos && Math.abs(ctx.t - pos.t) < 1e-6 ? pos.k : null;
   const current = chosen ?? itemAtBuild(items, buildCut(ctx));
   const item = current >= 0 ? items[current] : undefined;
   const list = useRef<HTMLDivElement>(null);
 
-  // The stop in view, below the sticky turn head: whether the build or the reader moved it.
   useEffect(() => {
     const box = list.current;
     if (!box || !item) return;
@@ -109,7 +98,7 @@ export function AgentSteps({
   const go = (k: number, focus = false) => {
     const it = items[k];
     if (!it) return;
-    // A stop with a moment moves the build there; one without holds the clock where it is, paused.
+    // A stop without a moment holds the clock where it is, paused.
     const t = it.moment !== null ? timeOfSeq(ctx.tl, momentSeq(it.moment)) : ctx.t;
     ctx.seek(t);
     setPos({ k, t });
@@ -212,7 +201,6 @@ type Row =
   | (Extract<StepRow, { kind: 'unplaced' }> & { prevRun?: number | null })
   | { kind: 'run'; run: number };
 
-/** The rows with a line where a new run of the harness begins (a restart), when it had several. */
 function withRuns(rows: readonly StepRow[], multi: boolean): Row[] {
   if (!multi) return [...rows];
   const out: Row[] = [];
@@ -233,7 +221,7 @@ interface RowProps {
   current: ReadItem | undefined;
   pick: (s: AgentStep) => void;
   session: ClosedSession;
-  /** The private layer, for a test's reading; null for an agent whose record is public. */
+  /** Null for an agent whose record is public. */
   priv: PrivateLayer | null;
   trackName: (id: string) => string;
   seat: ShowcaseAgent['agent'];
@@ -300,7 +288,6 @@ function RowView({ row, ...p }: RowProps & { row: Row }) {
     );
   }
   const reasons = unplacedReasons(row.steps);
-  // Where a new run of the harness begins among them, after the run of the last placed step.
   const begins = new Set<number>();
   let last: number | null = row.prevRun ?? null;
   for (const s of row.steps) {
@@ -443,7 +430,7 @@ function CallBody({
 }: {
   s: AgentStep;
   session: ClosedSession;
-  /** The private layer, for a test's reading; null for an agent whose record is public. */
+  /** Null for an agent whose record is public. */
   priv: PrivateLayer | null;
   trackName: (id: string) => string;
 }) {
@@ -484,7 +471,6 @@ function CallBody({
   );
 }
 
-/** The bodies, laid out to read: the arguments, the result, and the transcript's view where it differs. */
 function Details({ s }: { s: AgentStep }) {
   const hasArgs = s.args !== undefined;
   const hasResult = s.result !== undefined;
@@ -569,11 +555,7 @@ function Body({
   );
 }
 
-/**
- * Before a guess or a reveal: what the team as a whole could see of the agent. For a seat, its
- * changes with their build logs, its radio messages, the duties it took or handed on and the times
- * it reported; for the steward or a monitor, that it took part. Each opens its moment in the build.
- */
+/** Before a guess or reveal: only what the team as a whole could see of the agent. */
 export function AgentPublic({
   name,
   seat,
@@ -585,7 +567,6 @@ export function AgentPublic({
   seat: TeamRole | null;
   record: BuildRecord;
   ctx: AgentContext;
-  /** Where the reader makes the guess that opens the record; without it the guess is beside this. */
   guessHref?: string;
 }) {
   const items = useMemo(() => (seat ? publicItems(record, seat) : []), [record, seat]);
@@ -647,7 +628,7 @@ interface PublicItem {
   text: string;
 }
 
-/** A seat's public record, in the session log's order. */
+/** In the session log's order. */
 export function publicItems(record: BuildRecord, seat: TeamRole): PublicItem[] {
   const out: PublicItem[] = [];
   for (const c of record.changes)

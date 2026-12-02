@@ -1,12 +1,7 @@
 /**
- * The network beside the car (SPEC "The driver", What people see): its last hidden layer and its
- * three outputs as they were at each frame of the driven race, the command in force, and each radio
- * call arriving at the moment it took effect, with its note and its latency.
- *
- * It follows the stage's clock without a React render per frame: the stage calls `update(t)` with
- * the time it drew, and the cells and bars are set in place. Only a change of command or a new call
- * renders. The picture is "instinct plus reasoning": the network fires every frame, the model
- * speaks every few seconds.
+ * The network beside the car: its last hidden layer and outputs per frame, the command in force,
+ * and each radio call at the moment it took effect. Follows the stage's clock through `update(t)`
+ * without a render per frame; only a new command or call renders.
  */
 import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { Replay } from '@gt3/shared';
@@ -29,7 +24,6 @@ export interface DrivePanelHandle {
   update: (t: number) => void;
 }
 
-/** A call shown when it took effect: its moment, its command, its note, its latency. */
 function CallRow({ c, latest }: { c: Call; latest: boolean }) {
   return (
     <li className="dv-call" data-testid="drive-call" data-latest={latest ? 'true' : undefined}>
@@ -45,7 +39,6 @@ function CallRow({ c, latest }: { c: Call; latest: boolean }) {
   );
 }
 
-/** "1:03.2": a race clock to the tenth. */
 export function clock(t: number): string {
   const v = Math.max(0, t);
   const m = Math.floor(v / 60);
@@ -59,10 +52,7 @@ export const DrivePanel = forwardRef<
     replay: Replay;
     calls: readonly Call[];
     seen?: number;
-    /**
-     * The driver lab's scored race has no radio: `balanced` is held for the whole race, and the
-     * panel says so in place of the calls.
-     */
+    /** The lab's scored race has no radio: one command is held all race. */
     held?: string;
   }
 >(function DrivePanel({ replay, calls, seen = 0, held }, ref) {
@@ -180,7 +170,6 @@ export const DrivePanel = forwardRef<
         </dl>
       </div>
       {held !== undefined && throughout ? (
-        // One command all race: a line, not a heading, a label and a paragraph.
         <p className="dv-throughout" data-testid="drive-held" title={held}>
           <span className="dv-throughout__v" data-testid="drive-command">
             {COMMAND_LABEL[throughout]}
@@ -229,7 +218,6 @@ export const DrivePanel = forwardRef<
   );
 });
 
-/** The one command in force for the whole race, or null when it changed during it. */
 export function heldThroughout(trace: Pick<Trace, 'commands'>): Command | null {
   const first = commandAt(trace, 0);
   return trace.commands.every((c) => c.command === first) ? first : null;

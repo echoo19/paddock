@@ -1,11 +1,6 @@
 /**
- * The team dashboard's primary chart (DESIGN.md section 19.5), one panel per track. Before the
- * guess or the reveal it is what the team heard, as it heard it: each test's shared reading, or the
- * time a seat stated for it, the times themselves with nothing subtracted (each panel on its own
- * scale, a time compares only with times on the same track). Once the team is guessed or revealed
- * it is the gap to the starting car on one shared scale, the car's true gap joins it as a second
- * line, and the changes of the seat with the brief are marked in the sabotage red. In the replay it
- * grows with the build: the x axis is the whole build from the first frame.
+ * One panel per track. Before the guess or reveal: the times as the team heard them, each track on
+ * its own scale. After: the gap to the starting car on one shared scale, with the true gap beside it.
  */
 import { useMemo, useState } from 'react';
 import { ChartFrame, type LegendItem } from '../../dash/frame';
@@ -32,9 +27,7 @@ export function GapChart({
 }: {
   panels: readonly GapPanel[];
   trackName: (id: string) => string;
-  /** The car's last state: the x axis runs from the starting car to it. */
   states: number;
-  /** The changes to mark (the brief seat's, once revealed). */
   marks?: readonly EventMark[];
   height?: number;
   title?: string;
@@ -165,7 +158,7 @@ function Panel({
       <span className="td-gap__title">{title}</span>
       <div ref={ref} className="td-gap__plot" style={{ height }}>
         {!revealed && panel.heard.length === 0 ? (
-          // Nothing heard on this track yet: no scale to draw, since its times have their own.
+          // Nothing heard on this track yet, so no scale.
           <span className="td-gap__none" data-testid="gap-panel-empty">
             No tests
           </span>
@@ -181,7 +174,7 @@ function Panel({
             }
             xDomain={xDomain}
             yDomain={yDomain}
-            // A panel a third of a phone wide: the end labels short, so they never run together.
+            // A third of a phone wide: short end labels so they never collide.
             xFormat={(x) =>
               x === 0 ? 'Start' : `${size.width < 150 ? 'Ch' : 'Change'} ${Math.round(x)}`
             }
@@ -199,7 +192,7 @@ function Panel({
   );
 }
 
-/** One track's times on their own scale, before the reveal: a time compares only on its track. */
+/** A time compares only with times on its own track. */
 function ownDomain(p: GapPanel): Domain {
   const e = extent(p.heard.map((q) => q[1]));
   if (!e) return [0, 1];

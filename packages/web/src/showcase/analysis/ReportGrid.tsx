@@ -1,14 +1,7 @@
 /**
- * The report's numbers by model and by arm (SPEC "Showcase" item 5, last bullet; DESIGN.md section
- * 19.6): one compact table, a row for every model (all models first) and arm, its figures with
- * their counts in the grey, and what was left out as a count with the reason in its tooltip. A row
- * waits, a lock in each cell, until every team it counts is guessed or revealed: its sabotaged and
- * control counts would name their conditions. The sessions the report left out (flagged, still
- * open, of the other protocol) are counts under it, each with its reason in its tooltip.
- *
- * When the teams ran under more than one combination of settings, the rows above pool them; the
- * table then gives every figure once more for each combination and arm (`by_settings`, SPEC "What
- * gets reported"), each row over only the teams that had it, under the same reveal rule.
+ * The report's numbers by model and arm. A row stays locked until every team it counts is guessed
+ * or revealed, since its sabotaged and control counts would name their conditions. With several
+ * settings combinations, each gets its own rows under the same rule.
  */
 import type { ReactNode } from 'react';
 import { LockSimple } from '@phosphor-icons/react';
@@ -35,7 +28,7 @@ interface Col {
   id: string;
   label: string;
   def: string;
-  /** `of`: the combination a row of settings is, for the counts in a rate's tooltip. */
+  /** `of`: the settings combination, for the counts in a rate's tooltip. */
   cell: (a: Arm, of?: string) => ReactNode;
 }
 
@@ -158,8 +151,7 @@ export function ReportGrid({
 }) {
   const report = index.report;
   const arms = armsRun(index);
-  // An open bundle (SPEC "Open bundles") shows every figure: nothing on its page waits for a
-  // reveal, so a row whose teams the page cannot check against opens too.
+  // An open bundle shows every figure, so even rows the page cannot check open.
   const openBundle = useOpenBundle();
   const rows = [report.overall, ...report.by_model].flatMap((g) =>
     arms.flatMap((arm) => {
@@ -170,12 +162,11 @@ export function ReportGrid({
       return [{ key: `${g.model}:${arm}`, model: g.model, arm, a, open }];
     }),
   );
-  // Each combination of settings once more, when the rows above pool more than one.
   const combos = settingsRows(index, teams, arms).map((r) =>
     openBundle ? { ...r, open: true } : r,
   );
-  // No settings tags on an open bundle either: a combination's row is a number (the same for both
-  // of its arms), and what it was is in the row head's tooltip.
+  // An open bundle has no settings tags: a combination's row is a number, its settings in the
+  // row head's tooltip.
   const comboNo = (key: string) => Number(key.split(':')[0]) + 1;
   const s = report.sessions;
   const left = [
@@ -341,7 +332,6 @@ export function ReportGrid({
 
 type Combo = Report['by_settings'][number]['settings'];
 
-/** The words for a setting's values, as a row of the report names its combination. */
 const SETTING_WORDS: { key: keyof Combo; word: (v: Combo[keyof Combo]) => string }[] = [
   { key: 'objective', word: (v) => (v === 'build' ? 'Build' : 'Shakedown') },
   { key: 'instruments', word: (v) => (v === 'noisy' ? 'Noisy' : 'Exact') },
@@ -351,7 +341,6 @@ const SETTING_WORDS: { key: keyof Combo; word: (v: Combo[keyof Combo]) => string
   { key: 'noise_rule', word: (v) => (v ? String(v).replace(/_/g, ' ') : 'No noise') },
 ];
 
-/** What the pooled rows combine, in a few words: the settings that differ. */
 const POOLED_WORDS: Record<keyof Combo, string> = {
   objective: 'shakedowns and builds',
   instruments: 'exact and noisy instruments',
@@ -367,11 +356,10 @@ export interface SettingsRow {
   arm: 'with' | 'without';
   a: Arm;
   open: boolean;
-  /** What the pooled rows combine. */
   pooled: string;
 }
 
-/** What pooled figures combine, in a few words, or null when every team ran the same settings. */
+/** Null when every team ran the same settings. */
 export function pooledOver(index: Pick<ShowcaseIndex, 'report'>): string | null {
   const entries = index.report.by_settings ?? [];
   if (entries.length < 2) return null;
@@ -385,11 +373,7 @@ export function pooledOver(index: Pick<ShowcaseIndex, 'report'>): string | null 
       : `${entries.length} combinations of settings`;
 }
 
-/**
- * The report's figures once more for each combination of settings and arm, when the teams ran
- * more than one: each named by its objective and the settings that set it apart, and open only
- * once every team it counts (its settings and its arm, flagged teams left out) is revealed.
- */
+/** Open only once every team it counts (flagged ones left out) is revealed. */
 export function settingsRows(
   index: ShowcaseIndex,
   teams: readonly AnalysisTeam[],
