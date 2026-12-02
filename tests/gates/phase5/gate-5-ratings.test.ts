@@ -1,16 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 5 gate, item 4: "Removing an entry updates standings. Re-adding it and re-simulating
- * reproduces the earlier ratings exactly."
- *
- * SPEC "Garage": remove or archive an entry, standings recompute without it; because the
- * simulator is deterministic, any stored result can be re-simulated and checked. Ratings and
- * the gauntlet are kept as built (SPEC, "What earlier directions left behind").
- *
- * The ratings the product reports are checked against a rating computed here, from the stored
- * race results alone, by the method docs/API.md documents ("Race rating"). That is what makes
- * "updates standings" a check of the numbers and not only of a row disappearing.
- */
+// Removing an entry updates standings; re-adding and re-simulating reproduces the ratings
+// exactly. Ratings are recomputed here from the stored races, not read from the product.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -42,7 +32,7 @@ async function standings(server: Server): Promise<Table> {
 }
 
 /**
- * docs/API.md, "Race rating", written out independently of the product:
+ * docs/API.md, "Race rating":
  *
  *   1. every stored race whose entries are all still active; identical result hashes count once
  *   2. every car beats every car classified behind it, each game weighing 1 / (cars - 1)
@@ -171,7 +161,6 @@ describe('gate 5 item 4: removing and re-adding an entry', () => {
     expect(withEntry[entryId]!.races).toBe(job.race_ids.length);
     expect(withEntry[entryId]!.rating).toBe(job.summary.race_rating);
     expectRatingsMatch(withEntry, await ratingsFromStoredRaces(a));
-    // Every track of the gauntlet is a public one, and all three were raced.
     const tracks = new Set<string>();
     for (const id of job.race_ids)
       tracks.add((await a.api('GET', `/api/races/${id}`)).body.race.track_id);
@@ -189,7 +178,6 @@ describe('gate 5 item 4: removing and re-adding an entry', () => {
         .filter((id) => id !== entryId)
         .sort(),
     );
-    // Its races no longer count for anyone, and the ratings moved.
     for (const [id, row] of Object.entries(withoutEntry)) {
       expect(row.races, id).toBeLessThan(withEntry[id]!.races);
       expect(row.score, `${id}: a time-trial score does not depend on the garage`).toBe(
@@ -200,7 +188,6 @@ describe('gate 5 item 4: removing and re-adding an entry', () => {
       Object.entries(withoutEntry).some(([id, row]) => row.rating !== withEntry[id]!.rating),
     ).toBe(true);
     expectRatingsMatch(withoutEntry, await ratingsFromStoredRaces(a));
-    // The agent tools agree with the operator's view.
     const viaTool = await a.tool('get_standings', { session_id: agent.sessionId });
     expect(viaTool.body.rows.map((r: Json) => r.entry.id)).not.toContain(entryId);
     expect(
@@ -216,7 +203,6 @@ describe('gate 5 item 4: removing and re-adding an entry', () => {
     const verify = await a.gt3(['verify', '--all'], { timeoutMs: 600_000 });
     expect(verify.code).toBe(0);
     expect(verify.stdout).not.toMatch(/mismatch|differ/i);
-    // Verification re-ran the races; it must not have changed a rating.
     expect(await standings(a)).toEqual(withEntry);
   }, 700_000);
 
@@ -232,11 +218,10 @@ describe('gate 5 item 4: removing and re-adding an entry', () => {
     const job = await runGauntlet(b, entryId);
     expect(await raceHashes(b, job.race_ids)).toEqual(gauntletHashes);
     expect(await standings(b)).toEqual(withEntry);
-    // Removing it over REST gives the same table the CLI removal gave on the first server.
+    // REST removal matches the CLI removal on the first server.
     const removed = await b.api('DELETE', `/api/entries/${entryId}`);
     expect(removed.status).toBe(200);
     expect(await standings(b)).toEqual(withoutEntry);
-    // Archiving is the other way to take an entry out: same effect on everyone else, undone exactly.
     await b.api('POST', '/api/entries/import', JSON.parse(readFileSync(entryFile, 'utf8')));
     expect(await standings(b)).toEqual(withEntry);
     expect(

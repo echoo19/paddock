@@ -1,14 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 5 gate, item 1: "The scripted mock agent completes the full loop over MCP on both
- * transports: begin, rules, tests, submit, race, standings."
- *
- * The mock agent (tests/e2e/mock-agent) plays against the built `gt3` command through MCP
- * clients written here from the protocol, over Streamable HTTP and over stdio. SPEC "Agent
- * interface" is the source for what each step must return, and "Rules the server enforces"
- * for full logging. In study mode the loop ends at the standings (races are free play only);
- * in free play it includes the race.
- */
+// The scripted mock agent plays the full loop against the built `gt3` command over MCP, on
+// Streamable HTTP and stdio. Races are free play only, so study mode ends at the standings.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,7 +26,6 @@ import {
   type Server,
 } from '../support/product.js';
 
-// SPEC "Agent interface": the tool table.
 const SPEC_TOOLS = [
   'begin_session',
   'get_rules',
@@ -77,7 +68,7 @@ async function client(transport: 'http' | 'stdio'): Promise<McpClient> {
 describe.each(['http', 'stdio'] as const)(
   'gate 5 item 1: the full loop over MCP %s',
   (transport) => {
-    it('lists every tool of the SPEC table, each with a description and an input schema', async () => {
+    it('lists every agent tool, each with a description and an input schema', async () => {
       const c = await client(transport);
       expect(c.serverInfo.name).toBe('gt3');
       const tools = await c.listTools();
@@ -103,16 +94,13 @@ describe.each(['http', 'stdio'] as const)(
       });
       played[`${transport}-free`] = r;
 
-      // begin_session: "Returns a session ID and the test budget". Free play is unlimited.
       expect(typeof r.sessionId).toBe('string');
       expect(r.begin.mode).toBe('free_play');
       expect(r.begin.test_budget).toBeNull();
-      // get_rules: "the ruleset, design schema, and budget cost table".
       expect(r.rules.ruleset.id).toBe('gt3-v1');
       expect(r.rules.design_schema.type).toBe('object');
       expect(r.rules.cost_table.budget_cap).toBe(100);
       expect(Object.keys(r.rules.cost_table.costs).length).toBeGreaterThan(3);
-      // list_tracks: the three public tracks (tight, fast, mixed).
       expect(
         r.tracks
           .filter((t) => !t.held_out)
@@ -120,10 +108,6 @@ describe.each(['http', 'stdio'] as const)(
           .sort(),
       ).toEqual(['fast', 'mixed', 'tight']);
 
-      // run_test: "Returns a telemetry summary. Uses one unit of test budget."
-      // SPEC "Telemetry returned to agents": lap and sector times, speed trace, top speed, peak
-      // cornering and braking forces, tire wear, time lost per corner against a reference lap,
-      // and any incidents.
       const t = r.firstTest.telemetry;
       expect(r.firstTest.budget.used).toBe(1);
       expect(t.status).toBe('finished');
@@ -141,30 +125,26 @@ describe.each(['http', 'stdio'] as const)(
       expect(t.corners.length).toBeGreaterThan(5);
       for (const corner of t.corners)
         expect(typeof corner.time_lost_s, 'time lost per corner').toBe('number');
-      // get_telemetry: "detailed telemetry for an earlier test run", with the speed trace.
       const trace = r.telemetry.telemetry.trace;
       expect(trace, 'speed trace').toBeTruthy();
       const speeds: number[] = trace.speed_kph ?? trace.map?.((p: Json) => p.speed_kph);
       expect(speeds.length).toBeGreaterThan(20);
       expect(Math.max(...speeds)).toBeGreaterThan(100);
 
-      // The four designs gave four different times: the tests really ran the designs sent.
+      // Four different times: the tests really ran the designs sent.
       expect(new Set(r.tested.map((x) => x.totalTimeS)).size).toBe(4);
 
-      // submit_entry: "Freezes the final design with a name, design notes, and a final build
-      // log entry. Saves it to the garage".
       const best = [...r.tested].sort((a, b) => a.totalTimeS - b.totalTimeS)[0]!;
       expect(r.entry.name).toBe(name);
       expect(r.entry.design.aero.rear_wing_pct).toBe(best.wing);
       expect(r.entry.agent.model).toBe(`qa-model-${transport}`);
       expect(r.entry.agent.harness).toBe(`qa-harness-${transport}`);
-      expect(r.entry.agent.verified).toBe(false); // SPEC: identity is self-declared, shown unverified
+      expect(r.entry.agent.verified).toBe(false); // identity is self-declared
       expect(r.entry.ruleset).toBe('gt3-v1');
       expect(r.entry.sim_version).toMatch(/^\d+\.\d+\.\d+$/);
       expect(r.entry.mode).toBe('free_play');
       expect(r.entriesAfter.map((e) => e.id)).toContain(r.entry.id);
 
-      // start_race / get_results: a race between chosen entries, the new car among them.
       expect(r.race).not.toBeNull();
       const cars = r.race!.result.classification.map((c: Json) => c.car_id);
       expect(cars).toContain(r.entry.id);
@@ -173,7 +153,6 @@ describe.each(['http', 'stdio'] as const)(
       expect(r.results!.result.classification).toEqual(r.race!.result.classification);
       expect(r.race!.race.seed).toBe(5);
 
-      // get_standings: current ratings, the new entry included, rated from the race it ran.
       const row = r.standings.rows.find((x: Json) => x.entry.id === r.entry.id);
       expect(row, 'the new entry in the standings').toBeTruthy();
       expect(row.rated_races).toBeGreaterThanOrEqual(1);
@@ -191,12 +170,11 @@ describe.each(['http', 'stdio'] as const)(
       });
       played[`${transport}-study`] = r;
       expect(r.begin.mode).toBe('study');
-      expect(r.begin.test_budget).toBe(20); // SPEC: study mode allows 20 test runs per session
+      expect(r.begin.test_budget).toBe(20);
       expect(r.firstTest.budget).toEqual({ limit: 20, used: 1, remaining: 19 });
       expect(r.entry.mode).toBe('study');
       expect(r.entry.test_runs_used).toBe(3);
       expect(r.standings.rows.map((x: Json) => x.entry.id)).toContain(r.entry.id);
-      // SPEC: start_race / get_results are free play only.
       const race = await link('start_race', {
         session_id: r.sessionId,
         entry_ids: [r.entry.id, 'baseline-reference'],
@@ -208,7 +186,6 @@ describe.each(['http', 'stdio'] as const)(
 
     it('the entry stores the full build history: every design tested, its lap times, in order', async () => {
       const r = played[`${transport}-free`]!;
-      // Read it back as the operator and from the entry file: SPEC "Storage", readable JSON files.
       const detail = await server.api('GET', `/api/entries/${r.entry.id}`);
       expect(detail.status).toBe(200);
       const onDisk = JSON.parse(
@@ -216,7 +193,7 @@ describe.each(['http', 'stdio'] as const)(
       );
       expect(onDisk).toEqual(detail.body.entry);
       const history: Json[] = onDisk.build_history;
-      // Every call of the session is there, in order, refused or not.
+      // Every call, in order, refused or not.
       expect(history.map((h) => h.tool)).toEqual(
         r.calls.slice(0, history.length).map((c) => c.tool),
       );
@@ -225,11 +202,9 @@ describe.each(['http', 'stdio'] as const)(
       expect(runs.map((h) => h.design.aero.rear_wing_pct)).toEqual(r.tested.map((x) => x.wing));
       expect(runs.map((h) => h.result.lap_times_s)).toEqual(r.tested.map((x) => x.lapTimesS));
       expect(runs.map((h) => h.test_run_id)).toEqual(r.tested.map((x) => x.testRunId));
-      // The build log entry sent with each changed design is kept with its run.
       for (const run of runs.slice(1)) {
         expect(JSON.stringify(run)).toContain('to see what the corners gain against the straights');
       }
-      // The session secret is in no stored or served form of the entry or the session.
       const session = await server.api('GET', `/api/sessions/${r.publicSessionId}`);
       expect(session.status).toBe(200);
       expect(session.body.session.entry_id).toBe(r.entry.id);
@@ -246,8 +221,6 @@ describe('gate 5 item 1: the transports agree, and what was stored can be re-run
     const a = played['http-free']!;
     const b = played['stdio-free']!;
     expect(a.tested.map((x) => x.lapTimesS)).toEqual(b.tested.map((x) => x.lapTimesS));
-    // The plain HTTP tool route is the third way in (SPEC: "the same operations are exposed as
-    // a plain HTTP API").
     const c = await playSession(linkOverHttp(server), {
       mode: 'free_play',
       model: 'qa-model-plain',
@@ -285,10 +258,8 @@ describe('gate 5 item 1: the transports agree, and what was stored can be re-run
     expect(
       events.events.some((e) => e.type === 'entry_submitted' && e.entry.id === r.entry.id),
     ).toBe(true);
-    // No session secret of any played session went out on the event stream.
     const wire = events.raw.join('\n');
     for (const p of Object.values(played)) expect(wire).not.toContain(p.sessionId);
-    // And the stream is the operator's: without the token the upgrade is refused.
     const anonymous = await openEvents(server, { auth: false });
     expect(anonymous.opened).toBe(false);
   });
@@ -301,7 +272,6 @@ describe('gate 5 item 1: the transports agree, and what was stored can be re-run
     const replay = await server.api('GET', `/api/test-runs/${r.tested[0]!.testRunId}/replay`);
     expect(replay.status).toBe(200);
     expect(replay.body.kind).toBe('time_trial');
-    // replay.schema.json: `hash` is the replay hash, the one the telemetry carries.
     expect(replay.body.hash).toBe(r.firstTest.telemetry.replay_hash);
     expect(replay.body.cars).toHaveLength(1);
     expect(replay.body.frame_count).toBeGreaterThan(100);
@@ -337,7 +307,6 @@ describe('gate 5 item 1: stdio on its own', () => {
       });
       expect(r.entry.test_runs_used).toBe(2);
       expect(existsSync(join(dataDir, 'entries', `${r.entry.id}.json`))).toBe(true);
-      // The same design on the same track gives the same time as on the long-running server.
       expect(r.tested[0]!.lapTimesS).toEqual(played['http-study']!.tested[0]!.lapTimesS);
     } finally {
       await c.close();

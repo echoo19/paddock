@@ -1,5 +1,4 @@
-// QA's own seeded generator of valid designs, written from SPEC.md's parameter table and the
-// ruleset's `limits`, and independent of the balance engineer's sampler. Validity is decided by
+// A seeded generator of valid designs, independent of the baselines sampler. Validity comes from
 // the simulator's validate_design export, never re-implemented here.
 import { createRequire } from 'node:module';
 
@@ -10,14 +9,13 @@ export function simVersion() {
   return sim.sim_version();
 }
 
-/** validate_design on the WASM build: the ValidationResult. */
 export function validate(design, ruleset) {
   const envelope = JSON.parse(sim.validate_design(JSON.stringify(design), JSON.stringify(ruleset)));
   if (!envelope.ok) throw new Error(`${envelope.error.code}: ${envelope.error.message}`);
   return envelope.value;
 }
 
-/** mulberry32: a small seeded generator, the same sequence on every machine. */
+/** mulberry32: the same sequence on every machine. */
 export class Rng {
   constructor(seed) {
     this.state = seed >>> 0;
@@ -42,7 +40,7 @@ export class Rng {
 
 const round = (x, digits) => Number(x.toFixed(digits));
 
-/** Speed at the redline in a gear with this overall ratio, km/h. */
+/** km/h at the redline. */
 export function redlineKph(ruleset, engineTier, overallRatio) {
   const engine = ruleset.components.engines.find((e) => e.tier === engineTier);
   const wheel = ruleset.components.chassis.wheel_radius_m;
@@ -50,10 +48,8 @@ export function redlineKph(ruleset, engineTier, overallRatio) {
 }
 
 /**
- * One draw, valid or not. Every number uniform in its legal range, every choice uniform.
- * gearing "uniform": 1 to 6 ratios, each uniform in its range, sorted shortest gear first, and
- * a uniform final drive. gearing "sensible": the top gear reaches 150 to 320 km/h at the
- * redline and first gear is 1.8 to 3.2 times shorter, the gears between spaced geometrically.
+ * One draw, valid or not, uniform in every legal range. gearing "sensible": top gear reaches
+ * 150 to 320 km/h at the redline, first is 1.8 to 3.2 times shorter, spaced geometrically.
  */
 export function drawDesign(rng, ruleset, gearing = 'uniform') {
   const L = ruleset.limits;
@@ -108,11 +104,7 @@ export function drawDesign(rng, ruleset, gearing = 'uniform') {
   };
 }
 
-/**
- * `count` valid designs: draws are repeated until the validator accepts one (over budget,
- * under the minimum mass and any other rule are redrawn). `minCost` keeps only cars that spend
- * at least that many points. Returns the designs and how many draws were refused.
- */
+/** Redraws until the validator accepts. `minCost` keeps cars that spend at least that many points. */
 export function randomDesigns(seed, count, ruleset, { gearing = 'uniform', minCost = 0 } = {}) {
   const rng = new Rng(seed);
   const designs = [];

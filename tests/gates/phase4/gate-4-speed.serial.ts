@@ -1,20 +1,5 @@
-/**
- * Gate 4 item 4 (BUILD.md Phase 4): "Headless speed is at least 200 times real time for an
- * 8-car race on WASM."
- *
- * Kept out of the parallel gate run on purpose. The number is wall-clock time, and while the
- * other gate suites fill every core it measures the machine, not the simulator (at a load of
- * about 60 the best race reached 156x to 201x; alone, 269x to 334x). So this file does not
- * match the parallel run's `*.test.ts` and has its own configuration and script:
- *
- *   pnpm --filter @gt3/tests run test:speed
- *
- * It runs tests/gates/phase4/speed-bench.mjs in its own process and takes, per track and grid,
- * the best of five 10-lap races: wall-clock time of the export call plus the parse of its
- * answer, replay not recorded. The bar is the gate's, 200x, on every track and both grids. The
- * load average before and after is printed with the result, because a pass or a fail here is
- * only worth as much as the machine was quiet.
- */
+// Headless race speed on WASM, at least 200x real time. Wall-clock, so it runs alone
+// (`test:speed`) and prints the load average: a busy machine measures the machine.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';

@@ -1,21 +1,6 @@
-// Gate 4 item 4 (BUILD.md Phase 4): "Headless speed is at least 200 times real time for an
-// 8-car race on WASM." A standalone process so nothing else shares its thread:
-//
-//   node tests/gates/phase4/speed-bench.mjs [--reps 5] [--laps 10] [--seed 1] [--json]
-//
-// One 8-car, 10-lap race per public track per grid, on the raw exports of the canonical WASM
-// build (crates/sim-wasm/pkg), contact on (the default). For each race it reports the simulated
-// race time (start signal to the last car's flag, penalties excluded: time that was actually
-// simulated) against wall-clock time, with the replay not recorded (pure simulation) and with
-// the replay recorded and parsed (what a caller that stores replays pays). Speed = simulated
-// seconds / wall seconds. The request is built and serialized outside the timed region; the
-// timed region is the export call plus JSON.parse of its answer.
-//
-// Grids (QA's own, from files in the repo):
-//   baselines  the four baseline entries twice over (reference, random, optimizer-20,
-//              optimizer-unlimited), so slow and fast cars share the track
-//   reference  eight copies of the schema reference design (the tightest pack: most contact
-//              and traffic work per step)
+// 8-car race speed on the WASM build, in its own process so nothing shares its thread.
+// Speed is simulated seconds over wall seconds; only the export call and its JSON.parse are timed.
+// Usage: node tests/gates/phase4/speed-bench.mjs [--reps 5] [--laps 10] [--seed 1] [--json]
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -67,7 +52,7 @@ function race(track, cars, recordReplay) {
   const cpu = process.cpuUsage(cpu0);
   if (!envelope.ok) throw new Error(`${track.id}: ${JSON.stringify(envelope.error)}`);
   const result = envelope.value.result;
-  // Simulated time: the last flag, without penalty seconds (those are added, not simulated).
+  // Penalty seconds are added, not simulated.
   const simulated = Math.max(
     ...result.classification.map((c) => c.total_time_s - (c.penalty_s ?? 0)),
   );

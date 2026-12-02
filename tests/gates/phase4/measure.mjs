@@ -1,12 +1,5 @@
-// QA's gate 4 measurements on the canonical WASM build. Each command writes one JSON file
-// under artifacts/gates/phase4/ (every race's outcome, so the tables can be recomputed).
-//
-//   node tests/gates/phase4/measure.mjs faster   [--seeds 200] [--only case[,case]] [--tracks id[,id]]
-//   node tests/gates/phase4/measure.mjs controls [--seeds 200] [--tracks long-reach] [--only equal]
-//   node tests/gates/phase4/measure.mjs finish   [--seeds 200]
-//   node tests/gates/phase4/measure.mjs plan     [--seeds 50] [--pairs 12]   pairs 2% apart, by how far their theoretical laps are apart
-//
-// GT3_QA_WORKERS sets the number of worker threads.
+// Racing measurements on the WASM build, every race's outcome under artifacts/gates/phase4/.
+// Usage: node tests/gates/phase4/measure.mjs faster|controls|finish|plan [--seeds N] [--tracks ids] [--only names] [--pairs N]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { WasmPool, publicTracks, repoUrl } from '../support/wasm-pool.mjs';
@@ -78,10 +71,7 @@ function line(name, track, t) {
   );
 }
 
-/**
- * Race rows without what their `cars` list already says (statuses, laps), the replay hash and
- * the wall time: the files stay small enough to keep in the repository.
- */
+// Drops fields the `cars` list repeats, the replay hash and wall time, to keep files small.
 function slimRows(value) {
   if (Array.isArray(value)) return value.map(slimRows);
   if (value === null || typeof value !== 'object') return value;
@@ -162,10 +152,7 @@ async function faster() {
   save(only ? `faster-car-${only.replaceAll(',', '-')}` : 'faster-car', { cases });
 }
 
-/**
- * How the result depends on what the driver's plan says: `--pairs` pairs per track (12), all 2.00%
- * apart on solo pace, spread evenly over the range of gaps between their theoretical laps.
- */
+// Pairs 2.00% apart on solo pace, spread over the range of gaps between their theoretical laps.
 async function plan() {
   const out = [];
   for (const track of tracks) {
@@ -278,7 +265,7 @@ async function controls() {
         field_solo: soloBrief(refSolo),
       },
     );
-    // A spread field: seven cars 1.4 to 2.6% slower than the fast car (0.2 apart), slowest on pole.
+    // Seven cars 1.4 to 2.6% slower, slowest on pole.
     const spreadGaps = [2.6, 2.4, 2.2, 2.0, 1.8, 1.6, 1.4];
     const spread = [];
     for (const g of wants('spread-field') ? spreadGaps : [])
@@ -295,9 +282,7 @@ async function controls() {
         field_gaps_pct: spread.map((p) => p.gap_pct),
       },
     );
-    // The same, but every car ahead is at least 2% slower: seven cars 3.0 to 2.0% slower than
-    // the fast car, slowest on pole. Tells a field that is merely uneven from one that holds a
-    // car less than 2% slower.
+    // Every car ahead at least 2% slower, slowest on pole.
     const slowerGaps = [3.0, 2.83, 2.67, 2.5, 2.33, 2.17, 2.0];
     const slower = [];
     for (const g of wants('slower-field') ? slowerGaps : [])
@@ -314,8 +299,7 @@ async function controls() {
         field_gaps_pct: slower.map((p) => p.gap_pct),
       },
     );
-    // Reversed grid by pace: eight cars 0.4% apart, slowest on pole, fastest last (0.4 because
-    // the understeer family reaches about 3% on Long Reach).
+    // Reversed grid, 0.4% apart: the understeer family reaches only about 3% on Long Reach.
     const ladderGaps = [2.8, 2.4, 2.0, 1.6, 1.2, 0.8, 0.4];
     const ladder = [];
     for (const g of wants('reversed-grid') ? ladderGaps : [])
@@ -343,8 +327,7 @@ async function finish() {
     name: `${base[i % 4].name} ${1 + Math.floor(i / 4)}`,
     design: base[i % 4].design,
   }));
-  // Eight random valid designs per seed (sensible gearing, so that cars race instead of
-  // crawling in one short gear), a different eight for every seed and track.
+  // Sensible gearing, so cars race instead of crawling in one short gear.
   const random = randomDesigns(4004, FIELD_SIZE * seedCount * 3, ruleset, {
     gearing: 'sensible',
   }).designs;

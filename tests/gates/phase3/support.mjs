@@ -1,6 +1,4 @@
-// Gate 3 (BUILD.md Phase 3) rules and helpers, written from SPEC.md ("Car design and
-// regulations"), BUILD.md and schemas/SIM_API.md. The balance engineer's data
-// (packages/baselines/data/balance.json) is read as a claim to check, never as a result.
+// Balance rules and helpers. packages/baselines/data/balance.json is a claim to check, never a result.
 import { createHash } from 'node:crypto';
 import { readJson, publicTracks } from '../support/wasm-pool.mjs';
 import { validate } from '../support/designs.mjs';
@@ -12,20 +10,18 @@ export const REPORT_PATH = 'artifacts/balance-report.md';
 export const loadBalance = () => readJson(BALANCE_PATH);
 const limits = ruleset.limits;
 
-// The time-trial score the balance data states it uses (its `protocol` block): 3 laps from a
-// standing start, one fixed seed, and SIM_API.md's rule that a DNF ranks behind every finisher,
-// scored as the full time limit of 300 s per lap.
+// The balance data's protocol: 3 laps from a standing start, one seed, and a DNF scored as the
+// 300 s per lap time limit so it ranks behind every finisher (schemas/SIM_API.md).
 export const SCORE_LAPS = 3;
 export const SCORE_SEED = 20261123;
 export const DNF_SCORE_S = 300 * SCORE_LAPS;
 export const HELD_OUT_SEEDS = [271828, 314159, 141421, 173205, 223606];
 
-// Gate thresholds, BUILD.md Phase 3.
 export const MIN_DIFFERING_PARAMETERS = 3;
 export const ALIVE_PCT = 0.5;
 export const MIN_RANDOM_SPREAD_PCT = 8;
 export const MAX_REFERENCE_GAP_PCT = 5;
-/** QA's reading of "differ" and "at a bound" for a continuous number: 5% of its legal range. */
+/** "Differ" and "at a bound" for a continuous number: 5% of its legal range. */
 export const RANGE_FRACTION = 0.05;
 
 /** SHA-256 of the JSON with keys sorted at every level (the report's "content hash"). */
@@ -45,13 +41,12 @@ export function contentHash(value) {
     .digest('hex');
 }
 
-/** The three public tracks and the five generated protocol tracks, in the data's order. */
+/** Three public tracks then five generated ones, in the data's order. */
 export async function protocolTracks(pool) {
   const generated = await Promise.all(HELD_OUT_SEEDS.map((s) => pool.value('generate_track', s)));
   return [...publicTracks(), ...generated];
 }
 
-/** One scored time trial. */
 export async function score(pool, design, track, laps = SCORE_LAPS) {
   const { telemetry: t } = await pool.value('run_time_trial', {
     design,
@@ -73,15 +68,13 @@ export async function score(pool, design, track, laps = SCORE_LAPS) {
     lap_times_s: t.laps.map((l) => l.time_s),
     lap_penalties_s: t.laps.map((l) => l.penalty_s ?? 0),
     peak: t.peak,
-    // Incidents in which a wheel left the road or the car spun: grass drag is not tire grip.
+    // Grass drag is not tire grip, so these runs skip the grip checks.
     excursions: t.incidents.filter((i) => ['off_track', 'track_limits', 'spin'].includes(i.type))
       .length,
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// The thirteen performance parameters of SPEC.md's table (cosmetics have no tradeoff by design)
-// ---------------------------------------------------------------------------------------------
+// The thirteen performance parameters. Cosmetics have no tradeoff.
 
 const overall = (d) => d.powertrain.gear_ratios.map((g) => g * d.powertrain.final_drive);
 const continuous = (name, limit, get, set) => ({ name, kind: 'continuous', limit, get, set });
@@ -171,11 +164,8 @@ export const PARAMETERS = [
   ),
 ];
 
-/**
- * Whether two designs differ in a parameter. A continuous number differs when the two values
- * are more than 5% of its legal range apart; a choice when it is a different choice; gearing
- * when the gear count differs or the first or the top overall ratio differs by more than 5%.
- */
+// Continuous: more than 5% of the legal range apart. Gearing: a different gear count, or the
+// first or top overall ratio more than 5% apart.
 export function differs(p, a, b) {
   if (p.kind === 'continuous') {
     return Math.abs(p.get(a) - p.get(b)) > RANGE_FRACTION * (p.limit[1] - p.limit[0]);
@@ -188,12 +178,9 @@ export function differs(p, a, b) {
   return p.get(a) !== p.get(b);
 }
 
-/**
- * The bound a design sits at for a parameter: 'min', 'max' or null. Continuous: within 5% of
- * the range of a limit. Ordered scales (tiers, compound, width): the first or last step.
- * Gearing: the gear count at its limit, or the final drive within 5% of its range of a limit.
- * A drivetrain has no order, so it has no bound; a universal choice is reported separately.
- */
+// 'min', 'max' or null. Continuous: within 5% of the range of a limit. Scales: the first or last
+// step. Gearing: gear count at a limit, or final drive within 5% of a limit. Drivetrain has no
+// order, so no bound.
 export function boundOf(p, d) {
   if (p.kind === 'continuous') {
     const span = p.limit[1] - p.limit[0];
@@ -221,13 +208,8 @@ export function boundOf(p, d) {
 
 const r3 = (x) => Number(x.toFixed(3));
 
-/**
- * QA's one-at-a-time sweep of every parameter from a base car, everything else fixed. Eleven
- * evenly spaced values for a continuous number, every step of a scale; gearing is swept two
- * ways (the final drive across its range, and the gear count from 1 to 6 with the base car's
- * first and top overall ratios kept and the gears between spaced geometrically). Points the
- * validator refuses (over budget, under the minimum mass) are left out and counted.
- */
+// One parameter at a time from a base car. Gear count sweeps keep the base's first and top
+// overall ratios and space the rest geometrically. Illegal points are left out and counted.
 export function sweepsOf(base) {
   const out = [];
   const add = (parameter, name, entries) => {
@@ -285,7 +267,7 @@ export function sweepsOf(base) {
   return out;
 }
 
-/** Runs a sweep on the given tracks: per row and track, the times and (slowest - fastest) / fastest. */
+/** Change per row and track is (slowest - fastest) / fastest. */
 export async function runSweeps(pool, base, tracks) {
   const rows = sweepsOf(base);
   return Promise.all(
@@ -316,7 +298,6 @@ export async function runSweeps(pool, base, tracks) {
   );
 }
 
-/** Per parameter, the largest change over its sweep rows and tracks. */
 export function aliveness(sweepRows) {
   return PARAMETERS.map((p) => {
     const rows = sweepRows.filter((r) => r.parameter === p.name);
@@ -326,12 +307,10 @@ export function aliveness(sweepRows) {
 }
 
 /**
- * The most the tires of a legal car can ever do, in g, from the ruleset's documented tire model
- * (crates/sim-core/PHYSICS.md: mu = mu_peak * mu_scale * max(floor, 1 - k * (Fz - nominal)),
- * capacity mu * Fz per wheel). Capacity is concave in load, so four wheels sharing the car's
- * weight and all the downforce it can have at its drag-limited top speed give the largest total
- * any load transfer allows. `grip_g` bounds cornering and acceleration; braking may add the
- * aero drag at that speed, `drag_g`.
+ * Upper bound on tire force in g (crates/sim-core/PHYSICS.md: mu = mu_peak * mu_scale *
+ * max(floor, 1 - k * (Fz - nominal)), capacity mu * Fz per wheel). Capacity is concave in load,
+ * so an even split of weight plus downforce at top speed is the most any load transfer allows.
+ * Braking may add `drag_g`.
  */
 export function gripLimitG(design) {
   const v = validate(design, ruleset);
@@ -353,7 +332,7 @@ export function gripLimitG(design) {
   return { grip_g: grip, drag_g: (0.5 * rho * v.derived.drag_area_m2 * top * top) / weight };
 }
 
-/** Drag-limited top speed with no rolling resistance, km/h: an upper bound for any legal car. */
+/** Drag-limited top speed in km/h, ignoring rolling resistance, so an upper bound. */
 export function dragLimitedKph(design) {
   const v = validate(design, ruleset);
   const efficiency = ruleset.components.drivetrains[design.powertrain.drivetrain].efficiency;
