@@ -68,7 +68,6 @@ describe('baseline entry files', () => {
     expect(last?.tool).toBe('submit_entry');
     expect(e.submitted_at).toBe(last?.at);
     expect(Date.parse(e.created_at)).toBeLessThanOrEqual(times[0] as number);
-    // It is the median of the five seeds.
     const totals = data.limited.seeds.map((x) => x.protocol_total_s).sort((a, b) => a - b);
     const mine = data.limited.seeds.find((x) => x.seed === data.limited.median_seed);
     expect(mine?.protocol_total_s).toBe(totals[2]);

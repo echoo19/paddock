@@ -57,7 +57,6 @@ describe('random valid designs', () => {
       expect(Math.min(...xs), name).toBeGreaterThanOrEqual(lo);
       expect(Math.max(...xs), name).toBeLessThanOrEqual(hi);
     }
-    // Gearbox ratios stay inside their limits.
     const raw = sample.flatMap((d) => d.powertrain.gear_ratios);
     expect(Math.min(...raw)).toBeGreaterThanOrEqual(0.5);
     expect(Math.max(...raw)).toBeLessThanOrEqual(5);
@@ -75,7 +74,6 @@ describe('random valid designs', () => {
     const band = share((x) => x >= GEARING_PRIOR.top[0] && x <= GEARING_PRIOR.top[1]);
     expect(band).toBeGreaterThan(GEARING_PRIOR.plausible - 0.05);
     expect(share((x) => x > 8)).toBeLessThan(0.1);
-    // Interior gears sit between first and top, so the spacing is plausible.
     for (const d of sample) {
       const o = overallRatios(d);
       for (let i = 1; i < o.length; i++) expect(o[i]).toBeLessThan(o[i - 1] as number);

@@ -1,11 +1,5 @@
-/**
- * Worker threads run the compiled package (src/ is TypeScript), so the tests
- * build it first. The shared package is built too if its output is missing.
- *
- * tsc is run as TypeScript's own JS entry under the current Node, not through
- * node_modules/.bin: on Windows that directory holds only tsc.cmd and a shell
- * script, neither of which execFileSync can start directly.
- */
+// Worker threads run the compiled package, so build it (and shared, if missing) first. tsc runs
+// as TypeScript's JS entry: on Windows node_modules/.bin holds only shims execFileSync cannot start.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

@@ -38,7 +38,6 @@ function queryOf(r: BestKnownRecord): BestKnownQuery {
   };
 }
 
-/** Every recorded result that matches a query exactly (ids as a set, and each track's content). */
 function matching(q: BestKnownQuery): BestKnownRecord[] {
   const hashes = new Map(tracks.map((t) => [t.id, t.hash]));
   const want = [...q.trackIds].sort().join('\n');
