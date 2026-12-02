@@ -1,8 +1,0 @@
-19:27  up 4 days, 15:49, 4 users, load averages: 57.06 64.09 67.76
-[265s] slower-field copper-quay: gained 200/200 (100.0%), finishing places P1..P8 7 42 142 0 4 5 0 0, mean P2.83, dnf cars 0, contacts 0.28/race, track limits 0.05/race
-[265s] wrote artifacts/gates/phase4/controls-slower-field.json
-[515s] slower-field hollow-ridge: gained 200/200 (100.0%), finishing places P1..P8 75 56 66 3 0 0 0 0, mean P1.99, dnf cars 0, contacts 0.09/race, track limits 0.01/race
-[515s] wrote artifacts/gates/phase4/controls-slower-field.json
-[726s] slower-field long-reach: gained 199/200 (99.5%), finishing places P1..P8 3 25 67 58 32 11 3 1, mean P3.71, dnf cars 0, contacts 0.60/race, track limits 0.07/race
-[726s] wrote artifacts/gates/phase4/controls-slower-field.json
-exit 0

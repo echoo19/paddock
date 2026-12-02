@@ -21,14 +21,11 @@ Cargo.lock
 # Human review output
 artifacts/
 
-# Exported docs and orchestrator-owned files, kept exactly as written
+# Kept exactly as written
 /*.md
-.claude/
 schemas/
 rules/
 tracks/
 
 # Generated, minified replay fixtures
 packages/web/fixtures/
-/docs/briefs/
-/docs/reviews/

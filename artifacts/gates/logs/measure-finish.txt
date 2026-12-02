@@ -1,5 +1,0 @@
-[295s] random-sensible copper-quay: 200 races, 0 with a dnf (0 cars), 0 where nobody completed 10 laps, contacts 0.71/race, sim speed 122x per worker
-[557s] random-sensible hollow-ridge: 200 races, 0 with a dnf (0 cars), 0 where nobody completed 10 laps, contacts 0.25/race, sim speed 145x per worker
-[779s] random-sensible long-reach: 200 races, 0 with a dnf (0 cars), 0 where nobody completed 10 laps, contacts 0.47/race, sim speed 144x per worker
-[779s] wrote artifacts/gates/phase4/finish-random-sensible.json
-exit 0

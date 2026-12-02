@@ -1,6 +1,0 @@
-19:19  up 4 days, 15:41, 4 users, load averages: 86.69 69.39 71.77
-[318s] spread-field copper-quay: gained 84/200 (42.0%), finishing places P1..P8 0 24 1 39 3 1 16 116, mean P6.34, dnf cars 0, contacts 0.29/race, track limits 0.04/race
-[318s] wrote artifacts/gates/phase4/controls-copper-quay-hollow-ridge-spread-field.json
-[655s] spread-field hollow-ridge: gained 99/200 (49.5%), finishing places P1..P8 14 23 23 5 2 4 28 101, mean P5.93, dnf cars 0, contacts 0.13/race, track limits 0.03/race
-[655s] wrote artifacts/gates/phase4/controls-copper-quay-hollow-ridge-spread-field.json
-exit 0

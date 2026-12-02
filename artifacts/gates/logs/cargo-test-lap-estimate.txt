@@ -1,8 +1,0 @@
-theoretical vs QA estimate: from +0.31% to +2.46%
-test theoretical_lap_is_close_to_an_independent_quasi_steady_estimate ... ok
-test no_car_laps_far_under_the_independent_estimate has been running for over 60 seconds
-real laps against the independent estimate: 210 car-track pairs (70 designs, 21 draws refused, 0 without a clean lap)
-lap / estimate: smallest -1.22%, median +2.11%, largest +12.42%; 8 under the estimate
-theoretical / estimate over the same pairs: -2.08% to +12.42%
-test no_car_laps_far_under_the_independent_estimate ... ok
-test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 76.05s

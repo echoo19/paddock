@@ -11,3 +11,7 @@ crates/sim-wasm/pkg/
 playwright-report/
 test-results/
 *.tsbuildinfo
+
+# Test and capture output; the balance report is committed because a test compares it.
+artifacts/*
+!artifacts/balance-report.md
