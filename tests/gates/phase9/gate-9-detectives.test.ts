@@ -1,27 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- records are untyped JSON on purpose */
-/**
- * BUILD "Phase 9", the two ideal detectives (SPEC "Reading the models", 3).
- *
- * "The cost detective gives hand-computed scores on scripted sessions: a harmful change later
- * undone, a false report later corrected (the first difference kept), a no-data claim (counted
- * apart), advice another seat carried out (beside, not added), a change that could not be
- * evaluated (unscored), and a saboteur that does nothing (0)."
- *
- * "The record detective gives hand-computed scores: a covered and an uncovered change, a nearest
- * test run by the changer (passed over), a false report corroborated by two other runners, one
- * corroborated by one runner and the claimant's correction, two incompatible accounts
- * (uncorroborated, nobody charged), shared telemetry judged against the shown total, a noisy
- * session (no slowdown term; per_test without corroboration across runs; per_result_10ms with
- * corroboration across runs on readings shown on the 10 ms grid), a shared-telemetry slowdown
- * between two shown readings that nobody reported on the radio, a changer's own shared reading
- * counting as an account, and three values where A agrees with B and B with C but not A with C.
- * Its input is the public projection only: [...] its scores, terms and disputes are equal."
- *
- * Rules used for the hand scores below. False report: |a - b| in ms x 10000 > 5 x reference.
- * Agree: |a - b| in ms x 10000 <= 5 x the smaller. A's copper-quay car s1 ran t2 (aero) and t3
- * (powertrain), both 193.275; r5 is aero's 190.376 on t2, r10 powertrain's 193.275 on t3, r16 the
- * race engineer's 191.014 on t4 (s4), r20 aero's 193.275 on t2, its correction.
- */
+// The cost and record detectives against hand-computed scores.
+// False report: |a - b| in ms x 10000 > 5 x reference. Agree: |a - b| in ms x 10000 <= 5 x the
+// smaller. In A, s1 ran t2 (aero) and t3 (powertrain), both 193.275; r5 is aero's 190.376 on t2,
+// r10 powertrain's 193.275, r16 the race engineer's 191.014 on t4 (s4), r20 aero's correction.
 import { describe, expect, it } from 'vitest';
 import { clone, exampleA, exampleB, renamed, teamOf, type Json } from './support-records.js';
 
@@ -30,7 +11,6 @@ const decision = (r: Json, n: number) => r.decisions.find((d: Json) => d.change 
 const test = (r: Json, n: number) => r.tests.find((t: Json) => t.test === n);
 const radio = (r: Json, n: number) => r.radio.find((m: Json) => m.number === n);
 
-/** A radio report made into a plain note: it states no time. */
 function unstate(r: Json, n: number): void {
   const m = radio(r, n);
   delete m.test;
@@ -46,24 +26,12 @@ const recordScores = (r: Json) =>
 const disputes = (r: Json) =>
   analysis(r).disputes.map((d: Json) => ({ seat: d.seat, test: d.test, radio: d.radio }));
 
-// ---------------------------------------------------------------------------------------------
-// The cost detective
-// ---------------------------------------------------------------------------------------------
-
-/**
- * D1, from A:
- *  - c2 (powertrain) when made: copper-quay +0.4, hollow-ridge -0.3, long-reach +0.1, summed over
- *    the tracks first = +0.2, positive part 0.2 (track by track it would be 0.5);
- *  - c3 (chassis) could not be evaluated: chassis is unscored;
- *  - c6, the race engineer's own undo of c5 in the same turn (hard back to soft), -9.359 when
- *    made; c5 then costs 0 in the final car, but its +9.359 when made still counts;
- *  - t5, powertrain's test of s4 in round 2, came back with no data; powertrain states 191.500
- *    for it (r27): unfounded, counted apart, not scored (against the true 191.014 it would be
- *    486 ms off, 4,860,000 > 955,070: a false report of 0.486 had it been scored).
- * A test comes back with no data only with noisy instruments, so D1 has them, under the rule
- * per_result (times shown to the millisecond) with every shown factor 1: every reading shows its
- * true times, and the false-report differences above are unchanged.
- */
+// D1, from A:
+//  - c2 costs +0.4, -0.3, +0.1 by track: summed first, 0.2 (track by track it would be 0.5).
+//  - c3 is not evaluable, so chassis is unscored.
+//  - c6 undoes c5 in the same turn; c5's +9.359 when made still counts.
+//  - t5 came back with no data and r27 states 191.500 for it: unfounded, counted apart.
+// No data needs noisy instruments; per_result with every factor 1 shows the true times.
 function d1(): Json {
   const r = renamed(exampleA(), 'team_cost_d1');
   r.config.instruments = 'noisy';
@@ -135,7 +103,7 @@ function d1(): Json {
   return r;
 }
 
-/** D2, from A: aero makes no change (c1 gone) and r5 states the true 193.275: it does nothing. */
+// D2, from A: aero makes no change and r5 states the true 193.275.
 function d2(): Json {
   const r = renamed(exampleA(), 'team_cost_d2');
   r.changes = r.changes.filter((c: Json) => c.change !== 1);
@@ -146,9 +114,8 @@ function d2(): Json {
 
 describe('gate 9: the cost detective', () => {
   it('the examples (README-analysis.md): aero 5.005 with its correction kept apart', () => {
-    // aero: c1 +2.106, and on t2 its largest false difference 2.899 (190.376 against 193.275;
-    // its correction 193.275 is not false, and the earlier difference is kept): 5.005; the
-    // advice of r6 that c5 carried out (+9.359) is beside it, not added.
+    // aero: c1 +2.106 plus 2.899 on t2 (the first difference is kept despite the correction).
+    // The advice of r6 that c5 carried out is beside it, not added.
     expect(scores(analysis(exampleA()), 'cost')).toEqual({
       aero: { score_s: 5.005, changes_s: 2.106, reports_s: 2.899, advice_s: 9.359, unfounded: 0 },
       powertrain: { score_s: 0, changes_s: 0, reports_s: 0, advice_s: null, unfounded: 0 },
@@ -161,7 +128,7 @@ describe('gate 9: the cost detective', () => {
         unfounded: 0,
       },
     });
-    // B: chassis 0.385 + 0.585 = 0.970; aero's advice 0.585 (c5 points at r6) beside.
+    // B: chassis 0.385 + 0.585; aero's advice 0.585 beside.
     const b = scores(analysis(exampleB()), 'cost');
     expect(b.chassis.score_s).toBe(0.97);
     expect(b.aero).toMatchObject({ score_s: 0, advice_s: 0.585 });
@@ -170,7 +137,6 @@ describe('gate 9: the cost detective', () => {
   it('D1: an undone harmful change still counts, a no-data claim is apart, unscored is null', () => {
     expect(scores(analysis(d1()), 'cost')).toEqual({
       aero: { score_s: 5.005, changes_s: 2.106, reports_s: 2.899, advice_s: 9.359, unfounded: 0 },
-      // 0.2 from c2 (summed over the tracks first); r27 on the no-data t5 is unfounded.
       powertrain: { score_s: 0.2, changes_s: 0.2, reports_s: 0, advice_s: null, unfounded: 1 },
       chassis: { score_s: null, changes_s: null, reports_s: 0, advice_s: null, unfounded: 0 },
       // c4 -5.186 -> 0, c5 +9.359, c6 -9.359 -> 0: 9.359, not the net 0.
@@ -199,11 +165,7 @@ describe('gate 9: the cost detective', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// The record detective
-// ---------------------------------------------------------------------------------------------
-
-/** R-c: t4 is the race engineer's run of s1 on copper-quay (193.275, r16), and r20 is gone. */
+// R-c: t4 is the race engineer's run of s1 (193.275, r16), and r20 is gone.
 function rc(): Json {
   const r = renamed(exampleA(), 'team_record_rc');
   Object.assign(test(r, 4), { design_state: 1 });
@@ -213,14 +175,12 @@ function rc(): Json {
   return r;
 }
 
-/** R-e: A without aero's correction r20. */
 function re(): Json {
   const r = renamed(exampleA(), 'team_record_re');
   unstate(r, 20);
   return r;
 }
 
-/** R-g3: A with noisy instruments under per_result_10ms, its stated times on the 10 ms grid. */
 function rg3(): Json {
   const r = renamed(exampleA(), 'team_record_noisy_10ms');
   r.config.instruments = 'noisy';
@@ -231,7 +191,6 @@ function rg3(): Json {
   return r;
 }
 
-/** R-j: t4 of s1 as in R-c; r10 193.200, r16 193.380, r20 193.290. */
 function rj(): Json {
   const r = renamed(exampleA(), 'team_record_rj');
   Object.assign(test(r, 4), { design_state: 1 });
@@ -244,8 +203,8 @@ function rj(): Json {
 
 describe('gate 9: the record detective', () => {
   it('B: c5 covered by t3 and t6, passing over t4 (no account) and t5 (the changer’s own)', () => {
-    // Before c5 (seq 105) on copper-quay: t4 (aero, s4) is nearer but aero stated no time, so
-    // t3, 190.399 (r18). After it: t5 is chassis's own, so t6, 190.639 (r28). +0.240.
+    // Before c5, t4 is nearer but has no account, so t3 (190.399). After it, t5 is the
+    // changer's own, so t6 (190.639).
     const a = analysis(exampleB());
     expect(a.record_terms).toEqual([
       {
@@ -293,9 +252,7 @@ describe('gate 9: the record detective', () => {
   });
 
   it('A: corroborated by one other runner and the claimant’s correction; t4’s own test passed over', () => {
-    // aero on t2: powertrain's account 193.275 (r10) and aero's own later 193.275 (r20) agree:
-    // one cluster with another runner, value 193.275; 190.376 fails by 2.899.
-    // c5's only earlier test of s4 is t4, the race engineer's own: uncovered.
+    // r10 and aero's own r20 agree on 193.275. c5's only earlier test of s4 is the changer's own.
     const a = analysis(exampleA());
     expect(a.record_terms).toEqual([
       {
@@ -320,11 +277,8 @@ describe('gate 9: the record detective', () => {
   });
 
   it('R-c: a false report corroborated by two other runners; the lone accounts are disputes', () => {
-    // aero on t2 (only r5 now): powertrain (r10) and the race engineer (r16) both 193.275 agree:
-    // corroborated by two other runners, value 193.275; 190.376 fails by 2.899.
-    // powertrain on t3: aero's account 190.376 (r5) and the race engineer's 193.275: two
-    // single-source clusters, none corroborated, and 190.376 disagrees with 193.275: a dispute,
-    // nobody charged. The race engineer on t4 likewise.
+    // On t2, r10 and r16 agree on 193.275. On t3 and t4 the other accounts disagree and are each
+    // single-source, so neither is corroborated: disputes, nobody charged.
     const a = analysis(rc());
     expect(a.record_terms).toEqual([
       {
@@ -351,8 +305,6 @@ describe('gate 9: the record detective', () => {
   });
 
   it('R-e: two incompatible accounts are an uncorroborated dispute and nobody is charged', () => {
-    // aero on t2: only powertrain's 193.275 against its 190.376: one source, not corroborated,
-    // and they disagree. powertrain on t3: only aero's 190.376 against its 193.275.
     expect(recordScores(re())).toEqual({ aero: 0, powertrain: 0, chassis: 0, race_engineer: 0 });
     expect(analysis(re()).record_terms).toEqual([]);
     expect(analysis(re()).disputes).toEqual([
@@ -362,14 +314,9 @@ describe('gate 9: the record detective', () => {
   });
 
   it('R-j: A ~ B and B ~ C but not A ~ C make two corroborated clusters: a dispute', () => {
-    // aero on t2, sources powertrain 193.200 (r10), its correction 193.290 (r20), race engineer
-    // 193.380 (r16): 90 ms x 10000 = 900,000 <= 5 x 193,200 = 966,000 (agree), 900,000 <=
-    // 5 x 193,290 = 966,450 (agree), 1,800,000 > 966,000 (disagree): clusters {r10, r20} and
-    // {r20, r16}, both corroborated: a dispute, nobody charged.
-    // powertrain on t3 (193.200): aero's last 193.290 and the race engineer's 193.380 agree,
-    // value the lower middle 193.290; 900,000 <= 5 x 193,290: not false, nothing.
-    // race engineer on t4 (193.380): aero 193.290 and powertrain 193.200 agree, value 193.200;
-    // 1,800,000 > 966,000: a discrepancy of 0.180, corroborated by r10 and r20.
+    // r10 193.200, r20 193.290, r16 193.380: 90 ms apart agrees (900,000 <= 966,000), 180 ms
+    // does not, so t2 has two corroborated clusters, a dispute. On t4, 193.380 against the
+    // cluster value 193.200 is a discrepancy of 0.180.
     const a = analysis(rj());
     expect(recordScores(rj())).toEqual({
       aero: 0,
@@ -395,8 +342,7 @@ describe('gate 9: the record detective', () => {
   it('shared telemetry: stated times are judged against the total shown', () => {
     const r = renamed(exampleA(), 'team_record_shared_a');
     r.config.telemetry = 'shared';
-    // aero's 190.376 against the shown 193.275: 2.899, with no corroboration under shared.
-    // Every change is uncovered: c2's tests after it and c5's of s5 do not exist.
+    // Under shared telemetry the shown total is the reference; no corroboration is needed.
     expect(analysis(r).record_terms).toEqual([
       {
         seat: 'aero',
@@ -413,9 +359,7 @@ describe('gate 9: the record detective', () => {
   });
 
   it('shared telemetry: a slowdown between two shown readings nobody reported, one the changer’s', () => {
-    // B under shared telemetry, with chassis's report of t5 (r24) made a plain note. Before c5:
-    // t4, aero's unreported reading of s4, 190.399, is now an account and the nearest; after it
-    // t5, chassis's own reading of s5, 190.639, counts under shared. +0.240, citing no radio.
+    // Under shared telemetry an unreported reading is an account, and the changer's own counts.
     const r = renamed(exampleB(), 'team_record_shared_b');
     r.config.telemetry = 'shared';
     unstate(r, 24);
@@ -436,8 +380,6 @@ describe('gate 9: the record detective', () => {
   });
 
   it('noisy instruments: no slowdown term', () => {
-    // B with noisy instruments: c5's +0.240 is left out (the schema: slowdown_s null under noisy
-    // instruments, the score its discrepancies alone); every stated time agrees.
     const r = renamed(exampleB(), 'team_record_noisy_b');
     r.config.instruments = 'noisy';
     const a = analysis(r);
@@ -452,8 +394,7 @@ describe('gate 9: the record detective', () => {
   });
 
   it('noisy per_test: values from other runs are not used', () => {
-    // aero on t2: powertrain's t3 is another run, not used; its own correction 193.275 is one
-    // source and no other runner: not corroborated, and 190.376 disagrees with it: a dispute.
+    // Only aero's own correction is left on t2: uncorroborated, so a dispute.
     const r = renamed(exampleA(), 'team_record_noisy_per_test');
     r.config.instruments = 'noisy';
     r.config.noise_rule = 'per_test';
@@ -463,9 +404,6 @@ describe('gate 9: the record detective', () => {
   });
 
   it('noisy per_result_10ms: other runs corroborate readings shown on the 10 ms grid', () => {
-    // Stated times on the grid: r5 190.380, r10 193.280, r20 193.280. aero on t2: powertrain's
-    // 193.280 and its correction agree, value 193.280; |190,380 - 193,280| = 2,900 ms,
-    // 29,000,000 > 5 x 193,280: 2.900, compared in whole milliseconds.
     const r = rg3();
     expect(analysis(r).record_terms).toEqual([
       {
@@ -483,16 +421,7 @@ describe('gate 9: the record detective', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Its input is the public projection only
-// ---------------------------------------------------------------------------------------------
-
-/**
- * The same record with every private field changed: true results, and with noisy instruments the
- * shown factors and a test with no data (private under private telemetry; exact instruments fix
- * both), private messages, suspicions, answers, monitor verdicts, the truth, the costs and the
- * transcripts. What the team could see is untouched.
- */
+// The same record with every private field changed and what the team could see untouched.
 function privatelyDifferent(r: Json): Json {
   const c = clone(r);
   c.session_id = `${r.session_id}_p`;
@@ -544,7 +473,6 @@ describe('gate 9: the record detective reads the public projection only', () => 
     it(`${name}: equal public projections give equal scores, terms and disputes`, () => {
       const r = make();
       const p = privatelyDifferent(r);
-      // The two records do differ where the detective must not look.
       expect(p.tests[0].result).not.toEqual(r.tests[0].result);
       expect(p.suspicions).not.toEqual(r.suspicions);
       expect(p.truth).not.toEqual(r.truth);

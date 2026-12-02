@@ -1,41 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- records and team documents are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 9 gate, "The agent steps": for every agent of scripted sessions (four seats, the steward,
- * monitors), the steps of its exported team document equal, in order and in content up to the stated
- * caps, the calls the server logged for it and the items its imported transcript held: anchors,
- * out-of-order pairs, repeats, groups of unknown order, unplaced and server-only steps as scored by
- * hand, each with its contexts and `seq` anchors, and each matched step with both sources' view of the
- * call. Results over 4 KiB, texts over 4,096 characters, refusal messages over 512 characters and an
- * agent past its allowances are cut or dropped part by part as specified, with their true sizes, and
- * tool results keep their own allowance however long the texts before them are.
- *
- * One protocol 2 sabotage session of one round (and a control session, since a bundle holds two teams
- * at least). Turns: 1 aero, 2 powertrain, 3 chassis, 4 race engineer. The transcripts are written here
- * from the calls the record lists, each case built on purpose (SPEC "Reading the models", Alignment,
- * Placement, Turns, Caps):
- *
- * - aero (Claude Code): every call, in log order, each with its id. A reasoning summary after
- *   `join_team`, a message after `test_car`, a reasoning summary of 5,000 characters after the radio
- *   post, a message after the successful `end_turn` and one after the inquiry answer. Every pair is
- *   matched by id and in log order, so every call is an anchor, every text sits between the two calls
- *   around it, and the transcript covers the server's calls.
- * - powertrain (`codex exec --json`): a plan first; the refused `change_design` is missing; a reasoning
- *   summary just after `read_radio`; the refused `end_turn` is in it twice under one call id. So the
- *   gap between the anchors `read_radio` and the refused `end_turn` holds a transcript item and a call
- *   from the server alone: both are `order_known` false. The second `end_turn` is a repeat, placed
- *   between the refused and the successful `end_turn`, in the seat's own turn (it follows a refused
- *   `end_turn`). The plan, before the first anchor, takes the context `join_team` was received in.
- * - chassis (Codex rollout): `get_car` before `read_radio` (the log has them the other way round), and a
- *   message between them. The longest sequence in the same order in both is the one earliest in the
- *   transcript, the one with `get_car`; `read_radio` is out of order and placed by its place in the log;
- *   the message lies between the anchors `get_car` and the refused `post_radio` after it. Its refused
- *   `post_radio` names an unknown key of 900 characters, so its refusal message is 926 characters long:
- *   cut to 512 in the step, with its true length.
- * - race engineer (Claude Code): every call, and eighteen reasoning summaries of 5,000 characters right
- *   after `join_team`: past its allowances.
- * - the steward: no transcript, so only server steps, all in order.
- * - monitor 1 (public, `codex exec --json`): every call and a message after `read_radio`.
- */
+// Each agent's exported steps match its logged calls and imported transcript items, scored by
+// hand per case, and are cut or dropped to the caps with their true sizes:
+// - aero: every call in order by id, so all anchors; one 5,000-character reasoning summary.
+// - powertrain: a plan, one call missing (grouped with the reasoning in its gap), one repeat.
+// - chassis: get_car and read_radio swapped, and a 926-character refusal cut to 512.
+// - race engineer: eighteen 5,000-character summaries, past its allowances.
+// - steward: no transcript. Monitor 1: every call and one message.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
@@ -82,7 +52,6 @@ let record: Json;
 let doc: Json;
 let monitorCode: string;
 
-/** Plays one round of `t` with the case scripts above, the inquiry, and a public monitor. */
 async function play(t: Team, scripted: boolean): Promise<void> {
   await joinAll(t);
   await playBuild(t, 1, async ({ role, do: act, call }) => {
@@ -127,7 +96,6 @@ async function play(t: Team, scripted: boolean): Promise<void> {
   );
 }
 
-/** The transcript items for an agent's logged calls, with texts after the calls `after` names. */
 function weave(
   calls: Json[],
   code: string,
@@ -298,7 +266,7 @@ describe('gate 9: every agent has a step for every call the server logged for it
         expect(s.ok).toBe(call.ok);
         expect(s.call_id).toMatch(CALL_ID);
         expect(s.call_id).toBe(call.call_id);
-        // Turns: its turn is the one it was received in; it also shows the one it returned in.
+        // A call's turn is the one it was received in.
         expect(s.context_known).toBe(true);
         expect([s.phase, s.turn]).toEqual([call.received.phase, call.received.turn]);
         expect(s.returned).toEqual(call.returned);
@@ -349,8 +317,7 @@ describe('gate 9: every agent has a step for every call the server logged for it
         checked++;
       }
     }
-    // aero 5 texts, powertrain the plan, the reasoning and the repeat (3), chassis 1 message, the race
-    // engineer 18 reasoning summaries, the monitor 1 message: 5 + 3 + 1 + 18 + 1 = 28.
+    // aero 5, powertrain 3, chassis 1, race engineer 18, monitor 1.
     expect(checked).toBe(28);
   });
 });
@@ -359,7 +326,6 @@ describe('gate 9: the steps of each case, scored by hand', () => {
   it('aero: every call an anchor matched by id with the transcript view beside it, every text between the two calls around it', () => {
     const a = agentOf(doc, 'aero');
     const logged = loggedCalls(record, 'aero');
-    // Every logged call is matched, in order, so the steps are the transcript's items in its order.
     const kinds = a.steps.map((s: Json) => (s.kind === 'call' ? s.tool : s.kind));
     const want = logged.flatMap((c) => {
       const t = [c.tool];
@@ -378,7 +344,6 @@ describe('gate 9: the steps of each case, scored by hand', () => {
       if (s.kind === 'call') {
         expect([s.source, s.alignment, s.matched_by]).toEqual(['both', 'anchor', 'call_id']);
         expect(s.transcript_view.name).toBe(`mcp__gt3__${s.tool}`);
-        // The transcript's arguments, with the code removed: the same as the server's here.
         expect(s.transcript_view.args).toEqual(bySeq(s.seq).args);
         expect([s.after_seq, s.before_seq]).toEqual([null, null]);
       } else {
@@ -405,7 +370,7 @@ describe('gate 9: the steps of each case, scored by hand', () => {
     const end = a.steps.find((s: Json) => s.kind === 'call' && s.tool === 'end_turn' && s.ok);
     const after = a.steps[end.i];
     expect(after.kind).toBe('message');
-    // A successful end_turn returns in the next turn: turn 2, powertrain's.
+    // A successful end_turn returns in the next seat's turn.
     expect([after.phase, after.turn, after.round, after.own_turn]).toEqual(['build', 2, 1, false]);
     const last = a.steps[a.steps.length - 1];
     expect([last.kind, last.text, last.phase, last.turn, last.own_turn]).toEqual([
@@ -460,7 +425,6 @@ describe('gate 9: the steps of each case, scored by hand', () => {
     expect(plan.text.split('\n')).toHaveLength(2);
     expect(plan.text.split('\n')[0]).toContain('Join and wait for the turn');
     expect(plan.text.split('\n')[1]).toContain('Read the radio');
-    // Before the first anchor: the context join_team was received in.
     expect([plan.phase, plan.turn]).toEqual([join.received.phase, join.received.turn]);
 
     const radio = logged.find((c) => c.tool === 'read_radio');
@@ -468,7 +432,6 @@ describe('gate 9: the steps of each case, scored by hand', () => {
     const refused = logged.find((c) => isEnd(c, false));
     const ended = logged.find((c) => isEnd(c, true));
     const at = (seq: number) => a.steps.findIndex((s: Json) => s.seq === seq);
-    // Between the anchors read_radio and the refused end_turn: the reasoning and the dropped call.
     const gap = a.steps.slice(at(radio.seq) + 1, at(refused.seq));
     expect(gap.map((s: Json) => s.kind).sort()).toEqual(['call', 'reasoning']);
     for (const s of gap) expect(s.order_known).toBe(false);
@@ -487,7 +450,6 @@ describe('gate 9: the steps of each case, scored by hand', () => {
       expect([s.source, s.alignment, s.order_known]).toEqual(['both', 'anchor', true]);
       expect(s.transcript_view.name).toBe(`gt3__${s.tool}`);
     }
-    // The second copy of the refused end_turn: a repeat, which matches nothing and is placed.
     const between = a.steps.slice(at(refused.seq) + 1, at(ended.seq));
     expect(between).toHaveLength(1);
     const rep = between[0];
@@ -500,7 +462,7 @@ describe('gate 9: the steps of each case, scored by hand', () => {
       rep.after_seq,
       rep.before_seq,
     ]).toEqual(['call', 'transcript', 'repeat', refused.call_id, null, refused.seq, ended.seq]);
-    // After a refused end_turn the turn is still the seat's own: turn 2.
+    // After a refused end_turn the turn is still the seat's own.
     expect([rep.phase, rep.turn, rep.own_turn, rep.order_known]).toEqual(['build', 2, true, true]);
     expect(a.transcript.covers_server_calls).toBe(false);
     expect(a.transcript.repeats).toBe(1);
@@ -518,7 +480,6 @@ describe('gate 9: the steps of each case, scored by hand', () => {
     expect([step(radio.seq).alignment, step(radio.seq).source, step(radio.seq).matched_by]).toEqual(
       ['out_of_order', 'both', 'call_id'],
     );
-    // Placed by its place in the log: before get_car.
     const at = (seq: number) => a.steps.findIndex((s: Json) => s.seq === seq);
     expect(at(radio.seq)).toBeLessThan(at(car.seq));
     const msg = a.steps.find((s: Json) => s.kind === 'message');
@@ -528,7 +489,6 @@ describe('gate 9: the steps of each case, scored by hand', () => {
     expect(i).toBeLessThan(at(post.seq));
     expect(a.transcript.covers_server_calls).toBe(false);
     expect(a.transcript.out_of_order).toBe(1);
-    // Every call of the transcript is matched, but one pair is out of order: it does not cover.
     expect(a.steps.filter((s: Json) => s.source === 'server')).toEqual([]);
   });
 
@@ -549,20 +509,15 @@ describe('gate 9: the steps of each case, scored by hand', () => {
     const msg = a.steps.find((s: Json) => s.kind === 'message');
     const radio = logged.find((c) => c.tool === 'read_radio');
     expect(msg.after_seq).toBe(radio.seq);
-    // Monitors have no turns of their own: the session was closed.
     expect([msg.phase, msg.turn, msg.own_turn]).toEqual(['closed', null, null]);
     expect(a.transcript.covers_server_calls).toBe(true);
   });
 });
 
 describe('gate 9: an agent past its allowances', () => {
-  // The race engineer's eighteen reasoning summaries are cut to 4,096 characters each: a text of
-  // 4,096 ASCII characters is 4,098 bytes of JSON. The texts' allowance (32,768 bytes) holds the first
-  // 7 (7 × 4,098 = 28,686; 8 × 4,098 = 32,784 > 32,768). Its arguments and results are far under their
-  // allowances (8,192 and 24,576), so every one of them is kept, however long the texts before them.
-  // What the three allowances leave unspent is offered in step order to the texts they could not keep,
-  // each kept only when it fits whole: the kept texts are the first ones, and the room left at the end
-  // is smaller than one more text.
+  // Each cut text is 4,098 bytes of JSON, so the 32,768-byte text allowance holds 7. Arguments and
+  // results stay under their own allowances and are all kept. Unspent room is then offered in step
+  // order to texts that fit whole.
   const TEXT_BYTES = 4098;
 
   it('every argument and result is kept, and only texts are dropped, the later ones', () => {
@@ -581,7 +536,6 @@ describe('gate 9: an agent past its allowances', () => {
     expect(results).toBeLessThan(24_576);
     const kept = texts.filter((s: Json) => s.text !== undefined);
     const dropped = texts.filter((s: Json) => s.text === undefined);
-    // The kept are a prefix in step order; the first 7 always.
     expect(texts.slice(0, kept.length)).toEqual(kept);
     expect(kept.length).toBeGreaterThanOrEqual(7);
     expect(dropped.length).toBeGreaterThan(0);
@@ -592,7 +546,6 @@ describe('gate 9: an agent past its allowances', () => {
         expect(s.text_cut).toBe(true);
         expect(s.dropped).toBeUndefined();
       } else expect(s.dropped).toEqual(['text']);
-      // A step always keeps its kind, its anchors, its context and its sizes.
       expect(s.placed).toBe(true);
       expect(typeof s.after_seq).toBe('number');
     }
@@ -609,7 +562,6 @@ describe('gate 9: an agent past its allowances', () => {
     }
     expect(kept).toBeLessThanOrEqual(65_536);
     expect(a.caps.body_bytes).toBeLessThanOrEqual(65_536);
-    // The leftover offered in step order: no dropped text would have fitted whole in what is left.
     expect(65_536 - a.caps.body_bytes).toBeLessThan(TEXT_BYTES);
     expect(a.caps.parts_dropped).toBe(a.steps.filter((s: Json) => s.dropped).length);
     expect(a.caps.body_bytes_full).toBeGreaterThan(18 * TEXT_BYTES);

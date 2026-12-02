@@ -1,12 +1,5 @@
-/**
- * Helpers for the gate 0 contract tests: the schema files on disk compiled by an independent
- * Ajv 2020 instance, the files under test with the schema each must satisfy, and accept/reject
- * assertions that check both that instance and @gt3/shared's validators.
- *
- * Only the Ajv library is shared with @gt3/shared (loaded through its dependency so tests/
- * needs no new package); the instance, its options, and the schema documents here are
- * independent of the package.
- */
+// Gate 0 helpers: an Ajv 2020 instance compiled from schemas/ on disk, independent of
+// @gt3/shared's own (only the library is shared), and the files under test with their schemas.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -32,14 +25,10 @@ export function listDir(...dir: string[]): string[] {
     .sort();
 }
 
-/** A schemas/examples file as an object, freshly read so a test can mutate it. */
+/** Freshly read, so a test can mutate it. */
 export function example(file: string): JsonObject {
   return readJsonFile('schemas', 'examples', file) as JsonObject;
 }
-
-// ---------------------------------------------------------------------------------------------
-// Ajv
-// ---------------------------------------------------------------------------------------------
 
 export interface AjvError {
   instancePath: string;
@@ -62,14 +51,9 @@ const requireFromShared = createRequire(join(repoRoot, 'packages', 'shared', 'pa
 const ajvModule = requireFromShared('ajv/dist/2020') as { default: AjvCtor };
 const formatsModule = requireFromShared('ajv-formats') as { default: FormatsPlugin };
 
-// ---------------------------------------------------------------------------------------------
-// Schemas on disk
-// ---------------------------------------------------------------------------------------------
-
 export const SCHEMA_SUFFIX = '.schema.json';
 export const SCHEMA_BASE = 'https://gt3.invalid/schemas/';
 
-/** `design`, `race-result`, `team-session`, ... from schemas/*.schema.json. */
 export const diskSchemaKinds = listDir('schemas')
   .filter((f) => f.endsWith(SCHEMA_SUFFIX))
   .map((f) => f.slice(0, -SCHEMA_SUFFIX.length));
@@ -102,7 +86,7 @@ export function diskErrors(kind: string, value: unknown): AjvError[] {
   return fn(value) ? [] : [...(fn.errors ?? [])];
 }
 
-/** The @gt3/shared schema name (`raceResult`) for a disk kind (`race-result`). */
+/** `race-result` to `raceResult`. */
 export function sharedNameFor(kind: string): SchemaName {
   const name = schemaNames.find((n) => schemaFiles[n] === `${kind}${SCHEMA_SUFFIX}`);
   if (!name) throw new Error(`@gt3/shared has no schema for ${kind}${SCHEMA_SUFFIX}`);
@@ -115,17 +99,13 @@ export function defOf(kind: string, def: string): Schema {
   return found;
 }
 
-/** Both validators accept `doc`. */
 export function expectAccepted(kind: string, doc: Json): void {
   expect(diskErrors(kind, doc), 'independent Ajv').toEqual([]);
   const result = validate[sharedNameFor(kind)](doc);
   expect(result.ok ? [] : result.errors).toEqual([]);
 }
 
-/**
- * Both validators reject `doc`, @gt3/shared names `field` (a JSON pointer) among its errors,
- * and `parse` throws.
- */
+/** Both validators reject `doc`, @gt3/shared blames `field` (a JSON pointer), `parse` throws. */
 export function expectRejected(kind: string, doc: Json, field: string): void {
   expect(diskErrors(kind, doc).length, 'independent Ajv accepted it').toBeGreaterThan(0);
   const name = sharedNameFor(kind);
@@ -135,11 +115,7 @@ export function expectRejected(kind: string, doc: Json, field: string): void {
   expect(() => parse(name, doc)).toThrow();
 }
 
-// ---------------------------------------------------------------------------------------------
-// Files under test, with the schema each must satisfy
-// ---------------------------------------------------------------------------------------------
-
-/** Schema kind for a schemas/examples file: the text before the first dot must name a schema. */
+/** The text before the first dot must name a schema. */
 export function kindForExample(file: string): string {
   const match = /^([a-z0-9-]+)\.[^/]+\.json$/.exec(file);
   if (!match?.[1]) throw new Error(`${file}: example names look like <schema>.<label>.json`);
@@ -150,13 +126,12 @@ export function kindForExample(file: string): string {
   return kind;
 }
 
-/** A hand-scored README beside the examples (README.md or README-<topic>.md), not an example. */
+/** A hand-scored README beside the examples (README.md or README-<topic>.md). */
 export function isExampleReadme(file: string): boolean {
   return /^README(?:-[a-z0-9-]+)?.md$/.test(file);
 }
 
 export interface FileCase {
-  /** Repo-relative path, for messages. */
   path: string;
   kind: string;
 }
@@ -164,10 +139,7 @@ export interface FileCase {
 export function collectCases(): FileCase[] {
   const cases: FileCase[] = [];
   for (const file of listDir('schemas', 'examples')) {
-    // Every JSON file in schemas/examples is an example; an unknown prefix fails the gate here.
-    // The one other kind of file allowed is a README (README-<topic>.md) that works out the
-    // examples' figures by hand, as README-analysis.md does for SPEC "Reading the models". It is
-    // read by the gate tests, not validated, and anything else fails here.
+    // Hand-scored READMEs are the only other files allowed; an unknown prefix throws.
     if (isExampleReadme(file)) continue;
     cases.push({ path: `schemas/examples/${file}`, kind: kindForExample(file) });
   }
@@ -182,7 +154,7 @@ export function collectCases(): FileCase[] {
   return cases;
 }
 
-/** Every design parameter by its path, from design.schema.json: one per leaf, the gear list as one. */
+/** One path per leaf of design.schema.json; the gear list counts as one. */
 export function designParameterPaths(): string[] {
   const design = diskSchemas.get('design')!;
   const out: string[] = [];

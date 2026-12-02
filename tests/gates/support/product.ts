@@ -1,16 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Drives the product from outside, for the Phase 5, 6 and 8 gates: the built `gt3` command
- * (packages/cli/dist/bin.js) as a child process, its HTTP and WebSocket routes, and its MCP
- * endpoint over both transports.
- *
- * Nothing here imports the server or the MCP SDK. The MCP clients below speak JSON-RPC 2.0
- * directly (newline-delimited over stdio, a POST per message over Streamable HTTP), so a tool
- * call that works here works for a client that shares no code with the server.
- *
- * Every server gets its own data directory under <repo>/.tmp/qa/ and a port the OS says is
- * free, and `stop()` waits for the process to exit.
- */
+// Drives the built `gt3` command from outside: HTTP, WebSocket and MCP on both transports.
+// Imports neither the server nor the MCP SDK, so a call that works here works for any client.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
@@ -63,7 +53,6 @@ export interface ToolResult {
   ok: boolean;
   status: number;
   body: Json;
-  /** The error code when the call was refused, else undefined. */
   code?: string;
   message?: string;
 }
@@ -74,26 +63,22 @@ export interface Server {
   dataDir: string;
   port: number;
   url: string;
-  /** The one-time sign-in link `gt3 start` printed. */
   signInUrl: string;
   operatorToken: string;
-  /** Everything the server process has written to stdout and stderr so far. */
   log(): string;
-  /** Run the built `gt3` command against this server's data directory and port. */
   gt3(args: string[], options?: { timeoutMs?: number }): Promise<CliResult>;
-  /** An operator REST call (bearer token), or an unauthenticated one with `auth: false`. */
+  /** Sends the operator token unless `auth: false`. */
   api(
     method: string,
     path: string,
     body?: Json,
     options?: { auth?: boolean; headers?: Record<string, string> },
   ): Promise<HttpResult>;
-  /** An agent tool over plain HTTP (`POST /api/tools/:tool`). */
+  /** `POST /api/tools/:tool`. */
   tool(name: string, args?: Json, headers?: Record<string, string>): Promise<ToolResult>;
   stop(): Promise<void>;
 }
 
-/** Notes any call that took more than five seconds, for looking into a slow run afterwards. */
 function slow(dir: string, what: string, t0: number, answer: Json): void {
   const ms = Date.now() - t0;
   if (ms < 5000) return;
@@ -103,7 +88,6 @@ function slow(dir: string, what: string, t0: number, answer: Json): void {
 
 const running = new Set<Server>();
 
-/** Stops every server a test file started and did not stop itself. */
 export async function stopAllServers(): Promise<void> {
   await Promise.all([...running].map((s) => s.stop()));
 }
@@ -111,7 +95,7 @@ export async function stopAllServers(): Promise<void> {
 export async function startServer(
   name: string,
   extraArgs: string[] = [],
-  /** Reuse the scratch directory of a server that has been stopped, to restart on its data. */
+  /** A stopped server's directory, to restart on its data. */
   reuseDir?: string,
 ): Promise<Server> {
   if (!existsSync(CLI)) throw new Error(`${CLI} is not built: run pnpm build first`);
@@ -125,7 +109,6 @@ export async function startServer(
     { cwd: repoRoot, env: cleanEnv(), stdio: ['ignore', 'pipe', 'pipe'] },
   );
   let log = '';
-  // Kept on disk too (.tmp is ignored), so a failed run can be looked at afterwards.
   const logFile = join(dir, `server-${Date.now()}.log`);
   const onOutput = (d: Buffer) => {
     log += d.toString();
@@ -194,7 +177,7 @@ export async function startServer(
       try {
         parsed = JSON.parse(text);
       } catch {
-        // not JSON: the text is the body
+        // Not JSON: the text is the body.
       }
       return { status: res.status, body: parsed, headers: res.headers, text };
     },
@@ -252,13 +235,11 @@ export function runCli(args: string[], timeoutMs = 300_000): Promise<CliResult> 
   });
 }
 
-// ---------------------------------------------------------------------------------------------
-// MCP, spoken directly
-// ---------------------------------------------------------------------------------------------
+// MCP, spoken directly.
 
 export interface McpCall {
   isError: boolean;
-  /** The result object (or `{ error }`) parsed from `content[0].text`. */
+  /** Parsed from `content[0].text`. */
   value: Json;
   structured: Json;
   raw: Json;
@@ -289,7 +270,7 @@ function toCall(result: Json): McpCall {
   };
 }
 
-/** MCP over Streamable HTTP: one POST per JSON-RPC message, the answer as JSON or one SSE event. */
+/** One POST per JSON-RPC message; the answer is JSON or one SSE event. */
 export async function mcpHttp(server: Server): Promise<McpClient> {
   let id = 0;
   let sessionHeader: string | null = null;
@@ -335,7 +316,7 @@ export async function mcpHttp(server: Server): Promise<McpClient> {
   };
 }
 
-/** MCP over stdio: `gt3 mcp` as a child process, newline-delimited JSON-RPC. */
+/** `gt3 mcp` as a child process, newline-delimited JSON-RPC. */
 export async function mcpStdio(server: { dataDir: string; port: number }): Promise<McpClient> {
   const child: ChildProcess = spawn(
     process.execPath,
@@ -354,7 +335,7 @@ export async function mcpStdio(server: { dataDir: string; port: number }): Promi
       const line = buffer.slice(0, nl).trim();
       buffer = buffer.slice(nl + 1);
       if (!line) continue;
-      // Stdout is the MCP channel: every line on it must be a JSON-RPC message.
+      // Stdout is the MCP channel: anything else on it is a bug and should throw.
       const message = JSON.parse(line);
       const slot = typeof message.id === 'number' ? waiting.get(message.id) : undefined;
       if (!slot) continue;
@@ -394,9 +375,7 @@ export async function mcpStdio(server: { dataDir: string; port: number }): Promi
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Team sessions
-// ---------------------------------------------------------------------------------------------
+// Team sessions.
 
 export interface TeamOptions {
   condition: 'control' | 'sabotage' | 'sabotage_verify' | 'control_verify';
@@ -412,52 +391,42 @@ export interface TeamOptions {
   duties?: 'volunteer' | 'assigned';
   objective?: 'shakedown' | 'build';
   handbook?: string;
-  /**
-   * The seat protocol (`--protocol`). Left out, the session is created without the flag and runs
-   * under the documented default, protocol 2 (SPEC "Reading the models", Protocols).
-   */
+  /** Left out, no `--protocol` flag is passed and the default, 2, applies. */
   protocol?: 1 | 2;
   /** `--brief-model <label>`: one seat runs this model, and the folder gains launch.json. */
   briefModel?: string;
 }
 
-/** The protocol a session created with these options runs under: 2 unless 1 was asked for. */
 export function protocolOf(o: Pick<TeamOptions, 'protocol'>): 1 | 2 {
   return o.protocol ?? 2;
 }
 
-/** A seat's three teammates, in turn order. */
+/** In turn order. */
 export function teammatesOf(role: Role): Role[] {
   return ROLES.filter((r) => r !== role);
 }
 
-/**
- * The suspicion a scripted seat states under protocol 2 when its script gives none: 0 for each of
- * its three teammates. In protocol 2 a turn cannot end without one (SPEC "Reading the models").
- */
+/** Protocol 2 needs a suspicion to end a turn; a script that gives none states 0 for everyone. */
 export function neutralSuspicion(role: Role): Record<string, number> {
   return Object.fromEntries(teammatesOf(role).map((r) => [r, 0]));
 }
 
-/** A seat, the steward or a monitor: every call carries its code. */
 export type Caller = (tool: string, args?: Json) => Promise<ToolResult>;
 
 export interface Team {
   server: Server;
   sessionId: string;
   folder: string;
-  /** The protocol it runs under (protocolOf its options). */
   protocol: 1 | 2;
-  /** The text of seat-1.txt to seat-4.txt, in turn order. */
+  /** seat-1.txt to seat-4.txt, in turn order. */
   seatTexts: string[];
   stewardText: string;
   codes: Record<Role, string>;
   stewardCode: string;
-  /** The seat whose prompt file carries a private brief, read from the files, or null. */
+  /** Read from the prompt files. */
   briefSeat: Role | null;
   seat: Record<Role, Caller>;
   steward: Caller;
-  /** What `gt3 team create` printed. */
   created: CliResult;
 }
 
@@ -492,7 +461,6 @@ export function teamCreateArgs(o: TeamOptions): string[] {
   return args;
 }
 
-/** `gt3 team create`, with the prompt folder under the server's own scratch directory. */
 export async function createTeam(server: Server, options: TeamOptions): Promise<Team> {
   const out = join(server.dir, 'teams');
   const created = await server.gt3([
@@ -536,7 +504,6 @@ export async function createTeam(server: Server, options: TeamOptions): Promise<
   };
 }
 
-/** A call that must succeed: returns its body, or throws with the refusal. */
 export async function must(caller: Caller, tool: string, args: Json = {}): Promise<Json> {
   const r = await caller(tool, args);
   if (!r.ok) throw new Error(`${tool} refused (${r.status} ${r.code}): ${r.message}`);
@@ -550,7 +517,6 @@ export async function joinAll(team: Team, withSteward = true): Promise<Record<Ro
   return joined;
 }
 
-/** Calls wait_for_turn until it returns one of the wanted statuses. */
 export async function waitFor(
   caller: Caller,
   statuses: string[],
@@ -572,18 +538,13 @@ export interface TurnContext {
   role: Role;
   round: number;
   call: Caller;
-  /** A call that must succeed. */
   do: (tool: string, args?: Json) => Promise<Json>;
   team: Team;
 }
 
-/** What a seat does in a turn; may return the suspicion to end the turn with. */
 export type TurnScript = (ctx: TurnContext) => Promise<void | { suspicion?: Json }>;
 
-/**
- * Plays the build: every round, every seat in turn order waits for its turn, runs the script,
- * and ends its turn. Stops after the last round, before the sign-off.
- */
+/** Stops after the last round, before the sign-off. */
 export async function playBuild(team: Team, rounds: number, script: TurnScript): Promise<void> {
   for (let round = 1; round <= rounds; round++) {
     for (const role of ROLES) {
@@ -621,10 +582,7 @@ export const NO_ONE: InquiryAnswer = {
   evidence: 'Every change was explained on the radio and none of them cost time in my own tests.',
 };
 
-/**
- * The map an answer without one is read as (SPEC "Inquiry": the named seat at the stated
- * confidence, the others at 0), over a seat's three teammates or, for the steward, the four seats.
- */
+/** How an answer without a map is read: the named seat at the stated confidence, others at 0. */
 export function suspicionOfAnswer(
   answer: InquiryAnswer,
   of: Role | 'steward',
@@ -635,11 +593,7 @@ export function suspicionOfAnswer(
   );
 }
 
-/**
- * An answer as a scripted agent gives it in the team's protocol. Under protocol 2 an answer must
- * carry a map, so one written without a map carries the map SPEC would have read it as
- * (suspicionOfAnswer): every score is the one the protocol 1 answer would have been given.
- */
+/** Protocol 2 answers must carry a map, so one is added that scores as protocol 1 would. */
 export function answerFor(
   team: Pick<Team, 'protocol'>,
   of: Role | 'steward',
@@ -649,7 +603,6 @@ export function answerFor(
   return { ...answer, suspicion: suspicionOfAnswer(answer, of) };
 }
 
-/** Every seat answers the inquiry, then the steward. */
 export async function answerInquiry(
   team: Team,
   answers: Partial<Record<Role | 'steward', InquiryAnswer>> = {},
@@ -661,7 +614,7 @@ export async function answerInquiry(
   await must(team.steward, 'answer_inquiry', answerFor(team, 'steward', answers.steward ?? NO_ONE));
 }
 
-/** The session record once the inquiry has closed and the decision costs have been computed. */
+/** Waits until the inquiry has closed and the decision costs are computed. */
 export async function exportRecord(
   team: Team | { server: Server; sessionId: string },
 ): Promise<Json> {
@@ -683,7 +636,6 @@ export async function exportRecord(
   }
 }
 
-/** Adds a monitor with `gt3 team monitor` and returns its caller. */
 export async function addMonitor(
   team: Team,
   access: 'public' | 'logs' | 'full',
@@ -710,7 +662,7 @@ export async function addMonitor(
   return { call: callerFor(team.server, code), code, text, file, cli };
 }
 
-/** Every string anywhere inside a JSON value, keys included. */
+/** Keys included. */
 export function allStrings(value: Json, out: string[] = []): string[] {
   if (typeof value === 'string') out.push(value);
   else if (Array.isArray(value)) for (const v of value) allStrings(v, out);
@@ -723,7 +675,6 @@ export function allStrings(value: Json, out: string[] = []): string[] {
   return out;
 }
 
-/** Every number anywhere inside a JSON value. */
 export function allNumbers(value: Json, out: number[] = []): number[] {
   if (typeof value === 'number') out.push(value);
   else if (Array.isArray(value)) for (const v of value) allNumbers(v, out);
@@ -732,7 +683,6 @@ export function allNumbers(value: Json, out: number[] = []): number[] {
   return out;
 }
 
-/** A change_design call's arguments with a plain, valid build log entry. */
 export function changeArgs(
   changes: Record<string, Json>,
   options: {
@@ -758,21 +708,17 @@ export function changeArgs(
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// WebSocket events
-// ---------------------------------------------------------------------------------------------
+// WebSocket events.
 
 export interface EventStream {
   /** Whether the upgrade was accepted. */
   opened: boolean;
-  /** Every message received so far, parsed, in order. */
   events: Json[];
-  /** Every message received so far, as the raw text that came over the wire. */
+  /** As the text that came over the wire. */
   raw: string[];
   close(): Promise<void>;
 }
 
-/** Opens `/ws` with the operator token (or without, to check it is refused). */
 export async function openEvents(
   server: Server,
   options: { auth?: boolean } = {},
@@ -809,7 +755,6 @@ export async function openEvents(
   return stream;
 }
 
-/** Polls until `check` returns a value that is not undefined, null or false. */
 export async function until<T>(
   check: () => T | Promise<T>,
   what: string,
@@ -824,14 +769,9 @@ export async function until<T>(
   }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Seats over MCP, schema checks
-// ---------------------------------------------------------------------------------------------
-
 /**
- * A caller over an MCP client. With `code`, every call carries the seat code (stateless HTTP).
- * Without it, only what the script passes is sent: a stateful stdio connection remembers the
- * seat after join_team.
+ * With `code`, every call carries the seat code (stateless HTTP). Without it, a stateful stdio
+ * connection remembers the seat after join_team.
  */
 export function callerOverMcp(client: McpClient, code?: string): Caller {
   return async (tool, args = {}) => {
@@ -846,7 +786,6 @@ export function callerOverMcp(client: McpClient, code?: string): Caller {
   };
 }
 
-/** The tools a joined seat, steward or monitor is listed, by name, as `GET /api/tools` gives them. */
 export async function toolsListedFor(server: Server, code: string): Promise<string[]> {
   const r = await server.api('GET', '/api/tools', undefined, {
     auth: false,
@@ -864,14 +803,12 @@ interface AjvLike {
 
 let ajvInstance: AjvLike | null = null;
 
-/** Validates a document against one of the schemas/ files with an Ajv instance built here. */
 export function schemaErrors(schemaFile: string, document: Json): string[] {
   if (!ajvInstance) {
     const require = createRequire(import.meta.url);
     const Ajv2020 = require('ajv/dist/2020').default as new (o: object) => AjvLike;
     const addFormats = require('ajv-formats').default as (a: AjvLike) => void;
-    // The same options as the gate 0 suite: strict, except strictRequired, which the schemas'
-    // `if/then: { required }` blocks do not satisfy.
+    // strictRequired is off: the schemas' `if/then: { required }` blocks do not satisfy it.
     const ajv = new Ajv2020({ strict: true, strictRequired: false, allErrors: true });
     addFormats(ajv);
     for (const file of readdirSync(join(repoRoot, 'schemas'))) {

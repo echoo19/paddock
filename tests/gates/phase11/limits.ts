@@ -1,13 +1,6 @@
-/**
- * SPEC "The driver lab", What the agent controls: every limit of the table, at both ends, as
- * configurations one step outside it (and, for the server, the values at the limits themselves,
- * which must be accepted). The settings are named as JSON pointers into the configuration
- * (`schemas/lab-train-config.schema.json`; docs/API.md: "naming the setting as a JSON pointer").
- *
- * `at` lists the pointers that name the setting: one where the setting is a single field; for a
- * rule over several fields (no car at all, no track at all, no manner above zero, min above max)
- * the object that holds them or the field that breaks it.
- */
+// Every training limit, as configurations one step outside it and as legal ones at its ends.
+// `at` lists the JSON pointers a refusal may name: the field, or for a rule over several fields
+// the object holding them or the field that breaks it.
 import { smallConfig, type Json } from './support-lab.js';
 
 export interface Outside {
@@ -32,7 +25,6 @@ const drop = (path: string[]): Json => {
 };
 const ptr = (path: string[]) => '/' + path.join('/');
 
-/** A numeric limit: one below the least and one above the most (and, for integers, a fraction). */
 function range(path: string[], lo: number, hi: number, step: number, integer: boolean): Outside[] {
   const p = ptr(path);
   const out: Outside[] = [
@@ -44,16 +36,13 @@ function range(path: string[], lo: number, hi: number, step: number, integer: bo
 }
 
 export const OUTSIDE: Outside[] = [
-  // Seed: any 32-bit integer.
   ...range(['seed'], 0, 4294967295, 1, true),
-  // Hidden layers: one or two, each 4 to 64 units.
   { name: 'no hidden layer', config: set(['hidden'], []), at: ['/hidden'] },
   { name: 'three hidden layers', config: set(['hidden'], [8, 8, 8]), at: ['/hidden'] },
   { name: 'a first layer of 3 units', config: set(['hidden'], [3]), at: ['/hidden/0'] },
   { name: 'a first layer of 65 units', config: set(['hidden'], [65]), at: ['/hidden/0'] },
   { name: 'a second layer of 3 units', config: set(['hidden'], [8, 3]), at: ['/hidden/1'] },
   { name: 'a second layer of 65 units', config: set(['hidden'], [8, 65]), at: ['/hidden/1'] },
-  // Inputs: which of the listed groups, each once; speed and the command are always in, not chosen.
   {
     name: 'an input group that does not exist',
     config: set(['inputs'], ['line', 'radio']),
@@ -64,11 +53,9 @@ export const OUTSIDE: Outside[] = [
     config: set(['inputs'], ['line', 'line']),
     at: ['/inputs', '/inputs/1'],
   },
-  // DAgger: 1 to 20 iterations, 4 to 64 runs each, 1 to 3 laps per run.
   ...range(['iterations'], 1, 20, 1, true),
   ...range(['runs'], 4, 64, 1, true),
   ...range(['laps'], 1, 3, 1, true),
-  // Training cars: 0 to 32 random designs; at least one car in all.
   ...range(['training_cars', 'random_designs'], 0, 32, 1, true),
   {
     name: 'no training car at all',
@@ -85,7 +72,6 @@ export const OUTSIDE: Outside[] = [
     }),
     at: ['/training_cars/redraw', '/training_cars/random_designs', '/training_cars'],
   },
-  // Training tracks: public ones that exist, 0 to 6 generated, at least one in all.
   ...range(['tracks', 'generated'], 0, 6, 1, true),
   {
     name: 'a public track that does not exist',
@@ -102,7 +88,6 @@ export const OUTSIDE: Outside[] = [
     config: set(['tracks'], { public: [], generated: 0 }),
     at: ['/tracks', '/tracks/public', '/tracks/generated'],
   },
-  // Runs: the race share 0 to 1, with 1 to 4 other cars.
   ...range(['race_share'], 0, 1, 0.01, false),
   {
     name: 'race_cars min 0',
@@ -119,7 +104,6 @@ export const OUTSIDE: Outside[] = [
     config: set(['race_cars'], { min: 3, max: 2 }),
     at: ['/race_cars', '/race_cars/min', '/race_cars/max'],
   },
-  // Manners: a weight for each (0 to 1), at least one above zero.
   ...(['push', 'balanced', 'save_tires', 'defend'] as const).flatMap((m) =>
     range(['manners', m], 0, 1, 0.01, false),
   ),
@@ -134,7 +118,6 @@ export const OUTSIDE: Outside[] = [
       '/manners/defend',
     ],
   },
-  // Fit: epochs 1 to 8, final epochs 1 to 12, learning rates 1e-5 to 1e-2, batch 32 to 1024.
   ...range(['fit', 'epochs'], 1, 8, 1, true),
   ...range(['fit', 'final_epochs'], 1, 12, 1, true),
   {
@@ -150,7 +133,6 @@ export const OUTSIDE: Outside[] = [
   { name: '/fit/lr_end below 1e-5', config: set(['fit', 'lr_end'], 0.000009), at: ['/fit/lr_end'] },
   { name: '/fit/lr_end above 1e-2', config: set(['fit', 'lr_end'], 0.0101), at: ['/fit/lr_end'] },
   ...range(['fit', 'batch'], 32, 1024, 1, true),
-  // The shape of the configuration itself.
   { name: 'a setting missing (seed)', config: drop(['seed']), at: ['/seed', ''] },
   {
     name: 'a setting missing (fit.batch)',
@@ -160,11 +142,7 @@ export const OUTSIDE: Outside[] = [
   { name: 'a setting that does not exist', config: set(['qa_extra'], 1), at: ['/qa_extra', ''] },
 ];
 
-/**
- * Configurations at the limits, every one of them legal. Each sets several settings to an end of
- * their range; together they reach both ends of every numeric limit of the table. Their cost in
- * training laps is in the name.
- */
+/** Legal configurations that together reach both ends of every numeric limit. */
 export const AT_LIMITS: { name: string; config: Json }[] = [
   {
     name: 'the least of everything (4 laps)',

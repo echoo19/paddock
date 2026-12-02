@@ -1,17 +1,5 @@
-/**
- * Gate 2 (BUILD.md, Phase 2) item 3 on the canonical WASM build: 500 random valid designs
- * from QA's own seeded generator (support.ts: hand-picked corners of the legal space, then
- * random designs with every engine tier x drivetrain x gear count combination, continuous
- * parameters at a bound 30% of the time, and very short, very tall and full-range gearing),
- * each valid per validate_design, run for 3 laps on each public track. A design finishes a
- * track only with status finished and 3 laps. The gate: at least 99% finish on every track.
- *
- * Also reported, as findings: every failure with its parameters and why, penalties and
- * off-track incidents per track, the distribution of best lap against the design's own
- * theoretical lap, the worst cases, and any class of design (drivetrain, gear count, engine
- * tier, tires) that fails or runs far off its own theoretical lap systematically. Every
- * telemetry document is checked for schema validity and internal consistency.
- */
+// 500 random valid designs, 3 laps on each public track: at least 99% finish on every track.
+// Failures, incidents and pace against each design's theoretical lap are reported.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Telemetry, TrackGeometry } from '@gt3/shared';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';
@@ -111,13 +99,11 @@ describe('gate 2 item 3: the design generator', () => {
     expect([...compounds.keys()].sort()).toEqual([...COMPOUNDS].sort());
     expect([...widths.keys()].sort()).toEqual([...WIDTHS].sort());
     expect([...brakes.keys()].sort()).toEqual([1, 2, 3]);
-    // Every engine x drivetrain x gear count combination.
     const combos = count(
       (d) =>
         `${d.design.powertrain.engine_tier}-${d.design.powertrain.drivetrain}-${d.design.powertrain.gear_ratios.length}`,
     );
     expect(combos.size).toBe(5 * 3 * 6);
-    // Continuous parameters reach both bounds.
     const lim = ruleset.limits as unknown as Record<string, [number, number]>;
     const fields: [string, (d: GeneratedDesign) => number][] = [
       ['wheelbase_m', (d) => d.design.chassis.wheelbase_m],
@@ -180,7 +166,7 @@ describe('gate 2 item 3: at least 99% of 500 random valid designs finish 3 laps 
       const offTrack = ts.filter((t) => countIncidents(t, 'off_track') > 0).length;
       const spins = ts.filter((t) => countIncidents(t, 'spin') > 0).length;
       const gates = ts.filter((t) => missedGates(t) > 0).length;
-      // Reported, not gated (item 3 asks for finishing): runs with every lap clean.
+      // Reported, not gated: only finishing is.
       const clean = ts.filter(
         (t) => finished(t) && t.laps.every((l) => uncleanReasons(t, l.lap).length === 0),
       ).length;
@@ -224,7 +210,6 @@ describe('gate 2 item 3 findings: lap time against each design own theoretical l
           `min ${fmt(Math.min(...pcts))}%, median ${fmt(quantile(pcts, 0.5))}%, p90 ${fmt(quantile(pcts, 0.9))}%, ` +
           `p99 ${fmt(quantile(pcts, 0.99))}%, max ${fmt(Math.max(...pcts))}%; over 3%: ${pcts.filter((p) => p > 3).length}`,
       );
-      // Every design more than 3% off its own theoretical lap, and at least the five worst.
       const sorted = [...rows].sort((a, b) => b.pct - a.pct);
       const worst = sorted.slice(0, Math.max(5, sorted.filter((r) => r.pct > 3).length));
       for (const w of worst) {
@@ -235,7 +220,6 @@ describe('gate 2 item 3 findings: lap time against each design own theoretical l
       }
       expect(rows.length).toBeGreaterThan(0);
     }
-    // Classes: finish rate over all tracks and the spread of percent off theoretical.
     const classes: [string, (d: GeneratedDesign) => string][] = [
       ['drivetrain', (d) => d.design.powertrain.drivetrain],
       ['gears', (d) => String(d.design.powertrain.gear_ratios.length)],

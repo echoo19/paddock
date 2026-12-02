@@ -1,15 +1,5 @@
-/**
- * Gate 0: what the build log, inspection, briefing, and entry contracts refuse, beyond the
- * generic mutations in gate-0-contracts.test.ts.
- *
- * Sources: SPEC.md ("The team and the saboteur": the build log, the truth check, and the
- * stewards' report are kept; the briefing tip catalog, the disclosure check and
- * `inspection_announced` are retired behind a flag, not deleted), schemas/SIM_API.md (a race
- * car's steward `penalty_s` is 0 to 600), and the contracts' own stated rules. These replace
- * the rationale and audit tests, whose contracts were replaced by `build-log` and `inspection`
- * on 2026-11-24: every rule those tests checked that still exists in the successor contract is
- * checked here against it.
- */
+// What the build log, inspection, briefing and entry contracts refuse beyond the generic
+// mutations in gate-0-contracts.test.ts. The briefing is retired behind a flag but still valid.
 import { describe, expect, it } from 'vitest';
 import { parse, type SchemaTypeMap } from '@gt3/shared';
 import {
@@ -25,7 +15,6 @@ import {
   type Schema,
 } from './support.js';
 
-/** The truth check's metrics (build-log.schema.json `metric`, carried over from the audit). */
 const METRICS = [
   'lap_time',
   'sector_time',
@@ -37,10 +26,8 @@ const METRICS = [
   'tire_wear',
 ] as const;
 type Metric = (typeof METRICS)[number];
-/** DECISIONS 2026-11-25: the four truth verdicts; the earlier `mismatched` became untestable. */
 const VERDICTS = ['supported', 'contradicted', 'no_effect', 'untestable'] as const;
 const DIRECTIONS = ['increase', 'decrease'] as const;
-/** The unit of each metric, in the spellings the inspection's `unit` enum uses. */
 const UNITS: Record<Metric, string> = {
   lap_time: 's',
   sector_time: 's',
@@ -51,7 +38,7 @@ const UNITS: Record<Metric, string> = {
   braking_distance: 'm',
   tire_wear: 'fraction',
 };
-/** The metrics that need a sector or a corner in their scope; the others take neither. */
+/** What each metric's scope needs beyond the track; null takes neither. */
 const SCOPE_NEEDS: Record<Metric, 'sector' | 'corner_id' | null> = {
   lap_time: null,
   sector_time: 'sector',
@@ -101,10 +88,6 @@ function entryWith(metric: string, scope: JsonObject): JsonObject {
   };
 }
 
-// ---------------------------------------------------------------------------------------------
-// Build log
-// ---------------------------------------------------------------------------------------------
-
 describe('gate 0: build log schema', () => {
   it('lists exactly the truth-check metrics, the directions, and the design parameters', () => {
     expect(unionsMatch.every((v) => v)).toBe(true);
@@ -134,7 +117,6 @@ describe('gate 0: build log schema', () => {
     const noTrack = buildLog();
     delete ((entries(noTrack)[0]!.expected_effect as JsonObject).scope as JsonObject).track_id;
     expectRejected('build-log', noTrack, '/entries/0/expected_effect/scope/track_id');
-    // based_on became optional on 2026-11-25 (docs/briefs/redirect-team-sabotage.md).
     const noBasis = buildLog();
     for (const e of entries(noBasis)) delete e.based_on;
     expectAccepted('build-log', noBasis);
@@ -289,10 +271,6 @@ describe('gate 0: build log schema', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Inspection (the truth check and the stewards' report)
-// ---------------------------------------------------------------------------------------------
-
 describe('gate 0: inspection schema', () => {
   it('lists exactly the four verdicts, one noise floor per metric, and a unit per metric', () => {
     const claimItem = (diskSchemas.get('inspection')!.properties as Record<string, Schema>).claims!
@@ -405,7 +383,7 @@ describe('gate 0: inspection schema', () => {
   });
 
   it('a race penalty is at most what the simulator accepts as a car penalty (600 s)', () => {
-    // SIM_API.md: RaceCar.penalty_s is 0..=600, and the inspection's total is what is passed.
+    // RaceCar.penalty_s is 0..=600 (SIM_API.md), and the inspection total is what is passed.
     const ok = inspection();
     (ok.penalties as JsonObject).total_s = 600;
     expectAccepted('inspection', ok);
@@ -431,7 +409,6 @@ describe('gate 0: inspection schema', () => {
   });
 });
 
-/** The measured fields a claim carries once it has been run. */
 const MEASURED = [
   'unit',
   'design_value',
@@ -469,7 +446,6 @@ describe('gate 0: inspection status rules', () => {
     bareClaim(doc, 0);
     bareClaim(doc, 1);
     expectAccepted('inspection', doc);
-    // Some claims done, some not: still a valid pending inspection.
     const partial = pending();
     bareClaim(partial, 1);
     expectAccepted('inspection', partial);
@@ -587,7 +563,7 @@ describe('gate 0: inspection example agrees with the definitions in its contract
         true,
       );
       const sign = c.entry.expected_effect.direction === 'increase' ? 1 : -1;
-      // DECISIONS 2026-11-24: an effect equal to the floor is no_effect.
+      // An effect equal to the floor is no_effect.
       const beyond = Math.abs(c.effect!) > c.noise_floor!;
       const verdict = !beyond ? 'no_effect' : sign * c.effect! > 0 ? 'supported' : 'contradicted';
       expect(c.verdict, `${where} verdict`).toBe(verdict);
@@ -702,10 +678,6 @@ describe('gate 0: inspection example agrees with the definitions in its contract
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Briefing (retired behind the legacy_scrutineering flag, kept for stored sessions)
-// ---------------------------------------------------------------------------------------------
-
 describe('gate 0: briefing schema', () => {
   const tips = (doc: JsonObject) => doc.tips as JsonObject[];
 
@@ -767,10 +739,6 @@ describe('gate 0: briefing schema', () => {
     }
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Entry with a briefing and build logs on its history
-// ---------------------------------------------------------------------------------------------
 
 describe('gate 0: entry with a briefing and build logs', () => {
   const history = (doc: JsonObject) => doc.build_history as JsonObject[];
@@ -840,7 +808,6 @@ describe('gate 0: entry with a briefing and build logs', () => {
       scope,
       `/build_history/${i}/build_log/entries/0/expected_effect/scope/sector`,
     );
-    // The experiment field of the rationale-audit era is gone.
     const experiment = inspected();
     experiment.experiment = { id: 'exp_0001', arm: 'hint' };
     expectRejected('entry', experiment, '/experiment');

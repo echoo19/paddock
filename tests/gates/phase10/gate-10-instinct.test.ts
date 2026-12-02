@@ -1,20 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call -- simulator responses are read as untyped JSON on purpose */
-/**
- * BUILD "Phase 10", the instinct and its radio, on the canonical WASM build:
- *
- * - item 1: "The instinct has at most 10,000 parameters and two hidden layers" (the committed
- *   weights file, and the network the simulator runs: the trace's layer is the file's last
- *   hidden layer);
- * - item 3: "A race with a radio log re-simulates to the same hash; a radio log with no calls gives
- *   exactly the race of the network alone" (and SIM_API.md's rules for the log: balanced in force
- *   until the first call, each call at the first step at or after its time, a repeated command or a
- *   call overtaken in its own step changing nothing).
- *
- * Native against WASM (items 1 and 3, "native and WASM give the same controls and the same race
- * hash"; "the same race and log run in Rust and in WASM agree") is
- * tests/sim-gates/tests/gate10_instinct_native.rs; retraining from the seed is
- * gate10_instinct_retrain.rs; the instinct's race and solo figures are gate-10-instinct-race.
- */
+// The instinct network's size and shape, and the radio log's rules on the WASM build. Native
+// against WASM is tests/sim-gates/tests/gate10_instinct_native.rs.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WasmPool } from '../support/wasm-pool.mjs';
 import type { Json } from '../support/product.js';
@@ -40,7 +26,7 @@ afterAll(async () => {
 const race = (radio: RadioCall[] | null, record_replay = true) =>
   pool.value<Json>('run_race', driveRace(reference, radio, { record_replay }));
 
-/** A radio log with every command, calls in the middle of a step and at a step's start. */
+/** Every command, with calls mid-step and at a step's start. */
 const LOG: RadioCall[] = [
   { t_s: 12.0031, command: 'push' },
   { t_s: 40, command: 'defend' },
@@ -53,14 +39,13 @@ describe('gate 10 item 1: the instinct is a small network of two hidden layers',
   it('the committed weights: at most 10,000 parameters, two hidden layers, every value there', () => {
     const w = readWeights();
     expect(w.format).toMatch(/^gt3-instinct-\d+$/);
-    // Inputs, two hidden layers, three outputs (steering, throttle, brake: SPEC "The instinct").
+    // Inputs, two hidden layers, then steering, throttle and brake.
     expect(w.layers).toHaveLength(4);
     expect(w.layers.every((n) => Number.isInteger(n) && n > 0)).toBe(true);
     expect(w.layers[3]).toBe(3);
     const n = parametersOf(w.layers);
     console.log(`gate 10 instinct: layers ${w.layers.join('-')}, ${n} parameters`);
     expect(n).toBeLessThanOrEqual(10_000);
-    // The file holds exactly one value per parameter: the shape is the network's, not a label.
     expect(w.values).toBe(n);
   });
 
@@ -70,7 +55,7 @@ describe('gate 10 item 1: the instinct is a small network of two hidden layers',
     const inst = replay.instinct;
     expect(inst.car).toBe(3);
     expect(inst.layer_size).toBe(w.layers[2]);
-    // One sample per frame: the layer and the three outputs, each an integer in -127..127.
+    // Per frame: the layer and the three outputs, each in -127..127.
     expect(inst.trace).toHaveLength(replay.frame_count * (inst.layer_size + 3));
     expect(inst.trace.every((v: number) => Number.isInteger(v) && v >= -127 && v <= 127)).toBe(
       true,
@@ -84,14 +69,12 @@ describe('gate 10 item 3: a race with a radio log', () => {
     expect(b.result.replay_hash).toBe(a.result.replay_hash);
     expect(b.result.result_hash).toBe(a.result.result_hash);
     expect(b.replay.instinct.trace).toEqual(a.replay.instinct.trace);
-    // The replay's commands: balanced at 0, then each call at the start of the first step at or
-    // after its time (12.0031 s -> step 2881, 2881/240 = 12.004166... s).
+    // Balanced at 0, then each call at the first step at or after its time.
     expect(a.replay.instinct.commands).toEqual([
       { t_s: 0, command: 'balanced' },
       ...LOG.map((c) => ({ t_s: stepAtOrAfter(c.t_s), command: c.command })),
     ]);
     expect(stepAtOrAfter(12.0031)).toBe(2881 / 240);
-    // The log changes the race: it is a simulation input.
     const alone = await race([]);
     expect(alone.result.replay_hash).not.toBe(a.result.replay_hash);
   });
@@ -122,12 +105,11 @@ describe('gate 10 item 3: a race with a radio log', () => {
         { t_s: 20, command: 'push' },
         { t_s: 33, command: 'push' },
       ]),
-      // Both arrive within the step that starts at 20 + 1/240 s: the later one wins.
+      // Both take effect at step 4801; the later one wins.
       race([
         { t_s: 20 + step * 0.2, command: 'save_tires' },
         { t_s: 20 + step * 0.7, command: 'push' },
       ]),
-      // The start of that step, exactly: step 4801 (20 s is step 4800).
       race([{ t_s: 4801 / 240, command: 'push' }]),
     ]);
     expect(stepAtOrAfter(20 + step * 0.2)).toBe(4801 / 240);

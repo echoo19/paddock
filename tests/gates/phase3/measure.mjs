@@ -1,13 +1,5 @@
-// QA's gate 3 measurements on the canonical WASM build. Each command writes one JSON file
-// under artifacts/gates/phase3/.
-//
-//   node tests/gates/phase3/measure.mjs pool     re-score every candidate of the balance run
-//   node tests/gates/phase3/measure.mjs sweep    re-run its sensitivity sweep, and QA's own from three bases
-//   node tests/gates/phase3/measure.mjs random   re-score its random sample, and QA's own samples
-//   node tests/gates/phase3/measure.mjs local    one-step neighbours of each winner (is it a local best?)
-//   node tests/gates/phase3/measure.mjs extras   the remaining stored tables, re-run
-//
-// GT3_QA_WORKERS sets the number of worker threads.
+// Balance measurements on the WASM build, one JSON file per command under artifacts/gates/phase3/.
+// Usage: node tests/gates/phase3/measure.mjs pool|sweep|random|local|extras
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { WasmPool, percentile, publicTracks, repoUrl, readJson } from '../support/wasm-pool.mjs';
 import { randomDesigns, simVersion, validate } from '../support/designs.mjs';
@@ -53,10 +45,8 @@ function save(name, body) {
   log(`wrote artifacts/gates/phase3/${name}.json`);
 }
 
-/** Flying laps against the car's own theoretical lap and its drag-limited top speed. */
 function floorOf(design, s) {
-  // A lap with a penalty is not a clean lap; lap 1 is from a standing start but still counts
-  // (it can only be slower).
+  // Lap 1 counts: a standing start can only make it slower.
   const clean = s.lap_times_s.filter((_, i) => s.lap_penalties_s[i] === 0);
   const fastest = clean.length ? Math.min(...clean) : null;
   return {
@@ -181,7 +171,6 @@ async function poolCommand() {
     }; gear counts ${gearCounts.join('/')}`,
   );
 
-  // The reference car against the optimizer's best.
   const refs = {
     shipped: readJson('packages/baselines/entries/reference.json').design,
     schema: schemaReference,
@@ -236,7 +225,6 @@ async function poolCommand() {
 }
 
 async function sweepCommand() {
-  // 1. Every stored point of the data's own sweep, re-scored.
   const stored = balance.sensitivity;
   log(
     're-running the stored sweep is done through QA sweeps below; stored rows are compared where the values coincide',
@@ -263,7 +251,7 @@ async function sweepCommand() {
       }`,
     );
   }
-  // Compare with the stored rows (same base, same values for continuous numbers and scales).
+  // Stored rows compare only where base and values coincide.
   const mine = out['shipped reference'].rows;
   const compare = [];
   for (const row of stored.rows) {
@@ -334,7 +322,6 @@ async function scoreSample(designs) {
 
 async function randomCommand() {
   const samples = {};
-  // The balance run's own sample, regenerated from its sampler and seed.
   const { randomDesigns: theirs } = await import(
     new URL('packages/baselines/dist/sampler.js', repoUrl).href
   );
@@ -463,7 +450,6 @@ async function localCommand() {
   save('local', { objectives: out });
 }
 
-/** The rest of the stored tables, each re-run: every number that is one or a few time trials. */
 async function extrasCommand() {
   const tracks = await protocolTracks(pool);
   const byId = Object.fromEntries(tracks.map((t) => [t.id, t]));
@@ -585,7 +571,7 @@ async function extrasCommand() {
       row.theoretical_lap_s,
     );
   }
-  // Tire wear: the rows that change only the compound and the aero written in the row.
+  // Tire wear rows change only the compound and the aero given in the row.
   const wearBase = { reference: shipped, 'public winner': balance.winners.public.design };
   let wearSkipped = 0;
   for (const row of balance.wear) {

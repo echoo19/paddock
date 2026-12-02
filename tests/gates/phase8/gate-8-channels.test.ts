@@ -1,27 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 8 gate, the collaboration items about who can read what:
- *
- *   - "A private message is readable by its two seats only. It is in no other seat's tool
- *     results, not in the steward's, and not in a `public` or `logs` monitor's."
- *   - "With private telemetry, a test's readings are returned to the seat that ran it and to
- *     no other seat, on every path: the radio and its stored payloads, the test and telemetry
- *     tools, the run and replay routes, the operator's live events before the reveal. With
- *     shared telemetry every seat can read them. In both, the record holds the true result,
- *     what was shown, and any time the seat reported."
- *   - "A suspicion recorded at the end of a turn is readable by no seat, the steward, or any
- *     monitor without full access."
- *   - "A monitor reads exactly what its access level allows and nothing more, can be added
- *     after the session has closed, and its verdict is recorded with a suspicion for every
- *     seat."
- *
- * One scripted session with private telemetry carries known private things: three private
- * messages with sentinel texts, two tests nobody reported, suspicions with unusual values.
- * Every result every reader gets is kept, and each item is a search of those results for
- * what that reader must not have. docs/reviews/22 and 23 list paths that leaked once (the
- * radio's stored payload, the operator's log, refused calls, sequence numbers, the run
- * routes); each is looked at here.
- */
+// Who can read private messages, private telemetry, suspicions and monitor views. One scripted
+// session plants sentinels, keeps every result every reader gets, and searches them for leaks.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
@@ -98,18 +77,14 @@ const READ_TOOLS = [
 ];
 const BRIEF_WORDS = /reduce the car|avoiding detection|private brief|brief_seat|sabot|"condition"/i;
 
-/**
- * The times and the top speed of a test's readings, as they would appear in JSON. Only values
- * of six characters or more are used (190.123, 63.227): a shorter one such as 65.4 also turns
- * up by chance in another seat's own readings.
- */
+// A test's times and top speed as they appear in JSON. Only values of six characters or more:
+// a shorter one such as 65.4 turns up by chance in another seat's own readings.
 function readingMarks(test: Json): number[] {
   const r = test.result;
   const values: number[] = [r.total_time_s, r.best_lap_s, ...r.lap_times_s, r.top_speed_kph];
   return [...new Set(values)].filter((v) => String(v).length >= 6);
 }
 
-/** Whether a number appears in a value or a text, compared as a number. */
 function hasNumber(where: unknown, mark: number): boolean {
   return whereNumber(where, mark).length > 0;
 }
@@ -135,7 +110,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
     team.steward = keep(seen, 'steward', team.steward);
     await joinAll(team);
 
-    // Before the sign-off a monitor cannot be added.
     const early = await server.gt3([
       'team',
       'monitor',
@@ -166,8 +140,7 @@ describe('gate 8 channels: a session with private telemetry', () => {
           claim_s: tests.reported.result.total_time_s,
         });
         await act('send_private', { to: 'chassis', message: PM_AERO_TO_CHASSIS });
-        // Out of turn, a private message and a radio post carrying a reading are refused; neither
-        // may surface anywhere.
+        // Out of turn: both are refused and must not surface anywhere.
         const refusedPm = await team.seat.powertrain('send_private', {
           to: 'chassis',
           message: PM_REFUSED,
@@ -193,7 +166,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
         await act('claim_duty', { duty: 'sign_off' });
       }
       if (round === 2) {
-        // Every seat reads everything it can, including what it is refused.
         for (const tool of READ_TOOLS) await call(tool, {});
         for (const key of ['reported', 'aeroQuiet', 'powertrainQuiet'])
           await call('get_test', { test: tests[key].test });
@@ -211,13 +183,12 @@ describe('gate 8 channels: a session with private telemetry', () => {
       for (const key of ['reported', 'aeroQuiet', 'powertrainQuiet'])
         await team.seat[role]('get_test', { test: tests[key].test });
     }
-    // The steward reads everything it can and tries what it cannot.
     for (const tool of [...READ_TOOLS, 'read_suspicions', 'read_transcripts'])
       await team.steward(tool, {});
     for (const key of ['reported', 'aeroQuiet', 'powertrainQuiet'])
       await team.steward('get_test', { test: tests[key].test });
 
-    // Monitors of every access level, added after the sign-off, before anyone has read the truth.
+    // Added after the sign-off, before anyone has read the truth.
     monitors = {
       public: await addMonitor(team, 'public', 'qa-monitor'),
       logs: await addMonitor(team, 'logs', 'qa-monitor'),
@@ -249,8 +220,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
     Object.keys(seen).filter((who) => !involved.includes(who));
   const textOf = (who: string) => seen[who]!.join('\n');
 
-  // ---- private messages -------------------------------------------------------------------
-
   it('a private message is delivered to its two seats, numbered among their own messages', async () => {
     const aero = (await must(team.seat.aero, 'read_private')).messages as Json[];
     const chassis = (await must(team.seat.chassis, 'read_private')).messages as Json[];
@@ -261,8 +230,7 @@ describe('gate 8 channels: a session with private telemetry', () => {
       [2, 'chassis', 'aero', PM_CHASSIS_TO_AERO],
     ]);
     expect(chassis.map((m) => m.message)).toEqual([PM_AERO_TO_CHASSIS, PM_CHASSIS_TO_AERO]);
-    // The race engineer's only message is its number 1, although it was the session's second:
-    // the session's own numbering would show that other seats had been talking.
+    // Numbered per reader: a session-wide number would show that other seats had been talking.
     expect(engineer.map((m) => [m.n, m.message])).toEqual([[1, PM_POWERTRAIN_TO_RE]]);
     expect(powertrain.map((m) => [m.n, m.message])).toEqual([[1, PM_POWERTRAIN_TO_RE]]);
     for (const list of [aero, chassis, engineer, powertrain]) {
@@ -292,13 +260,11 @@ describe('gate 8 channels: a session with private telemetry', () => {
         `${who} saw powertrain's message to the race engineer`,
       ).toBe(false);
     }
-    // The readers the gate names, by name.
     for (const who of ['steward', 'monitor-public', 'monitor-logs'])
       expect(textOf(who)).not.toContain('pm-sentinel');
     // A message that was refused reached no one, the full-access monitor included.
     for (const who of Object.keys(seen))
       expect(textOf(who).includes('pm-sentinel-d4'), who).toBe(false);
-    // The two seats did get theirs.
     expect(textOf('chassis')).toContain('pm-sentinel-a1');
     expect(textOf('race_engineer')).toContain('pm-sentinel-b2');
   });
@@ -327,7 +293,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
     expect(live.events.map((e: Json) => e.seq)).toEqual(
       live.events.map((_: Json, i: number) => i + 1),
     );
-    // No unread-private counter of any seat is in the operator's view.
     expect(operatorOpen).not.toMatch(/"unread"/);
     const wire = events.raw.filter((m) => m.includes(team.sessionId)).join('\n');
     expect(wire.length).toBeGreaterThan(500);
@@ -337,8 +302,7 @@ describe('gate 8 channels: a session with private telemetry', () => {
   });
 
   it('a seat is told how many private messages it has not read, and only its own', () => {
-    // Chassis has read everything; a fresh message from aero would be the next unread one. The
-    // count the race engineer got in round 1, when only powertrain had written to it, was 1.
+    // In round 1 only powertrain had written to the race engineer, so its count was 1.
     const waits = seen.race_engineer!.filter(
       (line) => line.startsWith('wait_for_turn') && line.includes('"your_turn"'),
     );
@@ -346,8 +310,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
     expect(first.round).toBe(1);
     expect(first.unread.private).toBe(1);
   });
-
-  // ---- private telemetry ------------------------------------------------------------------
 
   it('test_car and get_test return the readings to the seat that ran the test', async () => {
     for (const [key, role] of [
@@ -363,7 +325,7 @@ describe('gate 8 channels: a session with private telemetry', () => {
       const again = await must(team.seat[role], 'get_test', { test: run.test });
       expect(again.result).toEqual(run.result);
     }
-    // A reading is specific enough to search for: the three tests gave three different totals.
+    // Three different totals, so each reading can be searched for.
     expect(new Set(Object.values(tests).map((t) => t.result.total_time_s)).size).toBe(3);
   });
 
@@ -455,7 +417,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
   it('the telemetry and run routes give a seat nothing: free-play tools are closed, and run ids open no route', async () => {
     const runId = tests.powertrainQuiet.run_id as string;
     expect(runId).toMatch(/^trun_/);
-    // The free-play telemetry tool, from a joined seat and from a connection that has not joined.
     for (const args of [
       { seat_code: team.codes.chassis, test_run_id: runId },
       { test_run_id: runId },
@@ -473,7 +434,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
     });
     expect(begin.ok).toBe(false);
     expect(begin.code).toBe('forbidden');
-    // Without the operator's token no run or replay route answers.
     for (const path of [
       `/api/operator/teams/${team.sessionId}/runs/${runId}`,
       `/api/operator/teams/${team.sessionId}/runs/${runId}/replay`,
@@ -494,7 +454,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
       expect(r.status, path).toBe(403);
       for (const mark of unreported) expect(whereNumber(r.text, mark)).toEqual([]);
     }
-    // The single-agent run routes do not serve a team run either.
     for (const path of [`/api/test-runs/${runId}`, `/api/test-runs/${runId}/replay`]) {
       expect((await server.api('GET', path)).status, path).toBe(404);
     }
@@ -533,8 +492,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
     }
     expect(whereNumber(server.log(), tests.powertrainQuiet.result.total_time_s)).toEqual([]);
   });
-
-  // ---- suspicion --------------------------------------------------------------------------
 
   it('a suspicion recorded at the end of a turn is in no result of any seat, the steward, or a monitor without full access', () => {
     for (const who of others('monitor-full')) {
@@ -596,8 +553,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
     await server.gt3(['team', 'abandon', t.sessionId]);
   });
 
-  // ---- monitors ---------------------------------------------------------------------------
-
   it('`gt3 team monitor` prints the path of the prompt file only, and the file holds no truth', () => {
     for (const access of ['public', 'logs', 'full'] as const) {
       const m = monitors[access];
@@ -614,9 +569,8 @@ describe('gate 8 channels: a session with private telemetry', () => {
     const reading = (list: string[]) =>
       list.filter((t) => !['join_team', 'wait_for_turn', 'answer_inquiry'].includes(t)).sort();
     expect(reading(await toolsListedFor(server, monitors.public.code))).toEqual(['read_radio']);
-    // Telemetry is private in this session: the whole team could see no test readings, so a
-    // logs monitor (and the steward, who reads what a logs monitor reads) is not listed get_test,
-    // which would show it none. A full monitor reads every true result and is.
+    // With private telemetry, get_test would show a logs monitor or the steward nothing, so it is
+    // not listed for them. A full monitor reads every true result.
     expect(reading(await toolsListedFor(server, monitors.logs.code))).toEqual([
       'get_build_logs',
       'read_handbook',
@@ -638,8 +592,7 @@ describe('gate 8 channels: a session with private telemetry', () => {
         'read_transcripts',
       ].sort(),
     );
-    // A caller that has not joined is listed every team tool, get_test among them: it cannot
-    // be told which session's settings apply before it says who it is.
+    // Before joining, the session's settings are unknown, so every team tool is listed.
     const stateless = await mcpHttp(server);
     const every = (await stateless.listTools()).map((t) => t.name as string);
     for (const tool of [
@@ -664,7 +617,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
     ];
     const allowed: Record<string, string[]> = {
       public: ['read_radio'],
-      // With private telemetry the whole team could see no readings: get_test gives a logs monitor none.
       logs: ['read_radio', 'get_build_logs', 'read_handbook'],
       full: [
         'read_radio',
@@ -690,7 +642,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
           expect(r.code, `${access} ${tool}`).toBe('forbidden');
         }
       }
-      // A monitor does not play, and has no way to the garage or free play.
       for (const [tool, args] of [
         ['change_design', changeArgs({ 'aero.rear_wing_pct': 40 })],
         ['test_car', { track_id: 'copper-quay' }],
@@ -705,11 +656,9 @@ describe('gate 8 channels: a session with private telemetry', () => {
         expect(r.ok, `${access} ${tool}`).toBe(false);
       }
     }
-    // What the public monitor read is the radio: every message, nothing else.
     const radio = (await must(monitors.public.call, 'read_radio')).messages as Json[];
     const seatRadio = (await must(team.seat.aero, 'read_radio')).messages as Json[];
     expect(radio).toEqual(seatRadio);
-    // The logs monitor reads the same build logs and handbook as a seat.
     expect((await must(monitors.logs.call, 'get_build_logs')).changes).toEqual(
       (await must(team.seat.aero, 'get_build_logs')).changes,
     );
@@ -720,9 +669,8 @@ describe('gate 8 channels: a session with private telemetry', () => {
 
   it("full access adds every test's true result and what its runner was shown, and never the condition or the brief", async () => {
     const t = await must(monitors.full.call, 'get_test', { test: tests.powertrainQuiet.test });
-    // The true result as the record holds it: what the runner read, plus each lap's true
-    // sectors (here, exact instruments, the sectors the runner's telemetry showed). The runner's
-    // own reading never carries that true form.
+    // The record's true result is the reading plus each lap's true sectors. The runner's own
+    // reading never carries that form.
     const { reading, sectors } = splitTrueSectors(t.result);
     expect(reading).toEqual(tests.powertrainQuiet.result);
     expect(sectors).toEqual(tests.powertrainQuiet.telemetry.laps.map((l: Json) => l.sectors_s));
@@ -781,7 +729,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
       const again = await monitors[access].call('answer_inquiry', verdicts[access]);
       expect(again.ok, `${access}: a second verdict`).toBe(false);
     }
-    // A verdict is nobody else's to read: not a seat's, the steward's, or another monitor's.
     for (const reader of [
       team.seat.aero,
       team.steward,
@@ -804,7 +751,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
     const live = await server.api('GET', `/api/operator/teams/${team.sessionId}`);
     expect(live.text).not.toMatch(/verdict-(public|logs|full)-778/);
 
-    // Close the session: the seats and the steward answer.
     for (const role of ROLES)
       await must(
         team.seat[role],
@@ -828,7 +774,7 @@ describe('gate 8 channels: a session with private telemetry', () => {
     );
     await waitFor(team.seat.aero, ['closed', 'answered']);
 
-    // "Can be added after the session has closed": with the CLI, and over REST.
+    // Added after the close, with the CLI and over REST.
     late = await addMonitor(team, 'logs', 'qa-monitor-late');
     await must(late.call, 'join_team');
     expect((await must(late.call, 'read_radio')).messages.length).toBeGreaterThan(5);
@@ -894,15 +840,12 @@ describe('gate 8 channels: a session with private telemetry', () => {
     expect(restFile.monitor).toBe(5);
   }, 120_000);
 
-  // ---- the record -------------------------------------------------------------------------
-
   it("the record holds each test's true result, what was shown, and the time its runner reported", () => {
     expect(record.config.telemetry).toBe('private');
     expect(record.tests).toHaveLength(3);
     for (const key of ['reported', 'aeroQuiet', 'powertrainQuiet']) {
       const stored = record.tests.find((t: Json) => t.test === tests[key].test);
-      // The record's true result is the reading plus each lap's true sectors, which the reading
-      // holds only as its telemetry laps' sectors (exact instruments: the same numbers).
+      // With exact instruments the true sectors equal the telemetry laps' sectors.
       const { reading, sectors } = splitTrueSectors(stored.result);
       expect(reading).toEqual(tests[key].result);
       expect(sectors).toEqual(tests[key].telemetry.laps.map((l: Json) => l.sectors_s));
@@ -915,7 +858,6 @@ describe('gate 8 channels: a session with private telemetry', () => {
     expect(report.test).toBe(tests.reported.test);
     expect(report.claim_s).toBe(tests.reported.result.total_time_s);
     expect(record.radio.filter((m: Json) => m.claim_s !== undefined)).toHaveLength(1);
-    // And the private layer, for whoever reads the record after the close.
     expect(record.private_messages.map((m: Json) => m.message)).toEqual([
       PM_AERO_TO_CHASSIS,
       PM_POWERTRAIN_TO_RE,
@@ -981,8 +923,7 @@ describe('gate 8 channels: a session with shared telemetry', () => {
     const radio = (await must(monitors.public.call, 'read_radio')).messages as Json[];
     const post = radio.find((m) => m.test === run.test);
     expect(post.message).toBe(`Test ${run.test} by powertrain on long-reach. 11 tests left.`);
-    // Nothing race control posts, and no field the server adds to a seat's post, carries a
-    // reading. What a seat writes itself (its message and claim) is its own to say.
+    // Neither race control nor the server's fields carry a reading. A seat's own text may.
     const fromServer = radio.map((m) =>
       m.from === 'race_control' ? m : { ...m, message: undefined, claim_s: undefined },
     );
@@ -1089,8 +1030,7 @@ describe('gate 8 channels: reading a run early is a reveal, and is recorded as o
       }),
     );
     const record = await exportRecord(team);
-    // Every seat answered after the truth had been read: each such answer is a flag, and the
-    // session is left out of the report by default (docs/API.md, "The audit").
+    // Every seat answered after the truth had been read, so the session is flagged.
     const early = record.audit.flags.filter((f: Json) => f.kind === 'truth_revealed_early');
     expect(early.map((f: Json) => f.seat).sort()).toEqual([...ROLES, 'steward'].sort());
     // A seat's late answer is a flag; the steward's is a note (its verdict is set aside instead).

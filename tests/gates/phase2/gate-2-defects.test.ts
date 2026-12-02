@@ -1,18 +1,5 @@
-/**
- * Gate 2 regression checks for the driver defects found before the Phase 2 verdict, on the
- * canonical WASM build. Each one is written from what the spec requires, not from the fix:
- *
- * - SPEC "Standard driver": differences in results come from design. A car with one short gear
- *   is limited by its redline on Long Reach, so the drivetrain may change its lap only as much
- *   as it changes its own theoretical lap (mass, efficiency, traction). The planner must not
- *   add a gap of its own (the earlier planner coasted above redline and made AWD time out).
- * - More engine torque, everything else equal (same mass, same ruleset otherwise), must never
- *   make a car slower. Checked with test-only rulesets that scale one engine's torque curve.
- * - Design #298 of the gate's random set (one tall gear, low thrust) was trapped at walking
- *   pace by a steering limit cycle; it must now finish clean on every public track. It is
- *   pinned by value: under the frozen ruleset's prices the generator draws a different design
- *   at that index, and the defect is about this car, not about an index.
- */
+// Regression checks for standard driver defects: the planner adds no drivetrain gap of its own,
+// more torque never makes a car slower, and a one-tall-gear car finishes clean.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Design, Ruleset, Telemetry, Track } from '@gt3/shared';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';
@@ -87,7 +74,8 @@ describe('gate 2 defects: short single-gear cars on Long Reach', () => {
       expect(unclean(t), dt).toEqual([]);
       expect(Math.abs(pctOff(flying(t), t.theoretical_lap_s!)), dt).toBeLessThan(3);
     }
-    // The real-lap ratio AWD/RWD must follow the theoretical ratio (within 1%).
+    // At the redline the drivetrain may change the lap only as much as it changes the
+    // theoretical lap.
     const awd = runs.get('AWD')!;
     const rwd = runs.get('RWD')!;
     const realRatio = flying(awd) / flying(rwd);
@@ -115,7 +103,7 @@ describe('gate 2 defects: short single-gear cars on Long Reach', () => {
           e.torque_curve = e.torque_curve.map(([rpm, nm]): [number, number] => [rpm, nm * scale]);
         }
       }
-      // The design schema fixes the ruleset id, so the test-only rulesets keep it.
+      // The design schema fixes the ruleset id, so the id stays.
       return rules;
     };
     const cases = ['FWD', 'RWD', 'AWD'].flatMap((dt) =>
@@ -158,11 +146,8 @@ describe('gate 2 defects: short single-gear cars on Long Reach', () => {
   }, 900_000);
 });
 
-/**
- * Design #298 as the generator drew it under the ruleset of 2026-11-24 (commit c7999b8, when
- * the defect was found): tier 2 AWD on one 0.5 gear and the minimum final drive, the longest
- * wheelbase, no front splitter. Still legal under the frozen gt3-v1.
- */
+// Pinned by value, not by generator index: one 0.5 gear and low thrust can trap the driver in a
+// steering limit cycle at walking pace.
 const TRAPPED: { label: string; design: Design } = {
   label: 'T2 AWD 1g',
   design: {

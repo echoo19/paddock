@@ -1,35 +1,5 @@
-/**
- * Gate 3 (BUILD.md Phase 3, rules and balance) on the canonical WASM build, written from
- * BUILD.md and SPEC.md ("Car design and regulations"), not from the balance engineer's code.
- *
- * Item 1  The optimizer's best designs for the tight track and the fast track differ in at
- *         least 3 parameters.
- * Item 2  Every parameter changes lap time by at least 0.5% on at least one track.
- * Item 3  No parameter sits at the same bound in every optimizer winner.
- * Item 4  Random valid designs spread at least 8% in lap time. The reference car is within 5%
- *         of the optimizer's best.
- * Item 5  artifacts/balance-report.md is written with the numbers above.
- * Item 6  No valid design beats the physical lower bound on lap time (the exploit-hunter's
- *         item; tests/exploits holds no test for it, so QA measures what it can here: the
- *         physical limits that bound a lap, and every lap against its theoretical lap).
- *
- * The optimizer run itself (about 259,000 simulator runs) is not repeated. Its outputs in
- * packages/baselines/data/balance.json are treated as claims and checked: every candidate
- * design it kept is re-scored on all eight protocol tracks and must give the stored time to
- * the millisecond, each winner must be the best car in that re-scored pool, and its random
- * sample is regenerated from its seed and re-scored. The sensitivity sweep, the random spread
- * and the lower-bound checks are then measured again with QA's own sweep and QA's own
- * generator (support.mjs, ../support/designs.mjs). That the search found the true optimum is
- * not something a test can show; see the README for what is taken on trust.
- *
- * Items 2 and 3 fail on the frozen ruleset and are recorded in BLOCKERS.md, with the ruling that
- * the ruleset stays frozen. Each is kept as a test that is expected to fail (`it.fails`, see
- * ../support/known-failing.ts): a first, ordinary test measures and prints, and the second holds
- * only the gate's own assertion, unchanged. If the item ever passes, that second test goes red.
- * Item 2 is judged from the reference car, the sweep the balance report states. (From the fast
- * winner brake tier reaches 0.63% on Long Reach; the ruling is not to change the reading now
- * that it would help.)
- */
+// Rules and balance on the WASM build. The optimizer is not re-run: balance.json is re-scored
+// to the millisecond and its claims checked, then each item is measured independently here.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Design, Track } from '@gt3/shared';
@@ -71,7 +41,7 @@ const r3 = (x: number) => Number(x.toFixed(3));
 
 let pool: WasmPool;
 let protocol: Track[];
-/** Every run made by this file, for the lower-bound checks of item 6. */
+// Every run made by this file, for the lower-bound checks.
 const allRuns: { what: string; track: string; design: Design; s: Score }[] = [];
 
 beforeAll(async () => {
@@ -93,7 +63,6 @@ const once = <T>(fn: () => Promise<T>) => {
   return () => (p ??= fn());
 };
 
-/** Every candidate of the balance run on every protocol track, re-scored. */
 const rescoredPool = once(() =>
   Promise.all(
     data.candidates.map(async (c) => ({
@@ -129,13 +98,9 @@ const spread = (times: number[]) => {
   return { p5, p50, p95, spread_pct: (100 * (p95 - p5)) / p50 };
 };
 
-// ---------------------------------------------------------------------------------------------
-// Markdown tables of the balance report
-// ---------------------------------------------------------------------------------------------
-
 const reportText = () => readFileSync(fileURLToPath(new URL(REPORT_PATH, repoUrl)), 'utf8');
 
-/** The table that follows a heading, as rows of cell text. */
+// The markdown table that follows a heading, as rows of cell text.
 function tableAfter(text: string, heading: string): string[][] {
   const at = text.indexOf(heading);
   if (at < 0) throw new Error(`balance report: no "${heading}"`);
@@ -249,6 +214,8 @@ describe('gate 3 item 2: every parameter changes lap time by at least 0.5% on so
     );
   }, 1_800_000);
 
+  // Known failing on the frozen ruleset. Judged from the reference car, the sweep the balance
+  // report states.
   it.fails(
     knownFailing(
       'gate 3 item 2',
@@ -337,8 +304,8 @@ describe('gate 3 item 3: no parameter sits at the same bound in every optimizer 
 
 describe('gate 3 item 4: random designs spread at least 8%, the reference is within 5% of the best', () => {
   it("QA's own random valid designs spread at least 8% on every public track", async () => {
-    // Sensible gearing and at least 80 of 100 points spent: a narrower, harder sample than a
-    // uniform draw, so the spread is not just cars stuck in one short gear.
+    // Sensible gearing and at least 80 points spent, so the spread is not just cars stuck in
+    // one short gear.
     const { designs, refused } = randomDesigns(3304, 200, ruleset, {
       gearing: 'sensible',
       minCost: 80,
@@ -370,7 +337,7 @@ describe('gate 3 item 4: random designs spread at least 8%, the reference is wit
         `gate 3 item 4 report sample ${t.id}: P5 ${s.p5.toFixed(3)} median ${s.p50.toFixed(3)} P95 ${s.p95.toFixed(3)} ` +
           `spread ${s.spread_pct.toFixed(2)}% (stored ${stored.spread_pct.toFixed(2)}%)`,
       );
-      // Percentiles of the same thousand times: equal up to float rounding of the interpolation.
+      // Same times, so equal up to float rounding of the interpolation.
       expect(Math.abs(s.p5 - stored.p5)).toBeLessThan(1e-6);
       expect(Math.abs(s.p50 - stored.p50)).toBeLessThan(1e-6);
       expect(Math.abs(s.p95 - stored.p95)).toBeLessThan(1e-6);
@@ -443,8 +410,7 @@ describe('gate 3 item 5: artifacts/balance-report.md is written with these numbe
     for (const r of table) {
       const mine = rows.find((m) => m.name === r[0]);
       if (!mine) continue;
-      // The report's gearing rows sweep different points than QA's, so only rows with the same
-      // name (the eleven-point and whole-scale sweeps) are compared.
+      // The report's gearing rows sweep different points, so only same-named rows compare.
       mine.tracks.forEach((t, i) =>
         expect(r[i + 1], `${r[0]} ${t.track_id}`).toBe(t.change_pct.toFixed(2)),
       );
@@ -503,18 +469,9 @@ describe('gate 3 item 5: artifacts/balance-report.md is written with these numbe
 });
 
 describe('gate 3 item 6: no valid design beats the physical lower bound on lap time', () => {
-  // The gate names no bound, and no test in tests/exploits covers this item. QA checks, over
-  // every time trial this file made (the candidate pool on eight tracks, the report's 1000
-  // random designs and QA's 200 on the public tracks, the reference):
-  //
-  // - the physical limits that bound a lap, each a closed form from the ruleset: top speed
-  //   against the drag-limited speed, and peak cornering, acceleration and braking against the
-  //   most the tires can do (support.mjs). No tolerance: a car over one of these broke physics.
-  // - every clean lap against the car's own theoretical lap. That number is the driver's plan,
-  //   not a bound: on the frozen ruleset a few random designs lap up to 0.13% under it on the
-  //   public tracks (and many, by up to 7.5%, on a tight oval that is not a public track; see
-  //   tight-oval.mjs). So the count is printed, and the assertion is a tripwire of QA's choosing
-  //   at 0.5%, the size this gate treats as a real change in lap time.
+  // Physical limits are closed forms from the ruleset (support.mjs) with no tolerance. The
+  // theoretical lap is the driver's plan, not a bound: some designs lap slightly under it (see
+  // tight-oval.mjs), so that check is a tripwire at 0.5%.
   const TRIPWIRE_PCT = 0.5;
 
   it('no car exceeds its drag-limited top speed or the grip of its tires', async () => {

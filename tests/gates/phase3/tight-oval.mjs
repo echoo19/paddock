@@ -1,11 +1,5 @@
-// The known exception to gate 3 item 6, measured: on the Phase 2 tight oval (8 m wide, 7 m
-// centerline end radius, 146 m straights; the construction of
-// tests/gates/phase2/gate-2-start-line.test.ts, tighter than any public or generated track) the
-// simulator's theoretical lap is not a lower bound. Counts how many valid designs lap quicker
-// than their own theoretical lap there and by how much, and writes
-// artifacts/gates/phase3/tight-oval.json.
-//
-//   node tests/gates/phase3/tight-oval.mjs
+// On a tight oval (the one in phase2/gate-2-start-line.test.ts) the theoretical lap is not a
+// lower bound. Counts the designs that lap under it and writes artifacts/gates/phase3/tight-oval.json.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { WasmPool, repoUrl } from '../support/wasm-pool.mjs';
 import { randomDesigns, simVersion } from '../support/designs.mjs';

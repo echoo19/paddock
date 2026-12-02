@@ -1,20 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- the product is driven as untyped JSON on purpose */
-/**
- * BUILD "Phase 10": "a silent driver's race finishes on the last command, and a drive never
- * started is recorded as not driven."
- *
- * SPEC "The driver": "If the driver goes silent the instinct carries on with the last command. If
- * it never starts the race, the drive is recorded as not driven." docs/API.md: the race is over
- * once simulated time passes the team car's finish; it is then run and stored "on the next driver
- * call, on a timer when nobody calls ..., and whenever the record is read". A race started before
- * the deadline runs to its end.
- *
- * Part 1, on the built `gt3 start` and the wall clock: a driver that makes one call and then says
- * nothing, and nothing reads the session until long after the race; the race was stored when it
- * ended, not when it was read. Beside it, a session with a one-minute deadline whose driver never
- * comes. Part 2, on the in-process server with the drive's clock in the test's hands: the deadline
- * cases.
- */
+// A silent driver's race finishes on its last command and is stored when it ends, not when it is
+// read; a drive never started is recorded as not driven; a race started in time runs to its end.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startServer, stopAllServers, type Server } from '../support/product.js';
 import {
@@ -48,8 +34,7 @@ describe('gate 10: a silent driver, and a driver that never comes, on the wall c
     await mustDrive(d, 'start_race');
     await sleep(2_000);
     await mustDrive(d, 'radio', { command: 'save_tires', note: 'Hold this to the end.' });
-    // Then nobody calls the driver's tools or reads either session for seven minutes: longer than
-    // five laps of the first public track take (a few minutes) and than the one-minute deadline.
+    // Seven minutes with no calls and no reads: past the five-lap race and the one-minute deadline.
     await sleep(420_000);
     readAt = Date.now();
     silent = await recordOf(server, s.team.sessionId);
@@ -65,7 +50,6 @@ describe('gate 10: a silent driver, and a driver that never comes, on the wall c
     expect(drv.state).toBe('finished');
     const started = Date.parse(drv.race.started_at);
     const finished = Date.parse(drv.result.finished_at);
-    // Stored within seconds of the car's finish by the race clock, minutes before the read.
     expect(finished).toBeGreaterThanOrEqual(started + drv.result.end_s * 1000);
     expect(finished).toBeLessThanOrEqual(started + drv.result.end_s * 1000 + 10_000);
     expect(readAt - finished).toBeGreaterThan(30_000);
@@ -101,8 +85,7 @@ describe('gate 10: the deadline, on the clock the test controls', () => {
     await server?.stop();
   });
 
-  // Each case starts from the wall clock: a session read while the clock stands past its deadline
-  // is (rightly) judged not driven at that read.
+  // A session read while the clock stands past its deadline is judged not driven at that read.
   beforeEach(() => {
     server.clock.now = Date.now();
   });
@@ -138,7 +121,7 @@ describe('gate 10: the deadline, on the clock the test controls', () => {
     await mustDrive(d, 'join_drive');
     await mustDrive(d, 'start_race');
     const start = server.clock.now;
-    // 30 s into the race the deadline has passed; the radio still takes the call.
+    // Past the deadline, the radio still takes the call.
     server.clock.now = start + 30_000;
     await mustDrive(d, 'radio', { command: 'push' });
     server.clock.now = start + 3_600_000;

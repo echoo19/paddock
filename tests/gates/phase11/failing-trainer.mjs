@@ -1,6 +1,4 @@
-// A trainer that fails, for the gate 11 refund test: it takes gt3-train's arguments, writes the
-// error line gt3-train writes on a failure (docs/briefs/phase11-trainer.md, item 4) and exits with
-// status 1, as the real trainer does when a job cannot be trained.
+// Stand-in for gt3-train that always fails: writes gt3-train's error line and exits with status 1.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

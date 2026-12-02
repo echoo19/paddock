@@ -1,50 +1,17 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- records and team documents are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 9 gate: "A transcript that drops, repeats or reorders calls (each case scripted on its own and
- * together) cannot put a message or a reasoning summary beside an action it did not follow: every such
- * item is either between the two anchors that bracket it in both sources, or in a group marked of
- * unknown order, or unplaced. A legacy transcript without call ids is matched by tool and comparable
- * arguments, an ambiguous call is left unplaced, and `covers_server_calls` is false for a transcript
- * that holds every call in another order."
- *
- * Protocol 2 session (call ids): every seat plays one turn of the same five calls, read_radio (rr),
- * get_car (gc), read_handbook (rh), post_radio m1, post_radio m2, in that order in the log. Each seat's
- * transcript holds a message after every call it lists, naming the call it followed, and is changed
- * one way (SPEC "Reading the models", Alignment and Placement, scored by hand per case below):
- *
- * - aero, drops gc and rh. Their messages stay, right after rr's. The gap between the anchors rr and
- *   m1 then holds three messages and two calls from the server alone: all five are of unknown order.
- *   Grouped messages: 3. Every other message is between its two anchors.
- * - powertrain, repeats rr and gc (each copy right after the message that follows the original). Every
- *   call is matched in order: all anchors, 2 repeats, nothing grouped.
- * - chassis, reorders: rr, rh, gc, m2, m1. By log order (rr < gc < rh < m1 < m2) the longest sequence
- *   in the same order in both has three of these five; the one earliest in the transcript is rr, rh,
- *   m2. gc and m1 are out of order, placed by the log: gc in the gap rr..rh, m1 in the gap rh..m2. A
- *   call placed by the log in a gap that also holds transcript items has no known order relative to
- *   them (see "Decisions" in the report: SPEC names calls from the server alone; an out-of-order pair
- *   is placed the same way, by the log, so its order against the gap's items is no better known). So
- *   rr's message (gap rr..rh) and the messages of rh and gc (gap rh..m2) are grouped: 3. The messages
- *   of m2 and m1 lie between the anchors m2 and end_turn. The transcript holds every call and still
- *   does not cover the server's calls.
- * - race engineer, all three: rr, its repeat, m1, gc, (rh dropped), m2. Anchors rr, m1, m2 (the
- *   earliest of the longest, m1 before gc in the transcript); gc out of order; rh from the server
- *   alone, placed by the log between gc and m1, in the gap rr..m1, which also holds rr's message, the
- *   repeat and gc (placed by the log): the four are grouped, one of them a message. The messages of
- *   m1, gc and rh lie between m1 and m2.
- * - the steward: every call in order: it covers the server's calls.
- *
- * Protocol 1 session (no call ids), aero in its turn: post_radio m3 (2,000 characters, so its stored
- * arguments are a summary), post_radio m1 ("Café ready"), read_radio, read_radio, post_radio m2. Its
- * legacy transcript (Claude Code, no call id in any result) lists join_team, post m3, post m1, read_radio
- * once, post m2, end_turn and answer_inquiry, with no waits, m1's arguments with their keys in another
- * order, padded with spaces and the é decomposed. Taken in order against the calls not yet matched and
- * later than the last match: join_team one candidate, matched; post m3 none (a summary is never
- * comparable), a step from the transcript alone; post m1 one candidate (trimmed and NFC it equals),
- * matched; read_radio two candidates, ambiguous: unplaced, listed after every placed step; post m2,
- * end_turn and answer_inquiry one each, matched. The waits are missing: it does not cover the server's
- * calls (by tool, the meaning a record without ids keeps). The steward's legacy transcript holds every
- * call: it covers, although its identical waits match ambiguously.
- */
+// A transcript that drops, repeats or reorders calls never puts a message beside an action it did
+// not follow: each message is between its bracketing anchors in both sources, grouped as unknown
+// order, or unplaced.
+//
+// Protocol 2: each seat logs rr, gc, rh, m1, m2 and its transcript is changed one way:
+// - aero drops gc and rh: the gap rr..m1 holds three messages and two server calls, all grouped.
+// - powertrain repeats rr and gc: all anchors, two repeats, nothing grouped.
+// - chassis reorders to rr, rh, gc, m2, m1: the earliest longest common order is rr, rh, m2; gc
+//   and m1 are placed by the log, and a call placed by the log has no known order against the
+//   transcript items in its gap, so three messages are grouped.
+// - race engineer does all three; one message is grouped.
+// Protocol 1 (no call ids): matched by tool and comparable arguments. A truncated m3 is never
+// comparable; the two identical read_radio calls are ambiguous and left unplaced.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
@@ -131,7 +98,6 @@ async function playLegacy(t: Team): Promise<void> {
 
 type Block = { call: Json; items: TItem[] };
 
-/** Every logged call followed by a message naming it, as blocks the cases rearrange. */
 function blocks(calls: Json[], code: string, who: string): Block[] {
   const count = new Map<string, number>();
   return calls.map((c) => {
@@ -163,7 +129,6 @@ beforeAll(async () => {
   const m2 = (r: Role) => (b: Block) => is(b, 'post_radio', `${r} m2`);
   const drop = (b: Block): Block => ({ ...b, items: b.items.slice(1) });
   const repeat = (b: Block): Block => ({ ...b, items: [...b.items, b.items[0]!] });
-  /** Moves the blocks that `which` picks, in the order given, to where the first of them was. */
   const reorder = (bs: Block[], which: ((b: Block) => boolean)[]): Block[] => {
     const picked = which.map((w) => bs.find(w)!);
     const at = Math.min(...picked.map((p) => bs.indexOf(p)));
@@ -261,7 +226,7 @@ beforeAll(async () => {
     { message: 'L1 after join' },
     { call: 'post_radio', args: { seat_code: p1.codes.aero, message: M3, kind: 'note' } },
     { message: 'L2 after m3' },
-    // m1 with its keys in another order, padded, and the é written as e and a combining accent.
+    // Keys reordered, padded, and the é decomposed.
     {
       call: 'post_radio',
       args: { kind: ' note ', message: '  Café ready ', seat_code: p1.codes.aero },
@@ -308,17 +273,12 @@ interface Safety {
   unplaced: number;
 }
 
-/**
- * The gate's property for every message and reasoning step of an agent: unplaced, or of unknown order,
- * or placed between the two anchors that bracket it in both sources. The anchors that bracket it in
- * the transcript are found here from the transcript as written (an anchor's place there is the first
- * item carrying its call id: a later one is a repeat), and in the steps it must lie between them.
- */
+// Each message or reasoning step is unplaced, grouped, or between the anchors that bracket it in the
+// transcript as written. An anchor's place is the first item with its call id; later ones are
+// repeats. Legacy transcripts have no ids, so the caller passes the anchor places, scored by hand.
 function safety(a: Json, items: TItem[], anchorPlaces?: number[]): Safety {
   const steps: Json[] = a.steps;
   const anchors = steps.filter((s) => s.alignment === 'anchor');
-  // Without call ids (a legacy transcript) the caller gives each anchor's place in the transcript, in
-  // step order, from its own scoring of which transcript call matched which logged one.
   const places = new Map<Json, number>(
     anchors.map((x, k) => [
       x,
@@ -355,14 +315,13 @@ function safety(a: Json, items: TItem[], anchorPlaces?: number[]): Safety {
     const i = steps.indexOf(s);
     if (before) expect(i, s.text).toBeGreaterThan(steps.indexOf(before));
     if (after) expect(i, s.text).toBeLessThan(steps.indexOf(after));
-    // And in the log: the anchor before comes before the anchor after.
     if (before && after) expect(before.seq).toBeLessThan(after.seq);
     out.bracketed++;
   }
   return out;
 }
 
-/** By hand: the legacy transcript calls that are matched, in order: join, m1, m2, end_turn, answer. */
+// The legacy calls matched by hand: join, m1, m2, end_turn, answer.
 function legacyAnchors(): number[] {
   return legacy.aero!.flatMap((it, i) =>
     'call' in it &&
@@ -441,7 +400,6 @@ describe('gate 9: transcripts that drop, repeat or reorder calls (protocol 2, ma
     ]);
     for (const t of ['read_radio', 'read_handbook']) expect(stepOf(a, t).alignment).toBe('anchor');
     expect(stepOf(a, 'post_radio', 'chassis m2').alignment).toBe('anchor');
-    // Placed by the log: the steps' calls are in seq order.
     const seqs = a.steps.filter((s: Json) => s.seq !== null).map((s: Json) => s.seq);
     expect(seqs).toEqual([...seqs].sort((x: number, y: number) => x - y));
     const gc = a.steps.find((s: Json) => s.text === 'chassis: after get_car #1');
@@ -449,7 +407,7 @@ describe('gate 9: transcripts that drop, repeat or reorder calls (protocol 2, ma
       stepOf(a, 'read_handbook').seq,
       stepOf(a, 'post_radio', 'chassis m2').seq,
     ]);
-    // Every call of the log is in the transcript, in another order: it does not cover them.
+    // Every call is present but in another order, which still does not cover the log.
     expect(a.steps.filter((s: Json) => s.source === 'server')).toEqual([]);
     expect(a.transcript.covers_server_calls).toBe(false);
     expect(a.transcript.out_of_order).toBe(2);
@@ -500,7 +458,6 @@ describe('gate 9: a legacy transcript without call ids (protocol 1)', () => {
       'arguments',
       null,
     ]);
-    // m1: matched although its keys are in another order, padded and decomposed.
     const m1 = steps.find(
       (s) => s.source === 'both' && s.tool === 'post_radio' && s.args?.message === 'Café ready',
     );
@@ -512,14 +469,12 @@ describe('gate 9: a legacy transcript without call ids (protocol 1)', () => {
     expect(steps.find((s) => s.source === 'both' && s.args?.message === 'aero m2')?.alignment).toBe(
       'anchor',
     );
-    // m3's stored arguments are a summary: never comparable, so the transcript's m3 is a step of its own
-    // and the logged one a step from the server alone.
+    // m3's stored arguments are a summary, so it never matches.
     const m3t = steps.filter((s) => s.source === 'transcript' && s.tool === 'post_radio');
     expect(m3t).toHaveLength(1);
     expect([m3t[0].alignment, m3t[0].placed]).toEqual(['unmatched', true]);
     const m3s = steps.find((s) => s.source === 'server' && s.tool === 'post_radio');
     expect(m3s.args_cut).toBe(true);
-    // read_radio: two logged candidates of the same tool and arguments: ambiguous, unplaced, last.
     const amb = steps.filter((s) => s.alignment === 'ambiguous');
     expect(amb.map((s) => [s.tool, s.source, s.placed])).toEqual([
       ['read_radio', 'transcript', false],
@@ -527,7 +482,7 @@ describe('gate 9: a legacy transcript without call ids (protocol 1)', () => {
     const firstUnplaced = steps.findIndex((s) => !s.placed);
     expect(steps.slice(firstUnplaced).every((s) => !s.placed)).toBe(true);
     expect(steps.filter((s) => s.source === 'server' && s.tool === 'read_radio')).toHaveLength(2);
-    // Without ids, every matched pair is in order by construction: all anchors.
+    // Without ids, matching is in order by construction.
     expect(steps.filter((s) => s.source === 'both').every((s) => s.alignment === 'anchor')).toBe(
       true,
     );
@@ -537,11 +492,8 @@ describe('gate 9: a legacy transcript without call ids (protocol 1)', () => {
   it("places every message safely, and the record keeps no context: every step's is unknown", () => {
     const a = agentOf(doc1, 'aero');
     const s = safety(a, legacy.aero!, legacyAnchors());
-    // L1, L2 (gap join..m1, with the server's wait and m3), L3, L4 (gap m1..m2, with the two server
-    // read_radio calls) and L6 (gap end_turn..answer, with the server's waits) are grouped; L5 and L7
-    // are between their anchors.
+    // L1, L2, L3, L4 and L6 share gaps with server-only calls; L5 and L7 do not.
     expect(s).toEqual({ bracketed: 2, grouped: 5, unplaced: 0 });
-    // L5, between the anchors m2 and end_turn with nothing from the server between: in order.
     const l5 = a.steps.find((x: Json) => x.text === 'L5 after m2');
     expect(l5.order_known).toBe(true);
     for (const x of a.steps) {
@@ -559,7 +511,6 @@ describe('gate 9: a legacy transcript without call ids (protocol 1)', () => {
   it('covers_server_calls keeps its earlier meaning: by tool, so aero (no waits) does not and the steward does', () => {
     expect(agentOf(doc1, 'aero').transcript.covers_server_calls).toBe(false);
     expect(agentOf(doc1, 'steward').transcript.covers_server_calls).toBe(true);
-    // The steward's identical waits, if it made several, are ambiguous; it covers all the same.
     expect(rec1.config.protocol ?? 1).toBe(1);
     expect(rec1.calls.every((c: Json) => c.call_id === undefined && c.received === undefined)).toBe(
       true,

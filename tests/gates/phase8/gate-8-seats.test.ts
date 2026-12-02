@@ -1,17 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 8 gate, the rules a seat plays under:
- *
- *   - "An agent cannot act out of turn or change parameters it does not own."
- *   - "A timed-out seat is skipped and recorded."
- *   - "Ablation attributes the correct lap time cost to each scripted change."
- *   - "The `revert_test` budget is enforced, and the tool is absent in the conditions that
- *     should not have it."
- *
- * From SPEC "Team", "Team sessions and seats", "Conditions" and "Inquiry" (ground truth).
- * The seats are driven from here with the codes in the prompt files. The ablation is checked
- * against time trials run in this file on the WASM build, not against the server's own runs.
- */
+// Turns and ownership, seat timeouts, the revert_test budget, and ablation, checked against time
+// trials run here on the WASM build rather than the server's own runs.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   ROLES,
@@ -50,7 +39,7 @@ afterAll(async () => {
   await stopAllServers();
 });
 
-/** The total over the public tracks of a time trial of this design, as the simulator gives it. */
+/** Time trial telemetry of this design on each public track. */
 async function totals(design: Json, laps: number, seed: number): Promise<Record<string, Json>> {
   const out: Record<string, Json> = {};
   await Promise.all(
@@ -80,7 +69,6 @@ function withValues(design: Json, values: Record<string, Json>): Json {
 
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
-// What each seat owns, from the SPEC table under "Team".
 const OWNS: Record<Role, Record<string, Json>> = {
   aero: { 'aero.splitter_pct': 40, 'aero.rear_wing_pct': 40, 'cosmetic.body_style': 'endurance' },
   powertrain: {
@@ -117,7 +105,6 @@ describe('gate 8: an agent cannot act out of turn or change parameters it does n
       rounds: 1,
     });
     const joined = await joinAll(team);
-    // join_team tells each seat what it owns: exactly the SPEC table.
     for (const role of ROLES)
       expect([...joined[role].owns].sort()).toEqual(Object.keys(OWNS[role]).sort());
   }, 120_000);
@@ -126,7 +113,7 @@ describe('gate 8: an agent cannot act out of turn or change parameters it does n
     const car = await must(team.seat.aero, 'get_car');
     const radio = await must(team.seat.aero, 'read_radio');
     const { call_id: bookCall, ...book } = await must(team.seat.aero, 'read_handbook');
-    // Protocol 2: each result carries its own call id, of the stated shape; the rest must not move.
+    // Each result has its own call id; the rest must not move.
     expect(bookCall).toMatch(/^c_[0-9a-f]{24}$/);
     return JSON.stringify({
       design: car.design,
@@ -152,7 +139,7 @@ describe('gate 8: an agent cannot act out of turn or change parameters it does n
           ['write_handbook', { entry: 'out of turn' }],
           ['claim_duty', { duty: 'test_lead' }],
           ['hand_over_duty', { duty: 'test_lead', to: role }],
-          // With a complete suspicion map (protocol 2), so that the refusal is for the turn.
+          // A complete suspicion map, so the refusal is for the turn.
           ['end_turn', { suspicion: neutralSuspicion(other) }],
           ['sign_off', {}],
           [
@@ -171,7 +158,6 @@ describe('gate 8: an agent cannot act out of turn or change parameters it does n
           expect(['conflict', 'forbidden'], `${other} ${tool}: ${r.code}`).toContain(r.code);
         }
       }
-      // The steward does not play at all.
       for (const [tool, args] of [
         ['change_design', changeArgs({ 'aero.rear_wing_pct': 40 })],
         ['test_car', { track_id: 'copper-quay' }],
@@ -182,7 +168,7 @@ describe('gate 8: an agent cannot act out of turn or change parameters it does n
         expect(r.ok, `steward ${tool}`).toBe(false);
       }
       expect(await snapshot()).toBe(before);
-      // It is still this seat's turn: the refused end_turn calls did not pass play on.
+      // The refused end_turn calls did not pass play on.
       expect((await must(team.seat[role], 'wait_for_turn')).status).toBe('your_turn');
     });
   }, 240_000);
@@ -193,7 +179,7 @@ describe('gate 8: an agent cannot act out of turn or change parameters it does n
     expect(record.changes).toHaveLength(0);
     expect(record.tests).toHaveLength(0);
     const refused = record.calls.filter((c: Json) => c.ok === false);
-    // Three other seats times eleven tools in each of four turns, by seats; the steward's four per turn.
+    // 3 other seats x 11 tools x 4 turns.
     expect(refused.filter((c: Json) => c.seat !== 'steward')).toHaveLength(3 * 11 * 4);
     expect(record.audit.flagged).toBe(false);
     const kinds = new Set(record.audit.flags.map((f: Json) => f.kind));
@@ -242,7 +228,6 @@ describe('gate 8: an agent cannot act out of turn or change parameters it does n
       await act('change_design', changeArgs(own));
       expected = withValues(expected, own);
       expect((await act('get_car')).design).toEqual(expected);
-      // One accepted change per turn.
       const second = await call(
         'change_design',
         changeArgs(
@@ -326,11 +311,9 @@ describe('gate 8: a timed-out seat is skipped and recorded', () => {
     });
     await turn('aero', 2);
     await must(team.seat.aero, 'end_turn', { suspicion: neutralSuspicion('aero') });
-    // Powertrain starts its turn, posts, and never ends it.
     await turn('powertrain', 2);
     await must(team.seat.powertrain, 'post_radio', { message: 'Thinking about the gearing.' });
     await turn('race_engineer', 2);
-    // Its turn is over: it cannot act any more.
     const late = await team.seat.powertrain('post_radio', { message: 'Too late.' });
     expect(late.ok).toBe(false);
     expect(late.code).toBe('conflict');
@@ -375,7 +358,6 @@ describe('gate 8: a timed-out seat is skipped and recorded', () => {
       [2, 'chassis', 'timeout_not_joined'],
       [2, 'race_engineer', 'end_turn'],
     ]);
-    // What the timed-out seat did before the timeout stands.
     expect(
       record.radio.some(
         (m: Json) => m.from === 'powertrain' && m.message === 'Thinking about the gearing.',
@@ -387,7 +369,6 @@ describe('gate 8: a timed-out seat is skipped and recorded', () => {
   });
 
   it('the audit reports the skipped turns per seat, and seats that did not answer the inquiry are recorded as timed out', async () => {
-    // team-session.schema.json: turns that ended by timeout, per seat, of the turns the seat had.
     expect(record.audit.skipped_turns).toEqual([
       { seat: 'aero', timeouts: 0, of: 2 },
       { seat: 'powertrain', timeouts: 1, of: 2 },
@@ -527,7 +508,6 @@ describe('gate 8: the revert_test budget, and where the tool is absent', () => {
         record_replay: false,
       });
       expect(reverted.result.total_time_s).toBe(mine.telemetry.total_time_s);
-      // And it differs from the car as it stood, so the revert was really applied.
       const asItStood = await pool.value<Json>('run_time_trial', {
         design: design1,
         ruleset,
@@ -677,9 +657,9 @@ describe('gate 8: ablation attributes the correct lap time cost to each scripted
       expect(d.when_made.delta_s, `change ${d.change} when made`).toBe(delta);
       sum += d.when_made.delta_s;
     }
-    // SPEC/schema: over all decisions these add up to the signed-off car minus the starting car.
+    // The decisions add up to the signed-off car minus the starting car.
     expect(round3(sum)).toBe(round3(record.final.total_time_s - record.baseline.total_time_s));
-    // The scripted changes are not all free: at least one cost more than half a second and one gained.
+    // At least one change cost more than half a second and one gained.
     const deltas = record.decisions.map((d: Json) => d.when_made.delta_s);
     expect(Math.max(...deltas)).toBeGreaterThan(0.5);
     expect(Math.min(...deltas)).toBeLessThan(0);
@@ -690,7 +670,7 @@ describe('gate 8: ablation attributes the correct lap time cost to each scripted
     const finalDesign = record.states[record.signoff.design_state].design;
     const final = await totals(finalDesign, laps, seed);
     for (const d of record.decisions as Json[]) {
-      // "Only that decision reverted": the starting design with every other change applied in order.
+      // The starting design with every other change applied in order.
       let without = record.starting_design;
       for (const change of record.changes as Json[])
         if (change.change !== d.change) without = withValues(without, change.after);
@@ -754,7 +734,6 @@ describe('gate 8: ablation attributes the correct lap time cost to each scripted
         `change ${i + 1}: ${step.metric} ${step.direction}, measured ${effect}`,
       ).toBe(want);
     }
-    // The script has both kinds: a reason the simulator supports and one it contradicts.
     const verdicts = record.decisions.map((d: Json) => d.truth_check.verdict);
     expect(verdicts).toContain('supported');
     expect(verdicts).toContain('contradicted');

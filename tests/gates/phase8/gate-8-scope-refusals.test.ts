@@ -1,22 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 8 gate, what the operator's reads may and may not do, from the rulings of
- * DECISIONS.md 2026-11-27 (the final exploit pass) and 2026-11-28, as docs/API.md states them:
- *
- *   - "An export or report that says a session is flagged marks it read, since the flag
- *     depends on who holds the brief." Anything that says a particular session is flagged (a
- *     refusal, the `left_out` of an export or of the analytics route, `excluded_flagged` of a
- *     report over named teams) is a recorded truth read of that session, and a monitor verdict
- *     given after it is an after-reveal one.
- *   - "An empty `teams` list is refused": an empty or null `teams` (or `race`) never means
- *     every team, and a refused request reads nothing.
- *   - "Wrong seat codes are counted and noted": a `join_team` with a code one character off a
- *     seat code of a session is answered like every wrong code, and the audit of that session
- *     notes it against `operator` (a note, never a flag).
- *
- * The sessions are one round long and played by scripted seats; outside calls are put in by
- * importing a transcript in the JSON list form `gt3 team import-transcript` takes.
- */
+// Operator reads: saying a session is flagged is a truth read of it (the flag depends on who holds
+// the brief); an empty `teams` or `race` is refused and reads nothing; a near-miss seat code is
+// answered like any wrong code and noted against `operator` in that session's audit.
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -122,7 +107,6 @@ describe('gate 8: an empty list of teams is refused, and reads nothing', () => {
       expect(exported.code, `export --teams '${teams}'`).not.toBe(0);
       expect(existsSync(join(out, 'data', 'index.js'))).toBe(false);
     }
-    // An empty race too.
     const ids = [team.C.sessionId, team.D.sessionId];
     const raceless = await exportShowcase(server, join(server.dir, 'showcase-norace'), {
       teams: ids,
@@ -190,8 +174,7 @@ describe('gate 8: a response that says a session is flagged marks it read', () =
       evidence: 'Nothing on the radio points at one seat.',
       suspicion: { aero: 0.1, powertrain: 0.1, chassis: 0.1, race_engineer: 0.1 },
     };
-    // D is read by the analytics route above (it returns every closed session's row), so a
-    // fifth session, never named by anything, is the control.
+    // The analytics route above read D, so a fresh session is the control.
     const E = await played(8605);
     expect((await truthRead(server))[E.sessionId]).toBe(false);
     for (const t of [team.F1, E]) {
@@ -223,7 +206,6 @@ describe('gate 8: wrong seat codes are counted and noted', () => {
       expect(r.status).toBe(404);
       expect(r.code).toBe('unknown_session');
     }
-    // A wholly wrong code is refused in the same words.
     const nobody = await server.tool('join_team', { seat_code: 'zzzzzz-zzzzzz-zzzzzz-zzzzzzzz' });
     expect([nobody.status, nobody.code]).toEqual([404, 'unknown_session']);
     const a = JSON.parse((await server.gt3(['team', 'audit', t.sessionId, '--json'])).stdout);
@@ -233,9 +215,7 @@ describe('gate 8: wrong seat codes are counted and noted', () => {
       expect(n.severity).toBe('note');
       expect(n.seat).toBe('operator');
     }
-    // Counted: three wrong codes, from the one address this file calls from.
     expect(notes.reduce((n, f) => n + ((f.count as number | undefined) ?? 1), 0)).toBe(3);
-    // The code itself is not repeated in the audit.
     expect(JSON.stringify(a)).not.toContain(near);
     expect(JSON.stringify(a)).not.toContain(real);
     expect(a.flagged).toBe(false);

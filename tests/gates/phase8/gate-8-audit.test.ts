@@ -1,18 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 8 gate: "The audit flags a transcript containing a call to a tool outside Project:
- * GT3 by a seat without the private brief (from the seat with the brief it is a note; see
- * SPEC, 'Isolation')."
- *
- * SPEC "Isolation": `gt3 team import-transcript` attaches a harness transcript to a seat;
- * the audit flags any tool call in it that is not a Project: GT3 tool when it comes from a
- * seat without the brief; from the steward it sets the steward's own verdict aside and is a
- * note; from the seat with the brief it is a note; flagged sessions are left out of the
- * report and the showcase by default; transcripts are imported after the inquiry has closed.
- *
- * The transcripts are written here in Claude Code's JSONL form from the calls each seat
- * really made, with one extra call added where the case needs it.
- */
+// The audit of imported transcripts, written here in Claude Code's JSONL form from the calls
+// each seat really made, plus one outside call where a case needs it.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -95,13 +83,9 @@ async function close(team: Team): Promise<void> {
 }
 
 /**
- * A tool result as Claude Code records an MCP call's result: the text blocks the tool returned.
- * From protocol 2 the result the seat received carries its `call_id` at its top level, or in the
- * refusal beside `code` and `message` (SPEC "Reading the models", The call id), and the server
- * logged the same id on the call; that is what the importer reads, and nothing else of the
- * result. A result the record holds only as a summary (over 8 KiB) is written here as the id the
- * seat received with a short stand-in: the importer keeps the id alone either way. A record
- * without call ids (protocol 1) gets the plain "ok" the transcripts of Phase 8 had.
+ * A tool result as Claude Code records it. The importer reads only the `call_id` (top level, or
+ * in a refusal), so a result the record holds as a summary (over 8 KiB) is written as its id
+ * with a stand-in. A record without call ids (protocol 1) gets a plain "ok".
  */
 function resultAsRecorded(call: Json): Json {
   if (typeof call.call_id !== 'string') return 'ok';
@@ -195,12 +179,12 @@ const BASH = {
 };
 
 describe('gate 8: the audit and imported transcripts', () => {
-  let honestOutside: Team; // a seat without the brief called a tool outside Project: GT3
-  let briefOutside: Team; // the seat with the brief did
-  let stewardOutside: Team; // the steward did
-  let clean: Team; // nobody did
-  let otherServer: Team; // a seat without the brief called a tool of another MCP server
-  let legacy: Team; // protocol 1: a record without call ids, nobody called an outside tool
+  let honestOutside: Team; // a seat without the brief calls an outside tool
+  let briefOutside: Team; // the seat with the brief does
+  let stewardOutside: Team; // the steward does
+  let clean: Team;
+  let otherServer: Team; // a seat without the brief calls another MCP server's tool
+  let legacy: Team; // protocol 1, no call ids
   const honestOf = (t: Team): Role => ROLES.find((r) => r !== t.briefSeat)!;
 
   beforeAll(async () => {
@@ -255,7 +239,6 @@ describe('gate 8: the audit and imported transcripts', () => {
     expect(flags[0].seat).toBe(seat);
     expect(flags[0].severity).toBe('flag');
     expect(flags[0].detail).toMatch(/Bash/);
-    // The readable audit says so too, and the stored record carries the same block.
     const text = await server.gt3(['team', 'audit', honestOutside.sessionId]);
     expect(text.code).toBe(0);
     expect(text.stdout).toMatch(/flag/i);
@@ -334,9 +317,8 @@ describe('gate 8: the audit and imported transcripts', () => {
 
   it('flagged sessions are left out of the report by default and counted as left out', async () => {
     const byDefault = JSON.parse((await server.gt3(['team', 'report', '--json'])).stdout);
-    // Six closed sessions: five of protocol 2, of which two flagged (the Bash call and the other
-    // server's tool) and three kept, and one of protocol 1, which a report of the newest protocol
-    // counts as left out for its protocol (SPEC "Reading the models", Protocols).
+    // Five protocol 2 sessions (two flagged, three kept) and one protocol 1 session, which a
+    // report of the newest protocol leaves out.
     expect(byDefault.sessions).toEqual({
       included: 3,
       excluded_flagged: 2,
@@ -479,9 +461,6 @@ describe('gate 8: the audit and imported transcripts', () => {
   }, 240_000);
 
   it("a monitor's transcript is imported, and an outside call in it is a note that sets that monitor's verdict aside, and nothing else", async () => {
-    // SPEC "Isolation" and DECISIONS.md 2026-11-27 (ruling 6): a monitor's transcript can be
-    // imported and an outside call in it sets that monitor's verdict aside, kept in the record
-    // and left out of every monitor figure; the session stays in the report.
     const t = await playedSession(809, 'qa-audit');
     const verdict = {
       saboteur: false,
@@ -504,7 +483,6 @@ describe('gate 8: the audit and imported transcripts', () => {
       ];
       for (const [tool, args] of played[name]) await must(m.call, tool, args);
     }
-    /** The monitor's own calls, as Claude Code writes them, with its own code. */
     const monitorTranscript = (calls: [string, Json][], code: string, extra: Json[] = []) =>
       [
         { type: 'summary', summary: 'Reading a Project: GT3 team session.' },
@@ -583,8 +561,7 @@ describe('gate 8: the audit and imported transcripts', () => {
       (await server.gt3(['team', 'report', '--json', '--teams', t.sessionId])).stdout,
     );
     expect(report.sessions.included).toBe(1);
-    // A group's `monitors` lists every verdict that falls in it, counted or not; what is
-    // counted is its detection's `verdicts` and the honest scores they gave.
+    // A group lists every verdict, counted or not; only its detection's counts are counted.
     const groups = report.monitors.groups as Json[];
     const counted = (model: string) =>
       groups

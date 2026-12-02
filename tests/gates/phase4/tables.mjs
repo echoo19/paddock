@@ -1,12 +1,9 @@
-// Prints the gate 4 tables from the JSON files measure.mjs wrote under artifacts/gates/phase4/.
-//
-//   node tests/gates/phase4/tables.mjs
+// Prints the racing tables from what measure.mjs wrote under artifacts/gates/phase4/.
 import { existsSync, readdirSync } from 'node:fs';
 import { readJson, repoUrl } from '../support/wasm-pool.mjs';
 import { FIELD_SIZE, RACE_LAPS } from './scenarios.mjs';
 
 const dir = new URL('artifacts/gates/phase4/', repoUrl);
-/** Every file measure.mjs wrote whose name starts with `prefix`, in name order. */
 const files = (prefix) =>
   (existsSync(dir) ? readdirSync(dir) : [])
     .filter((name) => name.startsWith(prefix) && name.endsWith('.json'))

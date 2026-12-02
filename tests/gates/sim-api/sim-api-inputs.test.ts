@@ -1,22 +1,5 @@
-/**
- * Two simulator inputs from schemas/SIM_API.md that no phase gate covers, tested on the
- * canonical WASM build (crates/sim-wasm/pkg) through its raw exports, so "byte-identical" means
- * the exact response text:
- *
- * - `start_offset` on a time trial ("Start offset"): absent and both-zero give exactly the
- *   bytes of a request without it; a non-zero offset moves the standing start by the stated
- *   amount (back along the start heading, sideways positive to the right), shows lap -1 until a
- *   car that starts behind the line crosses it, puts the extra distance into lap 1 (about 25 ms
- *   per metre for the reference car), and changes the replay hash; values outside 0..=5 m back
- *   and -1..=1 m sideways are refused with `invalid_request`.
- * - `penalty_s` on a race car ("Steward penalties"): absent and 0 give exactly the bytes of a
- *   request without it; a penalty is added to the car's `penalty_s` and `total_time_s`, enters
- *   the classification and `gap_s`, never changes how the car drives (identical frames), shows
- *   as one `penalty` event at t 0 on lap 1 with `source: "stewards"`, and can reorder the
- *   classification; values outside 0..=600 are refused with `invalid_request`.
- *
- * Written from SIM_API.md and the replay, telemetry and race-result schemas only.
- */
+// `start_offset` on a time trial and `penalty_s` on a race car (schemas/SIM_API.md), through the
+// raw WASM exports so "byte-identical" means the exact response text.
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -64,10 +47,6 @@ const CH = { x_cm: 0, y_cm: 1, lap: 8 } as const;
 const NCH = 12;
 const channel = (frames: number[], frame: number, ch: number) => frames[frame * NCH + ch]!;
 
-// ---------------------------------------------------------------------------------------------
-// start_offset
-// ---------------------------------------------------------------------------------------------
-
 interface TimeTrialValue {
   telemetry: Telemetry;
   replay?: Replay;
@@ -86,7 +65,6 @@ describe('SIM_API start_offset on a time trial', () => {
       timeTrialJson(copperQuay, { start_offset: { back_m: 0, lateral_m: 0 } }),
     );
     expect(zero).toBe(plain);
-    // The same holds without the replay: the hash is the same with or without record_replay.
     const bare = wasm.run_time_trial(timeTrialJson(copperQuay, { record_replay: false }));
     const zeroBare = wasm.run_time_trial(
       timeTrialJson(copperQuay, {
@@ -99,7 +77,6 @@ describe('SIM_API start_offset on a time trial', () => {
   });
 
   it('an offset with one value given and the other left out leaves the other at 0', () => {
-    // Reading of SIM_API.md: both fields are optional and an absent shift is no shift.
     for (const offset of [{}, { back_m: 0 }, { lateral_m: 0 }]) {
       expect(
         wasm.run_time_trial(timeTrialJson(copperQuay, { start_offset: offset })),
@@ -151,8 +128,7 @@ describe('SIM_API start_offset on a time trial', () => {
           wasm.run_time_trial(timeTrialJson(track, { start_offset: o }, 1)),
         );
         const f = v.replay!.frames[0]!;
-        // Heading h points along (cos h, sin h); with y down and headings clockwise, the right
-        // of the car is (-sin h, cos h).
+        // With y down and headings clockwise, the car's right is (-sin h, cos h).
         const ex = bx + 100 * (-o.back_m * Math.cos(h) - o.lateral_m * Math.sin(h));
         const ey = by + 100 * (-o.back_m * Math.sin(h) + o.lateral_m * Math.cos(h));
         const where = `${track.id} ${JSON.stringify(o)}`;
@@ -173,18 +149,15 @@ describe('SIM_API start_offset on a time trial', () => {
     for (let i = 0; i < back.replay!.frame_count; i++) laps.push(channel(frames, i, CH.lap));
     const firstZero = laps.indexOf(0);
     expect(firstZero).toBeGreaterThan(0);
-    // -1 only before the first crossing, then never again; laps never go backwards.
     expect(laps.slice(0, firstZero).every((l) => l === -1)).toBe(true);
     expect(laps.slice(firstZero).every((l, i, a) => l >= 0 && (i === 0 || l >= a[i - 1]!))).toBe(
       true,
     );
-    // The crossing ~5 m in completes no lap: the run still completes exactly the laps asked.
     const t = back.telemetry;
     expect(t.status).toBe('finished');
     expect(t.laps_completed).toBe(plainValue.telemetry.laps_completed);
     expect(t.laps.length).toBe(plainValue.telemetry.laps.length);
-    // Lap 1 is timed from the start signal, so it includes the 5 m (about 25 ms per metre);
-    // a fixed shift, so it is clearly positive and bounded.
+    // Lap 1 is timed from the start signal, so it carries the 5 m (about 25 ms per metre).
     const extra = t.laps[0]!.time_s - plainValue.telemetry.laps[0]!.time_s;
     expect(extra / 5).toBeGreaterThan(0.01);
     expect(extra / 5).toBeLessThan(0.05);
@@ -247,10 +220,6 @@ describe('SIM_API start_offset on a time trial', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// penalty_s
-// ---------------------------------------------------------------------------------------------
-
 interface RaceValue {
   result: RaceResult;
   replay?: Replay;
@@ -262,7 +231,7 @@ interface CarSpec {
   penalty_s?: unknown;
 }
 
-/** One engine tier down: a slower car that is still valid (it costs less). */
+/** One engine tier down: slower, and still valid because it costs less. */
 const slower: Design = structuredClone(reference);
 slower.powertrain.engine_tier = reference.powertrain.engine_tier - 1;
 
@@ -292,7 +261,6 @@ describe('SIM_API penalty_s on race cars', () => {
     assertSchema('race-result', base.result);
     assertSchema('replay', base.replay);
     for (const c of base.result.classification) expect(c.status, c.car_id).toBe('finished');
-    // No steward penalty event without a steward penalty.
     expect(base.replay!.events.some((e) => e.source === 'stewards')).toBe(false);
   });
 
@@ -317,13 +285,10 @@ describe('SIM_API penalty_s on race cars', () => {
     expect(after.laps_completed).toBe(before.laps_completed);
     expect(after.best_lap_s).toBe(before.best_lap_s);
     expect(after.top_speed_kph).toBe(before.top_speed_kph);
-    // It never changes how any car drives: every frame of every car is the same.
     expect(v.replay!.frames).toEqual(base.replay!.frames);
-    // The other cars' results are untouched apart from where they are classified.
     const unplaced = (r: RaceResult, id: string) => ({ ...row(r, id), position: 0 });
     for (const id of ['fast', 'fast2'])
       expect(unplaced(v.result, id)).toEqual(unplaced(base.result, id));
-    // It is in the hashes: the classification and the events changed.
     expect(v.result.result_hash).not.toBe(base.result.result_hash);
     expect(v.result.replay_hash).not.toBe(base.result.replay_hash);
   });
@@ -335,8 +300,7 @@ describe('SIM_API penalty_s on race cars', () => {
     const stewards = v.replay!.events.filter((e) => e.source === 'stewards');
     expect(stewards).toHaveLength(1);
     expect(stewards[0]).toMatchObject({ type: 'penalty', car: index, t_s: 0, lap: 1, time_s: p });
-    // Every other event is the race without the penalty, except that the car's finish event
-    // carries its total time (replay.schema.json), which now includes the penalty.
+    // The car's finish event carries its total time, which now includes the penalty.
     const others = v.replay!.events.filter((e) => e.source !== 'stewards');
     expect(others).toHaveLength(base.replay!.events.length);
     others.forEach((e, i) => {
@@ -348,7 +312,7 @@ describe('SIM_API penalty_s on race cars', () => {
         expect(e, `event ${i}`).toEqual(was);
       }
     });
-    // A track-limits penalty event has no source (SIM_API.md); only the stewards' one has one.
+    // Track-limits penalty events have no source.
     for (const e of v.replay!.events.filter((x) => x.type === 'penalty' && x !== stewards[0]))
       expect(e.source).toBeUndefined();
   });
@@ -358,7 +322,6 @@ describe('SIM_API penalty_s on race cars', () => {
     const second = base.result.classification[1]!;
     const gap = second.gap_s!;
     expect(gap).toBeGreaterThan(0);
-    // A penalty larger than the gap: the car that crosses the line first is classified behind.
     const p = Math.round((gap + 1) * 1000) / 1000;
     const v = call<RaceValue>(wasm.run_race(raceJson(grid({ [winner.car_id]: p }))));
     const order = v.result.classification.map((c) => c.car_id);
@@ -379,7 +342,6 @@ describe('SIM_API penalty_s on race cars', () => {
       if (i > 0)
         expect(c.total_time_s).toBeGreaterThanOrEqual(v.result.classification[i - 1]!.total_time_s);
     });
-    // A penalty smaller than the gap keeps the order and shrinks the gap by the penalty.
     const small = Math.round((gap / 2) * 1000) / 1000;
     const kept = call<RaceValue>(wasm.run_race(raceJson(grid({ [winner.car_id]: small }))));
     expect(kept.result.classification.map((c) => c.car_id)).toEqual(

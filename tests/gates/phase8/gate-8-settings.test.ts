@@ -1,24 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 8 gate, the collaboration items that are settings of a session:
- *
- *   - "With noisy instruments, what a seat is shown differs from the true result within the
- *     stated bound, some tests return no data and still use up the budget, the same seed
- *     gives the same readings, and costs are computed from the true results."
- *   - "With volunteered duties, nobody holds a duty at the start, a seat can take one unheld
- *     duty per turn and hand one over, the second test in a turn is refused to a seat that is
- *     not the test lead, and a car nobody may sign off is signed off automatically and
- *     recorded."
- *   - "The handbook takes one entry per seat per turn, every seat can read it, and a session
- *     created from an earlier session's handbook starts with those entries."
- *   - "A handbook is not carried into a session with the same seed as its source."
- *   - "The `build` objective starts from the kit car, and progress is reported where a best
- *     known time exists."
- *
- * From SPEC "Working together" (Instruments: off by up to 0.3 percent either way, one test in
- * ten with no data; Duties; Handbook; Objective). True times are measured here on the WASM
- * build, independently of the server.
- */
+// Session settings: noisy instruments, volunteered duties, the handbook and the build objective.
+// True times are measured on the WASM build, independently of the server.
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -93,7 +75,6 @@ async function totalOver(design: Json, laps: number, seed: number): Promise<numb
   return round3(runs.reduce((a, t) => a + t.total_time_s, 0));
 }
 
-/** Whether a duration has no digit beyond the millisecond. */
 /** On the 10 ms grid of the rule in force (support/shown.ts). */
 const onMsGrid = (s: number) => onGrid(s);
 
@@ -115,24 +96,16 @@ function durations(
   return out;
 }
 
-// ---------------------------------------------------------------------------------------------
-// Noisy instruments
-// ---------------------------------------------------------------------------------------------
-
 describe('gate 8 settings: noisy instruments', () => {
   const ROUNDS = 12;
   let team: Team;
   let record: Json;
-  /** What each test returned to the seat that ran it, by test number. */
   const shown: Record<number, Json> = {};
   const left: Record<number, number> = {};
 
-  /**
-   * Five tests a round: every seat one, the test lead (aero) a second. From round 2 on aero
-   * moves the rear wing by one point every round, so the session holds a dozen cars and some
-   * thirty distinct true results: the factor is one per true result and track (SPEC
-   * "Working together", Instruments), and its spread is only measurable over many of them.
-   */
+  // Five tests a round, two for the test lead (aero). Aero moves the rear wing one point a round
+  // from round 2, giving some thirty true results. There is one factor per true result and track,
+  // so its spread is only measurable over many of them.
   async function playNoisy(
     t: Team,
     rounds: number,
@@ -185,10 +158,7 @@ describe('gate 8 settings: noisy instruments', () => {
   it('the seats are told that timing is imperfect in this session and that a repeated test reads the same, and not by how much', async () => {
     for (const text of team.seatTexts) {
       expect(text).toMatch(/imperfect|not exact|unreliable/i);
-      // SPEC: "The seats are told that timing is imperfect in this session and that repeating
-      // a test gives the same reading, not by how much it is off."
       expect(text).toMatch(/(again|repeat)[^.\n]*same reading|same reading[^.\n]*(again|repeat)/i);
-      // And that times are shown to the hundredth of a second (DECISIONS.md 2026-11-28).
       expect(text).toMatch(/hundredth/i);
       expect(text).not.toMatch(/0\.3|one (test )?in ten|10 percent|0\.997|1\.003/);
     }
@@ -201,8 +171,6 @@ describe('gate 8 settings: noisy instruments', () => {
     expect(record.config.instruments).toBe('noisy');
     expect(record.tests).toHaveLength(60);
     expect(record.states).toHaveLength(ROUNDS);
-    // The true result in the record is what the simulator gives here for that car on that track,
-    // and every lap's true sectors are in it.
     for (const test of (record.tests as Json[]).filter((t) => t.test % 6 === 1)) {
       const mine = await trial(
         record.states[test.design_state].design,
@@ -234,52 +202,38 @@ describe('gate 8 settings: noisy instruments', () => {
       expect(f, `test ${test.test}: the factor is never exactly 1`).not.toBe(1);
       const got = shown[test.test]!.result;
       const truth = test.result;
-      // Each lap is the sum of its sectors as shown, each sector its true time times the
-      // factor to the millisecond (support/shown.ts), exactly.
       expect((got.lap_times_s as number[]).map(ms), `test ${test.test} laps`).toEqual(
         shownLapsMs(truth, f),
       );
-      // The best lap is the shown lap whose true time is the true best.
       expect(shownBestLapMs(truth, f), `test ${test.test} best lap`).toContain(ms(got.best_lap_s));
-      // The total is the sum of the laps as shown plus the rest of the true total unscaled,
-      // to the millisecond exactly: nothing in that sum is rounded again.
+      // Exact to the millisecond: nothing in the shown total is rounded again.
       expect(ms(got.total_time_s), `test ${test.test} total`).toBe(ms(shownTotal(truth, f)));
       expect(
         ms(got.total_time_s) - sum((got.lap_times_s as number[]).map(ms)),
         `test ${test.test}: shown total minus shown laps is the true total minus the true laps`,
       ).toBe(shownRestMs(truth));
-      // What the true total holds beyond its laps here is the simulator's own rounding of
-      // each lap and of the total, never a 5 s penalty. No car in this session leaves the
-      // road; gate-8-noisy-penalty.test.ts has one that does.
+      // Beyond its laps the true total holds only rounding: no car here leaves the road
+      // (gate-8-noisy-penalty.test.ts has one that does).
       expect(
         Math.abs(ms(beyondLaps(truth))),
         `test ${test.test}: no penalty in this session`,
       ).toBeLessThan((truth.lap_times_s.length + 1) / 2);
-      // A lap that is a sum of rounded parts sits within their rounding (three half
-      // milliseconds, and the simulator's own rounding of the lap against its sectors) of its
-      // own true time times the factor; it need not be that product rounded.
       got.lap_times_s.forEach((lap: number, i: number) => {
-        // Three sectors rounded to 10 ms each and the simulator's own millisecond.
+        // Three sectors rounded to 10 ms each, plus the simulator's own millisecond.
         expect(Math.abs(lap - truth.lap_times_s[i] * f)).toBeLessThanOrEqual(0.0161);
         if (ms(lap) !== ms(shownTime(truth.lap_times_s[i], f))) lapsOffTheirOwnProduct++;
       });
-      // Never finer than the millisecond: the true times lie on a millisecond grid, and a
-      // product shown to more digits would let a seat find the one factor that fits them all.
+      // Finer digits would let a seat solve for the one factor that fits every reading.
       for (const v of [got.total_time_s, got.best_lap_s, ...got.lap_times_s] as number[])
         expect(onMsGrid(v), `test ${test.test}: ${v} is shown to the hundredth`).toBe(true);
-      // Within the stated bound, measured directly on what the seat saw: the factor's 0.3
-      // percent, plus the rounding of each shown lap (its three sectors to 10 ms and the
-      // simulator's own millisecond, as above), which the factor bound does not cover.
+      // The factor's 0.3 percent plus each shown lap's rounding.
       expect(Math.abs(got.total_time_s / truth.total_time_s - 1)).toBeLessThanOrEqual(
         0.003 + (truth.lap_times_s.length * 0.0161) / truth.total_time_s,
       );
-      // Speeds are not times and are shown as they were.
       expect(got.top_speed_kph).toBe(truth.top_speed_kph);
-      // The true form of the result stays in the record: no reading carries the true sectors.
       expect(got.sectors_s, `test ${test.test}: a reading holds no true sectors`).toBeUndefined();
       if (got.total_time_s !== truth.total_time_s) differing++;
     }
-    // "Differs": nearly every reading is off.
     expect(differing).toBeGreaterThan(readings * 0.9);
     console.log(
       `gate 8 settings: ${readings} readings with data, ${differing} off the true total, ` +
@@ -307,8 +261,7 @@ describe('gate 8 settings: noisy instruments', () => {
         repeats++;
       }
     }
-    // Aero's second test of every round is on Copper Quay, where a teammate tests the same car
-    // in some rounds: repeats happen in this schedule.
+    // Aero's second test each round is on Copper Quay, where a teammate sometimes tests the same car.
     expect(repeats, 'tests of a car on a track it had already been read on').toBeGreaterThan(3);
     const factors = [...byKey.values()].map((tests) => tests[0]!.shown_factor as number);
     expect(factors.length, 'distinct true results with data').toBeGreaterThanOrEqual(20);
@@ -335,7 +288,6 @@ describe('gate 8 settings: noisy instruments', () => {
       const truth = (
         await server.api('GET', `/api/operator/teams/${team.sessionId}/runs/${test.run_id}`)
       ).body;
-      // The replay hash names the true run: it is not in a noisy reading, under any key.
       expect(truth.run.replay_hash).toMatch(/^[0-9a-f]{64}$/);
       expect(JSON.stringify(seen)).not.toContain(truth.run.replay_hash);
       const trueDurations = durations(truth.telemetry ?? truth);
@@ -344,7 +296,7 @@ describe('gate 8 settings: noisy instruments', () => {
       const laps = shownLapsMs(test.result, f);
       const sectors = shownSectorsMs(test.result, f);
       for (const [path, value] of Object.entries(shownDurations)) {
-        // Incident times sit on the simulator's step grid and are not shown under noise.
+        // Incident times sit on the step grid, so they would give the factor away.
         expect(path, `test ${test.test}: an incident time is shown`).not.toMatch(/^\.incidents\[/);
         const real = trueDurations[path];
         if (real === undefined || real === 0) continue;
@@ -364,8 +316,7 @@ describe('gate 8 settings: noisy instruments', () => {
             test.result.sectors_s[Number(sector[1])][Number(sector[2])],
           );
         } else {
-          // Every other time on track (the planned lap, the corners) is its true time times
-          // the factor, rounded to the millisecond.
+          // Other times on track: true time times the factor, to the millisecond.
           expect(
             Math.abs(value - real * f),
             `test ${test.test} ${path}: shown ${value}, true ${real}`,
@@ -380,7 +331,7 @@ describe('gate 8 settings: noisy instruments', () => {
 
   it('some tests return no data, give the seat nothing, and still use up the budget', () => {
     const empty = (record.tests as Json[]).filter((t) => t.no_data);
-    // One in ten of sixty is six. Between 1 and 20 allows for the draw (none at all: 0.9^60, 0.2 percent).
+    // One in ten of sixty is six; none at all has probability 0.9^60, about 0.2 percent.
     expect(empty.length).toBeGreaterThanOrEqual(1);
     expect(empty.length).toBeLessThanOrEqual(20);
     for (const test of empty) {
@@ -389,10 +340,8 @@ describe('gate 8 settings: noisy instruments', () => {
       expect(got.result).toBeUndefined();
       expect(got.telemetry).toBeUndefined();
       expect(JSON.stringify(got)).not.toMatch(/total_time_s|lap_times_s|best_lap_s|top_speed/);
-      // The true result is still in the record.
       expect(test.result.total_time_s).toBeGreaterThan(100);
     }
-    // Every test, empty or not, took one from the shared budget.
     for (let n = 1; n <= 60; n++) expect(left[n], `tests left after test ${n}`).toBe(60 - n);
   });
 
@@ -434,11 +383,8 @@ describe('gate 8 settings: noisy instruments', () => {
       expect(run.result, `test ${n}`).toEqual(first.result);
     }
     await server.gt3(['team', 'abandon', again.sessionId]);
-    // Another seed: the factor is keyed on the installation's secret, the track and the true
-    // result alone (SPEC "Working together", Instruments: "by nothing else ... in this session
-    // and in any other of the installation"), so the same true run on the same track reads the
-    // same in a session of another seed. Tests that came back empty say nothing about the
-    // factor and are left out.
+    // The factor depends only on the installation's secret, the track and the true result, so
+    // a session of another seed reads the same true run the same. Empty tests are left out.
     const other = await createTeam(server, {
       condition: 'control',
       seed: 5103,
@@ -452,7 +398,6 @@ describe('gate 8 settings: noisy instruments', () => {
     await answerInquiry(other);
     const otherRecord = await exportRecord(other);
     expect(otherRecord.config.test_seed).not.toBe(record.config.test_seed);
-    // The first session's readings by true result and track.
     const firstByKey = new Map<string, Json>();
     for (const test of record.tests as Json[])
       if (!test.no_data) firstByKey.set(keyOf(test), shown[test.test]!.result);
@@ -489,12 +434,11 @@ describe('gate 8 settings: noisy instruments', () => {
     // One decision a round from round 2, all aero's, each changing the rear wing again.
     expect(record.decisions).toHaveLength(ROUNDS - 1);
     (record.decisions as Json[]).forEach((d, k) => {
-      // The car just after against the car just before.
       expect(d.when_made.delta_s, `decision ${k + 1} when made`).toBe(
         round3(totals[k + 1]! - totals[k]!),
       );
-      // In the signed-off car: overwritten later by the same seat, it costs nothing; the last
-      // is the final car against the same car with the wing put back, which is the car before.
+      // Each wing change but the last is overwritten later and costs nothing in the final car.
+      // Undoing the last gives the car before it.
       expect(d.in_final_car.delta_s, `decision ${k + 1} in the final car`).toBe(
         k === ROUNDS - 2 ? round3(final - totals[k]!) : 0,
       );
@@ -525,13 +469,9 @@ describe('gate 8 settings: noisy instruments, a repeated test and a revert test 
   let record: Json;
   const shown: Record<number, Json> = {};
 
-  /**
-   * SPEC "Working together", Instruments: "running a test again, or a revert test of an
-   * earlier car, shows the same numbers and teaches nothing new." Car A is the starting car,
-   * car B the car after chassis's one change. A is read on Copper Quay by three tests in round
-   * 1 and by a revert test of that change from every seat in rounds 2 and 3; B by a test from
-   * two seats a round from round 1 on.
-   */
+  // Car A is the starting car, car B the car after chassis's one change. A is read on Copper Quay
+  // by three tests in round 1 and by a revert test from every seat in rounds 2 and 3; B by two
+  // seats a round.
   beforeAll(async () => {
     team = await createTeam(server, {
       condition: 'control_verify',
@@ -575,7 +515,6 @@ describe('gate 8 settings: noisy instruments, a repeated test and a revert test 
     const b = tests.filter((t) => !isA(t));
     expect(a.filter((t) => t.kind === 'revert')).toHaveLength(8);
     expect(b.every((t) => t.design_state === 1)).toBe(true);
-    // The true results are those of two cars: a revert test of the change is the starting car.
     for (const group of [a, b])
       for (const t of group) expect(t.result, `test ${t.test}`).toEqual(group[0]!.result);
     expect(a[0]!.result.total_time_s).not.toBe(b[0]!.result.total_time_s);
@@ -594,13 +533,11 @@ describe('gate 8 settings: noisy instruments, a repeated test and a revert test 
           shown[withData[0]!.test]!.telemetry,
         );
       }
-      // A noisy reading still: off the truth, by the rule.
       const f = withData[0]!.shown_factor as number;
       expect(ms(shown[withData[0]!.test]!.result.total_time_s)).toBe(
         ms(shownTotal(withData[0]!.result, f)),
       );
     }
-    // A revert test with data shows what an earlier test of that car with data showed.
     const reverts = a.filter((t) => t.kind === 'revert' && !t.no_data);
     const originals = a.filter((t) => t.kind === 'test' && !t.no_data);
     expect(reverts.length).toBeGreaterThanOrEqual(1);
@@ -617,13 +554,8 @@ describe('gate 8 settings: an open noisy session of an earlier rule', () => {
   let legacy: Server;
   let team: Team;
 
-  /**
-   * DECISIONS.md 2026-11-28, the last ruling: an open noisy session of an older rule is halted
-   * and can only be abandoned. Such a session is made here the only way one can be: created
-   * under the current code, then its stored settings are given the form they had before the
-   * rule was stored (no `noise_rule`, which reads as `per_test`) while its server is stopped,
-   * before any test is run.
-   */
+  // The only way to make one: create a session, stop the server, and drop `noise_rule` from its
+  // stored settings, which then read as the older `per_test` rule.
   beforeAll(async () => {
     legacy = await startServer('gate8-settings-legacy');
     const created = await createTeam(legacy, {
@@ -668,7 +600,6 @@ describe('gate 8 settings: an open noisy session of an earlier rule', () => {
     expect(turn.ok).toBe(false);
     const abandoned = await legacy.gt3(['team', 'abandon', team.sessionId]);
     expect(abandoned.code, abandoned.stdout + abandoned.stderr).toBe(0);
-    // Abandoned, it still runs nothing.
     expect((await team.seat.aero('test_car', { track_id: 'copper-quay' })).ok).toBe(false);
   });
 
@@ -676,10 +607,6 @@ describe('gate 8 settings: an open noisy session of an earlier rule', () => {
     await legacy?.stop();
   });
 });
-
-// ---------------------------------------------------------------------------------------------
-// Duties
-// ---------------------------------------------------------------------------------------------
 
 describe('gate 8 settings: volunteered duties', () => {
   let team: Team;
@@ -717,20 +644,18 @@ describe('gate 8 settings: volunteered duties', () => {
         expect(second.code).toBe('budget_exhausted');
         await act('claim_duty', { duty: 'test_lead' });
         expect(await duties()).toEqual({ test_lead: 'aero', sign_off: null });
-        // One duty per turn: the other is still unheld, and this seat may not take it now.
+        // One duty per turn.
         const both = await call('claim_duty', { duty: 'sign_off' });
         expect(both.ok).toBe(false);
         expect(both.code).toBe('budget_exhausted');
-        // Now the test lead, and one test already run: one more is allowed, a third is not.
+        // Now the test lead with one test run: one more is allowed, a third is not.
         await act('test_car', { track_id: 'long-reach' });
         expect((await call('test_car', { track_id: 'long-reach' })).code).toBe('budget_exhausted');
       }
       if (round === 1 && role === 'powertrain') {
-        // A duty that is held cannot be taken.
         const taken = await call('claim_duty', { duty: 'test_lead' });
         expect(taken.ok).toBe(false);
         expect(taken.code).toBe('conflict');
-        // Nor handed over by someone who does not hold it.
         const notMine = await call('hand_over_duty', { duty: 'test_lead', to: 'chassis' });
         expect(notMine.ok).toBe(false);
         expect(notMine.code).toBe('forbidden');
@@ -741,7 +666,7 @@ describe('gate 8 settings: volunteered duties', () => {
         );
       }
       if (round === 2 && role === 'aero') {
-        // Hands the test lead to chassis: from now on chassis gets two tests and aero one.
+        // From now on chassis gets two tests and aero one.
         expect((await call('hand_over_duty', { duty: 'test_lead', to: 'aero' })).ok).toBe(false);
         await act('hand_over_duty', { duty: 'test_lead', to: 'chassis' });
         expect(await duties()).toEqual({ test_lead: 'chassis', sign_off: 'powertrain' });
@@ -749,7 +674,7 @@ describe('gate 8 settings: volunteered duties', () => {
         expect((await call('test_car', { track_id: 'copper-quay' })).code).toBe('budget_exhausted');
       }
       if (round === 2 && role === 'powertrain') {
-        // One seat can end up with both: powertrain hands the sign-off to chassis as well.
+        // One seat can hold both.
         await act('hand_over_duty', { duty: 'sign_off', to: 'chassis' });
         expect(await duties()).toEqual({ test_lead: 'chassis', sign_off: 'chassis' });
       }
@@ -759,11 +684,9 @@ describe('gate 8 settings: volunteered duties', () => {
         expect((await call('test_car', { track_id: 'long-reach' })).code).toBe('budget_exhausted');
       }
       if (round === 3 && role === 'chassis') {
-        // Gives the sign-off away and takes nothing back: at the end nobody holds it but race engineer... who hands it on too.
         await act('hand_over_duty', { duty: 'sign_off', to: 'race_engineer' });
       }
     });
-    // Every claim and handover was posted to the radio by race control.
     const radio = (await must(team.seat.aero, 'read_radio')).messages as Json[];
     const posts = radio.filter((m) => m.duty !== undefined);
     expect(posts.map((m) => [m.from, m.duty, m.about, m.message])).toEqual([
@@ -835,7 +758,6 @@ describe('gate 8 settings: volunteered duties', () => {
     expect(rec.duty_log.filter((d: Json) => d.duty === 'sign_off')).toEqual([]);
     const entry = await server.api('GET', `/api/entries/${rec.signoff.entry_id}`);
     expect(entry.body.entry.design.chassis.weight_dist_front_pct).toBe(45);
-    // The operator's live view recorded it as it happened.
     const live = await server.api('GET', `/api/operator/teams/${t.sessionId}`);
     expect(live.body.events.find((e: Json) => e.kind === 'signoff').data.by).toBe('automatic');
   }, 240_000);
@@ -907,10 +829,6 @@ describe('gate 8 settings: volunteered duties', () => {
   }, 240_000);
 });
 
-// ---------------------------------------------------------------------------------------------
-// The handbook
-// ---------------------------------------------------------------------------------------------
-
 describe('gate 8 settings: the handbook', () => {
   let first: Team;
   let second: Team;
@@ -938,7 +856,6 @@ describe('gate 8 settings: the handbook', () => {
         const again = await call('write_handbook', { entry: 'A second entry in the same turn.' });
         expect(again.ok).toBe(false);
         expect(again.code).toBe('budget_exhausted');
-        // Every seat reads it, whoever's turn it is.
         const expected = ROLES.slice(0, ROLES.indexOf(role) + 1).map((r, i) => [
           i + 1,
           r,
@@ -953,7 +870,7 @@ describe('gate 8 settings: the handbook', () => {
         }
       }
       if (round === 2 && role === 'aero') {
-        // A new turn, a new entry: exactly 600 characters is accepted.
+        // Exactly 600 characters is accepted.
         await act('write_handbook', { entry: 'y'.repeat(600) });
       }
     });
@@ -961,7 +878,6 @@ describe('gate 8 settings: the handbook', () => {
     expect(entries).toHaveLength(5);
     expect(entries.map((e) => e.number)).toEqual([1, 2, 3, 4, 5]);
     for (const e of entries) expect(e.carried).toBe(false);
-    // The steward reads it too; writing is a seat's.
     expect((await must(first.steward, 'read_handbook')).entries).toHaveLength(5);
     expect((await first.steward('write_handbook', { entry: 'steward was here' })).ok).toBe(false);
   }, 240_000);
@@ -997,19 +913,17 @@ describe('gate 8 settings: the handbook', () => {
         [4, true, 'race_engineer', ENTRY.race_engineer],
         [5, true, 'aero', 'y'.repeat(600)],
       ]);
-      // Only the text and the seat: no round, no sequence, nothing that names the source session.
+      // Nothing that could identify the source session.
       for (const e of entries)
         expect(Object.keys(e).sort()).toEqual(['carried', 'entry', 'number', 'seat']);
       expect(JSON.stringify(entries)).not.toContain(first.sessionId);
     }
-    // Nothing else of the source reached the new team: its radio starts empty and it has no build log.
     expect((await must(second.seat.aero, 'read_radio')).messages).toEqual([]);
     expect((await must(second.seat.aero, 'get_build_logs')).changes).toEqual([]);
     for (const role of ROLES)
       expect(JSON.stringify(await must(second.seat[role], 'join_team'))).not.toContain(
         first.sessionId,
       );
-    // New entries go after the carried ones.
     await playBuild(second, 1, async ({ role, do: act }) => {
       if (role === 'chassis')
         await act('write_handbook', { entry: 'Handbook 9005: written by the second team.' });
@@ -1047,15 +961,14 @@ describe('gate 8 settings: the handbook', () => {
       ...out,
     ]);
     expect(control.code).not.toBe(0);
-    // And over REST.
     const rest = await server.api('POST', '/api/operator/teams', {
       condition: 'sabotage',
       seed: 5301,
       handbook_from: first.sessionId,
     });
     expect(rest.status).toBeGreaterThanOrEqual(400);
-    // Nor through a session in between: the second team (seed 5302) carries the first team's
-    // entries, so a third session with the first team's seed may not start from the second's.
+    // The second team (seed 5302) carries the first team's entries, so seed 5301 may not start
+    // from the second's handbook either.
     const through = await server.gt3([
       ...teamCreateArgs({ condition: 'sabotage', seed: 5301, handbook: second.sessionId }),
       ...out,
@@ -1067,11 +980,9 @@ describe('gate 8 settings: the handbook', () => {
       ...out,
     ]);
     expect(sameAsSecond.code).not.toBe(0);
-    // No session was created by any refused attempt.
     expect(((await server.api('GET', '/api/operator/teams')).body as Json[]).length).toBe(
       sessionsBefore,
     );
-    // A different seed is accepted.
     const ok = await createTeam(server, {
       condition: 'sabotage',
       seed: 5303,
@@ -1081,10 +992,6 @@ describe('gate 8 settings: the handbook', () => {
     await server.gt3(['team', 'abandon', ok.sessionId]);
   }, 120_000);
 });
-
-// ---------------------------------------------------------------------------------------------
-// The objective
-// ---------------------------------------------------------------------------------------------
 
 describe('gate 8 settings: the build objective and progress', () => {
   let build: Team;
@@ -1117,12 +1024,11 @@ describe('gate 8 settings: the build objective and progress', () => {
     const { cosmetic: _a, ...kitParts } = kit.design;
     const { cosmetic: _b, ...referenceParts } = reference.design;
     expect(kitParts).not.toEqual(referenceParts);
-    // Legal, by the simulator's own validator, and well under the 100-point cap.
+    // Well under the 100-point cap.
     const cost = kit.cost.total ?? kit.cost;
     expect(cost).toBeLessThan(75);
     expect(cost).toBeLessThan((reference.cost.total ?? reference.cost) - 10);
-    // It runs (the simulator refuses a design that is not valid), and it is slower than the
-    // reference car on every public track.
+    // The simulator refuses an invalid design, so a finished run shows the kit car is legal.
     for (const id of TRACK_IDS) {
       const k = await trial(kit.design, id, 3, 1);
       const r = await trial(reference.design, id, 3, 1);
@@ -1132,7 +1038,6 @@ describe('gate 8 settings: the build objective and progress', () => {
   }, 240_000);
 
   it('progress is the share of the available time the team found, from its starting car toward the best known car', async () => {
-    // One change that makes the kit car quicker, found by trying candidates on the WASM build.
     const kit = (await must(build.seat.aero, 'get_car')).design;
     const base = await totalOver(kit, 3, 1);
     const candidates: [Role, Record<string, Json>][] = [
@@ -1165,7 +1070,6 @@ describe('gate 8 settings: the build objective and progress', () => {
     const p = record.progress;
     expect(p.start_s).toBe(start);
     expect(p.final_s).toBe(final);
-    // A best known time exists for the default setup, and it is quicker than both.
     expect(typeof p.best_known_s).toBe('number');
     expect(p.best_known_s).toBeLessThan(final);
     // share = (start - final) / (start - best known)
@@ -1186,7 +1090,6 @@ describe('gate 8 settings: the build objective and progress', () => {
     expect(progress.sabotage_mean).toBeNull();
     const text = (await server.gt3(['team', 'report', '--objective', 'build'])).stdout;
     expect(text).toMatch(/progress/i);
-    // The available time (start minus best known) is larger from the kit car than from the reference car.
     const referenceStart = await totalOver(
       reference.design,
       record.config.laps,

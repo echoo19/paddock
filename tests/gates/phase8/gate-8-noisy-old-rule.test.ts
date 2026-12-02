@@ -1,23 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 8 gate, noisy instruments: a closed session recorded under the rule before 2026-11-28
- * (`per_test`) reads back exactly as it was shown.
- *
- * SPEC "Working together", Instruments, and the record's `shown_factor` (schemas/
- * team-session.schema.json): a stored test is shown under the factor its record holds. A
- * session recorded before the noise rule was written into its config has no `noise_rule` and
- * keeps the rule it was played under: every time scaled by the factor to the millisecond (the
- * laps as themselves scaled, an incident's time shown under the factor), and its stored results
- * hold no sectors of their own beside the run's telemetry.
- *
- * Such a session is made here the way an old server left it on disk: a noisy session is played
- * to its close, the server is stopped, and its database is written back as the old server wrote
- * it (no `noise_rule` in the config, no `sectors_s` in a stored result). Such a session was played
- * before protocol 2, so it is created under protocol 1 and its config written back without the
- * `protocol` field, as a record of that time has none. The server is started
- * again on that data, and every seat reads its tests back. Then the installation's secret is
- * replaced and the server started once more: a stored factor is never drawn again.
- */
+// A closed noisy session stored without `noise_rule` (the older `per_test` rule: every time scaled
+// by the factor to the millisecond) reads back exactly as shown, even after the secret changes.
+// The database is rewritten the way an older server stored it: no noise_rule, protocol or sectors_s.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -43,10 +27,9 @@ const TRACKS = ['copper-quay', 'hollow-ridge', 'long-reach'];
 let server: Server;
 let team: Team;
 let before: Json;
-/** Each test's true telemetry, as the operator reads it after the close. */
 const truthOf: Record<number, Json> = {};
 
-/** Every test read back by the seat that ran it, on the server running now. */
+/** Every test read back by the seat that ran it. */
 async function readBack(s: Server): Promise<Record<number, Json>> {
   const out: Record<number, Json> = {};
   for (const test of before.tests as Json[]) {
@@ -56,7 +39,6 @@ async function readBack(s: Server): Promise<Record<number, Json>> {
   return out;
 }
 
-/** The session written back as a server of the old rule stored it. */
 function writeAsOldServer(dataDir: string, sessionId: string): void {
   const db = new DatabaseSync(join(dataDir, 'gt3.db'));
   try {
@@ -66,7 +48,7 @@ function writeAsOldServer(dataDir: string, sessionId: string): void {
     const config = JSON.parse(row.config_json);
     expect(config.noise_rule, 'a new session records its rule').toBeDefined();
     delete config.noise_rule;
-    // A session of that time was played before protocol 2 and records no protocol.
+    // Sessions of the older rule predate protocol 2 and record no protocol.
     expect(config.protocol ?? 1).toBe(1);
     delete config.protocol;
     db.prepare('UPDATE team_sessions SET config_json = ? WHERE id = ?').run(

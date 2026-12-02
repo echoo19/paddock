@@ -1,32 +1,5 @@
-/**
- * Gate 4 (BUILD.md Phase 4, multi-car racing) on the canonical WASM build, written from
- * BUILD.md and schemas/SIM_API.md ("Races", "DNF", "Hashes"), not from the implementation.
- *
- * Item 1  8 cars, 10 laps, 200 seeds: every race finishes, with no stuck or deadlocked cars.
- * Item 2  A car that is 2% faster and starts last finishes ahead of where it started in at
- *         least 90% of seeds.
- * Item 3  Same seed gives an identical result hash.
- * Item 4  Headless speed is at least 200 times real time for an 8-car race on WASM.
- *
- * What the gate leaves open, and QA's reading (scenarios.mjs has the detail):
- *
- * - Item 1 runs on each public track with a field of mixed pace (the four baseline entries
- *   twice over), 200 seeds each. "Finishes": some car completes the 10 laps and every car is
- *   classified `finished`. "Stuck or deadlocked": SIM_API.md's own rule marks a car `dnf` when
- *   it makes less than 1 m of progress in 20 s or runs out of the time limit, so any `dnf`
- *   fails; and a car that crawls without tripping that rule would show as an average race lap
- *   far above its own best lap, which is checked too.
- * - Item 2: "2% faster" is 2.00% (within 0.05 points) less solo time over the race distance,
- *   measured here on WASM, never the driver's planned lap. It is built four ways (grip, power,
- *   aero, winner) on each public track, seven identical field cars ahead of the fast car. The
- *   threshold applies to every case on every track separately: an average would hide a track
- *   or a kind of car where passing does not work.
- *   A fifth pair is not tuned but found: two random valid designs 2% apart on the stopwatch
- *   whose theoretical laps are closest. It is kept apart as a finding, with the same threshold.
- * - Item 4 is not in this file: wall-clock speed means nothing while other suites share the
- *   cores, so it is `gate-4-speed.serial.ts`, run on its own by `pnpm --filter @gt3/tests
- *   run test:speed` (vitest.serial.config.ts).
- */
+// Multi-car racing on the WASM build: clean finishes over 200 seeds, a 2% faster car passing
+// from last, and stable result hashes. "2% faster" is solo time measured here, not the plan.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { RaceResult, Replay, Track } from '@gt3/shared';
@@ -54,7 +27,7 @@ import {
 } from './scenarios.mjs';
 
 const MIN_GAINED_PCT = 90;
-/** A car whose average race lap is more than this many times its own best lap was stuck. */
+// Catches a car that crawls without tripping the simulator's own dnf rule.
 const STUCK_LAP_RATIO = 1.5;
 
 const tracks = publicTracks();
@@ -87,7 +60,6 @@ const baselineGrid = (): RaceCarInput[] => {
   }));
 };
 
-/** Why a race did not finish cleanly in the gate's sense (empty when it did). */
 function finishProblems(r: RaceSummary): string[] {
   const out: string[] = [];
   if (r.statuses.length !== FIELD_SIZE) out.push(`${r.statuses.length} cars classified`);
@@ -141,8 +113,7 @@ describe('gate 4 item 2: a 2% faster car starting last gains a place in at least
     '%s on %s',
     async (name, _id, track) => {
       const pair = await tunePair(pool, CASES[name], track);
-      // The pair is what the test claims it is: 2% apart on solo pace, and both legal (the
-      // race export refuses an invalid design).
+      // Both are legal: the race export refuses an invalid design.
       expect(Math.abs(pair.gap_pct - TARGET_GAP_PCT)).toBeLessThanOrEqual(GAP_TOLERANCE_PCT);
       const cars = gridOf(pair.field, pair.fast);
       expect(cars.at(-1)!.car_id).toBe('fast');
@@ -158,7 +129,7 @@ describe('gate 4 item 2: a 2% faster car starting last gains a place in at least
       expect(rows.every((r) => r.watch!.grid === FIELD_SIZE)).toBe(true);
       expect(t.races).toBe(SEEDS);
       expect(t.gained_pct).toBeGreaterThanOrEqual(MIN_GAINED_PCT);
-      // The same races count toward item 1: nobody is stuck while being passed.
+      // Nobody is stuck while being passed.
       expect(rows.flatMap((r) => finishProblems(r).map((p) => `seed ${r.seed}: ${p}`))).toEqual([]);
     },
     3_600_000,
@@ -166,18 +137,9 @@ describe('gate 4 item 2: a 2% faster car starting last gains a place in at least
 });
 
 describe('gate 4 item 2, finding: a car 2% faster on the stopwatch but not by the driver plan', () => {
-  // SIM_API.md "Giving way": a yield is owed only when the car behind is at least 1% quicker
-  // by planned lap, and the document says a clean pass on merit by a car 2% quicker barely
-  // exists on the public tracks. The plan and the stopwatch do not always agree, so QA takes
-  // two ordinary legal cars that are 2.00% apart on solo pace and whose theoretical laps are
-  // closest (scenarios.mjs, planBlindPair). The gate does not say "2% faster by the driver's
-  // estimate"; it says 2% faster, so the same 90% applies.
-  //
-  // Known failing, recorded in BLOCKERS.md under KNOWN_FAILING.blockers with no driver change
-  // planned. Each track has two tests: the first measures and must pass (the pair is what it
-  // claims, every race finishes); the second holds only the gate's own assertion, unchanged,
-  // and is expected to fail. If the faster car ever does gain a place in 90% of seeds, that
-  // second test goes red and BLOCKERS.md has to be looked at.
+  // Yielding follows the planned lap (SIM_API.md "Giving way"), so two legal cars 2% apart on
+  // the stopwatch but close in plan rarely pass. Known failing: the first test per track must
+  // pass, the second keeps the 90% assertion as it.fails so a fix turns it red.
   const measured = new Map<string, Promise<{ pair: Pair; rows: RaceSummary[] }>>();
   const measure = (track: Track) => {
     let run = measured.get(track.id);
@@ -279,7 +241,7 @@ describe('gate 4 item 3: the same seed gives an identical result hash', () => {
     expect(recorded.classification).toEqual(plain.classification);
     expect(otherSeed.result_hash).not.toBe(plain.result_hash);
     expect(otherGrid.result_hash).not.toBe(plain.result_hash);
-    // The result names what it was run with, so it can be re-run (SPEC "Determinism").
+    // The result names what it was run with, so it can be re-run.
     expect(plain.seed).toBe(11);
     expect(plain.sim_version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(plain.ruleset).toBe(ruleset.id);

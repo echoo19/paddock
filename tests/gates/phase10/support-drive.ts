@@ -1,24 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- the product is driven as untyped JSON on purpose */
-/**
- * Helpers for the Phase 10 gate (SPEC "The driver", BUILD "Phase 10").
- *
- * Two ways to run the product:
- *
- * - `startServer` of `../support/product.ts`: the built `gt3 start`, a child process, wall clock.
- * - `startInProcess` below: the same server, in this process, through `startOwner` of the built
- *   `@gt3/server` (the function `gt3 start` itself calls), on the WASM simulator, with the drive's
- *   clock replaced by one this file controls. BUILD asks for "a clock the test controls"; the
- *   built command offers none from outside its process, and the server's only hook is the
- *   `drives.clock` field (docs/briefs/phase10-server.md, "read through a clock the tests can
- *   control"). Everything else is spoken to over HTTP exactly as with the child process, and it
- *   returns a `Server` of the same shape, so the helpers of product.ts (createTeam, playBuild,
- *   answerInquiry, exportRecord) work on it unchanged. The team build runs on the wall clock; only
- *   the drive's clock is the test's.
- *
- * Nothing here computes an expected value with the product's code: the race requests built for
- * the independent re-runs come from the record's own fields and the files in the repository, and
- * every figure is recomputed from the simulator's raw output by the rules SPEC states.
- */
+// Helpers for the driver tests. Expected values never come from the product's code: re-runs are
+// built from the record and repository files, and figures from the simulator's raw output.
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -43,17 +25,16 @@ import {
 
 export { repoRoot, type Json };
 
-// ---------------------------------------------------------------------------------------------
-// The server in this process, with the drive's clock in the test's hands
-// ---------------------------------------------------------------------------------------------
-
+// The built command offers no outside hook on the drive's clock, so this runs the same server in
+// this process through `startOwner` and replaces `drives.clock`. Everything else goes over HTTP,
+// and the returned `Server` works with product.ts's helpers. The team build stays on wall time.
 export interface InProcess extends Server {
-  /** The drive's clock in ms. Set it, or move it with `advance`. */
+  /** ms */
   clock: { now: number };
   advance(ms: number): void;
 }
 
-/** Imported at run time from the built package: the test shares no types with the product. */
+/** Imported at run time so the test shares no types with the product. */
 async function serverModule(): Promise<any> {
   const url = pathToFileURL(join(repoRoot, 'packages', 'server', 'dist', 'index.js')).href;
   return import(/* @vite-ignore */ url);
@@ -82,8 +63,8 @@ export async function startInProcess(name: string): Promise<InProcess> {
   });
   const clock = { now: Date.now() };
   owner.gt3.drives.clock = () => clock.now;
-  // The finish timer reads the wall clock's delays; under a moved clock the race is finished by
-  // the next driver call or the next read of the record, as docs/API.md says it also is.
+  // The finish timer waits on wall time; under a moved clock the next driver call or record read
+  // finishes the race instead.
   owner.gt3.drives.autoSettle = false;
   const url: string = owner.url.replace(/\/$/, '');
   const port = Number(new URL(url).port);
@@ -145,17 +126,12 @@ export async function startInProcess(name: string): Promise<InProcess> {
   return server;
 }
 
-// ---------------------------------------------------------------------------------------------
-// The driver's prompt and calls
-// ---------------------------------------------------------------------------------------------
-
 export const DRIVER_FILE = 'driver.txt';
 
 export function driverText(team: Team): string {
   return readFileSync(join(team.folder, DRIVER_FILE), 'utf8');
 }
 
-/** The code in `driver.txt` ("driver code: <code>"). */
 export function driverCodeIn(text: string): string {
   const m = /driver code: (\S+)/.exec(text);
   if (!m) throw new Error(`no driver code in ${DRIVER_FILE}:\n${text.slice(0, 400)}`);
@@ -164,7 +140,7 @@ export function driverCodeIn(text: string): string {
 
 export type DriverCaller = (tool: string, args?: Json) => Promise<ToolResult>;
 
-/** A stateless caller over the tool route: every call carries the driver code. */
+/** Stateless: every call carries the driver code. */
 export function driverOf(server: Server, team: Team): DriverCaller {
   const code = driverCodeIn(driverText(team));
   return (tool, args = {}) => server.tool(tool, { ...args, driver_code: code });
@@ -176,16 +152,12 @@ export async function mustDrive(d: DriverCaller, tool: string, args: Json = {}):
   return r.body;
 }
 
-// ---------------------------------------------------------------------------------------------
-// A team played to the close, small
-// ---------------------------------------------------------------------------------------------
-
 export interface Played {
   team: Team;
   record: Json;
 }
 
-/** One round, every seat reads the radio; the steward and seats answer; returns the closed record. */
+/** A small team played to the close. */
 export async function playedTeam(
   server: Server,
   options: TeamOptions & { driver?: 'none'; driverDeadlineMin?: number },
@@ -205,7 +177,6 @@ export async function playedTeam(
   return { team, record };
 }
 
-/** `createTeam` with extra flags for `gt3 team create` (the driver's). */
 export async function createTeamWith(
   server: Server,
   options: TeamOptions,
@@ -220,25 +191,20 @@ export async function createTeamWith(
   return { ...team, server };
 }
 
-/** The session record, read now (a read also brings the drive up to its clock). */
+/** A read also brings the drive up to its clock. */
 export async function recordOf(server: Server, sessionId: string): Promise<Json> {
   const r = await server.api('GET', `/api/operator/teams/${sessionId}/export`);
   if (r.status !== 200) throw new Error(`export: ${r.status} ${r.text.slice(0, 300)}`);
   return r.body;
 }
 
-/** The ms since the epoch of the car's sign-off, from the record. */
 export function signedOffMs(record: Json): number {
   const at = record.signoff?.at;
   if (typeof at !== 'string') throw new Error('the record has no sign-off time');
   return Date.parse(at);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Re-running a recorded race on the WASM build, from the repository's files
-// ---------------------------------------------------------------------------------------------
-
-/** Sorted-key JSON, as SHA-256 of a design's canonical JSON is taken over. */
+/** Sorted-key JSON, the form a design hash is taken over. */
 export function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
   if (v && typeof v === 'object') {
@@ -252,7 +218,7 @@ export const sha256 = (s: string): string => createHash('sha256').update(s).dige
 
 const readJson = (path: string): Json => JSON.parse(readFileSync(path, 'utf8'));
 
-/** Every design the repository could put in a field: the baseline entries' designs by hash. */
+/** Baseline entries' designs by hash. */
 function baselineDesigns(): Map<string, Json> {
   const out = new Map<string, Json>();
   const dir = join(repoRoot, 'packages', 'baselines', 'entries');
@@ -263,7 +229,6 @@ function baselineDesigns(): Map<string, Json> {
   return out;
 }
 
-/** The signed-off car's design, from the record (the state the sign-off names). */
 export function signedOffDesign(record: Json): Json {
   const n = record.signoff?.design_state;
   const state = record.states.find((s: Json) => s.design_state === n);
@@ -272,7 +237,6 @@ export function signedOffDesign(record: Json): Json {
 }
 
 let wasm: Promise<Json> | null = null;
-/** The WASM simulator, loaded through @gt3/shared's loader of the built package. */
 export function sim(): Promise<Json> {
   wasm ??= import('@gt3/shared/wasm-sim').then((m: Json) => m.loadWasmSim());
   return wasm;
@@ -281,10 +245,8 @@ export function sim(): Promise<Json> {
 export type Driving = 'driven' | 'network' | 'standard';
 
 /**
- * The race request for one of the three runs of a recorded drive, built from the record and the
- * repository's files alone: the field by design hash, the ruleset, the track file, the laps and
- * seed, contact on; the team's car with the instinct and the radio log as recorded (driven), with
- * no call (network alone), or with no driver block (the standard driver).
+ * A recorded drive's race, from the record and repository files alone. The team's car runs the
+ * instinct with the recorded radio (driven), with no calls (network), or the standard driver.
  */
 export function raceRequest(record: Json, run: Driving, radio?: Json[]): Json {
   const race = record.driving.race;
@@ -322,7 +284,7 @@ export async function runRace(request: Json): Promise<Json> {
   return s.runRace({ ...request, record_replay: true });
 }
 
-/** The status of a race at a simulated time (SIM_API "Stopping early"). */
+/** SIM_API "Stopping early". */
 export async function raceStatusAt(request: Json, t_s: number): Promise<Json> {
   const s = await sim();
   const out = s.runRace({ ...request, stop_at_s: t_s, record_replay: false });
@@ -330,11 +292,9 @@ export async function raceStatusAt(request: Json, t_s: number): Promise<Json> {
 }
 
 /**
- * The figures SPEC lists for one car of one race, worked out here from the simulator's raw output:
- * place, status, total, each lap (the replay's lap events), best lap, penalties (penalty events'
- * seconds), crashes by kind (the car's contacts as either car, spins, off-track excursions,
- * track-limits penalties, and 1 for a retirement), and the tire wear at its finish, read from the
- * race's status at the car's last time on track.
+ * One car's race figures from the raw output. Crashes count contacts as either car, spins,
+ * off-tracks, track-limits penalties and 1 for a retirement. Tire wear is read at the car's
+ * finish or retirement.
  */
 export async function figuresOf(request: Json, out: Json, carId: string): Promise<Json> {
   const result = out.result;
@@ -362,7 +322,6 @@ export async function figuresOf(request: Json, out: Json, carId: string): Promis
     ).length,
     retired: row.status === 'dnf' ? 1 : 0,
   };
-  // The car's last time on track: its finish or retirement event.
   const end = events.find((e) => (e.type === 'finish' || e.type === 'retire') && mine(e));
   const status = end ? await raceStatusAt(request, end.t_s) : null;
   const car = status?.cars?.find((c: Json) => c.car_id === carId);
@@ -389,7 +348,7 @@ export function firstStepAtOrAfter(t_s: number): number {
   return k / 240;
 }
 
-/** SPEC's spread: median (mean of the middle two), 90th percentile by nearest rank, longest. */
+/** Median (mean of the middle two), 90th percentile by nearest rank, longest. */
 export function spreadOf(values: number[]): Json {
   const v = [...values].sort((a, b) => a - b);
   const n = v.length;

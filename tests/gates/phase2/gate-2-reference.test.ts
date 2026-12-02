@@ -1,20 +1,5 @@
-/**
- * Gate 2 (BUILD.md, Phase 2) items 1 and 2 on the canonical WASM build, plus the supporting
- * checks that need only the reference car:
- *
- * - Item 1: the reference car (schemas/examples/design.reference.json) completes 10 clean laps
- *   on each public track. Clean: status finished, no off_track, track_limits, spin or contact
- *   incident on any lap, and no penalty. Lockup and wheelspin do not make a lap unclean.
- * - Item 2: its lap time is within 3% of the theoretical speed-profile lap time
- *   (`theoretical_lap_s`), measured on flying laps (lap 2 on; lap 1 has the standing start,
- *   reported separately).
- * - Supporting: public tracks and their geometry match the schemas and SPEC ("one tight and
- *   technical, one high-speed, one mixed"); telemetry and replays are schema-valid and
- *   internally consistent; time trials are deterministic (byte-identical responses, also in
- *   two fresh processes), independent of the seed, cosmetics, `car_id`, `name` and
- *   `record_replay` except for the hash where the request is hashed; and the theoretical lap
- *   does not depend on where the start line is.
- */
+// The reference car runs 10 clean laps on each public track, flying laps within 3% of the
+// theoretical lap. Also determinism, request invariances and start-line invariance.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -75,7 +60,6 @@ describe('gate 2: public tracks', () => {
       const g = geometry.get(track.id)!;
       assertSchema('track-geometry', g, `${track.id} geometry`);
       expect(g.track_id).toBe(track.id);
-      // SIM_API.md: the start line is on a straight, at least 30 m from any corner.
       for (const c of g.corners) {
         const dist = (s: number) => Math.min(s, g.length_m - s);
         expect(dist(c.start_m), `${track.id} corner ${c.id} start`).toBeGreaterThanOrEqual(30);
@@ -134,7 +118,7 @@ describe('gate 2 item 2: lap time within 3% of the theoretical speed-profile lap
     it(track.id, () => {
       const { t } = runs.get(track.id)!;
       const theo = t.theoretical_lap_s!;
-      // The export gives the number the telemetry reports (telemetry rounds times to 1 ms).
+      // Telemetry rounds times to 1 ms.
       const exported = sim.theoreticalLap({ design: referenceDesign, ruleset, track }).lap_time_s;
       expect(Math.round(exported * 1000) / 1000).toBe(theo);
       const flying = t.laps.slice(1).map((l) => pctOff(l.time_s, theo));
@@ -158,16 +142,11 @@ describe('gate 2: telemetry and replays are schema-valid and consistent', () => 
       const g = geometry.get(track.id)!;
       expect(telemetryProblems(t, g, { laps: LAPS, seed: 1 })).toEqual([]);
       expect(replayProblems(replay, t, g)).toEqual([]);
-      // Reference flying laps carry every corner of the geometry.
       expect(t.corners.map((c) => c.corner_id)).toEqual(g.corners.map((c) => c.id));
       expect(t.trace!.lap).toBeGreaterThan(1);
     });
   }
 });
-
-// ---------------------------------------------------------------------------------------------
-// Determinism and invariances
-// ---------------------------------------------------------------------------------------------
 
 const requireRaw = createRequire(import.meta.url);
 interface RawWasm {
@@ -303,11 +282,7 @@ describe('gate 2: determinism', () => {
   });
 });
 
-// ---------------------------------------------------------------------------------------------
-// Start-line invariance
-// ---------------------------------------------------------------------------------------------
-
-/** Indices whose neighbours are in line with them (a straight), by the turn angle there. */
+/** Indices whose neighbours are in line with them (a straight). */
 function straightIndices(points: number[][]): number[] {
   const n = points.length;
   const out: number[] = [];
@@ -343,7 +318,7 @@ describe('gate 2: start-line invariance of the theoretical lap', () => {
         } catch {
           continue;
         }
-        // Keep only rotations that put the start line on a straight, 30 m from any corner.
+        // The start line must be 30 m from any corner.
         const ok = g.corners.every((c) => {
           const d = (s: number) => Math.min(s, g.length_m - s);
           return d(c.start_m) >= 30 && d(c.end_m) >= 30;

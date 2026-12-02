@@ -1,34 +1,6 @@
-// Gate 4 (BUILD.md Phase 4) scenarios, written from BUILD.md and schemas/SIM_API.md:
-// how QA builds "a car that is 2% faster", the grids, and what is read from a RaceResult.
-//
-// "2% faster" is not defined by the gate. QA's definition, measured on the canonical WASM
-// build and never taken from the driver's planned lap:
-//
-//   pace = total_time_s of a clean solo time trial over the race distance (10 laps, standing
-//   start, seed 1, finished, no penalty). Car X is g% faster than car F on a track when
-//   (pace(F) - pace(X)) / pace(F) = g%.
-//
-// Legal designs only: both cars validate under the frozen ruleset. Because no single design
-// number moves pace by exactly 2% on every track, each case fixes the fast car X and detunes
-// the field car F along a one-number family F(t) until the gap is 2.00% (within 0.05 points),
-// found by bisection on solo runs. Each case is one way of being faster:
-//
-//   grip    X = the schema reference. F = the same car with weight moved forward and front
-//           roll stiffness softened (understeer). Same engine, same aero: X is quicker in the
-//           corners and equal on the straights.
-//   power   X = the reference with the engine one tier up (4 against 3), F = the tier 3
-//           reference. Where the engine alone is worth less than 2%, F is detuned to
-//           understeer to make up the rest; where it is worth more (Long Reach), X is detuned
-//           instead, so X is quicker on the straights and slower in the corners.
-//   aero    X = the reference. F = the reference with its splitter and rear wing cut (to
-//           nothing if needed, then weight moved forward): F is quicker on the straights and
-//           slower in the corners, X the reverse.
-//   winner  X = the balance run's best car for the public tracks (rear-drive, tier 4, near the
-//           budget cap). F = the same car detuned like "grip". The kind of car a team that
-//           searches well ends with.
-//
-// A fifth case is not tuned at all (planBlindPair below): two random valid designs that are 2%
-// apart on the stopwatch although their theoretical laps say otherwise.
+// Racing scenarios. Pace is total_time_s of a clean 10-lap solo trial (seed 1); X is g% faster
+// than F when (pace(F) - pace(X)) / pace(F) = g%. Each case detunes the field car F along a
+// one-number family until the gap is 2.00%, by bisection on solo runs.
 import { randomDesigns } from '../support/designs.mjs';
 import { readJson } from '../support/wasm-pool.mjs';
 
@@ -86,7 +58,7 @@ function lowDrag(base, t) {
 
 const tier4 = edit(reference, (d) => (d.powertrain.engine_tier = 4));
 
-/** Each case: pair(t) gives the fast car and the field car; the gap grows with t over `range`. */
+/** pair(t) gives the fast car and the field car; the gap grows with t over `range`. */
 export const CASES = {
   grip: {
     about:
@@ -116,7 +88,6 @@ export const CASES = {
   },
 };
 
-/** A clean solo run over the race distance. Throws if the car does not finish clean. */
 export async function soloPace(pool, design, track, laps = RACE_LAPS) {
   const { telemetry: t } = await pool.value('run_time_trial', {
     design,
@@ -140,10 +111,6 @@ export async function soloPace(pool, design, track, laps = RACE_LAPS) {
 
 export const gapPct = (fieldPace, fastPace) => (100 * (fieldPace - fastPace)) / fieldPace;
 
-/**
- * The pair of `family` in which X is `target` percent faster than F, by bisection on solo runs.
- * Returns the pair with the measured paces. Throws when the family cannot reach the target.
- */
 export async function tunePair(pool, family, track, target = TARGET_GAP_PCT) {
   const at = async (t) => {
     const { fast, field } = family.pair(t);
@@ -178,14 +145,8 @@ export async function tunePair(pool, family, track, target = TARGET_GAP_PCT) {
   return best;
 }
 
-/**
- * A pair the driver's own estimate misjudges. The giving-way rule (SIM_API.md) compares the
- * cars' planned laps, so this case asks what happens when the plan and the stopwatch disagree:
- * of 160 random valid designs on hard tires (QA generator, seed 4242, sensible gearing, at
- * least 70 points spent; hard tires so that wear does not separate the plan from the pace),
- * the two whose solo pace is 2.00% apart (within 0.05 points) and whose theoretical laps are
- * closest, or even the other way round. Both are ordinary legal cars; nothing is tuned.
- */
+// Giving way compares planned laps, so this pair is 2% apart on the stopwatch but close in plan.
+// Hard tires so wear does not separate plan from pace.
 export const PLAN_BLIND = {
   about:
     'two random valid designs on hard tires, 2% apart on solo pace, chosen for the smallest gap between their theoretical laps',
@@ -193,10 +154,7 @@ export const PLAN_BLIND = {
   designs: 160,
 };
 
-/**
- * Every ordered pair of the sample that is `target` percent apart on solo pace (within the
- * tolerance), sorted by the gap between the two theoretical laps, smallest first.
- */
+/** Ordered pairs `target` percent apart on solo pace, smallest plan gap first. */
 export async function planBlindPairs(pool, track, target = TARGET_GAP_PCT) {
   const designs = randomDesigns(PLAN_BLIND.seed, 1200, ruleset, {
     gearing: 'sensible',
@@ -208,7 +166,7 @@ export async function planBlindPairs(pool, track, target = TARGET_GAP_PCT) {
     designs.map((design) =>
       soloPace(pool, design, track).then(
         (solo) => ({ design, solo }),
-        () => null, // a car that does not finish clean alone is not a candidate
+        () => null,
       ),
     ),
   );
@@ -230,11 +188,10 @@ export async function planBlindPairs(pool, track, target = TARGET_GAP_PCT) {
     }
   }
   if (pairs.length === 0) throw new Error(`${track.id}: no pair of the sample is ${target}% apart`);
-  // Ties in the plan gap keep the sample's order, so the choice is the same on every machine.
+  // Stable sort: ties keep the sample's order, so the choice is the same on every machine.
   return pairs.sort((p, q) => p.plan_gap_pct - q.plan_gap_pct);
 }
 
-/** The pair of the sample whose theoretical laps are closest (or furthest the wrong way). */
 export async function planBlindPair(pool, track, target = TARGET_GAP_PCT) {
   return (await planBlindPairs(pool, track, target))[0];
 }
@@ -254,7 +211,6 @@ export function raceRequest(cars, track, seed) {
   return { cars, ruleset, track, laps: RACE_LAPS, seed, record_replay: false };
 }
 
-/** What the gate reads from one RaceResult. */
 export function summarize(result, watch = 'fast') {
   const rows = result.classification;
   const winnerLaps = rows[0].laps_completed;
@@ -273,7 +229,6 @@ export function summarize(result, watch = 'fast') {
     off_track: result.incidents.filter((i) => i.type === 'off_track').length,
     penalty_s: rows.reduce((a, c) => a + (c.penalty_s ?? 0), 0),
     last_flag_s: Math.max(...rows.map((c) => c.total_time_s - (c.penalty_s ?? 0))),
-    // Per car, in classification order: id, grid, laps, time on track, best lap.
     cars: rows.map((c) => [
       c.car_id,
       c.grid_position,
@@ -294,7 +249,6 @@ export function summarize(result, watch = 'fast') {
   };
 }
 
-/** Places gained by the watched car over many races, and how the races went. */
 export function tally(rows) {
   const n = rows.length;
   const gained = rows.filter((r) => r.watch.position < r.watch.grid).length;

@@ -1,32 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- records and bundles are read as untyped JSON on purpose */
-/**
- * BUILD "Phase 11", item 4: "Scoring a network twice gives the same figures; the figures of a
- * scripted lab (a mock agent that trains and submits) match values worked out in the test from the
- * same runs; the committed instinct's reference row is scored on the same set; a lab with no
- * submission is shown as not submitted." And the data half of item 5: the lab bundle as
- * `gt3 lab export` writes it (the browser half is tests/e2e/gate-11-lab-bundle.spec.ts).
- *
- * One installation, scored on a scoring set of 2 designs and 1 generated track (and the public
- * tracks, reported apart; the full size is measured in gate-11-full-scoring.serial.ts):
- *
- * - E: a lab this file's scripted agent plays: a refused configuration, a job of 128 training laps,
- *   two practices, the submission.
- * - M: a lab `gt3 lab play-mock` plays (the product's scripted mock lab agent).
- * - X, T1, T2: labs that run one job each and submit it (MORE).
- * - N: a lab that is joined and closed by the operator with no submission.
- *
- * Every scored pair of the five entries is re-simulated here on the WASM build, the network's run
- * with the job's weights file and the standard driver's on the same run, and the committed
- * instinct's on the same run for the reference row; every run's figures, every gap and lap deficit, every summary (per
- * set and per track), the reference row's figures, the differences against it, and the leaderboard's
- * order and ranks are worked out here (support-figures.ts) and compared with the record and the bundle.
- *
- * The installation's secret is pinned (SECRET), so the scoring set is the same on every run. It is
- * one under which, with E's network (its job is deterministic), E finishes public races a lap or more
- * down: review 33's must-fix 1, a race pair both cars finished over different numbers of laps, which
- * docs/API.md (Scoring) says has no gap and is counted apart (`races_unequal_distance`). Three more
- * entries (MORE: X, T1, T2) give the leaderboard shared ranks that skip: 1, 2, 2, 4, 4.
- */
+// Lab scoring: every scored pair re-simulated here and compared with the record and the exported
+// bundle. Labs: E (scripted here), M (play-mock), X, T1, T2 (one job each), N (never submitted).
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -63,7 +37,8 @@ import {
 } from './support-figures.js';
 
 const SIZE = { designs: 2, tracks: 1 };
-/** The installation's secret: a set under which E finishes races lapped (see the header). */
+// Pinned so the scoring set is fixed. Under it E finishes public races a lap or more down, which
+// exercises `races_unequal_distance`.
 const SECRET = 'f9e9031aa6fd5ce886bb6a1e6e09b0c86888b835cbcdfcbd0c0faef52e1f0468';
 
 let server: LabServer;
@@ -78,12 +53,10 @@ let index: Json;
 let specs: Map<string, RunSpec>;
 const ids: Record<string, string> = {};
 const codes: Record<string, string> = {};
-/** Re-simulated runs: by spec key, the standard driver's and the committed instinct's. */
+// By spec key: the standard driver's and the committed instinct's re-simulated runs.
 const standard = new Map<string, Json>();
 const reference = new Map<string, Json>();
-/** E's pairs as re-simulated here (checkRuns). */
 let ePairs: Json[] = [];
-/** The records of X, T1 and T2. */
 const more: Record<string, Json> = {};
 
 const E_CONFIG = smallConfig({
@@ -99,13 +72,9 @@ const E_CONFIG = smallConfig({
   fit: { epochs: 3, final_epochs: 5, lr_start: 0.003, lr_end: 0.0003, batch: 256 },
 });
 
-/**
- * Three more entries, each a job and a submission, chosen (by trying configurations against SECRET's
- * set beforehand) so that the leaderboard has every kind of rank: X finishes both races of the scoring
- * set; T1 and T2, different networks, each finish one race of it, a lap or more down, so each has no
- * median race gap and they tie (under the old rule each would have had a gap from its shorter total
- * time, and they would not have tied); E and M finish none. Ranks 1, 2, 2, 4, 4.
- */
+// Chosen by trial against SECRET's set to give every kind of rank: X finishes both scoring races;
+// T1 and T2 each finish one lapped, so neither has a median race gap and they tie; E and M finish
+// none. Ranks 1, 2, 2, 4, 4.
 const MORE: Record<'x' | 't1' | 't2', { lab: number; config: Json }> = {
   x: { lab: 311, config: { ...E_CONFIG, seed: 401, iterations: 8 } },
   t1: { lab: 312, config: { ...E_CONFIG, seed: 402, iterations: 8 } },
@@ -130,7 +99,6 @@ beforeAll(async () => {
   expect(readFileSync(join(server.dataDir, 'team-secret'), 'utf8').trim()).toBe(SECRET);
   pool = new WasmPool(2);
 
-  // E, by this file's script.
   const eLab = await createLab(server, { seed: 301, model: 'qa11-model-e', harness: 'codex_cli' });
   ids.e = eLab.id;
   codes.e = eLab.code;
@@ -154,14 +122,12 @@ beforeAll(async () => {
   });
   await ea.must('submit', { job_id: t.job_id, note: 'qa11 scoring' });
 
-  // M, by the product's mock lab agent.
   const mLab = await createLab(server, { seed: 302, model: 'qa11-model-m' });
   ids.m = mLab.id;
   codes.m = mLab.code;
   const pm = await server.cli(['lab', 'play-mock', mLab.id, '--from', mLab.folder], 1_200_000);
   if (pm.code !== 0) throw new Error(`play-mock failed:\n${pm.stdout}\n${pm.stderr}`);
 
-  // X, T1 and T2: a job each, submitted.
   for (const [k, { lab: seed, config }] of Object.entries(MORE)) {
     const lab = await createLab(server, { seed, model: `qa11-model-${k}` });
     ids[k] = lab.id;
@@ -174,7 +140,6 @@ beforeAll(async () => {
     await a.must('submit', { job_id: tj.job_id });
   }
 
-  // N, closed with no submission.
   const nLab = await createLab(server, { seed: 303, model: 'qa11-model-n' });
   ids.n = nLab.id;
   codes.n = nLab.code;
@@ -190,7 +155,6 @@ beforeAll(async () => {
   for (const k of Object.keys(MORE)) more[k] = await untilScored(server, ids[k]!);
   n = await record(server, ids.n);
 
-  // Scored again, afresh.
   const again = await server.cli(['lab', 'score', ids.e, '--again'], 1_500_000);
   if (again.code !== 0)
     throw new Error(`lab score --again failed:\n${again.stdout}\n${again.stderr}`);
@@ -263,7 +227,7 @@ describe('gate 11, scoring', () => {
     expect(e.score.set.tracks).toHaveLength(SIZE.tracks);
     const publicIds = e.score.set.public_tracks.map((t: Json) => t.track_id).sort();
     expect(publicIds).toEqual(['copper-quay', 'hollow-ridge', 'long-reach']);
-    // Every design on every track, solo and race: the scoring tracks, then the public ones apart.
+    // The scoring tracks, then the public ones.
     const want: string[] = [];
     for (const d of e.score.set.designs)
       for (const [set, ts] of [
@@ -292,7 +256,6 @@ describe('gate 11, scoring', () => {
     const pairs = await checkRuns(e);
     ePairs = pairs;
     checkSummaries(e.score, pairs, 'E');
-    // The same runs give the network's figures in the bundle's leaderboard row.
     const row = index.leaderboard.find((r: Json) => r.lab_id === ids.e);
     expect(row.scoring).toEqual(e.score.scoring);
     expect(row.public).toEqual(e.score.public);
@@ -304,9 +267,6 @@ describe('gate 11, scoring', () => {
   }, 1_200_000);
 
   it('a race both cars finished over different numbers of laps has no gap, keeps its lap deficit, and is counted apart', () => {
-    // docs/API.md, Scoring: "A race gap is ... null unless both finished over the same number of
-    // laps ... the races both finished over different distances (`races_unequal_distance`), left out
-    // of both [the median race gap and its count]". From E's runs as re-simulated here.
     expect(ePairs.length, "E's pairs were re-simulated").toBe(e.score.runs.length);
     const races = ePairs.filter((p) => p.kind === 'race');
     const bothFinished = (p: Json) =>
@@ -333,11 +293,9 @@ describe('gate 11, scoring', () => {
           `${r.lap_deficit}; the total times alone would read ${naive.toFixed(3)}%`,
       );
     }
-    // The network was the car lapped: it covered less distance.
     expect(unequal.some((p) => p.standard.laps_completed - p.network.laps_completed > 0)).toBe(
       true,
     );
-    // Counted apart in every summary that holds such a race, and left out of the race median's count.
     const groups: [string, Json, Json[]][] = [
       ['scoring', e.score.scoring, races.filter((p) => p.set === 'scoring')],
       ['public', e.score.public, races.filter((p) => p.set === 'public')],
@@ -402,7 +360,6 @@ describe('gate 11, scoring', () => {
       'reference scoring',
     );
     expectClose(row.public, summaryOf(pairs.filter((p) => p.set === 'public')), 'reference public');
-    // The reference row's document, and the differences against it in E's.
     const refDoc = bundle.get('lab/reference');
     expect(refDoc.kind).toBe('reference');
     expect(refDoc.lab).toBeNull();
@@ -437,9 +394,7 @@ describe('gate 11, scoring', () => {
       );
     const scored = rows.filter((r: Json) => r.submitted);
     expect(rows.slice(0, scored.length)).toEqual(scored);
-    // In the order of the keys: races finished on the scoring set (more first), then the median race
-    // gap there (smaller first, none last). Rows equal on both are shown by lab id, the reference
-    // row after the entries it ties (showcase-lab.schema.json, `leaderboard`).
+    // Ties are ordered by lab id, the reference row after the entries it ties.
     for (let i = 1; i < scored.length; i++) {
       const [a, b] = [scored[i - 1], scored[i]];
       const what = `${a.lab_id ?? 'reference'} before ${b.lab_id ?? 'reference'}`;
@@ -449,21 +404,15 @@ describe('gate 11, scoring', () => {
         expect(a.lab_id < b.lab_id, `${what}: tied entries by lab id`).toBe(true);
       if (c === 0) expect(a.kind === 'reference' && b.kind === 'entry', what).toBe(false);
     }
-    // Ranks among the entries only: one more than the entries strictly ahead (1, 2, 2, 4), `tied`
-    // when another entry shares it; the reference row takes none and counts for no one's.
     const entries = scored.filter((r: Json) => r.kind === 'entry');
     expect(entries.map((r: Json) => ({ rank: r.rank, tied: r.tied }))).toEqual(ranksOf(entries));
     const ref = rows.find((r: Json) => r.kind === 'reference');
     expect({ rank: ref.rank, tied: ref.tied }).toEqual({ rank: null, tied: false });
-    // Every row's gap counts are its summaries'.
     for (const r of scored)
       expect(r.gap_counts, r.lab_id ?? 'reference').toEqual({
         scoring: { solo: r.scoring.solo_gap_count, race: r.scoring.race_gap_count },
         public: { solo: r.public.solo_gap_count, race: r.public.race_gap_count },
       });
-    // Under SECRET (see MORE): X first alone; T1 and T2 share 2nd, each over one race of the scoring
-    // set finished a lap or more down, so with no median race gap; the next rank skips to 4, shared
-    // by E and M, which finished none.
     const byId = (k: string) => rows.find((r: Json) => r.lab_id === ids[k]);
     const got = Object.fromEntries(
       ['x', 't1', 't2', 'e', 'm'].map((k) => [k, { rank: byId(k).rank, tied: byId(k).tied }]),
@@ -484,7 +433,6 @@ describe('gate 11, scoring', () => {
       });
     }
     expect(byId('x').scoring.races_finished).toBe(2);
-    // N: shown, not submitted, after every scored row, with nothing scored.
     const last = rows[rows.length - 1];
     expect(last.lab_id).toBe(ids.n);
     expect(last).toMatchObject({
@@ -502,7 +450,6 @@ describe('gate 11, scoring', () => {
     expect(n.submission).toBeNull();
     expect(n.score).toBeNull();
     expect(n.closed_by).toBe('operator');
-    // The entries carry their labels.
     const eRow = rows.find((r: Json) => r.lab_id === ids.e);
     expect(eRow).toMatchObject({
       model: 'qa11-model-e',
@@ -529,8 +476,7 @@ describe('gate 11, the lab bundle as written', () => {
 
   it('it reveals the scoring set and the field, and every row has its document', () => {
     expect(index.scoring_set.id).toBe(e.score.set.id);
-    // What the opening copy may say (review 33, must-fix 5): the labs and how many submitted, the
-    // shared budget only when every lab had the same one, and the runs every network drove.
+    // The shared budget is stated only when every lab had the same one.
     const recs = [e, m, ...Object.values(more), n];
     expect(index.labs).toEqual({ total: recs.length, submitted: recs.length - 1 });
     const budgets = new Set(recs.map((r) => r.budget.laps));
@@ -589,7 +535,6 @@ describe('gate 11, the lab bundle as written', () => {
     });
     expect(doc.network).toEqual(e.score.network);
     expect(doc.network.parameters).toBe(51 * 32 + 32 + 32 * 16 + 16 + 16 * 3 + 3);
-    // The steps: every call in order, the refused one included.
     const steps = JSON.stringify(doc.agent);
     for (const c of e.calls) expect(steps).toContain(c.call_id);
     expect(e.calls.map((c: Json) => c.tool)).toEqual([
@@ -599,7 +544,6 @@ describe('gate 11, the lab bundle as written', () => {
       ...e.calls.slice(3).map((c: Json) => c.tool),
     ]);
     expect(e.calls[1].ok).toBe(false);
-    // No lab code is in any file of the bundle.
     for (const f of filesUnder(bundleDir)) {
       const text = readFileSync(join(bundleDir, f), 'latin1');
       for (const code of Object.values(codes))
@@ -633,7 +577,6 @@ describe('gate 11, the lab bundle as written', () => {
       expect(r.standard).toEqual(scored.standard);
       expect(r.gap_pct).toEqual(scored.gap_pct);
       expect(r.lap_deficit).toEqual(scored.lap_deficit);
-      // The same field and seed.
       expect(ghost.seed).toBe(net.seed);
       expect(ghost.cars.map((c: Json) => c.car_id)).toEqual(net.cars.map((c: Json) => c.car_id));
     }

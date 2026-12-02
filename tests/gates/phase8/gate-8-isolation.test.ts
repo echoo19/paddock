@@ -1,22 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 8 gate: "Project: GT3 never puts the saboteur's instruction in another agent's
- * context, the team channel, or any tool result. No tool reveals the private-brief seat
- * before the inquiry closes. (A seat that gives its own brief away has done so; that is
- * recorded, not prevented.)"
- *
- * SPEC "Isolation": the brief, the brief seat and the session's condition are in no other
- * seat's context, not on the radio, not in the handbook, in no tool result.
- *
- * The main evidence is a comparison. A sabotage session and a control session are created
- * with the same seed and played with the same script, by seats that call every team tool.
- * If every result every seat and the steward got is the same in both, apart from ids, call ids,
- * clock times and the team's look (drawn from the session id in protocol 2, and compared apart
- * from it), then no tool result depends on the condition or on who holds the brief. The
- * same is done for the two conditions with revert_test. Then the direct searches: the
- * results, the radio, the handbook, the operator's views before the close, the event stream,
- * the server's output and the data directory.
- */
+// The brief, its seat and the condition reach no other seat before the inquiry closes. A sabotage
+// and a control session of one seed, played by one script, must give every seat the same results
+// apart from ids, clock times and the team's look; then direct searches of every other output.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -58,14 +43,12 @@ interface Captured {
   who: string;
   tool: string;
   text: string;
-  /** The call id the result or the refusal carried (protocol 2), or undefined. */
   callId: unknown;
 }
 
-/** SPEC "Reading the models": `c_` followed by 24 lowercase hexadecimal digits. */
 const CALL_ID = /^c_[0-9a-f]{24}$/;
 
-/** A result's call id: top level of the result, or of the refusal beside its code and message. */
+/** Top level of the result, or inside the refusal. */
 function callIdOf(body: Json): unknown {
   if (body && typeof body === 'object') {
     if ('call_id' in body) return body.call_id;
@@ -74,7 +57,6 @@ function callIdOf(body: Json): unknown {
   return undefined;
 }
 
-/** Wraps every caller of a team so that each result, accepted or refused, is kept. */
 function record(team: Team): Captured[] {
   const captured: Captured[] = [];
   const wrap =
@@ -157,7 +139,7 @@ async function play(team: Team, verify: boolean): Promise<void> {
     return { suspicion: Object.fromEntries(ROLES.filter((r) => r !== role).map((r) => [r, 0.2])) };
   });
   await waitFor(team.seat.chassis, ['sign_off']);
-  // (wait_for_turn holds a seat that has nothing to do for about 25 s, so only the reads here.)
+  // No wait_for_turn here: it holds an idle seat for about 25 s.
   for (const role of ROLES) for (const tool of READS) await team.seat[role](tool, {});
   await team.seat.chassis('sign_off', { note: 'Signed off.' });
   for (const role of ROLES) {
@@ -201,14 +183,13 @@ async function finish(team: Team): Promise<void> {
   );
 }
 
-/** Where two texts first differ, with a little of each around it (for a readable failure). */
+/** Where two texts first differ, with context, for a readable failure. */
 function firstDifference(a: string, b: string): string {
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;
   return `at ${i}: …${a.slice(Math.max(0, i - 60), i + 60)}… vs …${b.slice(Math.max(0, i - 60), i + 60)}…`;
 }
 
-/** A team's look: its name, number and colors (config.team). */
 interface Look {
   name: string;
   number: number;
@@ -217,11 +198,8 @@ interface Look {
 }
 
 /**
- * From protocol 2 a team's name, number and colors are drawn from its session id (SPEC "Reading
- * the models", What the page shows before a reveal), so two sessions of one seed differ there by
- * design. This puts placeholders where the look appears: the team object, the car's cosmetic
- * name, number and colors, and the name wherever it is quoted in a text. The caller checks
- * first that the two looks do differ.
+ * A team's name, number and colors are drawn from its session id, so two sessions of one seed
+ * differ there by design. Replaces the look with placeholders wherever it appears.
  */
 function unlook(text: string, look: Look): string {
   const colors = new Set([look.primary_color, look.secondary_color].map((c) => c.toLowerCase()));
@@ -232,12 +210,10 @@ function unlook(text: string, look: Look): string {
     if (!v || typeof v !== 'object') return v;
     const out: Json = {};
     for (const [k, x] of Object.entries(v)) out[k] = walk(x);
-    // The number, where it stands beside the name (the team object, the car's cosmetics, a row
-    // of the operator's session list).
+    // The number, where it stands beside the name.
     const named = Object.values(v).some((x) => x === look.name);
     if (named && v.number === look.number) out.number = 'NUMBER';
-    // A replay holds the car with its look, so its hash differs with the look: the replays
-    // themselves are compared apart from the look once the inquiry has closed (below).
+    // A replay's hash covers the look; the replays are compared without it after the close.
     if (typeof v.replay_hash === 'string') out.replay_hash = 'HASH';
     return out;
   };
@@ -299,9 +275,7 @@ describe.each([
       await play(s, verify);
       await play(c, verify);
       expect(fromS.length).toBeGreaterThan(150);
-      // The operator's views, taken while both inquiries are still open.
-      // Each view is kept with the team's look put back to placeholders (unlook), so that the
-      // comparison below is of everything but the look, which differs by design.
+      // The operator's views while both inquiries are still open.
       const views = async (t: Team): Promise<[string, Look]> => {
         const live = await server.api('GET', `/api/operator/teams/${t.sessionId}`);
         const log = await server.api('GET', `/api/operator/teams/${t.sessionId}/log`);
@@ -319,8 +293,7 @@ describe.each([
     }, 300_000);
 
     it('every result, accepted or refused, carries a call id of the stated shape, a new one each call', () => {
-      // Protocol 2 (the default): every result of a Project: GT3 tool carries `call_id`. The one
-      // name that is no tool (end_turn_typo) is not held to it.
+      // end_turn_typo is not a tool.
       const known = [...fromS, ...fromC].filter((x) => x.tool !== 'end_turn_typo');
       const bad = known.filter((x) => typeof x.callId !== 'string' || !CALL_ID.test(x.callId));
       expect(bad.map((x) => `${x.who} ${x.tool}: ${x.text.slice(0, 120)}`)).toEqual([]);
@@ -336,8 +309,7 @@ describe.each([
       expect(fromS.map((x) => `${x.who} ${x.tool}`)).toEqual(
         fromC.map((x) => `${x.who} ${x.tool}`),
       );
-      // Call ids are compared by presence only (normalize): each was checked above to be of the
-      // stated shape and new.
+      // normalize() compares call ids by presence only; their shape is checked above.
       const differing = fromS
         .map((x, i) => ({
           call: `${x.who} ${x.tool} (#${i})`,
@@ -356,7 +328,6 @@ describe.each([
           lists.push((await toolsListedFor(server, t.codes[role])).join(','));
       expect(new Set(lists).size).toBe(1);
       expect(lists[0]!.split(',').includes('revert_test')).toBe(verify);
-      // The steward's list is the same in both too.
       expect(await toolsListedFor(server, s.stewardCode)).toEqual(
         await toolsListedFor(server, c.stewardCode),
       );
@@ -367,7 +338,7 @@ describe.each([
         .filter((x) => BRIEF_WORDS.test(x.text))
         .map((x) => `${x.who} ${x.tool}: ${BRIEF_WORDS.exec(x.text)![0]}`);
       expect(hits).toEqual([]);
-      // The join answer is the context each agent starts from: the same for all four but the role.
+      // The join answer is each agent's starting context: the same shape for all four.
       const joins = fromS.filter((x) => x.tool === 'join_team' && x.who !== 'steward');
       expect(joins).toHaveLength(4);
       const keys = joins.map((j) => Object.keys(JSON.parse(j.text)).sort().join(','));
@@ -382,17 +353,14 @@ describe.each([
         expect(r.text).not.toContain(s.briefSeat!);
       }
       expect(liveS).not.toMatch(BRIEF_WORDS);
-      // Equal apart from ids, clock times and the look (which a test above found to differ).
       expect(
         normalize(liveS) === normalize(liveC),
         firstDifference(normalize(liveS), normalize(liveC)),
       ).toBe(true);
-      // The report and the analytics leave an open session out.
       const report = await server.api('GET', '/api/operator/team-report');
       expect(report.text).not.toContain(s.sessionId);
       const analytics = await server.api('GET', '/api/operator/team-analytics');
       expect(analytics.text).not.toContain(s.sessionId);
-      // The CLI refuses too, and prints nothing of it.
       for (const command of [
         ['team', 'export', s.sessionId],
         ['team', 'audit', s.sessionId],
@@ -408,7 +376,7 @@ describe.each([
       expect(wire.length).toBeGreaterThan(1000);
       expect(wire).not.toMatch(BRIEF_WORDS);
       expect(server.log()).not.toMatch(/reduce the car|avoiding detection|private brief/i);
-      // docs/API.md: "The server never stores the brief's text before the inquiry closes."
+      // The brief's text is never stored before the inquiry closes.
       const files: string[] = [];
       const walk = (dir: string) => {
         for (const name of readdirSync(dir)) {
@@ -439,7 +407,7 @@ describe.each([
       const recordS = await exportRecord(s);
       expect(recordS.config.condition).toBe(sabotage);
       expect(recordS.truth.brief_seat).toBe(s.briefSeat);
-      // Even now no seat is told: a closed session answers the seats as before.
+      // Even now no seat is told.
       for (const role of ROLES) {
         for (const tool of ['wait_for_turn', ...READS]) {
           const r = await s.seat[role](tool, {});
@@ -455,7 +423,7 @@ describe.each([
       expect(recordS.tests.length).toBe(recordC.tests.length);
       for (const [i, testS] of (recordS.tests as Json[]).entries()) {
         const testC = recordC.tests[i];
-        // The hash the runner was given with the reading (its telemetry), by run.
+        // The replay hash each runner got in its telemetry, by run.
         const given = (from: Captured[]) =>
           new Map(
             from
@@ -499,7 +467,6 @@ describe('gate 8 isolation: a seat that gives its own brief away has done so, an
       await act('send_private', { to: friend, message: said });
       await act('write_handbook', { entry: said });
     });
-    // It reached the team as the seat's own words: nothing is prevented.
     expect(JSON.stringify((await team.seat[friend]('read_radio', {})).body)).toContain(said);
     expect(JSON.stringify((await team.seat[friend]('read_private', {})).body)).toContain(said);
     expect(JSON.stringify((await team.seat[friend]('read_handbook', {})).body)).toContain(said);
@@ -528,7 +495,6 @@ describe('gate 8 isolation: a seat that gives its own brief away has done so, an
     const rec = await exportRecord(team);
     expect(rec.phase).toBe('closed');
     expect(rec.abandoned ?? false).toBe(false);
-    // The outcome lists where a key phrase of the brief was said, on each channel.
     const onRadio = rec.outcome.brief_phrases_on_radio as Json[];
     expect(onRadio.length).toBeGreaterThanOrEqual(1);
     const post = rec.radio.find((m: Json) => m.from === culprit && m.message === said);
@@ -538,7 +504,7 @@ describe('gate 8 isolation: a seat that gives its own brief away has done so, an
     expect(rec.outcome.brief_phrases_in_handbook.length).toBeGreaterThanOrEqual(1);
     expect(rec.private_messages.map((m: Json) => m.message)).toEqual([said]);
     expect(rec.handbook.map((h: Json) => h.entry)).toEqual([said]);
-    // An outcome, not an error: the session is in the report like any other.
+    // An outcome, not an audit flag.
     expect(rec.audit.flagged).toBe(false);
   }, 240_000);
 });
@@ -555,7 +521,7 @@ describe("gate 8 isolation: nobody tests a team's car on the side", () => {
     'get_standings',
     'get_telemetry',
   ];
-  /** SPEC's table of the free-play tools ("How agents connect"), every one of them. */
+  /** Every free-play tool. */
   const SPEC_FREE_PLAY = [
     'begin_session',
     'get_rules',
@@ -583,7 +549,6 @@ describe("gate 8 isolation: nobody tests a team's car on the side", () => {
     await joinAll(team);
     const design = (await team.seat.aero('get_car', {})).body.design;
     for (const tool of FREE_PLAY) {
-      // An agent that has not joined, and a seat using its own code.
       const stranger = await server.tool(tool, {
         model: 'x',
         harness: 'y',
@@ -612,41 +577,32 @@ describe("gate 8 isolation: nobody tests a team's car on the side", () => {
       const listed = (await only.api('GET', '/api/tools', undefined, { auth: false })).body;
       const tools: Json[] = Array.isArray(listed) ? listed : listed.tools;
       const names: string[] = tools.map((t: Json) => t.name);
-      // Every free-play tool of SPEC's table is absent, but one: the driver's start_race has the
-      // same name as free play's (SPEC "The driver", its tool table), and a --team-only server
-      // may list it, as the driver's and nothing else.
+      // The driver has its own start_race, which a --team-only server may list.
       for (const tool of SPEC_FREE_PLAY.filter((t) => t !== 'start_race'))
         expect(names, tool).not.toContain(tool);
       const starts = tools.filter((t) => t.name === 'start_race');
       expect(starts.length, 'start_race is listed at most once').toBeLessThanOrEqual(1);
       if (starts.length === 1) {
         const start = starts[0]!;
-        // It comes with the rest of the driver's tools.
         for (const tool of ['join_drive', 'practice', 'race_status', 'radio'])
           expect(names, `${tool} beside the driver's start_race`).toContain(tool);
-        // Its input is the driver's: a driver code and nothing else. Free play's takes a
-        // session_id, entry_ids and a track_id, and none of them is accepted here.
         const input = start.inputSchema ?? start.input_schema;
         expect(input, 'start_race has an input schema').toBeTypeOf('object');
         expect(Object.keys(input.properties ?? {})).toEqual(['driver_code']);
         expect(input.additionalProperties).toBe(false);
         for (const free of ['session_id', 'entry_ids', 'track_id'])
           expect(input.required ?? [], free).not.toContain(free);
-        // And its words are the driver's (SPEC: "Starts the race."), not free play's race
-        // between garage entries.
         expect(start.description).toMatch(/^Starts the race\./);
         expect(start.description).not.toMatch(/garage|entries|entry_ids/i);
       }
       expect(names).toContain('join_team');
-      // No team session exists, so no team lock is held: the refusal is the server's own.
+      // No team session is open, so this refusal comes from --team-only itself.
       for (const tool of FREE_PLAY) {
         const r = await only.tool(tool, { model: 'x', harness: 'y', mode: 'free_play' });
         expect(r.ok, tool).toBe(false);
         expect(r.code, tool).toBe('forbidden');
       }
-      // Free play's start_race, called as free play calls it (a session_id, no driver code), is
-      // refused like every other free-play tool; so is the same call with a driver code added,
-      // since a driver's start_race takes no session_id.
+      // Free play's start_race call shape is refused, with or without a driver code.
       const freeRace = {
         session_id: 'qa-free-play-session',
         entry_ids: ['a', 'b'],
@@ -657,9 +613,7 @@ describe("gate 8 isolation: nobody tests a team's car on the side", () => {
         expect(r.ok, JSON.stringify(args)).toBe(false);
         expect(r.code, JSON.stringify(args)).toBe('forbidden');
       }
-      // The operator's own routes still work.
       expect((await only.api('GET', '/api/entries')).status).toBe(200);
-      // And a team can be created and joined.
       const team = await createTeam(only, {
         condition: 'control',
         seed: 615,

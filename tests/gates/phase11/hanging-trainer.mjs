@@ -1,6 +1,4 @@
-// A trainer that never finishes, for the gate 11 tests of one job at a time and of the deadline:
-// it takes gt3-train's arguments, writes the first iteration's progress line in gt3-train's format
-// (docs/briefs/phase11-trainer.md, item 4) and then waits until it is stopped.
+// Stand-in for gt3-train that never finishes: writes one progress line, then waits to be stopped.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

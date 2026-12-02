@@ -1,10 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Browsers live in .toolchain/ms-playwright (PLAYWRIGHT_BROWSERS_PATH, set by scripts/env.sh).
-//
-// The specs under e2e/ are the browser half of the Phase 6 and Phase 8 gates. Each spec starts
-// its own `gt3 start` on a free port with a data directory under .tmp/qa/ (see
-// gates/support/product.ts), so nothing here depends on a fixed port, and stops it when done.
+// Each spec starts its own `gt3 start` on a free port with a data directory under .tmp/qa/.
 // One worker: the frame-time measurement must not share the machine with another browser.
 export default defineConfig({
   testDir: 'e2e',

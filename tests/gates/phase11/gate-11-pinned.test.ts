@@ -1,23 +1,12 @@
-/**
- * BUILD "Phase 11", item 1: "A race with no network given is byte for byte what it was (every pinned
- * hash unchanged)."
- *
- * "What it was" is the repository before Phase 11's code: the commit that added the driver lab to
- * SPEC and BUILD (BASE below), on which every later Phase 11 change was built. The pinned hashes are
- * the golden replays (`tests/golden/`, re-run on the WASM build by golden-replays.test.ts and natively
- * by tests/sim-gates/tests/golden_native.rs) and the hashes the WASM smoke test asserts
- * (`crates/sim-wasm/smoke.mjs`). This test holds that none of them was moved: the golden files are
- * the same documents as at BASE, the simulator version is the same, every hash the smoke test
- * asserted at BASE it still asserts, and the smoke test passes on the build in the tree. With the
- * golden suite green, every pinned request gives the bytes it gave before Phase 11.
- */
+// A race with no network is byte for byte what it was before the driver lab: the golden replays,
+// the simulator version and the WASM smoke test's pinned hashes all match the commit BASE.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './support-lab.js';
 
-/** "SPEC and BUILD: the driver lab (Phase 11) and embedding". */
+// The commit that introduced the driver lab, before any of its code.
 const BASE = 'b77886a7';
 
 const git = (...args: string[]) =>

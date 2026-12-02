@@ -1,5 +1,4 @@
-// A pool of worker threads, each with its own instance of the canonical WASM simulator
-// (wasm-worker.mjs). Used by the gate 3 and 4 suites and by QA's measurement scripts.
+// A pool of worker threads, each with its own WASM simulator instance (wasm-worker.mjs).
 import { readFileSync, readdirSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
@@ -10,7 +9,7 @@ export function readJson(relative) {
   return JSON.parse(readFileSync(new URL(relative, repoUrl), 'utf8'));
 }
 
-/** Every public track in tracks/, sorted by file name. */
+/** Sorted by file name. */
 export function publicTracks() {
   return readdirSync(new URL('tracks/', repoUrl))
     .filter((f) => f.endsWith('.json'))
@@ -68,7 +67,7 @@ export class WasmPool {
     return this.workers.length;
   }
 
-  /** Calls one export. Resolves with { value, ms }, rejects with SimError on an error envelope. */
+  /** Rejects with SimError on an error envelope. */
   call(fn, request) {
     return new Promise((resolve, reject) => {
       const msg = { id: this.nextId++, fn, request };
@@ -92,7 +91,7 @@ export class WasmPool {
   }
 }
 
-/** Percentile by linear interpolation between order statistics (p in 0..100). */
+/** Linear interpolation between order statistics, p in 0..100. */
 export function percentile(values, p) {
   const v = [...values].sort((a, b) => a - b);
   if (v.length === 0) return NaN;

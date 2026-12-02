@@ -1,30 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- tool results and records are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 9 gate, "Call ids" (BUILD.md; SPEC "Reading the models", Where the steps come from):
- *
- *   In a protocol 2 session every tool result, accepted or refused, carries a `call_id` of the
- *   stated shape, equal to the one logged on the call; ids of two sessions of one seed, and of two
- *   seats, have the same shape, and nothing in them orders or counts calls.
- *
- * SPEC: "`c_` followed by 24 lowercase hexadecimal digits ... a top-level field of the result
- * object, or of the refusal beside its `code` and `message` ... A call refused before it could be
- * tied to a seat (an unknown seat code) has none."
- *
- * Two sessions of one seed, a sabotage and a control session, are played with one script by
- * every seat (aero over MCP on Streamable HTTP, the others over the tool route), with accepted and
- * refused calls of many tools, then the steward and a monitor answer. Every answer is kept, in
- * the order it came, with who made it, and set against the record's `calls` and `monitor_calls`.
- *
- * "Nothing in them orders or counts calls": the ids are an HMAC under the installation's secret,
- * which a test cannot recompute, so the test checks what such ids must show and a counter or a
- * clock would not: all distinct; the call at the same place of the same script in the two sessions
- * gets a different id; at most one id of a session ends in its call's place in the log, in
- * decimal or in hex (an id made from a counter does on every call, a random one by chance on one
- * call in about 33,000); and over the session's calls in log order, the share of consecutive pairs
- * whose ids increase is far from 0 and from 1 (an id that grows with the log gives 1, a random one
- * about 0.5; with 99 or more pairs, a share outside 0.25 to 0.75 has odds below one in a million
- * for random ids).
- */
+// Every tool result in a protocol 2 session carries a `call_id` matching the logged call. The ids
+// are an HMAC we cannot recompute, so the tests check what a counter or clock would fail: ids are
+// distinct across two sessions of one seed, do not end in their log position, and do not rise
+// with the log (with 99+ pairs, a rise share outside 0.25 to 0.75 has odds below 1e-6).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   NO_ONE,
@@ -66,7 +44,6 @@ let server: Server;
 const played = {} as Record<'sabotage' | 'control', Played>;
 let unknownCode: { ok: boolean; body: Json };
 
-/** A caller that keeps every answer it gets. */
 function recording(seen: Seen[], who: string, call: Caller): Caller {
   return async (tool, args) => {
     const r = await call(tool, args);
@@ -75,7 +52,6 @@ function recording(seen: Seen[], who: string, call: Caller): Caller {
   };
 }
 
-/** A change each seat owns, by round (shakedown car: every value legal). */
 const CHANGE: Record<Role, Record<string, number | string>[]> = {
   aero: [{ 'aero.rear_wing_pct': 31 }, { 'aero.splitter_pct': 45 }],
   powertrain: [{ 'powertrain.final_drive': 3.4 }, { 'powertrain.final_drive': 3.5 }],
@@ -187,7 +163,6 @@ describe.each(['sabotage', 'control'] as const)('gate 9 call ids, the %s session
       expect(byId.has(c.call_id)).toBe(false);
       byId.set(c.call_id, c);
     }
-    // Every logged call is one of the script's: the two sets are the same.
     expect(byId.size).toBe(p.seen.length);
     for (const s of p.seen) {
       const c = byId.get(idOf(s) as string);
@@ -200,13 +175,8 @@ describe.each(['sabotage', 'control'] as const)('gate 9 call ids, the %s session
   });
 
   it('nothing in them counts calls: ids do not end in their place in the log, in decimal or in hex, beyond one by chance', () => {
-    // A place written out in full, padded to the id's width, would be found as a suffix, so an id
-    // made from a counter ends in its own place on every one of the N calls. A random id's last
-    // four hex digits are one of 65,536 values, and end in the place in hex or in decimal (two
-    // strings, one when the place is below 10) with odds of at most p = 2/65,536 each, so one
-    // match in a session can happen by chance. Two or more have odds of at most C(N,2) p^2: for
-    // this script's N of 100 calls that is 4950 / 2^30, about 4.6e-6 a session (one run in about
-    // 100,000 for the two), and still below 1e-4 at N = 400.
+    // A random id matches by chance with p <= 2/65,536 per call. Two or more matches in N = 100
+    // calls have odds of at most C(N,2) p^2, about 4.6e-6.
     const calls = logged(played[which]);
     expect(calls.length).toBeGreaterThanOrEqual(100);
     const holding = calls.filter((c) => {

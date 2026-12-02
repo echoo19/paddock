@@ -1,7 +1,5 @@
-// Child process for the gate 1 determinism test: a fresh Node process loads the WASM
-// simulator through @gt3/shared's built loadWasmSim(), runs each scripted request read
-// from stdin (a JSON array), and prints one line of JSON per request: the replay hash and a
-// SHA-256 of the full response text.
+// Runs each scripted request from stdin (a JSON array) in a fresh process and prints, per
+// request, the replay hash and a SHA-256 of the response text.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';

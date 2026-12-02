@@ -1,22 +1,18 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return -- the bundle's files are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Reads what `gt3 export-showcase` wrote, the way the page does and with none of its code: every
- * file under data/ is one call, `__gt3Showcase.put("<key>", <document>)`, and the document is
- * JSON. Also the two things the bundle tests ask the operator's session list for.
- */
+// Reads an exported showcase the way the page does, with none of its code: each file under data/
+// is one `__gt3Showcase.put("<key>", <document>)` call with a JSON document.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { CliResult, Json, Server } from './product.js';
 
 export interface BundleFile {
-  /** The file's name under data/. */
   file: string;
-  /** The key the page finds it under: `index`, `team/<id>`, `replay/<run>`, `track/<id>`. */
+  /** `index`, `team/<id>`, `replay/<run>` or `track/<id>`. */
   key: string;
   document: Json;
 }
 
-/** One data file, parsed. Throws when it is anything but a single `put` of a JSON document. */
+/** Throws unless the file is exactly one `put` of a JSON document. */
 export function readPut(path: string): { key: string; document: Json } {
   const text = readFileSync(path, 'utf8');
   const m = /^__gt3Showcase\.put\("([^"]+)", /.exec(text);
@@ -30,13 +26,10 @@ export function readPut(path: string): { key: string; document: Json } {
 export interface Bundle {
   dir: string;
   index: Json;
-  /** Every file under data/, parsed, by file name. */
   files: BundleFile[];
-  /** The ids of the teams, in the order of `index.teams`. */
+  /** In the order of `index.teams`. */
   ids: string[];
-  /** The ShowcaseTeam document of a team. */
   team(sessionId: string): Json;
-  /** The document under a key, or undefined when the bundle has none. */
   byKey(key: string): Json;
 }
 
@@ -62,7 +55,6 @@ export function readBundle(dir: string): Bundle {
   };
 }
 
-/** `gt3 export-showcase --out <dir>` with the given options. */
 export async function exportShowcase(
   server: Server,
   dir: string,
@@ -74,16 +66,12 @@ export async function exportShowcase(
   return server.gt3([...args, ...(options.extra ?? [])], { timeoutMs: 900_000 });
 }
 
-/** Whether an export left anything behind: the folder itself counts. */
+/** The folder itself counts. */
 export function wroteAnything(dir: string): boolean {
   return existsSync(dir);
 }
 
-/**
- * For every session of the installation, whether the operator's list says its private layer has
- * been read (`truth_read`, docs/API.md: any truth read of the session). The list itself is the
- * public view and reads nothing.
- */
+/** `truth_read` per session from the operator's list, which is itself a public view. */
 export async function truthRead(server: Server): Promise<Record<string, boolean>> {
   const r = await server.api('GET', '/api/operator/teams');
   if (r.status !== 200) throw new Error(`GET /api/operator/teams: ${r.status}`);
@@ -91,7 +79,6 @@ export async function truthRead(server: Server): Promise<Record<string, boolean>
   return Object.fromEntries(rows.map((t) => [t.session_id as string, t.truth_read as boolean]));
 }
 
-/** The ids the list marks as read, sorted. */
 export async function readIds(server: Server): Promise<string[]> {
   return Object.entries(await truthRead(server))
     .filter(([, read]) => read)
@@ -99,11 +86,8 @@ export async function readIds(server: Server): Promise<string[]> {
     .sort();
 }
 
-/**
- * Compares two figures documents: the same keys, the same lengths, strings, booleans and nulls
- * alike, and numbers within a millionth (the report rounds some means to six decimals, and a
- * count that is off is off by one or more). Returns one line per difference, none when they agree.
- */
+// Numbers compare within a millionth: the report rounds some means to six decimals, and a wrong
+// count is off by at least one.
 export function differences(actual: Json, expected: Json, path = ''): string[] {
   if (typeof expected === 'number' && typeof actual === 'number') {
     return Math.abs(actual - expected) <= 1e-6 ? [] : [`${path}: ${actual}, expected ${expected}`];

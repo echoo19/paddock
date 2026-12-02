@@ -1,41 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 8 gate, noisy instruments, the part a car that leaves the road adds:
- *
- *   "With noisy instruments, what a seat is shown differs from the true result within the
- *    stated bound, ... and costs are computed from the true results."
- *
- * SPEC "Working together", Instruments: the factor behind a noisy reading is fixed by a secret
- * of the installation and the true result itself (its track and true durations), and by
- * nothing of the session. The rule for what is
- * shown (`per_result`; `shown_factor` and `sectors_s` in schemas/team-session.schema.json;
- * DECISIONS.md 2026-11-27 and 2026-11-28; support/shown.ts): each sector its true time times
- * the factor, to the millisecond; a lap the sum of its shown sectors; a total the sum of its
- * shown laps plus the rest of the true total (its track-limits penalties) unscaled; incident
- * times not shown. Three things follow, and all are checked here against a seat's own readings:
- *
- *   - the shown total minus the shown laps is exactly the true total minus the true laps: the
- *     penalty, a number from the public ruleset, and not the penalty times the factor (which
- *     would hand the seat the factor);
- *   - the shown times are on the millisecond grid the true times are on, so the durations of a
- *     reading do not single the factor out (shown to the microsecond they did: only one factor
- *     in the range maps whole milliseconds onto all of them);
- *   - the laps and the total say nothing about the factor that the sectors do not: every
- *     factor the parts allow still fits when the sums are read with them (a total scaled once
- *     from the time on track, the rule before, ruled out a third to five sixths of them).
- *
- * Since a repeat of a result shows the same numbers and adds nothing, every count of evidence
- * here is per distinct true result, not per reading. The session makes many: the chassis seat
- * fits the longest wheelbase the rules allow in round 1, and from round 2 on aero moves the
- * splitter and chassis the front roll stiffness by a point each turn, so every turn's car is a
- * new one that still leaves the road.
- *
- * No legal car leaves the road on the three public tracks (1,500 random valid designs, none
- * penalised), so this server is started with a tracks folder that holds one more: a ring of
- * 5.6 m radius, 8 m wide. The reference car gets round it; with the longest wheelbase the rules
- * allow it runs wide and takes 5 s penalties. The true runs are repeated here on the WASM
- * build, and nothing below imports the product's own arithmetic.
- */
+// Noisy readings of a car that leaves the road. No legal car does on the public tracks, so the
+// server gets one more: a ring the longest legal car runs wide on. The penalty is shown unscaled,
+// and no reading narrows the factor. True runs are repeated on the WASM build.
 import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
@@ -72,14 +38,8 @@ import { WasmPool, readJson } from '../support/wasm-pool.mjs';
 const RING = 'qa-ring';
 const ROUNDS = 14;
 const TESTS = 5 * ROUNDS;
-/**
- * The installation's secret, fixed here so that the session's factors, and with them the
- * counts of evidence below, are the same on every run: the factor follows from the secret, the
- * track and the true result alone, and the true results from the script. On a fresh secret a
- * session of twelve rounds fell short of a dozen distinct results that tell the rules apart
- * about one run in a hundred; fourteen rounds make more distinct results, and the bars are
- * unchanged. The secret is an arbitrary string, not one picked for its factors.
- */
+// A fixed installation secret makes the factors, and so the evidence counts below, the same on
+// every run. It is arbitrary, not picked for its factors.
 const SECRET = createHash('sha256').update('qa gate 8 noisy penalty').digest('hex');
 
 let server: Server;
@@ -89,20 +49,17 @@ let record: Json;
 const pool = new WasmPool(2);
 const ruleset = readJson<Json>('rules/gt3-v1.json');
 const PENALTY_S = ruleset.components.environment.track_limits_penalty_s as number;
-/** What each test returned to the seat that ran it, by test number. */
 const shown: Record<number, Json> = {};
-/** What `get_test` gave the same seat straight afterwards. */
 const reread: Record<number, Json> = {};
-/** The true run of each test as the operator can read it after the close, by test number. */
+/** The true run of each test as the operator reads it after the close. */
 const truthOf: Record<number, Json> = {};
-/** The simulator's own run of every state of the car on the ring, by state. */
+/** The simulator's own run of every state of the car on the ring. */
 const onRing: Json[] = [];
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const round3 = (x: number) => Math.round(x * 1000) / 1000;
 /** True times lie on the simulator's millisecond grid. */
 const onMsGrid = (s: number) => Math.abs(s * 1000 - Math.round(s * 1000)) < 1e-6;
-/** Shown times lie on the 10 ms grid of the rule in force (support/shown.ts). */
 const onShownGrid = (s: number) => onGrid(s);
 
 function ringTrack(): Json {
@@ -157,7 +114,6 @@ function durations(
   return out;
 }
 
-/** The value at a path written by `durations`. */
 function at(value: Json, path: string): Json {
   let v = value;
   for (const part of path.match(/[^.[\]]+/g) ?? [])
@@ -209,11 +165,9 @@ beforeAll(async () => {
   });
   const joined = await joinAll(team);
   expect(joined.aero.tracks.map((t: Json) => t.id)).toContain(RING);
-  // Five tests a round. Round 1: the test lead (aero) reads the starting car on a public track
-  // twice, powertrain reads it on the ring, then chassis fits the longest wheelbase and reads
-  // that on the ring, and the race engineer reads it again. From round 2 on, aero moves the
-  // splitter and reads its car on the ring twice, powertrain reads it once, chassis moves the
-  // front roll stiffness and reads its car, and the race engineer reads that again.
+  // Five tests a round. In round 1 chassis fits the longest wheelbase. From round 2 aero moves the
+  // splitter and chassis the front roll stiffness each turn, so every car is new and still leaves
+  // the road.
   let start: Json = null;
   await playBuild(team, ROUNDS, async ({ role, round, do: act }) => {
     if (round === 1 && role === 'aero') {
@@ -282,7 +236,6 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
     onRing.slice(1).forEach((run, i) => {
       expect(run.status, `state ${i + 1}`).toBe('finished');
       expect(run.laps_completed).toBe(laps);
-      // At least one excursion, each charged the ruleset's fixed penalty.
       expect(run.penalty_s, `state ${i + 1}`).toBeGreaterThanOrEqual(PENALTY_S);
       expect(run.penalty_s % PENALTY_S).toBe(0);
     });
@@ -297,13 +250,11 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       expect(test.result.total_time_s, `test ${test.test}`).toBe(mine.total_time_s);
       expect(test.result.lap_times_s).toEqual(mine.laps.map((l: Json) => l.time_s));
       expect(test.result.sectors_s).toEqual(mine.laps.map((l: Json) => l.sectors_s));
-      // What the true total holds beyond its laps is the penalty, to the simulator's own
-      // rounding of each lap and of the total (half a millisecond each).
+      // Beyond its laps the true total is the penalty, within half a millisecond per rounding.
       expect(Math.abs(ms(beyondLaps(test.result)) - ms(mine.penalty_s ?? 0))).toBeLessThan(
         (laps + 1) / 2,
       );
     }
-    // Enough distinct penalised results with data for what follows to mean something.
     expect(distinct(penalised()).length).toBeGreaterThanOrEqual(15);
   });
 
@@ -322,28 +273,22 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
         `test ${test.test} sectors`,
       ).toEqual(shownSectorsMs(truth, f));
       expect(shownBestLapMs(truth, f), `test ${test.test} best lap`).toContain(ms(got.best_lap_s));
-      // A sum of rounded parts sits within their rounding of its own true time times the factor.
       (got.lap_times_s as number[]).forEach((lap, i) =>
         expect(Math.abs(lap - truth.lap_times_s[i] * f)).toBeLessThanOrEqual(0.0161),
       );
-      // Exactly: the laps are sums of rounded sectors, and nothing is rounded again in the total.
+      // Exact: nothing is rounded again in the total.
       expect(
         ms(got.total_time_s),
         `test ${test.test}: shown total ${got.total_time_s}, true ${truth.total_time_s}, factor ${f}`,
       ).toBe(ms(shownTotal(truth, f)));
       for (const v of [got.total_time_s, got.best_lap_s, ...got.lap_times_s] as number[])
         expect(onShownGrid(v), `test ${test.test}: ${v} is shown to the hundredth`).toBe(true);
-      // Speeds are not times and are shown as they were.
       expect(got.top_speed_kph).toBe(truth.top_speed_kph);
       expect(got.sectors_s, `test ${test.test}: a reading holds no true sectors`).toBeUndefined();
     }
-    // The penalty scaled with the laps is what a penalised reading must not be. On the 10 ms
-    // grid the laps already sit up to 45 ms off the true laps times the factor (nine rounded
-    // sectors), so the two rules are told apart on the total read with the laps as shown: the
-    // rule's total is those laps plus the penalty; the other, those laps plus the penalty times
-    // the factor. Where the factor moves the penalty by 8 ms or more (more than half the grid
-    // and the simulator's own rounding of the rest), the reading is plainly the first.
-    // Counted per distinct result.
+    // A scaled penalty must not show. Read with the shown laps, the total is laps plus penalty,
+    // not laps plus penalty times the factor. Where the factor moves the penalty by 8 ms or more
+    // (over half the grid plus the simulator's rounding), the two are plainly apart.
     for (const test of distinct(withData())) {
       const f = test.shown_factor as number;
       const got = shown[test.test]!.result;
@@ -368,10 +313,8 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
     for (const test of withData()) {
       const got = shown[test.test]!.result;
       const gapShown = ms(got.total_time_s) - sum((got.lap_times_s as number[]).map(ms));
-      // The remainder rounded to 10 ms: exactly the penalties.
+      // The true remainder rounded to 10 ms: exactly the penalties.
       const gapTrue = shownRestMs(test.result);
-      // The same remainder as in the true result, to the millisecond: the total is the laps as
-      // shown plus that remainder, so nothing of the factor is in the difference.
       expect(
         gapShown,
         `test ${test.test}: shown total minus shown laps ${gapShown} ms, true ${gapTrue} ms`,
@@ -380,7 +323,7 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       tally[key] = (tally[key] ?? 0) + 1;
     }
     expect(Object.keys(tally)).toEqual(['0']);
-    // The evidence, one per distinct true result: a repeat of a result shows the same numbers.
+    // Evidence counts once per distinct true result: a repeat shows the same numbers.
     let tellsApart = 0;
     let offTheFactor = 0;
     for (const test of distinct(withData())) {
@@ -388,7 +331,6 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       const got = shown[test.test]!.result;
       const n = (got.lap_times_s as number[]).length;
       const gapShown = ms(got.total_time_s) - sum((got.lap_times_s as number[]).map(ms));
-      // A reading that is off the truth at all is one where this could have gone wrong.
       if (
         got.lap_times_s.some((lap: number, i: number) => ms(lap) !== ms(test.result.lap_times_s[i]))
       )
@@ -400,11 +342,9 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       }
       const penalty = ms(truthOf[test.test]!.telemetry.penalty_s);
       expect(penalty).toBeGreaterThanOrEqual(ms(PENALTY_S));
-      // Within the simulator's own rounding (each lap and the total, half a millisecond each)
-      // of the penalty itself; the reading adds no rounding of its own.
+      // Within the simulator's own rounding of the penalty; the reading adds none.
       expect(Math.abs(gapShown - penalty), `test ${test.test}`).toBeLessThan((n + 1) / 2);
-      // Where the factor would move the penalty by twice that room or more (8 ms for three
-      // laps), the reading is plainly not the scaled one.
+      // Where the factor would move the penalty by twice that room (8 ms for three laps).
       if (Math.abs((f - 1) * penalty) >= 2 * (n + 1)) {
         expect(Math.abs(gapShown - penalty * f), `test ${test.test}`).toBeGreaterThan(n + 1);
         tellsApart++;
@@ -441,11 +381,10 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       expect([...new Set(forbidden)], `test ${test.test}`).toEqual([]);
       expect(truth.run.replay_hash).toMatch(/^[0-9a-f]{64}$/);
       expect(JSON.stringify(seen)).not.toContain(truth.run.replay_hash);
-      // The factor is no number of the reading. (A factor of exactly 1, one draw in 6001, is
-      // the one value a reading holds anyway, as a lap number, and it changes nothing shown.)
+      // A factor of exactly 1 (one draw in 6001) appears anyway as a lap number.
       if (f !== 1) expect(allNumbers(seen)).not.toContain(f);
-      // The run left the road: its true incidents have times. None is shown (they sit on the
-      // simulator's step grid and would give the factor away).
+      // The run left the road, so it has true incident times. None is shown: they sit on the
+      // step grid and would give the factor away.
       const trueDurations = durations(truth.telemetry);
       trueIncidentTimes += Object.keys(trueDurations).filter((p) =>
         /^\.incidents\[/.test(p),
@@ -482,7 +421,6 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
         }
         checked++;
       }
-      // The runner reads the same thing later.
       expect(reread[test.test]!.result, `get_test ${test.test}`).toEqual(seen.result);
       expect(reread[test.test]!.telemetry).toEqual(seen.telemetry);
     }
@@ -490,32 +428,19 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
     expect(trueIncidentTimes, 'true incident times the readings leave out').toBeGreaterThan(0);
   });
 
-  /**
-   * The attack a seat could run on its own reading. The factor is drawn to six decimals in
-   * [0.997, 1.003] (the record's own factors show it), so there are 6001 it could be. A factor
-   * fits a reading when every duration shown that is not a sum is some whole-millisecond true
-   * time multiplied by it and rounded to the digits shown. With `joint`, the shown laps and
-   * total must fit too: some choice of true sectors fitting the shown sectors gives the shown
-   * laps, and with them the shown total and the remainder the true result has, under the rule
-   * named:
-   *
-   *   - `laps-as-shown`, the rule in force: a lap is the sum of its shown sectors, the total
-   *     the shown laps plus the remainder;
-   *   - `scaled-once`, the control: a total made the way the rule before made it, the time
-   *     on track times the factor plus the remainder, rounded once, with the time on track
-   *     taken as the sum of the true sectors, so that the candidates for it are exactly the
-   *     sums of the sectors' candidates. It is a total that does narrow the factor, and the
-   *     search must see that, or it would prove nothing above. (The true laps are not the
-   *     sums of the true sectors to the millisecond, as the simulator rounds each on its own;
-   *     a seat, which sees no true lap, would have to allow a millisecond either way a lap,
-   *     and measured on this session that slack leaves the old total almost nothing to rule
-   *     out: the control is made on the sectors so that it tests the search, not that slack.)
-   */
+  // A seat's attack on its own reading. The factor has six decimals in [0.997, 1.003]: 6001
+  // candidates. One fits when every shown duration that is not a sum is a whole-millisecond true
+  // time times it, rounded to the digits shown. With `joint`, the shown laps and total must fit
+  // too, under the named rule:
+  //   laps-as-shown: the rule in force. A lap is the sum of its shown sectors, the total the
+  //     shown laps plus the remainder.
+  //   scaled-once: the control. The time on track (the sum of the true sectors) times the factor
+  //     plus the remainder, rounded once. It does narrow the factor, so the search must see that.
+  //     It is built on true sectors rather than laps so it tests the search, not per-lap slack.
   type TotalRule = 'laps-as-shown' | 'scaled-once';
   interface Joint {
     /** Each lap's shown sectors, in seconds. */
     sectors: number[][];
-    /** The shown laps, in seconds. */
     laps: number[];
     total: number;
     remainderMs: number;
@@ -552,9 +477,7 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
         const target = Math.round(joint.total * 1000 * unit);
         let ok: boolean;
         if (joint.rule === 'laps-as-shown') {
-          // Each candidate true sector is shown as round(t times g), either way at a tie of
-          // exactly half a unit (as in `fits`); a lap is their sum. The laps so made must be
-          // the laps shown, and the total their sum plus the remainder.
+          // A candidate true sector shows as round(t * g), either way at an exact half-unit tie.
           const shownAs = (t: number): number[] => {
             const x = t * g * unit;
             const low = Math.floor(x);
@@ -569,7 +492,6 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
           const totals = sumsOf(lapSums).map((x) => x + joint.remainderMs * unit);
           ok = lapsFit && totals.some((x) => Math.abs(x - target) <= half);
         } else {
-          // The time on track as the sum of the true sectors.
           const lapCandidates = choices.map((lap) => sumsOf(lap));
           const onTrack = sumsOf(lapCandidates);
           ok = onTrack.some((t) => Math.abs((joint.remainderMs + t * g) * unit - target) <= half);
@@ -595,9 +517,7 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
       const shownAll = durations({ result: seen.result, telemetry: seen.telemetry });
       const parts = Object.entries(shownAll).filter(([p, v]) => !IS_SUM.test(p) && v > 0);
       const values = parts.map(([, v]) => v);
-      // A dozen durations and more are shown, and every one is read below: the parts one by
-      // one, the laps and the total as their sums. On the ring a reading holds fewer parts than
-      // that (nine sectors and the planned lap), the sums making up the rest.
+      // On the ring a reading holds nine sectors and the planned lap; sums make up the rest.
       expect(
         Object.keys(shownAll).length,
         `test ${test.test}: a dozen durations and more`,
@@ -606,8 +526,7 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
         values.length,
         `test ${test.test}: the parts, every sector among them`,
       ).toBeGreaterThanOrEqual(9);
-      // The true times at the same places lie on the millisecond grid: the premise of the
-      // attack. (Incident times are true durations the reading leaves out: they are not here.)
+      // The premise of the attack: the true times lie on the millisecond grid.
       const trueBoth = { result: test.result, telemetry: truth.telemetry };
       const trueValues = parts.map(([p]) => at(trueBoth, p) as number);
       for (const [k, v] of trueValues.entries())
@@ -620,15 +539,13 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
         factorsThatFit(toTheMicrosecond, 'micro'),
         `test ${test.test}, to the microsecond`,
       ).toEqual([f]);
-      // What the seat is shown, one duration at a time: the true factor fits, and so do nine
-      // in ten of all there are.
+      // One shown duration at a time, nine factors in ten fit.
       const each = factorsThatFit(values, 'hundredth');
       expect(each, `test ${test.test}`).toContain(f);
       expect(each.length, `test ${test.test}: factors that fit`).toBeGreaterThan(6001 * 0.9);
 
-      // The sectors, laps and total read together, the seat knowing the remainder to the
-      // millisecond (it does: the shown total minus the shown laps). Every factor the sectors
-      // alone allow still fits. The sums rule out none.
+      // Read together, with the remainder known (shown total minus shown laps), the sums rule
+      // out no factor the sectors allow.
       const sectors = (seen.telemetry.laps as Json[]).map((l) => l.sectors_s as number[]);
       const joint: Joint = {
         sectors,
@@ -643,12 +560,9 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
         factorsThatFit(sectors.flat(), 'hundredth', joint),
         `test ${test.test}: the sectors with the laps and the total`,
       ).toEqual(sectorsAlone);
-      // The same with every other duration of the reading beside them.
       const together = factorsThatFit(values, 'hundredth', joint);
       expect(together, `test ${test.test}: the whole reading with its sums`).toEqual(each);
-      // And they lie all over the range. No sixth of it (a tenth of a percent) holds fewer than
-      // one in twenty of them, so the reading does not place the factor, or the true total,
-      // anywhere within the bound.
+      // Spread over the range: every sixth of it holds at least one in twenty of them.
       const sixths = [0, 1, 2, 3, 4, 5].map(
         (k) =>
           together.filter((g) => Math.min(5, Math.floor((g - 0.997) / 0.001 + 1e-9)) === k).length,
@@ -659,12 +573,9 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
           `test ${test.test}: fitting factors by sixth of the range ${sixths.join(' ')}`,
         ).toBeGreaterThanOrEqual(0.05);
 
-      // The control for the search itself: a reading that does narrow the factor, worked out
-      // here for the same true result. The sectors as the rule before showed them, to the
-      // millisecond, with a total scaled once (the time on track, as the sum of its true
-      // sectors, times the factor, plus the remainder, rounded to the millisecond). A search
-      // that could not tell would prove nothing above. (On the 10 ms grid such a total says
-      // next to nothing: the grid itself is the reason for the rule.)
+      // The control for the search: the same result shown the old way (sectors to the
+      // millisecond, the total scaled once) must narrow the factor. A search that could not tell
+      // would prove nothing above.
       const msSectors = (test.result.sectors_s as number[][]).map((lap) =>
         lap.map((x) => shownTime(x, f, 1)),
       );
@@ -722,8 +633,7 @@ describe('gate 8 settings: noisy instruments and a car that leaves the road', ()
         round3(totals[k + 1]! - totals[k]!),
       ),
     );
-    // The long wheelbase in the signed-off car: the final car against the same car with the
-    // wheelbase put back. On the ring it costs its slower laps and the penalties, unscaled.
+    // The long wheelbase in the final car costs, on the ring, slower laps and the penalties.
     const without = structuredClone(record.states[finalState].design);
     without.chassis.wheelbase_m = record.states[0].design.chassis.wheelbase_m;
     expect(record.decisions[0].in_final_car.delta_s).toBe(round3(final - (await total(without))));

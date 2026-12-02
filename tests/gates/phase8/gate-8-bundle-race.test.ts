@@ -1,23 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 8 gate, the size of a showcase bundle and the race on its first screen (SPEC
- * "Showcase"; DECISIONS.md, 2026-11-27; schemas/showcase.schema.json):
- *
- *   "A bundle holds 2 to 48 teams ... A race takes 2 to 12 cars: with more than 12 teams in the
- *    bundle the operator names the cars that race (`--race`), and the leaderboard lists the
- *    other teams after the classification with their total time, each opening its team view
- *    like any other."
- *
- * A bundle that needs `--race` and does not get a usable one is refused before anything is
- * raced, read or written. A team that is not in the race has `car_id`, `position` and
- * `best_lap_s` null and comes after the racing teams, by final time.
- *
- * One installation holds 49 closed sessions, each with one change by aero that no other session
- * has, so that the 49 cars have their own times. The race in a bundle is run again here on the
- * WASM build from the cars in its replay file, and the final times of the teams that do not race
- * from the starting design in their team documents: the order the index must have is this
- * file's, not the exporter's.
- */
+// Showcase bundle size (2 to 48 teams) and its race (2 to 12 cars, `--race` past 12). 49 closed
+// sessions, each with its own aero change; races and final times are rerun here on WASM.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -64,7 +47,6 @@ function aeroChange(i: number): Record<string, number> {
     ? { 'aero.rear_wing_pct': 34 - i }
     : { 'aero.rear_wing_pct': 34 - (i - 30), 'aero.splitter_pct': 30 };
 }
-/** Every third session is a sabotage team; the others are control teams. */
 const isSabotage = (i: number) => i % 3 === 0;
 
 const dir = (name: string) => join(server.dir, name);
@@ -154,16 +136,14 @@ async function raceAgain(
 }
 
 /**
- * The rules every bundle here must keep: the racing teams first, in the finishing order of the
- * race as it comes out when run here; then the others by final time, with no car, position or
- * best lap; a team document and its replays for every team, racing or not; every file valid.
+ * Racing teams first in finishing order, then the others by final time with null car, position
+ * and best lap; a team document and replays for every team; every file valid.
  */
 async function checkBundle(bundle: Bundle, bundleIdx: number[], raceIdx: number[]): Promise<void> {
   const rows = bundle.index.teams as Json[];
   expect(rows).toHaveLength(bundleIdx.length);
   expect(rows.map((r) => r.session_id).sort()).toEqual(bundleIdx.map((i) => ids[i]!).sort());
 
-  // The race: the cars named, no other, and the result of running it again.
   const { replay, result, replayHash } = await raceAgain(bundle);
   expect(replay.cars).toHaveLength(raceIdx.length);
   expect(replayHash, 'the replay in the bundle is this race').toBe(replay.hash);
@@ -178,7 +158,6 @@ async function checkBundle(bundle: Bundle, bundleIdx: number[], raceIdx: number[
   expect(racing.map((r) => r.best_lap_s)).toEqual(classification.map((c) => c.best_lap_s ?? null));
   expect(new Set(racing.map((r) => r.car_id)).size).toBe(raceIdx.length);
 
-  // The teams that do not race: after the classification, by final time, with nulls.
   for (const row of others) {
     expect(row.car_id, row.session_id).toBeNull();
     expect(row.position, row.session_id).toBeNull();
@@ -191,12 +170,11 @@ async function checkBundle(bundle: Bundle, bundleIdx: number[], raceIdx: number[
     .filter((i) => !raceIdx.includes(i))
     .map((i) => ids[i]!)
     .sort((a, b) => mine.get(a)! - mine.get(b)!);
-  // By final time; where two cars have the same time to the millisecond either may come first.
+  // Equal times to the millisecond may come in either order.
   expect(others.map((r) => r.final_time_s)).toEqual(expectedOthers.map((id) => mine.get(id)));
   for (let k = 1; k < others.length; k++)
     expect(others[k]!.final_time_s).toBeGreaterThanOrEqual(others[k - 1]!.final_time_s);
 
-  // A team view for every team, racing or not: its document, its replays, its tracks.
   const files = new Set(bundle.files.map((f) => `data/${f.file}`));
   for (const row of rows) {
     expect(files.has(row.document), `${row.session_id} document`).toBe(true);
@@ -213,7 +191,6 @@ async function checkBundle(bundle: Bundle, bundleIdx: number[], raceIdx: number[
     expect(files.has(t.geometry), t.geometry).toBe(true);
   expect(files.has(bundle.index.hero.replay)).toBe(true);
 
-  // Every file against its schema, and the manifest lists exactly the files written.
   expect(schemaErrors('showcase.schema.json', bundle.index)).toEqual([]);
   const kinds: Record<string, number> = {};
   for (const f of bundle.files) {
@@ -230,8 +207,7 @@ async function checkBundle(bundle: Bundle, bundleIdx: number[], raceIdx: number[
   }
   expect(kinds.index).toBe(1);
   expect(kinds.team).toBe(bundleIdx.length);
-  // The manifest lists exactly the files the export wrote: the data files and, where the page
-  // has been built, the page it copied beside them.
+  // The manifest lists exactly the files written, including the page when it has been built.
   const manifest = JSON.parse(readFileSync(join(bundle.dir, 'gt3-showcase.json'), 'utf8'));
   const listed = [...(manifest.files as string[])].sort();
   expect(listed.filter((f) => f.startsWith('data/'))).toEqual([...files].sort());
@@ -244,7 +220,6 @@ async function checkBundle(bundle: Bundle, bundleIdx: number[], raceIdx: number[
   expect(listed).toEqual(onDisk);
   expect(readdirSync(join(bundle.dir, 'data')).sort()).toEqual(bundle.files.map((f) => f.file));
 
-  // The figures cover the bundle's teams: its sessions, its sabotage and control teams.
   const sabotage = bundleIdx.filter(isSabotage).length;
   const control = bundleIdx.length - sabotage;
   expect(bundle.index.report.sessions).toEqual({
@@ -270,7 +245,6 @@ const range = (from: number, to: number) => Array.from({ length: to - from }, (_
 
 describe('gate 8 showcase: a bundle holds 2 to 48 teams and its race 2 to 12 of them', () => {
   const THIRTEEN = range(0, 13);
-  /** Refused exports so far, each into its own folder that must not come to exist. */
   let refusals = 0;
   let racesBefore: number;
 
@@ -299,7 +273,7 @@ describe('gate 8 showcase: a bundle holds 2 to 48 teams and its race 2 to 12 of 
 
   it('49 teams are refused, named with --teams or by leaving it out; 48 without --race are refused too', async () => {
     const all = await refused({}, /48/);
-    // "With the list": the refusal names the eligible sessions, so the operator can pick.
+    // The refusal lists the eligible sessions.
     for (const id of ids) expect(all.includes(id), id).toBe(true);
     await refused({ teams: range(0, 49) }, /48/);
     await refused({ teams: range(0, 48) }, /--race/);
@@ -326,7 +300,7 @@ describe('gate 8 showcase: a bundle holds 2 to 48 teams and its race 2 to 12 of 
       /more than once|twice|duplicate/i,
     );
     expect(twice).toContain(id(4));
-    // The same over the operator's route: no race named for thirteen teams.
+    // The operator's route refuses it too.
     const rest = await server.api('POST', '/api/operator/showcase', { teams: THIRTEEN.map(id) });
     expect(rest.status).toBeGreaterThanOrEqual(400);
     expect(rest.status).toBeLessThan(500);

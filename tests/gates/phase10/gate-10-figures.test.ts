@@ -1,21 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- the product is driven as untyped JSON on purpose */
-/**
- * BUILD "Phase 10": "The figures (times, laps, place, crashes by kind, tire wear, calls, calls per
- * lap, latency median, 90th percentile and longest) match values scored by hand on a scripted
- * drive, for the driven race, the network alone and the standard driver."
- *
- * SPEC "The driver", What is measured: for the driven race and, on the same field and seed, for
- * the network alone (no radio) and the standard driver: total time, each lap, finishing place,
- * crashes (contacts, spins, off-track excursions, penalties, retirement, each counted by kind),
- * tire wear at the finish; for the radio: calls, calls per lap, and decision latency, the wall
- * time between the `race_status` result a call followed and the call's arrival (median, 90th
- * percentile, longest), with the simulated time that passed meanwhile.
- *
- * The scripted drive runs on the in-process server with the drive's clock in the test's hands, so
- * every time below is the test's own. The three races are re-run here on the WASM build from the
- * record's field, track, laps and seed (support-drive.ts) and their figures worked out from the
- * simulator's raw output; the radio's figures are worked out by hand from the script.
- */
+// A scripted drive's figures against values scored by hand: the radio's from the script, and the
+// driven, network-only and standard-driver races from re-runs on the WASM build.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   driverOf,
@@ -35,9 +20,8 @@ import {
   type Json,
 } from './support-drive.js';
 
-// The script, seconds after start_race on the test's clock. A status read is answered at the time
-// it is called (the clock does not move during a call) and describes the first step at or after
-// it, which for these whole and half seconds is the time itself.
+// Seconds after start_race. The clock does not move during a call, and on these whole and half
+// seconds a status read describes the time it was answered at.
 type Step = ['status' | 'radio', number, string?];
 const SCRIPT: Step[] = [
   ['radio', 2.0, 'push'], //         c1: no status before it: no latency
@@ -51,10 +35,8 @@ const SCRIPT: Step[] = [
   ['status', 120.0],
   ['radio', 120.5, 'save_tires'], // c6: 0.5
 ];
-// By hand: latencies of c2..c6 = 2.25, 1.5, 4, 10, 0.5; sorted 0.5, 1.5, 2.25, 4, 10 (n = 5):
-// median the middle one, 2.25; 90th percentile by nearest rank, position ceil(0.9 x 5) = 5: 10;
-// longest 10. The simulated lag is the same: each read described the time it was answered at.
-// Calls 6 over the race's 5 laps: 1.2 per lap. Status reads while the race ran: 4.
+// Sorted 0.5, 1.5, 2.25, 4, 10: median 2.25, p90 at rank ceil(0.9 x 5) = 5 is 10, longest 10.
+// The simulated lag is the same. 6 calls over 5 laps is 1.2 a lap.
 const LATENCY = { n: 5, median_s: 2.25, p90_s: 10, longest_s: 10 };
 
 describe('gate 10: the figures of a scripted drive', () => {
@@ -92,7 +74,6 @@ describe('gate 10: the figures of a scripted drive', () => {
     expect(radio.map((c) => [c.n, c.command, c.arrived_s])).toEqual(
       calls.map(([, w, cmd], i) => [i + 1, cmd, w]),
     );
-    // The status each call followed: the last one returned before it.
     const after = [null, 5, 30, 60, 60, 120];
     expect(radio.map((c) => c.after_status?.returned_s ?? null)).toEqual(after);
     expect(radio.map((c) => c.after_status?.t_s ?? null)).toEqual(after);
@@ -103,7 +84,6 @@ describe('gate 10: the figures of a scripted drive', () => {
   });
 
   it('the radio figures: 6 calls, 1.2 a lap, latency and lag 2.25, 10, 10 over 5', () => {
-    // The helper is the spread SPEC defines; checked here on the hand-sorted values first.
     expect(spreadOf([2.25, 1.5, 4, 10, 0.5])).toEqual(LATENCY);
     expect(record.driving.result.radio).toEqual({
       calls: 6,
@@ -120,8 +100,6 @@ describe('gate 10: the figures of a scripted drive', () => {
       const mine = await figuresOf(request, out, record.driving.race.car_id);
       const stored = record.driving.result[run];
       expect(stored).toEqual(mine);
-      // And by the rules between them: a lap per lap of the race, the total the laps plus the
-      // penalties when it finished, the best lap the least of them.
       expect(stored.laps_s).toHaveLength(record.driving.race.laps);
       expect(stored.status).toBe('finished');
       const laps = stored.laps_s as number[];
@@ -129,9 +107,8 @@ describe('gate 10: the figures of a scripted drive', () => {
         stored.total_time_s,
         2,
       );
-      // The best lap as classified, in whole milliseconds; the laps keep the replay's precision.
+      // The best lap is in whole ms; the laps keep the replay's precision.
       expect(stored.best_lap_s).toBe(r3(Math.min(...laps)));
-      // The place against the field's classification of the same run.
       expect(stored.position).toBe(
         out.result.classification.findIndex((c: Json) => c.car_id === stored.car_id) + 1,
       );

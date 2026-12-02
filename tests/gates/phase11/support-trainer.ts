@@ -1,7 +1,4 @@
-/**
- * Running `gt3-train` (SPEC "The driver lab", Training; docs/briefs/phase11-trainer.md item 4, which
- * says what it reads, prints and writes) as a child process, and reading what it leaves behind.
- */
+// Runs gt3-train as a child process and reads what it leaves behind.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,9 +35,7 @@ export interface TrainRun {
   stdout: string;
   stderr: string;
   out: string;
-  /** progress.jsonl, parsed, when it exists. */
   progress: Json[];
-  /** weights.txt as bytes, when it exists. */
   weights: Buffer | null;
   ms: number;
 }
@@ -58,7 +53,6 @@ export function trainerBuilt(): void {
     );
 }
 
-/** Runs gt3-train on a configuration (an object, written to a file here, or raw text). */
 export function train(
   dir: string,
   label: string,
@@ -106,17 +100,15 @@ export function train(
   });
 }
 
-/** What a directory holds (nothing when it does not exist). */
 export function contents(dir: string): string[] {
   return existsSync(dir) ? readdirSync(dir) : [];
 }
 
-/** A weights file read by SIM_API.md's rules: the format line, the header, the parameters. */
+/** A weights file as SIM_API.md describes it. */
 export interface WeightsFile {
   format: string;
   inputs: string[];
   hidden: number[];
-  /** Every parameter line, as written. */
   params: string[];
 }
 

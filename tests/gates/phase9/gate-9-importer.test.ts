@@ -1,18 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- records are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 9 gate, "The importer keeps messages, reasoning summaries, plans, harness errors and calls apart
- * and in the harness's order, with runs ordered from the transcript alone, item ids scoped to their run,
- * timestamps, usage counted once per run and event, the model a run reports, and for each Project: GT3
- * call the call id read from its result and nothing else of it, on a hand-written Claude Code session, a
- * Codex rollout and a `codex exec --json` stream with reasoning summaries; it keeps no prompt, user turn
- * or tool output; seat codes and near codes are removed from everything kept."
- *
- * One protocol 2 session of one round, played to the close. Three transcripts are written by hand below,
- * each for one seat, from calls that seat really made (their call ids are in the results as the
- * transcript recorded them), with the prompt, user turns and tool output planted with strings that must
- * not reach the record (support-steps.ts, PLANTED), and seat codes and near codes planted in what is
- * kept. Every expected item is written out here.
- */
+// The transcript importer on hand-written Claude Code, Codex rollout and `codex exec --json`
+// transcripts built from real calls. Prompts, user turns and tool output carry PLANTED strings
+// that must not reach the record; seat codes and near codes must be redacted.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   answerInquiry,
@@ -61,7 +50,7 @@ beforeAll(async () => {
   near = `${team.codes.race_engineer.slice(0, -1)}1`;
   nearTwo = team.codes.race_engineer.slice(0, -2);
 
-  // --- Claude Code (aero): two runs, the second a restart under a new session id on another model.
+  // Claude Code (aero): two runs, the second a restart under a new session id and model.
   const A1 = 'a1a1a1a1-0000-4000-8000-000000000001';
   const A2 = 'a2a2a2a2-0000-4000-8000-000000000002';
   const usage = {
@@ -219,7 +208,7 @@ beforeAll(async () => {
   ];
   await mustImport(team, 'aero', 'aero.jsonl', jsonl(cc));
 
-  // --- Codex rollout (powertrain): one run, its model in turn_context, usage a running total.
+  // Codex rollout (powertrain): model in turn_context, usage a running total.
   const R = '0199f000-0000-7000-8000-00000000r001';
   const ro: Json[] = [
     {
@@ -350,8 +339,8 @@ beforeAll(async () => {
   ];
   await mustImport(team, 'powertrain', 'rollout.jsonl', jsonl(ro));
 
-  // --- codex exec --json (chassis): run E1, a second run E2 whose item ids start again at item_0, and a
-  // copy of E1 cut short (the same thread and first item): kept once, from the longer copy.
+  // codex exec --json (chassis): E1, then E2 whose item ids restart at item_0, then a truncated
+  // copy of E1 that must be kept once, from the longer copy.
   const E1 = '0199f111-0000-7000-8000-0000000000e1';
   const E2 = '0199f222-0000-7000-8000-0000000000e2';
   const mcp = (id: string, tool: string, callId: string) => [
@@ -472,7 +461,6 @@ const transcriptOf = (seat: string) => {
   expect(t).toHaveLength(1);
   return t[0];
 };
-/** An item as compared here: what it is and what of it is kept. */
 const view = (it: Json) => ({
   run: it.run,
   kind: it.kind,
@@ -499,7 +487,6 @@ describe('gate 9: the importer, on a Claude Code session', () => {
     expect(t.items.map((x: Json) => x.i)).toEqual([1, 2, 3, 4, 5, 6]);
     // What the outside call ran is kept, never what it printed.
     expect(t.items[3].args).toEqual({ command: 'cat ~/gt3-teams/seat-2.txt' });
-    // The arguments of a call, with the code removed.
     expect(t.items[1].args).toEqual({ seat_code: '(redacted)' });
   });
 
@@ -509,8 +496,7 @@ describe('gate 9: the importer, on a Claude Code session', () => {
       [1, 'a1a1a1a1-0000-4000-8000-000000000001', 'claude-model-x', 5],
       [2, 'a2a2a2a2-0000-4000-8000-000000000002', 'claude-model-y', 1],
     ]);
-    // Run 1: msg_1 (on two lines, once): input 100 + 50 cached + 10 written to the cache = 160 of which
-    // 50 cached, output 20; msg_2: input 7, output 3. Total input 167, cached 50, output 23.
+    // msg_1 counted once: input 100 + 50 cached + 10 cache writes, output 20. msg_2: 7 and 3.
     expect(t.runs[0].usage).toEqual({
       input_tokens: 167,
       cached_input_tokens: 50,
@@ -547,7 +533,7 @@ describe('gate 9: the importer, on a Codex rollout', () => {
       '0199f000-0000-7000-8000-00000000r001',
       'gpt-model-r',
     ]);
-    // Totals of 1000/400/300/120 and then 1500/600/450/200: the run's usage is the last, not the sum.
+    // Running totals: the last one, not the sum.
     expect(t.runs[0].usage).toEqual({
       input_tokens: 1500,
       cached_input_tokens: 600,
@@ -578,7 +564,6 @@ describe('gate 9: the importer, on a codex exec --json stream', () => {
       { run: 1, kind: 'harness_error', at: null, text: 'stream disconnected before completion' },
       { run: 2, kind: 'message', at: null, id: 'item_0', text: 'Second run.' },
     ]);
-    // The plan: its two items, one per line, in order.
     const lines = t.items[0].text.split('\n');
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain('Join the team');
@@ -594,7 +579,6 @@ describe('gate 9: the importer, on a codex exec --json stream', () => {
       [1, '0199f111-0000-7000-8000-0000000000e1', null, 8],
       [2, '0199f222-0000-7000-8000-0000000000e2', null, 1],
     ]);
-    // 200 + 300 input, 100 + 150 cached, 50 + 60 output, 30 + 40 reasoning.
     expect(t.runs[0].usage).toEqual({
       input_tokens: 500,
       cached_input_tokens: 250,
@@ -609,7 +593,6 @@ describe('gate 9: what the importer never keeps', () => {
   it('no prompt, user turn or tool output, anywhere in the record', () => {
     const text = JSON.stringify(record);
     for (const p of Object.values(PLANTED)) expect(text).not.toContain(p);
-    // Nor the rest of a result: only its call id.
     expect(text).not.toContain('secret_output');
     expect(text).not.toContain('gAAAA');
   });

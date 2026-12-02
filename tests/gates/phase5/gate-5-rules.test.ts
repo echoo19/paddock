@@ -1,15 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- tool results are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 5 gate, items 2, 3 and 5:
- *
- *   2. "The 21st test run in study mode (single-agent, fixed budget) is rejected."
- *   3. "A frozen entry cannot be modified through any tool or endpoint."
- *   5. "Study mode hides other entries until submission."
- *
- * From SPEC "Rules the server enforces" (test budget, frozen entries, no peeking). Everything
- * goes through the built `gt3` command: MCP over both transports, the plain tool route, the
- * operator's REST routes, and the CLI.
- */
+// Server rules on the built `gt3` command, over every way in: the study test budget, frozen
+// entries, and study mode hiding other entries until submission.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -81,7 +72,7 @@ describe('gate 5 item 2: the 21st test run in study mode is rejected', () => {
       const session_id = await beginStudy(link, `budget-${transport}`);
       const design = exampleDesign(`Budget ${transport}`, 52);
 
-      // SPEC/API: a request refused before simulating costs nothing.
+      // A request refused before simulating costs nothing.
       const badDesign = structuredClone(design);
       badDesign.aero.rear_wing_pct = 150;
       const invalid = await link('run_test', {
@@ -117,7 +108,6 @@ describe('gate 5 item 2: the 21st test run in study mode is rejected', () => {
       expect(run21.ok).toBe(false);
       expect(run21.code).toBe('budget_exhausted');
       expect(JSON.stringify(run21.value)).not.toContain('test_run_id');
-      // On another track, with another lap count, through the other ways in: still refused.
       for (const other of ['http', 'stdio', 'plain'] as const) {
         const again = await links[other]('run_test', {
           session_id,
@@ -135,7 +125,6 @@ describe('gate 5 item 2: the 21st test run in study mode is rejected', () => {
       const rules = await link('get_rules', { session_id });
       expect(rules.value.session.test_runs_used).toBe(20);
       expect(rules.value.session.test_runs_remaining).toBe(0);
-      // validate_design stays free, and the session can still submit.
       expect((await link('validate_design', { session_id, design })).value.valid).toBe(true);
       const submit = await link('submit_entry', {
         session_id,
@@ -146,7 +135,6 @@ describe('gate 5 item 2: the 21st test run in study mode is rejected', () => {
       });
       expect(submit.ok, submit.message).toBe(true);
       expect(submit.value.entry.test_runs_used).toBe(20);
-      // The operator's record agrees: 20 stored runs, not 21.
       const detail = await server.api('GET', `/api/sessions/${submit.value.entry.session_id}`);
       expect(detail.body.session.test_runs_used).toBe(20);
       expect(detail.body.test_runs).toHaveLength(20);
@@ -196,10 +184,8 @@ describe('gate 5 item 2: the 21st test run in study mode is rejected', () => {
 });
 
 describe('gate 5 item 5: study mode hides other entries until submission', () => {
-  // What must not reach a study agent before it submits: anything of the entry `hidden`.
   const leaks = (text: string): string[] =>
-    // (The wing setting is searched for as the JSON it would arrive in: the bare digits also
-    // turn up in telemetry as a speed.)
+    // The wing setting is matched as JSON: the bare digits also appear in telemetry as a speed.
     [
       HIDDEN_NAME,
       hidden.entry.id,
@@ -232,7 +218,6 @@ describe('gate 5 item 5: study mode hides other entries until submission', () =>
         expect(r.code, `${tool} before submission`).toBe('forbidden');
         seen.push(JSON.stringify(r.value));
       }
-      // Nothing an agent may call before submitting carries another entry either.
       const design = exampleDesign(`Peek ${transport}`, 57);
       const run = await link('run_test', { session_id, design, track_id: 'copper-quay', laps: 1 });
       expect(run.ok).toBe(true);
@@ -250,8 +235,7 @@ describe('gate 5 item 5: study mode hides other entries until submission', () =>
         expect(r.ok, `${tool}: ${r.message}`).toBe(true);
         seen.push(JSON.stringify(r.value));
       }
-      // Another session's test run is not readable, and is not told apart from one that does
-      // not exist.
+      // Another session's test run answers like one that does not exist.
       const theirs = await link('get_telemetry', {
         session_id,
         test_run_id: hidden.tested[0]!.testRunId,
@@ -276,7 +260,6 @@ describe('gate 5 item 5: study mode hides other entries until submission', () =>
         noTrack.message!.replace('gen-0-000000', 'X'),
       );
 
-      // After submission the garage and the standings open.
       const submit = await link('submit_entry', {
         session_id,
         design,
@@ -339,7 +322,6 @@ describe('gate 5 item 5: study mode hides other entries until submission', () =>
     expect(codes['run one more test than the budget']).toBe('budget_exhausted');
     expect(codes['submit a second, changed design from the same session']).toBe('session_closed');
     expect(codes['test again after submitting']).toBe('session_closed');
-    // The entry is what was submitted, and every refused attempt is in its session log.
     const stored = await server.api('GET', `/api/entries/${out.entry.id}`);
     expect(stored.body.entry).toEqual(out.entry);
     const session = await server.api('GET', `/api/sessions/${out.entry.session_id}`);
@@ -428,8 +410,7 @@ describe('gate 5 item 3: a frozen entry cannot be modified through any tool or e
       const asAgent = await server.api(method, path, body, { auth: false });
       expect(asAgent.status, `${method} ${path} without the token`).toBeGreaterThanOrEqual(400);
     }
-    // Import is the one route that writes entries: it refuses this id with different content,
-    // whichever field changed.
+    // Import is the one route that writes entries.
     for (const mutate of [
       (e: Json) => (e.design.aero.rear_wing_pct = 90),
       (e: Json) => (e.notes = 'Edited after the fact.'),
@@ -443,14 +424,11 @@ describe('gate 5 item 3: a frozen entry cannot be modified through any tool or e
       expect(imported.status).toBe(409);
       expect(imported.body.error.code).toBe('conflict');
     }
-    // And without the operator token import is not available at all.
     const anonymous = await server.api('POST', '/api/entries/import', changed, { auth: false });
     expect(anonymous.status).toBe(401);
-    // Importing the identical file is accepted and creates nothing.
     const same = await server.api('POST', '/api/entries/import', exported);
     expect(same.status).toBe(200);
     expect(same.body.created).toBe(false);
-    // Archiving hides an entry; it does not change it.
     expect(
       (await server.api('POST', `/api/entries/${id}/archive`, { archived: true })).status,
     ).toBe(200);
@@ -476,13 +454,12 @@ describe('gate 5 item 3: a frozen entry cannot be modified through any tool or e
     expect(refused.code).toBe(1);
     expect(refused.stderr + refused.stdout).toMatch(/conflict|different content|already/i);
 
-    // Remove it. The id is now a tombstone: the changed file is still refused.
+    // A removed id is a tombstone: the changed file is still refused.
     expect((await server.gt3(['entry', 'remove', id])).code).toBe(0);
     expect((await server.api('GET', `/api/entries/${id}`)).status).toBe(404);
     const afterRemoval = await server.gt3(['entry', 'import', bad]);
     expect(afterRemoval.code).toBe(1);
     expect((await server.api('GET', `/api/entries/${id}`)).status).toBe(404);
-    // The original comes back as it was.
     expect((await server.gt3(['entry', 'import', good])).code).toBe(0);
     expect(await current()).toEqual(exported);
   });

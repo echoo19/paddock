@@ -1,17 +1,5 @@
-/**
- * Gate 2 (BUILD.md, Phase 2) item 4 on the canonical WASM build: 50 generated tracks, the
- * reference car finishes all of them (3 laps each).
- *
- * The seeds are QA's choice: small seeds, powers of two and their neighbours, both ends of the
- * u32 range, and seeded random u32 values. Each track must be generated deterministically,
- * match track.schema.json with `kind: "generated"` and its generator block, pass the
- * simulator's own track validation (`track_geometry` succeeds and matches its schema), put the
- * start line on a straight at least 30 m from any corner (SIM_API.md), and stay within the
- * generator's documented envelope (DECISIONS.md 2026-11-24: 10 to 14 m wide, at least 5
- * corners turning both ways, at most 2.6 km; the "tightest bend 14 m" there is reported, since
- * the generator's own doc says "near 14 m or wider"). Reported: lap length,
- * corner count, percent off theoretical, and how different the tracks are from each other.
- */
+// 50 generated tracks: deterministic, valid, inside the generator's envelope (10 to 14 m wide,
+// at least 5 corners both ways, at most 2.6 km), and the reference car finishes them all.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Telemetry, Track, TrackGeometry } from '@gt3/shared';
 import { loadWasmSim } from '@gt3/shared/wasm-sim';
@@ -105,7 +93,6 @@ describe('gate 2 item 4: generated tracks', () => {
       expect(track.generator).toEqual({ version: 1, seed });
       assertSchema('track-geometry', geom, `geometry ${seed}`);
       expect(geom.track_id).toBe(track.id);
-      // The geometry this process computes equals the worker's.
       expect(JSON.stringify(sim.trackGeometry(track))).toBe(JSON.stringify(geom));
     }
   });
@@ -123,12 +110,11 @@ describe('gate 2 item 4: generated tracks', () => {
       expect(geom.length_m, label).toBeLessThanOrEqual(2600);
       expect(geom.corners.length, label).toBeGreaterThanOrEqual(5);
       expect(new Set(geom.corners.map((c) => c.direction)).size, label).toBe(2);
-      // SIM_API.md / PHYSICS.md section 9: no bend tighter than half the width plus 1 m.
+      // PHYSICS.md section 9: no bend tighter than half the width plus 1 m.
       const tightest = Math.min(...geom.corners.map((c) => c.min_radius_m));
       expect(tightest, label).toBeGreaterThanOrEqual(track.width_m / 2 + 1);
     }
-    // DECISIONS.md says "tightest bend 14 m"; the generator's own doc says "near 14 m or
-    // wider". Reported, not asserted.
+    // The generator aims for bends near 14 m or wider. Reported, not asserted.
     const under = rows
       .map((r) => ({ seed: r.seed, r: Math.min(...r.geom.corners.map((c) => c.min_radius_m)) }))
       .filter((x) => x.r < 14);

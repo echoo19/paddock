@@ -1,24 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return -- trainer output is read as untyped JSON on purpose */
-/**
- * BUILD "Phase 11", the trainer (`gt3-train`, run as the server runs it):
- *
- * - item 1: "any legal configuration gives the same weights on one thread and on several, and twice
- *   in fresh processes". Five configurations that between them put every numeric setting of SPEC's
- *   table at both ends of its range are each trained three times, each in a fresh process: on one
- *   thread, on four, and on three. The weights files must be equal byte for byte, and so must every
- *   progress line but the wall time it reports (SPEC: "The trainer is deterministic").
- * - item 2, on the trainer's side: "Every limit of SPEC's table is enforced, at both ends, with the
- *   setting named". A configuration one step outside any limit is refused with exit status 2 and one
- *   JSON line naming the setting, and the trainer writes nothing.
- *
- * Also held here, from SPEC and SIM_API.md: what the trainer writes (a `gt3-instinct-2` file with the
- * input groups in the schema's order and the widths in its header; a `done` line with the parameter
- * count worked out here from the groups' widths and the layer widths, the laps used, which are the
- * job's cost, and the SHA-256 of the weights file).
- *
- * The committed configuration's retrain (about ten minutes) is in
- * tests/sim-gates/tests/gate11_trainer_retrain.rs, which runs in the full pass only.
- */
+// gt3-train: deterministic weights on any thread count, every limit refused with the setting named,
+// and the weights file and progress lines it writes. The full retrain is in tests/sim-gates.
 import { describe, expect, it } from 'vitest';
 import { AT_LIMITS, OUTSIDE } from './limits.js';
 import { laps, smallConfig } from './support-lab.js';
@@ -52,7 +34,6 @@ describe('gate 11, gt3-train refuses every configuration outside the limits', ()
     expect(o.at, `${o.name}: named ${JSON.stringify(line.setting)}`).toContain(line.setting);
     expect(typeof line.message).toBe('string');
     expect(line.message.length).toBeGreaterThan(0);
-    // A refused configuration writes nothing.
     expect(contents(r.out), o.name).toEqual([]);
   });
 
@@ -90,7 +71,6 @@ describe('gate 11, any legal configuration trains to the same weights on any thr
         );
       }
 
-      // What the run wrote, by SPEC and SIM_API.md.
       const w = parseWeights(one!.weights!.toString('utf8'));
       expect(w.format).toBe('gt3-instinct-2');
       expect(w.inputs).toEqual(GROUPS.filter((g) => config.inputs.includes(g)));
@@ -124,7 +104,7 @@ describe('gate 11, any legal configuration trains to the same weights on any thr
   );
 
   it('the parameter cap: the largest legal network has fewer than 10,000 parameters', () => {
-    // Every group read, two layers of 64: SPEC's cap of 10,000 is never the limit that binds.
+    // Every group read, two layers of 64: the cap never binds.
     expect(parameterCount(GROUPS, [64, 64])).toBe(9411);
     expect(parameterCount(GROUPS, [64, 64])).toBeLessThanOrEqual(10_000);
   });

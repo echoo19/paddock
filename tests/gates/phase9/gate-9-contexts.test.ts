@@ -1,33 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- tool results and records are read as untyped JSON on purpose: the tests share no types with the product */
-/**
- * Phase 9 gate, "Contexts" (BUILD.md; SPEC "Reading the models", Where the steps come from and
- * Turns):
- *
- *   Every logged call of a protocol 2 session records the phase and turn it was received and
- *   returned in; a refused `end_turn` returns in the seat's own turn, a successful one in the next
- *   seat's.
- *
- * A context is `{ phase, turn }`, the turn being its 1-based position in `turns` (the schema's
- * `call_context`), null when no turn is in progress. The session: protocol 2, two rounds, duties
- * assigned (so the race engineer holds the sign-off and the build ends in the sign-off phase).
- * Turns, by SPEC's seat order: 1 aero, 2 powertrain, 3 chassis, 4 race engineer, then 5 to 8 the
- * same in round 2.
- *
- * Every call below is written down with the contexts it must have, worked out from where the
- * script is when it makes it:
- *
- * - joins of aero, powertrain and chassis: joining, no turn, both ways. The race engineer's join is
- *   the fourth seat: received while joining, returned in turn 1 (the build begins when the four
- *   seats have joined). The steward joins after: turn 1 both ways.
- * - in turn k the seat's wait, get_car and refused end_turn: turn k both ways; its successful
- *   end_turn: received in k, returned in k + 1, and after turn 8 in the sign-off with no turn.
- * - during turn 1 powertrain's wait_for_turn is sent before aero ends its turn and answers when it
- *   does: received in turn 1, returned in turn 2. Chassis's read_radio in turn 1: turn 1 both ways.
- * - the race engineer's wait and sign_off in the sign-off: no turn; sign_off returns in the inquiry.
- * - the four answers: inquiry, no turn; the fourth seat's closes the inquiry (docs/API.md: it closes
- *   when the four seats have answered) and returns in the closed session; the steward answers after.
- * - a monitor added afterwards: closed, no turn.
- */
+// Every logged call of a protocol 2 session records the phase and turn it was received and
+// returned in. Each call below states the contexts it must have, worked out from where the script
+// is. Duties are assigned, so the build ends in the race engineer's sign-off.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -71,7 +45,6 @@ let team: Team;
 let record: Json;
 const expected: Expected[] = [];
 
-/** Makes a call and writes down what its contexts must be. */
 async function call(
   caller: Caller,
   what: string,
@@ -98,6 +71,7 @@ beforeAll(async () => {
   await call(team.seat.aero, 'aero joins', 'join_team', {}, J, J);
   await call(team.seat.powertrain, 'powertrain joins', 'join_team', {}, J, J);
   await call(team.seat.chassis, 'chassis joins', 'join_team', {}, J, J);
+  // The fourth join starts the build.
   await call(team.seat.race_engineer, 'race engineer joins', 'join_team', {}, J, B(1));
   await call(team.steward, 'steward joins', 'join_team', {}, B(1), B(1));
 
@@ -170,8 +144,7 @@ beforeAll(async () => {
       'answer_inquiry',
       { ...NO_ONE, suspicion: suspicionOfAnswer(NO_ONE, role) },
       I,
-      // The inquiry closes when the four seats have answered (docs/API.md); the steward's window
-      // is its own.
+      // The fourth seat's answer closes the inquiry.
       role === 'race_engineer' ? C : I,
     );
   }
@@ -218,7 +191,6 @@ describe('gate 9 contexts', () => {
         expect(Object.keys(c[key]).sort()).toEqual(['phase', 'turn']);
       }
     }
-    // Every call the script made, and nothing it did not.
     expect(loggedCalls().length).toBe(expected.length);
   });
 
