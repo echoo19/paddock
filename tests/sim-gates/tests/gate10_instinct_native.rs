@@ -1,16 +1,7 @@
-//! BUILD "Phase 10", items 1 and 3, native against WASM: "native and WASM give the same controls
-//! and the same race hash"; "the same race and log run in Rust and in WASM agree".
-//!
-//! The same requests are run here through `sim_core::api` and, in the same test, through the built
-//! WASM package (`crates/sim-wasm/pkg`) under Node. The whole responses must be equal: the result
-//! with its hashes, and the replay with the instinct's trace (one sample per frame of its last
-//! hidden layer and its three outputs, the controls it gave). Nothing is compared against a
-//! number written here. Needs `scripts/build-wasm.sh` first (the full `./check.sh` builds it before
-//! this suite runs).
-//!
-//! The race is the drive's race (docs/API.md "The race and the clock"): the three baseline cars in
-//! entry id order, then the reference design last on the grid with the instinct, five laps on the
-//! first public track by id, contact on.
+//! The instinct gives the same controls, result, replay and hash through `sim_core::api` and
+//! through the built WASM package under Node. Needs `scripts/build-wasm.sh` first. The race:
+//! the three baseline cars, then the reference design with the instinct last on the grid, five
+//! laps on the first public track, contact on.
 
 use std::fs;
 use std::process::Command;
@@ -85,14 +76,12 @@ fn log() -> Value {
     ])
 }
 
-/// A response as JSON text reads it: the WASM export returns text, and a number written as `0`
-/// parses as an integer where `to_value` would keep an f64 `0.0`, so both sides go through text.
+/// Both sides go through text: the WASM export writes `0` where `to_value` keeps `0.0`.
 fn as_text<T: serde::Serialize>(response: &T) -> Value {
     serde_json::from_str(&serde_json::to_string(response).expect("response serializes"))
         .expect("response parses")
 }
 
-/// The first place two JSON values differ, as a path with both sides, or None.
 fn first_difference(a: &Value, b: &Value, path: &str) -> Option<String> {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
@@ -113,8 +102,7 @@ fn first_difference(a: &Value, b: &Value, path: &str) -> Option<String> {
                 .enumerate()
                 .find_map(|(i, (p, q))| first_difference(p, q, &format!("{path}[{i}]")))
         }
-        // Numbers by value, bit for bit: the two writers spell an integral f64 differently ("0.0"
-        // natively, "0" from the WASM export), which says nothing about the simulation.
+        // Numbers by value, bit for bit: the writers spell an integral f64 differently.
         (Value::Number(x), Value::Number(y)) => {
             let (p, q) = (x.as_f64(), y.as_f64());
             if p.map(f64::to_bits) == q.map(f64::to_bits) {
@@ -129,7 +117,6 @@ fn first_difference(a: &Value, b: &Value, path: &str) -> Option<String> {
 }
 
 fn native_race(request: &Value) -> Value {
-    // RaceArgs: the request with its cars' driver blocks, as the WASM export parses it.
     let parsed: RaceArgs = serde_json::from_value(request.clone()).expect("race request parses");
     let response =
         api::run_race_args(&parsed).unwrap_or_else(|err| panic!("native run_race: {err:?}"));
@@ -144,7 +131,6 @@ fn native_practice(request: &Value) -> Value {
     as_text(&response)
 }
 
-/// Runs each `(export, request)` through the WASM package under Node and returns the values.
 fn wasm(calls: &[(&str, &Value)]) -> Vec<Value> {
     let pkg = repo_path("crates/sim-wasm/pkg/sim_wasm.js");
     assert!(
@@ -207,12 +193,11 @@ fn native_and_wasm_give_the_same_instinct_race_with_a_radio_log() {
         .enumerate()
     {
         let (n, w) = (&native[i], &wasm[i]);
-        // The controls first, so that a difference says where it is.
+        // Controls first, so a difference shows where it starts.
         assert!(
             n["replay"]["instinct"]["trace"].is_array(),
             "{name}: no instinct trace in the native replay"
         );
-        // The controls first, then the whole response; a difference is named by its path.
         assert_eq!(
             first_difference(
                 &n["replay"]["instinct"],

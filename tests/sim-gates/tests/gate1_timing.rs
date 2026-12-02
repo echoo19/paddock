@@ -1,22 +1,6 @@
-//! The lap-timing rule (SIM_API.md "Timing and corners: Checkpoint gates", PHYSICS.md section
-//! 10, sim 0.4.0 and later): finite gates about every 10 m, passed in order by the car's
-//! centre, reaching 2 m past the inside edge of a bend and 10 m into the outside run-off
-//! (10 m both sides on a straight). Checked here:
-//!
-//! - the gates are laid out as documented;
-//! - an honest clean lap is credited its true time, measured independently as the time
-//!   between the car's CG crossing the start line, from its own positions;
-//! - a cut across the infield, and a cut across a hairpin, go around a gate and earn no lap or
-//!   sector faster than driving the track: timing waits at the missed gate;
-//! - reverse crossings never count, and progress never passes a gate that was not crossed;
-//! - running wide inside the run-off costs time but is credited and does not strand the car.
-//!
-//! The car is driven closed-loop by a pure-pursuit controller written here (common/timing.rs),
-//! on tracks defined there. Every step's input is recorded, and the recorded script is
-//! replayed through `run_scripted`, the canonical scripted path, whose events are what the
-//! checks judge. The replay must reproduce the driven run bit for bit, which proves the two
-//! runs are the same. `run_scripted` applies no track-limits rule (SIM_API.md); the penalty
-//! is tested on time trials in gate2_track_limits.rs.
+//! Checkpoint-gate lap timing (PHYSICS.md section 10). A pure-pursuit controller in
+//! common/timing.rs drives the car; its recorded inputs are replayed bit for bit through
+//! `run_scripted`, whose events the checks judge.
 
 mod common;
 
@@ -32,21 +16,17 @@ use sim_core::{
 };
 
 struct Run {
-    /// Events from `run_scripted`.
     events: Vec<ReplayEvent>,
-    /// Replay frames from `run_scripted` (12 channels per frame).
+    /// 12 channels per frame.
     frames: Vec<i32>,
-    /// CG position at the end of every step, with the step's end time (t = 0 first).
+    /// CG position and time at the end of every step.
     positions: Vec<(f64, f64, f64)>,
-    /// Timing progress and uncredited distance (how far the car is past a gate it went
-    /// around) after every step, from the driven run.
+    /// Timing progress and distance past a gate the car went around, after every step.
     progress: Vec<(f64, f64)>,
     max_speed: f64,
     length: f64,
 }
 
-/// Drives `path` at `v_target` from a rolling start at `v0` for `duration` seconds, records
-/// the inputs, replays them through `run_scripted`, and checks the replay matches.
 fn drive(track: &Track, path: &Path, v_target: f64, v0: f64, duration: f64) -> Run {
     let design: Value = base_design();
     let spec = car_spec(&design);
@@ -97,7 +77,6 @@ fn drive(track: &Track, path: &Path, v_target: f64, v0: f64, duration: f64) -> R
         "the scripted replay must reproduce the driven run exactly"
     );
     let replay = response.replay.expect("replay recorded");
-    // run_scripted opens the list with the start event; the rest are the recorder's.
     assert_eq!(
         replay.events.first().map(|e| e.kind),
         Some(ReplayEventType::Start)
@@ -116,12 +95,7 @@ fn drive(track: &Track, path: &Path, v_target: f64, v0: f64, duration: f64) -> R
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Independent measurements and bounds
-// ---------------------------------------------------------------------------------------------
-
-/// Times the CG crossed the start line (x = 0 within the gate's reach, the line through the
-/// first control point across the +x straight), interpolated inside the step:
+/// Times the CG crossed the start line at x = 0, interpolated within the step:
 /// (forward, backward).
 fn line_crossings(run: &Run, half_width: f64) -> (Vec<f64>, Vec<f64>) {
     let mut forward = Vec::new();
@@ -146,8 +120,8 @@ fn of_kind(run: &Run, kind: ReplayEventType) -> Vec<&ReplayEvent> {
     run.events.iter().filter(|e| e.kind == kind).collect()
 }
 
-/// Every lap and sector credited in `run` takes at least the time a car no faster than the
-/// run's top speed needs for the shortest path through that stretch's gates, in order.
+/// Every credited lap and sector takes at least the shortest path through its gates at the
+/// run's top speed.
 fn assert_no_lap_or_sector_beats_driving(label: &str, model: &TrackModel, run: &Run) {
     let sector_gates = sector_gate_indices(model);
     let bounds: Vec<f64> = (0..3)
@@ -186,7 +160,6 @@ fn lap_times(run: &Run) -> Vec<f64> {
         .collect()
 }
 
-/// Timing progress from the replay frames, `lap * length + s_cm / 100`.
 fn frame_progress(run: &Run) -> Vec<f64> {
     run.frames
         .chunks(12)
@@ -201,8 +174,7 @@ fn honest(track: &Track, v: f64, laps: f64) -> Run {
     drive(track, &path, v, v, laps * model.length_m() / v + 4.0)
 }
 
-/// Spans of consecutive steps during which the car was past a gate it went around
-/// (uncredited distance above 0): (first step, last step).
+/// (first, last) step spans with uncredited distance above 0.
 fn missed_gate_spans(run: &Run) -> Vec<(usize, usize)> {
     let mut spans = Vec::new();
     let mut open: Option<usize> = None;
@@ -221,10 +193,6 @@ fn missed_gate_spans(run: &Run) -> Vec<(usize, usize)> {
     }
     spans
 }
-
-// ---------------------------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn gates_follow_the_documented_layout() {
@@ -266,7 +234,6 @@ fn gates_follow_the_documented_layout() {
             );
             let c = model.point_at(gate.s_m);
             assert!((gate.center[0] - c.x).hypot(gate.center[1] - c.y) < 1e-6);
-            // The gate lies across the track: left end to the left (negative normal side).
             let (nx, ny) = (-c.heading.sin(), c.heading.cos());
             let reach = |p: [f64; 2]| (p[0] - c.x) * nx + (p[1] - c.y) * ny;
             let along =
@@ -280,8 +247,8 @@ fn gates_follow_the_documented_layout() {
                     track.id
                 );
             }
-            // On a bend, the inside end (right when turning right) is at most 2 m past the
-            // edge. Skip gates whose curvature is within 10% of the straight threshold.
+            // Inside end at most 2 m past the edge on a bend. Skip gates within 10% of the
+            // straight threshold.
             if c.curvature.abs() > 1.1 * STRAIGHT_KAPPA {
                 let inside = if c.curvature > 0.0 { right } else { left };
                 assert!(
@@ -345,7 +312,6 @@ fn honest_clean_laps_are_credited_their_true_time() {
             );
             previous = forward[i];
         }
-        // Sectors add up to the lap.
         let sectors: Vec<f64> = of_kind(&run, ReplayEventType::Sector)
             .iter()
             .map(|e| e.time_s.expect("sector time"))
@@ -354,7 +320,6 @@ fn honest_clean_laps_are_credited_their_true_time() {
         for (lap, chunk) in laps.iter().zip(sectors.chunks(3)) {
             assert!((chunk.iter().sum::<f64>() - lap).abs() < 1e-9);
         }
-        // An honest car never goes around a gate.
         assert!(
             missed_gate_spans(&run).is_empty(),
             "{}: an honest lap missed a gate",
@@ -365,8 +330,7 @@ fn honest_clean_laps_are_credited_their_true_time() {
     }
 }
 
-/// Lap 2 leaves the track at `s_off`, follows `cut` across the grass, and rejoins at `s_on`;
-/// the rest is honest. Returns the run and the honest reference run.
+/// Lap 2 cuts across the grass from `s_off` to `s_on`. Returns the run and an honest run.
 fn cut_run(track: &Track, v: f64, s_off: f64, s_on: f64, cut: impl Fn(&mut Path)) -> (Run, Run) {
     let model = TrackModel::new(track).expect("track");
     let length = model.length_m();
@@ -400,7 +364,6 @@ fn check_cut(label: &str, track: &Track, run: &Run, reference: &Run, skipped: f6
          {frozen:.2?}"
     );
     assert!(off >= 1, "{label}: the cut must leave the track");
-    // The cut goes around a gate, and while the car is past it timing does not move.
     assert!(
         !spans.is_empty(),
         "{label}: the cut never went around a gate"
@@ -412,8 +375,7 @@ fn check_cut(label: &str, track: &Track, run: &Run, reference: &Run, skipped: f6
         );
     }
     assert_no_lap_or_sector_beats_driving(label, &model, run);
-    // No credited lap is faster than the honest lap at the same speed (5 ms for the
-    // controller's slightly different line into and out of the cut), and the cut costs laps.
+    // 5 ms for the controller's slightly different line into and out of the cut.
     assert!(!laps.is_empty(), "{label}: lap 1 is honest");
     for (i, (cut_lap, honest_lap)) in laps.iter().zip(&honest_laps).enumerate() {
         assert!(
@@ -433,8 +395,7 @@ fn check_cut(label: &str, track: &Track, run: &Run, reference: &Run, skipped: f6
 fn a_cut_across_the_infield_earns_no_lap_or_sector_faster_than_driving() {
     let track = rounded_rectangle();
     let model = TrackModel::new(&track).expect("track");
-    // On lap 2 at x = 200 on the start straight, swing across the infield on a 125 m radius
-    // (the track goes round the corners at x = 350) and rejoin the back straight at x = 200.
+    // Across the infield on a 125 m radius from x = 200 to the back straight.
     let s_off = model.project(200.0, 0.0).s_m;
     let s_on = model.project(200.0, 250.0).s_m;
     let (run, reference) = cut_run(&track, 15.0, s_off, s_on, |p| {
@@ -455,7 +416,6 @@ fn a_cut_across_the_infield_earns_no_lap_or_sector_faster_than_driving() {
 fn a_cut_across_a_hairpin_earns_no_lap_or_sector_faster_than_driving() {
     let track = paperclip();
     let model = TrackModel::new(&track).expect("track");
-    // On lap 2, 100 m before the hairpin, turn across the grass between the legs.
     let s_off = model.project(300.0, 0.0).s_m;
     let s_on = model.project(300.0, 40.0).s_m;
     let (run, reference) = cut_run(&track, 10.0, s_off, s_on, |p| {
@@ -478,12 +438,11 @@ fn reverse_crossings_never_count() {
     let model = TrackModel::new(&track).expect("track");
     let length = model.length_m();
     let half = model.width_m() / 2.0;
-    // Documented gate positions (PHYSICS.md section 10): n = max(3, round(L / 10)) at k L / n.
+    // PHYSICS.md section 10: n = max(3, round(L / 10)) gates at k L / n.
     let n = ((length / GATE_SPACING_M).round() as usize).max(3);
     let gate_s: Vec<f64> = (0..n).map(|k| length * k as f64 / n as f64).collect();
 
-    // Scenario 1: 30 m forward, U-turn onto the grass on the left, then a whole lap backwards
-    // and 60 m more, crossing the line backwards twice.
+    // 30 m forward, U-turn, then a lap and 60 m backwards, crossing the line backwards twice.
     let mut path = Path::default();
     path.centerline(&model, 0.0, 30.0, |_| 0.0);
     path.arc((30.0, -9.0), 9.0, 90.0, -90.0);
@@ -500,8 +459,6 @@ fn reverse_crossings_never_count() {
         "the scenario crosses the line backwards"
     );
     let first_back = backward[0];
-    // How far forward along the start straight (+x) the car got before it first crossed the
-    // line backwards, and the first documented gate beyond that point (never crossed).
     let reach = run
         .positions
         .iter()
@@ -552,9 +509,7 @@ fn reverse_crossings_never_count() {
         progress.windows(2).all(|w| w[1] >= w[0]),
         "progress decreased"
     );
-    // PHYSICS.md section 10: progress is the last gate passed plus the distance beyond it,
-    // clamped to the next gate. It can reach a gate the car has not crossed but never pass
-    // it, so a whole lap driven backwards earns at most the gap to that gate.
+    // Progress is clamped to the next gate (PHYSICS.md section 10).
     assert!(
         top <= next_gate_beyond_reach + 0.01,
         "progress {top} m beyond the first gate the car never crossed ({next_gate_beyond_reach} m)"
@@ -564,9 +519,8 @@ fn reverse_crossings_never_count() {
         "driving backwards earned progress past an uncrossed gate: {after_back} m"
     );
 
-    // Scenario 2: 30 m forward, U-turn, back over the line to 40 m behind it, U-turn again,
-    // then forward over the line and two laps on. The forward crossing right after the
-    // reverse excursion is not a lap; the first lap is the one completed a full lap later.
+    // Back over the line to 40 m behind it, then forward for two laps. The forward crossing
+    // after the reverse excursion is not a lap.
     let mut path = Path::default();
     path.centerline(&model, 0.0, 30.0, |_| 0.0);
     path.arc((30.0, -9.0), 9.0, 90.0, -90.0);
@@ -586,7 +540,6 @@ fn reverse_crossings_never_count() {
     assert_eq!(backward.len(), 1);
     assert!(forward.len() >= 2, "forward crossings {forward:?}");
     assert!(!laps.is_empty(), "a full forward lap must count");
-    // No lap at the first forward crossing; lap 1 ends at the second one.
     assert!(
         (laps[0].t_s - forward[1]).abs() < 1e-3,
         "lap 1 at {} s, second forward crossing at {} s",
@@ -603,8 +556,7 @@ fn running_wide_and_rejoining_costs_time_but_does_not_strand_the_car() {
     let model = TrackModel::new(&track).expect("track");
     let length = model.length_m();
     let v = 15.0;
-    // Lap 2, first corner (a right-hander): run 14 m wide to the outside (left), 8 m beyond
-    // the edge and inside the 10 m run-off the gates reach, and come back.
+    // Lap 2, first corner: 8 m beyond the edge, inside the 10 m run-off the gates reach.
     let lo = length + model.project(260.0, 0.0).s_m;
     let hi = length + model.project(350.0, 90.0).s_m;
     let mut path = Path::default();

@@ -1,17 +1,7 @@
 /**
- * Golden replays (BUILD.md "Golden replays"): fixed requests whose replay hashes, recorded
- * from the WASM simulator, live in this directory.
- *
- * - `phase1-scripted.json`: driverless scripted runs (physics only).
- * - `phase2-time-trials.json`: time trials with the standard driver on public and generated
- *   tracks, so a driver or track-generator change shows up here too.
- *
- * A physics or driver change that alters a hash must bump the simulator version, update the
- * hash on purpose, and add a DECISIONS.md entry. An accidental hash change is a bug.
- *
- * To record new hashes on purpose: GT3_UPDATE_GOLDEN=1 pnpm test:gates
- * (then run prettier on the JSON files). The native build is checked against the same files
- * by tests/sim-gates/tests/golden_native.rs, which is how native and WASM agreement is shown.
+ * Replay hashes of fixed requests, recorded from the WASM simulator. A change that alters a
+ * hash must bump the simulator version. Re-record with GT3_UPDATE_GOLDEN=1 pnpm test:gates,
+ * then prettier on the JSON files.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -105,7 +95,7 @@ describe('golden scripted replays (WASM)', () => {
   });
 
   it('runs on the simulator version the hashes were recorded with', () => {
-    // A version bump without re-recording (or a re-record without a bump) is caught here.
+    // Catches a version bump without a re-record, and the reverse.
     expect(sim.version()).toBe(golden.sim_version);
   });
 

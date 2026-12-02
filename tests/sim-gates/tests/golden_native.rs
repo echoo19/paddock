@@ -1,9 +1,6 @@
-//! The native build reproduces the golden replays recorded from WASM in `tests/golden/`
-//! (CLAUDE.md: native and WASM must agree bit for bit):
-//!
-//! - `phase1-scripted.json`: driverless scripted runs;
-//! - `phase2-time-trials.json`: time trials with the standard driver on public and generated
-//!   tracks (so the driver and the track generator agree across builds too).
+//! The native build reproduces, bit for bit, the golden replays recorded from WASM in
+//! `tests/golden/`: driverless scripted runs, and time trials with the standard driver on
+//! public and generated tracks.
 
 use serde_json::{Value, json};
 use sim_core::{SIM_VERSION, ScriptedRequest, TimeTrialRequest};

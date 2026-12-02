@@ -1,9 +1,6 @@
-//! Recovery (BUILD.md Phase 2, SIM_API.md "Off track": "the car can always rejoin"): the
-//! standard driver is knocked off its line on each public track by overriding its controls
-//! for one to two seconds, natively, through `time_trial::run_with_controller` (the WASM API
-//! has no way to inject an upset). The driver is still called every step so its own state
-//! advances; its output is discarded during the override. Every upset run must rejoin and
-//! finish all its laps. Time lost and incidents are printed for the report.
+//! The standard driver always rejoins. Its controls are overridden for one to two seconds
+//! (natively; the WASM API cannot inject an upset) while it still runs every step, and every
+//! upset run must finish all its laps.
 
 mod common;
 
@@ -132,7 +129,6 @@ fn the_standard_driver_rejoins_and_finishes_after_forced_upsets() {
         let lap2 = clean["laps"][1]["time_s"].as_f64().expect("lap 2");
         let clean_total = clean["total_time_s"].as_f64().expect("total");
         for k in 0..6 {
-            // Six points spread through lap 2.
             let at = lap1 + lap2 * (0.05 + 0.16 * f64::from(k));
             for upset in &UPSETS {
                 let t = upset_run(&req, at, upset);
@@ -170,7 +166,6 @@ fn the_standard_driver_rejoins_and_finishes_after_forced_upsets() {
          spun, {beyond_limits} went beyond track limits",
         failures.len()
     );
-    // The set must exercise the hard cases, or it proves little.
     assert!(
         went_around_a_gate > 0,
         "no upset sent the car around a gate"

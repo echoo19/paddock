@@ -1,14 +1,9 @@
-//! QA reproduction (not a test): the standard driver's steering alternates sign every
-//! physics step at about 2 m/s, and the scrub from that period-2 limit cycle can match the
-//! whole drive force of a low-thrust car, trapping it at walking pace from the standing start.
+//! Reproduces a low-speed trap: steering that alternates sign every step at about 2 m/s can
+//! scrub off the whole drive force of a low-thrust car at the standing start.
 //!
 //! ```text
 //! cargo run --release -p sim-gates --example qa_low_speed_trap
 //! ```
-//!
-//! Prints eight consecutive steps of the driver's output for design #298 of the gate 2
-//! random set on Copper Quay, the same car's straight-line launch with constant inputs
-//! (`run_scripted`, physics only), and a sweep of tall single-gear cars.
 
 use serde_json::{Value, json};
 use sim_core::driver::Driver;

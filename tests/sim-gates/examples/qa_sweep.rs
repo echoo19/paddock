@@ -1,14 +1,9 @@
-//! QA exploratory sweep (not part of `./check.sh`; the gate runs on WASM in
-//! tests/gates/phase2). Native is used here only for volume. Run:
+//! Exploratory native sweep of random designs on public and generated tracks. Prints finish
+//! rates, failures, penalties, and best lap against the theoretical lap.
 //!
 //! ```text
 //! cargo run --release -p sim-gates --example qa_sweep -- [designs] [generated_tracks] [seed]
 //! ```
-//!
-//! Defaults: 3000 random valid designs x 3 public tracks x 3 laps, and the reference car on
-//! 300 generated tracks (seeds drawn from the sweep seed) x 3 laps, plus 300 random designs
-//! on 3 generated tracks each. Prints finish rates, failures with their parameters, penalty
-//! and off-track counts, and the distribution of best lap against the theoretical lap.
 
 #[path = "../tests/common/mod.rs"]
 mod common;

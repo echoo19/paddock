@@ -1,6 +1,5 @@
-//! Gate 1 supporting checks on `validate_design` (BUILD.md "Property tests": every invalid
-//! design is rejected with a message naming the field). Expected fields and codes come from
-//! `schemas/design.schema.json`, `schemas/validation-result.schema.json`, and the ruleset.
+//! `validate_design` rejects every invalid design with a message naming the field. Expected
+//! fields and codes come from the schemas and the ruleset.
 
 mod common;
 
@@ -34,7 +33,6 @@ fn expect_rejected(label: &str, design: &Value, field: &str, code: &str) {
     let (_, _, message) = hit.expect("hit");
     assert!(!message.trim().is_empty(), "{label}: empty message");
     if !field.is_empty() {
-        // The message names the field (its last path segment) so an agent can fix it.
         let leaf = field.rsplit('/').next().expect("leaf");
         let leaf_is_index = leaf.chars().all(|c| c.is_ascii_digit());
         if !leaf_is_index {
@@ -98,8 +96,7 @@ fn every_range_limit_is_enforced_on_both_sides() {
                 "out_of_range",
             );
         }
-        // The bounds themselves are inside (inclusive ranges); the design may still fail on
-        // budget or mass, but never with a range error on this field.
+        // Inclusive bounds: budget or mass may still fail, but not a range error here.
         for ok in [lo, hi] {
             let result = validate(&with(pointer, json!(ok)));
             assert!(
@@ -286,7 +283,6 @@ fn structural_errors_name_the_field() {
             continue;
         }
         if code.is_empty() {
-            // Any code is fine as long as the field is named.
             let result = validate(&design);
             assert_eq!(result["valid"], json!(false), "{label}");
             assert!(
@@ -297,7 +293,6 @@ fn structural_errors_name_the_field() {
         }
         expect_rejected(label, &design, field, code);
     }
-    // Not an object at all.
     for (label, design) in [
         ("null", Value::Null),
         ("array", json!([1, 2])),
@@ -317,7 +312,6 @@ fn over_budget_and_under_min_mass_are_never_accepted() {
     let cap = common::num(&rules, "/budget_cap");
     let min_mass = common::num(&rules, "/min_mass_kg");
 
-    // Everything expensive: tier 5, AWD, soft, wide, big brakes, full aero.
     let mut rich = base_design();
     set(&mut rich, "/powertrain/engine_tier", json!(5));
     set(&mut rich, "/powertrain/drivetrain", json!("AWD"));
@@ -333,10 +327,8 @@ fn over_budget_and_under_min_mass_are_never_accepted() {
     assert!((result["cost"]["total"].as_f64().unwrap() - cost).abs() < 1e-6);
     assert!((result["cost"]["remaining"].as_f64().unwrap() - (cap - cost)).abs() < 1e-6);
 
-    // Exactly at the cap is allowed: full rear wing, small brakes, the largest engine tier
-    // that leaves the front splitter able to make up the rest, and the front splitter tuned so the
-    // total is the cap. (Under the frozen prices the expensive car is far over the cap even
-    // with no front splitter, so the tier comes down until the wing alone can reach it.)
+    // Exactly at the cap: the largest engine tier that leaves the splitter room to make up the
+    // rest, and the splitter tuned to land on the cap.
     let mut at_cap = rich.clone();
     set(&mut at_cap, "/aero/rear_wing_pct", json!(100));
     set(&mut at_cap, "/aero/splitter_pct", json!(0));
@@ -357,11 +349,9 @@ fn over_budget_and_under_min_mass_are_never_accepted() {
     set(&mut at_cap, "/aero/splitter_pct", json!(pct));
     let result = validate(&at_cap);
     assert_eq!(result["valid"], json!(true), "exactly at cap: {result}");
-    // And just over it is not.
     set(&mut at_cap, "/aero/splitter_pct", json!(pct + 0.01));
     expect_rejected("just over budget", &at_cap, "", "over_budget");
 
-    // Everything light: tier 1, FWD, one gear, narrow tires, small brakes, short and narrow.
     let mut light = base_design();
     set(&mut light, "/powertrain/engine_tier", json!(1));
     set(&mut light, "/powertrain/drivetrain", json!("FWD"));
@@ -415,9 +405,7 @@ fn derived_numbers_match_an_independent_calculation() {
             (get("aero_balance_front_pct") - 100.0 * model.cla_f / cla).abs() <= 0.006,
             "{label}: aero balance"
         );
-        // PHYSICS.md 8.1 (sim 0.5.0): the first speed where the force in the shift policy's
-        // gear meets drag, with drive cut at the redline and upshifts at 0.999 of a gear's
-        // redline speed. The old "best gear with a faded limiter" model no longer applies.
+        // PHYSICS.md 8.1: drive cut at the redline, upshifts at 0.999 of a gear's redline.
         let top = model.top_speed_policy() * 3.6;
         let diff = (get("theoretical_top_speed_kph") - top).abs();
         worst_top_speed = worst_top_speed.max(diff);
@@ -426,8 +414,6 @@ fn derived_numbers_match_an_independent_calculation() {
             "{label}: theoretical_top_speed_kph {} vs my policy value {top}",
             get("theoretical_top_speed_kph")
         );
-        // The policy can only lose to the best gear at each speed, and never beats the
-        // power bound.
         assert!(top <= model.top_speed_geared() * 3.6 + 0.02, "{label}");
         assert!(top <= model.top_speed_power_bound() * 3.6 + 0.02, "{label}");
         checked += 1;

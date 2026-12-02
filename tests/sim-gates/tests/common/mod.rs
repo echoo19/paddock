@@ -1,9 +1,6 @@
-//! Shared helpers for the gate 1 suites: an independent closed-form model of a car computed
-//! straight from `rules/gt3-v1.json` and a design (SPEC.md "Car design and regulations",
-//! `crates/sim-core/PHYSICS.md` sections 2 to 8), a seeded RNG, and design builders.
-//!
-//! Nothing here calls a sim-core helper to get a prediction. sim-core is used only to build a
-//! `CarSpec` and step a `CarState`, which is how the tests drive the simulated car.
+//! An independent closed-form car model computed from `rules/gt3-v1.json` and a design
+//! (PHYSICS.md sections 2 to 8), a seeded RNG, and design builders. Predictions never call
+//! sim-core; it is only used to build a `CarSpec` and step a `CarState`.
 
 #![allow(dead_code)]
 
@@ -15,12 +12,10 @@ use sim_gates::read_json;
 
 pub const RULESET: &str = "gt3-v1";
 
-/// The ruleset as raw JSON. The model reads every number from here by JSON pointer.
 pub fn rules_json() -> Value {
     read_json(format!("rules/{RULESET}.json"))
 }
 
-/// The ruleset as the simulator's typed struct, only for passing to `CarSpec::new`.
 pub fn rules_typed() -> Ruleset {
     sim_gates::ruleset(RULESET)
 }
@@ -31,7 +26,6 @@ pub fn num(v: &Value, pointer: &str) -> f64 {
         .unwrap_or_else(|| panic!("missing number at {pointer}"))
 }
 
-/// A mid-range valid design. Callers override fields with [`set`].
 pub fn base_design() -> Value {
     json!({
         "ruleset": RULESET,
@@ -53,7 +47,7 @@ pub fn base_design() -> Value {
     })
 }
 
-/// Sets `design[pointer] = value` (the parent object must exist).
+/// The parent object must exist.
 pub fn set(design: &mut Value, pointer: &str, value: Value) {
     *design
         .pointer_mut(pointer)
@@ -70,12 +64,10 @@ pub fn car_spec(design: &Value) -> CarSpec {
         .unwrap_or_else(|err| panic!("CarSpec::new rejected the design: {err:?}\n{design}"))
 }
 
-/// Id of the test-only zero-lift variant of the ruleset.
 pub const ZERO_LIFT: &str = "gt3-v1-zero-lift";
 
-/// A test-only variant of gt3-v1 with no body lift (`aero.body_cl_a = 0`) under its own
-/// id (SIM_API.md: a changed ruleset ships under a new id). With the splitter and wing at 0 a car on it
-/// has no downforce at all, which is the "without downforce" cornering case.
+/// gt3-v1 with `aero.body_cl_a = 0` under its own id. With the splitter and wing at 0 a car
+/// has no downforce at all.
 pub fn rules_json_zero_lift() -> Value {
     let mut rules = rules_json();
     rules["id"] = json!(ZERO_LIFT);
@@ -84,14 +76,12 @@ pub fn rules_json_zero_lift() -> Value {
     rules
 }
 
-/// `CarSpec` for a design under an arbitrary ruleset document.
 pub fn car_spec_with(design: &Value, rules: &Value) -> CarSpec {
     let typed: Ruleset = serde_json::from_value(rules.clone()).expect("ruleset parses");
     CarSpec::new(&typed_design(design), &typed)
         .unwrap_or_else(|err| panic!("CarSpec::new rejected the design: {err:?}\n{design}"))
 }
 
-/// Runs the simulator's own validator under an arbitrary ruleset document.
 pub fn validate_with(design: &Value, rules: &Value) -> Value {
     let typed: Ruleset = serde_json::from_value(rules.clone()).expect("ruleset parses");
     let result = sim_core::api::validate_design(design, &typed)
@@ -99,18 +89,12 @@ pub fn validate_with(design: &Value, rules: &Value) -> Value {
     serde_json::to_value(result).expect("serialize ValidationResult")
 }
 
-/// Runs the simulator's own validator and returns its result as JSON.
 pub fn validate(design: &Value) -> Value {
     let result = sim_core::api::validate_design(design, &rules_typed())
         .unwrap_or_else(|err| panic!("validate_design failed: {err:?}"));
     serde_json::to_value(result).expect("serialize ValidationResult")
 }
 
-// -------------------------------------------------------------------------------------------
-// Independent model
-// -------------------------------------------------------------------------------------------
-
-/// Every number the closed-form predictions need, computed from the ruleset JSON and design.
 #[derive(Debug, Clone)]
 pub struct Model {
     pub m: f64,
@@ -145,10 +129,9 @@ pub struct Model {
     pub brake_max: f64,
     pub bias: f64,
     pub max_steer: f64,
-    /// Onset band over which a wheel past its grip goes from peak force to sliding friction
-    /// (`tire_model.slide_onset_band`, sim 0.3.0).
+    /// Band over which a wheel past its grip goes from peak to sliding friction.
     pub slide_band: f64,
-    /// Load-transfer lag (`chassis.load_transfer_time_s`, sim 0.3.0).
+    /// Load-transfer lag, s.
     pub transfer_time: f64,
 }
 
@@ -274,18 +257,14 @@ impl Model {
         (q * self.cla_f, q * self.cla_r)
     }
 
-    /// Friction coefficient at a wheel load (fresh tire).
     pub fn mu(&self, fz: f64) -> f64 {
         self.mu0 * (1.0 - self.k_ls * (fz - self.nominal_load)).max(self.lf_floor)
     }
 
-    /// Friction capacity mu * Fz of one wheel.
     pub fn cap(&self, fz: f64) -> f64 {
         let fz = fz.max(0.0);
         self.mu(fz) * fz
     }
-
-    // ---- powertrain --------------------------------------------------------------------
 
     pub fn torque(&self, rpm: f64) -> f64 {
         let pts = &self.torque_curve;
@@ -307,7 +286,7 @@ impl Model {
         last.1
     }
 
-    /// Peak engine power over [idle, redline], W, by a fine scan.
+    /// Peak engine power over [idle, redline], W.
     pub fn peak_power(&self) -> (f64, f64) {
         let mut best = (0.0, 0.0);
         let n = 70_000;
@@ -322,12 +301,11 @@ impl Model {
         best
     }
 
-    /// Engine rpm in gear `g` (0-based) at road speed `v`, no wheel slip.
     pub fn rpm(&self, g: usize, v: f64) -> f64 {
         v / self.r_wheel * self.ratios[g] * self.final_drive * 60.0 / std::f64::consts::TAU
     }
 
-    /// Full-throttle tractive force in gear `g` at speed `v` (0 above the redline).
+    /// Full-throttle tractive force, 0 above the redline.
     pub fn gear_force(&self, g: usize, v: f64) -> f64 {
         let rpm = self.rpm(g, v);
         if rpm > self.redline_rpm {
@@ -343,12 +321,8 @@ impl Model {
             .fold(0.0, f64::max)
     }
 
-    /// Upshift speeds of the documented shift policy (PHYSICS.md section 6, sim 0.5.0): for
-    /// gear `g` (0-based) the lowest speed at which gear `g+1` gives at least as much
-    /// full-throttle force as gear `g` while gear `g` still gives some, or 0.999 of gear `g`'s
-    /// redline speed if that comes first; forced non-decreasing. Found here by a fine scan
-    /// and bisection (the forces are piecewise linear in speed), not by the simulator's knot
-    /// walk.
+    /// Upshift speeds (PHYSICS.md section 6), found by scan and bisection rather than the
+    /// simulator's knot walk.
     pub fn upshift_speeds(&self) -> Vec<f64> {
         let mut out: Vec<f64> = Vec::new();
         for g in 0..self.ratios.len().saturating_sub(1) {
@@ -383,17 +357,12 @@ impl Model {
         out
     }
 
-    /// The gear (0-based) the documented policy selects at road speed `v` when accelerating:
-    /// the number of upshift speeds at or below `v`.
     pub fn policy_gear(&self, upshifts: &[f64], v: f64) -> usize {
         upshifts.iter().filter(|&&u| u <= v).count()
     }
 
-    /// Drag-limited top speed under the documented shift policy and the hard rev limiter
-    /// (PHYSICS.md sections 6 and 8.1, sim 0.5.0): the first speed at which the full-throttle
-    /// force in the policy's gear no longer exceeds drag. Drive is cut at the redline (no
-    /// fade), and the box upshifts at 0.999 of a gear's redline speed if no crossover comes
-    /// first, so the answer can sit exactly on an upshift point or on the top gear's redline.
+    /// Drag-limited top speed under the shift policy and hard rev limiter (PHYSICS.md 6 and
+    /// 8.1). Can sit exactly on an upshift point or on the top gear's redline.
     pub fn top_speed_policy(&self) -> f64 {
         let upshifts = self.upshift_speeds();
         let excess = |v: f64| self.gear_force(self.policy_gear(&upshifts, v), v) - self.drag(v);
@@ -415,8 +384,6 @@ impl Model {
         0.5 * (lo + hi)
     }
 
-    /// Drag-limited top speed through the gears: the first speed where the best gear's
-    /// tractive force no longer exceeds drag (rev limit in top gear included).
     pub fn top_speed_geared(&self) -> f64 {
         let excess = |v: f64| self.best_gear_force(v) - self.drag(v);
         let step = 0.001;
@@ -437,21 +404,16 @@ impl Model {
         0.5 * (lo + hi)
     }
 
-    /// Pure power bound: peak power at the wheels equals drag power, `P eta = k V^3`.
-    /// No geared car can exceed it.
+    /// Pure power bound `P eta = k V^3`. No geared car can exceed it.
     pub fn top_speed_power_bound(&self) -> f64 {
         (self.peak_power().0 * self.eta / self.k_drag()).cbrt()
     }
 
-    /// Road speed at the redline in gear `g`.
     pub fn redline_speed(&self, g: usize) -> f64 {
         self.redline_rpm * std::f64::consts::TAU / 60.0 * self.r_wheel
             / (self.ratios[g] * self.final_drive)
     }
 
-    // ---- braking -----------------------------------------------------------------------
-
-    /// Static axle loads plus downforce at speed `v`: (front axle, rear axle).
     pub fn axle_loads_static(&self, v: f64) -> (f64, f64) {
         let (df, dr) = self.downforce(v);
         (
@@ -460,29 +422,22 @@ impl Model {
         )
     }
 
-    /// Axle loads (front, rear) when the tires push the car with a total longitudinal force
-    /// `fx_tire` (forward positive, body frame), in a steady state.
-    ///
-    /// First principles: the tire forces act at the ground, a height `h` below the CG; drag
-    /// acts at the CG (PHYSICS.md section 3), so it has no pitch moment. Moment balance about
-    /// the CG moves `fx_tire * h / L` from the front axle to the rear (rearward when driving,
-    /// forward when braking). Clamped so neither axle goes negative, which conserves the total.
+    /// Steady axle loads (front, rear) under total tire force `fx_tire` (forward positive).
+    /// Tire forces act `h` below the CG, drag at the CG (PHYSICS.md section 3), so
+    /// `fx_tire * h / L` moves rearward. Clamped at zero, conserving the total.
     pub fn axle_loads(&self, v: f64, fx_tire: f64) -> (f64, f64) {
         let (front0, rear0) = self.axle_loads_static(v);
         let shift = (fx_tire * self.h / self.wheelbase).clamp(-rear0, front0);
         (front0 - shift, rear0 + shift)
     }
 
-    /// Per-wheel braking force for brake demand `demand` at load `fz`, sim 0.3.0
-    /// (PHYSICS.md sections 5 and 8.2): the demand while it grips (`U <= 1`); past grip the
-    /// force goes from the peak `C` to sliding friction `mu_s C` over the onset band
-    /// (`s = min(1, (U - 1) / w)`, wheels straight so `cos(alpha) = 1`).
+    /// Per-wheel braking force (PHYSICS.md 5 and 8.2): the demand while `U <= 1`, then from
+    /// `C` to `mu_s C` over the onset band, `s = min(1, (U - 1) / w)`.
     pub fn brake_wheel_force(&self, demand: f64, fz: f64) -> f64 {
         self.brake_wheel_force_worn(demand, fz, 0.0)
     }
 
-    /// The same on a tire with `wear` (0 to 1): its capacity is `mu(Fz) Fz (1 - loss * wear)`
-    /// (PHYSICS.md section 5, `grip_loss_at_full_wear`).
+    /// With `wear` (0 to 1): capacity `mu(Fz) Fz (1 - loss * wear)` (PHYSICS.md section 5).
     pub fn brake_wheel_force_worn(&self, demand: f64, fz: f64, wear: f64) -> f64 {
         let c = self.cap(fz) * (1.0 - self.grip_loss_full_wear * wear);
         if c <= 0.0 {
@@ -497,8 +452,7 @@ impl Model {
         }
     }
 
-    /// Wheel loads (front each, rear each) while braking at deceleration `decel` with no
-    /// lateral load, sim 0.3.0: the tire force is `-(m A - D)`, drag moves no load.
+    /// Wheel loads (front each, rear each) braking at `decel`. Tire force is `-(m A - D)`.
     pub fn straight_loads(&self, v: f64, decel: f64) -> (f64, f64) {
         let tire = -(self.m * decel - self.drag(v));
         let (front, rear) = self.axle_loads(v, tire);
@@ -522,7 +476,6 @@ impl Model {
         0.5 * (lo + hi)
     }
 
-    /// Brake demand per wheel (front each, rear each) at brake input `beta`.
     pub fn brake_demands(&self, beta: f64) -> (f64, f64) {
         (
             beta * self.brake_max * self.bias / 2.0,
@@ -530,14 +483,12 @@ impl Model {
         )
     }
 
-    /// Deceleration at speed `v` under brake `beta`, sim 0.3.0 (PHYSICS.md 8.2): the fixed
-    /// point of brake force, load transfer, per-wheel grip with the onset band, and drag.
+    /// Deceleration under brake `beta` (PHYSICS.md 8.2): fixed point of brake force, load
+    /// transfer, per-wheel grip and drag.
     pub fn brake_decel(&self, v: f64, beta: f64) -> f64 {
         self.brake_decel_worn(v, beta, 0.0, 0.0)
     }
 
-    /// [`Model::brake_decel`] on tires worn by `wear_front` and `wear_rear`: a stop that locks
-    /// a wheel wears it, and a worn tire grips less.
     pub fn brake_decel_worn(&self, v: f64, beta: f64, wear_front: f64, wear_rear: f64) -> f64 {
         let (bf, br) = self.brake_demands(beta);
         self.solve_decel(|a: f64| {
@@ -549,9 +500,8 @@ impl Model {
         })
     }
 
-    /// The same under the sim 0.2.0 rules the first gate-1 tests encoded: load transfer from
-    /// the whole deceleration `m A h / L` (drag included), and a locked wheel dropping at once
-    /// to sliding friction. Kept only to report old-model numbers next to the new ones.
+    /// Simpler model for comparison in reports: transfer from the whole `m A h / L` and a
+    /// locked wheel dropping straight to sliding friction.
     pub fn brake_decel_v020(&self, v: f64, beta: f64) -> f64 {
         let (bf, br) = self.brake_demands(beta);
         let (df, dr) = self.downforce(v);
@@ -571,7 +521,6 @@ impl Model {
         })
     }
 
-    /// Brake utilization (front, rear) at speed `v` in the steady state under brake `beta`.
     pub fn brake_utilization(&self, v: f64, beta: f64) -> (f64, f64) {
         let (bf, br) = self.brake_demands(beta);
         let a = self.brake_decel(v, beta);
@@ -579,7 +528,6 @@ impl Model {
         (bf / self.cap(fz_f), br / self.cap(fz_r))
     }
 
-    /// The best any car with these tires could do: every wheel at its peak grip.
     pub fn ideal_decel(&self, v: f64) -> f64 {
         let residual = |a: f64| {
             let (fz_f, fz_r) = self.straight_loads(v, a);
@@ -610,7 +558,6 @@ impl Model {
         sum * hstep / 3.0
     }
 
-    /// Whether any wheel locks anywhere in a stop from `v0` under full brake.
     pub fn locks_during_stop(&self, v0: f64, beta: f64) -> bool {
         (0..=400).any(|i| {
             let v = v0 * f64::from(i) / 400.0;
@@ -619,12 +566,8 @@ impl Model {
         })
     }
 
-    // ---- cornering ---------------------------------------------------------------------
-
-    /// Wheel loads FL, FR, RL, RR in a steady right turn with lateral acceleration `lat` and
-    /// total longitudinal tire force `fx_tire`, sim 0.3.0 (PHYSICS.md section 4): lateral
-    /// transfer `m A h / T` split by roll stiffness and bounded by half each axle's load, so
-    /// a lifted wheel carries 0 and its partner exactly the axle load.
+    /// Wheel loads FL, FR, RL, RR in a steady right turn (PHYSICS.md section 4): lateral
+    /// transfer `m A h / T` split by roll stiffness, bounded by half each axle's load.
     pub fn corner_loads_with(&self, v: f64, lat: f64, fx_tire: f64) -> [f64; 4] {
         let (front, rear) = self.axle_loads(v, fx_tire);
         let lateral = self.m * lat * self.h / self.track;
@@ -638,20 +581,17 @@ impl Model {
         ]
     }
 
-    /// Wheel loads with no longitudinal tire force (the plain bound's assumption).
     pub fn corner_loads(&self, v: f64, lat: f64) -> [f64; 4] {
         self.corner_loads_with(v, lat, 0.0)
     }
 
-    /// Simple grip-and-load bound: the largest lateral acceleration at which each axle can
-    /// carry its share of the lateral force (front `b/L`, rear `a/L`).
-    /// Returns (A, limiting axle: "front" or "rear").
+    /// Largest lateral acceleration at which each axle carries its share (front `b/L`, rear
+    /// `a/L`). Returns (A, "front" or "rear").
     pub fn corner_limit_simple(&self, v: f64) -> (f64, &'static str) {
         self.corner_limit_with(v, |_| 0.0, |_, _, cap_f, cap_r| (cap_f, cap_r))
     }
 
-    /// Steer angle at the limit and the drive force that holds speed there
-    /// (PHYSICS.md 8.3): `delta = L A / V^2 + alpha_peak`,
+    /// PHYSICS.md 8.3: `delta = L A / V^2 + alpha_peak`,
     /// `F_need = 0.5 rho CdA V^2 + (m A b / L) tan(delta)`.
     pub fn corner_need(&self, v: f64, lat: f64) -> (f64, f64) {
         let delta = self.wheelbase * lat / (v * v) + self.alpha_peak;
@@ -672,10 +612,8 @@ impl Model {
         (cap_f, cap_r)
     }
 
-    /// Refined prediction, sim 0.3.0 (PHYSICS.md 8.3): front force tilted by the steer
-    /// angle, the driven wheels spending part of their friction circle on the drive force
-    /// `F_need` that holds speed, and that drive force moving `F_need h / L` of load from the
-    /// front axle to the rear.
+    /// Refined prediction (PHYSICS.md 8.3): steer-tilted front force, driven wheels spending
+    /// friction on `F_need`, and `F_need h / L` of load moved rearward.
     pub fn corner_limit_refined(&self, v: f64) -> (f64, &'static str) {
         self.corner_limit_with(
             v,
@@ -684,8 +622,7 @@ impl Model {
         )
     }
 
-    /// The refined prediction as the sim 0.2.0 tests built it: no longitudinal load transfer
-    /// from the drive force. Kept only to report old-model numbers next to the new ones.
+    /// Refined prediction without load transfer from the drive force, for comparison.
     pub fn corner_limit_refined_v020(&self, v: f64) -> (f64, &'static str) {
         self.corner_limit_with(
             v,
@@ -725,7 +662,7 @@ impl Model {
         (lo, if front_ok { "rear" } else { "front" })
     }
 
-    /// First-principles ceiling: total friction of all four tires, `m A <= sum mu_i Fz_i`.
+    /// Ceiling `m A <= sum mu_i Fz_i`.
     pub fn corner_limit_total_grip(&self, v: f64) -> f64 {
         let mut lo = 0.0;
         let mut hi = 100.0;
@@ -745,7 +682,6 @@ impl Model {
         lo
     }
 
-    /// Budget cost from the ruleset cost table (SPEC.md "Regulations").
     pub fn cost(design: &Value, rules: &Value) -> f64 {
         let tier = idx(design, "/powertrain/engine_tier") - 1;
         let brake_tier = idx(design, "/brakes/size_tier") - 1;
@@ -775,10 +711,7 @@ pub fn rel_err(sim: f64, analytic: f64) -> f64 {
     (sim - analytic) / analytic
 }
 
-// -------------------------------------------------------------------------------------------
-// Seeded RNG (SplitMix64), so the property suites are reproducible and independent of any
-// RNG the simulator uses.
-// -------------------------------------------------------------------------------------------
+// SplitMix64, independent of the simulator's RNG.
 
 pub struct Rng(u64);
 
@@ -795,7 +728,6 @@ impl Rng {
         z ^ (z >> 31)
     }
 
-    /// Uniform in [0, 1).
     pub fn unit(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
     }
@@ -812,8 +744,7 @@ impl Rng {
         self.unit() < p
     }
 
-    /// A value in [lo, hi] that hits each bound with probability `p_edge` (corners of the
-    /// parameter space get exercised).
+    /// In [lo, hi], hitting each bound with probability `p_edge`.
     pub fn edgy(&mut self, lo: f64, hi: f64, p_edge: f64) -> f64 {
         let u = self.unit();
         if u < p_edge / 2.0 {
@@ -830,8 +761,7 @@ impl Rng {
     }
 }
 
-/// A random design drawn from the whole parameter space of the ruleset limits, with bounds
-/// hit often. It is in range but may be over budget or under the minimum mass.
+/// In range, bounds hit often. May be over budget or under the minimum mass.
 pub fn random_design(rng: &mut Rng, rules: &Value) -> Value {
     let lim = |name: &str, i: usize| num(rules, &format!("/limits/{name}/{i}"));
     let p = 0.3;
@@ -856,8 +786,7 @@ pub fn random_design(rng: &mut Rng, rules: &Value) -> Value {
     let gmax = lim("gear_count", 1) as usize;
     let count = gmin + rng.below(gmax - gmin + 1);
     let (rmin, rmax) = (lim("gear_ratio", 0), lim("gear_ratio", 1));
-    // Strictly descending ratios: sorted random draws, sometimes pinned to the bounds.
-    // Redraw in the (rare) case two draws collide.
+    // Strictly descending ratios; redraw if two collide.
     let ratios = loop {
         let mut ratios: Vec<f64> = (0..count).map(|_| rng.range(rmin, rmax)).collect();
         ratios.sort_by(|x, y| y.total_cmp(x));

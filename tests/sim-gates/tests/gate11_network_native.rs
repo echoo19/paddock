@@ -1,22 +1,8 @@
-//! BUILD "Phase 11", item 1: "a network of any legal shape gives the same controls and the same race
-//! hash natively and in WASM", and SIM_API.md "A network given as data": "a request with the
-//! committed instinct written out as `gt3-instinct-2` gives the same result, replay and hash as one
-//! without it", and a malformed network is `invalid_request`.
-//!
-//! The networks are weights files written here in the `gt3-instinct-2` format as SIM_API.md states
-//! it (a format line, `inputs` and the groups in the schema's order, `hidden` and the widths, then
-//! every parameter), with parameters drawn from a fixed seed by a generator written here, over shapes
-//! that reach both ends of the table: one layer of 4 reading only the speed and the command, two
-//! layers of 64 reading every group, and shapes in between over different groups. One is trained by
-//! the repository's `gt3-train` on a small configuration, so that a network that has learnt to drive
-//! is among them. Natively the network goes through the trainer's own reader and the seat runner
-//! (`Net::parse_given`, `seat::run_race`, the path the WASM export takes); in WASM through
-//! `run_race` and `run_time_trial` of the built package with `driver.network` in the request. The
-//! whole responses must be equal: the result with its hashes and the replay with the instinct's
-//! trace (its last hidden layer and its three outputs at every frame: the controls it gave).
-//!
-//! Needs `scripts/build-wasm.sh` first. The trainer is built into its own target directory under
-//! `.tmp/` so that the nested cargo never waits on the lock of the `cargo test` that runs it.
+//! A network of any legal shape gives the same controls, result, replay and hash natively and
+//! in WASM; the committed instinct written as `gt3-instinct-2` matches the built-in one; a
+//! malformed network is `invalid_request`. Shapes span one layer of 4 to two of 64, plus one
+//! trained by `gt3-train`. Needs `scripts/build-wasm.sh` first. The trainer builds into its own
+//! target directory under `.tmp/` so it never waits on this test's cargo lock.
 
 use std::fs;
 use std::path::PathBuf;
@@ -40,7 +26,7 @@ const GROUPS: [(&str, usize); 6] = [
 /// The speed and the command (one-hot over four), always read.
 const ALWAYS_IN: usize = 5;
 
-/// A small deterministic generator (xorshift64*), so the parameters do not depend on any crate.
+/// xorshift64*, so the parameters do not depend on any crate.
 struct Draw(u64);
 impl Draw {
     fn next(&mut self) -> f64 {
@@ -92,8 +78,8 @@ fn public_track(id: &str) -> Value {
     read_json(format!("tracks/{id}.json"))
 }
 
-/// The lab's race (SPEC "The driver lab", Scoring): behind optimizer-20, reference and random on
-/// the standard driver, the car last on the grid with the instinct.
+/// The lab's race: optimizer-20, reference and random on the standard driver, then the car
+/// with the instinct last on the grid.
 fn race(track: &Value, design: &Value, network: Option<&str>, laps: u32, seed: u64) -> Value {
     let mut cars: Vec<Value> = ["optimizer-20", "reference", "random"]
         .iter()
@@ -136,12 +122,11 @@ fn solo(track: &Value, design: &Value, network: Option<&str>, laps: u32, seed: u
     })
 }
 
-/// A response as JSON text reads it (the WASM export returns text).
 fn as_text<T: serde::Serialize>(response: &T) -> Value {
     serde_json::from_str(&serde_json::to_string(response).expect("serializes")).expect("parses")
 }
 
-/// The network of a request taken out, as the WASM export does it, and the rest.
+/// Splits the network out of a request, as the WASM export does.
 fn split(request: &Value, race: bool) -> (Value, Option<Arc<Net>>) {
     let mut r = request.clone();
     let driver = if race {
@@ -184,7 +169,6 @@ fn native(fn_name: &str, request: &Value) -> Value {
     }
 }
 
-/// Each `(export, request)` through the built WASM package under Node: the envelopes.
 fn wasm(calls: &[(&str, Value)]) -> Vec<Value> {
     let pkg = repo_path("crates/sim-wasm/pkg/sim_wasm.js");
     assert!(
@@ -194,7 +178,7 @@ fn wasm(calls: &[(&str, Value)]) -> Vec<Value> {
     );
     let dir = repo_path(".tmp/qa/gate11-native");
     fs::create_dir_all(&dir).expect("scratch directory");
-    // Tests run on threads of one process: each batch gets files of its own.
+    // Tests share a process: each batch gets its own files.
     static BATCH: AtomicUsize = AtomicUsize::new(0);
     let tag = format!(
         "{}-{}",
@@ -242,7 +226,7 @@ fn wasm_values(calls: &[(&str, Value)]) -> Vec<Value> {
         .collect()
 }
 
-/// The first place two JSON values differ (numbers bit for bit), or None.
+/// First place two JSON values differ, numbers bit for bit.
 fn first_difference(a: &Value, b: &Value, path: &str) -> Option<String> {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
@@ -275,7 +259,6 @@ fn first_difference(a: &Value, b: &Value, path: &str) -> Option<String> {
     }
 }
 
-/// The trainer, built from the repository into a target directory of this test's own.
 fn trainer() -> PathBuf {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let target = repo_path(".tmp/qa/gate11-train-target");
@@ -298,7 +281,6 @@ fn trainer() -> PathBuf {
     target.join("release").join(exe)
 }
 
-/// A network gt3-train trains on a small configuration (8 training laps).
 fn trained_network() -> String {
     let dir = repo_path(format!(
         ".tmp/qa/gate11-native-train-{}",
@@ -336,7 +318,7 @@ fn trained_network() -> String {
     fs::read_to_string(out.join("weights.txt")).expect("weights.txt")
 }
 
-/// The committed instinct (`gt3-instinct-1`) written out as `gt3-instinct-2`: every group, 64 and 32.
+/// The committed instinct written out as `gt3-instinct-2`: every group, 64 and 32.
 fn committed_as_v2() -> String {
     let text = read_text("crates/sim-core/src/driver/instinct/weights.txt");
     let mut lines = text.lines();
@@ -441,7 +423,7 @@ fn networks_of_every_legal_shape_drive_the_same_natively_and_in_wasm() {
             Some(last_width(net)),
             "{name}: the trace's layer is the network's last hidden layer"
         );
-        // The controls first, so that a difference says where it is; then the whole response.
+        // Controls first, so a difference shows where it starts.
         assert_eq!(
             first_difference(instinct, &w["replay"]["instinct"], "instinct"),
             None,
@@ -460,7 +442,6 @@ fn networks_of_every_legal_shape_drive_the_same_natively_and_in_wasm() {
         assert!(hash.is_string(), "{name}: no replay hash in {f}");
         hashes.push(hash.clone());
     }
-    // Different networks drive different races: the network is an input of the run.
     let mut distinct = hashes.clone();
     distinct.sort_by_key(|h| h.to_string());
     distinct.dedup();
