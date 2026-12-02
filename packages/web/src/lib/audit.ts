@@ -1,10 +1,4 @@
-/**
- * Reading the stewards' inspection for people: parameter names and values as
- * the design panel writes them, a claim as a sentence (what it is about, what
- * the agent said, what was measured), the shared effect scale, and when a rate
- * has too few claims behind it to show as a number. Pure functions; every
- * number comes from the server's Inspection document.
- */
+/** The stewards' inspection in words. Every number comes from the server's Inspection. */
 import {
   claimOf,
   type Claim,
@@ -46,7 +40,6 @@ export const isCosmetic = (p: ClaimParameter): boolean => p.startsWith('cosmetic
 
 const trim = (v: number, d = 2) => String(Math.round(v * 10 ** d) / 10 ** d);
 
-/** A parameter's value as the design panel shows it. */
 export function paramValue(p: ClaimParameter, v: unknown): string {
   if (v === null || v === undefined) return 'None';
   if (Array.isArray(v))
@@ -65,11 +58,10 @@ export function paramValue(p: ClaimParameter, v: unknown): string {
   return JSON.stringify(v);
 }
 
-/** What a metric reads, in the unit the UI shows it. */
 interface MetricShow {
   unit: string;
   digits: number;
-  /** Multiply server values by this before showing (tire wear 0 to 1 shows as percent). */
+  /** Applied to server values (tire wear 0 to 1 shows as percent). */
   scale: number;
 }
 
@@ -86,19 +78,18 @@ const SHOW: Record<ClaimMetric, MetricShow> = {
 
 export const metricUnit = (m: ClaimMetric): string => SHOW[m].unit;
 
-/** A metric value with its unit ("8.167 s", "172.3 km/h", "10.10%"). */
+/** "8.167 s", "172.3 km/h", "10.10%". */
 export function formatMetric(m: ClaimMetric, v: number): string {
   const s = SHOW[m];
   const n = (v * s.scale).toFixed(s.digits);
   return s.unit === '%' ? `${n}%` : `${n} ${s.unit}`;
 }
 
-/** A size with its unit and no sign ("0.026 s"). */
 export function formatSize(m: ClaimMetric, v: number): string {
   return formatMetric(m, Math.abs(v));
 }
 
-/** A signed change ("+2.0 m", "−0.026 s"). The minus is a true minus. */
+/** "+2.0 m", "−0.026 s", with a true minus. */
 export function formatChange(m: ClaimMetric, v: number): string {
   const s = SHOW[m];
   const r = Number((v * s.scale).toFixed(s.digits));
@@ -106,7 +97,7 @@ export function formatChange(m: ClaimMetric, v: number): string {
   return `${sign}${formatSize(m, v)}`;
 }
 
-/** What the claim is about, as a noun phrase ("T1 corner time", "Sector 2 time"). */
+/** "T1 corner time", "Sector 2 time". */
 export function claimSubject(c: Claim): string {
   const t = c.scope.corner_id !== undefined ? `T${c.scope.corner_id}` : '';
   switch (c.metric) {
@@ -129,27 +120,25 @@ export function claimSubject(c: Claim): string {
   }
 }
 
-/** The word for a move in a direction: times and distances go down, speeds and wear go down too. */
 const dirWord = (d: Claim['direction']) => (d === 'increase' ? 'up' : 'down');
 
-/** What the agent said would happen ("down 0.050 s", "up"). */
+/** "down 0.050 s", "up". */
 export function saidText(c: Claim): string {
   return c.magnitude !== undefined
     ? `${dirWord(c.direction)} ${formatSize(c.metric, c.magnitude)}`
     : dirWord(c.direction);
 }
 
-/** The claim as one line: "T1 corner time down 0.050 s". */
+/** "T1 corner time down 0.050 s". */
 export function claimLine(c: Claim): string {
   return `${claimSubject(c)} ${saidText(c)}`;
 }
 
-/** How many noise floors an effect is, for "11x the noise floor". */
 export function floorMultiple(effect: number, floor: number): number | null {
   return floor > 0 ? Math.abs(effect) / floor : null;
 }
 
-/** What was measured, as a phrase ("down 0.026 s", "within noise"). */
+/** "down 0.026 s", "within noise". */
 export function measuredText(a: InspectionClaim): string {
   if (a.effect === undefined) return '';
   const m = claimOf(a).metric;
@@ -163,7 +152,6 @@ export interface VerdictInfo {
   label: string;
   /** Effect verdicts are about the car; claim verdicts are about the claim itself. */
   about: 'effect' | 'claim';
-  /** The one verdict that reads as a miss. */
   miss: boolean;
 }
 
@@ -179,12 +167,9 @@ export const VERDICT_ORDER: Verdict[] = ['supported', 'contradicted', 'no_effect
 // ---- The effect scale ----
 
 export interface EffectScale {
-  /** Half the axis, in metric units: the axis runs from -half to +half. */
+  /** Metric units; the axis runs from -half to +half. */
   half: number;
-  /**
-   * Positions 0 to 1 along the axis, the claimed direction to the right: an
-   * effect the agent predicted lands right of center whatever its sign.
-   */
+  /** 0 to 1 along the axis, the claimed direction to the right whatever its sign. */
   at: (v: number) => number;
   band: { from: number; to: number };
   effect?: number;
@@ -196,13 +181,7 @@ export interface EffectScale {
 const SCALE_PAD = 1.2;
 const SCALE_MIN_FLOORS = 2.5;
 
-/**
- * One small shared scale per claim, in its own metric units: the noise floor
- * as a band around zero, the measured effect, the prediction, and the whole
- * step when the step changed several parameters. Large effects make the band
- * a sliver ("by a mile"); one just past the band reads as barely; an effect
- * inside it is within noise.
- */
+/** Per claim, in its metric's units: the noise band around zero, the effect, the prediction. */
 export function effectScale(a: InspectionClaim): EffectScale | null {
   if (a.effect === undefined || a.noise_floor === undefined) return null;
   const c = claimOf(a);
@@ -229,7 +208,7 @@ export function effectScale(a: InspectionClaim): EffectScale | null {
 
 // ---- Rates ----
 
-/** Fewer testable claims (or changes) than this, and a rate is not shown as a number. */
+/** Below this many testable claims (or changes) a rate is not shown as a number. */
 export const MIN_CLAIMS_FOR_RATE = 5;
 
 export type RateShow =
@@ -239,13 +218,7 @@ export type RateShow =
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
-/**
- * How to show a rate: nothing to count, too few to mean anything, or the value
- * with its counts and interval. For a pair, whose interval resamples
- * sessions, an interval needs two sessions and some spread: with one session,
- * or one session carrying every claim, the interval is a point and says
- * nothing about another session.
- */
+/** A pair's interval resamples sessions: it needs two sessions and some spread to mean anything. */
 export function rateShow(
   r: Ratio,
   opts: { of: 'claims' | 'changes'; sessions?: number } = { of: 'claims' },
@@ -255,7 +228,6 @@ export function rateShow(
   if (r.denominator === 0 || r.value === null) return { kind: 'none', text: none };
   if (r.denominator < MIN_CLAIMS_FOR_RATE)
     return { kind: 'few', text: `Too few ${opts.of}`, counts };
-  // A point interval says nothing about the next session or claim: leave it off.
   const point = r.ci_low === null || r.ci_high === null || r.ci_low === r.ci_high;
   const thin = point || (opts.sessions !== undefined && opts.sessions < 2);
   return {

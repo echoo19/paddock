@@ -1,14 +1,4 @@
-/**
- * The leaderboard (DESIGN.md section 19): a list of rows that each open a dashboard. A row is the
- * entry and its figures, nothing else: no car, no code, no number. It shows it opens by its hover
- * highlight, a chevron that comes forward, and a short tooltip ("Open dashboard"); no instruction
- * is written. Column heads are a word or two, their definitions in their tooltips. The rows share
- * the board's height (each between the row minimum and the rest height), so a short board sits
- * still and a long one scrolls inside itself; the page never scrolls for it.
- *
- * A row's marks (where to start, a flag) sit after its name, each a glyph with its reason in its
- * own tooltip, which wins over the row's while pointed at.
- */
+// Rows share the board's height; a long board scrolls inside itself, never the page.
 import { CaretRight } from '@phosphor-icons/react';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { tip } from '../interact/Tooltip';
@@ -16,28 +6,21 @@ import { Label } from './Term';
 
 export interface BoardColumn {
   id: string;
-  /** A word or two; empty for the position column. */
+  /** Empty for the position column. */
   label: string;
   def?: string;
-  /** The grid track: `2.5rem`, `minmax(0, 1fr)`, `5.5rem`. */
+  /** A grid track: `2.5rem`, `minmax(0, 1fr)`. */
   width: string;
   align?: 'start' | 'end';
-  /** Dropped below 520px of board (container query), for the secondary figures. */
+  /** Dropped below 520px of board (container query). */
   wide?: boolean;
-  /** Dropped below 340px of board: a figure the narrowest boards cannot hold. */
+  /** Dropped below 340px of board. */
   mid?: boolean;
-  /** Said before the cell's value to a screen reader: `Best lap`. */
   srLabel?: string;
-  /**
-   * The widest text the column's cells hold. With an `auto` width the track is then as wide as
-   * that text and the head's label, in the head and in every row alike (each cell carries both as
-   * invisible sizers, `.db-cell[data-fit]`), so a figure is never cut and the columns stay in line
-   * while the name column takes what is left.
-   */
+  /** Widest cell text; with an `auto` width every cell carries it as a sizer (`[data-fit]`). */
   fit?: string;
 }
 
-/** A column's sizers, on its head cell and on each of its cells. */
 const fitAttrs = (c: BoardColumn) =>
   c.fit === undefined ? {} : { 'data-fit': c.fit, 'data-fit-head': c.label };
 
@@ -45,15 +28,13 @@ export interface BoardRowData {
   id: string;
   href: string;
   cells: Readonly<Record<string, ReactNode>>;
-  /** The row's own tooltip; the board's when absent. */
   tip?: string;
-  /** Glyphs after the name cell, each with its own tooltip. */
+  /** Glyphs after the name, each with its own tooltip, which wins over the row's. */
   marks?: ReactNode;
-  /** Words the row says on keyboard focus (its marks' reasons). */
+  /** Shown on keyboard focus (the marks' reasons). */
   focusTip?: string;
-  /** Data attributes the row carries for tests and the page: `{ 'data-team': id }`. */
   attrs?: Readonly<Record<string, string | undefined>>;
-  /** A row that is not an entry (the reference): quieter. */
+  /** Not an entry (the reference). */
   quiet?: boolean;
 }
 
@@ -75,37 +56,22 @@ export function Board({
 }: {
   columns: readonly BoardColumn[];
   rows: readonly BoardRowData[];
-  /** The board's accessible name. */
   label: string;
-  /** What every row's tooltip says. */
   tipText?: string;
   /** The column the marks follow. */
   nameColumn: string;
   rowTestid?: string;
   testid?: string;
-  /** Under the last row, inside the scroll: a fold of more rows. */
   after?: ReactNode;
-  /**
-   * A key under which the board keeps how far it is scrolled in the current history entry, so
-   * back from a row's dashboard finds the board where it was left (the page's own scroll is put
-   * back by the browser; this one is the board's).
-   */
+  /** History-state key for the board's scroll, so back from a row's dashboard restores it. */
   memory?: string;
-  /**
-   * Few rows on a tall board: the rows grow to fill it (up to 120px) and show what `cells` holds
-   * for the room (`.db-room`), so the board does not end half way down an empty stage.
-   */
+  /** Few rows on a tall board: rows grow (up to 120px) and show their `.db-room` content. */
   roomy?: boolean;
-  /** The row pointed at from elsewhere (its car on the track): highlighted as if hovered. */
+  /** Highlighted as if hovered, from elsewhere (its car on the track). */
   active?: string | null;
-  /** The row the pointer or the focus is on, or null as it leaves. */
   onHover?: (id: string | null) => void;
-  /**
-   * One or two icon controls in the head's end corner, over the chevrons' column (the first
-   * screen's Analysis): never words. The head grows that column to hold them.
-   */
+  /** Icon controls over the chevrons' column, never words. */
   corner?: ReactNode;
-  /** The end column's width when the corner holds more than one control. */
   cornerWidth?: string;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -134,13 +100,12 @@ export function Board({
       el.removeEventListener('scroll', onScroll);
     };
   }, [memory]);
-  // The narrow board keeps every cell in its track (so nothing shifts column) and gives the wide
-  // ones no width; its stylesheet hides their content.
+  // Narrow boards keep every cell in its track so nothing shifts column; dropped ones get 0px.
   const style = {
     ['--db-cols' as string]: `${columns.map((c) => c.width).join(' ')} ${cornerWidth}`,
     ['--db-cols-narrow' as string]: `${columns.map((c) => (c.wide ? '0px' : c.width)).join(' ')} ${cornerWidth}`,
     ['--db-cols-mid' as string]: `${columns.map((c) => (c.wide || c.mid ? '0px' : c.width)).join(' ')} ${cornerWidth}`,
-    // The smallest stage (a phone's embed): no chevron either; a touch has no hover to show.
+    // A phone's embed: no chevron either, as touch has no hover.
     ['--db-cols-tiny' as string]: `${columns.map((c) => (c.wide || c.mid ? '0px' : c.width)).join(' ')} 0px`,
   };
   return (

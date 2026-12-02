@@ -1,10 +1,4 @@
-/**
- * The car that changes (SPEC.md "Showcase", team view; DESIGN.md section 9):
- * which role owns which part of a design, what changed between two designs,
- * where on the car each part is, the role colors, and where a scrub position
- * falls in a sequence of designs. Pure functions: the drawing is in
- * src/components/CarChange.tsx.
- */
+/** Pure model of the changing car: part owners, diffs, part places, scrub positions. */
 import type { Design } from '@gt3/shared';
 import { hexToRgb, oklchToRgb, rgbToHex, rgbToOklch, type Oklch } from '../pixel/color';
 import type { GtModel } from '../race/car-art';
@@ -19,11 +13,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   race_engineer: 'Race engineer',
 };
 
-/**
- * Role colors on the night palette, found by a search over OKLCH and held by test/car-change.test.ts: apart from each other and from
- * the product orange and the timing and status colors, with normal vision and
- * simulated protanopia, deuteranopia and tritanopia.
- */
+/** Searched in OKLCH to stay apart from each other and the status colors under simulated CVD. */
 export const ROLE_OKLCH: Record<Role, Oklch> = {
   aero: { l: 0.9, c: 0.11, h: 200 },
   powertrain: { l: 0.6, c: 0.17, h: 340 },
@@ -81,11 +71,7 @@ export const PART_LABEL: Record<Part, string> = {
   tires: 'Tires',
 };
 
-/**
- * Parts whose change shows in the car's outline. The rest are inside the car
- * and are shown as a pin on the car and a callout row, never drawn as if
- * they could be seen.
- */
+/** Parts that change the outline. The rest are inside the car and get a pin, never a drawing. */
 export const OUTSIDE: ReadonlySet<Part> = new Set<Part>([
   'splitter',
   'rear_wing',
@@ -97,7 +83,6 @@ export const OUTSIDE: ReadonlySet<Part> = new Set<Part>([
 
 const pct = (v: number) => `${Math.round(v)}%`;
 
-/** A part's value as a person reads it. */
 export function partValue(d: Design, p: Part): string {
   switch (p) {
     case 'splitter':
@@ -127,17 +112,15 @@ export function partValue(d: Design, p: Part): string {
   }
 }
 
-/** The parts that differ between two designs, in part order. */
 export function partsChanged(a: Design, b: Design): Part[] {
   return PARTS.filter((p) => partValue(a, p) !== partValue(b, p));
 }
 
-/** Where a part is on the car, in car meters (u forward from the axle midpoint, y right). */
+/** Car meters: u forward from the axle midpoint, y right. */
 export type PartPlace =
   | { kind: 'region'; contains: (u: number, y: number) => boolean }
-  /** A part inside the car: one pin where it sits. */
   | { kind: 'pin'; at: [number, number] }
-  /** A dimension: a line with end ticks beside the car, from one point to another. */
+  /** A dimension line with end ticks beside the car. */
   | { kind: 'span'; from: [number, number]; to: [number, number] };
 
 export function partPlace(m: GtModel, p: Part): PartPlace {
@@ -155,51 +138,48 @@ export function partPlace(m: GtModel, p: Part): PartPlace {
     case 'body_style':
       return { kind: 'region', contains: () => true };
     case 'wheelbase': {
-      // Along the car, axle to axle, just outside the right-hand wheels.
+      // Axle to axle, just outside the right-hand wheels.
       const y = m.half + 0.35;
       return { kind: 'span', from: [m.xR, y], to: [m.xF, y] };
     }
     case 'track_width': {
-      // Across the car, wheel centre to wheel centre, just behind the tail.
+      // Wheel centre to wheel centre, just behind the tail.
       const u = -m.rear - 0.35;
       const t = m.design.chassis.track_width_m / 2;
       return { kind: 'span', from: [u, -t], to: [u, t] };
     }
     case 'tires':
       return { kind: 'region', contains: wheel };
-    // One pin per part inside the car, each at its own place and in its own
-    // shape (PIN_SHAPE), so a turn that changes several shows distinct marks.
+    // Each inside part has its own place and PIN_SHAPE, so several changes stay distinct.
     case 'engine_tier':
-      // The engine bay: ahead of the cabin, or behind it on the mid-engined fastback.
+      // Ahead of the cabin, or behind it on the mid-engined fastback.
       return {
         kind: 'pin',
         at: m.variant === 'fastback' ? [(m.bl + m.xR) / 2 + 0.15, 0] : [(m.xF + m.ws) / 2, 0],
       };
     case 'drivetrain': {
-      // The differential, just inboard of the driven axle, right of centre; an
-      // all-wheel-drive car's centre coupling.
+      // The differential inboard of the driven axle; AWD gets the centre coupling.
       const dt = m.design.powertrain.drivetrain;
       const u = dt === 'FWD' ? m.xF - 0.3 : dt === 'RWD' ? m.xR + 0.3 : (m.xF + m.xR) / 2;
       return { kind: 'pin', at: [u, 0.32] };
     }
     case 'gears':
-      // The transaxle, just behind the rear axle.
+      // Transaxle.
       return { kind: 'pin', at: [m.xR - 0.34, 0] };
     case 'weight_distribution': {
-      // The centre of mass, where the split puts it along the wheelbase, left of centre.
+      // Centre of mass along the wheelbase.
       const wd = m.design.chassis.weight_dist_front_pct / 100;
       return { kind: 'pin', at: [m.xR + (m.xF - m.xR) * wd, -0.32] };
     }
     case 'roll_stiffness':
-      // The front anti-roll bar, across the car just ahead of the front axle.
+      // Front anti-roll bar.
       return { kind: 'pin', at: [m.xF + 0.3, 0] };
     case 'brakes':
-      // The front brake disc, inside the front wheel on the left.
+      // Front left disc.
       return { kind: 'pin', at: [m.xF, -(m.half - 0.3)] };
   }
 }
 
-/** The shape of each pin, on the car and in its row's swatch: a hint of the part itself. */
 export type PinShape = 'block' | 'diamond' | 'triangle' | 'cross' | 'bar' | 'ring';
 export const PIN_SHAPE: Partial<Record<Part, PinShape>> = {
   engine_tier: 'block',
@@ -210,43 +190,35 @@ export const PIN_SHAPE: Partial<Record<Part, PinShape>> = {
   brakes: 'ring',
 };
 
-/** How a part is marked on the car: a pin, an outline, or a dimension line. */
 export function partMark(p: Part): 'pin' | 'outline' | 'span' {
   if (p === 'wheelbase' || p === 'track_width') return 'span';
   return OUTSIDE.has(p) ? 'outline' : 'pin';
 }
 
-/** One step of a build: the design after it, and who made the change (none for the starting car). */
 export interface ChangeStep {
   design: Design;
+  /** null for the starting car. */
   role: Role | null;
-  /** What the role said about it, for the caption. */
   note?: string;
 }
 
-/** How long a change takes to settle, in steps of the sequence (DESIGN.md section 9). */
+/** Settle time of a change, in steps. */
 export const SETTLE = 0.3;
 
 export interface ChangeFrame {
-  /** The step on screen. */
   index: number;
   from: Design;
   to: Design;
   role: Role | null;
   parts: Part[];
-  /** 0 to 1: how far the car has gone from `from` to `to`, eased out. */
+  /** 0 to 1, eased out. */
   mix: number;
-  /** 0 to 1: how strong the owner's highlight is. */
   highlight: number;
 }
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
-/**
- * The car at a scrub position: step `floor(pos)`, settled once `pos` is SETTLE
- * past it. A pure function of the position, so a still frame and a playing
- * one agree and a scrub interrupts nothing.
- */
+/** Pure in `pos`, so a still frame and a playing one agree. Settled SETTLE past each step. */
 export function changeAt(steps: readonly ChangeStep[], pos: number): ChangeFrame {
   const n = steps.length;
   const p = Math.min(Math.max(0, pos), n - 1);
@@ -267,8 +239,7 @@ export function changeAt(steps: readonly ChangeStep[], pos: number): ChangeFrame
   };
 }
 
-// Color-vision simulation (Machado, Oliveira and Fernandes 2009, severity 1),
-// applied in linear sRGB, for checking the role colors.
+// Color-vision simulation (Machado, Oliveira and Fernandes 2009, severity 1), in linear sRGB.
 const MACHADO = {
   protan: [
     [0.152286, 1.052583, -0.204868],
@@ -307,7 +278,6 @@ export function simulate(hex: string, vision: Vision): string {
   return rgbToHex(out.map(gam));
 }
 
-/** Distance in OKLab between two colors. */
 export function oklabDistance(a: string, b: string): number {
   const p = rgbToOklch(hexToRgb(a));
   const q = rgbToOklch(hexToRgb(b));

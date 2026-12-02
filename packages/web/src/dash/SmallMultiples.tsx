@@ -1,9 +1,4 @@
-/**
- * Small multiples (DESIGN.md section 19): one small line plot per entity (a team, a track, a job),
- * all on one y scale so their heights compare, in a grid of as many columns as fit. One crosshair
- * runs across all of them: pointing at an x in one shows that x in every panel. Used instead of one
- * chart with more than about four converging series.
- */
+/** One small line plot per entity on a shared y scale, with one crosshair across all of them. */
 import { useMemo, useState } from 'react';
 import { useSize } from './frame';
 import { KeepTail } from './KeepTail';
@@ -16,7 +11,6 @@ export interface Multiple {
   title: string;
   series: readonly LineSeries[];
   marks?: readonly EventMark[];
-  /** Opens what the panel draws (a team's dashboard). */
   href?: string;
 }
 
@@ -37,9 +31,8 @@ export function SmallMultiples({
   panels: readonly Multiple[];
   xFormat?: (x: number) => string;
   yFormat?: (y: number) => string;
-  /** Each panel's plot height. */
   height?: number;
-  /** A panel's narrowest width; the grid fits as many as it can. */
+  /** A panel's narrowest width. */
   min?: number;
   testid?: string;
 }) {

@@ -1,9 +1,6 @@
 /**
- * A label that carries its definition (DESIGN.md section 19): the page never explains a term in a
- * paragraph; the label is a word or two, and pointing at it (or focusing it) shows what it means in
- * the page's one tooltip. A faint dotted underline in the grey says there is more to read. The
- * definition is also the label's accessible description (`aria-description`), so a screen reader
- * hears it too, and it stays out of the text of whatever holds the label.
+ * A label whose definition shows in the tooltip and is its `aria-description`, so it stays out of
+ * the text of whatever holds the label.
  */
 import type { ReactNode } from 'react';
 import { tip } from '../interact/Tooltip';
@@ -14,7 +11,6 @@ export function Term({
   className = '',
   testid,
 }: {
-  /** What the label means, in one or two short sentences. */
   def: string;
   children: ReactNode;
   className?: string;
@@ -33,7 +29,6 @@ export function Term({
   );
 }
 
-/** A label that is a Term when it has a definition, and plain text when it does not. */
 export function Label({
   def,
   children,

@@ -1,9 +1,4 @@
-/**
- * A dashboard's only chrome (DESIGN.md section 19): a back button, then the dashboard. No logo, no
- * tabs, no search, no title bar. A compact control the dashboard needs at hand (the guess, the
- * reveal, a Replay button) may sit at the bar's end; never text. Below the bar the dashboard is a
- * column of sections: the KPI row, the primary chart, the grid of secondary charts, the activity.
- */
+/** A dashboard's only chrome: a back button and, at the bar's end, compact controls. */
 import { ArrowLeft } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 
@@ -15,7 +10,6 @@ export function DashShell({
   className = '',
 }: {
   back: { href: string; label?: string; testid?: string };
-  /** Compact controls at the bar's end. */
   controls?: ReactNode;
   children: ReactNode;
   testid?: string;
@@ -41,7 +35,6 @@ export function DashShell({
   );
 }
 
-/** The dashboard's sections in their order and grid. */
 export function DashGrid({ children, testid }: { children: ReactNode; testid?: string }) {
   return (
     <div className="ds-grid" data-testid={testid}>
@@ -50,7 +43,7 @@ export function DashGrid({ children, testid }: { children: ReactNode; testid?: s
   );
 }
 
-/** A secondary chart's cell in the grid; `span` makes it two columns wide where there are two. */
+/** `span` makes it two columns wide where there are two. */
 export function DashCell({
   children,
   span = 1,

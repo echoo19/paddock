@@ -1,7 +1,4 @@
-/**
- * Loaders for recorded replays and track geometry. Everything the browser draws
- * is schema-checked first, so a bad file fails loudly with the field at fault.
- */
+/** Schema-checked first, so a bad file fails loudly with the field at fault. */
 import { parse, type Replay, type TrackGeometry } from '@gt3/shared';
 
 export function parseReplay(json: unknown): Replay {

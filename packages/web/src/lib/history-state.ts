@@ -1,8 +1,4 @@
-/**
- * A choice of view kept in the current entry of the history (a fold opened, a board's detail),
- * so back and forward return the reader to the page as they left it, the way the scroll is put
- * back. A new visit to the same address is a new entry and starts from the default.
- */
+/** View state kept in the current history entry, so back and forward restore it like scroll. */
 import { useCallback, useState } from 'react';
 
 function read<T>(key: string, valid: (v: unknown) => v is T): T | undefined {
@@ -36,7 +32,6 @@ export function useHistoryState<T>(
   return [value, set];
 }
 
-/** A guard for a value that must be one of a few strings. */
 export const oneOf =
   <T extends string>(values: readonly T[]) =>
   (v: unknown): v is T =>

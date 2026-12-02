@@ -1,4 +1,4 @@
-/** Text to the clipboard, with the old way where the page may not use the new one (file://, a frame). */
+/** Falls back to execCommand where the Clipboard API is unavailable (file://, a frame). */
 export function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText)
     return navigator.clipboard.writeText(text).catch(() => legacyCopy(text));

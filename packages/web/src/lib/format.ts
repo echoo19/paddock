@@ -1,5 +1,3 @@
-/** Display formatting for times, gaps, and design values. */
-
 /** 32.298 -> "32.298", 92.5 -> "1:32.500". */
 export function formatLapTime(s: number | undefined | null, digits = 3): string {
   if (s === undefined || s === null || !Number.isFinite(s)) return 'n/a';

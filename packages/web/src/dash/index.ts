@@ -1,7 +1,4 @@
-/**
- * The dashboard primitives (DESIGN.md section 19): every view of the showcase and the lab is built
- * from these, on the tokens of src/styles/tokens.css and the styles of src/styles/dash.css.
- */
+/** Dashboard primitives for the showcase and the lab; styles in src/styles/dash.css. */
 export { ActivityList, type ActivityItem } from './ActivityList';
 export { Bars, BarsPlot, type BarItem } from './Bars';
 export { Board, type BoardColumn, type BoardRowData } from './Board';

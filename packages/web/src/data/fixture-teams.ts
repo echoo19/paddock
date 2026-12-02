@@ -1,14 +1,4 @@
-/**
- * Team sessions in fixture mode (no server). The list and the live views come
- * from generated data that holds no truth (scripts/fixture-teams.ts). One
- * session is played as if it were happening now: its build log is announced a
- * row at a time as the server's `team_*` events, its live view grows with it,
- * and once its build is done its inquiry opens and then closes.
- *
- * The session record, a truth read, is read from the showcase fixture bundle
- * only when it is asked for, and refused like the server refuses it: before
- * the inquiry closes, unless the operator reveals early.
- */
+// List and live views hold no truth. The session record is a truth read, refused like the server.
 import type { Replay, TeamRole, TeamSession, WsEvent } from '@gt3/shared';
 import { narrowIndex, narrowReplay } from '../showcase/data';
 import { loadKey } from '../showcase/registry';
@@ -30,11 +20,9 @@ import { DataError, type AppAnalytics } from './types';
 const ORDER: TeamRole[] = ['aero', 'powertrain', 'chassis', 'race_engineer'];
 
 export interface FixtureTeamsOptions {
-  /** Milliseconds between two rows of the played session. */
+  /** ms per row. */
   stepMs: number;
-  /** Rows already played when the session is first looked at. */
   startRows: number;
-  /** Steps the inquiry stays open before it closes. */
   inquirySteps: number;
 }
 
@@ -44,7 +32,7 @@ export class FixtureTeams {
   private liveId: Promise<string | null> | null = null;
   private play: TeamPlay | null = null;
   private revealed = new Set<string>();
-  /** Sessions whose record was read here: the live view then says so, as the server's does. */
+  /** Sessions whose record was read; the live view reports it. */
   private read = new Set<string>();
 
   constructor(
@@ -93,12 +81,7 @@ export class FixtureTeams {
     });
   }
 
-  /**
-   * The fixture bundle's rows and report. The session played as if live is
-   * left out while it is open, as the server leaves out a session whose
-   * inquiry has not closed; the bundle's report counts it, so it is withheld
-   * until that session closes rather than recounted here.
-   */
+  /** The open session is left out; the bundle's report counts it, so it is withheld. */
   async teamAnalytics(): Promise<AppAnalytics> {
     const index = narrowIndex(await loadKey('index', 'data/index.js', this.showcaseBase));
     const play = await this.live();
@@ -110,7 +93,7 @@ export class FixtureTeams {
         .map(({ best_lap_s: _b, position: _p, document: _d, car_id, ...row }) =>
           car_id ? { ...row, car_id } : row,
         ),
-      // The fixture bundle's report, of its own format: the analytics screen reads only what both carry.
+      // A different format; the screen reads only what both carry.
       report: open ? null : (index.report as AppAnalytics['report']),
       left_out: [],
     };
@@ -149,8 +132,7 @@ export class FixtureTeams {
       ...rest
     } = structuredClone(session);
     const v = play.current();
-    // The live view counts its rows by the public sequence: the record's rows up to the
-    // same point are the first as many of its public rows.
+    // Cut the record at the same count of public rows the live view shows.
     const shown = v.events.filter((r) => r.kind !== 'design').length;
     const publicSeqs = [
       ...session.changes.map((c) => c.seq),
@@ -191,7 +173,6 @@ export class FixtureTeams {
     return narrowReplay(raw, runId);
   }
 
-  /** Whether the operator revealed this open session early (tests). */
   wasRevealedEarly(id: string): boolean {
     return this.revealed.has(id);
   }
@@ -201,11 +182,11 @@ export class FixtureTeams {
   }
 }
 
-/** One session's build announced a row at a time, as if it were being played now. */
+/** One session's build announced a row at a time as `team_*` events. */
 class TeamPlay {
   readonly id: string;
   private rows: TeamLogEvent[];
-  /** Rows announced so far (design rows ride with their change). */
+  /** Non-design rows announced; design rows ride with their change. */
   private shown: number;
   private phase: TeamPhase = 'build';
   private closeIn: number;
@@ -218,14 +199,12 @@ class TeamPlay {
   ) {
     this.id = full.session_id;
     this.rows = [...full.events].sort((a, b) => a.seq - b.seq);
-    // Start with the starting design and a few rows, so there is something to see.
     this.shown = 0;
     this.advanceTo(opts.startRows, false);
     this.closeIn = opts.inquirySteps;
     this.timer = setInterval(() => this.step(), opts.stepMs);
   }
 
-  /** The announced rows: every non-design row up to `n`, and the design rows of the changes among them. */
   private visible(): TeamLogEvent[] {
     const out: TeamLogEvent[] = [];
     let n = 0;
@@ -343,7 +322,6 @@ class TeamPlay {
     }
   }
 
-  /** The live view as of now. */
   current(): TeamLiveView & { lastSeq: number } {
     const events = this.visible();
     const plain = events.filter((r) => r.kind !== 'design');

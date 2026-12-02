@@ -1,10 +1,4 @@
-/**
- * What each screen needs before it can draw (DESIGN.md section 14), named once
- * so that the screen's own `useResource` and the loads made ahead of it share
- * a cache key. The shell loads a screen's needs when a link to it is pointed
- * at or focused, and the main screens' needs once the first screen has
- * painted; a route change waits behind the old screen until they are in.
- */
+// Each screen's needs, named once so `useResource` and loads made ahead share a cache key.
 import { settingsOf } from '../showcase/data';
 import type { TeamListRow } from '../team/live';
 import { useEffect, useState } from 'react';
@@ -17,11 +11,9 @@ export interface Load<T = unknown> {
   load: (ds: DataSource) => Promise<T>;
 }
 
-/** The sessions with their settings: from the list, or from each one's live view when the list has none. */
 export async function teamRows(ds: DataSource): Promise<TeamListRow[]> {
   const list = await ds.listTeams();
-  // The list carries each session's number (two sessions of one seed share a name; the number
-  // tells them apart) and, where it can, its settings; a live view is read only for settings.
+  // A live view is read only when the list row has no settings.
   return Promise.all(
     list.map(async (s) => {
       const settings =
@@ -52,15 +44,12 @@ export const LOADS = {
     key: `team-live:${id}`,
     load: (d: DataSource) => d.getTeamLive(id),
   }),
-  /** A race to watch: its detail, result and replay (the sample race by its alias). */
   race: (id: string) => ({
     key: `race:${id || 'sample'}`,
     load: async (d: DataSource) => {
       const raceId = id === 'sample' || id === '' ? (await d.sampleRace()).race_id : id;
-      // The renderer's code comes with the race, and the race's opening frame is drawn into its
-      // kept scene, so the stage draws its first frame as soon as it mounts and the old screen
-      // holds until then (DESIGN.md section 14).
-      // The GPU renderer's code is asked for too, but the race does not wait for it.
+      // The opening frame is drawn ahead so the stage paints as soon as it mounts.
+      // The GPU renderer is requested too, but not awaited.
       void import('../race/renderer').catch(() => undefined);
       const [detail, replay, first, idx] = await Promise.all([
         d.getRace(raceId),
@@ -71,7 +60,7 @@ export const LOADS = {
       if (typeof window !== 'undefined' && replay.frames.length > 0) {
         try {
           const index = idx.buildReplayIndex(replay, detail.result);
-          // The stage fills the page under the masthead.
+          // 52: the masthead.
           first.warmRace(index, window.innerWidth, window.innerHeight - 52);
         } catch {
           // Only a head start: the stage draws it anyway.
@@ -82,7 +71,6 @@ export const LOADS = {
   }),
 } as const;
 
-/** The loads a route's screen draws its first frame from. */
 export function needsOf(route: Route): Load[] {
   switch (route.name) {
     case 'home':
@@ -106,27 +94,19 @@ export function needsOf(route: Route): Load[] {
   }
 }
 
-/** Whether a route's screen can draw from memory now. */
 export function isReady(ds: DataSource, route: Route): boolean {
   const cache = cacheOf(ds);
   return needsOf(route).every((l) => cache.has(l.key));
 }
 
-/** Load a route's needs; resolves when they are all in, or have failed (the screen shows the failure). */
+/** Resolves once every need is in or has failed; the screen shows the failure. */
 export function loadAhead(ds: DataSource, route: Route): Promise<void> {
   return Promise.allSettled(needsOf(route).map((l) => prefetch(ds, l.key, l.load))).then(
     () => undefined,
   );
 }
 
-/**
- * The route the app draws. A route whose screen can draw from memory is drawn
- * at once; one that cannot keeps the old screen up until its needs are in
- * (the address already says where the reader is going), so a reader never
- * sees a loading state between screens. The first screen of a cold link has
- * no old screen to keep and is drawn as asked. Links are loaded ahead when
- * pointed at or focused, and the main screens once the first has painted.
- */
+/** Keeps the old screen up until the new one can draw from memory: no loading state between. */
 export function useHeldRoute(ds: DataSource): Route {
   const asked = useRoute();
   const want = href(asked);
@@ -151,7 +131,7 @@ export function useHeldRoute(ds: DataSource): Route {
     };
     document.addEventListener('pointerover', onIntent, { passive: true });
     document.addEventListener('focusin', onIntent);
-    // The screens in the navigation, once the first has painted, one after another while idle.
+    // Warm the navigation's screens one by one while idle.
     const order: Route[] = [
       { name: 'garage' },
       { name: 'standings' },

@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type TransitionEvent } from 'react';
 
 /**
- * Keeps an overlay mounted for its exit. `leaving` is true while it fades
- * out (CSS sets the leave on `[data-leaving]`); the element unmounts when its
- * opacity transition ends, or at once when it has none. Reopening mid-exit
- * reverses the transition from where it is. Whatever opened or closed it has
- * already changed state, so nothing waits on this.
+ * Keeps an overlay mounted for its exit (CSS styles `[data-leaving]`). It unmounts when the
+ * opacity transition ends; reopening mid-exit reverses from where it is.
  */
 export function usePresence<T extends HTMLElement>(open: boolean) {
   const ref = useRef<T>(null);
@@ -27,8 +24,7 @@ export function usePresence<T extends HTMLElement>(open: boolean) {
       setMounted(false);
       return;
     }
-    // Closed before its enter got anywhere, the opacity does not change, so no
-    // transitionend comes. Unmount anyway, well after any real fade would end.
+    // Closed before the enter moved the opacity: no transitionend comes, so time out.
     const id = setTimeout(() => setMounted(false), seconds * 1000 + 1000);
     return () => clearTimeout(id);
   }, [leaving]);
@@ -42,10 +38,7 @@ export function usePresence<T extends HTMLElement>(open: boolean) {
   return {
     mounted: open || mounted,
     leaving,
-    /**
-     * The next close leaves no exit: for an overlay whose anchor has gone, which would otherwise
-     * fade where nothing is any more.
-     */
+    /** For an overlay whose anchor has gone: the next close skips the fade. */
     skipExit,
     /** Spread onto the overlay's root element. */
     props: {

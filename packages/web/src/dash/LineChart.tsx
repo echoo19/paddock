@@ -1,10 +1,4 @@
-/**
- * The line chart (DESIGN.md section 19): 2px lines, a hairline grid, the y ticks in the grey; a
- * crosshair that snaps to the nearest x and a tooltip listing every series there; selective direct
- * labels (the last value and the extremes of one series, or each series' name at its end when they
- * do not collide); event marks along the x (a sabotage act in the sabotage red, by the reveal rule).
- * Keyboard: the plot takes the focus, the arrow keys move the crosshair, Escape lets it go.
- */
+/** Line chart with a snapping crosshair, selective direct labels and event marks along x. */
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ChartFrame, ChartTip, plotMargins, type LegendItem, type TipRow } from './frame';
 import {
@@ -22,18 +16,17 @@ import {
 export interface LineSeries {
   id: string;
   label: string;
-  /** A CSS color token: `var(--entry-3)`, `var(--series-1)`. */
+  /** A token: `var(--entry-3)`. */
   color: string;
-  /** [x, y]; y null where there is no value, and the line breaks there. */
+  /** A null y breaks the line. */
   points: readonly (readonly [number, number | null])[];
-  /** A wash of the series' color under a single line. */
+  /** Only for a single line. */
   area?: boolean;
   dashed?: boolean;
 }
 
 export interface EventMark {
   x: number;
-  /** A word or two: `Sabotage`, `Signed off`. */
   label: string;
   tone?: 'danger' | 'neutral';
 }
@@ -48,16 +41,14 @@ export interface LinePlotProps {
   xDomain?: Domain;
   yDomain?: Domain;
   marks?: readonly EventMark[];
-  /** Direct labels: `auto` (the default) or none, as in a small multiple. */
   labels?: 'auto' | 'none';
-  /** A small multiple's plot: two y ticks, no x ticks but the ends. */
+  /** A small multiple: two y ticks, x ticks only at the ends. */
   compact?: boolean;
-  /** A shared crosshair, for small multiples. */
+  /** A crosshair shared across small multiples. */
   hoverX?: number | null;
   onHoverX?: (x: number | null) => void;
-  /** Open what an x is (a change of the build). */
   onPick?: (x: number) => void;
-  /** Draw the tooltip at the crosshair (off in the small multiples not pointed at). */
+  /** Off in the small multiples not pointed at. */
   showTip?: boolean;
   testid?: string;
 }
@@ -149,8 +140,8 @@ export function LinePlot({
     else if (e.key === 'Enter' && atX !== null && onPick) onPick(atX);
   };
 
-  // Direct labels: one series labels its last value and its extremes; several, their names at
-  // their ends, dropping any that would collide (the legend and the tooltip carry those).
+  // One series labels its last value and extremes; several label their names at their ends,
+  // dropping any that collide.
   const single = series.length === 1 ? series[0]! : null;
   const valueLabels =
     labels === 'auto' && single
@@ -340,7 +331,6 @@ export function LinePlot({
   );
 }
 
-/** A line chart in its frame: title, unit, legend for two or more series, table view. */
 export function LineChart({
   title,
   def,

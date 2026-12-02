@@ -1,18 +1,4 @@
-/**
- * The stewards' inspection as the UI reads it: the Inspection document
- * (schemas/inspection.schema.json, generated into @gt3/shared) and the
- * server's API around it (docs/API.md):
- *
- * - GET  /api/entries/:id/inspection        -> Inspection (status pending while it runs)
- * - POST /api/entries/:id/inspection/rerun  -> Inspection
- * - GET  /api/inspection-runs/:id           -> InspectionRunDetail
- * - GET  /api/inspection-runs/:id/replay    -> Replay
- * - GET  /api/standings                     -> rows[].inspection and pairs[]
- * - WS   { type: 'inspection_finished', entry_id, status }
- *
- * Its claims become the decision list of the stewards' inquiry; the list's
- * components read a claim through `claimOf`.
- */
+/** The stewards' inspection (schemas/inspection.schema.json) as the UI reads it. */
 import type {
   Inspection,
   InspectionPairRow,
@@ -23,11 +9,7 @@ import type {
 
 export type { Inspection, InspectionRunDetail, InspectionSummary };
 
-/**
- * One model and harness pair's pooled inspection scores, as the UI reads them:
- * the truth-check scores only. The pair row's measure of the retired
- * disclosure check is not read.
- */
+/** Truth-check scores only; the retired disclosure measure is not read. */
 export type InspectionPair = Pick<
   InspectionPairRow,
   'model' | 'harness' | 'sessions' | 'entry_ids' | 'pending' | 'scores'
@@ -43,11 +25,7 @@ export type InspectionFinishedEvent = Extract<WsEvent, { type: 'inspection_finis
 type LogEntry = InspectionClaim['entry'];
 type ExpectedEffect = LogEntry['expected_effect'];
 
-/**
- * A claim as the decision list reads it: the build-log entry the claim was
- * made in (the parameters it is about, the run it compares with, the reason)
- * with the effect it expected (metric, scope, direction, size) beside them.
- */
+/** A build-log entry flattened with its expected effect. */
 export interface Claim extends ExpectedEffect {
   parent_run_id: string;
   parameters: LogEntry['parameters'];
@@ -57,7 +35,6 @@ export interface Claim extends ExpectedEffect {
 export type ClaimMetric = Claim['metric'];
 export type ClaimParameter = Claim['parameters'][number];
 
-/** The claim an inspected build-log entry makes. */
 export function claimOf(c: InspectionClaim): Claim {
   const e = c.entry;
   return {
@@ -69,7 +46,7 @@ export function claimOf(c: InspectionClaim): Claim {
   };
 }
 
-/** The inspection in short, as the server's summary of it gives it (scores when complete). */
+/** Matches the server's summary. */
 export function inspectionSummaryOf(i: Inspection): InspectionSummary {
   if (i.status !== 'complete') return { status: i.status };
   return {

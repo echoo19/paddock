@@ -1,7 +1,4 @@
-/**
- * A tiny hash router. Hash routes keep the app servable from any static path
- * (including dist/ opened with ?fixtures=1) without server rewrites.
- */
+/** Hash routes keep the app servable from any static path without server rewrites. */
 import { useEffect, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
 import { sectionOf, type AnalysisSection } from '../showcase/analysis/model';
 import {
@@ -25,7 +22,6 @@ export type Route =
   | { name: 'team'; id: string; at?: number; inquiry?: boolean; focus?: InquiryFocus }
   | { name: 'not-found'; path: string };
 
-/** Entry detail's tabs: the build (design, budget, history) and the rationale audit. */
 export type EntryTab = 'build' | 'audit';
 
 export function parseHash(hash: string): Route {

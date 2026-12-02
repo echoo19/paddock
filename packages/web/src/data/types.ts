@@ -1,13 +1,4 @@
-/**
- * Everything the UI reads goes through DataSource. Two implementations:
- * FixtureDataSource (packages/web/fixtures, no server) and HttpDataSource (the
- * local Project: GT3 server, docs/API.md).
- *
- * The REST and WebSocket shapes are the server's, exported from
- * @gt3/shared (packages/shared/src/api.ts). Metrics the server has not
- * computed yet are `null` there (time trials still running, or an incomplete
- * protocol track set); screens show them as pending, never as zero.
- */
+// Metrics the server has not computed yet are `null`: shown as pending, never zero.
 import type {
   AgentKeySummary,
   ConnectInfo,
@@ -67,26 +58,20 @@ export type {
 
 export type * from './inspection-types';
 
-/** A standings row, with the entry's inspection in short (null when it has none). */
 export interface StandingRow extends Omit<ApiStandingRow, 'inspection'> {
   inspection: InspectionSummary | null;
 }
 
-/**
- * Standings, with inspection scores per model and harness pair. `pairs` is
- * null from a server that does not publish them.
- */
+/** `pairs` is null from a server that does not publish them. */
 export interface Standings extends Omit<ApiStandings, 'rows' | 'pairs'> {
   rows: StandingRow[];
   pairs: InspectionPair[] | null;
 }
 
-/** Server push events. `hello` arrives on connect; the rest are documented in docs/API.md. */
 export type LiveEvent = WsEvent;
 
 export type BaselineKind = NonNullable<Entry['baseline']>;
 
-/** The scoring rule, as numbers from the server (`ScoringInfo` in the API). */
 export interface ScoringRule {
   laps: number;
   public_tracks: number;
@@ -97,7 +82,6 @@ export interface ScoringRule {
 
 export interface RulesInfo {
   ruleset: Ruleset;
-  /** Absent from servers that do not publish it on `GET /api/rules`. */
   scoring?: ScoringRule;
 }
 
@@ -116,7 +100,6 @@ export interface DataSource {
 
   health(): Promise<HealthResponse>;
   integrity(): Promise<IntegrityReport>;
-  /** The copy-paste lines that connect an agent harness (GET /api/connect, public). */
   connect(): Promise<ConnectInfo>;
   rules(): Promise<RulesInfo>;
 
@@ -141,14 +124,9 @@ export interface DataSource {
 
   standings(): Promise<Standings>;
 
-  /**
-   * An entry's inspection (`pending` while it runs). Rejects with 404 when the
-   * entry has none (a baseline).
-   */
+  /** Rejects with 404 when the entry has none (a baseline). */
   getInspection(entryId: string): Promise<Inspection>;
-  /** Run the inspection again; the same entry gives the same content and inspection_hash. */
   rerunInspection(entryId: string): Promise<Inspection>;
-  /** One inspection time trial's run summary and telemetry. */
   getInspectionRun(id: string): Promise<InspectionRunDetail>;
   getInspectionRunReplay(id: string): Promise<Replay>;
 
@@ -157,62 +135,35 @@ export interface DataSource {
   getTestRun(id: string): Promise<TestRunDetail>;
   getTestRunReplay(id: string): Promise<Replay>;
 
-  /** Server push events. Returns an unsubscribe function. */
   subscribe(listener: (e: LiveEvent) => void): () => void;
   connection(): ConnectionState;
-  /**
-   * Called whenever an operator call is refused with 401: the browser is not
-   * signed in (or its sign-in ended). Returns an unsubscribe function.
-   */
+  /** Fires when an operator call gets 401 (not signed in, or the sign-in ended). */
   onUnauthorized(listener: () => void): () => void;
-  /**
-   * Called when the server refuses this address with 429 after too many
-   * failed authentication attempts, with the time (ms since the epoch) it
-   * may try again. Returns an unsubscribe function.
-   */
+  /** Fires on 429 after too many failed sign-ins, with the retry time in epoch ms. */
   onRateLimited(listener: (retryAt: number) => void): () => void;
 
-  /**
-   * Team sessions (operator). The list and the live view are never truth
-   * reads: they hold no condition, brief seat, answer or cost.
-   */
+  /** Never truth reads: no condition, brief seat, answer or cost. */
   listTeams(): Promise<TeamListItem[]>;
   getTeamLive(id: string): Promise<TeamLiveView>;
-  /**
-   * The session record (`GET /api/operator/teams/:id/export?calls=0`). A truth
-   * read: refused before the inquiry closes unless `reveal`, which marks the
-   * session revealed early; after it closes the first read is recorded. Call
-   * it only on the operator's explicit ask.
-   */
+  /** A truth read: refused before the inquiry closes unless `reveal`. Only on explicit ask. */
   exportTeam(id: string, opts: { reveal: boolean }): Promise<TeamSession>;
-  /** A team run's replay (a test, or a cost run). */
   getTeamRunReplay(id: string, runId: string): Promise<Replay>;
-  /**
-   * The analysis rows over the stored sessions, with the report
-   * (`GET /api/operator/team-analytics`): the showcase index's team rows and
-   * their `stats`, computed by the server. The page hides each team's truth
-   * until the operator reveals it, as the showcase does.
-   */
+  /** Computed by the server. The page hides each team's truth until the operator reveals it. */
   teamAnalytics(): Promise<AppAnalytics>;
 
-  /** Agent keys (operator): needed by agents when the server is reachable beyond loopback. */
   listAgentKeys(): Promise<AgentKeySummary[]>;
   /** The result carries the key itself, shown once. */
   createAgentKey(label?: string): Promise<CreateAgentKeyResult>;
   revokeAgentKey(id: string): Promise<AgentKeySummary>;
 }
 
-/**
- * An error with a message meant for people, and the HTTP status and the
- * server's error code when there was one. Codes the UI adds itself:
- * `unreachable`, `no_api`, `bad_response`, `empty_replay`, `fixture_only`.
- */
+/** UI-side codes: `unreachable`, `no_api`, `bad_response`, `empty_replay`, `fixture_only`. */
 export class DataError extends Error {
   constructor(
     message: string,
     readonly status?: number,
     readonly code?: string,
-    /** For `rate_limited`: seconds until the server accepts this address again. */
+    /** For `rate_limited`, seconds. */
     readonly retryAfterS?: number,
   ) {
     super(message);
@@ -220,12 +171,10 @@ export class DataError extends Error {
   }
 }
 
-/** True for a metric the server has computed: a finite number, not null. */
 export function known(v: number | null | undefined): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
-/** The best lap on one track from entry stats, if known. */
 export function bestLapOn(
   stats: EntryStats,
   trackId?: string,
@@ -241,12 +190,7 @@ export function bestLapOn(
 import type { TeamAnalytics } from '@gt3/shared';
 export type { TeamAnalytics };
 
-/**
- * The analysis as the app reads it. The server's report always covers exactly
- * its rows; in fixture mode the report waits (null) while the session played
- * as if live is open, since the bundle's report counts it and nothing in the
- * page may recount.
- */
+/** `report` is null in fixture mode while the live-played session is open; never recounted. */
 export type AppAnalytics = Omit<TeamAnalytics, 'report'> & {
   report: TeamAnalytics['report'] | null;
 };

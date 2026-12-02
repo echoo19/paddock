@@ -1,9 +1,6 @@
 /**
- * The donut (DESIGN.md section 19): one whole split into a few parts (how a budget was spent, how
- * the votes fell). The parts in the given order clockwise from twelve, a 2px surface gap between
- * them, the whole (or the one figure that matters) in the hole, and a legend beside it with each
- * part's value, so identity is never colour alone. Each part has its own tooltip on hover and on
- * focus. More than six parts is the wrong chart: fold the rest into one, or use bars.
+ * One whole in a few parts, clockwise from twelve. The legend carries each value, so identity is
+ * never color alone. More than six parts is the wrong chart.
  */
 import { useState } from 'react';
 import { ChartFrame } from './frame';
@@ -13,7 +10,6 @@ export interface Slice {
   id: string;
   label: string;
   value: number;
-  /** A CSS color token. */
   color: string;
 }
 
@@ -22,7 +18,7 @@ export interface DonutProps {
   ariaLabel: string;
   size?: number;
   format?: (v: number) => string;
-  /** What the hole says: the total by default. */
+  /** The total by default. */
   center?: { value: string; label?: string };
   testid?: string;
 }

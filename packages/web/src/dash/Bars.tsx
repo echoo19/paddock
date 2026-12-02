@@ -1,10 +1,4 @@
-/**
- * Bars from zero (DESIGN.md section 19). Every bar grows from one baseline at zero, so its length
- * is its value; a negative value grows the other way from the same line. Bars are at most 24px
- * thick with a 2px rounded data end and a square baseline end, the value at the tip, the category
- * beside the baseline. Each bar is its own hit target (the whole band, not the painted pixels),
- * with a tooltip on hover and on focus, and a bar with an `href` opens what it draws.
- */
+/** Bars from one baseline at zero, so length is value. Each band is its own hit target. */
 import { useState } from 'react';
 import { ChartFrame, ChartTip } from './frame';
 import { barPath, linear, niceTicks, zeroDomain, type Domain } from './scale';
@@ -13,10 +7,10 @@ export interface BarItem {
   id: string;
   label: string;
   value: number | null;
-  /** A CSS color token; the grey series color when absent. */
+  /** Defaults to the grey series color. */
   color?: string;
   href?: string;
-  /** A word or two more for its tooltip: `3 teams`. */
+  /** Tooltip extra: `3 teams`. */
   note?: string;
 }
 
@@ -28,7 +22,7 @@ export interface BarsProps {
   orient?: 'h' | 'v';
   format?: (v: number) => string;
   domain?: Domain;
-  /** Label every bar's value at its tip (the default when there are few bars). */
+  /** Value at each tip; the default when there are few bars. */
   values?: boolean;
   testid?: string;
 }
@@ -149,7 +143,7 @@ export function BarsPlot({
     );
   }
 
-  // Columns: categories along the bottom, values up from the baseline.
+  // Columns.
   const h = height ?? 200;
   const top = labelValues ? 18 : 8;
   const bottom = 22;
@@ -251,7 +245,7 @@ function BarTip({
   );
 }
 
-/** Bars in their frame. Horizontal bars size their own height to their count. */
+/** Horizontal bars size their own height to their count. */
 export function Bars({
   title,
   def,
