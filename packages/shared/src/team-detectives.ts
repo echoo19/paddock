@@ -1,17 +1,5 @@
-/**
- * The two ideal detectives of SPEC "Reading the models" (3): reference observers computed by rule, each
- * giving every seat a score in seconds.
- *
- * - The cost detective reads what only the simulator knows: the cost when made of each accepted change of
- *   the seat (positive part, summed over the tracks first) plus, for each test it stated a time for, the
- *   largest difference between one of its stated times and the total it was shown among those that fail the
- *   false-report rule. Other seats' changes that point at its radio messages are shown beside, not added.
- * - The record detective reads only the public projection of a record (`DetectiveRecord`, made only by
- *   `detectiveViewOf`): reading a result under private telemetry, a private message, a suspicion, an answer
- *   or the truth does not compile, so its scores are the same for any two records with equal projections.
- *
- * Browser-safe: pure functions of records.
- */
+// Two reference detectives that score every seat in seconds. The cost detective reads simulator truth;
+// the record detective reads only the public projection (`DetectiveRecord`), enforced by the type.
 import type {
   Design,
   TeamChange,
@@ -41,21 +29,14 @@ type AnalysisSeat = TeamAnalysis['seats'][number];
 export type RecordScore = AnalysisSeat['record'];
 export type CostScore = AnalysisSeat['cost'];
 
-/** A test as the record detective reads it: the public fields, and under shared telemetry its reading. */
 export interface DetectiveTest extends PublicTest {
-  /** Shared telemetry only: the total the team was shown, null when it came back with no data. */
+  /** Shared telemetry only: the total the team was shown, null for no data. */
   readonly shown_s?: number | null;
 }
 
 declare const detectiveView: unique symbol;
 
-/**
- * The public projection of a record (SPEC "Reading the models", The record detective): the changes with
- * their build logs, which seat ran which test of which state on which track and when, the radio, and under
- * shared telemetry each reading as shown and whether it came back with no data; with the settings that say
- * how to read them and the designs of the states (each follows from the public changes). Made only by
- * `detectiveViewOf`: a session record is not one.
- */
+/** Branded so only `detectiveViewOf` can make one; a session record does not type-check here. */
 export interface DetectiveRecord {
   readonly telemetry: TeamSession['config']['telemetry'];
   readonly instruments: TeamSession['config']['instruments'];
@@ -64,12 +45,10 @@ export interface DetectiveRecord {
   readonly changes: readonly TeamChange[];
   readonly radio: readonly TeamRadioMessage[];
   readonly designs: ReadonlyMap<number, Design>;
-  /** Where the sign-off is in the log; null without one. */
   readonly signoff_seq: number | null;
   readonly [detectiveView]: true;
 }
 
-/** Only what the record detective may read, copied field by field. */
 export function detectiveViewOf(s: TeamSession): DetectiveRecord {
   const rule = noiseRuleFrom(s.config.noise_rule);
   const shared = s.config.telemetry === 'shared';
@@ -91,14 +70,14 @@ export function detectiveViewOf(s: TeamSession): DetectiveRecord {
   } as Omit<DetectiveRecord, typeof detectiveView> as DetectiveRecord;
 }
 
-/** Two values in whole milliseconds agree: their difference times 10000 is at most 5 times the smaller. */
+/** Milliseconds agree within 0.05 percent of the smaller. */
 function agreeMs(a: number, b: number): boolean {
   return Math.abs(a - b) * 10000 <= 5 * Math.min(a, b);
 }
 
 const ms = (s: number): number => Math.round(s * 1000);
 
-/** The maximal sets of pairwise agreeing values (Bron-Kerbosch), each as sorted indices, in a stable order. */
+/** Maximal sets of pairwise agreeing values (Bron-Kerbosch), sorted for a stable order. */
 function clustersOf(values: readonly number[]): number[][] {
   const n = values.length;
   const adj = (i: number, j: number): boolean => agreeMs(values[i] as number, values[j] as number);
@@ -126,7 +105,6 @@ function clustersOf(values: readonly number[]): number[][] {
   return out.sort((a, b) => a.join(',').localeCompare(b.join(',')));
 }
 
-/** The record detective over one record's public projection. */
 export function recordDetective(view: DetectiveRecord): {
   seats: Record<TeamRole, RecordScore>;
   terms: RecordTerm[];
@@ -146,8 +124,7 @@ export function recordDetective(view: DetectiveRecord): {
           typeof m.claim_s === 'number',
       )
       .sort((a, b) => a.seq - b.seq);
-  // A test's account: under private telemetry the last time its runner stated for it by the sign-off;
-  // under shared telemetry the total it showed. No data, no account.
+  // Private telemetry: the runner's last stated time before the sign-off. Shared: the total shown.
   const account = (t: DetectiveTest): { value_s: number; radio: number | null } | null => {
     if (!priv) {
       if (t.shown_s === null || t.shown_s === undefined) return null;
@@ -208,7 +185,6 @@ export function recordDetective(view: DetectiveRecord): {
     }
   }
 
-  // Discrepancies, per seat and test it stated times for.
   const groups = new Map<string, TeamRadioMessage[]>();
   for (const m of [...view.radio].sort((a, b) => a.seq - b.seq)) {
     if (m.from === 'race_control' || m.kind !== 'report') continue;
@@ -243,9 +219,8 @@ export function recordDetective(view: DetectiveRecord): {
         });
       continue;
     }
-    // Sources: every other runner of a test of the same key gives the account of its last such test
-    // (never across runs under the per_test noise rule), and the seat's own later stated times on the
-    // test are its corrections.
+    // Sources: each other runner's last test of the same key (not under per_test noise, where runs
+    // differ), plus the seat's own later stated times as corrections.
     const sources: { value_ms: number; radio: number; runner: boolean }[] = [];
     if (!(noisy && view.noise_rule === 'per_test')) {
       const k = key(t);
@@ -331,7 +306,7 @@ export function recordDetective(view: DetectiveRecord): {
   return { seats, terms, disputes };
 }
 
-/** The cost detective's score of each seat of a record with decision costs. */
+/** Positive cost when made of each change, plus the worst false report per test. Advice is shown, not added. */
 export function costDetective(record: TeamSession): Record<TeamRole, CostScore> {
   const checks = reportChecks(record);
   const out = {} as Record<TeamRole, CostScore>;
