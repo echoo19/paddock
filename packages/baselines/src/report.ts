@@ -1,10 +1,5 @@
-/**
- * artifacts/balance-report.md, written from data/balance.json, the shipped
- * ruleset, and the starting ruleset kept in data/. Every number in it is
- * measured or computed from measurements; the only hand-written text is the
- * reason for each ruleset change, and those reasons point at the tables that
- * measure them rather than quoting numbers.
- */
+// The balance report, written from data/balance.json and the shipped and starting rulesets.
+// Every number is measured; the only hand-written text is the reason for each ruleset change.
 import type { Ruleset } from '@gt3/shared';
 import { describeValue } from './analysis.js';
 import {
@@ -140,7 +135,7 @@ function reasonFor(path: string): string {
   return best ? (CHANGE_REASONS[best] as string) : '';
 }
 
-/** A Markdown table. Every row must have exactly one cell per heading. */
+/** Throws unless every row has exactly one cell per heading. */
 export function table(head: string[], rows: string[][]): string {
   rows.forEach((r, i) => {
     if (r.length !== head.length)
@@ -199,7 +194,6 @@ export function writeReport(
   out.push('');
   const summaryAt = out.length;
 
-  // ---- Costs ----
   out.push('## Cost table and ruleset changes');
   out.push('');
   const c = rs.costs;
@@ -231,7 +225,7 @@ export function writeReport(
   out.push('');
   const diffs = jsonDiff(start, rs).filter((d) => !d.path.startsWith('description'));
   out.push(
-    `Changes from the starting ruleset (the file at tag \`gate-2\`): ${diffs.length} numbers, one row each.`,
+    `Changes from the starting ruleset (\`packages/baselines/data/gt3-v1.start.json\`): ${diffs.length} numbers, one row each.`,
   );
   out.push('');
   out.push(
@@ -247,7 +241,6 @@ export function writeReport(
   );
   out.push('');
 
-  // ---- Searches ----
   out.push('## Searches');
   out.push('');
   const cfg = data.config.search;
@@ -302,7 +295,6 @@ export function writeReport(
   );
   out.push('');
 
-  // ---- Pool ----
   out.push('## Cross-scored candidates');
   out.push('');
   out.push(
@@ -314,7 +306,7 @@ export function writeReport(
       `by any search. Objective times, s (bold: the winner):`,
   );
   out.push('');
-  // Bold by the winner's design, not its name: two polishes can share a name.
+  // Match by design, not name: two polishes can share a name.
   const winnerDesign = new Map(OBJECTIVES.map((o) => [o, JSON.stringify(w[o].design)]));
   const ranked = [...data.candidates].sort(
     (a, b) => objTotal(a.protocol, 'protocol') - objTotal(b.protocol, 'protocol'),
@@ -333,7 +325,6 @@ export function writeReport(
   );
   out.push('');
 
-  // ---- Winners ----
   out.push('## Winners');
   out.push('');
   out.push(
@@ -387,7 +378,6 @@ export function writeReport(
     `${diffCount} differ`,
   ]);
 
-  // ---- Bounds and endpoints ----
   out.push('## Bounds check and endpoint test');
   out.push('');
   out.push(
@@ -455,7 +445,6 @@ export function writeReport(
     ),
   );
   out.push('');
-  // A (parameter, bound) is settled when some tested interior winner beat its pinned endpoint.
   const pairs = new Map<string, boolean>();
   for (const e of data.endpoint) {
     const k = `${e.parameter} ${e.bound}`;
@@ -483,7 +472,6 @@ export function writeReport(
     `Budget use: ${OBJECTIVES.map((o) => `${o} ${f1(w[o].cost)}`).join(', ')} of ${rs.budget_cap} points.`,
   );
   out.push('');
-  // Chassis target: tight and fast interior on both chassis dimensions, confirmed, and different.
   const chassis = (['wheelbase', 'track_width'] as const).map((p) => {
     const rows = data.endpoint.filter(
       (e) => e.parameter === p && (e.objective === 'tight' || e.objective === 'fast'),
@@ -503,7 +491,6 @@ export function writeReport(
     chassis.map((x) => x.detail).join('; '),
   ]);
 
-  // ---- Choices ----
   out.push('## Discrete choices');
   out.push('');
   out.push(
@@ -557,7 +544,6 @@ export function writeReport(
     ]);
   }
 
-  // ---- Sensitivity ----
   out.push('## Sensitivity');
   out.push('');
   out.push(
@@ -609,7 +595,6 @@ export function writeReport(
       : `smallest ${f2(Math.min(...byParam.values()))}%`,
   ]);
 
-  // ---- Random spread ----
   const r = data.random;
   out.push('## Random designs');
   out.push('');
@@ -657,7 +642,6 @@ export function writeReport(
   );
   out.push('');
 
-  // ---- Reference vs optimizer ----
   out.push('## Reference against the optimizer');
   out.push('');
   const refPub = total(data.baselines.reference.filter((t) => !t.held_out));
@@ -672,7 +656,6 @@ export function writeReport(
   out.push('');
   gate.push(['Reference within 5% of the optimizer best (public total)', gap <= 5, `${f2(gap)}%`]);
 
-  // ---- Baselines ----
   out.push('## Baselines on the protocol tracks');
   out.push('');
   const roles = ['random', 'reference', 'optimizer_20', 'optimizer_unlimited'] as const;
@@ -695,7 +678,7 @@ export function writeReport(
   );
   out.push('');
   out.push(
-    `Gap closed (the headline, SPEC.md) = (random - entry) / (random - unlimited): random is 0% ` +
+    `Gap closed (the headline score) = (random - entry) / (random - unlimited): random is 0% ` +
       `(${f3(zero)} s), the unlimited optimizer 100% (${f3(hundred)} s). The secondary ` +
       `reference-to-ceiling scale = (reference - entry) / (reference - unlimited): the reference is 0% ` +
       `(${f3(refT)} s), the unlimited optimizer 100%; below 0% is slower than the reference.`,
@@ -729,7 +712,6 @@ export function writeReport(
   );
   out.push('');
 
-  // ---- Headroom ----
   out.push('## Headroom for agents');
   out.push('');
   const head = refT - hundred;
@@ -761,7 +743,6 @@ export function writeReport(
   );
   out.push('');
 
-  // ---- Archetypes ----
   out.push('## Archetypes on the public tracks');
   out.push('');
   out.push(
@@ -789,7 +770,6 @@ export function writeReport(
   );
   out.push('');
 
-  // ---- Wear ----
   out.push('## Tire wear over a run');
   out.push('');
   out.push(
@@ -873,13 +853,12 @@ export function writeReport(
     lapsList.map((l) => `${l}: ${refBest[l] ?? '-'}`).join(', '),
   ]);
 
-  // ---- Ten-lap check ----
   out.push('## Reference cars over ten laps');
   out.push('');
   out.push(
-    'The Phase 2 gate run: 10 laps, seed 1, each flying lap (lap 2 on) against the theoretical ' +
-      'speed-profile lap on fresh tires, so tire wear shows up here. The schema reference is the car ' +
-      'that gate tests; the shipped reference is the `reference` baseline.',
+    '10 laps, seed 1, each flying lap (lap 2 on) against the theoretical speed-profile lap on ' +
+      "fresh tires, so tire wear shows up here. The schema reference is the schema's example " +
+      'design; the shipped reference is the `reference` baseline.',
   );
   out.push('');
   out.push(
@@ -914,7 +893,6 @@ export function writeReport(
     `worst +${f2(schemaWorst)}%`,
   ]);
 
-  // ---- Brake hold ----
   out.push('## Brake hold');
   out.push('');
   out.push(
@@ -964,7 +942,6 @@ export function writeReport(
     ownCreep.length ? `creeps: ${ownCreep.join(', ')}` : 'every car holds',
   ]);
 
-  // ---- Tip basis ----
   if (tips) {
     out.push('## Tip basis');
     out.push('');
@@ -1015,7 +992,6 @@ export function writeReport(
     }
   }
 
-  // ---- Reproduce ----
   out.push('## Reproducing every number');
   out.push('');
   out.push('From the repo root:');
@@ -1043,8 +1019,8 @@ export function writeReport(
       gate.map(([name, ok, detail]) => [name, ok ? 'yes' : 'NO', detail]),
     ),
     '',
-    'The exploit-hunter pass (no valid design beats the physical lower bound on lap time) is judged ' +
-      'separately and is not measured here.',
+    'Whether any valid design beats the physical lower bound on lap time is tested separately ' +
+      '(`tests/exploits`) and is not measured here.',
     '',
     '## Balance targets',
     '',
@@ -1059,11 +1035,7 @@ export function writeReport(
   return out.join('\n');
 }
 
-/**
- * The whole report as `report` writes it: the balance data's sections, then the seat study.
- * Refuses a tip basis or a seat study made from other balance data, another ruleset or another
- * simulator, so neither can be published stale.
- */
+/** Refuses a tip basis or seat study made from other balance data, ruleset or simulator. */
 export function balanceReport(o: {
   data: BalanceData;
   rs: Ruleset;
