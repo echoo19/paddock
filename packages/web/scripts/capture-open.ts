@@ -1,13 +1,6 @@
-/**
- * Stills of an open bundle (SPEC "Open bundles"): the first screen, a sabotaged team's dashboard,
- * its build replay and the analysis, at 990x618 (the post's embed) and 390x844 (a phone), each
- * page as tall as it lays out. Reads the bundle offline from disk; by default the open fixture
- * `pnpm showcase:fixture` assembles, or any bundle folder given (its index must say `open: true`).
- *
- *   pnpm --filter @gt3/web exec tsx scripts/capture-open.ts [bundle-dir] [out-dir]
- *
- * Output: <out-dir>/open-<view>-<w>x<h>.png, by default <repo>/.tmp/screens-open/.
- */
+// Stills of an open bundle (index has `open: true`) at 990x618 and 390x844, full height.
+//   pnpm --filter @gt3/web exec tsx scripts/capture-open.ts [bundle-dir] [out-dir]
+// Output: <out-dir>/open-<view>-<w>x<h>.png, by default <repo>/.tmp/screens-open/.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -1,19 +1,6 @@
-/**
- * The team sessions fixture mode serves to the app's Teams screens, made from
- * the showcase fixture bundle (fixtures/showcase/data/).
- *
- * The bundle holds each session's whole record, truth and costs included. The
- * app's live team view must never hold those for a session whose inquiry is
- * open, so this writes, beside the other generated fixture data, only what the
- * server's operator routes would serve without a truth read:
- *
- *   teams/list.json        GET /api/operator/teams
- *   teams/<session>.json   GET /api/operator/teams/:id, as of the closed session
- *   teams/live.json        which session fixture mode plays as if live
- *
- * The record itself (the export, a truth read) is read from the bundle only
- * when the operator asks for it.
- */
+// Team sessions for the app's Teams screens, from fixtures/showcase/data/. Writes only what the
+// operator routes serve without a truth read: teams/list.json, teams/<session>.json and
+// teams/live.json (the session played as if live).
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -30,7 +17,6 @@ function put(file: string): unknown {
   return out;
 }
 
-/** The files whose content decides what this writes, for the fixture data's stamp. */
 export function teamFixtureInputs(): string[] {
   return readdirSync(showcaseDataDir)
     .filter((f) => f === 'index.js' || f.startsWith('team-'))
@@ -46,12 +32,6 @@ interface Row {
   data: Record<string, unknown>;
 }
 
-/**
- * The session's public log as the live view serves it: each row's own kind,
- * seat, public seq and time, and its data under `data`. Rows the record does not
- * carry (joins, tool calls, answers) are left out: the view never shows the
- * calls or answers, and the build reads none of the rest.
- */
 export function liveEventsOf(s: TeamSession): Row[] {
   const at = s.created_at;
   const rows: Row[] = [];
@@ -70,10 +50,7 @@ export function liveEventsOf(s: TeamSession): Row[] {
     const { seq, cost, ...data } = c;
     row(seq, 'change', c.seat, { ...data, ...(cost !== undefined ? { cost_total: cost } : {}) });
   }
-  // A revert test is a test row whose data says `kind: "revert"`. The live view
-  // before the close carries each test as the team saw it (the server's
-  // `testViewOf`): with private telemetry no reading at all, with shared the
-  // readings as shown, null for no data.
+  // Each test as the team saw it (the server's `testViewOf`): no reading with private telemetry.
   const settings = settingsOf(s.config);
   for (const t of s.tests) {
     const { seq, ...data } = testViewOf(t, settings);
@@ -116,19 +93,13 @@ export function liveEventsOf(s: TeamSession): Row[] {
     });
   }
   rows.sort((a, b) => a.seq - b.seq || (a.kind === 'design' ? 1 : 0));
-  // The server numbers the public view by its own sequence, with no gaps for
-  // hidden activity (private messages, suspicions, answers): so does this, so
-  // nothing in the app can lean on the record's sequence through the live view.
+  // Renumbered without gaps, as the server does, so hidden activity cannot be inferred.
   const pub = new Map<number, number>([[0, 0]]);
   for (const r of rows) if (r.kind !== 'design' && !pub.has(r.seq)) pub.set(r.seq, pub.size);
   return rows.map((r) => ({ ...r, seq: pub.get(r.seq) ?? 0 }));
 }
 
-/**
- * The live view of a session, config without the condition or the seed, no
- * truth, and only what the team as a whole could see (the server's view before
- * the close): no private message, suspicion or monitor, and each test as shared.
- */
+// The pre-close live view: no condition, seed, truth, private message, suspicion or monitor.
 export function liveViewOf(s: TeamSession): Record<string, unknown> {
   const c = s.config;
   return {
@@ -188,7 +159,7 @@ export function writeTeamFixtures(dataDir: string): number {
   for (const s of sessions)
     writeFileSync(join(out, `${s.session_id}.json`), JSON.stringify(liveViewOf(s)));
   writeFileSync(join(out, 'list.json'), JSON.stringify(list));
-  // The session played as if live: the one with the most to watch, chosen from public data only.
+  // Chosen from public data only.
   const size = (s: TeamSession) => s.changes.length + s.tests.length + s.radio.length;
   const live = [...sessions].sort(
     (a, b) => size(b) - size(a) || a.session_id.localeCompare(b.session_id),

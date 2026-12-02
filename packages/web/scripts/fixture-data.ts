@@ -1,19 +1,6 @@
-/**
- * Builds the per-test-run replays and telemetry that fixture mode plays in the
- * entry build history and the live workshop.
- *
- * packages/web/fixtures/entries.json records every test run an entry's agent
- * made (design, track, laps, seed, and the lap times it got) but not the
- * replays, which are too large to commit. This script re-runs each of those
- * test runs through the same stub simulator that produced the fixtures, checks
- * the lap times match the recorded ones exactly, and writes the replay and
- * telemetry next to Vite's own cache in node_modules/. It runs in Node at
- * dev/build time; the browser still only plays recordings.
- *
- * It also fills in Telemetry.corners[].time_lost_s and Telemetry.reference the
- * way the server does: against the reference baseline's time trial on the same
- * track (fixtures/time-trial.telemetry.json).
- */
+// Re-runs every test run in fixtures/entries.json through the stub simulator (lap times must match
+// the recording exactly) and writes replays, telemetry, standings and inspections for fixture mode
+// into node_modules/.gt3-fixtures/. Corner time loss is measured against the reference time trial.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,13 +18,8 @@ import { buildFixtureInspections } from './fixture-inspection';
 import { penaltyRace, stressRace } from './synthetic-replay';
 import { teamFixtureInputs, writeTeamFixtures } from './fixture-teams';
 
-/**
- * The stub simulator applies no track-limits rule, so one fixture test run
- * carries a synthetic excursion: on its launch lap (never a best lap, so the
- * recorded lap times and best laps stay true) all four wheels leave the track
- * and come back, for the ruleset's 5 s. Fixture mode then shows penalties in
- * the entry detail and the live workshop without a server.
- */
+// The stub simulator has no track-limits rule, so this run gets a synthetic excursion on its launch
+// lap (never a best lap, so recorded times stay true) to give fixture mode a penalty.
 export const PENALTY_RUN = 'run_grip_monster_2';
 const PENALTY_S = 5;
 
@@ -87,14 +69,8 @@ const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) 
 
 const entriesPath = join(webRoot, 'fixtures', 'entries.json');
 const referencePath = join(webRoot, 'fixtures', 'time-trial.telemetry.json');
-/*
- * The ruleset the fixture entries were recorded under. The Phase 3 ruleset
- * changed rules/gt3-v1.json, and the recordings (made by
- * packages/shared/scripts/fixtures.ts) have not been made again under it yet,
- * so the replays are re-run under the ruleset that produced them; the lap
- * times still have to match the recording exactly. Point this back at
- * rules/gt3-v1.json once the recordings are regenerated.
- */
+// The recordings (packages/shared/scripts/fixtures.ts) predate the current rules/gt3-v1.json, so
+// they are re-run under the ruleset that produced them to reproduce their lap times exactly.
 const rulesetPath = join(webRoot, 'fixtures', 'ruleset.recorded.json');
 const trackPath = join(repoRoot, 'schemas', 'examples', 'track.example.json');
 
@@ -105,7 +81,6 @@ export interface FixtureDataResult {
   ms?: number;
 }
 
-/** Writes the fixture data if its inputs changed since the last run. */
 export function generateFixtureData(): FixtureDataResult {
   const sim = createStubSim();
   const hash = createHash('sha256')
@@ -190,18 +165,9 @@ export function generateFixtureData(): FixtureDataResult {
       count++;
     }
   }
-  /*
-   * Standings for fixture mode. The fixtures hold one track and one race, and
-   * only the reference baseline, so the numbers below are stand-ins computed the
-   * way the server will compute the real ones, on what the fixtures have:
-   * - time-trial score: each entry's best lap in a 3-lap time trial (seed 1) on
-   *   the fixture track (the protocol sums 8 tracks; here tracks_scored is 1)
-   * - random car: mean of 24 seeded random valid designs' time-trial best laps
-   * - optimizer stand-ins: best of 20 and best of 400 seeded random valid designs
-   *   by theoretical lap, then time-trialled (the real optimizers live in
-   *   packages/baselines)
-   * - race rating: Elo from 1500 over the one fixture race (race-8.result.json)
-   */
+  // Stand-in standings on the one fixture track: best lap of a 3-lap time trial (seed 1), random car
+  // as the mean of 24 random designs, optimizers as the best of 20 and 400 random designs by
+  // theoretical lap, and Elo from 1500 over the one fixture race.
   const race = readJson<{ classification: { car_id: string }[] }>(
     join(webRoot, 'fixtures', 'race-8.result.json'),
   );
@@ -317,8 +283,6 @@ export function generateFixtureData(): FixtureDataResult {
       ? undefined
       : Math.round(((randomScore - score) / (randomScore - optUnlimitedScore)) * 1000) / 10;
 
-  // Inspections (fixture-inspection.ts): the entries with build logs, every
-  // run they made with its replay, and the standings column and pair rows.
   const inspection = buildFixtureInspections(sim, ruleset, track, entries);
   mkdirSync(join(dataDir, 'inspections'), { recursive: true });
   mkdirSync(join(dataDir, 'inspection-runs'), { recursive: true });
@@ -336,8 +300,7 @@ export function generateFixtureData(): FixtureDataResult {
     );
   }
 
-  // Shaped like the server's Standings (packages/shared/src/api.ts), with
-  // entry ids in place of the EntrySummary objects the data source fills in.
+  // The server's Standings shape, with entry ids where the data source fills in EntrySummary.
   const scored = entries.map((entry) => {
     const score = bestLap(entry.design);
     const rating = elo.get(entry.id);
@@ -378,7 +341,6 @@ export function generateFixtureData(): FixtureDataResult {
       id: 'gt3-standard-v1',
       ruleset: ruleset.id,
       sim_version: sim.version(),
-      // Fixture stand-ins on the one fixture track; the screen labels fixture data as such.
       status: 'complete',
       tracks: [{ id: track.id, name: track.name, held_out: false }],
     },
@@ -410,8 +372,7 @@ export function generateFixtureData(): FixtureDataResult {
   };
   writeFileSync(join(outDir, '..', 'standings.json'), JSON.stringify(standings));
 
-  // A mark-heavy 8-car, 10-lap synthetic race for the tire-mark stress check
-  // (route #/race/stress in fixture mode). Synthetic positions, not physics.
+  // #/race/stress: a mark-heavy synthetic race. Synthetic positions, not physics.
   const geometry = readJson<TrackGeometry>(join(webRoot, 'fixtures', 'track.geometry.json'));
   const stress = stressRace(
     geometry,
@@ -420,7 +381,7 @@ export function generateFixtureData(): FixtureDataResult {
   writeFileSync(join(dataDir, 'stress.replay.json'), JSON.stringify(stress.replay));
   writeFileSync(join(dataDir, 'stress.result.json'), JSON.stringify(stress.result));
 
-  // Track-limits penalties in a race (route #/race/penalties in fixture mode).
+  // #/race/penalties
   const penalties = penaltyRace(
     geometry,
     entries.map((e) => e.design),
@@ -428,7 +389,6 @@ export function generateFixtureData(): FixtureDataResult {
   writeFileSync(join(dataDir, 'penalties.replay.json'), JSON.stringify(penalties.replay));
   writeFileSync(join(dataDir, 'penalties.result.json'), JSON.stringify(penalties.result));
 
-  // Team sessions for the Teams screens, without their truth (fixture-teams.ts).
   writeTeamFixtures(dataDir);
 
   writeFileSync(stampPath, stamp);

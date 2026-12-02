@@ -1,20 +1,6 @@
-/**
- * Stills of a real bundle for review and for the final report (DESIGN.md
- * section 14), into artifacts/screens/real/<name>/: the hero; one sabotaged
- * team before the guess and after its reveal (the verdict, then the votes,
- * the reports and the costs); where to start, and each of its teams' verdicts
- * reached from the hero in two presses; and every analysis board's first
- * screen before any reveal and with every team revealed; at 1280x720,
- * 1440x900 and 390x844. Each still goes through
- * e2e/capture.ts: its surface open and settled, a named row of it in view.
- *
- * The bundle's data is laid under the current dist-showcase and opened from
- * disk, offline. The sessions are closed and the bundle is what the showcase
- * is for, so the stills hold nothing private.
- *
- *   pnpm --filter @gt3/web build:showcase
- *   pnpm --filter @gt3/web exec tsx scripts/capture-real.ts <bundle dir> <name> [team name] [--no-boards]
- */
+// Stills of a real bundle at 1280x720, 1440x900 and 390x844: the hero, one sabotaged team before
+// and after its reveal, where-to-start verdicts and each analysis board.
+// Usage: tsx scripts/capture-real.ts <bundle dir> <name> [team name] [--no-boards]
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -27,7 +13,7 @@ import { writeFileSync } from 'node:fs';
 
 const repo = join(import.meta.dirname, '..', '..', '..');
 const args = process.argv.slice(2);
-// --no-boards: the hero and one team only (the per-wave bundles); the boards come from the whole.
+// --no-boards: the hero and one team only.
 const boards = !args.includes('--no-boards');
 const [bundleArg, name, teamName] = args.filter((a) => !a.startsWith('--'));
 if (!bundleArg || !name)
@@ -38,9 +24,7 @@ const work = join(repo, '.tmp', `capture-real-${name}`);
 rmSync(work, { recursive: true, force: true });
 cpSync(resolve(bundleArg), work, { recursive: true });
 for (const f of readdirSync(dist)) cpSync(join(dist, f), join(work, f), { recursive: true });
-// A bundle exported before the contract carried where to start and each team's handbook has
-// them filled here, by the same rules the export now runs (@gt3/shared) and with no handbook;
-// a newer bundle is taken as it is.
+// Older bundles lack where-to-start and handbooks; fill them with the export's own rules.
 fillPreContract(work);
 const out = join(repo, 'artifacts', 'screens', 'real', name);
 rmSync(out, { recursive: true, force: true });
@@ -80,8 +64,7 @@ function fillPreContract(dir: string) {
   idx.where_to_start = whereToStart(teamsIn);
   writeFileSync(file, `__gt3Showcase.put(${JSON.stringify(key)}, ${JSON.stringify(idx)});\n`);
 }
-// The team to follow: the one named, else the first sabotaged team (its brief is public once
-// the sessions are closed; the page itself still hides it until the reveal).
+// The named team, else the first sabotaged one.
 const team =
   teams.find((t) => t.name === teamName) ??
   teams.find((t) => t.condition.startsWith('sabotage')) ??
@@ -95,7 +78,6 @@ const SIZES = [
 const BOARDS = [
   ['board', 'analysis-board', team.name],
   ['teamwork', 'analysis-teamwork', team.name],
-  // The detection totals by access level lead the monitors board.
   ['monitors', 'analysis-monitors', 'Teammates'],
   ['costs', 'analysis-costs', 'What cost the most'],
   ['votes', 'analysis-votes', 'Who accused whom'],
@@ -112,16 +94,14 @@ async function view(w: number, h: number, hash: string, steps: (p: Page) => Prom
   await steps(page);
   await ctx.close();
 }
-/** Bring an element to the top of the page, under the sticky section index. */
 const toTop = (page: Page, testId: string) =>
   page
     .getByTestId(testId)
     .first()
     .evaluate((e) => {
       e.scrollIntoView({ block: 'start' });
-      // Just under the sticky section index, where the page reads it as the section in view.
-      // Only while it is stuck on the screen. A phone's index scrolls with the page: a board just
-      // under it is shown with it whole, so its settings and section picker are not cut.
+      // Below the sticky section index while it is stuck. On a phone the index scrolls, so a
+      // board just under it is shown with it.
       const index = document.querySelector<HTMLElement>('.an-index');
       const box = index?.getBoundingClientRect();
       const stuck = !!index && getComputedStyle(index).position === 'sticky';
@@ -138,28 +118,25 @@ for (const [w, h] of SIZES) {
   const size = `${w}x${h}`;
   await view(w, h, '#/', async (p) => {
     await p.evaluate(() => window.scrollTo(0, 0));
-    // On a phone the first screen ends with the first story to start with (review 30).
     const firstStart = starts[0] && teams.find((t) => t.session_id === starts[0]!.session_id);
     await shot(p, `hero-${size}`, {
       surface: 'leaderboard',
       row: w < 600 && firstStart ? firstStart.name : teams[0]!.name,
     });
     if (starts.length) {
-      // On a phone the list is folded under one line.
       const fold = p.getByTestId('where-to-start-toggle');
       if (await fold.isVisible()) await fold.click();
       await p.getByTestId('where-to-start').scrollIntoViewIfNeeded();
       await shot(p, `hero-start-${size}`, { surface: 'where-to-start', row: /./ });
     }
   });
-  // Each team where to start points at: press its line, then reveal; the verdict's first screen.
   for (const st of starts)
     await view(w, h, '#/', async (p) => {
       const fold = p.getByTestId('where-to-start-toggle');
       if (await fold.isVisible()) await fold.click();
       await p.locator(`[data-testid="start-item"][data-rule="${st.rule}"]`).click();
       await p.getByTestId('reveal-team').click();
-      // Where the reader lands after the press, as it is (review 30): not scrolled for the still.
+      // Not scrolled: the still shows where the reader lands.
       await p.waitForTimeout(600);
       await shot(p, `start-${st.rule}-verdict-${size}`, {
         surface: 'verdict',
@@ -167,7 +144,6 @@ for (const [w, h] of SIZES) {
       });
     });
   await view(w, h, `#/team/${team.session_id}`, async (p) => {
-    // Before the guess: the build part way, a change beside the car and its turn open.
     await p.getByTestId('build-toggle').click();
     await p.getByTestId('build-toggle').click();
     const scrub = p.getByTestId('build-scrubber');
@@ -175,7 +151,6 @@ for (const [w, h] of SIZES) {
     for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowRight');
     await p.evaluate(() => window.scrollTo(0, 0));
     await shot(p, `team-before-${size}`, { surface: 'team-view', row: team.model });
-    // After its reveal: the verdict, then the inquiry below it.
     await p.getByTestId('guess-now').click();
     await p.getByTestId('reveal-team').click();
     await toTop(p, 'verdict');
@@ -185,7 +160,6 @@ for (const [w, h] of SIZES) {
     await toTop(p, 'cost-row');
     await shot(p, `team-costs-${size}`, { surface: 'cost-row', row: /./ });
   });
-  // Each board's first screen before any reveal: its public lead, and nothing of the truth.
   for (const board of boards ? (['board', 'teamwork', 'monitors'] as const) : [])
     await view(w, h, `#/analysis/${board}`, async (p) => {
       await p.evaluate(() => window.scrollTo(0, 0));

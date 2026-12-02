@@ -1,14 +1,6 @@
-/**
- * Stills of both first screens at the post's embed sizes (2026-11-30, measured as the iframe's
- * innerWidth x innerHeight): the showcase at 990x618, 911x569, 674x421, 380x237, 340x212 and
- * 270x169; the lab at 734x458, 380x237 and 340x212; and full screen or a phone's own page at
- * 1920x1080, 390x660 and 844x340. Each page lays out at the real viewport, at a device pixel ratio
- * of 2. Reads the bundles `pnpm showcase:fixture` assembles; offline from disk.
- *
- *   pnpm --filter @gt3/web exec tsx scripts/capture-embed.ts [showcase|lab]
- *
- * Output: artifacts/screens/design-pass/embed-<bundle>-<w>x<h>.png.
- */
+// Stills of both first screens at the blog post's iframe sizes and a few full-page sizes, at DPR 2.
+//   pnpm --filter @gt3/web exec tsx scripts/capture-embed.ts [showcase|lab]
+// Output: artifacts/screens/design-pass/embed-<bundle>-<w>x<h>.png.
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

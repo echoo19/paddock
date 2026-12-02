@@ -1,11 +1,5 @@
-/**
- * The format 3 fixture bundle as an open bundle (SPEC "Open bundles"): the same files with
- * `"open": true` in its index, as `gt3 export-showcase --open` writes it. Every other byte is the
- * fixture's own. Written into .tmp, never into fixtures/.
- *
- *   pnpm --filter @gt3/web showcase:fixture      # also writes <repo>/.tmp/showcase-fixture-open/
- *   pnpm --filter @gt3/web exec tsx scripts/fixture-open.ts
- */
+// The format 3 fixture bundle with `"open": true` in its index, as `gt3 export-showcase --open`
+// writes it. Written to <repo>/.tmp/showcase-fixture-open/.
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
@@ -14,7 +8,6 @@ const repo = join(import.meta.dirname, '..', '..', '..');
 const from = join(repo, '.tmp', 'showcase-fixture-3');
 export const SHOWCASE_OPEN_DIR = join(repo, '.tmp', 'showcase-fixture-open');
 
-/** Rewrite a bundle's `data/index.js` with `open: true`, in place. */
 export function openIndex(dir: string): void {
   const file = join(dir, 'data', 'index.js');
   let key = '';

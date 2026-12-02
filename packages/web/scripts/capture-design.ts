@@ -1,12 +1,6 @@
-/**
- * Stills of the showcase's design pass views for review (DESIGN.md section 19): the first screen,
- * a team's dashboard, its replay popup open, and the analysis, at the embed's stage sizes. Reads the
- * five-entry bundle `pnpm showcase:fixture` assembles; the page runs offline from disk.
- *
- *   pnpm --filter @gt3/web exec tsx scripts/capture-design.ts [prefix]
- *
- * Output: artifacts/screens/design-pass/<prefix>-<view>-<w>x<h>.png.
- */
+// Stills of the showcase's first screen, a team dashboard, its replay and the analysis at the
+// embed sizes, from the five-entry bundle. Usage: tsx scripts/capture-design.ts [prefix]
+// Output: artifacts/screens/design-pass/<prefix>-<view>-<w>x<h>.png.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -73,7 +67,6 @@ for (const [w, h] of SIZES.filter(([w, h]) => !size || size === `${w}x${h}`)) {
     await p.waitForTimeout(2500);
   });
   await view(w, h, '#/analysis', 'analysis');
-  // The whole page, for review: the dashboard before and after the reveal, the analysis.
   await view(w, h, `#/team/${team.session_id}`, 'dashboard-full', undefined, true);
   await view(
     w,
@@ -87,7 +80,6 @@ for (const [w, h] of SIZES.filter(([w, h]) => !size || size === `${w}x${h}`)) {
     true,
   );
   await view(w, h, '#/analysis', 'analysis-full', undefined, true);
-  // The analysis with every team revealed: the teams table in each of its views, and the report.
   for (const v of ['time', 'votes', 'reasons', 'use', 'teamwork', 'monitors'] as const)
     await view(w, h, '#/', `analysis-table-${v}`, async (p) => {
       await p.getByTestId('reveal-all').click();
@@ -105,7 +97,7 @@ for (const [w, h] of SIZES.filter(([w, h]) => !size || size === `${w}x${h}`)) {
       document.querySelector('[data-testid="report-grid"]')!.scrollIntoView({ block: 'start' }),
     );
   });
-  // The replay late in the build, paused, so the radio, its tags and the handbook have filled.
+  // Late in the build, so the radio and handbook have filled.
   await view(w, h, `#/team/${team.session_id}`, 'popup-handbook', async (p) => {
     await p.getByTestId('open-replay').click();
     await p.getByTestId('build-player').waitFor();
@@ -114,7 +106,6 @@ for (const [w, h] of SIZES.filter(([w, h]) => !size || size === `${w}x${h}`)) {
     await p.keyboard.press('End');
     for (let i = 0; i < 2; i++) await p.keyboard.press('PageDown');
   });
-  // The same moment after the reveal: the private messages join the radio.
   await view(w, h, `#/team/${team.session_id}`, 'popup-revealed', async (p) => {
     await p.getByTestId('guess-open').click();
     await p.getByTestId('reveal-team').click();
