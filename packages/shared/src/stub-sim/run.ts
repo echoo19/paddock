@@ -1,8 +1,6 @@
-// Time-stepped toy kinematics for time trials and races. Cars follow the
-// centerline at their grip-limited speed profile and never touch. Replay flags,
-// contact events and seeded track-limits excursions are cosmetic and change no
-// car's motion; the excursions are still scored as penalties per
-// schemas/SIM_API.md.
+// Toy kinematics for time trials and races. Cars follow the centerline at their
+// grip-limited speed and never touch. Replay flags, contacts and track-limits
+// excursions are cosmetic, though excursions are scored as penalties.
 import { createHash } from 'node:crypto';
 import type {
   Design,
@@ -112,7 +110,6 @@ export interface RunCar {
   penalty_s?: number;
   radio?: RadioCall[];
   network?: string;
-  /** Instinct pace for that network (stubNetworkPace); 1 when absent. */
   networkPace?: number;
   car: CarModel;
 }
@@ -303,7 +300,6 @@ interface CarState {
   excursionLap: number | undefined;
   flaggedLaps: Set<number>;
   penaltyS: number;
-  /** Sticky flag bits gathered since the previous frame. */
   flags: number;
   sNew: number;
   vNew: number;
@@ -379,7 +375,6 @@ export interface RunOutput {
   status?: RaceStatus;
   telemetry?: Telemetry;
   result?: RaceResult;
-  /** Absent only for a run stopped early (status). */
   replay?: Replay;
   theoreticalLapS: number[];
 }
@@ -409,7 +404,6 @@ export function simulate(input: RunInput): RunOutput {
   const pickLockup = (c: CarState): number | undefined =>
     c.fx() < LOCKUP_LAP_CHANCE ? hardestBrakingStart(c.profile, geo.ds) : undefined;
 
-  /** Races only: a seeded excursion beyond track limits somewhere in lap `lapsDone + 1`. */
   function pickExcursion(c: CarState, lapsDone: number): void {
     c.excursion = undefined;
     if (!race) return;
@@ -1175,7 +1169,6 @@ function cornerStats(geo: Geometry, laps: LapRecord[], best: LapRecord): Telemet
   return out;
 }
 
-/** The fastest lap within track limits. */
 function bestLap(laps: LapRecord[]): LapRecord | undefined {
   let best: LapRecord | undefined;
   for (const lap of laps) if (!lap.flagged && (!best || lap.time < best.time)) best = lap;
@@ -1242,7 +1235,6 @@ function buildRaceResult(
   request: string,
   replayHash: string,
 ): RaceResult {
-  // Time of the car's last counted crossing (0 if it never completed a lap), plus penalties.
   const timeOf = (c: CarState): number =>
     (c.laps.length === 0 ? 0 : c.finished ? c.finishT : (c.laps[c.laps.length - 1]?.endT ?? 0)) +
     c.penaltyS;

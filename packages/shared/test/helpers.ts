@@ -17,10 +17,7 @@ export function jsonFiles(...dir: string[]): string[] {
     .sort();
 }
 
-/**
- * Picks the schema for a schemas/examples file by its prefix: `design.minimal.json`
- * is a design, `track-geometry.example.json` is a track geometry, and so on.
- */
+/** Picks the schema for a schemas/examples file by its name prefix. */
 export function schemaForExample(file: string): SchemaName {
   const prefix = file.split('.')[0] ?? '';
   const name = schemaNames.find((n) => schemaFiles[n] === `${prefix}.schema.json`);

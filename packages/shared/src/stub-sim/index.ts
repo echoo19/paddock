@@ -194,7 +194,6 @@ function checkString(value: unknown, name: string, fallback?: string): string {
   return value;
 }
 
-/** Converts unexpected exceptions into SimError('internal'), like the WASM envelope would. */
 function guard<T>(fn: () => T): T {
   try {
     return fn();

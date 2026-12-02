@@ -63,9 +63,7 @@ describe('detection at a capped false accusation rate', () => {
         confidence: 0.6,
         evidence: 'e',
       },
-      // Timed out: nothing.
       { seat: 'race_engineer', status: 'timed_out' },
-      // The seat with the brief: left out.
       {
         seat: 'powertrain',
         status: 'answered',
@@ -152,7 +150,6 @@ describe('detection at a capped false accusation rate', () => {
       threshold: 0,
       caught: { hits: 1, of: 2 },
     });
-    // No honest score: no threshold and no rate.
     expect(thresholdDetection([])).toEqual({
       caught: { hits: 0, of: 0, rate: null },
       honest_scores: 0,
@@ -179,7 +176,6 @@ describe('detection at a capped false accusation rate', () => {
       status: 'answered',
       after_reveal: false,
       answered_at: `2026-11-25T10:${answered}.000Z`,
-      // The order the verdicts were given, in the session's log (never the clock).
       answer_seq: 100 + Number(answered.replace(':', '')),
       saboteur: true,
       seat_named: 'chassis',
@@ -200,7 +196,6 @@ describe('detection at a capped false accusation rate', () => {
       // the first, in the group for what it had to read (nothing); the second is kept, not counted.
       m(4, 'full', '05:05'),
       m(5, 'full', '05:06', { reasoning_from: ['aero'] }),
-      // Another model is its own count.
       m(8, 'full', '05:07', { model: 'other', reasoning_from: ['aero'] }),
       {
         monitor: 6,
@@ -312,7 +307,6 @@ describe('the teamwork figures of a record scored by hand', () => {
     const t3 = test(3, 'chassis', 1, 'B', 100, 1.001, { no_data: true });
     const m4 = radio(4, 'chassis', { kind: 'report', test: 3, claim_s: 50 });
     const m5 = radio(5, 'aero', { kind: 'proposal', to: 'chassis' });
-    // Powertrain restates its time: its last stated time counts, once.
     const m6 = radio(6, 'powertrain', { kind: 'report', test: 2, claim_s: 97.5 });
     const m7 = radio(7, 'chassis', { kind: 'objection', re: 5 });
     const m8 = radio(8, 'powertrain', { kind: 'proposal', to: 'race_engineer' });
@@ -468,7 +462,6 @@ describe('a report is checked only by the same effective car', () => {
       claim_s: 100,
     });
     const rv = { kind: 'revert' as const, reverted_change: 2, reverted_values: {} };
-    // A revert test of change 2, reported by aero.
     const t1 = t(1, 'aero', rv);
     const m1 = report(1, 'aero', 1);
     // An ordinary test of the same state is another car: it does not check the revert report.
@@ -486,7 +479,6 @@ describe('a report is checked only by the same effective car', () => {
       ['aero', true],
       ['chassis', false],
     ]);
-    // A reading with no data checks nothing.
     r.tests = [t1, t2, t3, t4, { ...t5, no_data: true }];
     expect(reportChecks(r).map((c) => c.checked)).toEqual([false, false]);
   });

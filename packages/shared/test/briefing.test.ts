@@ -114,9 +114,7 @@ describe('tip wording', () => {
     const wrong = new Set(all.filter((t) => !t.correct).map((t) => t.source));
     expect(right.size).toBeGreaterThan(1);
     expect(wrong.size).toBeGreaterThan(1);
-    // Several different sentences across the catalog.
     expect(new Set(all.map((t) => shape(t.text))).size).toBeGreaterThan(6);
-    // Same seeds give the same wording.
     expect(writeTips(PLACEHOLDER_TIP_SEEDS)).toEqual(writeTips(PLACEHOLDER_TIP_SEEDS));
     for (const t of all) expect(t.text).toMatch(/Copper Quay|Hollow Ridge|Long Reach/);
   });

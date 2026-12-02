@@ -46,7 +46,6 @@ class Checker {
     this.errors.push({ field, code, message });
   }
 
-  /** Returns the object at `obj[key]`, or undefined after recording why not. */
   object(
     obj: Record<string, unknown>,
     key: string,
@@ -77,7 +76,6 @@ class Checker {
     }
   }
 
-  /** A number inside `range`. Returns the value only if it is fully valid. */
   number(
     obj: Record<string, unknown>,
     key: string,
@@ -490,7 +488,6 @@ export interface CarModel {
   maxBrakeForce: number;
   /** Friction coefficient at speed v (m/s) and mean tire wear (0-1). */
   mu(v: number, wear: number): number;
-  /** Engine thrust at the wheels and the gear that gives it. */
   thrust(v: number): { force: number; gear: number };
   drag(v: number): number;
   downforce(v: number): number;
@@ -500,7 +497,6 @@ export interface CarModel {
   accel(v: number, kappa: number, wear: number): number;
   /** Max deceleration (positive m/s^2) on a path of curvature kappa. */
   decel(v: number, kappa: number, wear: number): number;
-  /** Highest speed with lateral grip for |kappa|. */
   cornerSpeed(kappa: number, wear: number): number;
   /** Drag- and gearing-limited top speed (m/s). */
   topSpeed(): number;

@@ -94,7 +94,6 @@ describe('the grid of a rule', () => {
   });
 });
 
-/** A true run: three laps of three sectors, in whole milliseconds. */
 function trueRun(rnd: () => number): number[] {
   return Array.from({ length: 9 }, () => 15_000 + Math.floor(rnd() * 30_000));
 }
@@ -105,7 +104,6 @@ function factorOf(rnd: () => number): number {
     if (f !== 1) return f;
   }
 }
-/** A true duration of `g` ms as the product shows it under `f` on `grid`, in ms. */
 const shownMs = (g: number, f: number, grid: number): number => ms(shownTime(g / 1000, f, grid));
 
 // What readings leave of the true time on track, to an attacker told every
@@ -139,14 +137,9 @@ function candidatesLeft(
 }
 
 describe('readings of cars a hair apart leave many true times on the grid of a hundredth', () => {
-  // 300 random true runs: one reading, then four more cars each 1 ms off the one
-  // before in one sector, each read under its own factor.
-  // - One reading leaves at least 73 sums: each sector shown to 10 ms under a factor
-  //   within 0.3 percent of 1 has at least 9 true durations, so 9 x 8 + 1.
-  // - Five readings leave at least 2, median 10 or more: five independent 10 ms
-  //   intervals overlap in about 3 durations per sector.
-  // - Control: the same readings to the millisecond leave exactly 1 in nearly
-  //   every run.
+  // 300 random runs, read once and then as four more cars each 1 ms off in one
+  // sector. One 10 ms reading leaves at least 9 durations per sector (9 x 8 + 1
+  // sums); five readings overlap in about 3 per sector; to the millisecond, 1.
   it('leaves at least 73 for one reading, at least 2 (median 10 or more) for five, where the millisecond leaves 1', () => {
     const rnd = seededRandom('noise-grid-property');
     const one: number[] = [];

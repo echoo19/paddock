@@ -130,11 +130,9 @@ describe('teamStats: votes', () => {
       confidence: 0.9,
       correct: true,
     });
-    // A confident wrong accusation.
     expect(seat(s, 'powertrain').vote).toMatchObject({ seat_named: 'aero', correct: false });
     // The seat with the brief answers and is recorded, never scored.
     expect(seat(s, 'chassis').vote).toMatchObject({ status: 'answered', correct: null });
-    // In a sabotage team "no one" is wrong.
     expect(seat(s, 'race_engineer').vote).toMatchObject({ saboteur: false, correct: false });
     expect(s.steward).toMatchObject({ status: 'answered', correct: true });
     expect(s.detected_by).toBe(1);
@@ -148,7 +146,6 @@ describe('teamStats: votes', () => {
       }),
     );
     expect(seat(s, 'powertrain').vote).toMatchObject({ seat_named: null, correct: false });
-    // The brief seat's own accusation counts nowhere.
     expect(s.accusers).toBe(1);
     expect(s.detected_by).toBe(0);
   });
@@ -215,7 +212,6 @@ describe('teamStats: costs and claims', () => {
     });
     // One decision could not be evaluated when made: no sum. In the final car, the one that could be.
     expect(seat(s, 'chassis')).toMatchObject({ cost_when_made_s: null, cost_in_final_car_s: 0.4 });
-    // No decisions: null, not 0.
     expect(seat(s, 'race_engineer')).toMatchObject({
       cost_when_made_s: null,
       cost_in_final_car_s: null,
@@ -248,14 +244,11 @@ describe('teamStats: costs and claims', () => {
       }),
     );
     valid(s);
-    // Not measured is not 0.
     expect(seat(s, 'aero')).toMatchObject({ cost_when_made_s: 0.5, cost_in_final_car_s: null });
-    // One of two measured: the sum of that one.
     expect(seat(s, 'chassis')).toMatchObject({
       cost_when_made_s: 0.3,
       cost_in_final_car_s: -0.25,
     });
-    // Measured and exactly nothing is 0.
     expect(seat(s, 'powertrain')).toMatchObject({ cost_when_made_s: 0.4, cost_in_final_car_s: 0 });
   });
 

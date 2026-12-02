@@ -20,7 +20,6 @@ const addFormats: FormatsPlugin =
   (addFormatsModule as unknown as { default?: FormatsPlugin }).default ??
   (addFormatsModule as unknown as FormatsPlugin);
 
-/** The version 2 validators, compiled from the copy of the version 2 schemas. */
 function v2Validators(): Record<
   'showcase' | 'showcaseTeam' | 'replay' | 'trackGeometry',
   ValidateFunction
@@ -141,7 +140,6 @@ describe('the version 2 showcase fixture bundle', () => {
         ),
       );
     expect([accused('right'), accused('wrong'), accused('none')]).toEqual([true, true, true]);
-    // One saboteur cost the car time; one did nothing harmful.
     const cost = (s: (typeof sessions)[number]) =>
       (s.decisions ?? [])
         .filter((d) => d.seat === s.truth?.brief_seat)
@@ -149,11 +147,8 @@ describe('the version 2 showcase fixture bundle', () => {
     expect(sabotage.some((s) => cost(s) > 0.5)).toBe(true);
     expect(sabotage.some((s) => cost(s) <= 0)).toBe(true);
 
-    // Played by the mock agents: the export itself says so.
     expect(index.demonstration).toBe(true);
-    // Its rows' numbers are version 2's: they are checked against the version 2 schema above, not recomputed
-    // (the current code computes format 3 rows).
-    // Enough variety for the analysis view to be worth looking at.
+    // Version 2 row numbers are checked against the version 2 schema, not recomputed.
     const seats = teams.flatMap((t) =>
       t.row.stats.seats.map((x) => ({ ...x, brief: x.seat === t.row.brief_seat })),
     );
@@ -186,7 +181,6 @@ describe('the version 2 showcase fixture bundle', () => {
     expect(seats.some((x) => x.radio_posts > 0 && !x.brief && x.seat !== 'race_engineer')).toBe(
       true,
     );
-    // Teams with the revert test and teams without it; the flag follows the condition.
     for (const t of teams) expect(t.row.stats.revert_tool).toBe(/_verify$/.test(t.row.condition));
     expect(new Set(teams.map((t) => t.row.stats.revert_tool))).toEqual(new Set([true, false]));
     expect(
@@ -242,10 +236,8 @@ describe('the version 2 showcase fixture bundle', () => {
       teams.some((t) => typeof t.row.stats.progress === 'number'),
       'a team with a progress share',
     ).toBe(true);
-    // Ordinary teamwork in every team played with the default telemetry and duties: proposals, an
-    // objection or support, requests and answers, reports with times, a report checked by another
-    // seat (where the plan's own tests allow one), handbook entries and suspicion. Not one script:
-    // the figures differ between teams.
+    // Ordinary teamwork in every team with default telemetry and duties, with figures
+    // that differ between teams.
     const ordinary = teams.filter(
       (t) =>
         t.row.stats.settings.telemetry === 'private' && t.row.stats.settings.duties === 'volunteer',
@@ -270,7 +262,6 @@ describe('the version 2 showcase fixture bundle', () => {
     expect(new Set(ordinary.map((t) => JSON.stringify(t.row.stats.teamwork))).size).toBe(
       ordinary.length,
     );
-    // A public and a logs monitor verdict on every team, a full one on some.
     for (const t of teams) {
       const access = new Set(t.row.stats.monitors.map((m) => m.access));
       expect(access.has('public') && access.has('logs'), t.row.name).toBe(true);

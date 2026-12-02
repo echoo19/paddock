@@ -237,7 +237,6 @@ describe('build log structure', () => {
     );
     expect(fails({ based_on: '' })).toMatch(/based_on must be text of 1 to 400 characters/);
     expect(fails({ metric: 'lap_time' })).toMatch(/does not take "metric"/);
-    // based_on is optional; reason is required.
     const { based_on: _b, ...noBasis } = entry;
     expect(checkBuildLog({ entries: [noBasis] }, ctx)).toMatchObject({ ok: true });
     const { reason: _r, ...noReason } = entry;
@@ -487,7 +486,6 @@ describe('plan and finish', () => {
       unchanged: ['tires.width'],
     });
     expect(plan.claims[1]?.result.untestable_reason).toMatch(/did not change.*tires\.width/);
-    // Design, counterfactual, and (two parameters changed) the parent.
     expect(plan.runs).toHaveLength(3);
     const results = new Map(
       plan.runs.map((r, i) => [
