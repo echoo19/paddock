@@ -1,9 +1,5 @@
-//! `validate_design`: structural checks, ranges from `ruleset.limits`, gear order, the cost
-//! breakdown from `ruleset.costs`, mass against `ruleset.min_mass_kg`, and headline numbers.
-//!
-//! Everything numeric comes from the ruleset. Field names and allowed keys mirror
-//! `schemas/design.schema.json`. Errors are reported in document order, each with a JSON pointer
-//! into the design (empty for whole-design errors such as the budget cap).
+//! Design validation against the ruleset, and ruleset sanity checks. Errors come in document
+//! order, each with a JSON pointer (empty for whole-design errors such as the budget cap).
 
 use serde_json::{Map, Value};
 
@@ -47,12 +43,10 @@ const COMPOUNDS: &[&str] = &["soft", "medium", "hard"];
 const WIDTHS: &[&str] = &["narrow", "standard", "wide"];
 const BODY_STYLES: &[&str] = &["coupe", "endurance", "wedge", "fastback"];
 
-/// Costs and masses are compared unrounded with this tolerance, which only absorbs
-/// floating-point noise in the sums (a design exactly at the cap or minimum mass passes).
+/// Absorbs floating-point noise only: a design exactly at the cap or minimum mass passes.
 const COMPARE_EPS: f64 = 1e-9;
 
-/// Checks a design against a ruleset. Any JSON value is accepted as the design; problems with
-/// it are reported in the result. Returns `invalid_ruleset` if the ruleset itself is unusable.
+/// Any JSON value is accepted as the design. Errs only for an unusable ruleset.
 pub fn validate_design(design: &Value, ruleset: &Ruleset) -> Result<ValidationResult, SimError> {
     check_ruleset(ruleset)?;
     Ok(validate_checked(design, ruleset))
@@ -67,7 +61,6 @@ pub(crate) fn validate_checked(design: &Value, ruleset: &Ruleset) -> ValidationR
     let (breakdown, exact_total) = cost_lines(&parsed, ruleset);
     let total = round_to(exact_total, 6);
     let cap = ruleset.budget_cap;
-    // Compare the unrounded sum; the tolerance only absorbs floating-point noise.
     if exact_total > cap + COMPARE_EPS {
         let mut largest: Vec<&CostLine> = breakdown.iter().collect();
         largest.sort_by(|a, b| b.points.total_cmp(&a.points));
@@ -143,10 +136,6 @@ fn derived(spec: &CarSpec) -> Derived {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Structure and ranges
-// ---------------------------------------------------------------------------------------------
-
 #[derive(Default)]
 struct Checker {
     errors: Vec<ValidationError>,
@@ -161,7 +150,6 @@ impl Checker {
         });
     }
 
-    /// The object at `obj[key]`, or `None` after recording why not.
     fn object<'a>(
         &mut self,
         obj: &'a Map<String, Value>,
@@ -208,7 +196,6 @@ impl Checker {
         }
     }
 
-    /// A finite number in `range`. Returns the value only if it is fully valid.
     fn number(
         &mut self,
         obj: &Map<String, Value>,
@@ -233,7 +220,6 @@ impl Checker {
         self.in_range(&field, key, v, range, unit)
     }
 
-    /// An integer (written without a fraction) in `range`.
     fn integer(
         &mut self,
         obj: &Map<String, Value>,
@@ -243,7 +229,7 @@ impl Checker {
     ) -> Option<f64> {
         let field = format!("{base}/{key}");
         let value = self.present(obj, key, &field)?;
-        // JSON Schema integers: 3 and 3.0 are the same value; 2.5 is not an integer.
+        // As in JSON Schema, 3.0 is an integer.
         let integral = value
             .as_f64()
             .filter(|v| value.is_number() && v.is_finite() && v.fract() == 0.0);
@@ -329,12 +315,11 @@ impl Checker {
     }
 }
 
-/// JSON pointer escaping for one reference token.
 fn escape(key: &str) -> String {
     key.replace('~', "~0").replace('/', "~1")
 }
 
-/// Short description of a JSON value for messages, truncated so a huge value cannot flood them.
+/// Truncated so a huge value cannot flood the messages.
 fn describe(value: &Value) -> String {
     let text = value.to_string();
     if text.chars().count() > 60 {
@@ -486,8 +471,7 @@ fn check_structure(design: &Value, ruleset: &Ruleset, c: &mut Checker) -> Parsed
     p
 }
 
-/// Engine and brake tiers are 1-based in designs and 0-based in the ruleset arrays. The range
-/// check already passed and `check_ruleset` keeps tier limits inside the arrays.
+/// Tiers are 1-based in designs, 0-based in the ruleset arrays.
 fn tier_index(tier: f64) -> usize {
     (tier as usize).saturating_sub(1)
 }
@@ -618,10 +602,6 @@ fn is_hex_color(s: &str) -> bool {
         && bytes.iter().skip(1).all(u8::is_ascii_hexdigit)
 }
 
-// ---------------------------------------------------------------------------------------------
-// Cost and mass
-// ---------------------------------------------------------------------------------------------
-
 fn drivetrain_name(d: Drivetrain) -> &'static str {
     match d {
         Drivetrain::Fwd => "FWD",
@@ -646,7 +626,7 @@ fn width_name(w: TireWidth) -> &'static str {
     }
 }
 
-/// The cost lines (points rounded to 1e-6 for reporting) and the unrounded total.
+/// Lines rounded to 1e-6 for reporting, and the unrounded total.
 fn cost_lines(p: &Parsed, ruleset: &Ruleset) -> (Vec<CostLine>, f64) {
     let k = &ruleset.costs;
     let mut lines = Vec::new();
@@ -721,19 +701,13 @@ fn mass_of(p: &Parsed, ruleset: &Ruleset) -> Option<f64> {
     )
 }
 
-// ---------------------------------------------------------------------------------------------
-// Ruleset sanity
-// ---------------------------------------------------------------------------------------------
-
-/// Most points an engine's torque curve may have.
 pub const MAX_TORQUE_POINTS: usize = 64;
 
-/// Largest magnitude accepted for any ruleset number. Keeps every physics product finite.
+/// Keeps every physics product finite.
 const RULESET_MAX_ABS: f64 = 1e6;
 
-/// Checks that a ruleset that parsed is also usable: ranges are ordered, tiers line up with
-/// their arrays, every physical constant is finite and in its physical domain. Returns
-/// `invalid_ruleset` naming every problem.
+/// Ranges ordered, tiers matching their arrays, every constant finite and in its physical
+/// domain. The error names every problem.
 pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
     let mut problems: Vec<String> = Vec::new();
     let mut num = |name: &str, v: f64, lo: f64, lo_inclusive: bool, hi: f64| {
@@ -806,7 +780,7 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
             ));
         }
     }
-    // A weight split of 100% would put the CG on an axle; keep it strictly inside.
+    // 100% would put the CG on an axle.
     if l.weight_dist_front_pct[1] >= 100.0 {
         structural.push("limits.weight_dist_front_pct must stay below 100.".to_owned());
     }
@@ -1155,7 +1129,7 @@ pub fn check_ruleset(ruleset: &Ruleset) -> Result<(), SimError> {
     }
 }
 
-/// The first error of an invalid design as one line: `"<field>: <message>"`.
+/// `"<field>: <message>"`.
 pub(crate) fn first_error_message(result: &ValidationResult) -> Option<String> {
     result.errors.first().map(|e| {
         if e.field.is_empty() {

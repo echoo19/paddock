@@ -3,8 +3,7 @@
 use crate::Point;
 use crate::math::{atan2, hypot};
 
-/// One cubic segment `p(t) = ((a t + b) t + c) t + d` for `t` in `[0, 1]`, with a table of
-/// cumulative arc length at `steps` even sub-steps of `t`.
+/// `p(t) = ((a t + b) t + c) t + d` for `t` in `[0, 1]`.
 pub(crate) struct Segment {
     a: [f64; 2],
     b: [f64; 2],
@@ -14,7 +13,6 @@ pub(crate) struct Segment {
     table: Vec<f64>,
 }
 
-/// A point on the spline with its first two derivatives' geometric meaning.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct SplineSample {
     pub x: f64,
@@ -32,7 +30,7 @@ const GL_T: [f64; 3] = [
 const GL_W: [f64; 3] = [5.0 / 18.0, 8.0 / 18.0, 5.0 / 18.0];
 
 impl Segment {
-    /// The segment from `p1` to `p2` with neighbours `p0` and `p3` (centripetal, alpha 1/2).
+    /// From `p1` to `p2`, centripetal (alpha 1/2).
     fn new(p0: Point, p1: Point, p2: Point, p3: Point) -> Segment {
         let dist = |p: Point, q: Point| hypot(q[0] - p[0], q[1] - p[1]).sqrt();
         let t01 = dist(p0, p1);
@@ -53,7 +51,7 @@ impl Segment {
         let (ay, by, cy, dy) = coeffs(p0[1], p1[1], p2[1], p3[1]);
         let (a, b, c, d) = ([ax, ay], [bx, by], [cx, cy], [dx, dy]);
         let chord = hypot(p2[0] - p1[0], p2[1] - p1[1]);
-        // At least 64 sub-steps, and no sub-step longer than about half a meter.
+        // Sub-steps of about half a meter, at least 64.
         let steps = (chord / 0.5).ceil().clamp(64.0, 1e6) as usize;
         let mut seg = Segment {
             a,
@@ -94,14 +92,12 @@ impl Segment {
         hypot(dx, dy)
     }
 
-    /// An upper bound on the largest `|curvature|` anywhere on the segment, within a relative
-    /// 1e-6 of the true maximum, and the arc length where the maximum was found.
+    /// An upper bound on `|curvature|` within relative 1e-6 of the true maximum, and the arc
+    /// length where it was found.
     ///
-    /// Branch and bound over the parameter: on an interval, the curvature numerator
-    /// `N(t) = p'(t) x p''(t)` is a quadratic (bounded exactly by its ends and vertex) and the
-    /// speed `|p'(t)|` is at least `|p'(mid)| - max|p''| * width / 2` (`p''` is linear, so its
-    /// maximum is at an end). Their ratio bounds `|curvature|` on the whole interval, so no
-    /// tighter spot can hide between samples.
+    /// Branch and bound: `N(t) = p'(t) x p''(t)` is quadratic (bounded by its ends and vertex)
+    /// and `|p'(t)| >= |p'(mid)| - max|p''| * width / 2` (`p''` is linear). Their ratio bounds
+    /// the curvature on the whole interval, so no tighter spot hides between samples.
     pub(crate) fn max_curvature(&self) -> (f64, f64) {
         let curvature = |t: f64| self.sample(t).curvature.abs();
         let mut best = (0.0_f64, 0.0_f64); // (curvature, t)
@@ -140,7 +136,7 @@ impl Segment {
         (best.0.max(unresolved), arc)
     }
 
-    /// An upper bound on `|curvature|` over `[t0, t1]` (infinite if the speed bound reaches 0).
+    /// Infinite if the speed bound reaches 0.
     fn curvature_bound(&self, t0: f64, t1: f64) -> f64 {
         let cross = |u: [f64; 2], w: [f64; 2]| u[0] * w[1] - u[1] * w[0];
         let get = |v: &[f64; 2]| [v[0], v[1]];
@@ -172,10 +168,8 @@ impl Segment {
         self.table.last().copied().unwrap_or(0.0)
     }
 
-    /// The parameter `t` at arc length `local` from the segment start.
     fn param_at(&self, local: f64) -> f64 {
         let steps = self.table.len().saturating_sub(1).max(1);
-        // Binary search for the last table entry <= local.
         let (mut lo, mut hi) = (0usize, steps);
         while hi - lo > 1 {
             let mid = (lo + hi) / 2;
@@ -215,7 +209,7 @@ impl Segment {
         let [dx, dy] = self.derivative(t);
         let (ddx, ddy) = (second(0), second(1));
         let sp = hypot(dx, dy);
-        // With y down, a positive cross product turns clockwise on screen (a right turn).
+        // With y down, a positive cross product is a right turn.
         let curvature = if sp > 1e-9 {
             (dx * ddy - dy * ddx) / (sp * sp * sp)
         } else {
@@ -230,7 +224,7 @@ impl Segment {
     }
 }
 
-/// The closed spline through `points` (at least 2 distinct consecutive points).
+/// Needs at least 2 distinct consecutive points.
 pub(crate) fn build_segments(points: &[Point]) -> Vec<Segment> {
     let n = points.len();
     let at = |i: usize| points.get(i % n).copied().unwrap_or([0.0, 0.0]);
@@ -239,7 +233,7 @@ pub(crate) fn build_segments(points: &[Point]) -> Vec<Segment> {
         .collect()
 }
 
-/// `n` samples spaced `length / n` apart along the closed spline, starting at the first point.
+/// `n` evenly spaced samples, starting at the first point.
 pub(crate) fn resample(segments: &[Segment], n: usize, total: f64) -> Vec<SplineSample> {
     let ds = total / n as f64;
     let mut out = Vec::new();

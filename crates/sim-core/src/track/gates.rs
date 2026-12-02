@@ -5,48 +5,42 @@ use crate::math::hypot;
 
 use super::TrackModel;
 
-/// Target spacing between gates, m.
 pub const GATE_SPACING_M: f64 = 10.0;
-/// A gate reaches this far past the inside edge (less where the bend is tight), m.
+/// Reach past the inside edge (less where the bend is tight), m.
 pub const GATE_INSIDE_TOLERANCE_M: f64 = 2.0;
-/// A gate reaches this far past the outside edge, m.
+/// Reach past the outside edge, m.
 pub const GATE_RUN_OFF_M: f64 = 10.0;
-/// Curvature at or below this (radius 500 m or more) counts as a straight for gate extents, 1/m.
-/// Cutting the inside of so gentle a bend gains almost nothing, and the centripetal spline
-/// leaves a little curvature on most straights between bends.
+/// Radius 500 m or more counts as straight. Cutting so gentle a bend gains almost nothing, and
+/// the spline leaves a little curvature on most straights.
 pub const STRAIGHT_KAPPA: f64 = 2e-3;
-/// Gates stop this far short of another part of the track's surface, m.
+/// Clearance from another part of the track's surface, m.
 const GATE_CLEARANCE_M: f64 = 0.25;
-/// Gates stop this far short of another gate they would otherwise cross, m.
+/// Clearance from another gate, m.
 const GATE_GAP_M: f64 = 0.05;
 
-/// What a gate marks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GateKind {
-    /// The start/finish line (gate 0).
+    /// Gate 0.
     Start,
-    /// The start of sector 2 or 3.
+    /// Sector 2 or 3.
     Sector(u8),
-    /// An ordinary checkpoint.
     Checkpoint,
 }
 
-/// One timing gate.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Gate {
-    /// Distance along the centerline of the gate's center, m.
     pub s_m: f64,
-    /// The gate's center, on the centerline.
+    /// On the centerline.
     pub center: Point,
-    /// End on the left of the direction of travel, and end on the right.
+    /// Ends left and right of the direction of travel.
     pub left: Point,
     pub right: Point,
-    /// Unit direction of travel at the gate.
+    /// Unit direction of travel.
     pub tangent: Point,
     pub kind: GateKind,
 }
 
-/// Builds the gates of a track: about every 10 m, always at 0 and the two sector starts.
+/// About every 10 m, always at 0 and the two sector starts.
 pub(crate) fn build(model: &TrackModel) -> Vec<Gate> {
     let length = model.length_m();
     let width = model.width_m();
@@ -83,15 +77,13 @@ pub(crate) fn build(model: &TrackModel) -> Vec<Gate> {
     }
     positions.sort_by(|a, b| a.0.total_cmp(&b.0));
 
-    // Initial extents: inside a little past the edge, outside to the run-off.
     let mut gates: Vec<(Gate, f64, f64)> = positions
         .iter()
         .map(|&(s, kind)| {
             let p = model.point_at(s);
             let (sin_h, cos_h) = (crate::math::sin(p.heading), crate::math::cos(p.heading));
-            // One straightness test decides both the radius and the sides, so a rotated copy of
-            // a track (whose straight curvature is a different rounding of zero) gets the same
-            // gates.
+            // One straightness test decides radius and sides, so a rotated copy of a track
+            // (straight curvature rounding differently around zero) gets the same gates.
             let straight = p.curvature.abs() <= STRAIGHT_KAPPA;
             let radius = if straight {
                 f64::INFINITY
@@ -100,8 +92,7 @@ pub(crate) fn build(model: &TrackModel) -> Vec<Gate> {
             };
             let inside = half + GATE_INSIDE_TOLERANCE_M.min(0.5 * (radius - half).max(0.0));
             let outside = half + GATE_RUN_OFF_M;
-            // Right is the inside of a right-hand (positive curvature) bend. A straight has run-off
-            // on both sides.
+            // Right is the inside of a positive-curvature bend.
             let (right_ext, left_ext) = if straight {
                 (outside, outside)
             } else if p.curvature > 0.0 {
@@ -129,7 +120,7 @@ pub(crate) fn build(model: &TrackModel) -> Vec<Gate> {
     gates.into_iter().map(|(g, _, _)| g).collect()
 }
 
-/// The right-hand normal at a gate (heading turned 90 degrees clockwise on screen).
+/// Heading turned 90 degrees clockwise.
 fn normal(gate: &Gate) -> Point {
     [-gate.tangent[1], gate.tangent[0]]
 }
@@ -140,15 +131,13 @@ fn place(gate: &mut Gate, left: f64, right: f64) {
     gate.right = [gate.center[0] + right * n[0], gate.center[1] + right * n[1]];
 }
 
-/// Shortens each side of each gate so it stops short of any other part of the track: a
-/// centerline sample whose distance along the track is much longer than the straight line to
-/// it (more than 1.5 times plus 4 m). The gate stops half way between its own edge and the
-/// other part's surface, but never inside its own track width.
+/// Another part of the track is a sample more than 1.5 times plus 4 m farther along the track
+/// than in a straight line. A gate stops half way between its own edge and that part's
+/// surface, never inside its own track width.
 fn clip_against_other_parts(model: &TrackModel, gates: &mut [(Gate, f64, f64)], half: f64) {
     let length = model.length_m();
     let reach = half + GATE_RUN_OFF_M + half + GATE_CLEARANCE_M;
     let samples = model.sample_count();
-    // A coarse grid over the centerline samples.
     let cell = reach.max(4.0);
     let points: Vec<(f64, f64, f64)> = (0..samples)
         .map(|i| {
@@ -209,8 +198,8 @@ fn clip_against_other_parts(model: &TrackModel, gates: &mut [(Gate, f64, f64)], 
     }
 }
 
-/// Shortens gates that cross another gate, on the side where they cross, to stop just short
-/// of the crossing (never inside the track width). Repeats until no two gates cross.
+/// Shortens crossing gates on the crossing side, never inside the track width, until no two
+/// gates cross.
 fn clip_crossing_gates(gates: &mut [(Gate, f64, f64)], half: f64) {
     let count = gates.len();
     // Only gates whose centers are within two gate lengths can cross.
@@ -258,7 +247,6 @@ fn clip_crossing_gates(gates: &mut [(Gate, f64, f64)], half: f64) {
                 let from_left = t * len;
                 let left_ext = entry.1;
                 if from_left < left_ext {
-                    // The crossing is on the left side.
                     entry.1 = (left_ext - from_left - GATE_GAP_M).max(half);
                 } else {
                     entry.2 = (from_left - left_ext - GATE_GAP_M).max(half);
@@ -274,7 +262,7 @@ fn clip_crossing_gates(gates: &mut [(Gate, f64, f64)], half: f64) {
     }
 }
 
-/// Parameters along both segments where they intersect, if they do.
+/// Parameters along both segments at the intersection.
 pub(crate) fn segment_intersection(
     a0: Point,
     a1: Point,

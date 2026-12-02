@@ -1,7 +1,5 @@
-//! The car model derived from a design and a ruleset: [`CarSpec`].
-//!
-//! Every number here is read from the ruleset's `components` block or computed from the design.
-//! `PHYSICS.md` in this crate writes each formula out with the ruleset field it reads.
+//! [`CarSpec`]: the car derived from a design and the ruleset's `components` block.
+//! `PHYSICS.md` gives each formula with the ruleset field it reads.
 
 use std::f64::consts::PI;
 
@@ -9,136 +7,99 @@ use crate::math::{asin, atan, clamp, sin, tan};
 use crate::validate::{check_ruleset, first_error_message, validate_checked};
 use crate::{Design, Ruleset, SimError};
 
-/// Wheel order used by every per-wheel array: front-left, front-right, rear-left, rear-right.
-/// Matches the tire-mark bits 8-11 of the replay `flags` channel.
+/// Order of every per-wheel array. Matches tire-mark bits 8-11 of the replay `flags` channel.
 pub const WHEEL_NAMES: [&str; 4] = ["front_left", "front_right", "rear_left", "rear_right"];
 
-/// A gear whose upshift point is the redline shifts this fraction below the redline speed.
 pub const REDLINE_SHIFT_MARGIN: f64 = 1e-3;
 
-/// Revolutions per minute per radian per second.
 const RPM_PER_RAD_S: f64 = 60.0 / (2.0 * PI);
 
-/// Everything the physics needs about one car, derived once from a design and a ruleset.
-///
-/// Build it with [`CarSpec::new`], which validates the design first. All fields are SI and
-/// public for reading; changing them by hand gives a car the ruleset does not describe.
+/// SI units. Fields are public for reading; editing them gives a car the ruleset does not
+/// describe.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CarSpec {
-    // Environment
-    /// `components.environment.gravity_ms2`.
     pub gravity_ms2: f64,
-    /// `components.environment.air_density_kgm3`.
     pub air_density_kgm3: f64,
 
-    // Mass and geometry
-    /// Total mass, kg (see PHYSICS.md, "Mass").
     pub mass_kg: f64,
-    /// Yaw moment of inertia, kg m^2.
     pub yaw_inertia_kgm2: f64,
     pub wheelbase_m: f64,
     pub track_width_m: f64,
-    /// Distance from the CG forward to the front axle: `wheelbase * (1 - weight_front)`.
+    /// `wheelbase * (1 - weight_front)`.
     pub cg_to_front_m: f64,
-    /// Distance from the CG back to the rear axle: `wheelbase * weight_front`.
+    /// `wheelbase * weight_front`.
     pub cg_to_rear_m: f64,
-    /// `components.chassis.cg_height_m`.
     pub cg_height_m: f64,
-    /// `components.chassis.wheel_radius_m`.
     pub wheel_radius_m: f64,
-    /// Front wheel angle at full steer input, rad.
+    /// At full steer input.
     pub max_steer_rad: f64,
-    /// Time constant of the lag between tire forces and load transfer, s.
+    /// Lag between tire forces and load transfer.
     pub load_transfer_time_s: f64,
-    /// Friction multiplier for a tire outside the track edges.
     pub off_track_grip_scale: f64,
-    /// Rolling drag of a tire outside the track edges, N per m/s of contact patch speed.
+    /// N per m/s of contact patch speed.
     pub off_track_drag_n_per_ms: f64,
-    /// Most rolling drag of a tire outside the track edges, as a multiple of its load.
+    /// Cap as a multiple of the wheel's load.
     pub off_track_drag_max_g: f64,
-    /// Time added for each track-limits excursion, s.
     pub track_limits_penalty_s: f64,
-    /// Static weight on the front axle, fraction 0-1.
+    /// 0-1.
     pub weight_front: f64,
-    /// Share of lateral load transfer taken by the front axle, fraction 0-1.
+    /// Front share of lateral load transfer, 0-1.
     pub roll_front: f64,
 
-    // Aero
-    /// Drag area `Cd*A`, m^2.
+    /// `Cd*A`.
     pub drag_area_m2: f64,
-    /// Downforce area acting on the front axle, m^2.
     pub lift_area_front_m2: f64,
-    /// Downforce area acting on the rear axle, m^2.
     pub lift_area_rear_m2: f64,
 
-    // Powertrain
     /// `[rpm, torque_nm]`, ascending rpm.
     pub torque_curve: Vec<[f64; 2]>,
     pub idle_rpm: f64,
     pub redline_rpm: f64,
-    /// Gearbox ratios, first gear first.
     pub gear_ratios: Vec<f64>,
     pub final_drive: f64,
-    /// Drivetrain efficiency, fraction of engine torque reaching the wheels.
     pub drivetrain_efficiency: f64,
-    /// Share of drive torque sent to the front axle, fraction 0-1.
+    /// 0-1.
     pub drive_front: f64,
-    /// Seconds with no drive torque during each gear change.
+    /// No drive torque during a shift.
     pub shift_time_s: f64,
-    /// Speed (m/s) at which the shift policy leaves each gear but the last for the next one.
     /// See [`CarSpec::gear_for_speed`].
     pub upshift_speeds_ms: Vec<f64>,
 
-    // Brakes
-    /// Total brake force at full brake input, N.
+    /// At full brake input.
     pub brake_max_force_n: f64,
-    /// Share of brake force on the front axle, fraction 0-1.
+    /// 0-1.
     pub brake_front: f64,
 
-    // Tires
-    /// Friction coefficient of a fresh tire at nominal load: `mu_peak * mu_scale`.
+    /// Fresh tire at nominal load: `mu_peak * mu_scale`.
     pub tire_mu: f64,
-    /// Load per tire at which the load factor is 1, N.
+    /// Load at which the load factor is 1.
     pub tire_nominal_load_n: f64,
-    /// Fractional friction change per newton away from nominal (`load_sensitivity / 1000`).
+    /// `load_sensitivity / 1000`.
     pub tire_load_sensitivity_per_n: f64,
-    /// Lower bound on the load factor.
     pub tire_load_factor_floor: f64,
-    /// Wear added per joule of sliding energy (`wear_rate / 1e6`).
+    /// `wear_rate / 1e6`.
     pub tire_wear_per_j: f64,
-    /// Fraction of grip lost at wear 1.
     pub tire_grip_loss_at_full_wear: f64,
-    /// Friction of a fully sliding tire as a fraction of peak.
+    /// Fully sliding friction as a fraction of peak.
     pub tire_sliding_ratio: f64,
-    /// Slip angle of peak lateral force, rad.
     pub tire_peak_slip_angle_rad: f64,
-    /// Longitudinal slip ratio at peak force.
     pub tire_peak_slip_ratio: f64,
     /// Demand above grip, as a fraction of grip, over which a tire goes from peak to sliding.
     pub tire_slide_onset_band: f64,
-    /// Lateral curve stiffness factor `B`.
+    /// Lateral curve factors `B` and `C`.
     pub tire_curve_b: f64,
-    /// Lateral curve shape factor `C`.
     pub tire_curve_c: f64,
-    /// Tire width, m (for drawing).
     pub tire_width_m: f64,
 
-    // Body (PHYSICS.md section 15): the rectangle used for car-to-car contact and drawn by the
-    // replay viewer. Length is the wheelbase plus `components.racing` front and rear overhangs;
-    // width is the track width plus one tire width (the outer edges of the tires).
-    /// CG to the front of the body, m: `cg_to_front_m + front_overhang_m`.
+    // Contact and drawing rectangle (PHYSICS.md section 15): wheelbase plus overhangs, by track
+    // width plus one tire width.
     pub body_front_m: f64,
-    /// CG to the back of the body, m: `cg_to_rear_m + rear_overhang_m`.
     pub body_rear_m: f64,
-    /// Body width, m: `track_width_m + tire_width_m`.
     pub body_width_m: f64,
 }
 
 impl CarSpec {
-    /// Builds the car for `design` under `ruleset`.
-    ///
-    /// Errors: `invalid_ruleset` if the ruleset fails its sanity checks, `invalid_design` (with
-    /// the first validation error, `"<json pointer>: <message>"`) if the design is invalid.
+    /// Errors with `invalid_ruleset`, or `invalid_design` carrying the first validation error.
     pub fn new(design: &Design, ruleset: &Ruleset) -> Result<CarSpec, SimError> {
         check_ruleset(ruleset)?;
         let value = serde_json::to_value(design)
@@ -150,7 +111,7 @@ impl CarSpec {
         Ok(CarSpec::build(design, ruleset))
     }
 
-    /// Builds the car without validating. The design and ruleset must already be valid.
+    /// The design and ruleset must already be valid.
     pub(crate) fn build(design: &Design, ruleset: &Ruleset) -> CarSpec {
         let comp = &ruleset.components;
         let ch = &design.chassis;
@@ -194,8 +155,8 @@ impl CarSpec {
         let lift_area_front_m2 = aero.body_cl_a * cop + fw * aero.splitter_cl_a_max;
         let lift_area_rear_m2 = aero.body_cl_a * (1.0 - cop) + rw * aero.rear_wing_cl_a_max;
 
-        // Lateral curve sin(C atan(B alpha)): its far-slip value is sin(C pi/2) = sliding ratio
-        // with C in (1, 2), and its peak (C atan(B alpha_peak) = pi/2) sits at alpha_peak.
+        // sin(C atan(B alpha)): far-slip value sin(C pi/2) = sliding ratio, C in (1, 2), and
+        // the peak sits at alpha_peak.
         let sliding = clamp(tm.sliding_mu_ratio, 1e-6, 1.0 - 1e-9);
         let tire_curve_c = 2.0 - (2.0 / PI) * asin(sliding);
         let tire_curve_b = tan(PI / (2.0 * tire_curve_c)) / tm.peak_slip_angle_rad;
@@ -254,12 +215,7 @@ impl CarSpec {
         spec
     }
 
-    // -----------------------------------------------------------------------------------------
-    // Engine and gearing
-    // -----------------------------------------------------------------------------------------
-
-    /// Engine torque (N m) at `rpm` from the torque curve, linearly interpolated and held flat
-    /// beyond its first and last points. Does not apply the rev limiter or idle clamp.
+    /// Linear interpolation, flat beyond the ends. No rev limiter or idle clamp.
     pub fn curve_torque_nm(&self, rpm: f64) -> f64 {
         let mut prev: Option<[f64; 2]> = None;
         for &[r1, t1] in &self.torque_curve {
@@ -274,23 +230,20 @@ impl CarSpec {
         prev.map_or(0.0, |[_, t]| t)
     }
 
-    /// Overall ratio (gearbox times final drive) of `gear` (0-based). 0 for a missing gear.
+    /// Gearbox times final drive; 0 for a missing gear. Gears are 0-based throughout.
     pub fn overall_ratio(&self, gear: usize) -> f64 {
         self.gear_ratios
             .get(gear)
             .map_or(0.0, |g| g * self.final_drive)
     }
 
-    /// Engine rpm turning the wheels at `speed_ms` in `gear` (0-based), before the idle clamp.
+    /// Before the idle clamp.
     pub fn rpm_at(&self, gear: usize, speed_ms: f64) -> f64 {
         speed_ms.abs() / self.wheel_radius_m * self.overall_ratio(gear) * RPM_PER_RAD_S
     }
 
-    /// Total drive force at the wheels (N) at full throttle in `gear` (0-based) at `speed_ms`.
-    ///
-    /// `T(max(rpm, idle)) * ratio * final_drive * efficiency / wheel_radius`, and 0 above the
-    /// redline. In a step the rev limiter also bounds drive so the car cannot pass the redline
-    /// speed (`CarState::step`).
+    /// `T(max(rpm, idle)) * ratio * final_drive * efficiency / wheel_radius`, 0 above the
+    /// redline.
     pub fn full_throttle_force_n(&self, gear: usize, speed_ms: f64) -> f64 {
         let rpm = self.rpm_at(gear, speed_ms);
         if rpm > self.redline_rpm {
@@ -302,8 +255,8 @@ impl CarSpec {
             / self.wheel_radius_m
     }
 
-    /// Road speed at which `gear` (0-based) reaches the redline, m/s (infinite for a missing
-    /// gear). The rev limiter keeps the car at or below it (PHYSICS.md section 6).
+    /// Infinite for a missing gear. The rev limiter holds the car at or below it (PHYSICS.md
+    /// section 6).
     pub fn redline_speed_ms(&self, gear: usize) -> f64 {
         let ratio = self.overall_ratio(gear);
         if ratio > 0.0 {
@@ -313,8 +266,7 @@ impl CarSpec {
         }
     }
 
-    /// The gear (0-based) the shift policy wants at `speed_ms` when accelerating: the number
-    /// of upshift speeds at or below `speed_ms`.
+    /// The number of upshift speeds at or below `speed_ms`.
     pub fn gear_for_speed(&self, speed_ms: f64) -> usize {
         self.upshift_speeds_ms
             .iter()
@@ -322,21 +274,17 @@ impl CarSpec {
             .count()
     }
 
-    /// Full-throttle drive force in the gear the shift policy picks at `speed_ms`, N.
     pub fn policy_drive_force_n(&self, speed_ms: f64) -> f64 {
         self.full_throttle_force_n(self.gear_for_speed(speed_ms), speed_ms)
     }
 
-    /// Upshift speeds: entry `g` is the speed at which gear `g + 1` (0-based) starts giving at
-    /// least as much full-throttle force as gear `g`, or gear `g`'s redline speed if that comes
-    /// first. Solved exactly: between the speeds where either gear meets a torque-curve point,
-    /// idle, or the redline, both forces are linear in speed. Forced non-decreasing.
+    /// Entry `g`: where gear `g + 1` first gives at least gear `g`'s full-throttle force, or
+    /// gear `g`'s redline speed if sooner. Solved exactly, since both forces are linear in speed
+    /// between knots (torque-curve points, idle, redline). Forced non-decreasing.
     fn compute_upshift_speeds(&self) -> Vec<f64> {
         let mut out: Vec<f64> = Vec::new();
         for g in 0..self.gear_ratios.len().saturating_sub(1) {
             let v_red = self.redline_speed_ms(g);
-            // Between these speeds both gears' forces are linear in speed: the torque curve's
-            // breakpoints, the idle clamp, and the redline, seen from either gear.
             let mut knots: Vec<f64> = Vec::new();
             for gear in [g, g + 1] {
                 let per_rpm = self.redline_speed_ms(gear) / self.redline_rpm;
@@ -370,15 +318,14 @@ impl CarSpec {
                 }
                 previous = Some((v, d));
             }
-            // The rev limiter holds the car just below the redline speed, so a gear whose limit
-            // is the redline itself hands over a hair before it.
+            // The rev limiter holds the car just below the redline speed: shift a hair before.
             let floor = out.last().copied().unwrap_or(0.0);
             out.push(u.min(v_red * (1.0 - REDLINE_SHIFT_MARGIN)).max(floor));
         }
         out
     }
 
-    /// Peak engine power over `[idle_rpm, redline_rpm]`, W. Exact for the piecewise-linear curve.
+    /// Over `[idle_rpm, redline_rpm]`. Exact for the piecewise-linear curve.
     pub fn peak_power_w(&self) -> f64 {
         let power = |rpm: f64| self.curve_torque_nm(rpm) * rpm / RPM_PER_RAD_S;
         let (lo, hi) = (self.idle_rpm, self.redline_rpm);
@@ -389,7 +336,7 @@ impl CarSpec {
                 best = best.max(power(r1));
             }
             if let Some([r0, t0]) = prev {
-                // On a segment T = t0 + s (r - r0), P ~ r T(r) peaks where dP/dr = 0.
+                // On T = t0 + s (r - r0), P ~ r T(r) peaks where dP/dr = 0.
                 let s = (t1 - t0) / (r1 - r0);
                 if s < 0.0 {
                     let r = (s * r0 - t0) / (2.0 * s);
@@ -403,22 +350,18 @@ impl CarSpec {
         best
     }
 
-    // -----------------------------------------------------------------------------------------
-    // Aero
-    // -----------------------------------------------------------------------------------------
-
-    /// Aerodynamic drag at `speed_ms`, N: `0.5 * rho * CdA * v^2`.
+    /// `0.5 * rho * CdA * v^2`.
     pub fn drag_n(&self, speed_ms: f64) -> f64 {
         0.5 * self.air_density_kgm3 * self.drag_area_m2 * speed_ms * speed_ms
     }
 
-    /// Downforce on the (front, rear) axle at `speed_ms`, N.
+    /// `(front, rear)`.
     pub fn downforce_n(&self, speed_ms: f64) -> (f64, f64) {
         let q = 0.5 * self.air_density_kgm3 * speed_ms * speed_ms;
         (q * self.lift_area_front_m2, q * self.lift_area_rear_m2)
     }
 
-    /// Front share of total downforce, percent. The body's split when there is no downforce.
+    /// 50 when there is no downforce.
     pub fn aero_balance_front_pct(&self) -> f64 {
         let total = self.lift_area_front_m2 + self.lift_area_rear_m2;
         if total > 0.0 {
@@ -428,16 +371,14 @@ impl CarSpec {
         }
     }
 
-    /// Top speed from a standing start on a flat straight, m/s: the first speed at which the
-    /// full-throttle force in the policy's gear ([`CarSpec::gear_for_speed`]) no longer
-    /// exceeds drag. Rev-limited if the top gear hits
-    /// the redline first. Found by a 0.05 m/s scan and 60 bisection steps.
+    /// First speed where full-throttle force in the policy's gear no longer exceeds drag
+    /// (rev-limited if the top gear hits the redline first). A 0.05 m/s scan, then bisection.
     pub fn top_speed_ms(&self) -> f64 {
         let net = |v: f64| self.policy_drive_force_n(v) - self.drag_n(v);
         let step = 0.05;
         let mut lo = 0.0;
         let mut hi = step;
-        // 2000 m/s is far above any car this model can describe; stop there regardless.
+        // Far above any car this model can describe.
         while hi < 2000.0 && net(hi) > 0.0 {
             lo = hi;
             hi += step;
@@ -456,26 +397,19 @@ impl CarSpec {
         lo
     }
 
-    // -----------------------------------------------------------------------------------------
-    // Tires
-    // -----------------------------------------------------------------------------------------
-
-    /// Load factor on a tire's friction at vertical load `load_n`:
     /// `max(floor, 1 - sensitivity * (load - nominal))`.
     pub fn tire_load_factor(&self, load_n: f64) -> f64 {
         (1.0 - self.tire_load_sensitivity_per_n * (load_n - self.tire_nominal_load_n))
             .max(self.tire_load_factor_floor)
     }
 
-    /// Peak friction coefficient of a tire at `load_n` with `wear` (0-1).
     pub fn tire_mu_at(&self, load_n: f64, wear: f64) -> f64 {
         self.tire_mu
             * self.tire_load_factor(load_n)
             * (1.0 - self.tire_grip_loss_at_full_wear * clamp(wear, 0.0, 1.0))
     }
 
-    /// Normalized lateral curve `sin(C atan(B alpha))`: 1 at the peak slip angle, falling
-    /// toward the sliding ratio beyond it. Odd in `alpha`.
+    /// `sin(C atan(B alpha))`: 1 at the peak slip angle, falling toward the sliding ratio.
     pub fn tire_lateral_curve(&self, slip_angle_rad: f64) -> f64 {
         sin(self.tire_curve_c * atan(self.tire_curve_b * slip_angle_rad))
     }

@@ -1,5 +1,4 @@
-//! Native tests of the export envelope: every call returns a well-formed envelope with the
-//! right error code, and nothing panics on hostile input.
+//! Every export returns a well-formed envelope and never panics on hostile input.
 
 use serde_json::{Value, json};
 use sim_gates::{example, read_json, ruleset_json};
@@ -8,8 +7,7 @@ use sim_wasm::{
     theoretical_lap_json, track_geometry_json, validate_design_json,
 };
 
-/// Parses an envelope and checks its shape strictly. Returns `(code, message)` for errors, or
-/// panics for a successful envelope.
+/// Strict shape check. Panics on a successful envelope.
 fn error_of(envelope: &str) -> (String, String) {
     let value: Value = serde_json::from_str(envelope)
         .unwrap_or_else(|err| panic!("envelope is not JSON ({err}): {envelope}"));
@@ -35,7 +33,6 @@ fn error_of(envelope: &str) -> (String, String) {
     (code, message)
 }
 
-/// Parses a successful envelope strictly and returns its value.
 fn ok_value(envelope: &str) -> Value {
     let value: Value = serde_json::from_str(envelope)
         .unwrap_or_else(|err| panic!("envelope is not JSON ({err}): {envelope}"));
@@ -118,7 +115,6 @@ fn validate_design_envelopes() {
     assert!(msg.contains("ruleset_json at costs.drivetrain"), "{msg}");
     assert!(msg.contains("unknown field `XWD`"), "{msg}");
 
-    // Any JSON value is accepted as a design; structural problems are the validator's job.
     for any in ["42", "null", "\"car\"", "{}", "{\"turbo\":true}"] {
         let result = ok_value(&validate_design_json(any, &rules));
         assert_eq!(result["valid"], json!(false), "{any}");
@@ -127,7 +123,6 @@ fn validate_design_envelopes() {
     let result = ok_value(&validate_design_json(&design().to_string(), &rules));
     assert_eq!(result["valid"], json!(true), "{result}");
 
-    // A ruleset that parses but makes no sense is invalid_ruleset.
     let nonsense = rules_value_with(|r| r["limits"]["wheelbase_m"] = json!([3.2, 2.2]));
     let msg = assert_code(
         &validate_design_json(&design().to_string(), &nonsense),
@@ -193,8 +188,6 @@ fn track_geometry_envelopes() {
 
 #[test]
 fn generate_track_envelopes() {
-    // A generated track: kind generated, its own seed in the generator block, accepted by
-    // track validation, the same for the same seed and different for another.
     let mut geometries = Vec::new();
     for seed in [0.0, 1.0, 42.0, 4_294_967_295.0] {
         let envelope = generate_track_json(seed);
@@ -233,7 +226,6 @@ fn generate_track_envelopes() {
 
 #[test]
 fn theoretical_lap_envelopes() {
-    // The driver's own grip-limited lap: positive, and a little below the lap it drives.
     let request = json!({ "design": design(), "ruleset": rules(), "track": track() });
     let theoretical = ok_value(&theoretical_lap_json(&request.to_string()))["lap_time_s"]
         .as_f64()
@@ -266,7 +258,6 @@ fn theoretical_lap_envelopes() {
 
 #[test]
 fn run_time_trial_envelopes() {
-    // The standard driver finishes the example ring.
     let out = ok_value(&run_time_trial_json(&time_trial_request().to_string()));
     assert_eq!(out["telemetry"]["status"], json!("finished"));
     assert_eq!(out["telemetry"]["laps_completed"], json!(3));
@@ -366,8 +357,6 @@ fn run_race_envelopes() {
     assert!(msg.contains("not unique"), "{msg}");
 }
 
-/// `cars[].penalty_s` through the export: 0 is the same bytes as absent, out of range and
-/// non-numbers are `invalid_request`, and a penalty shows in the classification.
 #[test]
 fn run_race_steward_penalty_envelopes() {
     let plain = run_race_json(&race_request().to_string());
@@ -463,7 +452,7 @@ fn scripted_request() -> Value {
     })
 }
 
-/// The request `smoke.mjs` runs through the WASM build. Native and WASM must agree on its hash.
+/// Pinned in `smoke.mjs` too: native and WASM must agree.
 #[test]
 fn native_hash_matches_the_wasm_smoke_test() {
     let request = json!({
@@ -480,8 +469,7 @@ fn native_hash_matches_the_wasm_smoke_test() {
     );
 }
 
-/// The time trial `smoke.mjs` runs through the WASM build with the standard driver.
-/// Native and WASM must agree; the hash changes whenever the driver does.
+/// Pinned in `smoke.mjs` too: native and WASM must agree.
 #[test]
 fn native_time_trial_hash_matches_the_wasm_smoke_test() {
     let request =
@@ -493,8 +481,7 @@ fn native_time_trial_hash_matches_the_wasm_smoke_test() {
     );
 }
 
-/// The race `smoke.mjs` runs through the WASM build. Native and WASM must agree on both
-/// hashes; they change whenever the driver or the race rules do.
+/// Pinned in `smoke.mjs` too: native and WASM must agree.
 #[test]
 fn native_race_hashes_match_the_wasm_smoke_test() {
     let request = json!({
@@ -600,8 +587,6 @@ fn nested_ruleset_and_track_parse_errors_are_invalid_request() {
     );
 }
 
-/// The smoke test's race with the instinct in the last car and a radio log, as `smoke.mjs`
-/// runs it.
 fn instinct_race_request() -> Value {
     json!({
         "cars": [
@@ -620,9 +605,7 @@ fn instinct_race_request() -> Value {
     })
 }
 
-/// The `driver` block and `stop_at_s` through the export: a race with a radio log and the race
-/// status, both pinned in `smoke.mjs` as well (native and WASM must agree). They change
-/// whenever the driver, the instinct network, or the race rules do; update both together.
+/// Pinned in `smoke.mjs` too: native and WASM must agree. Update both together.
 #[test]
 fn native_instinct_race_and_status_match_the_wasm_smoke_test() {
     let out = ok_value(&run_race_json(&instinct_race_request().to_string()));
@@ -651,7 +634,7 @@ fn native_instinct_race_and_status_match_the_wasm_smoke_test() {
 
 #[test]
 fn run_race_instinct_envelopes() {
-    // No driver block and no stop_at_s: the same bytes as ever (pinned above).
+    // No driver block and no stop_at_s: the bytes pinned above.
     let mut request = instinct_race_request();
     request["cars"][2].as_object_mut().unwrap().remove("driver");
     let plain = run_race_json(&request.to_string());
@@ -714,9 +697,7 @@ fn run_race_instinct_envelopes() {
     assert_code(&run_race_json(&request.to_string()), "invalid_design");
 }
 
-/// The driver's practice: the smoke test's time trial with the instinct and a radio log, as
-/// `smoke.mjs` runs it. Native and WASM must agree on the hash and on the whole envelope; they
-/// change whenever the driver, the instinct network, or the physics do.
+/// Pinned in `smoke.mjs` too: native and WASM must agree on the whole envelope.
 #[test]
 fn native_practice_matches_the_wasm_smoke_test() {
     let practice = |radio: Value| {
@@ -765,12 +746,8 @@ fn native_practice_matches_the_wasm_smoke_test() {
     );
 }
 
-/// The Phase 10 gate's check, as `smoke.mjs` runs it through the WASM build: an instinct race
-/// with a radio log on a public track gives the same controls and the same race hash natively
-/// and in WASM. The controls are the instinct car's steer, throttle and brake in every frame
-/// (`steer_mrad`, `throttle_pct`, `brake_pct`) and the network's three outputs in every trace
-/// sample, as one integer array; its SHA-256 over the JSON text is pinned in both places with
-/// the replay and result hashes. They change whenever the instinct network or the physics do.
+/// The instinct car's controls and the race hash, pinned in `smoke.mjs` too: native and WASM
+/// must agree. The controls hash is SHA-256 over the JSON text of [`instinct_controls`].
 #[test]
 fn native_instinct_controls_and_hash_match_the_wasm_smoke_test() {
     let request = json!({
@@ -830,8 +807,7 @@ fn native_instinct_controls_and_hash_match_the_wasm_smoke_test() {
     );
 }
 
-/// The instinct car's controls in a race replay: per frame its steer, throttle and brake
-/// channels, then per trace sample the network's three outputs.
+/// Per frame steer, throttle and brake, then per trace sample the network's three outputs.
 fn instinct_controls(replay: &Value) -> Vec<i64> {
     let car = replay["instinct"]["car"].as_u64().unwrap() as usize;
     let width = replay["instinct"]["layer_size"].as_u64().unwrap() as usize + 3;

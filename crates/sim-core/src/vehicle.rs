@@ -11,46 +11,41 @@
 //!     let out = car.step(&spec, Controls { throttle: 1.0, brake: 0.0, steer: 0.0 });
 //!     assert!(out.speed_ms.is_finite());
 //! }
-//! assert!(car.speed_ms() > 5.0); // one second of full throttle
+//! assert!(car.speed_ms() > 5.0);
 //! assert_eq!(DT, 1.0 / 240.0);
 //! ```
 //!
-//! Frames: world x right, y down, heading clockwise from +x. The body frame has x forward and
-//! y to the car's right, so a positive body `ay` points to the right of the car. Wheels are
-//! ordered front-left, front-right, rear-left, rear-right ([`crate::car::WHEEL_NAMES`]).
-//! Every formula is in `PHYSICS.md`.
+//! Body frame: x forward, y to the car's right. Wheel order is FL, FR, RL, RR. Every formula
+//! is in `PHYSICS.md`.
 
 use std::cell::Cell;
 
 use crate::car::CarSpec;
 use crate::math::{atan2, clamp, cos, hypot, sin, wrap_angle};
 
-/// Physics steps per simulated second.
 pub const STEP_HZ: f64 = 240.0;
 
-/// Fixed physics timestep, seconds: `1 / STEP_HZ`. 240 Hz is 12 steps per 20 Hz replay frame.
+/// 12 steps per 20 Hz replay frame.
 pub const DT: f64 = 1.0 / STEP_HZ;
 
-/// Below this longitudinal wheel speed (m/s) the slip angle uses this value as its denominator,
-/// so the tire model stays finite and stable at a standstill.
+/// Minimum slip-angle denominator, m/s, so the tire model stays finite at a standstill.
 pub const LOW_SPEED_MS: f64 = 3.0;
 
-/// Width (m/s of wheel speed) of the band around zero over which a brake goes from holding
-/// against drive to opposing the wheel's motion at its full force. See PHYSICS.md section 5.
+/// Wheel-speed band, m/s, over which a brake blends from holding to opposing motion
+/// (PHYSICS.md section 5).
 pub const BRAKE_FADE_MS: f64 = 0.5;
 
-/// A downshift waits until the speed is this fraction below the upshift speed into the current
-/// gear, so the box does not hunt between two gears.
+/// Downshift hysteresis as a fraction of the upshift speed, so the box does not hunt.
 pub const DOWNSHIFT_MARGIN: f64 = 0.03;
 
-/// Driver inputs. Out-of-range values are clamped and NaN counts as 0.
+/// Out-of-range values are clamped and NaN counts as 0.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Controls {
-    /// 0..1, fraction of full-throttle engine torque.
+    /// 0..1
     pub throttle: f64,
-    /// 0..1, fraction of the brake system's maximum force.
+    /// 0..1
     pub brake: f64,
-    /// -1..1, fraction of full lock. Positive steers right (clockwise).
+    /// -1..1 of full lock, positive right.
     pub steer: f64,
 }
 
@@ -65,8 +60,7 @@ impl Controls {
     }
 }
 
-/// Multipliers on a car's aerodynamic drag and downforce for one step: 1 in clean air, less
-/// in another car's wake.
+/// Drag and downforce multipliers: 1 in clean air, less in a wake.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AirScale {
     pub drag: f64,
@@ -74,7 +68,6 @@ pub struct AirScale {
 }
 
 impl AirScale {
-    /// Undisturbed air.
     pub const CLEAN: AirScale = AirScale {
         drag: 1.0,
         downforce: 1.0,
@@ -87,43 +80,39 @@ impl Default for AirScale {
     }
 }
 
-/// The dynamic state of one car. Construct with [`CarState::new`] and advance with
-/// [`CarState::step`] or [`CarState::step_on`].
 #[derive(Debug, Clone)]
 pub struct CarState {
-    /// Position of the CG, world meters.
+    /// CG position, world m.
     pub x: f64,
     pub y: f64,
-    /// Heading, rad, in (-pi, pi]. 0 along +x, positive clockwise.
+    /// rad in (-pi, pi].
     pub heading: f64,
-    /// Velocity of the CG, world m/s.
+    /// CG velocity, world m/s.
     pub vx: f64,
     pub vy: f64,
-    /// Yaw rate, rad/s, positive clockwise.
+    /// rad/s, positive clockwise.
     pub yaw_rate: f64,
-    /// Current gear, 0-based.
+    /// 0-based.
     pub gear: usize,
-    /// Seconds of the current gear change left; no drive torque while positive.
+    /// No drive torque while positive, s.
     pub shift_timer_s: f64,
-    /// Wear of each tire, 0-1, in wheel order.
+    /// 0-1 per wheel.
     pub wear: [f64; 4],
-    /// Body-frame acceleration of the previous step, m/s^2 (informational).
+    /// Previous step's body-frame acceleration, m/s^2.
     pub ax_body: f64,
     pub ay_body: f64,
-    /// Contact-patch forces (tires plus off-track drag) in the body frame, low-pass filtered
-    /// with `chassis.load_transfer_time_s`. Load transfer is computed from these, N.
+    /// Body-frame contact-patch forces, low-passed with `chassis.load_transfer_time_s`, N.
+    /// Load transfer is computed from these.
     pub transfer_fx_n: f64,
     pub transfer_fy_n: f64,
-    /// Sliding energy dissipated by each tire so far, J.
+    /// J per wheel.
     pub sliding_energy_j: [f64; 4],
-    /// `(heading bits, sin, cos)` of the last heading whose sine and cosine were computed. A
-    /// pure cache: [`CarState::heading_sin_cos`] recomputes whenever `heading` changed, so the
-    /// values are always exactly `sin(heading)` and `cos(heading)`.
+    /// Cache of `(heading bits, sin, cos)`, recomputed whenever `heading` changes.
     trig: Cell<(u64, f64, f64)>,
 }
 
 impl PartialEq for CarState {
-    /// Compares the state, not the trig cache.
+    /// Ignores the trig cache.
     fn eq(&self, other: &Self) -> bool {
         self.x == other.x
             && self.y == other.y
@@ -142,85 +131,66 @@ impl PartialEq for CarState {
     }
 }
 
-/// What one wheel did during a step.
+/// Forces are in the wheel frame (x forward, y right), N.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct WheelOutput {
-    /// Vertical load, N.
     pub load_n: f64,
-    /// Peak friction coefficient at this load, wear (before the step), and surface.
+    /// Peak mu at this load, pre-step wear, and surface.
     pub mu: f64,
-    /// Friction capacity `mu * load`, N, from the wear before the step.
+    /// `mu * load`.
     pub capacity_n: f64,
-    /// Longitudinal force demanded by drive and brake before grip limits, wheel frame, N.
+    /// Drive plus brake before grip limits.
     pub fx_demand_n: f64,
-    /// Lateral force the slip angle asks for before the friction circle, wheel frame, N.
+    /// Lateral demand before the friction circle.
     pub fy_demand_n: f64,
-    /// `|fx_demand_n| / capacity_n`: above 1 the wheel locks or spins. 0 for an unloaded wheel.
+    /// `|fx_demand_n| / capacity_n`; above 1 the wheel locks or spins.
     pub utilization: f64,
-    /// 0 while gripping, rising to 1 as demand passes grip by the slide onset band.
+    /// 0 gripping, 1 fully past the slide onset band.
     pub slide_fraction: f64,
-    /// Longitudinal force in the wheel's frame (forward positive), N.
     pub fx_n: f64,
-    /// Lateral force in the wheel's frame (to the wheel's right positive), N.
     pub fy_n: f64,
-    /// Slip angle, rad. Positive when the contact patch moves to the wheel's right.
+    /// rad, positive when the patch moves to the wheel's right.
     pub slip_angle_rad: f64,
-    /// Brake demand exceeded grip.
     pub locked: bool,
-    /// Drive demand exceeded grip.
     pub spinning: bool,
     /// Locked, spinning, or past the peak slip angle.
     pub sliding: bool,
-    /// The wheel was on the track surface during the step.
     pub on_track: bool,
-    /// Sliding power dissipated, W.
     pub sliding_power_w: f64,
-    /// Tire wear after the step, 0-1. (`capacity_n` used the wear before the step.)
+    /// After the step; `capacity_n` used the wear before it.
     pub wear: f64,
 }
 
-/// What the car did during a step. Accelerations are those applied during the step.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct StepOutput {
-    /// Acceleration of the CG in the body frame, m/s^2 (x forward, y right): contact-patch
-    /// forces plus drag at the start-of-step speed, divided by mass, before integration. The
-    /// velocity update applies drag as a scale factor (PHYSICS.md section 1), so the actual
-    /// change in velocity over the step differs from this by O(dt).
+    /// Body-frame CG acceleration from contact forces plus start-of-step drag, m/s^2. The
+    /// integrator applies drag as a scale factor (PHYSICS.md section 1), so the real velocity
+    /// change differs by O(dt).
     pub ax_body_ms2: f64,
     pub ay_body_ms2: f64,
-    /// Yaw acceleration, rad/s^2.
     pub yaw_accel_rads2: f64,
-    /// Speed after the step, m/s.
+    /// After the step.
     pub speed_ms: f64,
-    /// Gear during the step, 1-based.
+    /// 1-based.
     pub gear: u8,
-    /// Engine speed during the step, rpm (at least idle).
+    /// At least idle.
     pub rpm: f64,
-    /// A gear change was in progress (no drive torque).
     pub shifting: bool,
-    /// Front wheel steer angle, rad.
     pub steer_rad: f64,
-    /// Drive force requested at the wheels before grip limits, N.
+    /// Requested, before grip limits.
     pub drive_force_n: f64,
-    /// Brake force requested before grip limits, N.
     pub brake_force_n: f64,
-    /// Aerodynamic drag at the start of the step, N.
     pub drag_n: f64,
-    /// Downforce on the front and rear axles, N.
     pub downforce_front_n: f64,
     pub downforce_rear_n: f64,
-    /// Per wheel, in wheel order.
     pub wheels: [WheelOutput; 4],
-    /// Any wheel locked.
     pub lockup: bool,
-    /// Any wheel spinning.
     pub wheelspin: bool,
-    /// Any wheel sliding.
     pub sliding: bool,
 }
 
 impl StepOutput {
-    /// Sum of tire forces in the body frame (x forward, y right), N.
+    /// Body frame, N.
     pub fn tire_force_body_n(&self) -> (f64, f64) {
         let mut fx = 0.0;
         let mut fy = 0.0;
@@ -238,13 +208,12 @@ impl StepOutput {
     }
 }
 
-/// Rotates `(x, y)` by `angle` (positive clockwise on screen, from x toward y).
 fn rotate(x: f64, y: f64, angle: f64) -> (f64, f64) {
     let (s, c) = (sin(angle), cos(angle));
     (x * c - y * s, x * s + y * c)
 }
 
-/// Wheel positions in the body frame `(forward, right)`, in wheel order.
+/// Body frame `(forward, right)`.
 pub fn wheel_positions(spec: &CarSpec) -> [(f64, f64); 4] {
     let (a, b, half) = (
         spec.cg_to_front_m,
@@ -254,20 +223,17 @@ pub fn wheel_positions(spec: &CarSpec) -> [(f64, f64); 4] {
     [(a, -half), (a, half), (-b, -half), (-b, half)]
 }
 
-/// Vertical wheel loads from PHYSICS.md section 4. Conserves load exactly: the four loads sum
-/// to `m g + down_f + down_r` and none is negative.
+/// PHYSICS.md section 4. The loads sum to `m g + down_f + down_r` and none is negative.
 fn wheel_loads(spec: &CarSpec, down_f: f64, down_r: f64, fx_t: f64, fy_t: f64) -> [f64; 4] {
     let m = spec.mass_kg;
     let g = spec.gravity_ms2;
     let front0 = m * g * spec.weight_front + down_f;
     let rear0 = m * g * (1.0 - spec.weight_front) + down_r;
-    // Longitudinal transfer from contact-patch forces, bounded so neither axle goes negative.
     let shift = clamp(fx_t * spec.cg_height_m / spec.wheelbase_m, -rear0, front0);
     let front = front0 - shift;
     let rear = rear0 + shift;
-    // Lateral transfer split by roll stiffness, each axle bounded by half its load. What one
-    // axle cannot carry (its inside wheel has lifted) goes to the other up to its own bound,
-    // so the roll moment is conserved while either axle can take it.
+    // Split by roll stiffness, each axle bounded by half its load. What one axle cannot carry
+    // goes to the other, so the roll moment is conserved while either axle can take it.
     let lateral = fy_t * spec.cg_height_m / spec.track_width_m;
     let (lim_f, lim_r) = (front / 2.0, rear / 2.0);
     let mut lat_f = clamp(lateral * spec.roll_front, -lim_f, lim_f);
@@ -289,8 +255,7 @@ fn wheel_loads(spec: &CarSpec, down_f: f64, down_r: f64, fx_t: f64, fy_t: f64) -
 }
 
 impl CarState {
-    /// A car with its CG at `(x, y)`, facing `heading`, moving straight ahead at `speed_ms`,
-    /// in the gear the shift policy picks for that speed, fresh tires.
+    /// Moving straight ahead at `speed_ms` in the gear for that speed, on fresh tires.
     pub fn new(spec: &CarSpec, x: f64, y: f64, heading: f64, speed_ms: f64) -> CarState {
         let heading = wrap_angle(heading);
         let speed = if speed_ms.is_finite() { speed_ms } else { 0.0 };
@@ -313,8 +278,7 @@ impl CarState {
         }
     }
 
-    /// `(sin(heading), cos(heading))`, computed once per heading. The physics step, the body
-    /// velocity, the wheel positions, and the driver all need them every step.
+    /// Cached per heading.
     pub fn heading_sin_cos(&self) -> (f64, f64) {
         let bits = self.heading.to_bits();
         let (cached, s, c) = self.trig.get();
@@ -327,23 +291,20 @@ impl CarState {
         }
     }
 
-    /// Speed of the CG, m/s.
     pub fn speed_ms(&self) -> f64 {
         hypot(self.vx, self.vy)
     }
 
-    /// Velocity in the body frame `(forward, right)`, m/s.
+    /// `(forward, right)`, m/s.
     pub fn body_velocity(&self) -> (f64, f64) {
         let (s, c) = self.heading_sin_cos();
         (self.vx * c + self.vy * s, -self.vx * s + self.vy * c)
     }
 
-    /// Mean tire wear, 0-1.
     pub fn mean_wear(&self) -> f64 {
         self.wear.iter().sum::<f64>() / 4.0
     }
 
-    /// Whether every state value is finite.
     pub fn is_finite(&self) -> bool {
         [
             self.x,
@@ -364,19 +325,17 @@ impl CarState {
         .all(|v| v.is_finite())
     }
 
-    /// World positions of the four wheels, in wheel order.
     pub fn wheel_world_positions(&self, spec: &CarSpec) -> [(f64, f64); 4] {
         let (s, c) = self.heading_sin_cos();
         wheel_positions(spec).map(|(px, py)| (self.x + px * c - py * s, self.y + px * s + py * c))
     }
 
-    /// Advances the car by one fixed timestep [`DT`] with every wheel on the track surface.
+    /// One [`DT`] step with every wheel on track.
     pub fn step(&mut self, spec: &CarSpec, controls: Controls) -> StepOutput {
         self.step_by(spec, controls, [true; 4], DT)
     }
 
-    /// Advances by one timestep with each wheel on (`true`) or off the track surface. Off the
-    /// track a tire has `off_track_grip_scale` of its grip and adds rolling drag.
+    /// Off track a tire has `off_track_grip_scale` of its grip and adds surface drag.
     pub fn step_on(
         &mut self,
         spec: &CarSpec,
@@ -386,9 +345,8 @@ impl CarState {
         self.step_by(spec, controls, on_track, DT)
     }
 
-    /// [`CarState::step_on`] in disturbed air: drag and downforce scaled by `air` (a car in
-    /// another's slipstream, PHYSICS.md section 15). [`AirScale::CLEAN`] gives exactly
-    /// [`CarState::step_on`].
+    /// [`CarState::step_on`] in a slipstream (PHYSICS.md section 15). [`AirScale::CLEAN`] gives
+    /// identical bits.
     pub fn step_in_air(
         &mut self,
         spec: &CarSpec,
@@ -399,7 +357,7 @@ impl CarState {
         self.step_scaled(spec, controls, on_track, DT, air)
     }
 
-    /// Advances by `dt` seconds. Only the final, shorter step of a run uses anything but [`DT`].
+    /// Only a run's final, shorter step uses anything but [`DT`].
     pub(crate) fn step_by(
         &mut self,
         spec: &CarSpec,
@@ -410,8 +368,7 @@ impl CarState {
         self.step_scaled(spec, controls, on_track, dt, AirScale::CLEAN)
     }
 
-    /// The step itself. Multiplying by the clean scale (exactly 1.0) changes no bits, so clean
-    /// air is identical to the time-trial step.
+    /// Multiplying by the clean scale (exactly 1.0) changes no bits.
     fn step_scaled(
         &mut self,
         spec: &CarSpec,
@@ -429,15 +386,12 @@ impl CarState {
         );
         let speed = self.speed_ms();
 
-        // Aero.
         let (down_f, down_r) = spec.downforce_n(speed);
         let (down_f, down_r) = (down_f * air.downforce, down_r * air.downforce);
         let drag = spec.drag_n(speed) * air.drag;
 
-        // Vertical loads from the filtered contact-patch forces.
         let loads = wheel_loads(spec, down_f, down_r, self.transfer_fx_n, self.transfer_fy_n);
 
-        // Gearbox.
         let road_speed = vxb.abs();
         if self.shift_timer_s <= 0.0 {
             let target = spec.gear_for_speed(road_speed);
@@ -461,8 +415,7 @@ impl CarState {
         }
         let shifting = self.shift_timer_s > 0.0;
         let raw_rpm = spec.rpm_at(self.gear, road_speed);
-        // The rev limiter: drive can at most bring the car up to the gear's redline speed in
-        // this step, so no step overshoots the redline.
+        // Rev limiter: no step overshoots the gear's redline speed.
         let to_redline = (spec.redline_speed_ms(self.gear) - road_speed).max(0.0);
         let drive_total = if shifting {
             0.0
@@ -483,7 +436,7 @@ impl CarState {
         let band = spec.tire_slide_onset_band;
 
         let mut wheels = [WheelOutput::default(); 4];
-        // Off-track surface damping per wheel: (coefficient, patch velocity, position).
+        // Per wheel: (coefficient, patch velocity, position).
         let mut surface_damping = [(0.0, 0.0, 0.0, 0.0, 0.0); 4];
         let mut fx_contact = 0.0;
         let mut fy_contact = 0.0;
@@ -495,7 +448,6 @@ impl CarState {
             let load = loads.get(i).copied().unwrap_or(0.0);
             let wear = self.wear.get(i).copied().unwrap_or(0.0);
             let on = on_track.get(i).copied().unwrap_or(true);
-            // Contact patch velocity in the body frame, then in the wheel frame.
             let (cvx, cvy) = (vxb - r * py, vyb + r * px);
             let (sin_s, cos_s) = if front_wheel {
                 (sin_d, cos_d)
@@ -510,8 +462,7 @@ impl CarState {
             let cap = mu * load;
             let d_i = drive.get(i).copied().unwrap_or(0.0);
             let b_i = brake.get(i).copied().unwrap_or(0.0);
-            // At rest the brake cancels drive up to its capacity (it holds the car); rolling,
-            // it opposes the wheel's motion at full force. Across the fade band the two blend.
+            // At rest the brake holds against drive; rolling, it opposes motion at full force.
             let rolling = clamp(u.abs() / BRAKE_FADE_MS, 0.0, 1.0);
             let hold = -d_i.min(b_i);
             let oppose = if u > 0.0 {
@@ -530,7 +481,6 @@ impl CarState {
             let mut locked = false;
             let mut spinning = false;
             if cap <= 0.0 {
-                // Wheel in the air.
                 (fx, fy, slide, power) = (0.0, 0.0, 0.0, 0.0);
             } else if utilization <= 1.0 {
                 fx = demand;
@@ -539,8 +489,8 @@ impl CarState {
                 power =
                     (fy * v).abs() + fx.abs() * spec.tire_peak_slip_ratio * utilization * u.abs();
             } else {
-                // Past grip: blend from peak force along the wheel to sliding friction along
-                // the slip direction as demand rises through the onset band.
+                // Blend from peak force along the wheel to sliding friction along the slip
+                // direction across the onset band.
                 slide = ((utilization - 1.0) / band).min(1.0);
                 let sign = demand.signum();
                 let sliding = mu_s * cap;
@@ -548,12 +498,10 @@ impl CarState {
                 fy = -slide * sliding * sin(slip);
                 locked = brake_force != 0.0 && demand * brake_force > 0.0;
                 spinning = !locked;
-                // One wheel-power balance across the onset: the slip loss of the force the tire
-                // delivers (as when gripping at its limit), plus, when spinning, the net demand
-                // it does not deliver.
+                // Slip loss of the delivered force, plus, when spinning, the undelivered demand.
+                // A locked tire slides at road speed.
                 let slip_loss = fx.abs() * spec.tire_peak_slip_ratio * u.abs();
                 power = if locked {
-                    // A locked tire slides at its road speed.
                     (1.0 - slide) * slip_loss + slide * hypot(fx, fy) * hypot(u, v)
                 } else {
                     slip_loss + (demand.abs() - fx.abs()).max(0.0) * u.abs() + (fy * v).abs()
@@ -568,15 +516,11 @@ impl CarState {
                 *e += power * dt;
             }
 
-            // Back to the body frame (rotate by +steer), plus surface drag when off track.
             let (bx, by) = (fx * cos_s - fy * sin_s, fx * sin_s + fy * cos_s);
             if !on && load > 0.0 {
-                // Surface drag: a viscous force against the patch velocity, scaled by the
-                // wheel's load relative to a quarter of the car's weight. Applied after the loop,
-                // once the combined damping is known.
-                // At most `off_track_drag_max_g` times the wheel's share of the car's weight
-                // (its load without the downforce part): the coefficient is reduced so c * V_p
-                // never exceeds that.
+                // Viscous surface drag scaled by load over a quarter of the weight, capped at
+                // `off_track_drag_max_g` of the wheel's weight share (downforce excluded).
+                // Applied after the loop, once the combined damping is known.
                 let weight = m * spec.gravity_ms2;
                 let share = load / (weight / 4.0);
                 let viscous = spec.off_track_drag_n_per_ms * share;
@@ -614,9 +558,8 @@ impl CarState {
             };
         }
 
-        // Surface drag, scaled so the combined damping cannot reverse any motion in one step:
-        // each wheel's damping c acts on the chassis with rate at most c (1/m + r^2/I), and the
-        // sum of those rates times dt is held to at most 1.
+        // Scaled so combined damping cannot reverse motion in one step: each wheel damps at
+        // rate at most c (1/m + r^2/I), and the summed rate times dt is held to at most 1.
         let rate: f64 = surface_damping
             .iter()
             .map(|(c, _, _, px, py)| c * (1.0 / m + (px * px + py * py) / spec.yaw_inertia_kgm2))
@@ -635,7 +578,6 @@ impl CarState {
             }
         }
 
-        // Drag acts at the CG against the velocity (reported explicitly, integrated below).
         let (drag_bx, drag_by) = if speed > 0.0 {
             (-drag * vxb / speed, -drag * vyb / speed)
         } else {
@@ -645,8 +587,7 @@ impl CarState {
         let ay_b = (fy_contact + drag_by) / m;
         let yaw_accel = yaw_moment / spec.yaw_inertia_kgm2;
 
-        // Semi-implicit Euler in the world frame. Contact forces first, then drag as a
-        // velocity scale factor, which can only shrink the speed and never reverses it.
+        // Semi-implicit Euler. Drag as a scale factor can only shrink the speed, never reverse it.
         let (ax_w, ay_w) = (
             (fx_contact * cos_h - fy_contact * sin_h) / m,
             (fx_contact * sin_h + fy_contact * cos_h) / m,
@@ -661,7 +602,6 @@ impl CarState {
         self.heading = wrap_angle(self.heading + self.yaw_rate * dt);
         self.ax_body = ax_b;
         self.ay_body = ay_b;
-        // Load transfer follows the contact-patch forces through a first-order lag.
         let lag = dt / (spec.load_transfer_time_s + dt);
         self.transfer_fx_n += lag * (fx_contact - self.transfer_fx_n);
         self.transfer_fy_n += lag * (fy_contact - self.transfer_fy_n);

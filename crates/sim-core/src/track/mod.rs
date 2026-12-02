@@ -1,13 +1,6 @@
-//! Track geometry: derivation from a [`Track`] and fast projection onto the centerline.
-//!
-//! [`TrackModel::new`] builds a closed centripetal Catmull-Rom spline through the control
-//! points, resamples it at an even spacing near [`TARGET_DS_M`], and derives edges, signed
-//! curvature, sectors, and corners. [`TrackModel::project`] and [`TrackModel::project_near`]
-//! map a world position to distance along the centerline and signed lateral offset, which lap
-//! timing, off-track detection, and the driver build on.
-//!
-//! The model keeps full-precision samples for the simulation. [`TrackModel::geometry`] is the
-//! published JSON form, with positions rounded to millimeters.
+//! A closed centripetal Catmull-Rom spline through the control points, resampled near
+//! [`TARGET_DS_M`], with edges, curvature, sectors, corners, and projection onto the centerline.
+//! Samples keep full precision; [`TrackModel::geometry`] is rounded to millimeters.
 
 pub mod gates;
 mod spline;
@@ -19,58 +12,46 @@ use crate::{
     Bounds, Corner, Point, Pose, SimError, Track, TrackGeometry, TrackKind, TurnDirection,
 };
 
-/// Target spacing of the resampled centerline, meters.
 pub const TARGET_DS_M: f64 = 2.0;
-/// Curvature above this (radius under 200 m) counts as cornering.
+/// Radius under 200 m counts as cornering.
 const CORNER_KAPPA: f64 = 1.0 / 200.0;
-/// Cornering runs this close together in the same direction merge into one corner, meters.
+/// Same-direction runs closer than this merge, m.
 const CORNER_MERGE_M: f64 = 12.0;
-/// Runs that turn less than this are kinks, not corners, degrees.
+/// Smaller turns are kinks, not corners.
 const CORNER_MIN_ANGLE_DEG: f64 = 12.0;
-/// Consecutive control points must be at least this far apart, meters.
 const MIN_POINT_SPACING_M: f64 = 1.0;
-/// Fewest samples a track may have.
 const MIN_SAMPLES: usize = 8;
-/// Track width limits from `track.schema.json`.
+/// From `track.schema.json`.
 const WIDTH_RANGE: [f64; 2] = [8.0, 20.0];
-/// Most control points a track may have.
 pub const MAX_CONTROL_POINTS: usize = 500;
-/// Largest control point coordinate magnitude, meters.
 pub const MAX_COORDINATE_M: f64 = 20_000.0;
-/// Longest lap, meters.
 pub const MAX_LENGTH_M: f64 = 20_000.0;
-/// The centerline radius must exceed half the track width by this much, meters.
+/// Minimum centerline radius beyond half the width, m.
 pub const RADIUS_MARGIN_M: f64 = 1.0;
-/// Non-adjacent edge segments closer than this (m) touch: the track overlaps itself.
+/// Non-adjacent edge segments this close touch: the track overlaps itself.
 const EDGE_CONTACT_M: f64 = 0.05;
-/// [`TrackModel::project_near`] searches this many samples either side of the hint.
+/// Samples searched either side of the hint in [`TrackModel::project_near`].
 const LOCAL_WINDOW: usize = 6;
 
-/// A point on the centerline.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CenterlinePoint {
     pub x: f64,
     pub y: f64,
-    /// Direction of travel, rad, clockwise from +x.
     pub heading: f64,
-    /// Signed curvature, 1/m, positive turning right (clockwise).
+    /// 1/m, positive turning right.
     pub curvature: f64,
 }
 
-/// A world position expressed relative to the centerline.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Projection {
-    /// Distance along the centerline from the start line, in `[0, length)`.
+    /// In `[0, length)`.
     pub s_m: f64,
-    /// Signed lateral offset from the centerline, meters, positive to the right of the
-    /// direction of travel.
+    /// Positive to the right of the direction of travel.
     pub offset_m: f64,
-    /// Distance from the position to the centerline, meters (`|offset_m|` up to the polyline's
-    /// corners).
+    /// `|offset_m|` up to the polyline's corners.
     pub distance_m: f64,
 }
 
-/// A track ready for simulation. Cheap to share by reference.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackModel {
     width_m: f64,
@@ -81,33 +62,23 @@ pub struct TrackModel {
     headings: Vec<f64>,
     curvature: Vec<f64>,
     sector_starts_m: [f64; 3],
-    /// Smallest centerline radius found by the fold check, m.
     min_radius_m: f64,
-    /// Timing gates in order along the lap; gate 0 is the start line.
     gates: Vec<Gate>,
-    /// Bounding circles `(cx, cy, r)` of runs of [`BLOCK`] consecutive segments, for the
-    /// global projection search.
+    /// Bounding circles `(cx, cy, r)` of runs of [`BLOCK`] segments.
     blocks: Vec<(f64, f64, f64)>,
     geometry: TrackGeometry,
 }
 
-/// Segments per bounding circle in the projection search.
 const BLOCK: usize = 16;
 
 impl TrackModel {
-    /// Derives the geometry of `track`.
-    ///
-    /// Errors: `invalid_request` for problems the track schema already rules out (fewer than
-    /// four control points, width outside 8..=20 m, a non-finite coordinate, a malformed id);
-    /// `invalid_track` for a track that is well formed but unusable: more than 500 control
-    /// points, a coordinate beyond 20,000 m, a lap longer than 20 km, control points closer
-    /// than 1 m, a centerline radius under half the width plus 1 m, or edges that cross or
-    /// touch (the track overlaps or retraces itself).
+    /// `invalid_request` for what the track schema already rules out; `invalid_track` for a
+    /// well-formed track that breaks a size limit, is too tight, or overlaps itself.
     pub fn new(track: &Track) -> Result<TrackModel, SimError> {
         check_schema_rules(track)?;
         let points = &track.control_points;
         let count = points.len();
-        // Size limits, checked before anything is allocated.
+        // Before anything is allocated.
         if count > MAX_CONTROL_POINTS {
             return Err(SimError::invalid_track(format!(
                 "Invalid track {}: {count} control points, more than {MAX_CONTROL_POINTS}.",
@@ -166,8 +137,8 @@ impl TrackModel {
                 track.id
             )));
         }
-        // The inside edge must not fold: check the radius on the cubics themselves, densely and
-        // at both ends of every segment, not only at the 2 m samples.
+        // The inside edge must not fold: check the radius densely on the cubics themselves,
+        // not only at the 2 m samples.
         let min_radius = track.width_m / 2.0 + RADIUS_MARGIN_M;
         let mut start_of_segment = 0.0;
         let mut max_kappa: f64 = 0.0;
@@ -204,7 +175,7 @@ impl TrackModel {
             samples
                 .iter()
                 .map(|s| {
-                    // Right-hand normal on screen (y down): heading turned clockwise by 90 deg.
+                    // Right-hand normal: heading turned clockwise by 90 deg.
                     let (nx, ny) = (-sin(s.heading), cos(s.heading));
                     [s.x + sign * half * nx, s.y + sign * half * ny]
                 })
@@ -292,18 +263,17 @@ impl TrackModel {
         Ok(model)
     }
 
-    /// The smallest radius of the centerline anywhere on its cubics, m (a lower bound: the
-    /// true minimum is at least this).
+    /// A lower bound on the radius anywhere on the cubics.
     pub fn min_radius_m(&self) -> f64 {
         self.min_radius_m
     }
 
-    /// The timing gates in driving order; gate 0 is the start line (PHYSICS.md section 10).
+    /// Gate 0 is the start line (PHYSICS.md section 10).
     pub fn gates(&self) -> &[Gate] {
         &self.gates
     }
 
-    /// The published geometry (positions rounded to millimeters).
+    /// Rounded to millimeters.
     pub fn geometry(&self) -> &TrackGeometry {
         &self.geometry
     }
@@ -312,12 +282,11 @@ impl TrackModel {
         self.geometry.kind
     }
 
-    /// Lap length, meters. Exactly `ds_m * sample_count`.
+    /// Exactly `ds_m * sample_count`.
     pub fn length_m(&self) -> f64 {
         self.length_m
     }
 
-    /// Spacing of the centerline samples, meters.
     pub fn ds_m(&self) -> f64 {
         self.ds_m
     }
@@ -326,27 +295,24 @@ impl TrackModel {
         self.xs.len()
     }
 
-    /// Track width, edge to edge, meters.
     pub fn width_m(&self) -> f64 {
         self.width_m
     }
 
-    /// Where each of the three sectors starts, meters from the start line. The first is 0.
     pub fn sector_starts_m(&self) -> [f64; 3] {
         self.sector_starts_m
     }
 
-    /// Corners in driving order by apex, 1-based ids.
+    /// In driving order by apex, 1-based ids.
     pub fn corners(&self) -> &[Corner] {
         &self.geometry.corners
     }
 
-    /// The start line pose at full precision: centerline sample 0, facing along the track.
     pub fn start(&self) -> CenterlinePoint {
         self.sample(0)
     }
 
-    /// Centerline sample `i` (wrapped).
+    /// Wraps `i`.
     pub fn sample(&self, i: usize) -> CenterlinePoint {
         let n = self.xs.len().max(1);
         let i = i % n;
@@ -358,8 +324,7 @@ impl TrackModel {
         }
     }
 
-    /// The centerline at distance `s_m` (any real number; wrapped into the lap), linearly
-    /// interpolated between samples, heading along the shortest arc.
+    /// Linear between samples, heading along the shortest arc. Any `s_m` is wrapped.
     pub fn point_at(&self, s_m: f64) -> CenterlinePoint {
         let s = self.wrap_s(s_m);
         let f = s / self.ds_m;
@@ -375,7 +340,7 @@ impl TrackModel {
         }
     }
 
-    /// `s_m` wrapped into `[0, length)`.
+    /// Into `[0, length)`.
     pub fn wrap_s(&self, s_m: f64) -> f64 {
         if !s_m.is_finite() {
             return 0.0;
@@ -385,9 +350,8 @@ impl TrackModel {
         if w >= l || w < 0.0 { 0.0 } else { w }
     }
 
-    /// Projects a world position onto the centerline: the nearest point of the sampled
-    /// centerline polyline, ties to the lowest segment. Exact, and fast: whole blocks of
-    /// segments are skipped when their bounding circle is farther than the best point so far.
+    /// Nearest point of the sampled polyline, ties to the lowest segment. Exact; blocks whose
+    /// bounding circle is farther than the best so far are skipped.
     pub fn project(&self, x: f64, y: f64) -> Projection {
         let n = self.xs.len();
         let lower_bounds: Vec<f64> = self
@@ -422,10 +386,8 @@ impl TrackModel {
         )
     }
 
-    /// Projects a world position, searching only near `s_hint_m` (a previous projection of
-    /// the same moving object). Falls back to [`TrackModel::project`] when the closest point
-    /// is at the edge of the local window or the position is far from the track, so it is
-    /// never worse than a global search, only faster.
+    /// Searches only near `s_hint_m`, falling back to [`TrackModel::project`] when the best
+    /// point is at the window's edge or far from the track. Same answer, only faster.
     pub fn project_near(&self, x: f64, y: f64, s_hint_m: f64) -> Projection {
         let n = self.xs.len() as isize;
         let center = (self.wrap_s(s_hint_m) / self.ds_m).floor() as isize;
@@ -443,9 +405,8 @@ impl TrackModel {
         }
     }
 
-    /// The nearest point over the segments starting at `indices`, with the position of the
-    /// winner in the iteration. Ties go to the lowest segment index, so the local and global
-    /// searches agree exactly.
+    /// Also returns the winner's position in `indices`. Ties go to the lowest segment index,
+    /// so the local and global searches agree exactly.
     fn best_of(
         &self,
         x: f64,
@@ -469,7 +430,7 @@ impl TrackModel {
             let d2 = (x - qx) * (x - qx) + (y - qy) * (y - qy);
             if best.is_none_or(|(bd, _, _, bi, _)| d2 < bd || (d2 == bd && i < bi)) {
                 let len = len2.sqrt();
-                // Signed distance along the right-hand normal (-dy, dx) / len.
+                // Along the right-hand normal (-dy, dx) / len.
                 let side = if len > 0.0 {
                     ((x - qx) * -dy + (y - qy) * dx) / len
                 } else {
@@ -491,8 +452,7 @@ impl TrackModel {
     }
 }
 
-/// Bounding circle of each run of [`BLOCK`] segments (its points, including the endpoint
-/// shared with the next run).
+/// Each run includes the endpoint it shares with the next.
 fn bounding_blocks(xs: &[f64], ys: &[f64]) -> Vec<(f64, f64, f64)> {
     let n = xs.len();
     let point = |i: usize| {
@@ -514,7 +474,7 @@ fn bounding_blocks(xs: &[f64], ys: &[f64]) -> Vec<(f64, f64, f64)> {
                 .map(point)
                 .map(|(px, py)| crate::math::hypot(px - cx, py - cy))
                 .fold(0.0, f64::max);
-            // A hair of slack so rounding can never exclude the true nearest segment.
+            // Slack so rounding can never exclude the true nearest segment.
             (cx, cy, r * (1.0 + 1e-9) + 1e-9)
         })
         .collect()
@@ -559,12 +519,8 @@ fn check_schema_rules(track: &Track) -> Result<(), SimError> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------------
-// Corners
-// ---------------------------------------------------------------------------------------------
-
-/// Corners from the curvature profile: runs of `|kappa| >= 1/200` in one direction (after a
-/// 5-sample moving average), merged across gaps under 12 m, dropped under 12 degrees.
+/// Runs of `|kappa| >= 1/200` in one direction (5-sample moving average), merged across gaps
+/// under 12 m, dropped under 12 degrees.
 fn detect_corners(raw: &[f64], ds: f64, length: f64) -> Vec<Corner> {
     let n = raw.len();
     if n == 0 {
@@ -578,7 +534,7 @@ fn detect_corners(raw: &[f64], ds: f64, length: f64) -> Vec<Corner> {
     let smooth: Vec<f64> = (0..n as isize)
         .map(|i| (-2..=2).map(|k| at(i + k)).sum::<f64>() / 5.0)
         .collect();
-    // Start scanning at the straightest sample so no run wraps the scan boundary.
+    // Start at the straightest sample so no run wraps the scan boundary.
     let start = smooth
         .iter()
         .enumerate()
@@ -653,18 +609,14 @@ fn detect_corners(raw: &[f64], ds: f64, length: f64) -> Vec<Corner> {
     corners
 }
 
-// ---------------------------------------------------------------------------------------------
-// Edge crossing test
-// ---------------------------------------------------------------------------------------------
-
-/// Whether any two non-adjacent segments of the two closed edge polylines cross. Returns the
-/// sample index of a crossing. Uses a uniform grid so it is near linear in the sample count.
+/// Sample index where two non-adjacent edge segments cross. A uniform grid keeps it near
+/// linear in the sample count.
 fn edges_cross(left: &[Point], right: &[Point]) -> Option<usize> {
     let n = left.len();
     if n < 3 || right.len() != n {
         return None;
     }
-    // Segment id: 0..n left edge, n..2n right edge. Segment k joins point k and k+1 (wrapped).
+    // Ids 0..n left edge, n..2n right edge. Segment k joins point k and k+1 (wrapped).
     let seg = |id: usize| -> (Point, Point) {
         let (poly, k) = if id < n { (left, id) } else { (right, id - n) };
         let a = poly.get(k).copied().unwrap_or([0.0, 0.0]);
@@ -686,7 +638,7 @@ fn edges_cross(left: &[Point], right: &[Point]) -> Option<usize> {
         max_y = max_y.max(a[1]).max(b[1]);
         longest = longest.max(crate::math::hypot(b[0] - a[0], b[1] - a[1]));
     }
-    // Cells a few segments wide, and never more than about a million of them.
+    // A few segments wide, at most about a million cells.
     let extent = (max_x - min_x).max(max_y - min_y).max(1.0);
     let cell = (4.0 * longest + EDGE_CONTACT_M)
         .max(extent / 1000.0)
@@ -743,8 +695,7 @@ fn orient(a: Point, b: Point, c: Point) -> f64 {
     (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 }
 
-/// Two segments cross, or come within [`EDGE_CONTACT_M`] of each other (touching, collinear
-/// overlap, or a retraced edge).
+/// Cross, or come within [`EDGE_CONTACT_M`] (touching, collinear overlap, retraced edge).
 fn segments_touch(a: Point, b: Point, c: Point, d: Point) -> bool {
     let d1 = orient(c, d, a);
     let d2 = orient(c, d, b);
