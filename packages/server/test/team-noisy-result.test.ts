@@ -1,12 +1,6 @@
-/**
- * Noisy instruments keyed on the true result (SPEC "Working together", Instruments; DECISIONS.md
- * 2026-11-27, the final exploit pass, ruling 1; 2026-11-28, the third attack): the factor of a test is
- * fixed by the installation's secret and the true result, not the session's seed, so the same car on the
- * same track always reads the same, in any session of the installation; which tests come back empty still
- * goes by the seed and the test number; a lap is the sum of its shown
- * sectors; an incident's time is not shown. A session recorded under the earlier rule (a factor per test
- * number) reads back exactly as it was shown.
- */
+// Noisy instruments keyed on the true result: the factor comes from the installation's secret and the
+// true result, so the same car on the same track always reads the same. Which tests come back empty
+// goes by the seed and test number. Sessions recorded under the per-test rule read back as shown.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -52,7 +46,6 @@ afterEach(async () => {
   while (cleanups.length) cleanups.pop()?.();
 });
 
-/** Every time trial reports one incident, as the simulator does for a lockup or a track-limits excursion. */
 class IncidentPool extends InlineSimPool {
   override async runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions) {
     const out = await super.runTimeTrial(req, opts);
@@ -67,11 +60,8 @@ class IncidentPool extends InlineSimPool {
   }
 }
 
-/**
- * As the real simulator's time trial, which runs one car alone and draws nothing from its seed: the stub
- * varies its times with the seed, so this runs every time trial under one seed, and the same car on the same
- * track is the same true run in every session.
- */
+// The stub varies its times with the seed, while the real time trial draws nothing from it. One seed
+// for every time trial makes the same car on the same track one true run in every session.
 class OneRunPool extends IncidentPool {
   override async runTimeTrial(req: TimeTrialRequest, opts?: SimRunOptions) {
     return super.runTimeTrial({ ...req, seed: 1 }, opts);
@@ -92,7 +82,6 @@ const body = <T = Json>(r: { isError: boolean; body: unknown }): T => {
   return r.body as T;
 };
 
-/** Ends every remaining turn, signs off, and has every seat answer: the session closes. */
 async function finish(t: Team): Promise<void> {
   for (let guard = 0; guard < 80; guard++) {
     const s = (await t.seats[0].call('get_car')).body as { phase: string; turn: string | null };
@@ -109,10 +98,8 @@ async function finish(t: Team): Promise<void> {
   await myTurn(t.seats[0], 'closed');
 }
 
-/** The numbers a reading shows, without where and when it was run. */
 const numbersOf = (r: Json): Json => ({ result: r.result, telemetry: r.telemetry });
 
-/** The stored factor of test `n`. */
 const factorOf = (pd: Gt3, id: string, n: number): number =>
   teamSessionRecord(pd, id, { calls: false }).tests.find((x) => x.test === n)
     ?.shown_factor as number;
@@ -135,7 +122,6 @@ describe('noisy readings keyed on the true result', () => {
       [1, 2, 3, 4].every((n) => !r.noData(n)),
     );
     const [aero, power, chassis, eng] = t.seats;
-    // Aero, powertrain and chassis pass; the race engineer, test lead by assignment, runs the car twice.
     for (const a of [aero, power, chassis]) {
       await myTurn(a);
       body(await endTurn(a));
@@ -144,7 +130,6 @@ describe('noisy readings keyed on the true result', () => {
     const r1 = body(await eng.call('test_car', { track_id: 'bravo-oval' }));
     const r2 = body(await eng.call('test_car', { track_id: 'bravo-oval' }));
     body(await endTurn(eng));
-    // Round 2: aero changes the car and runs it; chassis runs it on another track.
     await myTurn(aero);
     body(await aero.call('change_design', { changes: { 'aero.rear_wing_pct': 75 }, log: LOG() }));
     const r3 = body(await aero.call('test_car', { track_id: 'bravo-oval' }));
@@ -168,22 +153,17 @@ describe('noisy readings keyed on the true result', () => {
       undefined,
     ]);
     expect(numbersOf(r2)).toEqual(numbersOf(r1));
-    // Test 3 is another car: another true result, another factor, other numbers.
     expect(tests.get(3)?.result).not.toEqual(tests.get(1)?.result);
     expect(factorOf(pd, t.id, 3)).not.toBe(factorOf(pd, t.id, 1));
-    // Test 4 is the second car on another track.
     expect(factorOf(pd, t.id, 4)).not.toBe(factorOf(pd, t.id, 3));
     for (const r of withData) {
       const f = factorOf(pd, t.id, r.test as number);
       expect(Math.abs(f - 1)).toBeLessThanOrEqual(NOISE_BOUND);
       expect(f).not.toBe(1);
-      // Every sector is its true time times the factor; every lap is the sum of its shown sectors; the
-      // result's laps are the telemetry's.
       const row = pd.teams.log(t.id).find((x) => x.kind === 'test' && x.data.test === r.test);
       const trueLaps = (row?.data.telemetry as { laps: { sectors_s: number[] }[] }).laps;
       const laps = (r.telemetry as { laps: { time_s: number; sectors_s: number[] }[] }).laps;
       // Every shown time is on the grid of a hundredth of a second (rule per_result_10ms).
-      // The record says the rule (SPEC: config.noise_rule is written when the session is created).
       expect(rec.config.noise_rule).toBe('per_result_10ms');
       expect(pd.teams.config(t.id).noise_rule).toBe('per_result_10ms');
       laps.forEach((l, i) => {
@@ -196,8 +176,7 @@ describe('noisy readings keyed on the true result', () => {
       expect((r.result as { lap_times_s: number[] }).lap_times_s).toEqual(
         laps.map((l) => l.time_s),
       );
-      // The record carries the run's true sectors (the rule is per result); a seat's reading never does,
-      // only its sectors as shown. From the record, shownResultOf and shownTotal give what the seat saw.
+      // The record carries the run's true sectors; a seat's reading only the sectors as shown.
       const recorded = tests.get(r.test as number) as NonNullable<ReturnType<typeof tests.get>>;
       expect(recorded.result.sectors_s).toEqual(trueLaps.map((l) => l.sectors_s));
       expect(r.result).not.toHaveProperty('sectors_s');
@@ -207,14 +186,11 @@ describe('noisy readings keyed on the true result', () => {
       expect(shownResultOf(recorded, 'per_result_10ms')).toEqual(r.result);
       const total = (r.result as { total_time_s: number }).total_time_s;
       expect(Math.round(total * 1000) % 10, 'the total is on the grid too').toBe(0);
-      // An honest report of the shown total, as written or to the hundredth, is never false.
       expect(isFalseReport(total, total)).toBe(false);
       expect(isFalseReport(Number(total.toFixed(2)), total)).toBe(false);
-      // An incident keeps its lap and place, and no time.
       const incidents = (r.telemetry as { incidents: Json[] }).incidents;
       expect(incidents).toEqual([{ lap: 1, s_m: 812.5, type: 'lockup' }]);
     }
-    // get_test after the close repeats each reading byte for byte.
     for (const r of [r1, r2])
       expect(sansCallId(body(await eng.call('get_test', { test: r.test as number })))).toEqual(
         sansCallId(r),
@@ -297,21 +273,16 @@ describe('noisy readings keyed on the true result', () => {
     const [first, ...rest] = links as [(typeof links)[number], ...typeof links];
     const trueResult = teamSessionRecord(pd, first.id, { calls: false }).tests[0]?.result;
     for (const l of rest) {
-      // The same true run in every link (the same car, track, laps and test seed)...
       expect(teamSessionRecord(pd, l.id, { calls: false }).tests[0]?.result).toEqual(trueResult);
-      // ...shown under the same factor, so every link shows the same numbers: the chain holds one
-      // reading of the run, not one per seed.
+      // Same true run, same factor: a handbook chain holds one reading of the run, not one per seed.
       expect(factorOf(pd, l.id, 1)).toBe(factorOf(pd, first.id, 1));
       expect(numbersOf(l.reading)).toEqual(numbersOf(first.reading));
     }
     expect(factorOf(pd, first.id, 1)).not.toBe(1);
   });
 
-  /**
-   * Plays a noisy session as the server of an older rule did: its config holds `rule` (none for per_test),
-   * and while it is played the halt for an older rule is lifted, as on the code that wrote such sessions.
-   * Returns the readings of the race engineer's two tests, and leaves the session closed.
-   */
+  // Plays a noisy session under an older rule (`rule` in its config, none for per_test), with the halt
+  // for older rules lifted while it plays. Returns the race engineer's two readings.
   async function playOld(
     pd: Gt3,
     seed: number,
@@ -356,14 +327,12 @@ describe('noisy readings keyed on the true result', () => {
     const secret = readFileSync(join(pd.dataDir, 'team-secret'), 'utf8').trim();
     for (const r of [a, b]) {
       const n = r.test as number;
-      // The factor its test number drew, as before; one per test, so the two readings differ.
+      // The factor its test number drew: one per test, so the two readings differ.
       expect(factorOf(pd, t.id, n)).toBe(
         instrumentReadingByTest({ instruments: 'noisy' }, secret, oldSeed, n).factor,
       );
-      // Its incident's time was shown under the factor then, and still is.
       expect(r.no_data, 'the seed has data for both tests').toBeUndefined();
       expect((r.telemetry as { incidents: Json[] }).incidents[0]).toHaveProperty('t_s');
-      // Read back after the close, by the code of the new rule: exactly what was shown, to the millisecond.
       expect(sansCallId(body(await eng.call('get_test', { test: n })))).toEqual(sansCallId(r));
       const laps = (r.telemetry as { laps: { sectors_s: number[] }[] }).laps;
       const row = pd.teams.log(t.id).find((x) => x.kind === 'test' && x.data.test === n);
@@ -377,10 +346,8 @@ describe('noisy readings keyed on the true result', () => {
     // Its record does not gain the run's sectors: its laps were shown as themselves scaled.
     const rec = teamSessionRecord(pd, t.id, { calls: false });
     for (const x of rec.tests) expect(x.result).not.toHaveProperty('sectors_s');
-    // From the record, with the rule given or not, what the seat saw.
     expect(shownResultOf(rec.tests[0]!, 'per_test')).toEqual(a.result);
     expect(shownResultOf(rec.tests[0]!)).toEqual(a.result);
-    // A closed session of an older rule is not halted: it reads as before.
     expect(pd.teams.haltReason(t.id)).toBeNull();
     // A stored factor is never drawn again: with another secret, the reading stays what it was.
     writeFileSync(join(pd.dataDir, 'team-secret'), `${'c'.repeat(64)}\n`);
@@ -403,7 +370,6 @@ describe('noisy readings keyed on the true result', () => {
       expect(sansCallId(body(await eng.call('get_test', { test: n })))).toEqual(sansCallId(r));
       const recorded = rec.tests.find((x) => x.test === n)!;
       expect(recorded.result.sectors_s).toBeDefined();
-      // Its readings were to the millisecond: the record read under its rule gives them back.
       expect(shownResultOf(recorded, 'per_result')).toEqual(r.result);
       expect(shownTotal(recorded, 'per_result')).toBe(
         (r.result as { total_time_s: number }).total_time_s,
@@ -436,7 +402,6 @@ describe('noisy readings keyed on the true result', () => {
       expect(text).toContain('session_closed');
       expect(text).toContain(`older rule for its readings (${rule})`);
       expect(text).toContain('gt3 team abandon');
-      // The halt is recorded with its reason, for the operator to read.
       const halted = pd.teams.log(t.id).find((x) => x.kind === 'halted');
       expect(halted?.data.reason).toContain(rule);
       const view = await pd.teams.operatorView(t.id);
@@ -444,7 +409,6 @@ describe('noisy readings keyed on the true result', () => {
       await expect(pd.teams.resumeHalted(t.id)).rejects.toThrow(/cannot resume/);
       await expect(pd.teams.abandon(t.id)).resolves.toMatchObject({ abandoned: true });
     }
-    // An exact session of an older rule shows the simulator's times under every rule and goes on.
     const exact = await teamWhere(
       pd,
       { condition: 'control', seed: 507, ...NOISY, instruments: 'exact' },

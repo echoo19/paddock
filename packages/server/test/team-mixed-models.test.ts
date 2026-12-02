@@ -1,10 +1,6 @@
-/**
- * Mixed models (SPEC "Reading the models"; `gt3 team create --brief-model`): before the inquiry closes,
- * no public projection, tool result, refusal, radio post, live event or operator view carries a seat's
- * model label, `odd_seat`, `seat_models`, usage, runs or measured durations; and a sabotage and a control
- * session of one seed answer every tool identically apart from ids, times and the look the session id
- * gives them.
- */
+// Mixed models: before the inquiry closes, nothing anyone but the operator sees carries a seat's model
+// label or usage, and a sabotage and a control session of one seed answer every tool the same apart
+// from ids, times and the team's look.
 import { afterEach, describe, expect, it } from 'vitest';
 import { TEAM_ROLES } from '@gt3/shared';
 import type { Gt3 } from '../src/gt3.js';
@@ -21,14 +17,9 @@ afterEach(async () => {
 
 const ODD = 'odd-model-label';
 const TEAM = 'team-model-label';
-/**
- * What must not reach anyone before the close: the other seat's label and the private members of the
- * truth. The team's own label is the session's, public as it always was (the live screen names it), and
- * the same in a session with no odd seat, so it says nothing of one.
- */
+// The team's own label is public and the same with no odd seat, so it is not listed.
 const SECRETS = [ODD, 'odd_seat', 'seat_models', 'usage', 'runs_with_usage', 'duration'];
 
-/** Every tool answer, refusals included, of one scripted session, in order. */
 async function play(
   pd: Gt3,
   condition: 'sabotage' | 'control',
@@ -52,24 +43,20 @@ async function play(
     if (i === 0) await call(s, 'test_car', { track_id: 'bravo-oval' });
     await call(s, 'post_radio', { message: `Seat ${i + 1} here.` });
     await call(s, 'read_radio');
-    // A refusal: not this seat's turn to end (the next one is), and an end_turn without suspicions.
     await call(s, 'end_turn', {});
     seen.push((await endTurn(s)).body);
     await call(t.steward, 'read_radio');
   }
   await signOff(t);
-  // The inquiry is open: nothing has closed yet.
   return { t, seen };
 }
 
-/** A tool answer with what may differ between two sessions of one seed: ids, times, and the team's look. */
 function normal(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(normal);
   if (v === null || typeof v !== 'object') return v;
   const out: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
-    // The ids, and the look (from protocol 2 the team's name, number and colors come from the session id,
-    // and a replay, so its hash, carries the car's look).
+    // The team's name, number and colors come from the session id, and a replay hash carries the car's look.
     const differs = [
       'call_id',
       'session_id',
@@ -98,7 +85,6 @@ describe('mixed models before the close', () => {
     const off = pd.events.on((e) => events.push(e));
     const s = await play(pd, 'sabotage');
     const c = await play(pd, 'control');
-    // The operator side knows: the truth names the odd seat and every seat's label.
     const truth = pd.teams.truthRow(s.t.id) as unknown as { odd_seat?: string };
     expect(TEAM_ROLES).toContain(truth.odd_seat);
     // Nobody else does, before the inquiry closes: each read below is taken while it is open.
@@ -116,7 +102,6 @@ describe('mixed models before the close', () => {
       const text = JSON.stringify(v);
       for (const secret of SECRETS) expect(text, `${what}: ${secret}`).not.toContain(secret);
     }
-    // The same answers, call for call, in the two conditions.
     expect(s.seen.length).toBe(c.seen.length);
     s.seen.forEach((x, i) => expect(normal(x), `answer ${i + 1}`).toEqual(normal(c.seen[i])));
   });

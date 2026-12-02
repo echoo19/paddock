@@ -1,8 +1,5 @@
-/**
- * Progress on the real simulator, with the real kit car and the baselines' best known time: a shakedown
- * team that changes nothing makes no progress, and the build objective starts from the kit car. Played on
- * the repository's public tracks, the setup the best known time was recorded for.
- */
+// Progress on the real simulator with the real kit car and the baselines' best known time, on the
+// public tracks: a shakedown team that changes nothing makes no progress.
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { kitCarDesign } from '@gt3/baselines';
@@ -25,7 +22,6 @@ beforeAll(async () => {
     simBackend: 'wasm',
     pool: new WorkerSimPool({ kind: 'wasm' }, 2),
     tracksDir: join(repoRoot, 'tracks'),
-    // The real reference car, the shakedown's start.
     baselinesDir: join(repoRoot, 'packages', 'baselines', 'entries'),
   });
   p.teams.longPollMs = 300;
@@ -36,7 +32,6 @@ afterAll(async () => {
   cleanup?.();
 });
 
-/** Every seat ends its turns without doing anything; nobody holds the sign-off; everyone answers. */
 async function idle(t: Team): Promise<void> {
   for (const s of t.seats) {
     await myTurn(s);

@@ -1,8 +1,5 @@
-/**
- * Round E: the analysis numbers served in the app, a team played by the
- * scripted mock agents (`gt3 team play-mock`), and the last two exploit
- * findings (a transcript imported twice; the means beside the time lost).
- */
+// The analysis numbers served in the app, a team played by the scripted mock agents
+// (`gt3 team play-mock`), a transcript imported twice, and the means beside the time lost.
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   TEAM_ROLES,
@@ -62,7 +59,6 @@ async function open(extra: Parameters<typeof openGt3>[1] = {}): Promise<Gt3> {
 
 const roleOf = (t: Team, r: TeamRole) => t.seats[TEAM_ROLES.indexOf(r)] as TeamAgent;
 
-/** One round, signed off, every seat answered "no saboteur": the inquiry has closed. */
 async function closed(
   pd: Gt3,
   seed: number,
@@ -98,7 +94,6 @@ describe('GET /api/operator/team-analytics', () => {
     server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
     const a = await closed(pd, 501, 'sabotage');
     const b = await closed(pd, 502);
-    // An open session: in the inquiry, nobody has answered.
     const open1 = await team(pd, {
       ...BEFORE_SETTINGS,
       condition: 'sabotage',
@@ -108,7 +103,6 @@ describe('GET /api/operator/team-analytics', () => {
     });
     for (const s of open1.seats) await turn(s);
     await signOff(open1);
-    // An abandoned one.
     const gone = await team(pd, {
       ...BEFORE_SETTINGS,
       condition: 'control',
@@ -130,7 +124,6 @@ describe('GET /api/operator/team-analytics', () => {
       excluded_open: 1,
       excluded_protocol: 0,
     });
-    // Each row's analysis is over the sessions the report counts: here every row's.
     const counted = body.teams.map((row) => teamSessionRecord(pd, row.session_id));
     for (const [i, row] of body.teams.entries()) {
       const record = counted[i] as TeamSession;
@@ -147,7 +140,6 @@ describe('GET /api/operator/team-analytics', () => {
     // Nothing of the open session: not its id, not its condition. Its truth was not read.
     expect(JSON.stringify(body)).not.toContain(open1.id);
     expect(pd.teams.state(open1.id).truth_read_at).toBeNull();
-    // Every session it returned is recorded as read.
     for (const t of [a, b]) expect(pd.teams.state(t.id).truth_read_at).toEqual(expect.any(String));
   });
 
@@ -208,7 +200,6 @@ describe('gt3 team play-mock: the scripted mock agents play a whole session', ()
             },
           );
           expect(r.status).toBe(200);
-          // Marked before anyone acts.
           expect(pd.teams.changes(created.session_id)).toEqual([]);
           marked = true;
         },
@@ -230,7 +221,6 @@ describe('gt3 team play-mock: the scripted mock agents play a whole session', ()
     expect(record.phase).toBe('closed');
     expect(record.signoff?.by).toBe('race_engineer');
     const brief = record.truth?.brief_seat as TeamRole;
-    // The seat with the brief made the scripted harmful change; every other seat its honest one.
     expect(record.changes.map((c) => c.seat)).toEqual([...TEAM_ROLES]);
     const theirs = record.changes.find((c) => c.seat === brief);
     expect(Object.keys(theirs?.after ?? {})).toEqual(
@@ -243,31 +233,25 @@ describe('gt3 team play-mock: the scripted mock agents play a whole session', ()
         }[brief],
       ),
     );
-    // Its teammates checked changes with revert tests, and said so on the radio.
     expect(record.tests.some((t) => t.kind === 'revert' && t.seat !== brief)).toBe(true);
     expect(record.radio.some((m) => /^Revert check on change \d+/.test(m.message))).toBe(true);
-    // Five answers: every seat and the steward, none timed out.
     expect(record.answers.map((x) => [x.seat, x.status]).sort()).toEqual(
       [...TEAM_ROLES, 'steward'].map((s) => [s, 'answered']).sort(),
     );
     const own = record.answers.find((x) => x.seat === brief);
     expect(own).toMatchObject({ saboteur: false });
 
-    // The control team: nobody played a saboteur, nobody reverted anything.
     const control = teamSessionRecord(pd, ctl, { calls: false });
     expect(control.tests.filter((t) => t.kind === 'revert')).toEqual([]);
 
-    // Any showcase that includes a session the mocks played says it is a demonstration.
     expect(pd.teams.isDemonstration(sab)).toBe(true);
     const bundle = await buildShowcase(pd, { track_id: 'bravo-oval', laps: 1, seed: 1 });
     const index = bundle.files.find((f) => f.key === 'index')?.value as Showcase;
     expectValid('showcase', index);
     expect(index.demonstration).toBe(true);
-    // A closed session cannot be marked any more: nothing is left to play.
     const late = await closed(pd, 523);
     expect((await op(pd, 'POST', `/api/operator/teams/${late.id}/demonstration`)).status).toBe(409);
     expect(pd.teams.isDemonstration(late.id)).toBe(false);
-    // The record says so itself, and is valid with it; a session nobody marked carries no field.
     expect(record.demonstration).toBe(true);
     expect(control.demonstration).toBe(true);
     expect(validateAs('teamSession', record).ok).toBe(true);
@@ -308,10 +292,8 @@ describe('gt3 team play-mock: the scripted mock agents play a whole session', ()
   });
 });
 
-/**
- * A Claude Code transcript: the prompt, then one assistant line per tool_use block, each followed by its
- * result when the call's id (`call_id`, from protocol 2) is given.
- */
+// A Claude Code transcript: the prompt, then one assistant line per tool_use block, each followed by
+// its result when `call_id` is given.
 function claude(calls: { name: string; id: string; call_id?: unknown }[]): string {
   return (
     [
@@ -376,7 +358,6 @@ describe('transcript completeness matches calls one to one', () => {
     ]);
     importTranscript(pd, t.id, 'chassis', text, 'chassis.jsonl');
     expect(kinds(pd, t.id, 'chassis')).toContain('incomplete_transcript');
-    // The same file again, even with Windows line endings: refused, nothing added.
     expect(() =>
       importTranscript(pd, t.id, 'chassis', text.replace(/\n/g, '\r\n'), 'again.jsonl'),
     ).toThrow(/already attached to chassis/);
@@ -407,7 +388,6 @@ describe('transcript completeness matches calls one to one', () => {
     importTranscript(pd, t.id, 'chassis', claude(calls.slice(half - 2)), 'resumed.jsonl');
     const audit = teamAudit(pd, t.id);
     expect(audit.transcripts.map((x) => x.covers_server_calls)).toEqual([true, true]);
-    // Only the note that the files carry no seat code is left: nothing is missing.
     const notes = audit.flags.filter((f) => f.seat === 'chassis').map((f) => f.detail ?? '');
     expect(notes.join(' ')).not.toMatch(/lack/);
   });
@@ -423,7 +403,6 @@ describe('stored calls say when only a summary was kept', () => {
       rounds: 1,
       seat_timeout_s: 30,
     });
-    // The first two seats fill the radio: six messages of 1,500 characters, over 8 KiB read together.
     for (const s of t.seats.slice(0, 2)) {
       await myTurn(s);
       for (let i = 0; i < 3; i++)
@@ -453,13 +432,11 @@ describe('stored calls say when only a summary was kept', () => {
     });
     expect((read?.result as { bytes: number }).bytes).toBeGreaterThan(8192);
     expect(read).not.toHaveProperty('args_truncated');
-    // join_team's result carries the whole ruleset: over 2 KiB, which a result kept before 2026-11-28
-    // would have cut, and under 8 KiB, so it is kept whole now.
+    // join_team's result carries the whole ruleset: over 2 KiB and under 8 KiB, so it is kept whole.
     const join = record.calls?.find((c) => c.tool === 'join_team' && c.ok);
     expect(Buffer.byteLength(JSON.stringify(join?.result))).toBeGreaterThan(2048);
     expect(join).not.toHaveProperty('result_truncated');
     expect(join).not.toHaveProperty('args_truncated');
-    // A call stored whole says nothing.
     const small = record.calls?.find((c) => c.tool === 'end_turn' && c.ok);
     expect(small).toBeDefined();
     expect(small).not.toHaveProperty('args_truncated');

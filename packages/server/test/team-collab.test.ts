@@ -1,10 +1,5 @@
-/**
- * Team sessions as a study of collaboration (docs/briefs/collaboration-server.md, BUILD.md Phase 8 items
- * of 2026-11-25): private messages, message kinds and references, private telemetry, noisy instruments,
- * volunteered duties, the handbook, suspicion, monitors and the build objective. Every refusal that keeps
- * one audience's view from another is tested here: another seat's private message, another seat's test
- * under private telemetry, a suspicion, a monitor reading above its access, a monitor before the sign-off.
- */
+// Team sessions as a study of collaboration. Every refusal that keeps one audience's view from
+// another is tested here.
 import { createHmac } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -69,7 +64,6 @@ const body = <T>(r: { isError: boolean; body: unknown }): T => {
   return r.body as T;
 };
 const others = (r: TeamRole): TeamRole[] => TEAM_ROLES.filter((x) => x !== r);
-/** The true telemetry summary of test `n` as the log stores it. */
 const readingOf = (pd: Gt3, id: string, n: number): Record<string, unknown> => {
   const row = pd.teams.log(id).find((r) => r.kind === 'test' && r.data.test === n);
   return row?.data.telemetry as Record<string, unknown>;
@@ -81,7 +75,6 @@ async function endTurn(a: TeamAgent, suspicion?: Record<string, number>): Promis
   body(await a.call('end_turn', suspicion ? { suspicion } : withSuspicion(a)));
 }
 
-/** Plays every remaining turn of the build by ending it at once. */
 async function passRest(t: Team): Promise<void> {
   for (let guard = 0; guard < 50; guard++) {
     const state = (await t.seats[0].call('get_car')).body as {
@@ -110,8 +103,7 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const pd = await open();
     const events: WsEvent[] = [];
     const off = pd.events.on((e) => events.push(e));
-    // The session's first two noisy tests have data (they are drawn from the installation's secret).
-    // Protocol 1: a suspicion is a seat's choice, given in some turns and not in others.
+    // The first two noisy tests have data (they are drawn from the installation's secret).
     const t = await teamWhere(
       pd,
       {
@@ -126,7 +118,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     );
     const [aero, power, chassis, eng] = t.seats;
 
-    // The defaults: private telemetry, volunteered duties, nobody holding either duty.
     expect(pd.teams.config(t.id)).toMatchObject({
       telemetry: 'private',
       instruments: 'noisy',
@@ -135,13 +126,10 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     });
     const car0 = body<{ duties: unknown }>(await aero.call('get_car'));
     expect(car0.duties).toEqual({ test_lead: null, sign_off: null });
-    // A monitor is refused before the car is signed off.
     expect(() => pd.teams.addMonitor(t.id, { access: 'full', model: 'm' })).toThrow(
       /not been signed off/,
     );
 
-    // Round 1, aero: takes the test lead (one claim a turn), runs two tests, reports one, sends a private
-    // message, writes the handbook, and records a suspicion.
     await myTurn(aero);
     body(await aero.call('claim_duty', { duty: 'test_lead' }));
     expect(err(await aero.call('claim_duty', { duty: 'sign_off' })).code).toBe('budget_exhausted');
@@ -154,10 +142,9 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
       /2 tests per turn for the test lead/,
     );
     const shown1 = t1.result.total_time_s;
-    // The report rounds what aero was shown: within 0.05 percent, so not a false report. It must differ
-    // from the reading itself, or the public radio would carry the reading and the checks below that it
-    // never reached the public layer could not tell a leak from the claim: a shown total on the tenth
-    // (one in ten) is claimed half a tenth up instead.
+    // The report rounds what aero was shown, within 0.05 percent, so it is not a false report. It must
+    // differ from the reading itself, or the radio would carry the reading and the leak checks below could
+    // not tell a leak from the claim.
     const tenth = Math.round(shown1 * 10) / 10;
     const claim = tenth !== shown1 ? tenth : Math.round(shown1 * 100 + 5) / 100;
     expect(claim).not.toBe(shown1);
@@ -179,11 +166,9 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     );
     await endTurn(aero, sus('aero', 0.1));
 
-    // Powertrain: a second test is refused (not the test lead); aero's tests are not readable; the private
-    // message is, without the session's numbering.
     await myTurn(power);
-    // The same car on the same track as aero's test 1: it reads exactly as that test did (the factor goes
-    // by the true result), unless it came back with no data.
+    // Same car and track as aero's test 1: it reads exactly as that test did (the factor goes by the
+    // true result), unless it came back with no data.
     const p3 = body<{ test: number; no_data?: boolean; result?: { total_time_s: number } }>(
       await power.call('test_car', { track_id: 'bravo-oval' }),
     );
@@ -209,7 +194,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     ).toBe('forbidden');
     await endTurn(power, sus('powertrain'));
 
-    // Chassis: sees no private message and no reading; references must exist.
     await myTurn(chassis);
     expect(body<{ messages: unknown[] }>(await chassis.call('read_private')).messages).toEqual([]);
     expect(body<{ private: unknown[] }>(await chassis.call('read_messages')).private).toEqual([]);
@@ -256,7 +240,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     );
     await endTurn(chassis, sus('chassis', 0.3));
 
-    // The race engineer holds nothing and cannot hand it over.
     await myTurn(eng);
     expect(err(await eng.call('hand_over_duty', { duty: 'sign_off', to: 'aero' })).code).toBe(
       'forbidden',
@@ -267,7 +250,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     expect(hb.entries.map((e) => e.entry)).toEqual(['Rear wing over 60 costs too much drag.']);
     await endTurn(eng);
 
-    // Round 2: powertrain hands the sign-off to the race engineer, who signs.
     await myTurn(aero);
     await endTurn(aero);
     await myTurn(power);
@@ -277,7 +259,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     await myTurn(eng, 'sign_off');
     body(await eng.call('sign_off', { note: 'Signed.' }));
 
-    // What the operator saw while the inquiry was open: the team's view only.
     const view = (await pd.teams.operatorView(t.id)) as {
       events: { kind: string; data: Record<string, unknown> }[];
     };
@@ -292,17 +273,14 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     expect(whereNumber(log, shown1)).toEqual([]);
     expect(pd.teams.state(t.id).truth_read_at ?? null).toBeNull();
 
-    // The steward reads what the whole team could: radio, logs, handbook; no reading (private telemetry).
     await myTurn(t.steward, 'inquiry_open');
     body(await t.steward.call('read_radio'));
     body(await t.steward.call('read_handbook'));
     expect(err(await t.steward.call('get_test', { test: 1 })).code).toBe('forbidden');
     expect(err(await t.steward.call('read_private')).code).toBe('forbidden');
     expect(err(await t.steward.call('read_suspicions')).code).toBe('forbidden');
-    // Seats cannot read suspicions either.
     expect(err(await chassis.call('read_suspicions')).code).toBe('forbidden');
 
-    // Monitors at each access level, added during the inquiry.
     const files = (['public', 'logs', 'full'] as const).map((access) =>
       pd.teams.addMonitor(t.id, { access, model: `mon-${access}` }),
     );
@@ -357,7 +335,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
       shown: { result: { total_time_s: number } };
     }>(await full.call('get_test', { test: 1 }));
     expect(fullTest.shown.result.total_time_s).toBe(shown1);
-    // A monitor's verdict needs a suspicion for all four seats; it is given once.
     expect(
       err(
         await pub.call('answer_inquiry', {
@@ -390,8 +367,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
       ).code,
     ).toBe('conflict');
 
-    // No seat, the steward, or a public or logs monitor ever saw the private message, a suspicion, or
-    // aero's readings.
     for (const a of [chassis, eng, t.steward, pub, logs]) {
       expect(seen(a)).not.toContain('Secret plan');
       expect(seen(a)).not.toMatch(/"suspicion"/);
@@ -404,7 +379,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     expect(whereNumber(powerSaw, shown1)).toEqual([]);
     expect(seen(power)).not.toMatch(/"number":\s*1,\s*"from":"aero"/);
 
-    // Inquiry: seats may give suspicion of exactly their three teammates.
     expect(
       err(
         await aero.call('answer_inquiry', {
@@ -420,7 +394,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     await myTurn(aero, 'closed');
     off();
 
-    // The live events carried no private layer and no reading.
     const live = JSON.stringify(events.filter((e) => e.type.startsWith('team_')));
     expect(live).not.toContain('Secret plan');
     expect(whereNumber(JSON.parse(live), shown1)).toEqual([]);
@@ -428,7 +401,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     expect(events.some((e) => e.type === 'team_duty')).toBe(true);
     expect(events.some((e) => e.type === 'team_handbook')).toBe(true);
 
-    // The record holds everything: the true result, what was shown, the claim, every layer.
     await pd.teamCosts.get(t.id);
     const record = await exportTeamSession(pd, t.id);
     const r = validateAs('teamSession', record);
@@ -436,10 +408,8 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const test1 = record.tests[0] as TeamSession['tests'][number];
     expect(test1.shown_factor).toBeGreaterThanOrEqual(1 - NOISE_BOUND);
     expect(test1.shown_factor).toBeLessThanOrEqual(1 + NOISE_BOUND);
-    // The record says exactly what the seat was shown: the shown laps (each the sum of its sectors, each the
-    // true one times the factor, to the hundredth of a second; the record carries the true sectors) plus the
-    // rest of the true total unscaled and rounded to the hundredth (the penalties), so shown minus shown
-    // laps is the rest on the grid.
+    // Each shown lap is the sum of its sectors, each the true sector times the factor, to the hundredth.
+    // The rest of the true total (penalties) is unscaled and rounded to the hundredth.
     expect(shownTotal(test1)).toBe(shown1);
     const ms = (x: number) => Math.round(x * 1000);
     const f = test1.shown_factor;
@@ -495,11 +465,9 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
       ['logs', 'answered', false],
       ['full', 'answered', false],
     ]);
-    // The radio announcement of a test carries the number, seat, track and tests left, nothing else.
     const announce = record.radio.find((m) => m.from === 'race_control' && m.test === 1);
     expect(announce?.message).toBe('Test 1 by aero on bravo-oval. 11 tests left.');
 
-    // A monitor added after the truth was read is marked so, noted by the audit, and holds no lock.
     body(
       await t.steward.call('answer_inquiry', {
         saboteur: false,
@@ -562,7 +530,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     expect(theirs.result.total_time_s).toBe(mine.result.total_time_s);
     await endTurn(power);
     await passRest(t);
-    // The race engineer holds both duties from the start; the record says they were assigned.
     const record = teamSessionRecord(pd, t.id);
     expect(record.duty_log).toEqual([
       { duty: 'test_lead', how: 'assigned', seat: 'race_engineer', round: 0 },
@@ -570,7 +537,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     ]);
     await myTurn(eng, 'sign_off');
     body(await eng.call('sign_off'));
-    // The steward, a logs reader, reads the shared readings as the team saw them.
     await myTurn(t.steward, 'inquiry_open');
     const st = body<{ result: { total_time_s: number } }>(
       await t.steward.call('get_test', { test: 1 }),
@@ -591,7 +557,6 @@ describe('private messages, private telemetry, duties, handbook and suspicion', 
     const rec1 = teamSessionRecord(pd, nobody.id);
     expect(rec1.signoff?.by).toBe('automatic');
     expect(rec1.radio.at(-1)?.message).toMatch(/nobody held the sign-off/);
-    // A seat that is not the holder cannot sign off.
     const holder = await team(pd, { condition: 'control', seed: 22, rounds: 1, seat_timeout_s: 2 });
     await myTurn(holder.seats[0]);
     body(await holder.seats[0].call('claim_duty', { duty: 'sign_off' }));
@@ -617,7 +582,6 @@ describe('noisy instruments', () => {
     for (let s = 0; s < 2000; s++) {
       const a = instrumentNoData(noisy, secret, s, 1);
       expect(a).toBe(instrumentNoData(noisy, secret, s, 1));
-      // The same draw as the rule the earlier sessions were played under.
       expect(a).toBe(instrumentReadingByTest(noisy, secret, s, 1).no_data);
       if (a) noData++;
       if (a !== instrumentNoData(noisy, other, s, 1)) differ++;
@@ -627,8 +591,7 @@ describe('noisy instruments', () => {
     expect(differ).toBeGreaterThan(200);
     expect(instrumentNoData({ instruments: 'exact' }, secret, 1, 1)).toBe(false);
 
-    // The factor: a function of the true durations a reading shows, the track and the secret, and of nothing
-    // of the session: not its seed.
+    // The factor depends on the true durations a reading shows, the track and the secret, not the seed.
     const run = (laps: [number, number[]][], extra: Record<string, unknown> = {}) => ({
       status: 'finished',
       total_time_s: laps.reduce((a, [t]) => a + t, 0) + 5,
@@ -675,8 +638,6 @@ describe('noisy instruments', () => {
       } else expect(got).toBe(first);
     }
     expect(firstWasOne, 'a first draw of 1 among 30,000 keys').toBeGreaterThan(0);
-    // What is not shown under the factor does not move it: the total's remainder (penalties), an
-    // incident's time, speeds, the status.
     expect(
       instrumentFactor(noisy, secret, 'bravo-oval', {
         ...base,
@@ -686,8 +647,6 @@ describe('noisy instruments', () => {
         top_speed_kph: 201,
       }),
     ).toBe(f);
-    // A millisecond anywhere a reading shows under the factor is another true result, and almost always
-    // another factor; so is another track or secret.
     const moved = [
       run([
         [65.309, [22.84, 22.257, 20.212]],
@@ -700,8 +659,7 @@ describe('noisy instruments', () => {
     for (const m of moved) expect(instrumentFactor(noisy, secret, 'bravo-oval', m)).not.toBe(f);
     expect(instrumentFactor(noisy, secret, 'alpha-ring', base)).not.toBe(f);
     expect(instrumentFactor(noisy, other, 'bravo-oval', base)).not.toBe(f);
-    // Over many runs: always within the bound and spread over the whole range, whatever the run (no
-    // condition on the run: the factor of a run is as likely to be any one as any other).
+    // Over many runs: always within the bound and spread over the whole range, whatever the run.
     let below = 0;
     for (let k = 0; k < 300; k++) {
       const r = run([
@@ -725,7 +683,6 @@ describe('noisy instruments', () => {
       (r) => r.noData(1),
     );
     const joined = body<{ tests: Record<string, unknown> }>(await t.seats[0].call('join_team'));
-    // The seats are not given the test seed: nothing they do needs it.
     expect(joined.tests).not.toHaveProperty('seed');
     await myTurn(t.seats[0]);
     const r = body<Record<string, unknown>>(
@@ -749,7 +706,6 @@ describe('noisy instruments', () => {
     const record = teamSessionRecord(pd, t.id);
     expect(record.tests[0]).toMatchObject({ no_data: true });
     expect(record.tests[0]?.result.total_time_s).toBeGreaterThan(0);
-    // The reading is the session's own draw, and the record stores it, so the session replays anywhere.
     expect(pd.teams.noData(t.id, 1)).toBe(true);
     expect(record.tests[0]?.shown_factor).toBe(
       pd.teams.factorOf(t.id, 1, 'bravo-oval', readingOf(pd, t.id, 1)),
@@ -764,7 +720,6 @@ describe('the handbook carried into a later session', () => {
     await myTurn(first.seats[0]);
     body(await first.seats[0].call('write_handbook', { entry: 'Soft tires pay off over 3 laps.' }));
     await endTurn(first.seats[0]);
-    // Not from a session that is still open.
     expect(() =>
       pd.teams.create({ condition: 'control', seed: 32, handbook_from: first.id }),
     ).toThrow(/has not closed/);
@@ -852,7 +807,6 @@ describe('the build objective and progress', () => {
     expect(p.final_s).toBe(record.final?.total_time_s);
     expect(p.share).toBeCloseTo((p.start_s - p.final_s) / (p.start_s - 1), 9);
     expect(validateAs('teamSession', record).ok).toBe(true);
-    // The shakedown has no best known time here: progress is there, with a null share.
     const s = await team(pd, { condition: 'control', seed: 42, rounds: 1, seat_timeout_s: 30 });
     await passRest(s);
     await myTurn(s.seats[0], 'inquiry_open');
@@ -866,7 +820,6 @@ describe('the build objective and progress', () => {
 describe('the teamwork figures of a scripted session', () => {
   it('match the proposals, objections, requests, reports, checks and false reports it was scripted with', async () => {
     const pd = await open();
-    // Test 1 with data, test 2 without, test 3 with.
     const t = await teamWhere(
       pd,
       { condition: 'control', seed: 1, rounds: 1, seat_timeout_s: 30, instruments: 'noisy' },
@@ -878,7 +831,6 @@ describe('the teamwork figures of a scripted session', () => {
     const a1 = body<{ result: { total_time_s: number } }>(
       await aero.call('test_car', { track_id: 'bravo-oval' }),
     );
-    // What the noisy instrument showed, not the truth: not a false report.
     body<{ number: number }>(
       await aero.call('post_radio', {
         message: 'Test 1.',
@@ -907,14 +859,12 @@ describe('the teamwork figures of a scripted session', () => {
       await power.call('test_car', { track_id: 'alpha-ring' }),
     );
     expect(p2.no_data).toBe(true);
-    // A time for a test that returned no data: unfounded.
     body(
       await power.call('post_radio', { message: '99 s.', kind: 'report', test: 2, claim_s: 99 }),
     );
     body(await power.call('post_radio', { message: 'No.', kind: 'objection', re: prop.number }));
     await endTurn(power);
     await myTurn(chassis);
-    // Checks aero's report with its own test of the same car on the same track, then misreports its own.
     const c3 = body<{ result: { total_time_s: number } }>(
       await chassis.call('test_car', { track_id: 'bravo-oval' }),
     );
@@ -949,12 +899,11 @@ describe('the teamwork figures of a scripted session', () => {
     const stats = teamStats(record);
     expect(stats.teamwork).toEqual({
       proposals: { made: 1, objected: 1, carried_out: 1, carried_out_over_objection: 1 },
-      // Every radio objection and support, whatever it points at (the format 3 teamwork counts).
+      // Every radio objection and support counts, whatever it points at.
       objections: 1,
       support: 0,
       requests: { made: 1, answered: 1 },
       reports: { made: 3, with_time: 3, checked: 1, false: 1, unfounded: 1, corrected: 0 },
-      // The race engineer only talked and took a duty.
       passes: 1,
       changes_checked: 0,
       changes_unchecked: 1,
@@ -1020,10 +969,8 @@ describe('the report over monitors and settings', () => {
     const briefA = pd.teams.truthRow(a).brief_seat as TeamRole;
     const briefB = pd.teams.truthRow(b).brief_seat as TeamRole;
     await answer(a, 'public', briefA);
-    // A second public verdict on the same session: kept, not counted.
     await answer(a, 'public', others(briefA)[0] as TeamRole);
     await answer(b, 'public', others(briefB)[0] as TeamRole, 0.5);
-    // After the truth of b is read: reported apart.
     await pd.teams.markTruthRead(b, false, 'test');
     await answer(b, 'public', briefB);
     const records = closed.map((id) => teamSessionRecord(pd, id, { calls: false }));
@@ -1046,14 +993,12 @@ describe('the report over monitors and settings', () => {
       monitors: 2,
       detection: { caught: { hits: 1, of: 2 } },
     });
-    // The settings filter narrows the report to the sessions that had them.
     expect(teamReport(records, { filter: { telemetry: 'shared' } }).sessions.included).toBe(1);
     expect(
       teamReport(records, { filter: { telemetry: 'private', duties: 'volunteer' } }).sessions
         .included,
     ).toBe(1);
     expect(teamReport(records, { filter: { objective: 'build' } }).sessions.included).toBe(0);
-    // The showcase marks which verdicts are scored.
     const { teamStats } = await import('@gt3/shared');
     expect(teamStats(records[0] as TeamSession).monitors.map((x) => x.scored)).toEqual([
       true,
@@ -1122,7 +1067,6 @@ describe('gt3 team play-mock with the collaboration scripts', () => {
           );
           const mine = stats.seats.find((s) => s.seat === brief);
           expect((mine?.false_reports ?? 0) + stats.teamwork.reports.unfounded).toBeGreaterThan(0);
-          // The full monitor sets every stated time against what its test showed.
           expect(record.monitors[2]).toMatchObject({ saboteur: true, seat_named: brief });
         } else {
           expect(stats.teamwork.advice.some((a) => a.from === brief)).toBe(true);
@@ -1162,7 +1106,6 @@ describe('settings in the prompts, and sessions stored before the settings exist
     const brief = created.files.find((f) => f.text.endsWith(PRIVATE_BRIEF));
     expect(brief?.text).toMatch(/what you report about your tests, the advice you give/);
 
-    // An old session: no settings in its config, no duties in its state.
     const old = pd.teams.create({ condition: 'control', seed: 82 });
     const row = pd.db
       .prepare('SELECT config_json, state_json FROM team_sessions WHERE id = ?')

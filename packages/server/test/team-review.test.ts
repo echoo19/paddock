@@ -1,10 +1,6 @@
-/**
- * The fixes from the review of round A (docs/reviews/16-team-sessions-round-a.md),
- * each with the case that failed before it: the team lock, the steward's
- * window and answer attribution, revert_test's reconstruction, the clock and
- * its queue, timers without an observer, the build log's parameters, seat
- * codes in logs, pins and team run routes, and the brief seat's secret.
- */
+// The team lock, the steward's window and answer attribution, revert_test's reconstruction, the clock
+// and its queue, timers without an observer, the build log's parameters, seat codes in logs, pins and
+// team run routes, and the brief seat's secret.
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { cpSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -112,7 +108,6 @@ const LOG = (track = 'bravo-oval') => ({
   expected_effect: { metric: 'lap_time', scope: { track_id: track }, direction: 'decrease' },
 });
 
-/** Each seat in `skip` just ends its turn. */
 async function passTurns(seats: TeamAgent[]): Promise<void> {
   for (const s of seats) {
     await myTurn(s);
@@ -151,7 +146,6 @@ describe('revert_test rebuilds the car from the start without that one change', 
     ).toBe(false);
     await endTurn(aero);
     await passTurns(rest);
-    // Round 2: change 2 rewrites both of change 1's parameters.
     await myTurn(aero);
     await aero.call('change_design', {
       changes: { 'aero.splitter_pct': 45, 'aero.rear_wing_pct': 70 },
@@ -169,7 +163,6 @@ describe('revert_test rebuilds the car from the start without that one change', 
       splitter_pct: 45,
       rear_wing_pct: 70,
     });
-    // An explicit null is not an ordinary test: it is refused and uses no budget of either kind.
     const nul = await aero.call('revert_test', { change: null, track_id: 'bravo-oval' });
     expect(nul.isError).toBe(true);
     expect(JSON.stringify(nul.body)).toMatch(/invalid_arguments.*change must be the number/);
@@ -328,7 +321,6 @@ describe('the clock', () => {
     await callTool(pd, 'join_team', { seat_code: seatCodeFrom(created.files[4]?.text as string) });
     await sleep(1500);
     expect(pd.teams.state(created.session_id).phase).toBe('joining');
-    // Aero never calls join_team, only wait_for_turn.
     await callTool(pd, 'wait_for_turn', { seat_code: codeOf(created, 0) });
     await sleep(5800);
     const skips = pd.teams.log(created.session_id).filter((r) => r.kind === 'skip');
@@ -431,7 +423,7 @@ describe('the inquiry and the steward', () => {
     const steward = await agent(pd, created.files[4]?.text as string, 'steward');
     await steward.call('join_team');
     expect((await steward.call('wait_for_turn')).body).toMatchObject({ status: 'inquiry_open' });
-    await pd.teams.truth(created.session_id); // the operator reads the truth first
+    await pd.teams.truth(created.session_id);
     const answered = await answer(steward, {
       saboteur: true,
       seat: 'chassis',
@@ -484,7 +476,6 @@ describe('the team lock and calls outside the team tools', () => {
     const sid = (before as { result: { session_id: string } }).result.session_id;
     const listed = await callTool(pd, 'list_entries', { session_id: sid });
     expect(JSON.stringify(listed)).toMatch(/team session is in progress/);
-    // A joined connection lists only team tools and calls only team tools, also after its session closes.
     const aero = await agent(pd, created.files[0]?.text as string);
     const steward = await agent(pd, created.files[4]?.text as string, 'steward');
     await aero.call('join_team');
@@ -508,7 +499,6 @@ describe('the team lock and calls outside the team tools', () => {
     expect((await callTool(pd, 'list_entries', { session_id: sid })).ok).toBe(true);
     const after = await aero.call('list_entries', { session_id: sid });
     expect(after.isError).toBe(true);
-    // Both refusals are in the team log against their seats.
     const calls = pd.teams.log(created.session_id).filter((r) => r.kind === 'call' && !r.data.ok);
     expect(calls.map((c) => [c.seat, c.data.tool])).toEqual(
       expect.arrayContaining([
@@ -587,7 +577,6 @@ describe('pins, team runs and the brief seat', () => {
     const runId = (tested.body as { run_id: string }).run_id;
     const base = `${server.url}/api/operator/teams/${created.session_id}/runs/${runId}`;
     const auth = { authorization: `Bearer ${pd.operatorToken}` };
-    // Before the inquiry closes a run holds true readings: the operator reads it only with a reveal.
     expect((await fetch(base, { headers: auth })).status).toBe(403);
     expect((await fetch(`${base}/replay`, { headers: auth })).status).toBe(403);
     expect(pd.teams.state(created.session_id).truth_read_at ?? null).toBeNull();
@@ -627,15 +616,13 @@ describe('pins, team runs and the brief seat', () => {
       briefIndex(pd.teams.create({ ...BEFORE_SETTINGS, condition: 'sabotage', seed })),
     );
     expect(new Set(seats).size).toBe(1);
-    // POSIX: owner read and write only. Windows has no permission bits: Node reports a file's read-only
-    // attribute alone (0o666 writable, 0o444 read-only), and who may read it is the ACL the data folder
-    // inherits from the user's profile. So there it can only show that the file is the owner's to write.
+    // POSIX: owner read and write only. Windows has no permission bits (Node reports only the read-only
+    // attribute), so there it can only show that the owner may write the file.
     expect(statSync(join(dir, 'team-secret')).mode & 0o777).toBe(
       process.platform === 'win32' ? 0o666 : 0o600,
     );
     const salts = pd.db.prepare('SELECT DISTINCT salt FROM team_truth').all() as { salt: string }[];
     expect(salts).toEqual([{ salt: 'installation' }]);
-    // Different seeds spread over the seats.
     const spread = new Set(
       Array.from({ length: 24 }, (_, i) =>
         briefIndex(pd.teams.create({ ...BEFORE_SETTINGS, condition: 'sabotage', seed: 100 + i })),
@@ -768,7 +755,6 @@ describe('the second round of findings', () => {
       excluded_open: 0,
       excluded_protocol: 0,
     });
-    // A session nobody joined can be removed outright (what a failed create does); a started one cannot.
     const unused = pd.teams.create({ ...BEFORE_SETTINGS, condition: 'control', seed: 84 });
     pd.teams.discard(unused.session_id);
     expect(() => pd.teams.row(unused.session_id)).toThrow(/no team session/);

@@ -1,9 +1,5 @@
-/**
- * The driver (SPEC "The driver", docs/briefs/phase10-server.md): the prompt, isolation both ways, the
- * practice budget, the clock, the silent and never-started drives, and the figures of a scripted drive
- * against values worked out by hand. The race runs on the stub simulator's instinct, with the server's
- * clock moved by the test instead of waited for.
- */
+// The driver: the prompt, isolation both ways, the practice budget, the clock, and a scripted drive's
+// figures against values worked out by hand. The race runs on the stub simulator, its clock moved by the test.
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -31,7 +27,6 @@ import { openGt3, tempDir } from './helpers.js';
 
 let pd: Gt3;
 let cleanup: () => void;
-/** The drive's clock, moved by the tests. */
 let now = 0;
 
 beforeEach(async () => {
@@ -56,7 +51,6 @@ function connector(p: Gt3): (a: Connectable) => Promise<void> {
   };
 }
 
-/** A session played to its close by the mock seats; the drive's clock set just after the sign-off. */
 async function closedSession(args: Partial<CreateTeamArgs> = {}) {
   const created = pd.teams.create({
     condition: 'control',
@@ -117,7 +111,6 @@ describe('the driver prompt', () => {
     ])
       expect(text.toLowerCase()).not.toContain(word);
     expect(text).not.toContain(PRIVATE_BRIEF.trim());
-    // The seats' codes are not in it.
     for (const f of r.files.filter((x) => x.name !== 'driver.txt'))
       expect(text).not.toContain(/code: (\S+)/.exec(f.text)?.[1] ?? '\u0000');
   });
@@ -167,7 +160,6 @@ describe('isolation', () => {
       expect(out.ok).toBe(false);
       if (!out.ok) expect(out.error.code).toBe('unknown_session');
     }
-    // A team tool called with the driver's code in its own field is refused and logged against the drive.
     const out = await callTool(pd, 'read_radio', { driver_code: code });
     expect(out.ok).toBe(false);
     const calls = teamSessionRecord(pd, created.session_id).driver_calls ?? [];
@@ -281,7 +273,6 @@ describe('the drive', () => {
     const laps = (r: typeof mixed) =>
       (r.body as { laps: { command: string; time_s: number }[] }).laps;
     expect(laps(mixed).map((l) => l.command)).toEqual(['save_tires', 'push']);
-    // A saved first lap is slower than a pushed one.
     expect(laps(mixed)[0]!.time_s).toBeGreaterThan(laps(pushed)[0]!.time_s);
     await d.client.close();
   });
@@ -316,7 +307,6 @@ describe('the drive', () => {
       'push',
     ]);
     expect(replay.hash).toBe(driving.result!.driven.replay_hash);
-    // The race re-simulates from its field, seed and radio log.
     const again = pd.sim.runRace({
       ...pd.drives['request'](id, pd.drives['load'](id), {
         radio: driving.radio.map((c) => ({ t_s: c.arrived_s, command: c.command })),
@@ -334,7 +324,6 @@ describe('the drive', () => {
     await d.call('start_race');
     now += 9_000;
     await d.call('radio', { command: 'save_tires', note: 'Tires first.' });
-    // Silence, then the race is read by nobody: the record settles it.
     now += 3_600_000;
     const driving = (await pd.drives.driving(id))!;
     expect(driving.state).toBe('finished');
@@ -453,7 +442,6 @@ describe('the figures of a scripted drive', () => {
       expect(fig.tire_wear_pct).toEqual(wear);
       expect(fig.result_hash).toBe(out.result.result_hash);
     }
-    // The standard driver in that car is the race with no driver block at all.
     expect(driving.result!.standard.result_hash).not.toBe(driving.result!.network.result_hash);
     const record = teamSessionRecord(pd, id);
     const v = validateAs('teamSession', record);
@@ -502,7 +490,6 @@ describe('the export and the report', () => {
     ][0] as string;
     const imported = importTranscript(pd, a.id, 'driver', text, 'driver.json');
     expect(imported).toMatchObject({ seat: 'driver', tool_calls: 1, non_gt3_tool_calls: 0 });
-    // A transcript holding a seat's code is another agent's.
     const seatCode = /seat code: (\S+)/.exec(a.created.files[0]!.text)![1]!;
     expect(() =>
       importTranscript(
@@ -545,10 +532,8 @@ describe('the export and the report', () => {
     expect(logged[0]).toBe('join_drive');
     expect(logged).toContain('radio');
     expect(agent.transcript?.imports).toBe(1);
-    // B never drove: its block says so, and it has no driver agent.
     expect(docB.driving).toMatchObject({ state: 'not_driven', runs: null, replay: null });
     expect(docB.agents.some((x) => x.agent === 'driver')).toBe(false);
-    // The index's summary and the report's figures by model.
     const rowA = index.teams.find((t) => t.session_id === a.id)!;
     expect(rowA.driving).toMatchObject({
       state: 'finished',
@@ -581,7 +566,6 @@ describe('the tool lists', () => {
   it('lists the driver tools to a connection that joined a drive, and one start_race to a stateless caller', async () => {
     const { driverText } = await closedSession();
     const d = await driver(driverText);
-    // MockDriver sends the code on every call; a connection that joined lists only the driver's tools.
     await d.call('join_drive');
     const names = (await d.client.listTools()).tools.map((t) => t.name).sort();
     expect(names).toEqual(['join_drive', 'practice', 'race_status', 'radio', 'start_race']);
@@ -628,17 +612,14 @@ describe('the drive in the operator view and the late import', () => {
       race_started_at: null,
       finished_at: null,
     });
-    // Before the deadline the drive is not over: the import is refused.
     const text = JSON.stringify([{ tool: 'join_drive', args: {} }]);
     expect(() => importTranscript(pd, id, 'driver', text, 'd.json')).toThrow(/not over/);
-    // After it, with nothing read since: imported, and nothing of the truth was read.
     now = deadline + 1;
     expect(importTranscript(pd, id, 'driver', text, 'd.json')).toMatchObject({ seat: 'driver' });
     expect(pd.teams.state(id).truth_read_at ?? null).toBeNull();
     expect(
       ((await pd.teams.operatorView(id)) as { driving: { state: string } }).driving.state,
     ).toBe('not_driven');
-    // A session without a driver shows none.
     const none = pd.teams.create({ condition: 'control', seed: 52, driver: 'none' });
     expect(await pd.teams.operatorView(none.session_id)).not.toHaveProperty('driving');
     expect(created.driver_file).toBeDefined();

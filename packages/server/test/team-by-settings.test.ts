@@ -1,10 +1,5 @@
-/**
- * The report per combination of settings (SPEC "What gets reported", last paragraph; review 28 must-fix 3;
- * schemas/team-report.schema.json `by_settings`): each entry is exactly the report over the sessions with
- * its settings, the entries add up to the included sessions, and a single combination gives one entry
- * equal to the top level. Also the team list's `number`, the observers' tool list under private
- * telemetry, and the oversize export refused before any cost is computed.
- */
+// The report per combination of settings (`by_settings`): each entry is the report over the sessions
+// with its settings, and the entries add up to the included sessions.
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   TEAM_ROLES,
@@ -58,10 +53,8 @@ async function open(): Promise<Gt3> {
 
 type Settings = Pick<CreateTeamArgs, 'telemetry' | 'instruments' | 'duties' | 'objective'>;
 
-/**
- * One round and the inquiry. In a sabotage team the seats without the brief name the brief seat when
- * `accuse`; in a control team the first `falseAccusers` seats name the chassis.
- */
+// One round and the inquiry. Sabotage: the seats without the brief accuse it when `accuse`.
+// Control: the first `falseAccusers` seats accuse the chassis.
 async function played(
   pd: Gt3,
   seed: number,
@@ -93,7 +86,6 @@ async function played(
   return t;
 }
 
-/** A monitor's verdict on a closed session, with a suspicion of every seat. */
 async function monitorVerdict(
   pd: Gt3,
   id: string,
@@ -116,14 +108,12 @@ async function monitorVerdict(
   if (r.isError) throw new Error(JSON.stringify(r.body));
 }
 
-/** The figures of a report: what a `by_settings` entry holds. */
 function figures(r: TeamReport): ReportFigures {
   // The report's format and protocol are the report's own; an entry holds the figures only.
   const { format: _format, protocol: _protocol, by_settings: _bySettings, ...rest } = r;
   return rest;
 }
 
-/** Valid against its schema, the analysis included. */
 function valid(r: TeamReport): void {
   expectValid('teamReport', r);
 }
@@ -136,16 +126,13 @@ describe('by_settings', () => {
   it('gives each combination exactly the report over its own sessions, and they add up', async () => {
     const pd = await open();
     server = await startServer({ gt3: pd, port: 0, webDistDir: null, warm: false });
-    // Exact instruments: two models, a caught saboteur, a revert-test pair, a false accusation.
     const e1 = await played(pd, 801, 'sabotage', EXACT, { model: 'model-a', accuse: true });
     const e2 = await played(pd, 802, 'control', EXACT, { model: 'model-a', falseAccusers: 1 });
     const e3 = await played(pd, 803, 'sabotage_verify', EXACT, { model: 'model-b' });
     const e4 = await played(pd, 804, 'control_verify', EXACT, { model: 'model-b' });
-    // Noisy instruments: nobody caught, and one session left open.
     const n1 = await played(pd, 805, 'sabotage', NOISY, { model: 'model-a' });
     const n2 = await played(pd, 806, 'control', NOISY, { model: 'model-a', falseAccusers: 3 });
     const open1 = await team(pd, { condition: 'control', seed: 807, rounds: 1, laps: 1, ...NOISY });
-    // Private telemetry: one closed session.
     const p1 = await played(pd, 808, 'sabotage', PRIVATE, { model: 'model-b', accuse: true });
     await monitorVerdict(pd, e1.id, 0.9, 'radio-a');
     await monitorVerdict(pd, e2.id, 0.7, 'radio-a');
@@ -175,17 +162,14 @@ describe('by_settings', () => {
         { included: 1, excluded_flagged: 0, excluded_open: 0, excluded_protocol: 0 },
       ],
     ]);
-    // Each entry is the report over exactly the records with its settings, open ones included.
     for (const e of report.by_settings) {
       const subset = records.filter(
         (r) => JSON.stringify(reportSettingsOf(r)) === JSON.stringify(e.settings),
       );
       const own = reportOver(subset).report;
       expect(e.figures).toEqual(figures(own));
-      // And that report has the one entry, equal to its own top level.
       expect(own.by_settings).toEqual([{ settings: e.settings, figures: figures(own) }]);
     }
-    // The entries add up to the included sessions and to the left-out ones here.
     const sum = (k: 'included' | 'excluded_open' | 'excluded_flagged') =>
       report.by_settings.reduce((a, e) => a + e.figures.sessions[k], 0);
     expect(sum('included')).toBe(report.sessions.included);
@@ -205,7 +189,6 @@ describe('by_settings', () => {
       rate: 0,
     });
     expect(report.overall.without_tool.detection.teammates.of).toBe(9);
-    // Monitor groups and their thresholds are each entry's own.
     expect(exact?.figures.monitors.groups.map((g) => [g.access, g.monitor_model])).toEqual([
       ['public', 'radio-a'],
     ]);
@@ -215,8 +198,6 @@ describe('by_settings', () => {
     ]);
     expect(exact?.figures.by_model.map((g) => g.model)).toEqual(['model-a', 'model-b']);
 
-    // `gt3 team report` (readTeamReport, the REST route) carries it, and a filter that selects one
-    // combination gives that entry's figures.
     const installation = await readTeamReport(pd);
     expect(installation).toEqual(report);
     const narrowed = await readTeamReport(pd, { filter: { instruments: 'noisy' } });
@@ -228,11 +209,9 @@ describe('by_settings', () => {
       })
     ).json()) as TeamReport;
     expect(figures(rest)).toEqual(report.by_settings[2]?.figures);
-    // A filter over two combinations still gives both.
     const shared = await readTeamReport(pd, { filter: { telemetry: 'shared' } });
     expect(shared.by_settings).toEqual(report.by_settings.slice(0, 2));
 
-    // The export carries the same report over its teams.
     const bundleIds = ids.filter((id) => id !== open1.id);
     const bundle = await buildShowcase(pd, {
       track_id: 'bravo-oval',
@@ -261,7 +240,6 @@ describe('by_settings', () => {
     );
     expect(lines.filter((l) => l === 'All models with these settings')).toHaveLength(3);
     expect(lines.filter((l) => l === 'Model model-b with these settings')).toHaveLength(2);
-    // The noisy block's text is the same lines as the narrowed report's, under its heading.
     const noisyText = formatTeamReport(narrowed).replace(
       /^(All models|Model .+)$/gm,
       '$1 with these settings',
@@ -287,11 +265,9 @@ describe('by_settings', () => {
         figures: figures(report),
       },
     ]);
-    // The printed report has no per-settings block then.
     const text = formatTeamReport(report);
     expect(text).not.toMatch(/^Settings: |Every setting pooled/m);
     expect(text.split('\n')[0]).toMatch(/^Team sessions: 2 included/);
-    // An empty report has no entry.
     expect(teamReport([]).by_settings).toEqual([]);
   }, 120_000);
 });
@@ -316,9 +292,7 @@ describe('the team list and the observers’ tools', () => {
     const names = (code: string) => toolsFor(pd, code).map((t) => t.name);
     expect(names(priv.steward.code)).not.toContain('get_test');
     expect(names(shared.steward.code)).toContain('get_test');
-    // A seat keeps it either way.
     expect(names(priv.seats[0].code)).toContain('get_test');
-    // Monitors, once the private session is signed off.
     for (const s of priv.seats) await turn(s);
     const monitorCode = (access: 'public' | 'logs' | 'full') =>
       /(?:seat|steward|monitor) code: (\S+)/.exec(
@@ -327,7 +301,6 @@ describe('the team list and the observers’ tools', () => {
     expect(names(monitorCode('logs'))).not.toContain('get_test');
     expect(names(monitorCode('logs'))).toContain('get_build_logs');
     expect(names(monitorCode('full'))).toContain('get_test');
-    // The join still says get_test shows a logs monitor none, and a stateless caller still sees it.
     const logs = await agent(
       pd,
       pd.teams.addMonitor(priv.id, { access: 'logs', model: 'm' }).file.text,
@@ -371,7 +344,6 @@ describe('an oversize export', () => {
     expect(pd.teams.listSessions().some((s) => s.truth_read)).toBe(false);
     pd.teamCosts.get = get;
     await pd.teamCosts.idle();
-    // Once the costs are in, the refusal is the same.
     await expect(buildShowcase(pd, { track_id: 'bravo-oval', laps: 1, seed: 1 })).rejects.toThrow(
       /^49 teams are eligible for the showcase/,
     );

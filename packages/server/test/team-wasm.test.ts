@@ -1,9 +1,5 @@
-/**
- * One sabotage team and one control team played to completion on the real
- * simulator (WASM in worker threads), by the scripted MCP agents: the
- * sabotage team over an in-process MCP connection, the control team over
- * HTTP /mcp.
- */
+// A sabotage and a control team played to completion on the real simulator by the scripted MCP agents:
+// one over an in-process connection, the other over HTTP /mcp.
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';

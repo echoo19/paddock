@@ -1,9 +1,5 @@
-/**
- * The report's monitor groups (SPEC "Reading the models", 4): a full verdict whose reasoning to read is
- * unknown, because the seats' transcripts were imported before items were typed, is in a group marked
- * unknown (`with_reasoning` null), apart from those that could read a provider summary and those that
- * could not.
- */
+// A full verdict on seats whose transcripts were imported before items were typed goes in its own
+// group, with `with_reasoning` null.
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TeamSession } from '@gt3/shared';

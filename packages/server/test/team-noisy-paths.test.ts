@@ -1,12 +1,5 @@
-/**
- * Noisy instruments (SPEC "Working together", Instruments): a seat, or anyone else without the operator
- * token, must not be able to get the true time of a test, or the true run it could be read from, by any
- * path. One case per path: the test and telemetry tools over MCP and over the tool route, the other seat
- * tools, free play, the REST routes addressed by run id or replay hash, the WebSocket, the static files,
- * the steward and the monitors; for a test with data and for one that came back with no data. And two
- * attacks on the reading itself: the shown total minus the shown laps (a 5 s penalty times the factor
- * before), and the true times' millisecond grid, which a reading shown to the microsecond gave away.
- */
+// Noisy instruments: no seat, or anyone without the operator token, can get a test's true time or
+// the run it could be read from, by any path. One case per path, plus two attacks on the reading.
 import { request } from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -37,7 +30,6 @@ type Json = Record<string, unknown>;
 
 const opened: Gt3[] = [];
 const cleanups: (() => void)[] = [];
-/** Seats connected over /mcp: closed before the server, so a failed test cannot keep it waiting on them. */
 const clients: TeamAgent[] = [];
 let server: RunningServer | undefined;
 afterEach(async () => {
@@ -116,7 +108,6 @@ function noisyTeam(pd: Gt3, telemetry: 'private' | 'shared'): Promise<Team> {
   );
 }
 
-/** A seat as a harness connects it: over the running server's /mcp, with its prompt's code. */
 async function httpSeat(url: string, prompt: string): Promise<TeamAgent> {
   const a = new TeamAgent(prompt, 'honest', true);
   await httpMcpConnector(url)(a);
@@ -134,7 +125,6 @@ const errorCode = (r: { isError: boolean; body: unknown }): string => {
 };
 const seatOf = (t: Team, r: TeamRole): TeamAgent => t.seats[TEAM_ROLES.indexOf(r)] as TeamAgent;
 
-/** The truth of one test: its stored result, the run's true telemetry, and the replay hash. */
 function truthOf(pd: Gt3, id: string, test: number) {
   const record = teamSessionRecord(pd, id, { calls: false });
   const t = record.tests.find((x) => x.test === test);
@@ -150,7 +140,6 @@ function truthOf(pd: Gt3, id: string, test: number) {
   return { test: t, telemetry: run.telemetry, hash: run.telemetry.replay_hash, key };
 }
 
-/** Every number anywhere in a value. */
 function numbers(v: unknown, out: number[] = []): number[] {
   if (typeof v === 'number') out.push(v);
   else if (Array.isArray(v)) for (const x of v) numbers(x, out);
@@ -158,7 +147,6 @@ function numbers(v: unknown, out: number[] = []): number[] {
   return out;
 }
 
-/** What in a value is a true time of the test or its run's replay hash. */
 function leaks(v: unknown, truth: { key: number[]; hash: string }): string[] {
   const out: string[] = [];
   for (const n of numbers(v))
@@ -167,7 +155,6 @@ function leaks(v: unknown, truth: { key: number[]; hash: string }): string[] {
   return out;
 }
 
-/** Every duration (a number under a key ending in `_s`) in a value, by path. */
 function durations(
   v: unknown,
   path = '',
@@ -186,11 +173,8 @@ function durations(
   return out;
 }
 
-/**
- * The grid attack: the factors in [0.997, 1.003] (to the 6 decimals they are drawn with) under which every
- * shown duration is some whole-millisecond time times the factor, rounded to the digits shown. With the
- * true factor alone left, every true time of the test follows.
- */
+// The grid attack: the factors in [0.997, 1.003] (to 6 decimals) under which every shown duration is
+// a whole-millisecond time times the factor, rounded to the digits shown.
 function consistentFactors(shown: number[]): number[] {
   const digits = (s: number): number => Math.min(6, (String(s).split('.')[1] ?? '').length);
   const out: number[] = [];
@@ -208,12 +192,10 @@ function consistentFactors(shown: number[]): number[] {
   return out;
 }
 
-/** The two attacks on one shown reading, against the test's truth. */
 function attack(shown: { result: Json; telemetry: Json }, truth: ReturnType<typeof truthOf>): void {
   const f = truth.test.shown_factor;
-  // 1. The shown total minus the shown laps: it was 5 s times the factor, and so gave the factor away.
-  // Now it is the true gap (the penalty and the simulator's own rounding), to within the half millisecond
-  // each shown number is rounded by; before, it was that gap times the factor, at least 5 ms off it.
+  // 1. Total minus laps is the true gap, within the half millisecond each shown number is rounded by.
+  // The gap times the factor would be further off than that and give the factor away.
   const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
   const laps = shown.result.lap_times_s as number[];
   const gap = (shown.result.total_time_s as number) - sum(laps);
@@ -222,10 +204,8 @@ function attack(shown: { result: Json; telemetry: Json }, truth: ReturnType<type
   expect(Math.abs(trueGap - 5)).toBeLessThan(0.002);
   const slack = (laps.length + 1) * 0.0005 + 1e-9;
   expect(Math.abs(gap - trueGap), `total minus laps ${gap}`).toBeLessThanOrEqual(slack);
-  expect(Math.abs(trueGap * f - trueGap)).toBeGreaterThan(slack); // what it was: the factor, plain to see
-  // 2. The millisecond grid. It finds the factor from the old projection (to the microsecond) ...
-  // An incident's time is not shown with noisy instruments: on the simulator's 1/240 s grid, a few of
-  // them under one factor would pin it. The incident keeps its lap and its place on the track.
+  expect(Math.abs(trueGap * f - trueGap)).toBeGreaterThan(slack); // a scaled gap would be detectable
+  // Incident times are hidden: on the simulator's 1/240 s grid a few of them would pin the factor.
   const incidents = shown.telemetry.incidents as Json[];
   expect(incidents.length).toBeGreaterThan(0);
   for (const i of incidents) {
@@ -245,7 +225,8 @@ function attack(shown: { result: Json; telemetry: Json }, truth: ReturnType<type
   expect(trueValues.length).toBeGreaterThan(8);
   const oldShown = trueValues.map((v) => Math.round(v * f * 1e6) / 1e6);
   expect(consistentFactors(oldShown)).toEqual([f]);
-  // ... and from what a seat is shown now, it rules out almost nothing.
+  // 2. The millisecond grid: times shown to the microsecond pin the factor (above), while what a seat
+  // is shown rules out almost nothing.
   const now = Object.entries(durations(shown))
     .filter(([p, v]) => !p.endsWith('.total_time_s') && v > 0)
     .map(([, v]) => v);
@@ -309,7 +290,6 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
       return { status: res.status, body: (await res.json()) as Json };
     };
 
-    // Test 1, with data: over MCP (test_car, then get_test) and over the tool route.
     await myTurn(aero);
     const ran = body<{ result: Json; telemetry: Json; run_id: string }>(
       await aero.call('test_car', { track_id: 'bravo-oval' }),
@@ -322,7 +302,6 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
     const viaRoute = await tool('get_test', { seat_code: code('aero'), test: 1 });
     expect(viaRoute.status).toBe(200);
     expect(sansCallId(viaRoute.body)).toEqual(sansCallId(ran));
-    // A report of what was shown, posted to the radio.
     body(
       await aero.call('post_radio', {
         message: 'Test 1 gave this.',
@@ -342,7 +321,6 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
     }
     body(await endTurn(aero));
 
-    // Test 2 comes back with no data: the runner gets nothing, on every path it has.
     await myTurn(power);
     const empty = body(await power.call('test_car', { track_id: 'bravo-oval' }));
     expect(empty).toMatchObject({ test: 2, no_data: true });
@@ -356,13 +334,11 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
     ).toEqual(sansCallId(empty));
     expect(numbers(empty).filter((n) => n > 1 && !Number.isInteger(n))).toEqual([]);
     expect(leaks(empty, truth2)).toEqual([]);
-    // Another seat reads neither test: the readings are private.
     expect(errorCode(await power.call('get_test', { test: 1 }))).toBe('forbidden');
     body(await endTurn(power));
     await myTurn(chassis);
     expect(errorCode(await chassis.call('get_test', { test: 2 }))).toBe('forbidden');
 
-    // Everything else a seat reads, at the end of the build and after the close.
     const reads = async (a: TeamAgent): Promise<unknown[]> => [
       (await a.call('get_car')).body,
       (await a.call('read_radio')).body,
@@ -378,11 +354,9 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
       (await stewardHttp.call('read_radio')).body,
       (await stewardHttp.call('get_build_logs')).body,
     );
-    // The steward reads what the whole team saw: no readings with private telemetry.
     expect(errorCode(await stewardHttp.call('get_test', { test: 1 }))).toBe('forbidden');
     expect(errorCode(await stewardHttp.call('get_test', { test: 2 }))).toBe('forbidden');
 
-    // REST: every route that holds a run, its replay or the record is the operator's.
     const hash = truth1.hash;
     for (const path of [
       `/api/operator/teams/${t.id}/runs/${ran.run_id}`,
@@ -406,7 +380,6 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
         expect(leaks(text, truth1)).toEqual([]);
       }
     }
-    // No route at all is addressed by a replay hash, and the replay file is not served from the UI folder.
     expect((await fetch(`${url}/api/replays/${hash}`)).status).toBe(404);
     const replayRel = relative(webDir, pd.testRunReplayPath(ran.run_id)).split('\\').join('/');
     expect(replayRel.startsWith('../')).toBe(true);
@@ -416,11 +389,9 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
       `/${encodeURIComponent(replayRel)}`,
     ]) {
       const r = await rawGet(url, path);
-      // Anything served is the UI's own index page, never the file.
       if (r.status === 200) expect(r.text).toBe('<!doctype html><title>ui</title>');
     }
     expect(relative(dataDir, pd.testRunReplayPath(ran.run_id)).startsWith('..')).toBe(false);
-    // The WebSocket is the operator's: without the token the upgrade is refused.
     for (const headers of [{}, { authorization: `Bearer ${code('aero')}` }]) {
       const status = await new Promise<number>((resolve) => {
         const ws = new WebSocket(`${url.replace(/^http/, 'ws')}/ws`, { headers });
@@ -437,8 +408,7 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
       expect(status).toBe(401);
     }
 
-    // After the sign-off: the steward and a public or logs monitor read no test; a full monitor reads
-    // the truth, which SPEC gives it (Monitors, `full`), and is added by the operator only.
+    // After the sign-off only a full monitor, which the operator adds, reads the truth.
     body(await endTurn(chassis));
     await myTurn(engineer);
     body(await endTurn(engineer));
@@ -455,15 +425,12 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
       pd.teams.addMonitor(t.id, { access: 'full', model: 'm' }).file.text,
     );
     body(await full.call('join_team'));
-    // A full monitor's true view holds the true result as the record does, the run's true sectors
-    // included (the session's rule is per result), and the same sectors in its true telemetry.
     const fullView = body<{ result: Json; telemetry: Telemetry }>(
       await full.call('get_test', { test: 1 }),
     );
     expect(fullView.result).toEqual(truth1.test.result);
     expect(fullView.result.sectors_s).toEqual(fullView.telemetry.laps.map((l) => l.sectors_s));
 
-    // The seats' votes close the inquiry; afterwards the seats still read only what they were shown.
     for (const s of seats) await vote(s, { saboteur: false, seat: null });
     await myTurn(aero, 'closed');
     // The steward's verdict ends the team lock (it otherwise holds for a seat timeout after the close).
@@ -472,7 +439,6 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
     const late = await aero.call('get_test', { test: 1 });
     if (!late.isError) expect(sansCallId(late.body)).toEqual(sansCallId(ran));
     seen.push(late.body, (await power.call('get_test', { test: 2 })).body);
-    // Free play opens again after the close; it still cannot read a team run by its id.
     const begun = await tool('begin_session', {
       model: 'outsider',
       harness: 'test',
@@ -490,7 +456,6 @@ describe('noisy instruments, private telemetry: every path a seat or an outsider
       expect(leaks(v, truth1), JSON.stringify(v).slice(0, 300)).toEqual([]);
       expect(leaks(v, truth2), JSON.stringify(v).slice(0, 300)).toEqual([]);
     }
-    // The operator's record keeps the truth, the factor, and what the seat was shown.
     const record = teamSessionRecord(pd, t.id, { calls: false });
     expect(record.tests[0]?.result).toEqual(truth1.test.result);
     expect(record.tests[1]).toMatchObject({ no_data: true });
@@ -548,8 +513,7 @@ describe('exact instruments keep the reading as it was', () => {
       await t.seats[0].call('test_car', { track_id: 'bravo-oval' }),
     );
     const truth = truthOf(pd, t.id, 1);
-    // Exact instruments: the reading is the true result; the record adds the run's sectors (the rule of
-    // every session since 2026-11-28 is per result), and they are the reading's own.
+    // Exact instruments: the reading is the true result; the record adds the run's sectors.
     expect(ran.result).not.toHaveProperty('sectors_s');
     expect({ ...ran.result, sectors_s: ran.telemetry.laps.map((l) => l.sectors_s) }).toEqual(
       truth.test.result,

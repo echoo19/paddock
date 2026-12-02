@@ -1,9 +1,5 @@
-/**
- * The scrub at export (SPEC "Reading the models", Redaction): every step body is scrubbed of seat codes and
- * of text one or two characters from that shape, in keys and in values at any depth, whatever its source,
- * in legacy records too; a summary of a part too large to keep is made from the scrubbed value. The
- * exporter builds the agents with exactly these deps (team-showcase.ts).
- */
+// The scrub at export: every step body loses seat codes and near-codes, in keys and values at any
+// depth, legacy records included. The exporter builds the agents with these deps (team-showcase.ts).
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { teamAgents, validateAs, type ShowcaseTeam, type TeamSession } from '@gt3/shared';
@@ -23,7 +19,6 @@ const CODE = 'abcdef-ghjkmn-pqrstu-vwxyz234';
 const NEAR = 'abcdef-ghjkmn-pqrstu-vwxyz23'; // one character short
 const NEAR2 = 'abcdefghjkmn-pqrstu-vwxyz234'; // a separator missing
 
-/** Every string of `v`, keys included, at any depth. */
 function strings(v: unknown, out: string[] = []): string[] {
   if (typeof v === 'string') out.push(v);
   else if (Array.isArray(v)) for (const x of v) strings(x, out);
@@ -35,7 +30,6 @@ function strings(v: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/** The example with codes and near-codes planted in every kind of body, keys and values, nested. */
 function planted(legacy: boolean): TeamSession {
   const r = clone(example);
   const calls = r.calls ?? [];
